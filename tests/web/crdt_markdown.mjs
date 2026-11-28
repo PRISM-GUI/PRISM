@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Drives examples/crdt_markdown in a real browser: one Markdown source, two peers in one window,
 // each its own CRDT document, wired through the y-protocols sync. The example logs every source
-// change as `md <A|B> <bytes> <fnv1a-64 of the text>`; this script types on one replica and reads
+// change as `md <A|B> <bytes> <hash of the text>`; this script types on one replica and reads
 // the line the other replica prints, then types on both at once and waits for them to agree.
 //
 // How it finds the editors: the window splits into two halves, each a title over a mono source

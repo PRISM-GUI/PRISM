@@ -49,4 +49,17 @@ private:
     core::Connection updates_;
 };
 
+// Two Docs in one process, kept in step through the real y-protocols messages: each side's session
+// hands what it sends to the other's, and both start at once, so each catches up on what the other
+// already held. What two replicas on one page (examples/crdt_twins) are joined by.
+class Link {
+public:
+    Link(Doc& a, Doc& b);
+    Link(const Link&) = delete;
+
+private:
+    SyncSession a_to_b_;
+    SyncSession b_to_a_;
+};
+
 } // namespace prism::crdt

@@ -262,3 +262,20 @@ TEST_CASE("malformed messages are ignored and the session keeps going") {
     CHECK(gain.get() == 5.5);
     CHECK(outbox.messages.empty());
 }
+
+// Link: two Docs in one process, joined by two crossed sessions, as the twin examples pair theirs.
+TEST_CASE("a link catches up on what each side held, then carries edits both ways") {
+    Doc a;
+    Doc b;
+    Field<double> gain_a;
+    Field<double> gain_b;
+    a.bind("gain", gain_a);
+    b.bind("gain", gain_b);
+    gain_a = 1.5;   // before the link: the handshake brings it over
+
+    Link link(a, b);
+    CHECK(gain_b.get() == 1.5);
+
+    gain_b = 3.5;
+    CHECK(gain_a.get() == 3.5);
+}

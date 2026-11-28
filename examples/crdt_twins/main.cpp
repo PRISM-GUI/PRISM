@@ -1,6 +1,6 @@
 // crdt_twins: one window, two Mixers, each its own Doc -- and the real y-protocols sync between
 // them (`SyncSession`), not a raw `apply_update` hand-over, so the page runs step1/step2/update
-// exactly as two browsers would (doc/integrations/crdt.md).
+// exactly as two browsers would, through crdt::Link (doc/integrations/crdt.md).
 //
 // Every shared field logs its changes on stdout, one line per change, which the wasm shell sends to
 // console.log: tests/web/crdt_twins.mjs drives the sliders in a browser and reads those lines.
@@ -9,7 +9,6 @@
 #include <prism/crdt/sync.hpp>
 
 #include <cstdio>
-#include <span>
 #include <string>
 #include <string_view>
 
@@ -57,20 +56,6 @@ void log_changes(char peer, Mixer& mixer) {
     mixer.claps.observe([peer](int claps) { log_change(peer, "claps", text_of(claps)); });
 }
 
-// Two halves of one sync, crossed: what A's Doc emits leaves through B's session as a message, and
-// the other way round. Each session speaks only for its own Doc; start() is the step1 handshake.
-struct Wire {
-    Wire(crdt::Doc& a, crdt::Doc& b)
-        : a_to_b_(a, [this](std::span<const std::byte> message) { b_to_a_.receive(message); }),
-          b_to_a_(b, [this](std::span<const std::byte> message) { a_to_b_.receive(message); }) {
-        a_to_b_.start();
-        b_to_a_.start();
-    }
-
-    crdt::SyncSession a_to_b_;
-    crdt::SyncSession b_to_a_;
-};
-
 struct Twins {
     Mixer a;
     Mixer b;
@@ -78,7 +63,7 @@ struct Twins {
     core::Field<ui::Label<>> a_title{{.value = "Peer A"}};
     core::Field<ui::Label<>> b_title{{.value = "Peer B"}};
 
-    Wire wire{a.doc, b.doc};
+    crdt::Link link{a.doc, b.doc};
 
     void attach(app::AppContext& ctx) {
         a.attach(ctx);

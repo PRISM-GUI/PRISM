@@ -99,4 +99,11 @@ void SyncSession::send_message(SyncKind kind, std::span<const std::byte> payload
     send_(message);
 }
 
+Link::Link(Doc& a, Doc& b)
+    : a_to_b_(a, [this](std::span<const std::byte> message) { b_to_a_.receive(message); }),
+      b_to_a_(b, [this](std::span<const std::byte> message) { a_to_b_.receive(message); }) {
+    a_to_b_.start();
+    b_to_a_.start();
+}
+
 } // namespace prism::crdt
