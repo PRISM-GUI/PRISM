@@ -209,3 +209,46 @@ TEST_CASE("styling, unstyling and changing a kind keep the number of blocks") {
     CHECK(doc.size() == 3);
     CHECK(doc.text() == "one\ntwo\nthree");
 }
+
+// A peer's edit (a CRDT delta replayed onto this document): the same edit as replace, but it
+// records nothing to undo, and it drops the history it would replay into.
+
+TEST_CASE("replace_from_peer changes the text as replace does") {
+    Document edited{"one\ntwo"};
+    edited.replace({{0, 0}, {0, 3}}, "ONE");
+    Document from_peer{"one\ntwo"};
+    CHECK(from_peer.replace_from_peer({{0, 0}, {0, 3}}, "ONE") == Position{0, 3});
+    CHECK(from_peer.text() == edited.text());
+    CHECK(from_peer.text() == "ONE\ntwo");
+
+    Document multiline{"a\nb\nc"};
+    multiline.replace_from_peer({{0, 0}, {1, 1}}, "x\ny");
+    CHECK(multiline.text() == "x\ny\nc");
+}
+
+TEST_CASE("replace_from_peer drops the undo and redo history") {
+    Document doc{"line"};
+    doc.insert({0, 4}, "!");
+    doc.break_undo_group();
+    doc.insert({0, 5}, "?");
+    REQUIRE(doc.undo());          // the "?" goes; can_undo and can_redo are both true now
+    REQUIRE(doc.can_undo());
+    REQUIRE(doc.can_redo());
+
+    doc.replace_from_peer({{0, 0}, {0, 4}}, "LINE");
+
+    CHECK(doc.text() == "LINE!");
+    CHECK_FALSE(doc.can_undo());
+    CHECK_FALSE(doc.can_redo());
+}
+
+TEST_CASE("replace_from_peer reports its change once") {
+    Document doc{"one\ntwo"};
+    int changes = 0;
+    prism::core::Connection watching = doc.on_change().connect([&changes](const Change&) { ++changes; });
+
+    doc.replace_from_peer({{0, 3}, {0, 3}}, "\nnew");
+
+    CHECK(changes == 1);
+    CHECK(doc.text() == "one\nnew\ntwo");
+}

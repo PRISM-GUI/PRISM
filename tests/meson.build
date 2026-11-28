@@ -401,6 +401,12 @@ if prism_crdt_dep.found()
     dependencies : [prism_crdt_dep, doctest_dep]))
 endif
 
+# crdt::Doc::bind_text: a text::Document following a shared Yjs text (doc/design/sync.md, step 5).
+if prism_crdt_dep.found()
+  test('crdt_text', executable('test_crdt_text', files('test_crdt_text.cpp'),
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
 # crdt::SyncSession and the y-protocols sync codec (doc/design/sync.md, "Step 2").
 if prism_crdt_dep.found()
   test('crdt_sync', executable('test_crdt_sync', files('test_crdt_sync.cpp'),

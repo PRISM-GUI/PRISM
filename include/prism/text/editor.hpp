@@ -96,6 +96,7 @@ private:
     bool copy(const ui::Clipboard* clipboard) const;
 
     Position clamp(Position p) const;
+    Position clamp_after(Position p, const Change& c) const;   // a change elsewhere: shift, then clamp
     Position next_char(Position p) const;
     Position prev_char(Position p) const;
     Position next_word(Position p) const;

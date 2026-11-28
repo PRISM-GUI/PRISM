@@ -171,6 +171,21 @@ Position Document::replace(Range r, std::string_view text) {
     return end;
 }
 
+// A peer's edit. The steps it records are thrown away with the rest of the history: a step holds
+// block indexes that this edit invalidates, so replaying one would corrupt the text. The emission
+// is replace's own, so a view and the editor follow it like any edit.
+// simplify: the whole history goes, not a rebased one; upgrade: an undo manager with tracked
+// origins (doc/design/sync.md step 6).
+Position Document::replace_from_peer(Range r, std::string_view text) {
+    break_undo_group();
+    undo_.clear();
+    redo_.clear();
+    const Position end = replace(r, text);
+    undo_.clear();
+    redo_.clear();
+    return end;
+}
+
 void Document::replace_each(const std::vector<Range>& ranges, std::string_view with) {
     if (ranges.empty()) return;
     const std::size_t first = ranges.front().begin.block, last = ranges.back().begin.block;

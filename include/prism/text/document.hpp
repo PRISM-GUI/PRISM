@@ -92,6 +92,9 @@ public:
     Position insert(Position at, std::string_view text);
     void erase(Range r);
     Position replace(Range r, std::string_view text);
+    // The same edit as replace, made by a peer: no undo step is recorded, and the undo and redo
+    // history the edit would be replayed into is dropped.
+    Position replace_from_peer(Range r, std::string_view text);
     // Each range (in order, apart, each within one block) replaced by `with`, as one edit: what
     // text::replace_all is made of.
     void replace_each(const std::vector<Range>& ranges, std::string_view with);

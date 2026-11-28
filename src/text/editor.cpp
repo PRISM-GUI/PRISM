@@ -27,14 +27,25 @@ std::string_view leading_space(std::string_view s) {
 } // namespace
 
 Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc), options_(std::move(options)) {
-    // An edit made elsewhere (a reload, an assign) may leave the caret past the end.
-    follow_ = doc_.on_change().connect([this](const Change&) {
-        caret_ = clamp(caret_);
-        anchor_ = clamp(anchor_);
+    // An edit made elsewhere (a reload, an assign, a peer's edit) may leave the caret past the end,
+    // or above the blocks it added or removed: a caret at or after them moves with their count.
+    follow_ = doc_.on_change().connect([this](const Change& c) {
+        caret_ = clamp_after(caret_, c);
+        anchor_ = clamp_after(anchor_, c);
         completing_.reset();   // the editor's own typing opens it again, for the new word
         view.marks = marks();
     });
     show();
+}
+
+// simplify: a caret inside a changed line keeps its byte; upgrade: ycpp sticky positions, which
+// move with the text itself.
+Position Editor::clamp_after(Position p, const Change& c) const {
+    if (p.block >= c.first + c.removed) {
+        if (c.inserted >= c.removed) p.block += c.inserted - c.removed;
+        else p.block -= c.removed - c.inserted;
+    }
+    return clamp(p);
 }
 
 Position Editor::clamp(Position p) const {

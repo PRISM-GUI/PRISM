@@ -1,5 +1,9 @@
 #include <prism/crdt/doc.hpp>
 
+#include <prism/core/utf8.hpp>
+#include <prism/text/document.hpp>
+
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -17,6 +21,7 @@
 
 #include <ycpp/doc.hpp>
 #include <ycpp/map.hpp>
+#include <ycpp/text.hpp>
 
 namespace prism::crdt {
 
@@ -114,6 +119,87 @@ std::vector<std::byte> encoded_since(const ycpp::Doc& doc, std::span<const std::
     return copy_bytes(doc.encode_state_as_update(decoded_state_vector(peer_state)));
 }
 
+// Yjs counts positions in UTF-16 code units: a code point above U+FFFF (four UTF-8 bytes) takes
+// two, every other one takes one.
+// simplify: counted from the start of the text on every edit, O(n); upgrade: a UTF-16 count kept
+// in the Document's sum tree.
+std::size_t utf16_units(std::string_view text, std::size_t bytes) {
+    std::size_t units = 0;
+    for (std::size_t i = 0; i < std::min(bytes, text.size());) {
+        const std::size_t after = core::utf8::next(text, i);
+        units += after - i == 4 ? 2 : 1;
+        i = after;
+    }
+    return units;
+}
+
+// The byte offset `units` UTF-16 code units after the byte offset `from` (clamped to the end).
+std::size_t byte_offset(std::string_view text, std::size_t from, std::size_t units) {
+    std::size_t i = from;
+    while (units > 0 && i < text.size()) {
+        const std::size_t after = core::utf8::next(text, i);
+        const std::size_t width = after - i == 4 ? 2 : 1;
+        units = units > width ? units - width : 0;
+        i = after;
+    }
+    return i;
+}
+
+// The changed run in the middle of two texts, both ends cut back to a code point start so no UTF-8
+// sequence is split (typing é after é must not cut between its two bytes).
+struct Difference {
+    std::size_t begin = 0, old_end = 0;   // bytes into the text before the edit
+    std::string inserted{};               // what took their place
+};
+
+Difference difference(std::string_view before, std::string_view after) {
+    const std::size_t shortest = std::min(before.size(), after.size());
+    std::size_t prefix = 0;
+    while (prefix < shortest && before[prefix] == after[prefix]) ++prefix;
+    prefix = core::utf8::snap(before, prefix);
+    std::size_t suffix = 0;
+    while (suffix < shortest - prefix &&
+           before[before.size() - 1 - suffix] == after[after.size() - 1 - suffix])
+        ++suffix;
+    while (suffix > 0 && core::utf8::is_continuation(before[before.size() - suffix])) --suffix;
+    return {prefix, before.size() - suffix, std::string(after.substr(prefix, after.size() - suffix - prefix))};
+}
+
+// One entry of a text's delta, as YText.toDelta writes them: {"insert": text},
+// {"delete": units} or {"retain": units}, the number in UTF-16 units.
+const ycpp::Any* delta_value(const ycpp::AnyMap& op, std::string_view key) {
+    for (const auto& [name, value] : op.entries)
+        if (std::string_view(name) == key) return &value;
+    return nullptr;
+}
+
+std::optional<std::string_view> delta_text(const ycpp::AnyMap& op, std::string_view key) {
+    const ycpp::Any* value = delta_value(op, key);
+    if (value == nullptr || value->kind() != ycpp::AnyKind::string) return std::nullopt;
+    return value->as_string();
+}
+
+// An embed (an image, a shared map) is one UTF-16 unit in a Yjs text. A plain-text Document shows it
+// as U+FFFC, the object replacement character, which also counts one: skipping it would shift every
+// later index from that peer. Erasing the U+FFFC locally erases the embed.
+constexpr std::string_view object_replacement = "\xEF\xBF\xBC";
+
+std::optional<std::string_view> inserted_text(const ycpp::AnyMap& op) {
+    if (const std::optional<std::string_view> text = delta_text(op, "insert")) return text;
+    if (delta_value(op, "insert") != nullptr) return object_replacement;
+    return std::nullopt;
+}
+
+std::size_t delta_count(const ycpp::AnyMap& op, std::string_view key) {
+    const ycpp::Any* value = delta_value(op, key);
+    if (value == nullptr) return 0;
+    if (value->kind() == ycpp::AnyKind::integer)
+        return static_cast<std::size_t>(std::max<std::int64_t>(0, value->as_integer()));
+    if (value->kind() == ycpp::AnyKind::real)
+        return static_cast<std::size_t>(std::max(0.0, value->as_real()));
+    return 0;
+}
+
 } // namespace
 
 struct Doc::Impl {
@@ -121,13 +207,101 @@ struct Doc::Impl {
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
 
+    // A Document bound to one shared text: `shadow` is that text as last synced, so a local edit
+    // diffs against it and a peer's delta replays onto the Document from it. `busy` marks our own
+    // writes, which must not come back as a local edit to send.
+    struct TextBinding {
+        ~TextBinding() { observer.disconnect(); }
+
+        Impl* owner = nullptr;
+        std::string key;
+        ycpp::TextRef text;
+        std::string shadow;
+        prism::text::Document* document = nullptr;   // qualified: `text` names the member above
+        std::weak_ptr<const bool> alive;   // the Document's on_change handler owns the token
+        core::Connection changed;
+        ycpp::Connection observer;
+        bool busy = false;
+    };
+
+    // A local edit: the whole text against the shadow, sent as one delete and one insert.
+    void text_local(TextBinding& b) {
+        if (b.busy) return;
+        // simplify: the text is diffed whole and its UTF-16 length counted from the start on every
+        // edit, O(n); upgrade: a UTF-16 count in the Document's sum tree, and a diff of the blocks
+        // that changed.
+        const std::string now = b.document->text();
+        const Difference change = difference(b.shadow, now);
+        const std::size_t at = utf16_units(b.shadow, change.begin);
+        const std::size_t gone = utf16_units(b.shadow, change.old_end) - at;
+        if (gone == 0 && change.inserted.empty()) return;
+        // A Yjs text holds valid UTF-8 only: what is not becomes U+FFFD, so the insert cannot be
+        // refused, and the Document takes the same replacement below.
+        const std::string inserted = core::utf8::sanitize(change.inserted);
+        const std::vector<std::byte> before = encoded_state_vector(doc);
+        b.busy = true;
+        {
+            ycpp::Doc::TransactionGuard one_update = doc.transact();
+            if (gone > 0) b.text.erase(at, gone);
+            if (!inserted.empty()) static_cast<void>(b.text.insert(at, inserted));
+        }
+        if (inserted != change.inserted)
+            b.document->replace_from_peer({b.document->position_at(change.begin),
+                                           b.document->position_at(change.begin + change.inserted.size())},
+                                          inserted);
+        b.busy = false;
+        b.shadow.replace(change.begin, change.old_end - change.begin, inserted);
+        const std::vector<std::byte> update = encoded_since(doc, before);
+        if (!update.empty()) updates.emit(std::span<const std::byte>(update));
+    }
+
+    // A peer's transaction, as its delta: retain moves over the shadow, delete and insert change
+    // it where the cursor stands. One byte cursor suffices, because each part is applied to the
+    // text as it has become: an insert advances it past what it inserted.
+    // simplify: one replace_from_peer per part, each dropping the Document's undo history again;
+    // upgrade: sticky positions (ycpp) and one splice for the whole delta.
+    void text_remote(TextBinding& b, std::span<const ycpp::Any> delta) {
+        if (b.busy) return;
+        std::size_t at = 0;   // bytes into the shadow
+        b.busy = true;
+        for (const ycpp::Any& part : delta) {
+            if (part.kind() != ycpp::AnyKind::map) continue;
+            const ycpp::AnyMap& op = part.as_map();
+            if (const std::optional<std::string_view> inserted = inserted_text(op)) {
+                peer_edit(b, at, at, *inserted);
+                at += inserted->size();
+                continue;
+            }
+            if (const std::size_t gone = delta_count(op, "delete"); gone > 0) {
+                peer_edit(b, at, byte_offset(b.shadow, at, gone), {});
+                continue;
+            }
+            at = byte_offset(b.shadow, at, delta_count(op, "retain"));
+        }
+        b.busy = false;
+    }
+
+    // Bytes [begin, end) of the shadow become `inserted`; the Document follows, unless it died
+    // first (its on_change handler owned the token, so this is the only thing left to check).
+    void peer_edit(TextBinding& b, std::size_t begin, std::size_t end, std::string_view inserted) {
+        if (!b.alive.expired())
+            b.document->replace_from_peer({b.document->position_at(begin), b.document->position_at(end)},
+                                          inserted);
+        b.shadow.replace(begin, end - begin, inserted);
+    }
+
     ycpp::Doc doc;
     ycpp::MapRef root_map;
     core::SenderHub<std::span<const std::byte>> updates;
     std::vector<Binding> bindings;
-    // The fields' callbacks reach into this Doc: let go of them before the document goes. The
-    // document is a member, so it is destroyed after this body, where bindings are already empty.
-    ~Impl() { bindings.clear(); }
+    // Addresses are stable: a text's observer carries its binding as its context.
+    std::vector<std::unique_ptr<TextBinding>> texts;
+    // The fields' and texts' callbacks reach into this Doc: let go of them before the document
+    // goes. The document is a member, so it is destroyed after this body, where both are empty.
+    ~Impl() {
+        bindings.clear();
+        texts.clear();
+    }
 };
 
 Doc::Doc() : impl_(std::make_unique<Impl>()) {}
@@ -157,6 +331,37 @@ std::vector<std::byte> Doc::encode_since(std::span<const std::byte> peer_state) 
 }
 
 std::string Doc::to_json() const { return impl_->root_map.to_json(); }
+
+// Binding never writes: the Document takes what the shared text holds, with no local edit to send
+// — its starting content is an edit made after binding, by one peer.
+void Doc::bind_text(std::string_view key, prism::text::Document& document) {
+    auto binding = std::make_unique<Impl::TextBinding>();
+    binding->owner = impl_.get();
+    binding->key = std::string(key);
+    binding->text = impl_->doc.text(binding->key);
+    binding->shadow = binding->text.to_string();
+    binding->document = &document;
+    document.reset(prism::text::Document{binding->shadow});
+    // The token below is owned by the lambda watching the Document, and held weakly by the binding:
+    // a Doc outliving its Document stops touching it, and never calls into it again.
+    auto alive = std::make_shared<const bool>(true);
+    binding->alive = alive;
+    Impl::TextBinding* raw = binding.get();
+    binding->changed = document.on_change().connect(
+        [raw, keep_alive = std::move(alive)](const prism::text::Change&) {
+            raw->owner->text_local(*raw);
+            static_cast<void>(keep_alive);   // owned here, so the token dies with the Document
+        });
+    binding->observer = binding->text.observe(
+        [](void* context, std::span<const ycpp::Any> delta) {
+            auto* self = static_cast<Impl::TextBinding*>(context);
+            self->owner->text_remote(*self, delta);
+        },
+        raw);
+    impl_->texts.push_back(std::move(binding));
+}
+
+std::string Doc::text(std::string_view key) const { return impl_->doc.text(key).to_string(); }
 
 Doc::Map Doc::map(std::string_view key) { return Map(*this, std::string(key)); }
 

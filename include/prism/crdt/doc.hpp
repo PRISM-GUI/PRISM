@@ -18,6 +18,10 @@
 #include <variant>
 #include <vector>
 
+namespace prism::text {
+class Document;   // bind_text: the Document type, kept out of this header (ycpp stays in src/crdt/)
+}
+
 namespace prism::crdt {
 
 // What one shared key holds: the scalars a Yjs map carries, in the shape a peer in another
@@ -232,6 +236,17 @@ public:
     // root map. A dotted key, not a nested map: two replicas creating the same nested map each
     // would keep only one of them, and the other's edits with it.
     Map map(std::string_view key);
+
+    // Binds document to the shared text this key names (a root Yjs text, next to the `model` map),
+    // so each follows the other. Binding never writes: the document takes what the shared text
+    // holds, even when it is empty. A local edit goes out as one delete and one insert; a peer's
+    // edit lands in the Document with no undo step, dropping its undo history. A Document destroyed
+    // before its Doc is let go of, like a field (the `alive` token of bind_under).
+    // Qualified in full: `text` also names the member function declared just below.
+    void bind_text(std::string_view key, prism::text::Document& document);
+
+    // The shared text this key names, as UTF-8: what a peer in another language reads of it.
+    std::string text(std::string_view key) const;
 
     // A local edit, encoded: what to hand a peer.
     core::SenderHub<std::span<const std::byte>>& on_update();

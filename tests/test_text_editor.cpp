@@ -259,6 +259,32 @@ TEST_CASE("an edit made elsewhere leaves the caret inside the document") {
     CHECK(r.doc.text() == "abc");
 }
 
+// A peer's edit moves a caret below it with its line; one inside the changed blocks keeps its
+// byte, clamped to the block now there.
+
+TEST_CASE("a peer's edit above the caret moves it down with its line") {
+    Rig r{"l0\nl1\nl2\nl3"};
+    r.ed.set_caret({3, 1});
+    r.doc.replace_from_peer({{0, 0}, {0, 0}}, "x\ny\n");
+    CHECK(r.doc.text() == "x\ny\nl0\nl1\nl2\nl3");
+    CHECK(r.ed.caret() == Position{5, 1});
+}
+
+TEST_CASE("a peer's edit that removes lines moves the caret up") {
+    Rig r{"l0\nl1\nl2\nl3"};
+    r.ed.set_caret({3, 1});
+    r.doc.replace_from_peer({{0, 0}, {2, 0}}, "");   // the first two lines go
+    CHECK(r.doc.text() == "l2\nl3");
+    CHECK(r.ed.caret() == Position{1, 1});
+}
+
+TEST_CASE("a caret inside the block a peer changed keeps its byte, clamped") {
+    Rig r{"aaa\nbbbb\nccc"};
+    r.ed.set_caret({1, 4});
+    r.doc.replace_from_peer({{1, 1}, {1, 4}}, "");   // the line shrinks to "b" under the caret
+    CHECK(r.ed.caret() == Position{1, 1});
+}
+
 // --- In a window: vb.text_editor(doc) -------------------------------------------------------
 
 #include <prism/app/event_routing.hpp>
