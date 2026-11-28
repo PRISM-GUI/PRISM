@@ -56,6 +56,32 @@ Handing updates to `apply_update` is the short way; a network peer does more. `c
 
 Bytes from a network thread are applied on the logic thread, like every other model change.
 
+## Shared text
+
+A `text::Document` syncs the same way a field does: `bind_text` names a root Yjs text next to the
+`model` map, and each side follows the other.
+
+```cpp
+model::Doc doc;
+prism::text::Document source;
+doc.bind_text("markdown", source);
+```
+
+- Binding never writes. The document takes what the shared text holds, even when it is empty, so the
+  starting content of a shared editor is a local edit like any other. That is how
+  `examples/crdt_markdown` seeds its sample, and why the other peer receives it through the sync.
+- A local edit goes out as one delete and one insert, whatever the edit was.
+- A peer's edit lands as a replacement with no undo step, and drops the local undo and redo history:
+  recorded steps hold block indexes that the arriving text has moved.
+- A caret in a block the change did not touch moves by the lines added or removed; a caret inside a
+  changed line keeps its byte.
+- An embed (an image or a map in the text) shows as U+FFFC, one character wide. Erasing that
+  character locally erases the embed.
+
+`examples/crdt_markdown` is the running version: two peers in one window, each a mono source editor
+and a read-only preview rebuilt on every change, and `tests/web/crdt_markdown.mjs` types on both
+sides in a browser to check they converge.
+
 ## Over the network
 
 Step 2 turns a `Doc` into something a network carries (`doc/design/sync.md`). The pieces are
@@ -142,8 +168,8 @@ $ PRISM_WEB_CRDT=1 scripts/build_web_site.sh builddir-wasm _site
 
 `examples/crdt_pair` builds a page instead of its two desktop windows in the browser, and
 `scripts/build_web_site.sh` publishes that page only with `PRISM_WEB_CRDT=1`: a page that joins a
-hub is only useful next to one. `examples/crdt_twins` needs no hub, so its page is published
-whenever it was built.
+hub is only useful next to one. `examples/crdt_twins` and `examples/crdt_markdown` need no hub, so
+their pages are published whenever they were built.
 
 The desktop peer is `examples/crdt_hub`: one window, its `Doc` served on port 8000, and `./web` as
 the static directory -- copy or symlink the site there:
@@ -163,15 +189,16 @@ another machine has to reach it (`.host = "0.0.0.0"` in `crdt_hub`'s `main.cpp`)
 | Type | Travels |
 |---|---|
 | `crdt::Field<T>` | yes, once a `Doc` binds it |
+| `text::Document` | yes, once a `Doc` binds it with `bind_text` |
 | `Derived` | no: it is recomputed on each peer from what arrived |
 | `Shared`, `Channel`, `Latest` | no: fast local streams, cross-thread, never durable |
 | `core::Field<T>` | no: local by construction, and the marker that says so |
-| `crdt::List`, `Document` | not yet: steps 3 and 4 of the design |
+| `crdt::List` | not yet: step 3 of the design |
 
 ## What to know before you share a field
 
 - An invariant across two fields (`min <= max`) can break after a merge. Keep such a pair in one field, or repair it in an `observe` handler.
-- `crdt::Field<std::string>` is last-writer-wins on the whole string. Character-level merging needs `crdt::Document`, which is a later step.
+- `crdt::Field<std::string>` is last-writer-wins on the whole string. Character-level merging needs a shared `text::Document` (`Doc::bind_text`, above).
 - An enum travels by its enumerator name, so a peer with a different numbering reads the same value.
 - Integers beyond 2^53 travel as decimal text, so a JavaScript peer does not lose them.
 - Concurrent writes to one field are resolved by Yjs: every peer ends with the same value, not necessarily the last one typed.

@@ -57,3 +57,33 @@ It also needs real time: give it up to 20 s to see the app come up.
 
 Exit codes: `0` both directions synced, `1` a step failed (the last console lines are printed),
 `2` bad arguments.
+
+## crdt_markdown.mjs
+
+`examples/crdt_markdown` puts one Markdown source in two peers, each a mono source editor and a
+rendered preview. Every source change logs the size and a hash of the whole text, so one line tells
+what both replicas should hold:
+
+```console
+md A 212 4d1c2b0e6a3f9c58
+md B 212 4d1c2b0e6a3f9c58
+```
+
+The script waits for the sample peer A types at startup to reach B, clicks into A's source, goes to
+the end of the document and types `Hello é😀`. Then it types `b`, `a`, `1`, `1` alternately on B and
+A, clicking into the other source between keystrokes, and asserts that each edit reaches both
+replicas and that their last lines agree.
+
+Build and serve as for `crdt_twins` (`crdt_markdown.html` is published whenever the build has it),
+then:
+
+```console
+$ node tests/web/crdt_markdown.mjs http://127.0.0.1:8080/crdt_markdown.html \
+      ~/.cache/ms-playwright/chromium-1254/chrome-linux64/chrome
+```
+
+The non-ASCII characters go through a CDP char event: the browser sends no `keypress` for them, and
+the SDL emscripten backend listens for `keypress` only. The emoji arrives as a lone surrogate, which
+SDL turns into U+FFFD on both sides; the check is that the replicas agree, not which bytes they hold.
+
+Exit codes are the same: `0` converged, `1` a step failed, `2` bad arguments.

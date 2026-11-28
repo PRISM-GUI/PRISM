@@ -1,9 +1,10 @@
 #!/bin/bash
 # Assemble the GitHub Pages site from an emscripten build of the examples.
 # Usage: scripts/build_web_site.sh [wasm-builddir] [outdir]
-# An emscripten build also has the browser peer (crdt is on by default). crdt_twins ships whenever it
-# was built: both its replicas live on the page, so it needs nothing else. crdt_pair is a page that
-# joins a hub, so it is published only with PRISM_WEB_CRDT=1, next to a desktop `crdt_hub` to talk to.
+# An emscripten build also has the browser peer (crdt is on by default). crdt_twins and
+# crdt_markdown ship whenever they were built: both their replicas live on the page, so they need
+# nothing else. crdt_pair is a page that joins a hub, so it is published only with PRISM_WEB_CRDT=1,
+# next to a desktop `crdt_hub` to talk to.
 set -euo pipefail
 
 builddir="${1:-builddir-wasm}"
@@ -18,6 +19,10 @@ fi
 if [ -f "$builddir/examples/crdt_twins/crdt_twins.html" ]; then
     examples+=(crdt_twins:)
     crdt_cards+='<a class="card" href="crdt_twins.html"><div><h2>Mixer twins</h2><span>Two mixers side by side, each its own CRDT document, kept in step by the y-protocols sync. Drag one, the other follows.</span></div></a>'
+fi
+if [ -f "$builddir/examples/crdt_markdown/crdt_markdown.html" ]; then
+    examples+=(crdt_markdown:)
+    crdt_cards+='<a class="card" href="crdt_markdown.html"><div><h2>Markdown twins</h2><span>One Markdown source, two peers on the page, kept in step by the y-protocols sync. Type on one side and the other follows, each rendering its own preview.</span></div></a>'
 fi
 
 coi_version=0.1.7
