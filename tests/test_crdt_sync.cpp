@@ -209,7 +209,42 @@ TEST_CASE("a received update is not echoed back") {
     CHECK(outbox.messages.empty());
 }
 
-TEST_CASE("an awareness message is ignored and the session keeps going") {
+TEST_CASE("an awareness message round-trips, and is not a sync message") {
+    const std::vector<std::byte> update = bytes({0x01, 0x02, 0x03});
+    const std::vector<std::byte> message = encode_awareness(update);
+    const std::optional<AwarenessMessage> decoded = decode_awareness(message);
+    REQUIRE(decoded.has_value());
+    CHECK(decoded->payload == update);
+    CHECK_FALSE(decode_sync(message).has_value());
+    CHECK_FALSE(decode_awareness(encode_sync(SyncKind::update, update)).has_value());
+}
+
+TEST_CASE("a local awareness state reaches the peer when the link starts") {
+    Doc a;
+    Doc b;
+    a.set_awareness_state(R"({"user":{"name":"A"}})");
+
+    Link link(a, b);
+
+    const std::optional<std::string> state = b.awareness_state(a.client_id());
+    REQUIRE(state.has_value());
+    CHECK(state->find("\"A\"") != std::string::npos);
+}
+
+TEST_CASE("an awareness change after the link started reaches the peer") {
+    Doc a;
+    Doc b;
+    Link link(a, b);
+    REQUIRE_FALSE(b.awareness_state(a.client_id()).has_value());
+
+    a.set_awareness_state(R"({"cursor":null,"user":{"name":"A","color":"#30bced"}})");
+
+    const std::optional<std::string> state = b.awareness_state(a.client_id());
+    REQUIRE(state.has_value());
+    CHECK(state->find("30bced") != std::string::npos);
+}
+
+TEST_CASE("a malformed awareness message is ignored and the session keeps going") {
     Doc doc;
     Field<double> gain;
     doc.bind("gain", gain);

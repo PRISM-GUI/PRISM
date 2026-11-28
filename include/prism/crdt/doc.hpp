@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -261,6 +262,24 @@ public:
 
     // The root map as JSON: what a peer in another language sees of this document.
     std::string to_json() const;
+
+    // Presence, in the shape the Yjs editor bindings write (y-protocols/awareness): a JSON state
+    // per client, the local one under client_id(). `{"user":{"name":"A"},"cursor":{...}}`, cursor
+    // null when the peer shows no caret. A field the bindings do not know travels on unchanged.
+    std::uint64_t client_id() const;
+    // Publishes this replica's state: the peers hear of it through on_awareness(), and a peer that
+    // connects later asks for it. "null", or empty, publishes nothing about this replica.
+    void set_awareness_state(std::string_view json);
+    [[nodiscard]] std::optional<std::string> awareness_state(std::uint64_t client) const;
+    [[nodiscard]] std::vector<std::uint64_t> awareness_clients() const;   // who is present, this one included
+    // This replica's state as an update any peer applies, or empty when it publishes none.
+    [[nodiscard]] std::vector<std::byte> encode_awareness() const;
+    // A peer's update: applies the states it carries, and never emits on_awareness() (no echo).
+    void apply_awareness(std::span<const std::byte> update);
+    core::SenderHub<std::span<const std::byte>>& on_awareness();
+    // Drops what these clients published, and tells the peers, whose marks then go: a transport
+    // attributes to a lost peer the clients it published, and calls this.
+    void forget_awareness(std::span<const std::uint64_t> clients);
 
 private:
     // bind() for the root map (an empty prefix) and for a dotted prefix under it. The header

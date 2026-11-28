@@ -15,8 +15,9 @@ namespace prism::crdt {
 
 namespace {
 
-// y-protocols' outer message types: 0 is sync, 1 is awareness, which a session ignores.
+// y-protocols' outer message types: 0 is sync, 1 is awareness.
 constexpr std::uint64_t message_type_sync = 0;
+constexpr std::uint64_t message_type_awareness = 1;
 constexpr std::uint64_t last_sync_kind = static_cast<std::uint64_t>(SyncKind::update);
 
 // lib0's var-uint, the way y-protocols and lib0 write it: seven bits per byte, low group first,
@@ -68,21 +69,49 @@ std::optional<SyncMessage> decode_sync(std::span<const std::byte> message) {
     return SyncMessage{static_cast<SyncKind>(*kind), std::vector<std::byte>(first, first + *length)};
 }
 
+std::vector<std::byte> encode_awareness(std::span<const std::byte> update) {
+    std::vector<std::byte> message;
+    message.reserve(update.size() + 8);
+    write_varuint(message, message_type_awareness);
+    write_varuint(message, update.size());
+    message.insert(message.end(), update.begin(), update.end());
+    return message;
+}
+
+std::optional<AwarenessMessage> decode_awareness(std::span<const std::byte> message) {
+    std::size_t pos = 0;
+    const std::optional<std::uint32_t> type = read_varuint(message, pos);
+    if (!type.has_value() || *type != message_type_awareness) return std::nullopt;
+    const std::optional<std::uint32_t> length = read_varuint(message, pos);
+    if (!length.has_value() || message.size() - pos < *length) return std::nullopt;
+
+    const std::byte* first = message.data() + pos;
+    return AwarenessMessage{std::vector<std::byte>(first, first + *length)};
+}
+
 SyncSession::SyncSession(Doc& doc, std::function<void(std::span<const std::byte>)> send)
     : doc_(&doc), send_(std::move(send)) {
     updates_ = doc.on_update().connect([this](std::span<const std::byte> update) {
         send_message(SyncKind::update, update);
     });
+    awareness_ = doc.on_awareness().connect([this](std::span<const std::byte> update) {
+        send_awareness(update);
+    });
 }
 
 void SyncSession::start() {
     send_message(SyncKind::step1, doc_->state_vector());
+    // A peer that connects now sees where this one's caret already was, as it does in a Yjs room.
+    if (const std::vector<std::byte> state = doc_->encode_awareness(); !state.empty()) send_awareness(state);
 }
 
 void SyncSession::receive(std::span<const std::byte> message) {
     const std::optional<SyncMessage> decoded = decode_sync(message);
-    // Awareness, or bytes that are not a sync message at all: there is nothing to answer.
-    if (!decoded.has_value()) return;
+    if (!decoded.has_value()) {
+        // Bytes that are not sync: an awareness update, or nothing to act on.
+        if (const std::optional<AwarenessMessage> peer = decode_awareness(message)) doc_->apply_awareness(peer->payload);
+        return;
+    }
     switch (decoded->kind) {
     case SyncKind::step1:
         send_message(SyncKind::step2, doc_->encode_since(decoded->payload));
@@ -96,6 +125,11 @@ void SyncSession::receive(std::span<const std::byte> message) {
 
 void SyncSession::send_message(SyncKind kind, std::span<const std::byte> payload) {
     const std::vector<std::byte> message = encode_sync(kind, payload);
+    send_(message);
+}
+
+void SyncSession::send_awareness(std::span<const std::byte> update) {
+    const std::vector<std::byte> message = encode_awareness(update);
     send_(message);
 }
 

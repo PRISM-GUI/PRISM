@@ -382,6 +382,22 @@ public:
             view->decorations = &ranges;
             return std::move(*this);
         }
+        // The peer presence this editor publishes: {anchor, caret} as either moves, in the order
+        // they are (a backwards selection has its anchor last), so a peer's mark can follow it.
+        TextHandle&& caret(Field<text::Range>& selection) && {
+            assert(editor && ".caret() is for an editor, not a text_view");
+            if (editor) editor->publish_caret(selection);
+            placed_ref.insert(&selection);
+            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(selection));
+            return std::move(*this);
+        }
+        // The other peers' carets and selections, drawn over the text and redrawn as they change.
+        TextHandle&& peers(Field<std::vector<text::PeerMark>>& marks) && {
+            placed_ref.insert(&marks);
+            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(marks));
+            view->peers = &marks;
+            return std::move(*this);
+        }
         TextHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
         // Completion (text/complete.hpp): a list under the caret as a word is typed, or on
         // Ctrl+Space, ranked against it. `source` lists what could go at the caret; or always

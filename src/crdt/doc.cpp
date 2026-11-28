@@ -13,13 +13,16 @@
 #include <memory>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include <ycpp/awareness.hpp>
 #include <ycpp/doc.hpp>
+#include <ycpp/json.hpp>
 #include <ycpp/map.hpp>
 #include <ycpp/text.hpp>
 
@@ -51,6 +54,13 @@ std::uint64_t next_client_id() {
     // 32 bits, as Yjs's own random client id is: a JS peer reads it as a plain Number and must not
     // see it rounded.
     return (seed + counter.fetch_add(1)) & 0xffffffffULL;
+}
+
+// The clock an awareness state is stamped with: one that only moves forward while the process
+// runs, which is all "this peer has been quiet too long" needs.
+std::uint64_t now_ms() {
+    const auto since_epoch = std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::milliseconds>(since_epoch).count());
 }
 
 std::vector<std::byte> copy_bytes(std::span<const ycpp::byte> bytes) {
@@ -203,9 +213,34 @@ std::size_t delta_count(const ycpp::AnyMap& op, std::string_view key) {
 } // namespace
 
 struct Doc::Impl {
-    Impl() : doc(next_client_id()), root_map(doc.map("model")) {}
+    Impl() : doc(next_client_id()), root_map(doc.map("model")), awareness(doc.client_id(), now_ms()) {
+        awareness_clients.insert(doc.client_id());
+        awareness.observe(&Impl::awareness_event, this);
+    }
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
+
+    // ycpp hands its observers a function pointer and a context: this one keeps the client set and
+    // sends a local change out, and stays quiet about a peer's update being applied here.
+    static void awareness_event(void* context, ycpp::AwarenessKind kind,
+                                const ycpp::AwarenessChanges& changes, const ycpp::Any&) {
+        static_cast<Impl*>(context)->record_awareness(kind, changes);
+    }
+
+    void record_awareness(ycpp::AwarenessKind kind, const ycpp::AwarenessChanges& changes) {
+        for (const std::uint64_t client : changes.added) awareness_clients.insert(client);
+        for (const std::uint64_t client : changes.updated) awareness_clients.insert(client);
+        for (const std::uint64_t client : changes.removed) awareness_clients.erase(client);
+        if (kind != ycpp::AwarenessKind::update || applying_awareness) return;
+        std::vector<std::uint64_t> touched(changes.added.begin(), changes.added.end());
+        touched.insert(touched.end(), changes.updated.begin(), changes.updated.end());
+        touched.insert(touched.end(), changes.removed.begin(), changes.removed.end());
+        if (touched.empty()) return;
+        const auto encoded = awareness.encode_update(touched);
+        if (!encoded) return;
+        const std::vector<std::byte> bytes = copy_bytes(*encoded);
+        awareness_updates.emit(std::span<const std::byte>(bytes));
+    }
 
     // A Document bound to one shared text: `shadow` is that text as last synced, so a local edit
     // diffs against it and a peer's delta replays onto the Document from it. `busy` marks our own
@@ -293,6 +328,12 @@ struct Doc::Impl {
     ycpp::Doc doc;
     ycpp::MapRef root_map;
     core::SenderHub<std::span<const std::byte>> updates;
+    // The peers' presence, and this replica's own: an encoded update per local change.
+    ycpp::Awareness awareness;
+    core::SenderHub<std::span<const std::byte>> awareness_updates;
+    std::set<std::uint64_t> awareness_clients;   // ycpp holds the states; this is who has one
+    bool applying_awareness = false;              // a peer's update is being applied: no echo
+    bool published_awareness = false;             // set by set_awareness_state: tell the peers
     std::vector<Binding> bindings;
     // Addresses are stable: a text's observer carries its binding as its context.
     std::vector<std::unique_ptr<TextBinding>> texts;
@@ -331,6 +372,51 @@ std::vector<std::byte> Doc::encode_since(std::span<const std::byte> peer_state) 
 }
 
 std::string Doc::to_json() const { return impl_->root_map.to_json(); }
+
+std::uint64_t Doc::client_id() const { return impl_->doc.client_id(); }
+
+void Doc::set_awareness_state(std::string_view json) {
+    if (json.empty() || json == "null") {
+        impl_->published_awareness = false;
+        impl_->awareness.set_local_state(ycpp::Any{}, now_ms());
+        return;
+    }
+    const std::expected<ycpp::Any, ycpp::Error> state = ycpp::parse_json(json);
+    if (!state) return;   // not a state this codec carries: the last one stands
+    impl_->published_awareness = true;
+    impl_->awareness.set_local_state(*state, now_ms());
+}
+
+std::optional<std::string> Doc::awareness_state(std::uint64_t client) const {
+    const ycpp::Any* state = impl_->awareness.state_of(client);
+    if (state == nullptr) return std::nullopt;
+    return ycpp::to_json(*state);
+}
+
+std::vector<std::uint64_t> Doc::awareness_clients() const {
+    return {impl_->awareness_clients.begin(), impl_->awareness_clients.end()};
+}
+
+std::vector<std::byte> Doc::encode_awareness() const {
+    if (!impl_->published_awareness) return {};
+    const std::uint64_t self = client_id();
+    const auto encoded = impl_->awareness.encode_update(std::span<const std::uint64_t>(&self, 1));
+    if (!encoded) return {};
+    return copy_bytes(*encoded);
+}
+
+void Doc::apply_awareness(std::span<const std::byte> update) {
+    if (update.empty()) return;
+    impl_->applying_awareness = true;
+    static_cast<void>(impl_->awareness.apply_update(as_ycpp(update), ycpp::Any{}, now_ms()));
+    impl_->applying_awareness = false;
+}
+
+core::SenderHub<std::span<const std::byte>>& Doc::on_awareness() { return impl_->awareness_updates; }
+
+void Doc::forget_awareness(std::span<const std::uint64_t> clients) {
+    impl_->awareness.remove_states(clients, ycpp::Any{}, now_ms());
+}
 
 // Binding never writes: the Document takes what the shared text holds, with no local edit to send
 // — its starting content is an edit made after binding, by one peer.

@@ -34,6 +34,14 @@ struct ViewOptions {
     std::string placeholder{};                  // shown, muted, while the document is empty
 };
 
+// Another peer's caret and selection in a shared text (crdt::Presence fills these).
+struct PeerMark {
+    Range selection;   // begin is the peer's anchor, end its caret: backwards when begin > end
+    render::Color color;
+    std::string name;
+    bool operator==(const PeerMark&) const = default;
+};
+
 class View {
 public:
     explicit View(Document& doc, ViewOptions options = {});
@@ -84,6 +92,11 @@ public:
     std::optional<Marks> marks;
     // Ranges the app highlights, shown focused or not: a SQL error's token, search matches.
     const core::Field<std::vector<Range>>* decorations = nullptr;
+
+    // Another peer's presence, drawn over the text: its selection tinted, its caret a 2 px bar in
+    // its colour with its name on a flag above, white or black by contrast. Read-only: an editor's
+    // own caret and selection are `marks`, and an editor shows these whether it is focused or not.
+    const core::Field<std::vector<PeerMark>>* peers = nullptr;
 
     // Geometry, in the view's coordinates ((0, 0) is its corner). Each lays out what it needs.
     [[nodiscard]] Position hit(core::Point p);                      // the position nearest a point
@@ -159,6 +172,9 @@ private:
                     const ui::Theme& theme, float dx) const;
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
+    // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).
+    void draw_peer(render::DrawList& dl, const PeerMark& mark);
+    void draw_peer_name(render::DrawList& dl, const PeerMark& mark, const core::Rect& bar);
     void draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
                     render::Color color, bool with_newline, float dx) const;
 };

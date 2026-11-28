@@ -22,8 +22,10 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
@@ -528,4 +530,107 @@ TEST_CASE("a gradient renders from its start colour to its end colour") {
     const auto* top = frame.at(frame.w / 2, y);
     const auto* bottom = frame.at(frame.w / 2, std::min(frame.h - 5, y + 6));
     CHECK(std::abs(top[2] - bottom[2]) <= 3);   // a horizontal gradient does not change down a column
+}
+
+namespace {
+
+// An editor alone in the window with a peer's presence over its second line. No padding, no
+// gutter: the view's coordinates are the frame's.
+struct PeerEditor {
+    text::Document doc{"first line\nsecond line"};
+    Field<std::vector<text::PeerMark>> peers;
+    std::shared_ptr<text::View> shown;
+    void view(WidgetTree::ViewBuilder& vb) {
+        auto handle = vb.text_editor(doc, {.view = {.family = FontRole::Mono, .padding = 0}});
+        shown = handle.view;
+        std::move(handle).peers(peers);
+    }
+};
+
+// "second" selected on the second line, the peer's caret at its end.
+text::PeerMark second_word() {
+    return text::PeerMark{text::Range{{1, 0}, {1, 6}}, Color::rgba(48, 188, 237), "B"};
+}
+
+struct PeerFrames {
+    Frame plain, marked;
+    core::Rect caret;          // the peer's caret, in frame coordinates (the view's own)
+    float selection_right = 0.f;   // where its selection ends
+};
+
+PeerFrames render_peer(Rig& rig, float scale, text::PeerMark mark) {
+    PeerEditor model;
+    WidgetTree tree{model};
+    PeerFrames out;
+    out.plain = rig.render<PeerEditor>(tree, scale, "peer-plain");
+    model.peers.set({mark});
+    out.marked = rig.render<PeerEditor>(tree, scale, "peer-mark");
+    out.caret = model.shown->caret_rect(mark.selection.end);
+    out.selection_right = model.shown->caret_x(mark.selection.end);
+    return out;
+}
+
+// The columns that differ between the two frames on the last row of the caret's line: the
+// selection's tint. That row is clear of the glyphs and of the peer's flag, both of which stand
+// above it; its caret bar lies inside the selection.
+std::pair<int, int> tint_extent(const PeerFrames& f, int s) {
+    const float k = static_cast<float>(s);
+    const int row = static_cast<int>((f.caret.origin.y.raw() + f.caret.extent.h.raw()) * k) - 1;
+    int left = f.marked.w, right = -1;
+    for (int y = std::max(0, row - s + 1); y <= row; ++y)
+        for (int x = 0; x < f.marked.w; ++x)
+            if (f.marked.differs(f.plain, x, y, 10)) {
+                left = std::min(left, x);
+                right = std::max(right, x);
+            }
+    return {left, right};
+}
+
+void check_peer_mark(float scale) {
+    Rig rig;
+    const text::PeerMark mark = second_word();
+    const PeerFrames f = render_peer(rig, scale, mark);
+    const int s = device_scale(f.marked);
+
+    // The caret: a 2 px bar in the peer's colour, on the peer's line.
+    const float k = static_cast<float>(s);
+    const int x = static_cast<int>((f.caret.origin.x.raw() + 1.f) * k);
+    const int y = static_cast<int>((f.caret.origin.y.raw() + f.caret.extent.h.raw() / 2.f) * k);
+    INFO("scale " << scale << ": peer caret at " << x << ", " << y);
+    CHECK(near_color(f.marked.at(x, y), mark.color));
+    CHECK_FALSE(near_color(f.plain.at(x, y), mark.color));
+
+    // Its name's flag, in the same colour, above the caret's line.
+    const auto seen = pixels_of(f.marked, mark.color, s);
+    REQUIRE(seen.has_value());
+    CHECK(seen->origin.y.raw() < f.caret.origin.y.raw());
+
+    // Its selection, tinted from the line's start to its end.
+    const auto [left, right] = tint_extent(f, s);
+    INFO("scale " << scale << ": tint [" << left << ", " << right << "], the selection ends at "
+         << static_cast<int>(f.selection_right * k));
+    CHECK(left <= s);
+    CHECK(std::abs(right - static_cast<int>(f.selection_right * k)) <= 3 * s);
+}
+
+} // namespace
+
+TEST_CASE("a peer's mark is its colour at the caret and tints its selection, at 1x") { check_peer_mark(1.f); }
+TEST_CASE("a peer's mark is its colour at the caret and tints its selection, at 2x (HiDPI)") { check_peer_mark(2.f); }
+
+TEST_CASE("a backwards peer selection is tinted the same") {
+    Rig rig;
+    const text::PeerMark forward = second_word();
+    text::PeerMark backward = forward;
+    backward.selection = {forward.selection.end, forward.selection.begin};   // anchor after the caret
+
+    const PeerFrames f = render_peer(rig, 1.f, forward);
+    const PeerFrames b = render_peer(rig, 1.f, backward);
+    const auto [forward_left, forward_right] = tint_extent(f, 1);
+    const auto [backward_left, backward_right] = tint_extent(b, 1);
+    INFO("forward [" << forward_left << ", " << forward_right << "], backwards ["
+         << backward_left << ", " << backward_right << "]");
+    REQUIRE(forward_right > forward_left);
+    CHECK(std::abs(forward_left - backward_left) <= 2);
+    CHECK(std::abs(forward_right - backward_right) <= 3);
 }

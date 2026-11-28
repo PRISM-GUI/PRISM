@@ -182,6 +182,24 @@ TEST_CASE("a peer that left gets nothing, and unknown ids are no-ops") {
     CHECK(b.from_room.empty());
 }
 
+TEST_CASE("a peer that leaves is dropped from the others' awareness") {
+    Board board;
+    Peer a;
+    Peer b;
+    connect(board.room, {{1, &a}, {2, &b}});
+
+    a.doc.set_awareness_state(R"({"user":{"name":"A"}})");
+    settle(board.room, {{1, &a}, {2, &b}});
+    REQUIRE(board.doc.awareness_state(a.doc.client_id()).has_value());
+    REQUIRE(b.doc.awareness_state(a.doc.client_id()).has_value());
+
+    board.room.leave(1);
+    settle(board.room, {{2, &b}});
+
+    CHECK_FALSE(board.doc.awareness_state(a.doc.client_id()).has_value());
+    CHECK_FALSE(b.doc.awareness_state(a.doc.client_id()).has_value());
+}
+
 TEST_CASE("a late joiner catches up with the room's document") {
     Board board;
     Peer a;

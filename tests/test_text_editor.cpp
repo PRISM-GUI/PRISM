@@ -285,6 +285,31 @@ TEST_CASE("a caret inside the block a peer changed keeps its byte, clamped") {
     CHECK(r.ed.caret() == Position{1, 1});
 }
 
+// What a peer's presence reads: {anchor, caret}, in the order they stand, so a selection made
+// backwards keeps its direction.
+TEST_CASE("moving the caret and selecting publish {anchor, caret}") {
+    Rig r{"hello world"};
+    core::Field<Range> published;
+    r.ed.publish_caret(published);
+    CHECK(published.get() == Range{{0, 0}, {0, 0}});
+
+    r.ed.set_caret({0, 5});
+    CHECK(published.get() == Range{{0, 5}, {0, 5}});
+
+    r.ed.set_caret({0, 8}, true);
+    CHECK(published.get() == Range{{0, 5}, {0, 8}});
+
+    r.ed.set_caret({0, 1}, true);
+    CHECK(published.get() == Range{{0, 5}, {0, 1}});   // anchor after caret: still news of both
+
+    r.key(keys::end);   // a move by key publishes too, and drops the selection
+    CHECK(published.get() == Range{{0, 11}, {0, 11}});
+
+    r.type("!");
+    CHECK(r.doc.text() == "hello world!");
+    CHECK(published.get() == Range{{0, 12}, {0, 12}});
+}
+
 // --- In a window: vb.text_editor(doc) -------------------------------------------------------
 
 #include <prism/app/event_routing.hpp>

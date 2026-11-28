@@ -99,6 +99,7 @@ View::Marks Editor::marks() const {
 void Editor::show() {
     view.marks = marks();
     view.reveal(caret_);
+    if (caret_field_) caret_field_->set(Range{anchor_, caret_});
 }
 
 // The bracket at the caret (else just before it) and its match, counting nesting across blocks.
@@ -143,6 +144,11 @@ void Editor::set_caret(Position p, bool extend) {
     if (!extend) anchor_ = caret_;
     column_x_ = -1.f;
     show();
+}
+
+void Editor::publish_caret(core::Field<Range>& caret) {
+    caret_field_ = &caret;
+    caret.set(Range{anchor_, caret_});
 }
 
 void Editor::move(Position to, bool extend) {

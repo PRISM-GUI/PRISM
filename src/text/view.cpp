@@ -42,6 +42,16 @@ std::optional<render::Color> minimap_color(Style s, const ui::Theme& t) {
     default: return std::nullopt;
     }
 }
+
+// A peer's selection: its own colour as a wash over the text.
+render::Color peer_tint(render::Color c) { return render::Color::rgba(c.r, c.g, c.b, 60); }
+
+// A peer's name, read on its colour's flag: dark on a light one, light on a dark one.
+render::Color text_on(render::Color c) {
+    const float luma = 0.299f * static_cast<float>(c.r) + 0.587f * static_cast<float>(c.g) +
+                       0.114f * static_cast<float>(c.b);
+    return luma > 140.f ? render::Color::rgba(24, 24, 24) : render::Color::rgba(255, 255, 255);
+}
 } // namespace
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
@@ -193,6 +203,8 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         if (r.origin.y.raw() + r.extent.h.raw() > 0.f && r.origin.y.raw() < size.h.raw())
             dl.filled_rect(Rect{r.origin, Size{Width{2.f}, r.extent.h}}, theme.cursor);
     }
+    if (peers)
+        for (const PeerMark& mark : peers->get()) draw_peer(dl, mark);
     if (options_.minimap) draw_minimap(dl, theme);
     dl.clip_pop();
     clamp_scroll();   // the blocks just laid out replaced their estimates
@@ -232,6 +244,12 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     }
     if (decorations)
         for (const Range& h : decorations->get()) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
+    if (peers)
+        for (const PeerMark& mark : peers->get()) {
+            const Range selection{std::min(mark.selection.begin, mark.selection.end),
+                                  std::max(mark.selection.begin, mark.selection.end)};
+            if (!selection.empty()) draw_range(dl, i, l, top, selection, peer_tint(mark.color), true, dx);
+        }
     if (marks) {
         for (const Range& h : marks->highlights) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
         draw_range(dl, i, l, top, {std::min(marks->caret, marks->anchor), std::max(marks->caret, marks->anchor)},
@@ -286,6 +304,36 @@ void View::draw_preedit(render::DrawList& dl, const ui::Theme& theme) {
     dl.text(marks->preedit, at.origin, style_.size, theme.text, 0.f, render::TextAnchor::TopLeft, font);
     dl.filled_rect(Rect{Point{at.origin.x, Y{at.origin.y.raw() + h - 2.f}}, Size{Width{w}, Height{1.f}}}, theme.text);
     dl.filled_rect(Rect{Point{X{at.origin.x.raw() + caret}, at.origin.y}, Size{Width{2.f}, Height{h}}}, theme.cursor);
+}
+
+// A peer's caret: a 2 px bar in its colour where it stands, with its name on a flag above. A peer
+// whose position names a block that is gone shows nothing, as a Yjs binding does on a stale one.
+void View::draw_peer(render::DrawList& dl, const PeerMark& mark) {
+    const Position head = mark.selection.end;
+    if (head.block >= doc_.size()) return;
+    const Rect bar = caret_rect(head);
+    const bool in_sight = bar.origin.y.raw() + bar.extent.h.raw() > 0.f &&
+                          bar.origin.y.raw() < viewport_h.raw();
+    if (!in_sight) return;
+    dl.filled_rect(Rect{bar.origin, Size{Width{2.f}, bar.extent.h}}, mark.color);
+    draw_peer_name(dl, mark, bar);
+}
+
+void View::draw_peer_name(render::DrawList& dl, const PeerMark& mark, const Rect& bar) {
+    if (mark.name.empty()) return;
+    // The flag is one line box tall, so it fits above its own line and its text stays inside it.
+    const float h = bar.extent.h.raw();
+    const float size = 0.65f * h;
+    const render::FontStyle font{options_.family};
+    const float pad = 4.f;
+    const float w = ui::text_width(style_.measurer, mark.name, size, font) + 2.f * pad;
+    // Above its line, as the bindings draw it; below the line when the view's top is in the way.
+    const float top = bar.origin.y.raw() >= h ? bar.origin.y.raw() - h : bar.origin.y.raw() + h;
+    const Rect flag{Point{X{bar.origin.x.raw() - 1.f}, Y{top}}, Size{Width{w}, Height{h}}};
+    dl.rounded_rect(flag, mark.color, 3.f);
+    const float text_top = top + (h - ui::line_height(style_.measurer, size, font)) / 2.f;
+    dl.text(mark.name, Point{X{flag.origin.x.raw() + pad}, Y{text_top}}, size, text_on(mark.color), 0.f,
+            render::TextAnchor::TopLeft, font);
 }
 
 // The line holding `byte`: the last whose start is at or before it, so the caret at a wrap point
