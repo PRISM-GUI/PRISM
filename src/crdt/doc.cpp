@@ -89,8 +89,9 @@ std::optional<Value> current_value(const ycpp::MapRef& map, std::string_view key
     return output_value(*output);
 }
 
-void write_value(ycpp::MapRef& map, std::string_view key, const Value& value) {
-    map.set(key, input_for(value));
+// A scalar is never nested too deep, the one error a set reports; a refused write sends nothing.
+bool write_value(ycpp::MapRef& map, std::string_view key, const Value& value) {
+    return map.set(key, input_for(value)).has_value();
 }
 
 std::vector<std::byte> encoded_state_vector(const ycpp::Doc& doc) {
@@ -185,7 +186,7 @@ void Doc::field_changed(std::string_view map_path, std::string_view key, const V
     // write, which walks the document; upgrade: a transaction origin and an update observer, and
     // emit what it reports for a local origin only.
     const std::vector<std::byte> before = encoded_state_vector(impl_->doc);
-    write_value(impl_->root_map, name, value);
+    if (!write_value(impl_->root_map, name, value)) return;
     const std::vector<std::byte> update = encoded_since(impl_->doc, before);
     if (!update.empty()) impl_->updates.emit(std::span<const std::byte>(update));
 }
