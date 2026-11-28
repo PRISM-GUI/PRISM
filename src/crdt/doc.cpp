@@ -3,6 +3,8 @@
 #include <prism/core/utf8.hpp>
 #include <prism/text/document.hpp>
 
+#include "utf16.hpp"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -24,6 +26,7 @@
 #include <ycpp/doc.hpp>
 #include <ycpp/json.hpp>
 #include <ycpp/map.hpp>
+#include <ycpp/relative_position.hpp>
 #include <ycpp/text.hpp>
 
 namespace prism::crdt {
@@ -129,32 +132,6 @@ std::vector<std::byte> encoded_since(const ycpp::Doc& doc, std::span<const std::
     return copy_bytes(doc.encode_state_as_update(decoded_state_vector(peer_state)));
 }
 
-// Yjs counts positions in UTF-16 code units: a code point above U+FFFF (four UTF-8 bytes) takes
-// two, every other one takes one.
-// simplify: counted from the start of the text on every edit, O(n); upgrade: a UTF-16 count kept
-// in the Document's sum tree.
-std::size_t utf16_units(std::string_view text, std::size_t bytes) {
-    std::size_t units = 0;
-    for (std::size_t i = 0; i < std::min(bytes, text.size());) {
-        const std::size_t after = core::utf8::next(text, i);
-        units += after - i == 4 ? 2 : 1;
-        i = after;
-    }
-    return units;
-}
-
-// The byte offset `units` UTF-16 code units after the byte offset `from` (clamped to the end).
-std::size_t byte_offset(std::string_view text, std::size_t from, std::size_t units) {
-    std::size_t i = from;
-    while (units > 0 && i < text.size()) {
-        const std::size_t after = core::utf8::next(text, i);
-        const std::size_t width = after - i == 4 ? 2 : 1;
-        units = units > width ? units - width : 0;
-        i = after;
-    }
-    return i;
-}
-
 // The changed run in the middle of two texts, both ends cut back to a code point start so no UTF-8
 // sequence is split (typing é after é must not cut between its two bytes).
 struct Difference {
@@ -231,11 +208,13 @@ struct Doc::Impl {
         for (const std::uint64_t client : changes.added) awareness_clients.insert(client);
         for (const std::uint64_t client : changes.updated) awareness_clients.insert(client);
         for (const std::uint64_t client : changes.removed) awareness_clients.erase(client);
-        if (kind != ycpp::AwarenessKind::update || applying_awareness) return;
         std::vector<std::uint64_t> touched(changes.added.begin(), changes.added.end());
         touched.insert(touched.end(), changes.updated.begin(), changes.updated.end());
         touched.insert(touched.end(), changes.removed.begin(), changes.removed.end());
-        if (touched.empty()) return;
+        // Presence rebuilds its marks on any state change, a peer's applied one included; only an
+        // update carries one to the peers, so an applied one stays off the wire.
+        if (kind == ycpp::AwarenessKind::update && !touched.empty()) awareness_changed.emit();
+        if (kind != ycpp::AwarenessKind::update || applying_awareness || touched.empty()) return;
         const auto encoded = awareness.encode_update(touched);
         if (!encoded) return;
         const std::vector<std::byte> bytes = copy_bytes(*encoded);
@@ -259,6 +238,13 @@ struct Doc::Impl {
         bool busy = false;
     };
 
+    // The binding of one shared text, or null when this replica does not edit it.
+    TextBinding* binding_for(std::string_view name) const {
+        for (const std::unique_ptr<TextBinding>& binding : texts)
+            if (std::string_view(binding->key) == name) return binding.get();
+        return nullptr;
+    }
+
     // A local edit: the whole text against the shadow, sent as one delete and one insert.
     void text_local(TextBinding& b) {
         if (b.busy) return;
@@ -267,8 +253,8 @@ struct Doc::Impl {
         // that changed.
         const std::string now = b.document->text();
         const Difference change = difference(b.shadow, now);
-        const std::size_t at = utf16_units(b.shadow, change.begin);
-        const std::size_t gone = utf16_units(b.shadow, change.old_end) - at;
+        const std::size_t at = utf16::units(b.shadow, change.begin);
+        const std::size_t gone = utf16::units(b.shadow, change.old_end) - at;
         if (gone == 0 && change.inserted.empty()) return;
         // A Yjs text holds valid UTF-8 only: what is not becomes U+FFFD, so the insert cannot be
         // refused, and the Document takes the same replacement below.
@@ -308,10 +294,10 @@ struct Doc::Impl {
                 continue;
             }
             if (const std::size_t gone = delta_count(op, "delete"); gone > 0) {
-                peer_edit(b, at, byte_offset(b.shadow, at, gone), {});
+                peer_edit(b, at, utf16::byte_at(b.shadow, at, gone), {});
                 continue;
             }
-            at = byte_offset(b.shadow, at, delta_count(op, "retain"));
+            at = utf16::byte_at(b.shadow, at, delta_count(op, "retain"));
         }
         b.busy = false;
     }
@@ -331,6 +317,7 @@ struct Doc::Impl {
     // The peers' presence, and this replica's own: an encoded update per local change.
     ycpp::Awareness awareness;
     core::SenderHub<std::span<const std::byte>> awareness_updates;
+    core::SenderHub<> awareness_changed;   // any state changed, a peer's applied one too
     std::set<std::uint64_t> awareness_clients;   // ycpp holds the states; this is who has one
     bool applying_awareness = false;              // a peer's update is being applied: no echo
     bool published_awareness = false;             // set by set_awareness_state: tell the peers
@@ -416,6 +403,38 @@ core::SenderHub<std::span<const std::byte>>& Doc::on_awareness() { return impl_-
 
 void Doc::forget_awareness(std::span<const std::uint64_t> clients) {
     impl_->awareness.remove_states(clients, ycpp::Any{}, now_ms());
+}
+
+core::SenderHub<>& Doc::on_awareness_changed() { return impl_->awareness_changed; }
+
+std::vector<std::uint64_t> Doc::check_awareness(std::uint64_t now) {
+    const auto outdated = impl_->awareness.check_outdated(now);
+    return {outdated.begin(), outdated.end()};
+}
+
+std::optional<std::string> Doc::sticky_position(std::string_view key, std::size_t byte) const {
+    const Impl::TextBinding* binding = impl_->binding_for(key);
+    if (binding == nullptr || binding->document == nullptr) return std::nullopt;
+    const std::string text = binding->document->text();
+    const std::optional<ycpp::RelativePosition> position =
+        binding->text.sticky_index(utf16::units(text, byte));
+    if (!position.has_value()) return std::nullopt;
+    return ycpp::relative_position_to_json(*position);
+}
+
+std::optional<std::size_t> Doc::resolved_offset(std::string_view key,
+                                                std::string_view position_json) const {
+    const Impl::TextBinding* binding = impl_->binding_for(key);
+    if (binding == nullptr || binding->document == nullptr) return std::nullopt;
+    const std::optional<ycpp::RelativePosition> position =
+        ycpp::relative_position_from_json(position_json);
+    if (!position.has_value()) return std::nullopt;
+    const std::optional<ycpp::AbsolutePosition> absolute = impl_->doc.absolute_position(*position);
+    if (!absolute.has_value() || absolute->parent.has_value() ||
+        std::string_view(absolute->name) != key)
+        return std::nullopt;
+    const std::string text = binding->document->text();
+    return utf16::byte_at(text, 0, absolute->index);
 }
 
 // Binding never writes: the Document takes what the shared text holds, with no local edit to send

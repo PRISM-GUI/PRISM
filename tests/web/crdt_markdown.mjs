@@ -24,6 +24,8 @@ if (!url || !executablePath) {
 
 const READY = 'md ready';
 const CHANGE = /^md (A|B) (\d+) ([0-9a-f]{16})$/;
+// `peers <A|B> <count> <name>@<block>:<byte>...`: the carets this peer sees, one entry per peer.
+const PEERS = /^peers (A|B) (\d+)((?: \S+@\d+:\d+)*)$/;
 const START_WAIT_MS = 20000;
 const SETTLED_MS = 1000; // how long the app must have been up: the service worker reloads the page once
 const CONVERGE_WAIT_MS = 8000;
@@ -46,6 +48,7 @@ async function until(check, timeoutMs) {
 
 const lines = []; // { text, at }: every console line, in order
 const changes = []; // { peer, bytes, hash }: the change lines, in order
+const peerMarks = []; // { peer, marks: [{ name, block, byte }] }: the presence lines, in order
 let page;
 let browser;
 let cdp;
@@ -120,6 +123,20 @@ try {
       const [, peer, bytes, hash] = change;
       changes.push({ peer, bytes: Number(bytes), hash });
     }
+    const presence = PEERS.exec(text);
+    if (presence) {
+      const [, peer, , entries] = presence;
+      const marks = entries
+        .trim()
+        .split(' ')
+        .filter((entry) => entry !== '')
+        .map((entry) => {
+          const [name, at] = entry.split('@');
+          const [block, byte] = at.split(':').map(Number);
+          return { name, block, byte };
+        });
+      peerMarks.push({ peer, marks });
+    }
   });
   page.on('pageerror', (error) => lines.push({ text: `page error: ${error.message}`, at: Date.now() }));
 
@@ -179,6 +196,28 @@ try {
   }
 
   console.log(`ok: both typed, and both ended on ${settled.bytes} bytes, ${settled.hash}`);
+
+  // Presence: each editor publishes its caret, and each peer logs where it sees the other. Move B's
+  // caret to the end and type there: A's next line must carry B at that caret, not at the top.
+  const seenPeerLines = peerMarks.filter((line) => line.peer === 'A').length;
+  await clickAt(SOURCE.B);
+  await page.keyboard.press('Control+End');
+  await sleep(150);
+  await typeText('Z');
+  const followed = await until(() => {
+    const seen = peerMarks.filter((line) => line.peer === 'A').slice(seenPeerLines);
+    return (
+      seen.find((line) =>
+        line.marks.some((mark) => mark.name === 'B' && (mark.block > 0 || mark.byte > 0)),
+      ) ?? null
+    );
+  }, CONVERGE_WAIT_MS);
+  if (followed === null) {
+    await fail(`A did not log B's caret at its new position within ${CONVERGE_WAIT_MS} ms`);
+  }
+  const followedMark = followed.marks.find((mark) => mark.name === 'B');
+  console.log(`ok: A sees B's caret at ${followedMark.block}:${followedMark.byte}`);
+
   console.log('PASS: each replica followed the other through the sync session');
   await browser.close();
   process.exit(0);

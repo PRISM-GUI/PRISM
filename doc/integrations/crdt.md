@@ -82,6 +82,47 @@ doc.bind_text("markdown", source);
 and a read-only preview rebuilt on every change, and `tests/web/crdt_markdown.mjs` types on both
 sides in a browser to check they converge.
 
+## Presence
+
+Each peer can publish its caret and selection, and draw the other peers' over the text. One
+`Presence` per shared text does it, next to the editor that writes the local selection:
+
+```cpp
+crdt::Presence presence(doc, "markdown", source,
+                        crdt::User{"A", core::Color::rgba(0x30, 0xbc, 0xed)});
+
+vb.text_editor(source).caret(presence.mine).peers(presence.others);
+```
+
+`caret` hands the editor `presence.mine`, the selection as `{anchor, caret}` in the order they stand
+(a backwards selection keeps its direction); `peers` draws `presence.others`, one `text::PeerMark`
+per peer with the name and colour that peer published. Nothing is published until the editor first
+moves the caret, and a peer with no caret publishes `cursor: null`.
+
+The state travels in Yjs awareness, in the shape the Yjs editor bindings write, so a `y-codemirror`
+peer on the other side of a hub reads the same carets and its own show up here:
+
+```json
+{"user": {"name": "A", "color": "#30bced", "colorLight": "#30bced33"},
+ "cursor": {"anchor": {"tname": "markdown", "item": {"client": 12, "clock": 3}, "assoc": 0},
+            "head":   {"tname": "markdown", "item": {"client": 12, "clock": 3}, "assoc": 0}}}
+```
+
+`anchor` and `head` are Yjs relative positions (`relativePositionToJSON`), as objects rather than
+strings, so a mark stays on the character it was on when a peer types before it or deletes around
+it. A state with no `user.name` or `user.color`, a cursor that is not an object, or a position that
+no longer resolves shows nothing and never throws; fields this code does not know travel on
+untouched.
+
+Call `tick(now_ms)` from the app's periodic work, with the clock the `Doc` stamps its awareness
+with (steady-clock milliseconds, so a frame-clock callback that fires once a second is the natural
+place): it renews this replica's state, which keeps the peers from timing it out, and drops peers
+quiet for 30 s, the Yjs default. A peer that comes back with a higher clock is shown again.
+
+`examples/crdt_markdown` wires it: each editor draws the other's caret, and each peer logs
+`peers <A|B> <count> <name>@<block>:<byte>...` whenever the peers it sees change, which
+`tests/web/crdt_markdown.mjs` reads after typing on the other side.
+
 ## Over the network
 
 Step 2 turns a `Doc` into something a network carries (`doc/design/sync.md`). The pieces are

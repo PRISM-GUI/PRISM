@@ -368,7 +368,7 @@ if crdt_on
   ycpp_dep = dependency('ycpp', default_options : ['text=enabled'])
   # Room is the relay on its own, so a transport that is not cpp-httplib (the board's server) keeps
   # it: no sockets, no threads, no prism-net.
-  crdt_sources = ['crdt/doc.cpp', 'crdt/sync.cpp', 'crdt/room.cpp']
+  crdt_sources = ['crdt/doc.cpp', 'crdt/sync.cpp', 'crdt/room.cpp', 'crdt/presence.cpp']
   crdt_deps = [prism_core_dep, ycpp_dep]
   # Hub and Client are transports over cpp-httplib's WebSocket server and client, the dependency
   # prism-net already brings. Without it prism-crdt still builds, with no way to reach a peer.

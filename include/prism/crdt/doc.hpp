@@ -25,6 +25,8 @@ class Document;   // bind_text: the Document type, kept out of this header (ycpp
 
 namespace prism::crdt {
 
+class Presence;   // the carets of the peers editing one bound text
+
 // What one shared key holds: the scalars a Yjs map carries, in the shape a peer in another
 // language reads back. bind() converts to and from T, so ycpp stays in src/crdt/.
 using Value = std::variant<std::monostate, std::int64_t, double, bool, std::string>;
@@ -282,6 +284,21 @@ public:
     void forget_awareness(std::span<const std::uint64_t> clients);
 
 private:
+    // Presence: the binding's two conversions, so ycpp stays in src/crdt/. The byte offset of the
+    // bound Document as the relative position JSON a Yjs editor writes, and the byte offset a
+    // peer's relative position resolves to in it. Either is nullopt when the key has no binding,
+    // or the position names no item of this text: a malformed or stale state shows nothing.
+    friend class Presence;
+    [[nodiscard]] std::optional<std::string> sticky_position(std::string_view key,
+                                                             std::size_t byte) const;
+    [[nodiscard]] std::optional<std::size_t> resolved_offset(std::string_view key,
+                                                             std::string_view position_json) const;
+    // Emits when any awareness state changed, this replica's included: the marks are rebuilt.
+    core::SenderHub<>& on_awareness_changed();
+    // Renews the local state when half the timeout went by, and drops the peers quiet for the
+    // whole of it. Returns the clients dropped.
+    std::vector<std::uint64_t> check_awareness(std::uint64_t now_ms);
+
     // bind() for the root map (an empty prefix) and for a dotted prefix under it. The header
     // converts T to a Value and back, and hands over the connection that reports the field's own
     // edits, because a SenderHub<const T&> cannot be named without T.

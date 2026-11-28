@@ -407,6 +407,13 @@ if prism_crdt_dep.found()
     dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
 endif
 
+# crdt::Presence: each peer's caret, name and selection through Yjs awareness (doc/design/sync.md,
+# step 6). ycpp is here to read the wire shape back and to build the y-codemirror fixture.
+if prism_crdt_dep.found()
+  test('crdt_presence', executable('test_crdt_presence', files('test_crdt_presence.cpp'),
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
 # crdt::SyncSession and the y-protocols sync codec (doc/design/sync.md, "Step 2").
 if prism_crdt_dep.found()
   test('crdt_sync', executable('test_crdt_sync', files('test_crdt_sync.cpp'),
