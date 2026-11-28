@@ -226,7 +226,8 @@ public:
     // code, so every peer starts from the same ones and nobody pushes a default over a value. What
     // travels is a real local edit. Takes a crdt::Field too: it is-a core::Field, and binding does
     // not care which. A widget-typed field (a slider, a dropdown) shares its `.value` member; its
-    // own settings stay local to this replica.
+    // own settings stay local to this replica. The field stays at its address while bound (a model
+    // struct is not moved once attached).
     template <typename T>
     void bind(std::string_view key, core::Field<T>& field) {
         bind_under({}, key, field);
@@ -241,7 +242,10 @@ public:
     // so each follows the other. Binding never writes: the document takes what the shared text
     // holds, even when it is empty. A local edit goes out as one delete and one insert; a peer's
     // edit lands in the Document with no undo step, dropping its undo history. A Document destroyed
-    // before its Doc is let go of, like a field (the `alive` token of bind_under).
+    // before its Doc is let go of, like a field (the `alive` token of bind_under). The Document
+    // stays at its address while bound, as a bound field or a Document an editor shows does: a
+    // move would carry the binding's callback to the new object while the binding writes to the
+    // old one.
     // Qualified in full: `text` also names the member function declared just below.
     void bind_text(std::string_view key, prism::text::Document& document);
 
