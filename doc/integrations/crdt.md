@@ -234,7 +234,7 @@ another machine has to reach it (`.host = "0.0.0.0"` in `crdt_hub`'s `main.cpp`)
 | `Derived` | no: it is recomputed on each peer from what arrived |
 | `Shared`, `Channel`, `Latest` | no: fast local streams, cross-thread, never durable |
 | `core::Field<T>` | no: local by construction, and the marker that says so |
-| `crdt::List` | not yet: step 3 of the design |
+| `crdt::List<T>` | yes, once a `Doc` binds it with `bind_list` (step 4 of the design) |
 
 ## What to know before you share a field
 

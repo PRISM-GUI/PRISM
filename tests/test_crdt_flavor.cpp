@@ -34,8 +34,10 @@ TEST_CASE("bind walks the struct") {
         prism::crdt::Field<int> a;
         prism::core::Field<int> local;
         prism::crdt::Field<prism::ui::Slider<double>> gain;
+        prism::crdt::List<int> tags;
         struct In {
             prism::crdt::Field<bool> on;
+            prism::crdt::List<int> steps;
         } in;
     };
 
@@ -61,5 +63,15 @@ TEST_CASE("bind walks the struct") {
     CHECK(model_b.gain.get().value == 0.8);   // a widget shares its value, not its range
     CHECK(model_b.gain.get().max == 1.0);
     CHECK(model_b.local.get() == 0);   // a core::Field stays where it was set
+
+    model_a.tags.push_back(5);
+    model_a.tags.push_back(7);
+    CHECK(model_b.tags.size() == 2);
+    CHECK(model_b.tags[0] == 5);
+    CHECK(model_b.tags[1] == 7);
+
+    model_a.in.steps.push_back(3);
+    CHECK(model_b.in.steps.size() == 1);
+    CHECK(model_b.in.steps[0] == 3);
 }
 #endif

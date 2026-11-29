@@ -3,14 +3,18 @@
 #include <prism/core/connection.hpp>
 #include <prism/core/enum_names.hpp>
 #include <prism/core/field.hpp>
+#include <prism/crdt/list.hpp>
 
+#include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -211,6 +215,127 @@ struct Tracked_key {
 
 } // namespace value_detail
 
+// A list item as the shared map holds it: one "v" for a shared scalar, one entry per crdt::Field
+// member for a struct (dotted under a nested struct, as Doc::map does for fields). This is the
+// templated half of the list binding; the non-template half in src/crdt/doc.cpp speaks ycpp and
+// never names T.
+namespace list_detail {
+
+using Fields = std::vector<std::pair<std::string, Value>>;
+
+#if __cpp_impl_reflection
+
+inline std::string member_name(std::string_view prefix, std::string_view name) {
+    if (prefix.empty()) return std::string(name);
+    return std::string(prefix) + '.' + std::string(name);
+}
+
+template <typename T>
+void encode_members(const T& item, std::string_view prefix, Fields& out) {
+    static constexpr auto members = std::define_static_array(
+        std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
+    template for (constexpr auto m : members) {
+        using M = std::remove_cvref_t<typename[:std::meta::type_of(m):]>;
+        const std::string name = member_name(prefix, std::meta::identifier_of(m));
+        if constexpr (is_crdt_field_v<M>) {
+            out.emplace_back(name, value_detail::to_shared_value(item.[:m:].get()));
+        } else if constexpr (std::is_class_v<M> && reflect_detail::has_crdt_fields<M>()) {
+            encode_members(item.[:m:], name, out);
+        }
+    }
+}
+
+// Only the fields a peer sent: one absent, or of another type, leaves the member at its default.
+template <typename T>
+void decode_members(T& item, const Fields& fields, std::string_view prefix) {
+    static constexpr auto members = std::define_static_array(
+        std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::unchecked()));
+    template for (constexpr auto m : members) {
+        using M = std::remove_cvref_t<typename[:std::meta::type_of(m):]>;
+        const std::string name = member_name(prefix, std::meta::identifier_of(m));
+        if constexpr (is_crdt_field_v<M>) {
+            const auto found = std::ranges::find_if(fields, [&name](const auto& field) {
+                return field.first == name;
+            });
+            if (found != fields.end()) {
+                auto next = item.[:m:].get();
+                if (value_detail::from_shared_value(found->second, next)) {
+                    item.[:m:].set(std::move(next));
+                }
+            }
+        } else if constexpr (std::is_class_v<M> && reflect_detail::has_crdt_fields<M>()) {
+            decode_members(item.[:m:], fields, name);
+        }
+    }
+}
+
+#endif // __cpp_impl_reflection
+
+template <typename T>
+inline constexpr bool shared_item_v =
+    value_detail::shared_scalar<T> || value_detail::shared_through_value<T>;
+
+template <typename T>
+Fields encode_item(const T& item) {
+    if constexpr (shared_item_v<T>) {
+        return {{"v", value_detail::to_shared_value(item)}};
+    } else {
+#if __cpp_impl_reflection
+        static_assert(reflect_detail::has_crdt_fields<T>(),
+                      "a crdt list item is a shared scalar or a struct with crdt::Field members");
+        Fields fields;
+        encode_members(item, {}, fields);
+        return fields;
+#else
+        static_assert(shared_item_v<T>,
+                      "without reflection a crdt list item is a shared scalar: bind a struct list "
+                      "by hand, or build with -freflection");
+        return {};
+#endif
+    }
+}
+
+// The item those fields describe. A shared scalar absent or of another type is skipped (nullopt); a
+// struct always comes back, its unreadable fields left at their defaults.
+template <typename T>
+std::optional<T> decode_item(const Fields& fields) {
+    if constexpr (shared_item_v<T>) {
+        const auto found = std::ranges::find_if(fields, [](const auto& field) {
+            return field.first == "v";
+        });
+        if (found == fields.end()) return std::nullopt;
+        T item{};
+        if (!value_detail::from_shared_value(found->second, item)) return std::nullopt;
+        return item;
+    } else {
+#if __cpp_impl_reflection
+        static_assert(std::default_initializable<T>,
+                      "a crdt list item struct default-constructs, so a missing field has a value");
+        T item{};
+        decode_members(item, fields, {});
+        return item;
+#else
+        static_assert(shared_item_v<T>,
+                      "without reflection a crdt list item is a shared scalar: bind a struct list "
+                      "by hand, or build with -freflection");
+        return std::nullopt;
+#endif
+    }
+}
+
+// What the non-template half asks of a bound list: the header alone can name an item's type, so it
+// moves items as their shared fields. `replace` sets one item, for a value the peer changed.
+struct Hooks {
+    std::function<std::size_t()> size;
+    std::function<Fields(std::size_t)> encode;
+    std::function<bool(std::size_t, const Fields&)> insert;
+    std::function<bool(std::size_t, const Fields&)> replace;
+    std::function<void(std::size_t)> erase;
+    std::function<void(std::size_t, std::size_t)> move;
+};
+
+} // namespace list_detail
+
 // One ycpp document, and the fields bound to keys of its root map: a local edit goes out as an
 // update (Yjs v1, which a JS or Python peer reads), an applied update lands in the field through
 // set(), so views and Derived follow it like any other edit. Logic thread only, like every model
@@ -234,6 +359,20 @@ public:
     template <typename T>
     void bind(std::string_view key, core::Field<T>& field) {
         bind_under({}, key, field);
+    }
+
+    // Binds list to the shared list this key names (a root Yjs map named `list:<key>`, next to the
+    // `model` map), so each follows the other. Binding never writes: the list takes what the shared
+    // list holds, even when it is empty. Every list operation travels -- insert, erase, set, move,
+    // clear, replace_all -- and a peer's are merged, so an item inserted at the same place on two
+    // peers keeps both. An item is a shared scalar (what a field holds) or a struct whose
+    // crdt::Field members travel per field, by reflection through bind(doc, model); without
+    // reflection, bind scalar lists by hand. The list stays at its address while bound, as a bound
+    // field does: a move would carry the binding's callbacks to the new object while the binding
+    // writes to the old one.
+    template <typename T>
+    void bind_list(std::string_view key, List<T>& list) {
+        bind_list_under({}, key, list);
     }
 
     // A prefix for the keys of a nested struct: binding "on" under map("in") binds "in.on" in the
@@ -329,6 +468,62 @@ private:
         bind_value(map_path, key, std::move(write), std::move(changed));
     }
 
+    // bind_list() for the root map (an empty prefix) and for a list under a dotted prefix. The
+    // header converts T to a Value and back, and wires the list's own hubs, because a
+    // SenderHub<size_t, const T&> cannot be named without T.
+    template <typename T>
+    void bind_list_under(std::string_view map_path, std::string_view key, List<T>& list) {
+        static_assert(value_detail::shared_scalar<T> || value_detail::shared_through_value<T> ||
+#if __cpp_impl_reflection
+                          reflect_detail::has_crdt_fields<T>()
+#else
+                          false
+#endif
+                      ,
+                      "a crdt list item is a shared scalar (an integer, a floating point number, a "
+                      "bool, a std::string or a scoped enum, or a widget whose value is one) or a "
+                      "struct whose crdt::Field members travel per field (by reflection: build "
+                      "with -freflection)");
+        std::string root = "list:";
+        if (!map_path.empty()) {
+            root += map_path;
+            root += '.';
+        }
+        root += key;
+
+        list_detail::Hooks hooks;
+        hooks.size = [&list] { return list.size(); };
+        hooks.encode = [&list](std::size_t index) { return list_detail::encode_item(list[index]); };
+        hooks.insert = [&list](std::size_t index, const list_detail::Fields& fields) {
+            auto item = list_detail::decode_item<T>(fields);
+            if (!item) return false;
+            list.insert(index, std::move(*item));
+            return true;
+        };
+        hooks.replace = [&list](std::size_t index, const list_detail::Fields& fields) {
+            auto item = list_detail::decode_item<T>(fields);
+            if (!item) return false;
+            list.set(index, std::move(*item));
+            return true;
+        };
+        hooks.erase = [&list](std::size_t index) { list.erase(index); };
+        hooks.move = [&list](std::size_t from, std::size_t to) { list.move(from, to); };
+
+        const auto notify = [this, root](auto&&...) { list_changed(root); };
+        std::vector<core::Connection> connections;
+        connections.push_back(list.on_insert().connect(notify));
+        connections.push_back(list.on_remove().connect(notify));
+        connections.push_back(list.on_update().connect(notify));
+        connections.push_back(list.on_move().connect(notify));
+        bind_shared_list(root, std::move(hooks), std::move(connections));
+    }
+
+    // The non-template half of the list binding, as bind_value is for a field: the list's own hubs
+    // report one operation each, and this settles them against the shared map named root_name.
+    void bind_shared_list(std::string_view root_name, list_detail::Hooks hooks,
+                          std::vector<core::Connection> connections);
+    void list_changed(std::string_view root_name);
+
     // The non-template half: the header has converted T already.
     void bind_value(std::string_view map_path, std::string_view key,
                     std::function<bool(const Value&)> write, core::Connection changed);
@@ -344,6 +539,11 @@ public:
     template <typename T>
     void bind(std::string_view key, core::Field<T>& field) {
         owner_->bind_under(path_, key, field);
+    }
+
+    template <typename T>
+    void bind_list(std::string_view key, List<T>& list) {
+        owner_->bind_list_under(path_, key, list);
     }
 
     // A group nested in this one: the prefixes join with a dot.

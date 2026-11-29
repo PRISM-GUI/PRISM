@@ -407,6 +407,13 @@ if prism_crdt_dep.found()
     dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
 endif
 
+# crdt::List: a core::List whose items travel between replicas (doc/design/sync.md, step 4). ycpp is
+# here to read the wire shape back and to write hostile entries as another language would.
+if prism_crdt_dep.found()
+  test('crdt_list', executable('test_crdt_list', files('test_crdt_list.cpp'),
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
 # crdt::Presence: each peer's caret, name and selection through Yjs awareness (doc/design/sync.md,
 # step 6). ycpp is here to read the wire shape back and to build the y-codemirror fixture.
 if prism_crdt_dep.found()

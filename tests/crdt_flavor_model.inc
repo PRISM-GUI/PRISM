@@ -4,6 +4,7 @@
 struct M {
     model::Field<double> gain;
     model::Field<int> count;
+    model::List<int> steps;
     // A widget value: shared through `.value`, its range and label stay local to each replica.
     model::Field<prism::ui::Slider<double>> level{
         prism::ui::Slider<double>{.value = 0.5, .min = 0.0, .max = 1.0, .step = 0.01}};
@@ -24,6 +25,16 @@ void check(M& m) {
 
     m.count = 4;
     CHECK(m.count.get() == 4);
+
+    m.steps.push_back(3);
+    m.steps.push_back(5);
+    m.steps.insert(1, 4);
+    CHECK(m.steps.size() == 3);
+    CHECK(m.steps[0] == 3);
+    CHECK(m.steps[1] == 4);
+    CHECK(m.steps[2] == 5);
+    m.steps.erase(0);
+    CHECK(m.steps.size() == 2);
 
     m.level.update([](prism::ui::Slider<double>& s) { s.value = 0.8; });
     CHECK(m.level.get().value == 0.8);

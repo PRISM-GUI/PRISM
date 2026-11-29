@@ -7,26 +7,25 @@
 //   struct Gain { model::Field<double> gain; model::Derived<double> doubled{...}; };
 //
 // What is re-exported here is the model types a struct holds, so the swap is one alias and the rest
-// of the file reads the same. List moves to crdt in step 3, when the shared list exists; until then
-// it is core's, and swapping the alias changes nothing about it.
+// of the file reads the same. List is crdt's own: it is-a core::List, and binding it to a Doc makes
+// its items travel.
 
 #include <prism/core/channel.hpp>
 #include <prism/core/derived.hpp>
 #include <prism/core/latest.hpp>
-#include <prism/core/list.hpp>
 #include <prism/core/shared.hpp>
 #include <prism/core/state.hpp>
 
 #include <prism/crdt/doc.hpp>
 #include <prism/crdt/field.hpp>
+#include <prism/crdt/list.hpp>
 
 namespace prism::crdt {
 
-// Field is crdt's own (field.hpp); these are core's, unchanged.
+// Field and List are crdt's own (field.hpp, list.hpp); these are core's, unchanged.
 using core::Channel;
 using core::Derived;
 using core::Latest;
-using core::List;
 using core::Shared;
 using core::State;
 
