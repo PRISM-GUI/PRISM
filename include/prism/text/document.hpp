@@ -37,6 +37,13 @@ enum class Style : std::uint8_t {
 // link (typing after a link is not part of it). The rule of Peritext, the rich-text CRDT.
 constexpr bool grows_at_end(Style s) { return s != Style::link; }
 
+// The styles a shared rich text carries, in y-quill's delta: a peer's formatting replaces these and
+// leaves the others alone, since a highlighter's or a view's decoration is this replica's own.
+constexpr bool is_inline(Style s) {
+    return s == Style::strong || s == Style::emphasis || s == Style::code || s == Style::strike ||
+           s == Style::link;
+}
+
 // table_row: a table's row, its cells apart by tabs ('\t'); level 1 marks the header row.
 enum class BlockKind : std::uint8_t { paragraph, heading, quote, bullet, ordered, code, rule, table_row };
 
@@ -105,6 +112,12 @@ public:
     // history is dropped, since its steps hold block indexes the arriving text has moved; with a
     // history delegate (set_history) the shared history survives untouched.
     Position replace_from_peer(Range r, std::string_view text);
+    // A peer's formatting for one block: its spans, kind, level and info replaced by these. No undo
+    // step, and the history (local or delegated) is kept: what another peer wrote says nothing about
+    // what this one edited. The text is left alone, one Change reports the block, and the styles a
+    // shared text does not carry (is_inline) stay as this replica computed them.
+    void format_from_peer(std::size_t block, std::vector<Span> spans, BlockKind kind, int level,
+                          std::string info = {});
     // Each range (in order, apart, each within one block) replaced by `with`, as one edit: what
     // text::replace_all is made of.
     void replace_each(const std::vector<Range>& ranges, std::string_view with);
@@ -153,6 +166,7 @@ private:
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
     History history_{};                     // where undo goes when someone else keeps it
+    bool from_peer_ = false;                // a peer's formatting under way: no step is recorded
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks);

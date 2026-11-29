@@ -89,7 +89,7 @@ document in WYSIWYG mode must see each other's formatting, and merge it like the
 - **Untrusted input.** A peer may write anything: `header: "x"` or 9, `link: 3`, an attribute on a
   character that is not a newline, no final newline at all. A value of the wrong type or out of
   range is ignored (a paragraph, no link), never a throw. Unknown attributes are left alone: never
-  shown, never formatted away.
+  shown, never formatted away, and text typed inside them takes them (as a Quill page would).
 - **Undo** needs nothing new: the text's UndoManager tracks format items with the characters.
 - **Presence** needs nothing new: byte offsets are the Document's, the final newline lies after them.
 
@@ -102,7 +102,8 @@ document in WYSIWYG mode must see each other's formatting, and merge it like the
   kinds (what a y-quill page writes).
 - Concurrency (unwire, edit both, exchange): A bolds a word while B types inside it → bold on both,
   same text; A makes a line a heading while B types in it → a heading with both edits; A links a
-  word, B types right after it → B's text not in the link.
+  word while B types right after it → both peers agree (whether the typing joins the link is
+  Yjs's call: it and the link's end marker sit at one place, ordered by client id).
 - Typing at the end of a bold span on A stays bold on B; after a link, not linked.
 - Undo: A bolds, undoes → plain on both.
 - Hostile attributes from a raw ycpp peer: ignored, no throw; an unknown attribute survives a local

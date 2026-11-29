@@ -133,7 +133,8 @@ passing updates. A value typed in one window shows in the other.
 3. **On the board.** Designed below, in "Step 3": the same pieces on a microcontroller, reached
    over its own access point.
 4. **`crdt::List<T>`.** A ycpp array with stable ids inside; the index API stays.
-5. **`crdt::Document`.** ycpp text with Peritext-style formatting; `{block, byte}` positions
+5. **`crdt::Document`.** Done: `bind_rich_text` carries the spans and the block kinds in the shape
+   a y-quill page writes (doc/integrations/crdt.md, "Shared rich text"), `{block, byte}` positions
    converted at the edge.
 6. **Undo per peer** (an undo manager with tracked origins: undo reverts *my* edits only),
    **presence** (carets, selections: Yjs awareness, not the document), **agent forks** (review an

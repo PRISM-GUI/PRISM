@@ -81,6 +81,11 @@ Block like(const Block& b, std::string text) {
     return out;
 }
 
+// Two blocks saying the same thing: a version differs at every write and says nothing.
+bool same_format(const Block& a, const Block& b) {
+    return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info;
+}
+
 } // namespace
 
 Document::Document(std::string_view text) {
@@ -194,6 +199,34 @@ Position Document::replace_from_peer(Range r, std::string_view text) {
     return end;
 }
 
+// A peer's formatting for one block. The spans replace the block's, the kind, level and info too;
+// the text stays as it is, no step is recorded, and the history (local or delegated) is kept: what
+// another peer wrote says nothing about what this one edited. A span past the end, or empty, is
+// dropped, since a peer may write anything; the styles a shared text does not carry stay, because
+// they are this replica's own reading of the text.
+void Document::format_from_peer(std::size_t block, std::vector<Span> spans, BlockKind kind, int level,
+                                std::string info) {
+    if (block >= size()) return;
+    Block next = blocks_[block];
+    const std::size_t length = next.text.size();
+    for (Span& s : spans) {
+        s.begin = std::min(s.begin, length);
+        s.end = std::min(s.end, length);
+    }
+    for (const Span& s : next.spans)
+        if (!is_inline(s.style)) spans.push_back(s);
+    normalize(spans);
+    next.spans = std::move(spans);
+    next.kind = kind;
+    next.level = level;
+    next.info = std::move(info);
+    if (same_format(next, blocks_[block])) return;
+    break_undo_group();
+    from_peer_ = true;
+    rewrite(block, {std::move(next)});
+    from_peer_ = false;
+}
+
 void Document::replace_each(const std::vector<Range>& ranges, std::string_view with) {
     if (ranges.empty()) return;
     const std::size_t first = ranges.front().begin.block, last = ranges.back().begin.block;
@@ -301,7 +334,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
 // An edit inside the blocks the last step produced joins that step: typing is one undo. With a
 // history delegate the shared document keeps the steps, and the local stack stays empty.
 void Document::record(std::size_t first, std::vector<Block> before, std::size_t after) {
-    if (history_.undo) return;
+    if (history_.undo || from_peer_) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();

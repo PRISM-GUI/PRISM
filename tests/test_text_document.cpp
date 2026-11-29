@@ -253,6 +253,34 @@ TEST_CASE("replace_from_peer reports its change once") {
     CHECK(doc.text() == "one\nnew\ntwo");
 }
 
+// A peer's formatting, in a rich text: the block's spans, kind, level and info replaced, the text
+// untouched, no undo step recorded, and one Change for that block.
+
+TEST_CASE("format_from_peer takes a peer's spans and kind, and records no step") {
+    Document doc{"hello\nworld"};
+    doc.insert({1, 5}, "!");   // a local step, which must stay
+    Change reported{};
+    int changes = 0;
+    {
+        prism::core::Connection watching =
+            doc.on_change().connect([&](const Change& change) { reported = change; ++changes; });
+        doc.format_from_peer(0, {Span{0, 5, Style::strong, ""}}, BlockKind::heading, 2);
+    }
+
+    CHECK(changes == 1);
+    CHECK(reported == Change{0, 1, 1});
+    CHECK(doc[0].spans.size() == 1);
+    CHECK(doc[0].spans[0] == Span{0, 5, Style::strong, ""});
+    CHECK(doc[0].kind == BlockKind::heading);
+    CHECK(doc[0].level == 2);
+    CHECK(doc[0].info.empty());
+    CHECK(doc.text() == "hello\nworld!");
+
+    CHECK(doc.can_undo());   // the local step is still there, and still undoes
+    CHECK(doc.undo());
+    CHECK(doc.text() == "hello\nworld");
+}
+
 // A document whose history lives elsewhere: a text bound to a crdt::Doc keeps its steps in the
 // shared text, so undo and redo go through a delegate and the local stack stays empty.
 
@@ -299,6 +327,10 @@ TEST_CASE("a history delegate keeps the local stack empty, and a peer's edit lea
     CHECK(doc.text() == "PEER!");
     CHECK(doc.can_undo());                       // the shared history survives the peer's edit
     CHECK(doc.replayed_at() == Position{0, 4});  // the caret goes to the end of what arrived
+
+    doc.format_from_peer(0, {Span{0, 4, Style::strong, ""}}, BlockKind::heading, 1);
+    CHECK(doc.can_undo());
+    CHECK(doc[0].kind == BlockKind::heading);
 
     doc.set_history({});
     CHECK_FALSE(doc.can_undo());   // nothing was recorded locally while the delegate was in

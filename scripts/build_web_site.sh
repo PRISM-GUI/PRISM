@@ -1,8 +1,8 @@
 #!/bin/bash
 # Assemble the GitHub Pages site from an emscripten build of the examples.
 # Usage: scripts/build_web_site.sh [wasm-builddir] [outdir]
-# An emscripten build also has the browser peer (crdt is on by default). crdt_twins and
-# crdt_markdown ship whenever they were built: both their replicas live on the page, so they need
+# An emscripten build also has the browser peer (crdt is on by default). crdt_twins, crdt_markdown
+# and crdt_rich ship whenever they were built: both their replicas live on the page, so they need
 # nothing else. crdt_pair is a page that joins a hub, so it is published only with PRISM_WEB_CRDT=1,
 # next to a desktop `crdt_hub` to talk to.
 set -euo pipefail
@@ -23,6 +23,10 @@ fi
 if [ -f "$builddir/examples/crdt_markdown/crdt_markdown.html" ]; then
     examples+=(crdt_markdown:)
     crdt_cards+='<a class="card" href="crdt_markdown.html"><div><h2>Markdown twins</h2><span>One Markdown source, two peers on the page, kept in step by the y-protocols sync. Type on one side and the other follows, each rendering its own preview.</span></div></a>'
+fi
+if [ -f "$builddir/examples/crdt_rich/crdt_rich.html" ]; then
+    examples+=(crdt_rich:)
+    crdt_cards+='<a class="card" href="crdt_rich.html"><div><h2>Rich text twins</h2><span>One rich text, two peers on the page. Bold a word on one side and the other shows it bold: the characters and their formatting merge together.</span></div></a>'
 fi
 
 coi_version=0.1.7

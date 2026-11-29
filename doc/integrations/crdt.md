@@ -83,6 +83,64 @@ doc.bind_text("markdown", source);
 and a read-only preview rebuilt on every change, and `tests/web/crdt_markdown.mjs` types on both
 sides in a browser to check they converge.
 
+## Shared rich text
+
+`bind_rich_text` shares the formatting too, in the shape a [Quill](https://quilljs.com) page writes
+on the same Yjs document: inline formats as attributes of the characters, block formats as
+attributes of the newline that ends each line, and one final newline so that every line has one. A
+y-quill page and a PRISM editor on one Yjs document therefore show and edit the same text, and two
+peers' formatting merges the way Yjs merges it.
+
+```cpp
+model::Doc doc;
+prism::text::Document text;
+doc.bind_rich_text("rich", text);   // spans and block kinds travel as well as the characters
+```
+
+| `text::Style` | attribute | on |
+| --- | --- | --- |
+| `strong` | `bold: true` | the characters |
+| `emphasis` | `italic: true` | the characters |
+| `code` | `code: true` | the characters |
+| `strike` | `strike: true` | the characters |
+| `link` | `link: "<target>"` | the characters |
+
+| `text::BlockKind` | attribute | on |
+| --- | --- | --- |
+| `heading` | `header: <level>` (1-6) | the line's newline |
+| `quote` | `blockquote: true` | the line's newline |
+| `bullet` | `list: "bullet"`, `indent: <level>` when nested | the line's newline |
+| `bullet`, a task | `list: "checked"` or `"unchecked"`, `indent` | the line's newline |
+| `ordered` | `list: "ordered"`, `indent` when nested | the line's newline |
+| `code` | `code-block: "<language>"`, or `true` when it has none | the line's newline |
+| `rule` | `hr: true` | the line's newline |
+| `table_row` | `table-row: "header"` (header) or `"body"` | the line's newline |
+
+The difference from `bind_text`, in one line: `bind_text` sends the characters alone, so a code
+editor or a Markdown source keeps y-codemirror's plain shape; `bind_rich_text` sends the five styles
+above and the block kinds, so a WYSIWYG editor shows what the other peer formatted. The two never
+share a key.
+
+- A block's marker is display only and is rebuilt on arrival, not sent: a bullet's glyph by depth,
+  an ordered item's number counted over the consecutive items at that depth, a task's ■ or □.
+- Typing at the end of a bold span stays bold, and after a link stays out of it, because the insert
+  carries the styles of the bytes it lands on, as the editor draws them.
+- A peer's formatting that changes only the styles reaches the other peer as formatting, not as a
+  rewritten text, so a caret does not move and an undo still takes back whole words.
+- A style this code does not share (`keyword`, `comment`, a highlighter's decoration) stays local: a
+  peer's formatting never takes it away.
+- Anything else a peer wrote is ignored rather than refused: an attribute of the wrong type, a
+  heading of level 9 or a link that is a number reads as a plain paragraph or as no link. An
+  attribute this code does not know (`color`, `font`, an image's alignment) is kept in the shared
+  text and carried along untouched, and text typed inside it takes it, as Quill does.
+- An embed a Quill page wrote (an image) shows as U+FFFC, one character, as in a plain text.
+- Undo and presence work as they do for a plain text: the history and the caret offsets are the
+  shared text's own.
+
+`examples/crdt_rich` is the running version: two rich editors in one window over one text, and
+`tests/web/crdt_rich.mjs` types on one and bolds a word with Ctrl+B, checking both peers end on the
+same blocks.
+
 ## Undo
 
 Ctrl+Z undoes this replica's own last edit, wherever the editor is, and a peer's edit never takes

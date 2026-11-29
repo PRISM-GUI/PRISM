@@ -4,6 +4,7 @@
 #include <prism/text/document.hpp>
 
 #include "fractional_index.hpp"
+#include "rich_text.hpp"
 #include "utf16.hpp"
 
 #include <algorithm>
@@ -262,6 +263,16 @@ std::size_t delta_count(const ycpp::AnyMap& op, std::string_view key) {
     return 0;
 }
 
+// Blocks' text joined by newlines: a Document's text, read from the shared blocks.
+std::string joined(const std::vector<prism::text::Block>& blocks) {
+    std::string text;
+    for (const prism::text::Block& block : blocks) {
+        if (&block != &blocks.front()) text += '\n';
+        text += block.text;
+    }
+    return text;
+}
+
 } // namespace
 
 struct Doc::Impl {
@@ -356,6 +367,8 @@ struct Doc::Impl {
         ycpp::Connection observer;
         std::unique_ptr<ycpp::UndoManager> undo;
         bool busy = false;
+        // A rich text shares its spans and block kinds too, on the characters and the newlines.
+        bool rich = false;
     };
 
     // The binding of one shared text, or null when this replica does not edit it.
@@ -368,6 +381,10 @@ struct Doc::Impl {
     // A local edit: the whole text against the shadow, sent as one delete and one insert.
     void text_local(TextBinding& b) {
         if (b.busy) return;
+        if (b.rich) {
+            rich_local(b);
+            return;
+        }
         // simplify: the text is diffed whole and its UTF-16 length counted from the start on every
         // edit, O(n); upgrade: a UTF-16 count in the Document's sum tree, and a diff of the blocks
         // that changed.
@@ -400,6 +417,12 @@ struct Doc::Impl {
     // the whole delta.
     void text_remote(TextBinding& b, std::span<const ycpp::Any> delta) {
         if (b.busy) return;
+        if (b.rich) {
+            b.busy = true;
+            rich_remote(b);
+            b.busy = false;
+            return;
+        }
         std::size_t at = 0;   // bytes into the shadow
         b.busy = true;
         for (const ycpp::Any& part : delta) {
@@ -426,6 +449,112 @@ struct Doc::Impl {
             b.document->replace_from_peer({b.document->position_at(begin), b.document->position_at(end)},
                                           inserted);
         b.shadow.replace(begin, end - begin, inserted);
+    }
+
+    // A local edit of a rich text: the characters as a plain binding sends them, then every block
+    // whose formatting the shared text does not hold yet. The Document is the truth here, and the
+    // shared text follows it; what a peer's formatting says comes back through text_remote.
+    void rich_local(TextBinding& b) {
+        const std::string now = b.document->text();
+        const Difference change = difference(b.shadow, now);
+        const bool characters = change.old_end > change.begin || !change.inserted.empty();
+        // Read before the transaction: the attributes in force where the text lands are those of the
+        // shared text as it stands, not of the text being written.
+        const std::vector<ycpp::TextRun> runs = characters ? b.text.runs() : std::vector<ycpp::TextRun>{};
+        b.busy = true;
+        {
+            ycpp::Doc::TransactionGuard one_update = doc.transact();
+            ensure_final_newline(b.text);
+            if (characters) rich_characters(b, change, runs);
+            push_formatting(b);
+        }
+        b.shadow = b.document->text();
+        b.busy = false;
+    }
+
+    // A shared text ends with the newline that carries the last block's kind, so every block has one.
+    // Empty, or written by a peer without it, the text gains it at the first local edit — with an
+    // explicit empty map, so the newline takes no attribute from the run before it.
+    void ensure_final_newline(ycpp::TextRef& text) const {
+        const std::string shared = text.to_string();
+        if (!shared.empty() && shared.back() == '\n') return;
+        static_cast<void>(text.insert(utf16::units(shared, shared.size()), "\n", ycpp::AnyMap{}));
+    }
+
+    // The characters, as text_local sends them: one delete and one insert, the insert carrying the
+    // styles the Document has where it lands, and the attributes this code does not map as they are
+    // in force at that point of the shared text.
+    void rich_characters(TextBinding& b, const Difference& change, const std::vector<ycpp::TextRun>& runs) {
+        const std::size_t at = utf16::units(b.shadow, change.begin);
+        const std::size_t gone = utf16::units(b.shadow, change.old_end) - at;
+        if (gone > 0) b.text.erase(at, gone);
+        if (change.inserted.empty()) return;
+        const std::string inserted = core::utf8::sanitize(change.inserted);
+        const prism::text::Position start = b.document->position_at(change.begin);
+        const ycpp::AnyMap attributes =
+            rich_detail::insert_attributes((*b.document)[start.block], start.byte, runs, at);
+        static_cast<void>(b.text.insert(at, inserted, attributes));
+        if (inserted != change.inserted)
+            b.document->replace_from_peer({b.document->position_at(change.begin),
+                                           b.document->position_at(change.begin + change.inserted.size())},
+                                          inserted);
+    }
+
+    // The formatting the shared text does not hold yet, written: for each block that differs, the
+    // pieces of its characters whose styles do, and its newline when its kind does. The characters
+    // are in step by now, so the two block lists line up.
+    // simplify: the whole text is read on every local edit, O(n); upgrade: the blocks the Change
+    // names.
+    void push_formatting(TextBinding& b) {
+        const std::vector<prism::text::Block> shared = rich_detail::blocks_in(b.text.runs());
+        if (shared.size() != b.document->size()) return;
+        std::size_t unit = 0;   // where the block starts in the shared text
+        for (std::size_t i = 0; i < shared.size(); ++i) {
+            const prism::text::Block& block = (*b.document)[i];
+            if (!rich_detail::same_format(shared[i], block)) format_block(b.text, unit, block, shared[i]);
+            unit += utf16::units(block.text, block.text.size()) + 1;   // its characters, then its newline
+        }
+    }
+
+    // One block's formatting, written: the pieces of its characters whose styles differ from
+    // `before`, then its newline when its kind, level or info did.
+    void format_block(ycpp::TextRef& text, std::size_t unit, const prism::text::Block& block,
+                      const prism::text::Block& before) {
+        const std::vector<std::size_t> offsets = rich_detail::unit_offsets(block.text);
+        for (const rich_detail::Piece& piece : rich_detail::pieces(before, block))
+            static_cast<void>(text.format(unit + offsets[piece.begin],
+                                          offsets[piece.end] - offsets[piece.begin], piece.attributes));
+        if (before.kind == block.kind && before.level == block.level && before.info == block.info) return;
+        static_cast<void>(text.format(unit + offsets.back(), 1, rich_detail::newline_of(block)));
+    }
+
+    // A peer's transaction on a rich text: its delta also carries the final newline, which is not
+    // the Document's, so the characters are the shared text without it, diffed against the shadow,
+    // and the formatting is read after.
+    // simplify: the whole text is diffed, O(n), and a diff can place an insert inside a run of
+    // equal characters differently from the peer (only a caret notices); upgrade: replay the delta
+    // with the final newline left out.
+    void rich_remote(TextBinding& b) {
+        if (b.alive.expired()) return;
+        const std::string shared = joined(rich_detail::blocks_in(b.text.runs()));
+        const Difference change = difference(b.shadow, shared);
+        if (change.old_end > change.begin || !change.inserted.empty())
+            peer_edit(b, change.begin, change.old_end, change.inserted);
+        rich_refresh(b);
+    }
+
+    // What the shared text says of the blocks: every block whose spans, kind, level or info differ
+    // from the Document's takes them from there, with no step of its own and the history kept.
+    // simplify: the whole text is read on every change, O(n); upgrade: the blocks the delta touched.
+    void rich_refresh(TextBinding& b) {
+        if (b.alive.expired()) return;
+        const std::vector<prism::text::Block> shared = rich_detail::blocks_in(b.text.runs());
+        if (shared.size() != b.document->size()) return;   // the characters are not in step yet
+        for (std::size_t i = 0; i < shared.size(); ++i) {
+            if (rich_detail::same_format((*b.document)[i], shared[i])) continue;
+            b.document->format_from_peer(i, shared[i].spans, shared[i].kind, shared[i].level, shared[i].info);
+        }
+        b.shadow = b.document->text();
     }
 
     // A list bound to one shared root map: the hooks that move items on the list side, the item ids
@@ -750,12 +879,23 @@ std::optional<std::size_t> Doc::resolved_offset(std::string_view key,
 // Binding never writes: the Document takes what the shared text holds, with no local edit to send
 // — its starting content is an edit made after binding, by one peer.
 void Doc::bind_text(std::string_view key, prism::text::Document& document) {
+    bind_shared_text(key, document, false);
+}
+
+// The rich binding: the same text, and its formatting read from the same runs, so a page y-quill
+// wrote shows as it is and a Document's styles reach it.
+void Doc::bind_rich_text(std::string_view key, prism::text::Document& document) {
+    bind_shared_text(key, document, true);
+}
+
+void Doc::bind_shared_text(std::string_view key, prism::text::Document& document, bool rich) {
     auto binding = std::make_unique<Impl::TextBinding>();
     binding->owner = impl_.get();
     binding->key = std::string(key);
     binding->text = impl_->doc.text(binding->key);
     binding->shadow = binding->text.to_string();
     binding->document = &document;
+    binding->rich = rich;
     // The history the Document undoes through: this text's own, so Ctrl+Z takes back this replica's
     // writing and a peer's delta leaves the stack alone. Installed before the Document takes the
     // shared text, so that reset is not a step.
@@ -768,7 +908,12 @@ void Doc::bind_text(std::string_view key, prism::text::Document& document) {
         .can_redo = [undo] { return undo->can_redo(); },
         .break_group = [undo] { undo->stop_capturing(); },
     });
-    document.reset(prism::text::Document{binding->shadow});
+    if (rich) {
+        document.reset(prism::text::Document{rich_detail::blocks_in(binding->text.runs())});
+        binding->shadow = document.text();
+    } else {
+        document.reset(prism::text::Document{binding->shadow});
+    }
     // The token below is owned by the lambda watching the Document, and held weakly by the binding:
     // a Doc outliving its Document stops touching it, and never calls into it again.
     auto alive = std::make_shared<const bool>(true);

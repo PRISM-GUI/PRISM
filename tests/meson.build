@@ -424,6 +424,13 @@ if prism_crdt_dep.found()
     dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
 endif
 
+# crdt::Doc::bind_rich_text: spans and block kinds through the same text, in y-quill's delta shape.
+# ycpp is here to write that shape as another language does and to read it back.
+if prism_crdt_dep.found()
+  test('crdt_rich', executable('test_crdt_rich', files('test_crdt_rich.cpp'),
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
 # crdt::List: a core::List whose items travel between replicas (doc/design/sync.md, step 4). ycpp is
 # here to read the wire shape back and to write hostile entries as another language would.
 if prism_crdt_dep.found()

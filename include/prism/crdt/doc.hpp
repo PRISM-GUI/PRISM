@@ -433,6 +433,14 @@ public:
     // Qualified in full: `text` also names the member function declared just below.
     void bind_text(std::string_view key, prism::text::Document& document);
 
+    // The same, for a rich text: the spans, block kinds and levels travel too, in the shape a
+    // y-quill page writes and reads (bold, italic, code, strike and link on the characters; a
+    // heading, a list item, a quote, a code block, a rule or a table row on the newline ending the
+    // block). A Quill page on the same Yjs document therefore shows and edits the same formatting,
+    // and two peers' formatting merges as Yjs merges it. bind_text stays plain, for a code editor or
+    // a Markdown source: the two never share a key.
+    void bind_rich_text(std::string_view key, prism::text::Document& document);
+
     // The shared text this key names, as UTF-8: what a peer in another language reads of it.
     std::string text(std::string_view key) const;
 
@@ -607,6 +615,10 @@ private:
     // bound) reaches no binding, and writes nothing.
     void bind_shared_list(std::string_view root_name, list_detail::Hooks hooks,
                           std::vector<core::Connection> connections);
+
+    // What bind_text and bind_rich_text share: one binding of one shared text, differing in whether
+    // its spans and block kinds travel with the characters.
+    void bind_shared_text(std::string_view key, prism::text::Document& document, bool rich);
     void list_inserted(std::string_view root_name, std::size_t index, list_detail::Fields fields);
     void list_removed(std::string_view root_name, std::size_t index);
     void list_updated(std::string_view root_name, std::size_t index, list_detail::Fields fields);
