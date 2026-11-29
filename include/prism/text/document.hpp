@@ -7,6 +7,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -72,6 +73,14 @@ struct Change {
     bool operator==(const Change&) const = default;
 };
 
+// Undo and redo, kept elsewhere: a document bound to a crdt::Doc has its history in the shared
+// document, so Ctrl+Z undoes this peer's own edits and a peer's edit drops nothing
+// (doc/design/sync.md step 6). A member left empty falls back to the document's own stack.
+struct History {
+    std::function<bool()> undo{}, redo{}, can_undo{}, can_redo{};
+    std::function<void()> break_group{};
+};
+
 class Document {
 public:
     Document() : Document(std::string_view{}) {}
@@ -92,8 +101,9 @@ public:
     Position insert(Position at, std::string_view text);
     void erase(Range r);
     Position replace(Range r, std::string_view text);
-    // The same edit as replace, made by a peer: no undo step is recorded, and the undo and redo
-    // history the edit would be replayed into is dropped.
+    // The same edit as replace, made by a peer: no undo step is recorded. The local undo and redo
+    // history is dropped, since its steps hold block indexes the arriving text has moved; with a
+    // history delegate (set_history) the shared history survives untouched.
     Position replace_from_peer(Range r, std::string_view text);
     // Each range (in order, apart, each within one block) replaced by `with`, as one edit: what
     // text::replace_all is made of.
@@ -109,13 +119,15 @@ public:
 
     // Edits between two breaks undo as one step: an editor breaks on a pause, a caret jump, a
     // new word. Undo and redo restore text, spans and kinds alike.
-    void break_undo_group() { grouping_ = false; }
+    void break_undo_group();
     bool undo();
     bool redo();
-    [[nodiscard]] bool can_undo() const { return !undo_.empty(); }
-    [[nodiscard]] bool can_redo() const { return !redo_.empty(); }
+    [[nodiscard]] bool can_undo() const;
+    [[nodiscard]] bool can_redo() const;
     // Where a caret goes after the last undo or redo: the end of what it changed.
     [[nodiscard]] Position replayed_at() const { return replayed_at_; }
+    // Undo and redo go where the delegate says; passing {} takes the local stack back.
+    void set_history(History history);
 
     core::SenderHub<const Change&>& on_change() { return changed_; }
 
@@ -140,6 +152,7 @@ private:
     Position replayed_at_{};
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
+    History history_{};                     // where undo goes when someone else keeps it
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks);

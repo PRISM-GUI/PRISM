@@ -71,8 +71,9 @@ doc.bind_text("markdown", source);
   starting content of a shared editor is a local edit like any other. That is how
   `examples/crdt_markdown` seeds its sample, and why the other peer receives it through the sync.
 - A local edit goes out as one delete and one insert, whatever the edit was.
-- A peer's edit lands as a replacement with no undo step, and drops the local undo and redo history:
-  recorded steps hold block indexes that the arriving text has moved.
+- A peer's edit lands as a replacement with no undo step, and leaves the local history alone: that
+  history belongs to the shared text, so Ctrl+Z in a bound editor takes back this peer's writing and
+  nothing of anyone else's (see [Undo](#undo)).
 - A caret in a block the change did not touch moves by the lines added or removed; a caret inside a
   changed line keeps its byte.
 - An embed (an image or a map in the text) shows as U+FFFC, one character wide. Erasing that
@@ -81,6 +82,42 @@ doc.bind_text("markdown", source);
 `examples/crdt_markdown` is the running version: two peers in one window, each a mono source editor
 and a read-only preview rebuilt on every change, and `tests/web/crdt_markdown.mjs` types on both
 sides in a browser to check they converge.
+
+## Undo
+
+Ctrl+Z undoes this replica's own last edit, wherever the editor is, and a peer's edit never takes
+it away. A bound `text::Document` hands its undo and redo to the shared text itself, so nothing in
+an editor had to change:
+
+```cpp
+model::Doc doc;
+prism::text::Document text;
+doc.bind_text("markdown", text);   // Ctrl+Z in an editor showing `text` undoes this peer's typing
+```
+
+What an undo was is the shared text's own record, not a copy of the old blocks: an undo deletes the
+characters this replica inserted and puts back the ones it replaced, so it reaches the peers as one
+more edit and leaves their text alone. Edits less than 500 ms apart undo as one step, as Yjs groups
+them; anything that breaks a group in the editor (a new line, a caret jump, a word boundary) starts
+the next step.
+
+Fields and lists undo through the `Doc` instead, since only a text has a `Document` to reach:
+
+```cpp
+gain.set(0.9);            // shared field
+markers.push_back({...}); // shared list
+doc.undo();               // both go back on every peer
+doc.redo();
+doc.can_undo();
+doc.stop_capturing();     // the next edit starts a new step
+```
+
+One history covers the `model` map and every bound list, in the order the edits were made, so a
+`doc.undo()` after a field change and a row insert takes the row back first. The capture timeout
+is 500 ms, and `stop_capturing()` closes the current step the way a caret jump does in an editor.
+
+Not undone: a peer's edits (they are not this replica's to take back), presence, and anything that
+was written before binding.
 
 ## Shared lists
 

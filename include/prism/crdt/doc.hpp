@@ -424,7 +424,8 @@ public:
     // Binds document to the shared text this key names (a root Yjs text, next to the `model` map),
     // so each follows the other. Binding never writes: the document takes what the shared text
     // holds, even when it is empty. A local edit goes out as one delete and one insert; a peer's
-    // edit lands in the Document with no undo step, dropping its undo history. A Document destroyed
+    // edit lands in the Document with no undo step, and leaves its history alone, because that
+    // history is the shared text's own (see set_history on text::Document). A Document destroyed
     // before its Doc is let go of, like a field (the `alive` token of bind_under). The Document
     // stays at its address while bound, as a bound field or a Document an editor shows does: a
     // move would carry the binding's callback to the new object while the binding writes to the
@@ -434,6 +435,22 @@ public:
 
     // The shared text this key names, as UTF-8: what a peer in another language reads of it.
     std::string text(std::string_view key) const;
+
+    // Undo this replica's own edits to the bound fields and lists: a peer's edits are neither
+    // undone nor touched, and a peer's update clears nothing. Edits within the capture timeout
+    // (500 ms, as Yjs) undo as one step; stop_capturing() starts a new one. A bound text keeps its
+    // history in the shared text itself, reached through its Document (Ctrl+Z in an editor does):
+    // this is the app-level history of everything else. Not called for: undo of a peer's edits,
+    // one history shared by the peers, undo for presence.
+    bool undo();
+    bool redo();
+    [[nodiscard]] bool can_undo() const;
+    [[nodiscard]] bool can_redo() const;
+    void stop_capturing();
+    // Where the capture timeout reads the time from, in milliseconds: a test steps it by hand. Left
+    // unset, the wall clock.
+    using UndoClock = std::uint64_t (*)(void* context);
+    void set_undo_clock(UndoClock now, void* context = nullptr);
 
     // A local edit, encoded: what to hand a peer.
     core::SenderHub<std::span<const std::byte>>& on_update();
@@ -506,7 +523,8 @@ private:
                                                      std::move(alive)}](const T& next) {
                 field_changed(bound.map_path, bound.key, value_detail::to_shared_value(next));
             });
-        bind_value(map_path, key, std::move(write), std::move(changed));
+        bind_value(map_path, key, value_detail::to_shared_value(field.get()), std::move(write),
+                   std::move(changed));
     }
 
     // bind_list() for the root map (an empty prefix) and for a list under a dotted prefix. The
@@ -595,7 +613,9 @@ private:
     void list_moved(std::string_view root_name, std::size_t from, std::size_t to);
 
     // The non-template half: the header has converted T already.
-    void bind_value(std::string_view map_path, std::string_view key,
+    // `initial` is the field's value as the code set it: what the field shows while its key is
+    // absent (never written, or its first write undone).
+    void bind_value(std::string_view map_path, std::string_view key, Value initial,
                     std::function<bool(const Value&)> write, core::Connection changed);
     void field_changed(std::string_view map_path, std::string_view key, const Value& value);
 

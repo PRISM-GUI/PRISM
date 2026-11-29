@@ -159,7 +159,7 @@ TEST_CASE("a remote edit sends nothing back") {
     CHECK(echoed == 0);
 }
 
-TEST_CASE("a remote edit drops the receiver's undo history") {
+TEST_CASE("a remote edit leaves the receiver's undo history alone") {
     Peers p;
     p.text_b.insert({0, 0}, "mine");
     p.text_b.break_undo_group();
@@ -171,8 +171,11 @@ TEST_CASE("a remote edit drops the receiver's undo history") {
     p.text_a.insert({0, 0}, "theirs\n");
 
     CHECK(p.text_b.text() == "theirs\nmine!");
-    CHECK_FALSE(p.text_b.can_undo());
-    CHECK_FALSE(p.text_b.can_redo());
+    CHECK(p.text_b.can_undo());   // the shared text's own history: what arrived was not this peer's
+
+    CHECK(p.text_b.undo());       // the "!" goes, and the peer's line stays
+    CHECK(p.text_b.text() == "theirs\nmine");
+    CHECK(p.text_a.text() == "theirs\nmine");
 }
 
 TEST_CASE("a document destroyed before its Doc: a later remote update is safe") {

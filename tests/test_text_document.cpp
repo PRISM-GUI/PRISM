@@ -252,3 +252,59 @@ TEST_CASE("replace_from_peer reports its change once") {
     CHECK(changes == 1);
     CHECK(doc.text() == "one\nnew\ntwo");
 }
+
+// A document whose history lives elsewhere: a text bound to a crdt::Doc keeps its steps in the
+// shared text, so undo and redo go through a delegate and the local stack stays empty.
+
+TEST_CASE("a history delegate takes undo, redo and can_undo over") {
+    Document doc{"kept"};
+    bool undoable = false;   // the delegate's history, as a stand-in for a real one
+    int undos = 0, redos = 0, breaks = 0;
+    doc.set_history(History{
+        .undo = [&] { ++undos; return undoable; },
+        .redo = [&] { ++redos; return true; },
+        .can_undo = [&] { return undoable; },
+        .can_redo = [&] { return undos > 0; },
+        .break_group = [&] { ++breaks; },
+    });
+
+    CHECK_FALSE(doc.can_undo());
+    undoable = true;
+    CHECK(doc.can_undo());
+    CHECK(doc.undo());
+    CHECK(undos == 1);
+    CHECK(doc.can_redo());
+    CHECK(doc.redo());
+    CHECK(redos == 1);
+
+    doc.break_undo_group();
+    CHECK(breaks == 1);
+}
+
+TEST_CASE("a history delegate keeps the local stack empty, and a peer's edit leaves it alone") {
+    Document doc{"kept"};
+    bool undoable = false;
+    doc.set_history(History{
+        .undo = [&] { return undoable; },
+        .redo = [&] { return false; },
+        .can_undo = [&] { return undoable; },
+        .can_redo = [&] { return false; },
+        .break_group = [] {},
+    });
+
+    doc.insert({0, 4}, "!");   // no local step: the delegate's history is the only one
+    REQUIRE(doc.text() == "kept!");
+    undoable = true;
+    doc.replace_from_peer({{0, 0}, {0, 4}}, "PEER");
+    CHECK(doc.text() == "PEER!");
+    CHECK(doc.can_undo());                       // the shared history survives the peer's edit
+    CHECK(doc.replayed_at() == Position{0, 4});  // the caret goes to the end of what arrived
+
+    doc.set_history({});
+    CHECK_FALSE(doc.can_undo());   // nothing was recorded locally while the delegate was in
+
+    doc.insert({0, 0}, "<");
+    CHECK(doc.can_undo());
+    CHECK(doc.undo());
+    CHECK(doc.text() == "PEER!");
+}

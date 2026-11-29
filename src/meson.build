@@ -363,9 +363,10 @@ endif
 # carries plain values and bytes only.
 prism_crdt_dep = dependency('', required : false)
 if crdt_on
-  # Text for Doc::bind_text (a shared Markdown source). The map-only board build is ycpp's own
-  # size check; PRISM's boards pay for text too until bind_text is optional.
-  ycpp_dep = dependency('ycpp', default_options : ['text=enabled'])
+  # Text for Doc::bind_text (a shared Markdown source), and undo for the per-peer history the
+  # editor's Ctrl+Z goes through. The map-only board build is ycpp's own size check; PRISM's boards
+  # pay for both until bind_text is optional.
+  ycpp_dep = dependency('ycpp', default_options : ['text=enabled', 'undo=enabled'])
   # Room is the relay on its own, so a transport that is not cpp-httplib (the board's server) keeps
   # it: no sockets, no threads, no prism-net.
   crdt_sources = ['crdt/doc.cpp', 'crdt/sync.cpp', 'crdt/room.cpp', 'crdt/presence.cpp']

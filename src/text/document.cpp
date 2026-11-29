@@ -174,15 +174,23 @@ Position Document::replace(Range r, std::string_view text) {
 // A peer's edit. The steps it records are thrown away with the rest of the history: a step holds
 // block indexes that this edit invalidates, so replaying one would corrupt the text. The emission
 // is replace's own, so a view and the editor follow it like any edit.
-// simplify: the whole history goes, not a rebased one; upgrade: an undo manager with tracked
-// origins (doc/design/sync.md step 6).
+//
+// With a history delegate the history lives in the shared document, keyed on what each peer wrote,
+// so it survives this edit; the caret goes to the end of what changed.
 Position Document::replace_from_peer(Range r, std::string_view text) {
     break_undo_group();
-    undo_.clear();
-    redo_.clear();
+    const bool shared = static_cast<bool>(history_.undo);
+    if (!shared) {
+        undo_.clear();
+        redo_.clear();
+    }
     const Position end = replace(r, text);
-    undo_.clear();
-    redo_.clear();
+    if (shared) {
+        replayed_at_ = end;
+    } else {
+        undo_.clear();   // the step replace() just recorded: replaying it would corrupt the text
+        redo_.clear();
+    }
     return end;
 }
 
@@ -290,8 +298,10 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     changed_.emit(Change{first, removed, inserted});
 }
 
-// An edit inside the blocks the last step produced joins that step: typing is one undo.
+// An edit inside the blocks the last step produced joins that step: typing is one undo. With a
+// history delegate the shared document keeps the steps, and the local stack stays empty.
 void Document::record(std::size_t first, std::vector<Block> before, std::size_t after) {
+    if (history_.undo) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();
@@ -324,7 +334,21 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
     return true;
 }
 
-bool Document::undo() { return replay(undo_, redo_, true); }
-bool Document::redo() { return replay(redo_, undo_, false); }
+bool Document::undo() { return history_.undo ? history_.undo() : replay(undo_, redo_, true); }
+bool Document::redo() { return history_.redo ? history_.redo() : replay(redo_, undo_, false); }
+bool Document::can_undo() const { return history_.can_undo ? history_.can_undo() : !undo_.empty(); }
+bool Document::can_redo() const { return history_.can_redo ? history_.can_redo() : !redo_.empty(); }
+
+void Document::break_undo_group() {
+    grouping_ = false;
+    if (history_.break_group) history_.break_group();
+}
+
+void Document::set_history(History history) {
+    undo_.clear();
+    redo_.clear();
+    grouping_ = false;
+    history_ = std::move(history);
+}
 
 } // namespace prism::text

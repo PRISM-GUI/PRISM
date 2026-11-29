@@ -83,7 +83,6 @@ headless_tests = {
   'text_document' : files('test_text_document.cpp'),
   'text_layout' : files('test_text_layout.cpp'),
   'text_view' : files('test_text_view.cpp'),
-  'text_editor' : files('test_text_editor.cpp'),
   'highlight' : files('test_highlight.cpp'),
   'code_editor' : files('test_code_editor.cpp'),
   'completion' : files('test_completion.cpp'),
@@ -190,6 +189,18 @@ foreach name, src : headless_tests
   )
   test(name, exe)
 endforeach
+
+# The editor's undo section runs against a bound crdt::Doc when that flavor is built, so this one is
+# apart from the loop above: it links libprism-crdt and says so to the test.
+text_editor_deps = [prism_core_dep, prism_raster_dep, doctest_dep]
+text_editor_args = []
+if prism_crdt_dep.found()
+  text_editor_deps += [prism_crdt_dep]
+  text_editor_args += ['-DPRISM_HAS_CRDT']
+endif
+test('text_editor', executable('test_text_editor', files('test_text_editor.cpp'),
+  dependencies : text_editor_deps, cpp_args : text_editor_args,
+))
 
 # Input opens a device through its registry, which lives with SDL's backend on the desktop and in
 # libprism without it (src/meson.build), so this test links whichever carries it. It is apart from
@@ -425,6 +436,13 @@ endif
 if prism_crdt_dep.found()
   test('crdt_presence', executable('test_crdt_presence', files('test_crdt_presence.cpp'),
     dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
+# Undo per peer: a text's history in the shared text, a Doc's over its fields and lists
+# (doc/design/sync.md, step 6).
+if prism_crdt_dep.found()
+  test('crdt_undo', executable('test_crdt_undo', files('test_crdt_undo.cpp'),
+    dependencies : [prism_crdt_dep, doctest_dep]))
 endif
 
 # crdt::SyncSession and the y-protocols sync codec (doc/design/sync.md, "Step 2").

@@ -350,3 +350,60 @@ TEST_CASE("vb.text_editor: a click focuses it, keys and text edit the document, 
     app::widget_detail::route_event(tree, snap.get(), KeyPress{keys::z, mods::ctrl});
     CHECK(notes.doc.text() == "first line\nsecondX line");
 }
+
+// --- Bound to a crdt::Doc: Ctrl+Z is the shared history's ------------------------------------
+
+#ifdef PRISM_HAS_CRDT
+#include <prism/crdt/doc.hpp>
+
+#include <cstddef>
+#include <span>
+
+namespace {
+
+// Two replicas of one shared text, both ways; the editor shows the first.
+struct Bound {
+    Document text_a;
+    Document text_b;
+    crdt::Doc a;
+    crdt::Doc b;
+    core::Connection to_b;
+    core::Connection to_a;
+    Editor ed;
+    Copied clip;
+
+    Bound() : ed{text_a, EditorOptions{.view = {.family = render::FontRole::Mono, .padding = 0}}} {
+        a.bind_text("text", text_a);
+        b.bind_text("text", text_b);
+        to_b = a.on_update().connect([this](std::span<const std::byte> update) { b.apply_update(update); });
+        to_a = b.on_update().connect([this](std::span<const std::byte> update) { a.apply_update(update); });
+        draw();
+    }
+
+    void draw() {
+        render::DrawList dl;
+        ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    }
+    void key(int32_t k, uint16_t m = 0) { ed.handle(KeyPress{k, m}, &clip); draw(); }
+    void type(std::string_view s) { ed.handle(input::TextInput{std::string(s)}, &clip); draw(); }
+};
+
+} // namespace
+
+TEST_CASE("Ctrl+Z in an editor bound to a Doc undoes this peer's edit, and leaves the peer's") {
+    Bound r;
+    r.type("a");                            // this peer types "a"
+    r.text_b.insert(r.text_b.end(), "b");   // the peer types "b" after it
+    REQUIRE(r.text_a.text() == "ab");
+    REQUIRE(r.text_b.text() == "ab");
+
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.text_a.text() == "b");
+    CHECK(r.text_b.text() == "b");
+    CHECK(r.ed.caret() == Position{0, 0});   // where the undone "a" was
+
+    r.key(keys::z, mods::ctrl | mods::shift);
+    CHECK(r.text_a.text() == "ab");
+    CHECK(r.text_b.text() == "ab");
+}
+#endif

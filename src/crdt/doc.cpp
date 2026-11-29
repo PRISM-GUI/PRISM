@@ -32,6 +32,7 @@
 #include <ycpp/map.hpp>
 #include <ycpp/relative_position.hpp>
 #include <ycpp/text.hpp>
+#include <ycpp/undo_manager.hpp>
 
 namespace prism::crdt {
 
@@ -42,6 +43,7 @@ namespace {
 struct Binding {
     std::string key;
     std::function<bool(const Value&)> write;
+    Value initial;   // the field's value as the code set it: what an absent key means
     core::Connection changed;
 };
 
@@ -267,6 +269,32 @@ struct Doc::Impl {
         awareness_clients.insert(doc.client_id());
         awareness.observe(&Impl::awareness_event, this);
         local_updates = doc.on_update(&Impl::forward_update, this);
+        app_undo = undo_manager("model");
+    }
+
+    // One undo manager over one root type: `model`, or a list's `list:<key>`. It records this
+    // replica's own transactions only, so a peer's update neither enters its stack nor clears it
+    // (capture_local), and its timeout reads this Impl's clock, which a test may step.
+    std::unique_ptr<ycpp::UndoManager> undo_manager(std::string_view root) {
+        auto manager = std::make_unique<ycpp::UndoManager>(doc, ycpp::UndoOptions{
+                                                                   .capture_timeout = 500,
+                                                                   .ignore_remote_map_changes = false,
+                                                                   .now = &Impl::clock_of,
+                                                                   .now_context = this,
+                                                               });
+        manager->add_to_scope(std::nullopt, root);
+        manager->set_capture_transaction(&Impl::capture_local, this);
+        return manager;
+    }
+
+    // Yjs reads the capture timeout from the wall clock; here it comes from the injected one when
+    // set, so two edits at a test's chosen times group the way the test says.
+    std::uint64_t clock_ms() const { return clock != nullptr ? clock(clock_context) : now_ms(); }
+    static std::uint64_t clock_of(void* self) { return static_cast<Impl*>(self)->clock_ms(); }
+
+    // A peer's update being applied is not this replica's edit: the manager leaves it alone.
+    static bool capture_local(void* self, const ycpp::Doc&, const ycpp::Any&) {
+        return !static_cast<Impl*>(self)->applying_remote;
     }
 
     // ycpp reports every transaction once, with its own update: a local one goes to the peers as it
@@ -308,9 +336,15 @@ struct Doc::Impl {
 
     // A Document bound to one shared text: `shadow` is that text as last synced, so a local edit
     // diffs against it and a peer's delta replays onto the Document from it. `busy` marks our own
-    // writes, which must not come back as a local edit to send.
+    // writes, which must not come back as a local edit to send. `undo` is the history the Document
+    // undoes through, scoped to this text alone, so Ctrl+Z takes back only this replica's writing.
     struct TextBinding {
-        ~TextBinding() { observer.disconnect(); }
+        ~TextBinding() {
+            observer.disconnect();
+            // Before the manager goes: a Document that outlives this binding must not keep calling
+            // into it, and one destroyed first (the token expired) has nothing left to clear.
+            if (!alive.expired()) document->set_history({});
+        }
 
         Impl* owner = nullptr;
         std::string key;
@@ -320,6 +354,7 @@ struct Doc::Impl {
         std::weak_ptr<const bool> alive;   // the Document's on_change handler owns the token
         core::Connection changed;
         ycpp::Connection observer;
+        std::unique_ptr<ycpp::UndoManager> undo;
         bool busy = false;
     };
 
@@ -361,8 +396,8 @@ struct Doc::Impl {
     // A peer's transaction, as its delta: retain moves over the shadow, delete and insert change
     // it where the cursor stands. One byte cursor suffices, because each part is applied to the
     // text as it has become: an insert advances it past what it inserted.
-    // simplify: one replace_from_peer per part, each dropping the Document's undo history again;
-    // upgrade: sticky positions (ycpp) and one splice for the whole delta.
+    // simplify: one replace_from_peer per part; upgrade: sticky positions (ycpp) and one splice for
+    // the whole delta.
     void text_remote(TextBinding& b, std::span<const ycpp::Any> delta) {
         if (b.busy) return;
         std::size_t at = 0;   // bytes into the shadow
@@ -531,9 +566,29 @@ struct Doc::Impl {
         b.applying = false;
     }
 
+    // Every bound field takes what the map now holds, and every bound list what its root map does:
+    // what an applied update and an undo both leave to the replicas' own state.
+    // simplify: every bound key is reread on every update; upgrade: observe the root map, and
+    // reconcile only the keys it reports.
+    void reconcile() {
+        for (Binding& binding : bindings) {
+            // An absent key is the code's value again: never set, or its first write undone.
+            const std::optional<Value> stored = current_value(root_map, binding.key);
+            binding.write(stored.value_or(binding.initial));
+        }
+        // simplify: every bound list is reconciled on every applied update; upgrade: observe the
+        // list's own root map, and reconcile only the list it reports.
+        for (const std::unique_ptr<ListBinding>& binding : lists) list_remote(*binding);
+    }
+
     ycpp::Doc doc;
     ycpp::Connection local_updates;   // forward_update; let go of first in ~Impl
     bool applying_remote = false;     // Doc::apply_update is applying a peer's update: no echo
+    // This replica's own history over the `model` map, and over every bound list's root map (each
+    // added to its scope as the list is bound). A bound text has its own, on its TextBinding.
+    std::unique_ptr<ycpp::UndoManager> app_undo;
+    UndoClock clock = nullptr;        // set_undo_clock; null reads the wall clock
+    void* clock_context = nullptr;
     ycpp::MapRef root_map;
     core::SenderHub<std::span<const std::byte>> updates;
     // The peers' presence, and this replica's own: an encoded update per local change.
@@ -570,17 +625,35 @@ void Doc::apply_update(std::span<const std::byte> update) {
     const bool applied = impl_->doc.apply_update(as_ycpp(update)).has_value();
     impl_->applying_remote = false;
     if (!applied) return;
-    // Every field takes what the map now holds. A value of the wrong type, or a field that is gone,
-    // is simply skipped: write() says so.
-    // simplify: every bound key is reread on every update; upgrade: observe the root map, and
-    // reconcile only the keys it reports.
-    for (Binding& binding : impl_->bindings) {
-        const std::optional<Value> stored = current_value(impl_->root_map, binding.key);
-        if (stored.has_value()) binding.write(*stored);
-    }
-    // simplify: every bound list is reconciled on every applied update; upgrade: observe the list's
-    // own root map, and reconcile only the list it reports.
-    for (const std::unique_ptr<Impl::ListBinding>& binding : impl_->lists) impl_->list_remote(*binding);
+    impl_->reconcile();
+}
+
+// An undo is one local transaction, so the peers receive it like any other edit; what it changed
+// reaches the fields and lists the way an applied update does.
+bool Doc::undo() {
+    if (!impl_->app_undo->undo()) return false;
+    impl_->reconcile();
+    return true;
+}
+
+bool Doc::redo() {
+    if (!impl_->app_undo->redo()) return false;
+    impl_->reconcile();
+    return true;
+}
+
+bool Doc::can_undo() const { return impl_->app_undo->can_undo(); }
+bool Doc::can_redo() const { return impl_->app_undo->can_redo(); }
+
+void Doc::stop_capturing() {
+    impl_->app_undo->stop_capturing();
+    for (const std::unique_ptr<Impl::TextBinding>& binding : impl_->texts) binding->undo->stop_capturing();
+}
+
+// The managers read the clock through Impl, so this reaches those built before it and after.
+void Doc::set_undo_clock(UndoClock now, void* context) {
+    impl_->clock = now;
+    impl_->clock_context = context;
 }
 
 std::vector<std::byte> Doc::state_vector() const {
@@ -679,6 +752,18 @@ void Doc::bind_text(std::string_view key, prism::text::Document& document) {
     binding->text = impl_->doc.text(binding->key);
     binding->shadow = binding->text.to_string();
     binding->document = &document;
+    // The history the Document undoes through: this text's own, so Ctrl+Z takes back this replica's
+    // writing and a peer's delta leaves the stack alone. Installed before the Document takes the
+    // shared text, so that reset is not a step.
+    binding->undo = impl_->undo_manager(binding->key);
+    ycpp::UndoManager* undo = binding->undo.get();
+    document.set_history(prism::text::History{
+        .undo = [undo] { return undo->undo(); },
+        .redo = [undo] { return undo->redo(); },
+        .can_undo = [undo] { return undo->can_undo(); },
+        .can_redo = [undo] { return undo->can_redo(); },
+        .break_group = [undo] { undo->stop_capturing(); },
+    });
     document.reset(prism::text::Document{binding->shadow});
     // The token below is owned by the lambda watching the Document, and held weakly by the binding:
     // a Doc outliving its Document stops touching it, and never calls into it again.
@@ -705,7 +790,7 @@ Doc::Map Doc::map(std::string_view key) { return Map(*this, std::string(key)); }
 
 Doc::Map Doc::Map::map(std::string_view key) const { return Map(*owner_, join_key(path_, key)); }
 
-void Doc::bind_value(std::string_view map_path, std::string_view key,
+void Doc::bind_value(std::string_view map_path, std::string_view key, Value initial,
                      std::function<bool(const Value&)> write, core::Connection changed) {
     // A nested struct's fields are keys of the root map with a dotted name: creating a nested map
     // lazily loses an edit when two replicas each create one for the same key.
@@ -715,7 +800,7 @@ void Doc::bind_value(std::string_view map_path, std::string_view key,
     if (const std::optional<Value> stored = current_value(impl_->root_map, name)) {
         write(*stored);
     }
-    impl_->bindings.push_back(Binding{name, std::move(write), std::move(changed)});
+    impl_->bindings.push_back(Binding{name, std::move(write), std::move(initial), std::move(changed)});
 }
 
 // Binding never writes, as for a field and a text: the list takes what the shared list holds, even
@@ -727,6 +812,8 @@ void Doc::bind_shared_list(std::string_view root_name, list_detail::Hooks hooks,
     binding->map = impl_->doc.map(binding->root_name);
     binding->hooks = std::move(hooks);
     binding->connections = std::move(connections);
+    // The list's own root map joins this replica's history, before anything is written to it.
+    impl_->app_undo->add_to_scope(std::nullopt, binding->root_name);
     while (binding->hooks.size() > 0) binding->hooks.erase(binding->hooks.size() - 1);
     impl_->list_remote(*binding);
     // Last: the erase and insert above report through the list's hubs, and must find no binding yet.
@@ -759,6 +846,11 @@ void Doc::field_changed(std::string_view map_path, std::string_view key, const V
         // Already there: a remote update that just landed in the field, or its deferred emit after
         // the transaction that carried it. Nothing to write, and nothing to send back.
         if (value_detail::same_value(*stored, value)) return;
+    } else {
+        // No key, and the field back at the code's value: what every peer shows for an absent key
+        // (a first write undone here or by a peer). Writing it would be an edit nobody made.
+        const auto bound = std::ranges::find(impl_->bindings, name, &Binding::key);
+        if (bound != impl_->bindings.end() && value_detail::same_value(bound->initial, value)) return;
     }
     // The write's transaction reaches the peers through the update observer (Impl::forward_update).
     static_cast<void>(write_value(impl_->root_map, name, value));
