@@ -137,8 +137,9 @@ passing updates. A value typed in one window shows in the other.
    a y-quill page writes (doc/integrations/crdt.md, "Shared rich text"), `{block, byte}` positions
    converted at the edge.
 6. **Undo per peer** (an undo manager with tracked origins: undo reverts *my* edits only),
-   **presence** (carets, selections: Yjs awareness, not the document), **agent forks** (review an
-   agent's edits before merging them).
+   **presence** (carets, selections: Yjs awareness, not the document), **agent forks** (done:
+   `Doc::fork` and `crdt::Review` show an agent's edits marked over the original and take each one
+   into it, doc/integrations/crdt.md, "Reviewing an agent's edits").
 
 ## Step 2: over the network, and in the browser
 

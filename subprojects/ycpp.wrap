@@ -1,7 +1,7 @@
 [wrap-git]
 directory = ycpp
 url = https://github.com/PRISM-GUI/ycpp.git
-revision = e23fec464ff60e52ae85d9365691d522040f1828
+revision = bede26521d120fd28b79610916f32327814fe06c
 depth = 1
 
 [provide]

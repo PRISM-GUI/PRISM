@@ -288,6 +288,57 @@ quiet for 30 s, the Yjs default. A peer that comes back with a higher clock is s
 `peers <A|B> <count> <name>@<block>:<byte>...` whenever the peers it sees change, which
 `tests/web/crdt_markdown.mjs` reads after typing on the other side.
 
+## Reviewing an agent's edits
+
+An agent that edits a shared text should not write into the user's copy directly. Give it a fork
+instead: a second `Doc` holding this one's state, which nothing is wired to.
+
+```cpp
+crdt::Doc fork = doc.fork();          // its own client id, gc off, nothing bound
+fork.bind_rich_text("text", draft);   // the agent edits `draft` like any peer
+```
+
+`fork()` copies through `encode_state_as_update`, so the fork starts from what this replica holds
+now, keeps its deleted content (a review has to show what the agent removed), and tells nobody: no
+update goes out, and the original does not change until one side's update is applied to the other.
+An edit on either side stays there.
+
+`doc.review(fork, key)` then says what the agent changed, for a key bound with `bind_text` or
+`bind_rich_text`:
+
+```cpp
+crdt::Review review = doc.review(fork, "text");
+
+vb.text_view(review.document());   // added text green, removed text struck through
+review.size();                     // how many changes are left
+review.changes()[i].kind;          // inserted, deleted or formatted
+review.changes()[i].range;         // where it is in review.document()
+review.accept(i);                  // or reject(i), accept_all(), reject_all()
+```
+
+- `document()` is the text both would read: the original's, with the agent's additions marked
+  `Style::inserted` and its removals put back marked `Style::deleted`; a change to a word's
+  formatting is marked too, and keeps the formatting the agent gave it.
+- The user keeps the original the whole time. A review is built from the original's state now, and
+  rebuilt on every action, so what the user typed in the meantime is not a change, and a deletion
+  the user already made by hand no longer shows.
+- Accepting a change edits the original as the user could have: a local edit of the bound
+  `Document`, which reaches the peers and which Ctrl+Z takes back. Rejecting one only drops it.
+- A settled change stays settled: it is remembered by the ids of the items the agent wrote there, so
+  it neither shows again nor gets written twice. One insertion is one change even when it arrives as
+  several runs.
+- Keep both `Doc`s alive while the review lives: every action rebuilds it from the original and the
+  fork. Drop the fork after the review, to discard whatever is left.
+
+The review is a snapshot, not a widget. Show `review.document()` where the editor was, and call
+`accept` or `reject` from the buttons around it; a text `View` draws the marks, and the
+`Style::inserted` and `Style::deleted` colors come from the theme (`text_inserted`, `text_deleted`).
+
+`examples/crdt_review` is the whole loop: an agent that bolds a word, deletes another and adds a
+line in a fork, one button per change with previous and next, accept all and reject all, and the
+log lines `review agent`, `review open` and `review original` that `tests/web/crdt_review.mjs`
+reads as it accepts every change and checks the original hashes like the agent's copy.
+
 ## Over the network
 
 Step 2 turns a `Doc` into something a network carries (`doc/design/sync.md`). The pieces are

@@ -452,6 +452,13 @@ if prism_crdt_dep.found()
     dependencies : [prism_crdt_dep, doctest_dep]))
 endif
 
+# crdt::Review: what an agent changed in a fork of one shared text, and taking a change into the
+# original (doc/design/sync.md, later steps, item 6).
+if prism_crdt_dep.found()
+  test('crdt_review', executable('test_crdt_review', files('test_crdt_review.cpp'),
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+endif
+
 # crdt::SyncSession and the y-protocols sync codec (doc/design/sync.md, "Step 2").
 if prism_crdt_dep.found()
   test('crdt_sync', executable('test_crdt_sync', files('test_crdt_sync.cpp'),

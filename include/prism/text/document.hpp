@@ -30,7 +30,7 @@ namespace prism::text {
 enum class Style : std::uint8_t {
     strong, emphasis, code, strike, link,                              // rich text
     keyword, type, string, number, comment, preprocessor, function,    // code
-    match, current_match, error, warning,                              // decorations
+    match, current_match, error, warning, inserted, deleted,            // decorations
 };
 
 // Whether text typed right at a span's end joins it: yes for bold (typing on in bold), no for a

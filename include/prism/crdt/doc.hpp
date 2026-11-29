@@ -30,6 +30,7 @@ class Document;   // bind_text: the Document type, kept out of this header (ycpp
 namespace prism::crdt {
 
 class Presence;   // the carets of the peers editing one bound text
+class Review;     // what an agent changed in a fork, laid over the original (review.hpp)
 
 // What one shared key holds: the scalars a Yjs map carries, in the shape a peer in another
 // language reads back. bind() converts to and from T, so ycpp stays in src/crdt/.
@@ -390,6 +391,13 @@ public:
     Doc(const Doc&) = delete;
     Doc& operator=(const Doc&) = delete;
 
+    // A second Doc holding this one's state, for an agent to edit apart from this replica, then
+    // reviewed with review() below. The state travels as an update, so the fork starts from what this
+    // replica holds now; it has its own client id and nothing bound, and deleted content is kept, so
+    // a review can show what the agent removed. Nothing is shared until one side's update is applied
+    // to the other.
+    [[nodiscard]] Doc fork() const;
+
     // Binds field to key of the root map. Binding never writes: a key the map already holds wins
     // over the field's value, and an absent one leaves the field alone. The defaults come from the
     // code, so every peer starts from the same ones and nobody pushes a default over a value. What
@@ -444,6 +452,15 @@ public:
     // The shared text this key names, as UTF-8: what a peer in another language reads of it.
     std::string text(std::string_view key) const;
 
+    // What `fork` changed in the shared text bound to `key` here: a read-only Document to show where
+    // the editor shows the original, its added text marked inserted and its removed text marked
+    // deleted, plus the changes left to accept or reject. Accepting one edits this replica's text as
+    // the user would have (the peers hear of it, Ctrl+Z undoes it); rejecting one drops it, and
+    // neither leaves it in the review. Built for a text bound with bind_text or bind_rich_text, and
+    // rebuilt from this replica's current state on every action, so the user's own edits in the
+    // meantime show as no change at all.
+    [[nodiscard]] Review review(const Doc& fork, std::string_view key) const;
+
     // Undo this replica's own edits to the bound fields and lists: a peer's edits are neither
     // undone nor touched, and a peer's update clears nothing. Edits within the capture timeout
     // (500 ms, as Yjs) undo as one step; stop_capturing() starts a new one. A bound text keeps its
@@ -494,6 +511,13 @@ private:
     // peer's relative position resolves to in it. Either is nullopt when the key has no binding,
     // or the position names no item of this text: a malformed or stale state shows nothing.
     friend class Presence;
+    // Review: the bound Document of a key, to edit as a local edit when a change is accepted, and the
+    // item ids that tell a settled change from one still to review.
+    friend class Review;
+    [[nodiscard]] prism::text::Document* bound_text(std::string_view key) const;
+    // Review: fills `review` from this replica's state as it is now and `fork`'s, leaving the changes
+    // the review already settled out. The walk that builds it never writes to either replica.
+    void build_review(Review& review, const Doc& fork) const;
     [[nodiscard]] std::optional<std::string> sticky_position(std::string_view key,
                                                              std::size_t byte) const;
     [[nodiscard]] std::optional<std::size_t> resolved_offset(std::string_view key,
@@ -632,6 +656,8 @@ private:
     void field_changed(std::string_view map_path, std::string_view key, const Value& value);
 
     struct Impl;
+    // A Doc over an Impl built elsewhere: fork()'s, whose state is seeded and whose gc is off.
+    explicit Doc(std::unique_ptr<Impl> impl);
     std::unique_ptr<Impl> impl_;
 };
 

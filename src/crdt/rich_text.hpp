@@ -6,6 +6,7 @@
 #include <ycpp/text.hpp>
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,6 +24,18 @@ namespace prism::crdt::rich_detail {
 // Two blocks that say the same thing: text, spans, kind, level and info alike (a version differs at
 // every write and says nothing).
 bool same_format(const prism::text::Block& a, const prism::text::Block& b);
+
+// What a run reads as: its characters, or U+FFFC for an embed (a Quill image), which is one unit of
+// the shared text, as a plain binding shows it.
+std::string_view run_text(const ycpp::TextRun& run);
+
+// Whether two attribute maps carry the same inline formatting: the five rich styles, a link's target
+// compared, and whatever else they hold ignored.
+bool same_inline(const ycpp::AnyMap& a, const ycpp::AnyMap& b);
+
+// The five styles a run of shared text can carry, a link's target included: what a formatting change
+// compares and applies.
+std::span<const prism::text::Style> inline_styles();
 
 // The blocks of a shared text, its runs split at each newline. A run's inline attributes become the
 // spans of the characters it covers, and the attributes of the newline ending a block become that

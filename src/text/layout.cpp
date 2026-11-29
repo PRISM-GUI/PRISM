@@ -52,6 +52,8 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::match: l.background = t.text_match; break;
     case Style::current_match: l.background = t.text_selection; break;
     case Style::error: case Style::warning: l.underline = true; break;
+    case Style::inserted: l.background = t.text_inserted; break;
+    case Style::deleted: l.background = t.text_deleted; l.strike = true; break;
     }
 }
 

@@ -83,6 +83,8 @@ struct Theme {
     Color cursor          = Color::rgba(220, 220, 240);
     Color text_selection  = Color::rgba(60, 100, 180, 140);
     Color text_match      = Color::rgba(230, 170, 50, 90);   // highlighted ranges (search hits)
+    Color text_inserted   = Color::rgba(80, 200, 120, 70);   // a review's added ranges
+    Color text_deleted    = Color::rgba(230, 90, 90, 70);    // a review's removed ranges
 
     // Documents (text/look.hpp): links, code, and the syntax colors a highlighter's spans take.
     Color link            = Color::rgba(110, 170, 255);
@@ -207,6 +209,7 @@ inline Theme classic_light_theme() {
     t.scrollbar_thumb = c(120, 120, 130, 140);
     t.divider = c(180, 182, 190, 180);    t.divider_hover = c(140, 143, 155, 220);
     t.cursor = c(30, 30, 40);             t.text_selection = c(60, 120, 220, 90); t.text_match = c(240, 180, 40, 110);
+    t.text_inserted = c(60, 180, 100, 80); t.text_deleted = c(220, 70, 70, 80);
     t.popup_bg = c(252, 252, 254);        t.popup_border = c(190, 192, 200);
     t.error = c(200, 40, 40);
     t.popup_highlight = c(30, 100, 190);  t.scrim = c(0, 0, 0, 90);

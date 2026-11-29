@@ -4,6 +4,7 @@
 #include <prism/text/document.hpp>
 
 #include "fractional_index.hpp"
+#include "review_build.hpp"
 #include "rich_text.hpp"
 #include "utf16.hpp"
 
@@ -32,6 +33,7 @@
 #include <ycpp/json.hpp>
 #include <ycpp/map.hpp>
 #include <ycpp/relative_position.hpp>
+#include <ycpp/snapshot.hpp>
 #include <ycpp/text.hpp>
 #include <ycpp/undo_manager.hpp>
 
@@ -276,9 +278,19 @@ std::string joined(const std::vector<prism::text::Block>& blocks) {
 } // namespace
 
 struct Doc::Impl {
-    Impl() : doc(next_client_id()), root_map(doc.map("model")), awareness(doc.client_id(), now_ms()) {
+    Impl() : Impl(std::span<const ycpp::byte>{}, true) {}
+
+    // A fork's: the state it starts from is applied before this replica's own observers go in, so
+    // seeding it tells nobody, and gc stays off so a review can still read what was removed.
+    explicit Impl(std::span<const ycpp::byte> state) : Impl(state, false) {}
+
+    // Where both of those end: gc as the replica wants it, then a state to start from, applied before
+    // this replica's own observers go in.
+    Impl(std::span<const ycpp::byte> state, bool gc)
+        : doc(next_client_id(), gc), root_map(doc.map("model")), awareness(doc.client_id(), now_ms()) {
         awareness_clients.insert(doc.client_id());
         awareness.observe(&Impl::awareness_event, this);
+        if (!state.empty()) static_cast<void>(doc.apply_update(state));
         local_updates = doc.on_update(&Impl::forward_update, this);
         app_undo = undo_manager("model");
     }
@@ -748,7 +760,10 @@ struct Doc::Impl {
 };
 
 Doc::Doc() : impl_(std::make_unique<Impl>()) {}
+Doc::Doc(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 Doc::~Doc() = default;
+
+Doc Doc::fork() const { return Doc(std::make_unique<Impl>(impl_->doc.encode_state_as_update())); }
 
 core::SenderHub<std::span<const std::byte>>& Doc::on_update() { return impl_->updates; }
 
@@ -934,6 +949,34 @@ void Doc::bind_shared_text(std::string_view key, prism::text::Document& document
 }
 
 std::string Doc::text(std::string_view key) const { return impl_->doc.text(key).to_string(); }
+
+prism::text::Document* Doc::bound_text(std::string_view key) const {
+    const auto* binding = impl_->binding_for(key);
+    return binding ? binding->document : nullptr;
+}
+
+void Doc::build_review(Review& review, const Doc& fork) const {
+    Review::Impl& built = *review.impl_;
+    // A document of its own: the two states meet here, so neither replica is written to, and gc stays
+    // off so the characters the agent removed are still there to show.
+    ycpp::Doc scratch(0, false);
+    const auto absorb = [&scratch](const ycpp::Doc& from) {
+        static_cast<void>(scratch.apply_update(from.encode_state_as_update()));
+    };
+    absorb(impl_->doc);
+    absorb(fork.impl_->doc);
+
+    const ycpp::Snapshot before = impl_->doc.snapshot();
+    ycpp::TextRef text = scratch.text(built.key);
+    const std::vector<ycpp::TextRun> merged = text.runs(nullptr, &before);
+    const std::vector<ycpp::TextRun> original = text.runs(&before, nullptr);
+
+    review_detail::Built next = review_detail::build(merged, original, built.settled);
+    built.document = std::move(next.document);
+    built.changes = std::move(next.changes);
+    built.ids = std::move(next.ids);
+    built.pieces = std::move(next.pieces);
+}
 
 Doc::Map Doc::map(std::string_view key) { return Map(*this, std::string(key)); }
 

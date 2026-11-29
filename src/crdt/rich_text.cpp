@@ -3,9 +3,12 @@
 #include "utf16.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <optional>
+#include <span>
 #include <tuple>
 #include <utility>
 
@@ -96,6 +99,18 @@ void read_inline(const AnyMap& attributes, std::size_t begin, std::size_t end, s
     }
 }
 
+// What one run's attributes say of one inline style: a link's target, a flag, or nothing.
+std::optional<std::string> inline_value(const AnyMap& attributes, const Inline& style) {
+    const Any* value = value_of(attributes, style.key);
+    if (value == nullptr) return std::nullopt;
+    if (style.style == Style::link) {
+        if (value->kind() != AnyKind::string) return std::nullopt;
+        return std::string(value->as_string());
+    }
+    if (value->kind() != AnyKind::boolean || !value->as_bool()) return std::nullopt;
+    return std::string{};
+}
+
 // What the newline ending a block says of it: the first attribute that names a kind wins, so a
 // header over a list reads as a heading, as it does in Quill.
 void read_kind(const AnyMap& attributes, Block& block) {
@@ -164,13 +179,6 @@ void number_items(std::vector<Block>& blocks) {
     }
 }
 
-// What a run reads as: its characters, or U+FFFC for an embed (a Quill image), which is one unit
-// of the shared text, as a plain binding shows it.
-std::string_view run_text(const ycpp::TextRun& run) {
-    if (run.text.empty() && (run.insert.has_value() || run.type.has_value())) return "\xEF\xBF\xBC";
-    return run.text;
-}
-
 std::vector<Span> sorted_spans(std::vector<Span> spans) {
     std::ranges::sort(spans, [](const Span& x, const Span& y) {
         return std::tie(x.begin, x.end, x.style, x.target) < std::tie(y.begin, y.end, y.style, y.target);
@@ -233,9 +241,29 @@ std::optional<Any> block_value(const Block& block, std::string_view key) {
 
 } // namespace
 
+std::string_view run_text(const ycpp::TextRun& run) {
+    if (run.text.empty() && (run.insert.has_value() || run.type.has_value())) return "\xEF\xBF\xBC";
+    return run.text;
+}
+
 bool same_format(const Block& a, const Block& b) {
     return a.text == b.text && a.kind == b.kind && a.level == b.level && a.info == b.info &&
            sorted_spans(a.spans) == sorted_spans(b.spans);
+}
+
+bool same_inline(const ycpp::AnyMap& a, const ycpp::AnyMap& b) {
+    for (const Inline& style : inlines)
+        if (inline_value(a, style) != inline_value(b, style)) return false;
+    return true;
+}
+
+std::span<const Style> inline_styles() {
+    static const std::array<Style, std::size(inlines)> styles = [] {
+        std::array<Style, std::size(inlines)> all{};
+        for (std::size_t i = 0; i < std::size(inlines); ++i) all[i] = inlines[i].style;
+        return all;
+    }();
+    return styles;
 }
 
 std::vector<Block> blocks_in(const std::vector<ycpp::TextRun>& runs) {

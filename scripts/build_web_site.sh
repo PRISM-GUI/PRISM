@@ -28,6 +28,10 @@ if [ -f "$builddir/examples/crdt_rich/crdt_rich.html" ]; then
     examples+=(crdt_rich:)
     crdt_cards+='<a class="card" href="crdt_rich.html"><div><h2>Rich text twins</h2><span>One rich text, two peers on the page. Bold a word on one side and the other shows it bold: the characters and their formatting merge together.</span></div></a>'
 fi
+if [ -f "$builddir/examples/crdt_review/crdt_review.html" ]; then
+    examples+=(crdt_review:)
+    crdt_cards+='<a class="card" href="crdt_review.html"><div><h2>Reviewing an agent</h2><span>An agent edits a fork of your text, and the review shows what it changed: added words green, removed words struck through. Accept each change, or all of them, and the original takes them as your own edits.</span></div></a>'
+fi
 
 coi_version=0.1.7
 coi_sha256=03d2f35be3249f5eeb4e214c5daf2be8067e2b24630aaef26a1247b723f2d05d
