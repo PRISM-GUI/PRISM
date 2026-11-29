@@ -375,6 +375,31 @@ TEST_CASE("a row whose sort key is absurdly long is skipped") {
     CHECK(std::ranges::equal(numbers, std::initializer_list<int>{1, 2, 3}));
 }
 
+// A peer can write a row under an id this replica would pick next: the next local insert must take
+// another id, not overwrite that row (and hold one id twice in its own mirror).
+TEST_CASE("a row a peer wrote under this replica's next id is kept by the next insert") {
+    Doc doc;
+    List<int> numbers;
+    doc.bind_list("numbers", numbers);
+
+    ycpp::Doc peer(79);
+    ycpp::MapRef shared = peer.map("list:numbers");
+    const std::string forged = std::to_string(doc.client_id()) + ":0";
+    REQUIRE(shared.map(forged).set("o", ycpp::Any("a")).has_value());
+    REQUIRE(shared.map(forged).set("v", ycpp::Any(1.0)).has_value());
+    apply_raw(doc, peer);
+    REQUIRE(numbers.size() == 1);
+
+    numbers.push_back(2);
+
+    Doc fresh;
+    List<int> copy;
+    fresh.bind_list("numbers", copy);
+    fresh.apply_update(doc.encode_since(fresh.state_vector()));
+    CHECK(std::ranges::equal(numbers, std::initializer_list<int>{1, 2}));
+    CHECK(std::ranges::equal(copy, std::initializer_list<int>{1, 2}));
+}
+
 // The list goes first: the binding must stop touching it, as a field's or a text's does.
 TEST_CASE("a list destroyed before its Doc: a later remote update is safe") {
     Doc a;

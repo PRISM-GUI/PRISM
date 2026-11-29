@@ -451,9 +451,13 @@ struct Doc::Impl {
     }
 
     // An item id: unique per replica (Yjs client id) and per item, so two peers inserting at one
-    // place never pick the same one.
-    std::string new_item_id() {
-        return std::to_string(doc.client_id()) + ':' + std::to_string(next_item++);
+    // place never pick the same one. One already in the map is passed over: a peer may have written
+    // a row under an id this replica would pick next, and reusing it would overwrite that row.
+    std::string new_item_id(const ycpp::MapRef& map) {
+        std::string id;
+        do id = std::to_string(doc.client_id()) + ':' + std::to_string(next_item++);
+        while (map.contains(id));
+        return id;
     }
 
     // A local insert: one new entry, keyed between the rows it lands between, written with its
@@ -465,7 +469,7 @@ struct Doc::Impl {
         const std::string_view before_key = index > 0 ? std::string_view(b.keys[index - 1]) : std::string_view{};
         const std::string_view after_key = index < b.keys.size() ? std::string_view(b.keys[index]) : std::string_view{};
         const std::string key = between(before_key, after_key);
-        const std::string id = new_item_id();
+        const std::string id = new_item_id(b.map);
         b.ids.insert(b.ids.begin() + static_cast<std::ptrdiff_t>(index), id);
         b.keys.insert(b.keys.begin() + static_cast<std::ptrdiff_t>(index), key);
         {
