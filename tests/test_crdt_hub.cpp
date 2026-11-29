@@ -10,6 +10,7 @@
 
 #include <httplib.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -242,14 +243,18 @@ TEST_CASE("a peer that never reads is dropped instead of stalling the logic thre
     const Pump pump = [&] { hub.drain(); b.drain(); };
     REQUIRE(until(pump, [&] { return b.connected(); }));
 
+    // A stall is a write blocking until the hub's 1 s write timeout. Half of it catches one and
+    // stays clear of a loaded CI runner, where a normal round takes up to ~60 ms at -O0.
     const std::string chunk(64 * 1024, 'x');
+    std::chrono::steady_clock::duration slowest{};
     for (int round = 0; round < 300; ++round) {
         const auto began = std::chrono::steady_clock::now();
         hub_blob = chunk + std::to_string(round);
         hub.drain();
         b.drain();
-        CHECK(std::chrono::steady_clock::now() - began < std::chrono::milliseconds{50});
+        slowest = std::max(slowest, std::chrono::steady_clock::now() - began);
     }
+    CHECK(slowest < std::chrono::milliseconds{500});
 
     // The stuck peer costs nothing while it is stuck: the normal client still catches up.
     CHECK(until(pump, [&] { return b_blob.get() == hub_blob.get(); }));
