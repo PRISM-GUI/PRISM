@@ -275,10 +275,35 @@ template <typename T>
 inline constexpr bool shared_item_v =
     value_detail::shared_scalar<T> || value_detail::shared_through_value<T>;
 
+// The manual tier of a struct row, for a build without reflection (the browser's): the struct names
+// its shared fields itself, as a model without reflection writes its view() by hand.
+//
+//   struct Marker {
+//       crdt::Field<std::string> name;
+//       crdt::Field<double> position;
+//       void share(auto&& field) { field("name", name); field("position", position); }
+//   };
+//
+// share() wins over reflection when both are there: it is what the struct says.
+struct field_probe {
+    template <typename U>
+    void operator()(std::string_view, core::Field<U>&) const {}
+};
+
+template <typename T>
+concept shares_fields = requires(T& item) { item.share(field_probe{}); };
+
 template <typename T>
 Fields encode_item(const T& item) {
     if constexpr (shared_item_v<T>) {
         return {{"v", value_detail::to_shared_value(item)}};
+    } else if constexpr (shares_fields<T>) {
+        Fields fields;
+        // share() is not const, as decode_item writes through it; this visitor only reads.
+        const_cast<T&>(item).share([&fields](std::string_view name, const auto& field) {
+            fields.emplace_back(std::string(name), value_detail::to_shared_value(field.get()));
+        });
+        return fields;
     } else {
 #if __cpp_impl_reflection
         static_assert(reflect_detail::has_crdt_fields<T>(),
@@ -288,8 +313,8 @@ Fields encode_item(const T& item) {
         return fields;
 #else
         static_assert(shared_item_v<T>,
-                      "without reflection a crdt list item is a shared scalar: bind a struct list "
-                      "by hand, or build with -freflection");
+                      "without reflection a crdt list item is a shared scalar, or a struct that "
+                      "names its fields with share() (see shares_fields)");
         return {};
 #endif
     }
@@ -307,6 +332,19 @@ std::optional<T> decode_item(const Fields& fields) {
         T item{};
         if (!value_detail::from_shared_value(found->second, item)) return std::nullopt;
         return item;
+    } else if constexpr (shares_fields<T>) {
+        static_assert(std::default_initializable<T>,
+                      "a crdt list item struct default-constructs, so a missing field has a value");
+        T item{};
+        item.share([&fields](std::string_view name, auto& field) {
+            const auto found = std::ranges::find_if(fields, [name](const auto& entry) {
+                return entry.first == name;
+            });
+            if (found == fields.end()) return;
+            auto next = field.get();
+            if (value_detail::from_shared_value(found->second, next)) field.set(std::move(next));
+        });
+        return item;
     } else {
 #if __cpp_impl_reflection
         static_assert(std::default_initializable<T>,
@@ -316,8 +354,8 @@ std::optional<T> decode_item(const Fields& fields) {
         return item;
 #else
         static_assert(shared_item_v<T>,
-                      "without reflection a crdt list item is a shared scalar: bind a struct list "
-                      "by hand, or build with -freflection");
+                      "without reflection a crdt list item is a shared scalar, or a struct that "
+                      "names its fields with share() (see shares_fields)");
         return std::nullopt;
 #endif
     }
@@ -332,6 +370,9 @@ struct Hooks {
     std::function<bool(std::size_t, const Fields&)> replace;
     std::function<void(std::size_t)> erase;
     std::function<void(std::size_t, std::size_t)> move;
+    // Expires with the list: the list's own hubs hold the token, so a Doc outliving its list stops
+    // calling the hooks above.
+    std::weak_ptr<const bool> alive;
 };
 
 } // namespace list_detail
@@ -474,6 +515,7 @@ private:
     template <typename T>
     void bind_list_under(std::string_view map_path, std::string_view key, List<T>& list) {
         static_assert(value_detail::shared_scalar<T> || value_detail::shared_through_value<T> ||
+                          list_detail::shares_fields<T> ||
 #if __cpp_impl_reflection
                           reflect_detail::has_crdt_fields<T>()
 #else
@@ -482,8 +524,8 @@ private:
                       ,
                       "a crdt list item is a shared scalar (an integer, a floating point number, a "
                       "bool, a std::string or a scoped enum, or a widget whose value is one) or a "
-                      "struct whose crdt::Field members travel per field (by reflection: build "
-                      "with -freflection)");
+                      "struct whose crdt::Field members travel per field (by reflection, or named by "
+                      "a share() member: see list_detail::shares_fields)");
         std::string root = "list:";
         if (!map_path.empty()) {
             root += map_path;
@@ -509,20 +551,48 @@ private:
         hooks.erase = [&list](std::size_t index) { list.erase(index); };
         hooks.move = [&list](std::size_t from, std::size_t to) { list.move(from, to); };
 
-        const auto notify = [this, root](auto&&...) { list_changed(root); };
+        // One lambda per hub, so each operation travels as itself: an insert writes one new entry, a
+        // move re-keys one row, a set only the fields it changed. A move also reports the slots it
+        // shifted as updates, which say a row changed place rather than content: `moving()` tells
+        // the two apart, and the move that follows has already rewritten what it had to.
+        // Each lambda owns a share of the token, so a Doc outliving its list stops writing to it.
+        List<T>* bound = &list;
+        auto alive = std::make_shared<const bool>(true);
+        hooks.alive = alive;
         std::vector<core::Connection> connections;
-        connections.push_back(list.on_insert().connect(notify));
-        connections.push_back(list.on_remove().connect(notify));
-        connections.push_back(list.on_update().connect(notify));
-        connections.push_back(list.on_move().connect(notify));
+        connections.push_back(list.on_insert().connect(
+            [this, root, alive](std::size_t index, const T& item) {
+                list_inserted(root, index, list_detail::encode_item(item));
+                static_cast<void>(alive);
+            }));
+        connections.push_back(list.on_remove().connect(
+            [this, root, alive](std::size_t index) {
+                list_removed(root, index);
+                static_cast<void>(alive);
+            }));
+        connections.push_back(list.on_update().connect(
+            [this, root, alive, bound](std::size_t index, const T& item) {
+                if (!bound->moving()) list_updated(root, index, list_detail::encode_item(item));
+                static_cast<void>(alive);
+            }));
+        connections.push_back(list.on_move().connect(
+            [this, root, alive](std::size_t from, std::size_t to) {
+                list_moved(root, from, to);
+                static_cast<void>(alive);
+            }));
         bind_shared_list(root, std::move(hooks), std::move(connections));
     }
 
-    // The non-template half of the list binding, as bind_value is for a field: the list's own hubs
-    // report one operation each, and this settles them against the shared map named root_name.
+    // The non-template half of the list binding, as bind_value is for a field: each of the list's
+    // hubs reports one operation, and this writes just that one row into the shared map named
+    // root_name. A name this replica does not bind (a list whose hubs report while it is being
+    // bound) reaches no binding, and writes nothing.
     void bind_shared_list(std::string_view root_name, list_detail::Hooks hooks,
                           std::vector<core::Connection> connections);
-    void list_changed(std::string_view root_name);
+    void list_inserted(std::string_view root_name, std::size_t index, list_detail::Fields fields);
+    void list_removed(std::string_view root_name, std::size_t index);
+    void list_updated(std::string_view root_name, std::size_t index, list_detail::Fields fields);
+    void list_moved(std::string_view root_name, std::size_t from, std::size_t to);
 
     // The non-template half: the header has converted T already.
     void bind_value(std::string_view map_path, std::string_view key,

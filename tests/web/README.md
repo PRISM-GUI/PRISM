@@ -14,8 +14,16 @@ twin A gain=0.51
 twin B gain=0.51
 ```
 
+The marker list logs as its count and the names in the order that replica holds them:
+
+```console
+twin A markers=1 Marker 1
+twin B markers=1 Marker 1
+```
+
 The script moves one slider, then asserts that both replicas logged the same new value, `twin A
-gain=…` and `twin B gain=…` within 3 s and in either order, then does the other direction on the
+gain=…` and `twin B gain=…` within 3 s and in either order, adds a row to the shared list on the
+left-hand replica and asserts both log the same list, then does the other direction on the
 right-hand replica.
 
 ### Build and serve
@@ -49,11 +57,12 @@ It also needs real time: give it up to 20 s to see the app come up.
 
 - clicks the canvas, because that is what gives it the keyboard,
 - presses Tab to walk the focus ring, which is the widget tree's depth-first order: stop 1 is Peer
-  A's gain slider, stop 10 is Peer B's first channel fader,
-- presses ArrowRight at those two stops (a slider moves one step), and
+  A's gain slider, stop 9 is Peer A's Add marker button, stop 11 is Peer B's first channel fader
+  (the marker list takes no stop: its rows are painted values, not widgets),
+- presses ArrowRight on a slider (one step, each way) and Enter on Add marker (one new row),
 - reads the console: for each press it wants the same new value logged by both replicas within 3 s,
   in either order -- the local field and the one written by the arriving update are two separate
-  notifications.
+  notifications -- and for the button the same count and the same names.
 
 Exit codes: `0` both directions synced, `1` a step failed (the last console lines are printed),
 `2` bad arguments.

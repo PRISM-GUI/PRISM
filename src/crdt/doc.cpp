@@ -22,6 +22,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -127,6 +128,8 @@ struct ListEntry {
 // it reads like one, leave it out otherwise. An entry another language wrote by hand -- not a map,
 // no sort key, a sort key that is not a string -- names no row this code can place, so it is skipped
 // and never thrown on.
+constexpr std::size_t max_sort_key = 4096;
+
 void collect_list_entry(void* context, std::string_view key, const ycpp::Any& value) {
     auto* entries = static_cast<std::vector<ListEntry>*>(context);
     if (value.kind() != ycpp::AnyKind::map) return;
@@ -135,6 +138,11 @@ void collect_list_entry(void* context, std::string_view key, const ycpp::Any& va
     for (const auto& [name, field] : item.entries)
         if (std::string_view(name) == "o") order = &field;
     if (order == nullptr || order->kind() != ycpp::AnyKind::string) return;
+    // Placing a row next to this one walks its key a digit at a time (fractional_index.hpp): an
+    // absurd key a peer wrote by hand would exhaust the stack. Keys this code writes grow by about a
+    // character per six inserts at one gap, far below the cap.
+    // simplify: a run past the cap is not re-keyed; upgrade: rebalance a run as keys pass 64.
+    if (order->as_string().empty() || order->as_string().size() > max_sort_key) return;
     ListEntry entry;
     entry.id = std::string(key);
     entry.order = std::string(order->as_string());
@@ -165,6 +173,16 @@ bool same_fields(const list_detail::Fields& local, const list_detail::Fields& sh
         });
         return found != shared.end() && value_detail::same_value(field.second, found->second);
     });
+}
+
+// Rotates one per-slot mirror (`ids`, `keys`) the way core::List::move rotates the items: the moved
+// end swings over the others it passed.
+template <typename T>
+void rotate_like_move(std::vector<T>& values, std::size_t from, std::size_t to) {
+    const auto first = values.begin() + static_cast<std::ptrdiff_t>(std::min(from, to));
+    const auto last = values.begin() + static_cast<std::ptrdiff_t>(std::max(from, to)) + 1;
+    if (from < to) std::rotate(first, first + 1, last);
+    else std::rotate(first, last - 1, last);
 }
 
 std::vector<std::byte> encoded_state_vector(const ycpp::Doc& doc) {
@@ -248,6 +266,18 @@ struct Doc::Impl {
     Impl() : doc(next_client_id()), root_map(doc.map("model")), awareness(doc.client_id(), now_ms()) {
         awareness_clients.insert(doc.client_id());
         awareness.observe(&Impl::awareness_event, this);
+        local_updates = doc.on_update(&Impl::forward_update, this);
+    }
+
+    // ycpp reports every transaction once, with its own update: a local one goes to the peers as it
+    // is, with no diff to compute (a diff against a state vector walks the whole store for its delete
+    // set, which made each local edit cost the size of the document). A peer's update being applied
+    // is not sent back.
+    static void forward_update(void* context, std::span<const ycpp::byte> update) {
+        auto* self = static_cast<Impl*>(context);
+        if (self->applying_remote || update.empty()) return;
+        self->updates.emit(std::span<const std::byte>(reinterpret_cast<const std::byte*>(update.data()),
+                                                      update.size()));
     }
     Impl(const Impl&) = delete;
     Impl& operator=(const Impl&) = delete;
@@ -314,7 +344,6 @@ struct Doc::Impl {
         // A Yjs text holds valid UTF-8 only: what is not becomes U+FFFD, so the insert cannot be
         // refused, and the Document takes the same replacement below.
         const std::string inserted = core::utf8::sanitize(change.inserted);
-        const std::vector<std::byte> before = encoded_state_vector(doc);
         b.busy = true;
         {
             ycpp::Doc::TransactionGuard one_update = doc.transact();
@@ -327,8 +356,6 @@ struct Doc::Impl {
                                           inserted);
         b.busy = false;
         b.shadow.replace(change.begin, change.old_end - change.begin, inserted);
-        const std::vector<std::byte> update = encoded_since(doc, before);
-        if (!update.empty()) updates.emit(std::span<const std::byte>(update));
     }
 
     // A peer's transaction, as its delta: retain moves over the shadow, delete and insert change
@@ -367,16 +394,26 @@ struct Doc::Impl {
     }
 
     // A list bound to one shared root map: the hooks that move items on the list side, the item ids
-    // in list order (so a moved item keeps its identity), and the hubs' connections. `applying`
-    // marks our own writes, which must not come back as a local edit to send.
+    // in list order (so a moved item keeps its identity) with their sort keys (so an insert places
+    // itself between its neighbours without reading the map), and the hubs' connections.
+    // `applying` marks our own writes, which must not come back as a local edit to send.
     struct ListBinding {
         std::string root_name;
         ycpp::MapRef map;
         list_detail::Hooks hooks;
         std::vector<std::string> ids;
+        std::vector<std::string> keys;   // parallel to ids: the item's sort key
         std::vector<core::Connection> connections;
         bool applying = false;
     };
+
+    // The binding of one shared list, or null when this replica does not edit it (a list whose hubs
+    // report before its binding is stored, during bind_shared_list).
+    ListBinding* list_binding(std::string_view name) const {
+        for (const std::unique_ptr<ListBinding>& binding : lists)
+            if (std::string_view(binding->root_name) == name) return binding.get();
+        return nullptr;
+    }
 
     // An item id: unique per replica (Yjs client id) and per item, so two peers inserting at one
     // place never pick the same one.
@@ -384,133 +421,75 @@ struct Doc::Impl {
         return std::to_string(doc.client_id()) + ':' + std::to_string(next_item++);
     }
 
-    // A local list operation, as the list's hubs report it: settle the whole list against the shared
-    // map. Each item keeps its identity where it can be recognised, by its own id while it still
-    // holds that row, else by its content (a move changes an item's place without changing the
-    // item), else by the row that sat at its index and changed value in place (a set).
-    void list_local(ListBinding& b) {
-        if (b.applying) return;
-        const std::size_t count = b.hooks.size();
-        const std::vector<ListEntry> shared = list_entries(b.map);
-        std::unordered_map<std::string_view, std::size_t> by_id;
-        for (std::size_t i = 0; i < shared.size(); ++i) by_id.emplace(shared[i].id, i);
-
-        struct Row {
-            std::string id;
-            list_detail::Fields fields;
-            std::optional<std::size_t> entry;
-        };
-        std::vector<Row> rows;
-        rows.reserve(count);
-        for (std::size_t i = 0; i < count; ++i) {
-            Row row;
-            if (i < b.ids.size()) row.id = b.ids[i];
-            row.fields = b.hooks.encode(i);
-            rows.push_back(std::move(row));
+    // A local insert: one new entry, keyed between the rows it lands between, written with its
+    // fields in one transaction. Every other row keeps its key, so this costs one write, not a pass
+    // over the list.
+    void list_inserted(ListBinding& b, std::size_t index, list_detail::Fields fields) {
+        if (b.applying || b.hooks.alive.expired()) return;
+        index = std::min(index, b.ids.size());
+        const std::string_view before_key = index > 0 ? std::string_view(b.keys[index - 1]) : std::string_view{};
+        const std::string_view after_key = index < b.keys.size() ? std::string_view(b.keys[index]) : std::string_view{};
+        const std::string key = between(before_key, after_key);
+        const std::string id = new_item_id();
+        b.ids.insert(b.ids.begin() + static_cast<std::ptrdiff_t>(index), id);
+        b.keys.insert(b.keys.begin() + static_cast<std::ptrdiff_t>(index), key);
+        {
+            ycpp::Doc::TransactionGuard one_update = doc.transact();
+            ycpp::MapRef item = b.map.map(id);
+            static_cast<void>(write_value(item, "o", key));
+            for (const auto& [name, value] : fields) static_cast<void>(write_value(item, name, value));
         }
-        std::vector<bool> taken(shared.size(), false);
+    }
 
-        for (Row& row : rows) {
-            if (row.id.empty()) continue;
-            const auto found = by_id.find(row.id);
-            if (found == by_id.end() || taken[found->second]) continue;
-            if (!same_fields(row.fields, shared[found->second].fields)) continue;
-            row.entry = found->second;
-            taken[found->second] = true;
-        }
-        for (Row& row : rows) {
-            if (row.entry) continue;
-            for (std::size_t e = 0; e < shared.size(); ++e) {
-                if (taken[e] || !same_fields(row.fields, shared[e].fields)) continue;
-                row.entry = e;
-                taken[e] = true;
-                break;
-            }
-        }
-        for (std::size_t i = 0; i < rows.size(); ++i) {
-            if (rows[i].entry || i >= b.ids.size()) continue;
-            const auto found = by_id.find(b.ids[i]);
-            if (found == by_id.end() || taken[found->second]) continue;
-            rows[i].entry = found->second;
-            taken[found->second] = true;
-        }
+    // A local erase: the entry leaves the map, its id and key leave the mirror.
+    void list_removed(ListBinding& b, std::size_t index) {
+        if (b.applying || b.hooks.alive.expired() || index >= b.ids.size()) return;
+        static_cast<void>(b.map.erase(b.ids[index]));
+        b.ids.erase(b.ids.begin() + static_cast<std::ptrdiff_t>(index));
+        b.keys.erase(b.keys.begin() + static_cast<std::ptrdiff_t>(index));
+    }
 
-        std::vector<std::string> ids;
-        ids.reserve(count);
-        for (const Row& row : rows) ids.push_back(row.entry ? shared[*row.entry].id : new_item_id());
-
-        std::vector<std::size_t> kept;
-        for (const Row& row : rows)
-            if (row.entry) kept.push_back(*row.entry);
-        // The local order is the shared one when every row kept its entry and those entries already
-        // come in list order; otherwise a move changed the order and some keys must be rewritten.
-        const bool ordered = kept.size() == count && std::ranges::is_sorted(kept);
-
-        std::vector<std::string> keys(count);
-        if (ordered) {
-            for (std::size_t i = 0; i < count; ++i) keys[i] = shared[kept[i]].order;
-        } else {
-            // Keep the shared key of every row that still comes after its predecessor, so a move
-            // rewrites only what it has to, then give the others a key between their neighbours.
-            std::optional<std::string> last_key;
-            for (std::size_t i = 0; i < count; ++i) {
-                if (!rows[i].entry) continue;
-                const std::string& key = shared[*rows[i].entry].order;
-                if (last_key && key <= *last_key) continue;
-                keys[i] = key;
-                last_key = key;
-            }
-            std::optional<std::string> before;
-            for (std::size_t i = 0; i < count; ++i) {
-                if (!keys[i].empty()) {
-                    before = keys[i];
-                    continue;
-                }
-                std::optional<std::string_view> after;
-                for (std::size_t j = i + 1; j < count; ++j)
-                    if (!keys[j].empty()) {
-                        after = keys[j];
-                        break;
-                    }
-                keys[i] = between(before ? std::string_view(*before) : std::string_view{},
-                                  after ? *after : std::string_view{});
-                before = keys[i];
-            }
-        }
-
-        const std::vector<std::byte> before = encoded_state_vector(doc);
+    // A local set: one row, and only the fields whose shared value differs. A set that changes
+    // nothing sends nothing.
+    void list_updated(ListBinding& b, std::size_t index, list_detail::Fields fields) {
+        if (b.applying || b.hooks.alive.expired() || index >= b.ids.size()) return;
         bool wrote = false;
         {
             ycpp::Doc::TransactionGuard one_update = doc.transact();
-            for (std::size_t e = 0; e < shared.size(); ++e)
-                if (!taken[e]) wrote = b.map.erase(shared[e].id) || wrote;
-            for (std::size_t i = 0; i < count; ++i) {
-                ycpp::MapRef item = b.map.map(ids[i]);
-                const Value order = keys[i];
-                const std::optional<Value> stored_order = current_value(item, "o");
-                if (!stored_order || !value_detail::same_value(*stored_order, order))
-                    wrote = write_value(item, "o", order) || wrote;
-                for (const auto& [name, value] : rows[i].fields) {
-                    const std::optional<Value> stored = current_value(item, name);
-                    if (stored && value_detail::same_value(*stored, value)) continue;
-                    wrote = write_value(item, name, value) || wrote;
-                }
+            ycpp::MapRef item = b.map.map(b.ids[index]);
+            for (const auto& [name, value] : fields) {
+                const std::optional<Value> stored = current_value(item, name);
+                if (stored && value_detail::same_value(*stored, value)) continue;
+                wrote = write_value(item, name, value) || wrote;
             }
         }
-        b.ids = std::move(ids);
-        // simplify: the whole list and its map are compared on every local edit, O(rows), and a move
-        // reports every slot it passed (List::move), so moving n rows costs O(n²); upgrade: use the
-        // index the hub reported and write only that slot.
         if (!wrote) return;
-        const std::vector<std::byte> update = encoded_since(doc, before);
-        if (!update.empty()) updates.emit(std::span<const std::byte>(update));
+    }
+
+    // A local move: the mirror rotates as core::List::move rotated the items, and only the one row
+    // whose place changed gets a new key, between its new neighbours. The slots move() reported as
+    // updated are not rewritten: the list said they only changed place (moving()).
+    void list_moved(ListBinding& b, std::size_t from, std::size_t to) {
+        if (b.applying || b.hooks.alive.expired()) return;
+        if (from == to || from >= b.ids.size() || to >= b.ids.size()) return;
+        rotate_like_move(b.ids, from, to);
+        rotate_like_move(b.keys, from, to);
+        const std::string_view before_key = to > 0 ? std::string_view(b.keys[to - 1]) : std::string_view{};
+        const std::string_view after_key = to + 1 < b.keys.size() ? std::string_view(b.keys[to + 1]) : std::string_view{};
+        const std::string key = between(before_key, after_key);
+        b.keys[to] = key;
+        {
+            ycpp::Doc::TransactionGuard one_update = doc.transact();
+            ycpp::MapRef item = b.map.map(b.ids[to]);
+            static_cast<void>(write_value(item, "o", key));
+        }
     }
 
     // A peer's change: make the list the shared order with the fewest operations (`set` for a
     // changed value, `move` for a changed place), so views follow one sequence and never see a
     // rebuild.
     void list_remote(ListBinding& b) {
-        if (b.applying) return;
+        if (b.applying || b.hooks.alive.expired()) return;   // the list went before this Doc
         const std::vector<ListEntry> shared = list_entries(b.map);
         std::unordered_map<std::string_view, std::size_t> position;
         for (std::size_t i = 0; i < shared.size(); ++i) position.emplace(shared[i].id, i);
@@ -519,23 +498,33 @@ struct Doc::Impl {
             if (position.contains(b.ids[i])) continue;
             b.hooks.erase(i);
             b.ids.erase(b.ids.begin() + static_cast<std::ptrdiff_t>(i));
+            b.keys.erase(b.keys.begin() + static_cast<std::ptrdiff_t>(i));
         }
+        // Rows before `at` are placed, so a row's current place is searched from `at` on: a list
+        // already in order, or a peer joining it, replays in linear time. A row this list does not
+        // hold is known without a search. Only real reorderings cost more, as core::List::move does.
+        const std::unordered_set<std::string> local(b.ids.begin(), b.ids.end());   // copies: b.ids grows below
         std::size_t at = 0;
         for (const ListEntry& entry : shared) {
-            const auto found = std::ranges::find(b.ids, entry.id);
+            const auto found = local.contains(entry.id)
+                                   ? std::find(b.ids.begin() + static_cast<std::ptrdiff_t>(at), b.ids.end(), entry.id)
+                                   : b.ids.end();
             if (found == b.ids.end()) {
                 if (!b.hooks.insert(at, entry.fields)) continue;
                 b.ids.insert(b.ids.begin() + static_cast<std::ptrdiff_t>(at), entry.id);
+                b.keys.insert(b.keys.begin() + static_cast<std::ptrdiff_t>(at), entry.order);
                 ++at;
                 continue;
             }
             const std::size_t from = static_cast<std::size_t>(found - b.ids.begin());
             if (from != at) {
                 b.hooks.move(from, at);
-                std::string id = std::move(b.ids[from]);
-                b.ids.erase(b.ids.begin() + static_cast<std::ptrdiff_t>(from));
-                b.ids.insert(b.ids.begin() + static_cast<std::ptrdiff_t>(at), std::move(id));
+                rotate_like_move(b.ids, from, at);
+                rotate_like_move(b.keys, from, at);
             }
+            // The shared key is the one that places the row: this replica takes it, wherever its
+            // own insert had guessed.
+            b.keys[at] = entry.order;
             if (!same_fields(b.hooks.encode(at), entry.fields)) b.hooks.replace(at, entry.fields);
             ++at;
         }
@@ -543,6 +532,8 @@ struct Doc::Impl {
     }
 
     ycpp::Doc doc;
+    ycpp::Connection local_updates;   // forward_update; let go of first in ~Impl
+    bool applying_remote = false;     // Doc::apply_update is applying a peer's update: no echo
     ycpp::MapRef root_map;
     core::SenderHub<std::span<const std::byte>> updates;
     // The peers' presence, and this replica's own: an encoded update per local change.
@@ -561,6 +552,7 @@ struct Doc::Impl {
     // document goes. The document is a member, so it is destroyed after this body, where all are
     // empty.
     ~Impl() {
+        local_updates.disconnect();
         bindings.clear();
         texts.clear();
         lists.clear();
@@ -574,7 +566,10 @@ core::SenderHub<std::span<const std::byte>>& Doc::on_update() { return impl_->up
 
 void Doc::apply_update(std::span<const std::byte> update) {
     if (update.empty()) return;
-    if (!impl_->doc.apply_update(as_ycpp(update)).has_value()) return;
+    impl_->applying_remote = true;
+    const bool applied = impl_->doc.apply_update(as_ycpp(update)).has_value();
+    impl_->applying_remote = false;
+    if (!applied) return;
     // Every field takes what the map now holds. A value of the wrong type, or a field that is gone,
     // is simply skipped: write() says so.
     // simplify: every bound key is reread on every update; upgrade: observe the root map, and
@@ -738,11 +733,24 @@ void Doc::bind_shared_list(std::string_view root_name, list_detail::Hooks hooks,
     impl_->lists.push_back(std::move(binding));
 }
 
-void Doc::list_changed(std::string_view root_name) {
-    for (const std::unique_ptr<Impl::ListBinding>& binding : impl_->lists) {
-        if (std::string_view(binding->root_name) != root_name) continue;
-        impl_->list_local(*binding);
-    }
+void Doc::list_inserted(std::string_view root_name, std::size_t index, list_detail::Fields fields) {
+    if (Impl::ListBinding* binding = impl_->list_binding(root_name))
+        impl_->list_inserted(*binding, index, std::move(fields));
+}
+
+void Doc::list_removed(std::string_view root_name, std::size_t index) {
+    if (Impl::ListBinding* binding = impl_->list_binding(root_name))
+        impl_->list_removed(*binding, index);
+}
+
+void Doc::list_updated(std::string_view root_name, std::size_t index, list_detail::Fields fields) {
+    if (Impl::ListBinding* binding = impl_->list_binding(root_name))
+        impl_->list_updated(*binding, index, std::move(fields));
+}
+
+void Doc::list_moved(std::string_view root_name, std::size_t from, std::size_t to) {
+    if (Impl::ListBinding* binding = impl_->list_binding(root_name))
+        impl_->list_moved(*binding, from, to);
 }
 
 void Doc::field_changed(std::string_view map_path, std::string_view key, const Value& value) {
@@ -752,13 +760,8 @@ void Doc::field_changed(std::string_view map_path, std::string_view key, const V
         // the transaction that carried it. Nothing to write, and nothing to send back.
         if (value_detail::same_value(*stored, value)) return;
     }
-    // simplify: a local set encodes the whole diff against a state vector taken just before the
-    // write, which walks the document; upgrade: a transaction origin and an update observer, and
-    // emit what it reports for a local origin only.
-    const std::vector<std::byte> before = encoded_state_vector(impl_->doc);
-    if (!write_value(impl_->root_map, name, value)) return;
-    const std::vector<std::byte> update = encoded_since(impl_->doc, before);
-    if (!update.empty()) impl_->updates.emit(std::span<const std::byte>(update));
+    // The write's transaction reaches the peers through the update observer (Impl::forward_update).
+    static_cast<void>(write_value(impl_->root_map, name, value));
 }
 
 } // namespace prism::crdt

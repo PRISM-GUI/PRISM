@@ -17,6 +17,7 @@
 #include "../src/crdt/fractional_index.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <initializer_list>
 #include <random>
@@ -340,6 +341,166 @@ TEST_CASE("hostile entries from a raw ycpp peer are skipped") {
     REQUIRE(numbers.size() == 2);
     CHECK(numbers[0] == 2);
     CHECK(numbers[1] == 3);
+}
+
+namespace {
+
+void apply_raw(Doc& doc, const ycpp::Doc& peer) {
+    const std::vector<ycpp::byte> update = peer.encode_state_as_update(ycpp::StateVector{});
+    doc.apply_update(std::span(reinterpret_cast<const std::byte*>(update.data()), update.size()));
+}
+
+} // namespace
+
+// A sort key a peer wrote by hand can be any length; placing a row next to one walks it a digit at a
+// time, so an absurd one is skipped, and inserting beside the rows kept still works.
+TEST_CASE("a row whose sort key is absurdly long is skipped") {
+    Doc doc;
+    List<int> numbers;
+    doc.bind_list("numbers", numbers);
+
+    ycpp::Doc peer(78);
+    ycpp::MapRef shared = peer.map("list:numbers");
+    const std::string huge(1'000'000, 'z');
+    REQUIRE(shared.map("huge").set("o", ycpp::Any(std::string_view(huge))).has_value());
+    REQUIRE(shared.map("huge").set("v", ycpp::Any(1.0)).has_value());
+    REQUIRE(shared.map("kept").set("o", ycpp::Any("V")).has_value());
+    REQUIRE(shared.map("kept").set("v", ycpp::Any(2.0)).has_value());
+    apply_raw(doc, peer);
+
+    REQUIRE(numbers.size() == 1);
+    CHECK(numbers[0] == 2);
+    numbers.push_back(3);
+    numbers.insert(0, 1);
+    CHECK(std::ranges::equal(numbers, std::initializer_list<int>{1, 2, 3}));
+}
+
+// The list goes first: the binding must stop touching it, as a field's or a text's does.
+TEST_CASE("a list destroyed before its Doc: a later remote update is safe") {
+    Doc a;
+    List<int> kept;
+    a.bind_list("numbers", kept);
+    Doc b;
+    {
+        List<int> gone;
+        b.bind_list("numbers", gone);
+    }
+    kept.push_back(1);
+    kept.push_back(2);
+    CHECK_NOTHROW(b.apply_update(a.encode_since(b.state_vector())));
+}
+
+namespace {
+
+double seconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
+double append_seconds(int rows) {
+    Doc doc;
+    List<int> list;
+    doc.bind_list("numbers", list);
+    const auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < rows; ++i) list.push_back(i);
+    return seconds_since(start);
+}
+
+double join_seconds(int rows) {
+    Doc source_doc;
+    List<int> source;
+    source_doc.bind_list("numbers", source);
+    for (int i = 0; i < rows; ++i) source.push_back(i);
+    Doc doc;
+    List<int> joined;
+    doc.bind_list("numbers", joined);
+    const auto start = std::chrono::steady_clock::now();
+    doc.apply_update(source_doc.encode_since(doc.state_vector()));
+    const double seconds = seconds_since(start);
+    REQUIRE(joined.size() == static_cast<std::size_t>(rows));
+    return seconds;
+}
+
+} // namespace
+
+// Four times the rows: linear work takes about 4x as long, a pass over the list per row about 16x.
+// A ratio, so the check means the same in a debug build and a release one; the floor keeps timer
+// noise on tiny runs out of it.
+TEST_CASE("appending to a long shared list is linear") {
+    const double small = append_seconds(2'500);
+    const double large = append_seconds(10'000);
+    CHECK(large < 8 * small + 0.05);
+}
+
+// A move reports its shifted slots as updates before the move itself (core::List::move): those
+// updates must not travel as edits of the rows they now show.
+TEST_CASE("a local move travels as one move, not as edits of the shifted rows") {
+    Doc a;
+    Doc b;
+    List<std::string> left;
+    List<std::string> right;
+    a.bind_list("names", left);
+    b.bind_list("names", right);
+    Link link(a, b);
+    for (const char* name : {"a", "b", "c", "d"}) left.push_back(name);
+
+    left.move(0, 3);
+    CHECK(std::ranges::equal(right, std::initializer_list<std::string>{"b", "c", "d", "a"}));
+    left.set(1, "C");
+    CHECK(std::ranges::equal(right, std::initializer_list<std::string>{"b", "C", "d", "a"}));
+}
+
+// A peer joining a long list replays it in linear time.
+TEST_CASE("joining a long shared list is linear") {
+    const double small = join_seconds(2'500);
+    const double large = join_seconds(10'000);
+    CHECK(large < 8 * small + 0.05);
+}
+
+namespace {
+
+// A row that names its shared fields itself: what a build without reflection uses, and what wins
+// with reflection too. `note` is a core::Field share() names, so it travels only through share().
+struct Cue {
+    crdt::Field<std::string> label{};
+    core::Field<int> note{0};
+
+    Cue() = default;
+    Cue(const Cue& other) : label(other.label.get()), note(other.note.get()) {}
+    Cue& operator=(const Cue& other) {
+        label.set(other.label.get());
+        note.set(other.note.get());
+        return *this;
+    }
+    void share(auto&& field) {
+        field("label", label);
+        field("note", note);
+    }
+};
+
+} // namespace
+
+TEST_CASE("a row struct that names its fields with share() travels per field") {
+    Doc a;
+    Doc b;
+    List<Cue> left;
+    List<Cue> right;
+    a.bind_list("cues", left);
+    b.bind_list("cues", right);
+    Link link(a, b);
+
+    Cue cue;
+    cue.label = std::string("intro");
+    cue.note = 60;
+    left.push_back(cue);
+    REQUIRE(right.size() == 1);
+    CHECK(right[0].label.get() == "intro");
+    CHECK(right[0].note.get() == 60);
+
+    Cue changed = right[0];
+    changed.note = 62;
+    right.set(0, changed);
+    CHECK(left[0].note.get() == 62);
+    CHECK(left[0].label.get() == "intro");
 }
 
 #if __cpp_impl_reflection

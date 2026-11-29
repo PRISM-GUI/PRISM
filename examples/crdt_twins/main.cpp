@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <fmt/format.h>
 
@@ -56,6 +57,26 @@ void log_changes(char peer, Mixer& mixer) {
     mixer.claps.observe([peer](int claps) { log_change(peer, "claps", text_of(claps)); });
 }
 
+// A list has no value to observe, only its four operations, so all of them log the same thing: the
+// count and the names in the order this replica holds them, which is how the test reads a merge.
+std::vector<core::Connection> log_list_changes(char peer, Mixer& mixer) {
+    auto describe = [&mixer] {
+        std::string names;
+        for (const auto& marker : mixer.markers) {
+            if (!names.empty()) names += ',';
+            names += marker.name.get();
+        }
+        return names.empty() ? fmt::format("{}", mixer.markers.size())
+                             : fmt::format("{} {}", mixer.markers.size(), names);
+    };
+    auto log = [peer, describe](auto&&...) { log_change(peer, "markers", describe()); };
+    std::vector<core::Connection> loggers;
+    loggers.push_back(mixer.markers.on_insert().connect(log));
+    loggers.push_back(mixer.markers.on_remove().connect(log));
+    loggers.push_back(mixer.markers.on_update().connect(log));
+    return loggers;
+}
+
 struct Twins {
     Mixer a;
     Mixer b;
@@ -65,11 +86,16 @@ struct Twins {
 
     crdt::Link link{a.doc, b.doc};
 
+    std::vector<core::Connection> a_list_log;
+    std::vector<core::Connection> b_list_log;
+
     void attach(app::AppContext& ctx) {
         a.attach(ctx);
         b.attach(ctx);
         log_changes('A', a);
         log_changes('B', b);
+        a_list_log = log_list_changes('A', a);
+        b_list_log = log_list_changes('B', b);
         std::printf("twin ready\n");
         std::fflush(stdout);
     }
@@ -93,5 +119,5 @@ struct Twins {
 
 int main() {
     Twins twins;
-    return app::run(twins, {.title = "Mixer twins", .width = 1100, .height = 560});
+    return app::run(twins, {.title = "Mixer twins", .width = 1100, .height = 640});
 }

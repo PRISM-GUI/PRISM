@@ -82,6 +82,76 @@ doc.bind_text("markdown", source);
 and a read-only preview rebuilt on every change, and `tests/web/crdt_markdown.mjs` types on both
 sides in a browser to check they converge.
 
+## Shared lists
+
+A list syncs item by item. `bind_list` names a root map next to `model`, the way `bind_text` names a
+root text, and `model::bind(doc, mixer)` walks a `crdt::List` member like any shared field:
+
+```cpp
+model::List<Marker> markers;
+doc.bind_list("markers", markers);
+```
+
+An item is a value the engine can encode: a shared scalar, or a struct whose members are
+`crdt::Field`s. A struct item travels as one key per field, so a row added on one peer and moved on
+the other keeps both edits.
+
+- **Binding never writes.** The list takes what the shared map holds, even when that is nothing, so
+  a starter list is a local edit like any other and reaches the other peer as one.
+- **Every operation travels**: `push_back`, `insert`, `erase`, `set`, `move`, `clear`,
+  `replace_all`. A peer's copy arrives in the shared order, whichever peer made the change.
+- **Two inserts at one place both survive.** Every peer orders them the same way: by the row's sort
+  key, then by its item id. A removal does not renumber another peer's rows: an item is its id, not
+  its index.
+- **A row's fields merge separately.** Two peers editing the name and the position of one marker
+  both keep their edit.
+- **A bound list stays at its address**, like a bound field: the Doc holds the list, not a copy.
+- **Rows are values, not widgets.** A row's look is a `Widget<T>` specialization for the item type;
+  `vb.list(items, on_row_click)` shows the list, and a click on a row is how a per-row control (the
+  cross that removes it, in the example) is reached. The handle `vb.list` returns also offers
+  `follow_tail()`, `reorderable()` (drags become `move`) and `selection(...)`.
+- **A struct item names its fields with reflection or with `share()`.** Without `-freflection` (the
+  browser build), the struct lists its shared fields itself, as a model without reflection writes its
+  `view()`; `share()` also wins when both are there:
+
+  ```cpp
+  struct Marker {
+      model::Field<std::string> name;
+      model::Field<double> position;
+      void share(auto&& field) { field("name", name); field("position", position); }
+  };
+  ```
+
+### The list on the wire
+
+Each bound list is one root Yjs map named `list:<key>` -- `list:markers`, or `list:in.markers` for a
+list inside a struct member. Each entry is one item:
+
+| Part | What it holds |
+|---|---|
+| key | the item id, `<client>:<counter>` |
+| `o` | the sort key, a string (a fractional index), which is what places the row |
+| `v` | the value of a scalar item, converted as a field converts it |
+| other keys | one per `crdt::Field` member of a struct item, by name, dotted when nested |
+
+```json
+{
+  "list:markers": {
+    "1234:1": { "o": "V", "name": "Marker 1", "position": 0 },
+    "1234:2": { "o": "k", "name": "Marker 2", "position": 1 }
+  }
+}
+```
+
+An entry that does not read like a row -- not a map, no `o`, an `o` that is not a string, an absurd
+sort key -- is skipped, never thrown on: a peer of another version can add what this code does not
+know. A field it cannot read leaves that member at its default, and an unknown field on a known row
+is left alone rather than stripped.
+
+`examples/crdt_twins` is the running version: its Add marker button appends a complete row on one
+peer, both log `twin <A|B> markers=<n> <names>`, and `tests/web/crdt_twins.mjs` presses it in a
+browser and reads the line the other replica prints.
+
 ## Presence
 
 Each peer can publish its caret and selection, and draw the other peers' over the text. One
@@ -234,7 +304,7 @@ another machine has to reach it (`.host = "0.0.0.0"` in `crdt_hub`'s `main.cpp`)
 | `Derived` | no: it is recomputed on each peer from what arrived |
 | `Shared`, `Channel`, `Latest` | no: fast local streams, cross-thread, never durable |
 | `core::Field<T>` | no: local by construction, and the marker that says so |
-| `crdt::List<T>` | yes, once a `Doc` binds it with `bind_list` (step 4 of the design) |
+| `crdt::List<T>` | yes, once a `Doc` binds it with `bind_list` |
 
 ## What to know before you share a field
 
@@ -264,6 +334,11 @@ in a PRISM header.
 namespace model = prism::crdt;
 enum class Mode { idle, run, hold };
 
+struct Marker {                       // a list item: its fields are what travel
+    model::Field<std::string> name{};
+    model::Field<double> position{0.0};
+};
+
 struct Mixer {
     model::Field<ui::Slider<double>> gain{
         {.value = 0.5, .min = 0.0, .max = 1.0, .step = 0.01, .label = "Gain"}};
@@ -271,6 +346,7 @@ struct Mixer {
     model::Field<ui::Dropdown<Mode>> mode{{.value = Mode::idle}};
     model::Field<bool> armed{false};
     model::Field<int> claps{0};
+    model::List<Marker> markers{};    // rows, each field merging on its own
 
     core::Field<ui::Button> clap{{.text = "Clap"}};   // never bound: this window alone
     core::Field<ui::Label<>> ch1_label{{.value = "1"}};
@@ -289,6 +365,8 @@ Drag the gain in one window and the other follows, still labelled with its own r
 button itself is a `core::Field` and never bound, while the count it increments is shared: a local
 control driving a shared value. That is the point of the flavor — what is shared, and what is not,
 is written in the type. Two claps at once on two peers count once, since the count is a register.
+The marker list is the other shared shape: Add marker appends a complete row, both windows show it,
+and clicking a row removes it on both.
 
 With `examples/crdt_hub/` it is one window instead, its `Doc` the room a hub serves: a browser peer
 built from the same model joins it (see [Over the network](#over-the-network)).

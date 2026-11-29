@@ -3,11 +3,14 @@
 // differs (doc/integrations/crdt.md).
 #pragma once
 
+#include <functional>
 #include <prism/prism.hpp>
 #include <prism/crdt/bind.hpp>
 
 #include <cstddef>
+#include <cstdio>
 #include <span>
+#include <string>
 
 namespace crdt_pair {
 
@@ -16,6 +19,65 @@ using namespace prism;
 namespace model = prism::crdt;   // the whole swap: prism::core would be the local version
 
 enum class Mode { idle, run, hold };
+
+// One row of the shared marker list. An item is a value whose crdt::Field members are what travel,
+// one key per field: a row added on one peer and moved on the other keeps both edits.
+struct Marker {
+    model::Field<std::string> name{};
+    model::Field<double> position{0.0};
+
+    // A list row is a value: the view builds a Field<Marker> per row and writes it back with
+    // List::set, and neither a field nor a vector<Connection> can be copied. So a marker copies by
+    // value, while what the Doc shares stays its per-field keys.
+    Marker() = default;
+    Marker(const Marker& other) : name(other.name.get()), position(other.position.get()) {}
+    Marker& operator=(const Marker& other) {
+        if (this != &other) {
+            name.set(other.name.get());
+            position.set(other.position.get());
+        }
+        return *this;
+    }
+
+    // The fields that travel, named by hand: what a build without reflection (the browser) needs.
+    void share(auto&& field) {
+        field("name", name);
+        field("position", position);
+    }
+};
+
+// What a row says: its name, its position, and the control that removes it.
+inline std::string marker_row_text(const Marker& marker) {
+    char position[16];
+    std::snprintf(position, sizeof position, "%.2f", marker.position.get());
+    return marker.name.get() + "  @ " + position + "   \xc3\x97";
+}
+
+} // namespace crdt_pair
+
+namespace prism::ui {
+
+// A list row is a leaf painted by its value, so how a marker looks is a Widget<T> specialization
+// and nothing else: no widget to build, no per-row children.
+template <>
+struct Widget<crdt_pair::Marker> {
+    static constexpr FocusPolicy focus_policy = FocusPolicy::none;
+    static constexpr Height widget_h{22.f};
+
+    static void record(DrawList& dl, const Field<crdt_pair::Marker>& field, WidgetNode& node) {
+        // Filling the whole row is what makes the whole row clickable (its hit rect is what it draws).
+        delegate_detail::fill_widget_bg(dl, node, widget_h);
+        dl.text(crdt_pair::marker_row_text(field.get()),
+                delegate_detail::make_point(X{8.f}, Y{(widget_h.raw() - 13.5f) * 0.5f}),
+                13.5f, node_theme(node).text);
+    }
+
+    static void handle_input(Field<crdt_pair::Marker>&, const InputEvent&, WidgetNode&) {}
+};
+
+} // namespace prism::ui
+
+namespace crdt_pair {
 
 // A mixer laid out for a touch screen. Every widget shares its `.value`; the ranges, captions and
 // option names stay local, so each replica can size its own controls.
@@ -39,6 +101,10 @@ struct Mixer {
     // Shared, shown read-only: the Clap button bumps it on this replica.
     model::Field<int> claps{0};
 
+    // Shared, one row at a time: a marker's name and position are fields of their own, so they
+    // merge separately. The rows themselves are shared too, in a shared order.
+    model::List<Marker> markers{};
+
     // What does not: a core::Field is never bound, so it lives in this window alone.
     core::Field<ui::Label<>> ch1_label{{.value = "1"}};
     core::Field<ui::Label<>> ch2_label{{.value = "2"}};
@@ -46,12 +112,25 @@ struct Mixer {
     core::Field<ui::Label<>> ch4_label{{.value = "4"}};
     core::Field<ui::Label<>> armed_label{{.value = "Armed"}};
     core::Field<ui::Button> clap{{.text = "Clap"}};
+    core::Field<ui::Button> add_marker{{.text = "Add marker"}};
+    core::Field<ui::Label<>> markers_hint{{.value = "Shared list -- click a row to remove it"}};
 
     model::Doc doc;   // this replica
 
     Mixer() {
         // simplify: a register, not a counter: two peers clapping at once count once.
         clap.observe([this](const ui::Button&) { ++claps; });
+        add_marker.observe([this](const ui::Button&) { append_marker(); });
+    }
+
+    // The new row lands complete: its fields are set before it joins the list, so the other peer
+    // receives one insert rather than an insert and then an edit.
+    void append_marker() {
+        const std::size_t n = markers.size();
+        Marker marker;
+        marker.name.set("Marker " + std::to_string(n + 1));
+        marker.position.set(static_cast<double>(n));
+        markers.push_back(std::move(marker));
     }
 
     // Every window's model gets this once, before its first frame: it ties each shared field to
@@ -68,6 +147,7 @@ struct Mixer {
         doc.bind("mode", mode);
         doc.bind("armed", armed);
         doc.bind("claps", claps);
+        doc.bind_list("markers", markers);   // its rows name their fields: Marker::share
 #endif
     }
 
@@ -94,6 +174,18 @@ struct Mixer {
                 vb.widget(clap).tooltip("A local button driving a shared count");
                 vb.widget_readonly(claps);
             });
+            vb.hstack([&] {
+                vb.widget(add_marker).tooltip("Appends a shared row, complete on both replicas");
+                vb.gap(12.f);
+                vb.widget(markers_hint);
+            });
+            // A row click removes it: the row draws its own cross, and a list row is one leaf.
+            // The view is built over core::List (that is the type its list() overload deduces);
+            // the shared list is one, and an erase made through it travels like any other edit.
+            core::List<Marker>& rows = markers;
+            const std::function<void(std::size_t, const Marker&)> remove =
+                [this](std::size_t index, const Marker&) { markers.erase(index); };
+            vb.list(rows, remove).follow_tail();
         });
     }
 };

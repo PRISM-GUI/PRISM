@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // Drives examples/crdt_twins in a real browser: the page shows two Mixers, each its own CRDT
 // document, wired through the y-protocols sync. The example logs every change of a synced field as
-// `twin <A|B> <field>=<value>`; this script moves a slider on one replica and reads the line the
-// other replica prints.
+// `twin <A|B> <field>=<value>`; this script moves a slider on one replica, adds a row to the shared
+// list on one replica, and reads the lines the other replica prints.
 //
-// How it finds the sliders: no coordinates. A click on the canvas gives it the keyboard, and Tab
+// How it finds the controls: no coordinates. A click on the canvas gives it the keyboard, and Tab
 // walks the focus ring, which is the widget tree's depth-first order. The model is built as
-// [Peer A: gain, ch1..ch4, mode, armed, Clap] then [Peer B: the same], so ring stop 1 is A's gain
-// and stop 10 is B's ch1; ArrowRight on a slider is one step. Those stops are where the layout puts
-// them, which is also what a user reaches by pressing Tab.
+// [Peer A: gain, ch1..ch4, mode, armed, Clap, Add marker] then [Peer B: the same], so ring stop 1 is
+// A's gain, stop 9 is A's Add marker and stop 11 is B's ch1; ArrowRight on a slider is one step.
+// The marker list itself takes no stop: its rows are painted values, not widgets. Those stops are
+// where the layout puts them, which is also what a user reaches by pressing Tab.
 //
 // usage: node tests/web/crdt_twins.mjs <page-url> <chromium-executable>
 import { chromium } from 'playwright-core';
@@ -98,6 +99,30 @@ async function drive(tabs, field, driven, stop) {
   return value;
 }
 
+// Walks `tabs` steps along the focus ring to a peer's "Add marker" button and presses Enter; both
+// replicas must log the same list -- same count, same names -- within STEP_WAIT_MS.
+async function add_marker(tabs, peer, stop, expected) {
+  for (let i = 0; i < tabs; i++) {
+    await page.keyboard.press('Tab');
+    await sleep(60);
+  }
+  const mark = lines.length;
+  await page.keyboard.press('Enter');
+  const value = await until(() => changeOnBoth(mark, 'markers', peer), STEP_WAIT_MS);
+  if (value === null) {
+    await fail(
+      `focus ring stop ${stop} (peer ${peer}'s Add marker) did not reach both replicas within ` +
+        `${STEP_WAIT_MS} ms`,
+    );
+  }
+  if (value !== expected) {
+    await fail(`peer ${peer}'s list is "markers=${value}", expected "markers=${expected}"`);
+  }
+  const other = peer === 'A' ? 'B' : 'A';
+  console.log(`ok: peer ${peer} markers=${value}, and peer ${other} markers=${value}`);
+  return value;
+}
+
 try {
   browser = await chromium.launch({
     executablePath,
@@ -131,7 +156,8 @@ try {
   await sleep(250);
 
   await drive(1, 'gain', 'A', 1); // stop 1: Peer A's gain slider (left half)
-  await drive(9, 'ch1', 'B', 10); // stop 10: Peer B's ch1 fader (right half)
+  await add_marker(8, 'A', 9, '1 Marker 1'); // stop 9: Peer A's Add marker button
+  await drive(2, 'ch1', 'B', 11); // stop 11: Peer B's ch1 fader (right half)
 
   console.log('PASS: each replica followed the other through the sync session');
   await browser.close();

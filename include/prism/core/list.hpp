@@ -44,7 +44,9 @@ public:
         auto last = items_.begin() + static_cast<ptrdiff_t>(std::max(from, to)) + 1;
         if (from < to) std::rotate(first, first + 1, last);
         else std::rotate(first, last - 1, last);
+        moving_ = true;
         for (size_t i = std::min(from, to); i <= std::max(from, to); ++i) updated_.emit(i, items_[i]);
+        moving_ = false;
         moved_.emit(from, to);
     }
 
@@ -70,6 +72,12 @@ public:
     [[nodiscard]] size_t size() const { return items_.size(); }
     [[nodiscard]] bool empty() const { return items_.empty(); }
 
+    // True only while move() reports the slots it shifted. Those updates show rows that changed
+    // place, not content, and a listener that writes whole rows (the shared list binding, which
+    // keys a row by its place) must not take them for edits: the move that follows says the one
+    // slot whose row really moved.
+    [[nodiscard]] bool moving() const { return moving_; }
+
     auto begin() const { return items_.begin(); }
     auto end() const { return items_.end(); }
 
@@ -85,6 +93,7 @@ private:
     }
 
     std::vector<T> items_;
+    bool moving_ = false;
     SenderHub<size_t, const T&> inserted_;
     SenderHub<size_t> removed_;
     SenderHub<size_t, const T&> updated_;
