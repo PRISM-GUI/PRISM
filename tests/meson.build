@@ -158,7 +158,6 @@ headless_tests = {
   'tree_reflect' : files('test_tree_reflect.cpp'),
   'file_tree_source' : files('test_file_tree_source.cpp'),
   'proc_metrics' : files('test_proc_metrics.cpp'),
-  'orbit' : files('test_orbit.cpp'),
   'orbit_camera' : files('test_orbit_camera.cpp'),
   'orbit_game' : files('test_orbit_game.cpp'),
   'view_transform' : files('test_view_transform.cpp'),
@@ -215,6 +214,13 @@ test('no_static_allocation', executable('test_no_static_allocation', files('test
 test('text_segmentation_simple', executable('test_text_segmentation_simple',
   files('test_text_segmentation_simple.cpp'),
   include_directories : prism_inc, dependencies : [doctest_dep]))
+
+# The game's physics tests (body steps, the solver's launch sweeps): 8 s natively unoptimised and
+# over the 30 s timeout in node on a loaded runner. The same arithmetic, so -O2 too.
+test('orbit', executable('test_orbit', files('test_orbit.cpp'),
+  dependencies : [prism_core_dep, prism_raster_dep, doctest_dep],
+  override_options : ['optimization=2'],
+))
 
 test('orbit_scene', executable('test_orbit_scene', files('test_orbit_scene.cpp'),
   dependencies : [prism_core_dep, doctest_dep],
