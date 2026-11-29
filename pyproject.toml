@@ -3,7 +3,8 @@ build-backend = 'mesonpy'
 requires = ['meson-python>=0.14.0', 'nanobind>=2.0']
 
 [project]
-name = "prism"
+# The import name stays `prism`; "prism" on PyPI belongs to another project.
+name = "prism-gui"
 description = "PRISM - Persistent Rendering & Interactive Scene Model"
 authors = [{name="PRISM Contributors"}]
 license = {text="MIT"}
