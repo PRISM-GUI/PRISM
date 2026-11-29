@@ -44,12 +44,18 @@ Google Docs or an AI edit in Cursor.
 
 ### ycpp: the delta between two snapshots
 
-`TextRef::to_delta(const Snapshot* snapshot, const Snapshot* prev_snapshot)`, a port of Yjs's
-`toDelta(snapshot, prevSnapshot, computeYChange)` with the default `computeYChange`
-(`{type: "added" | "removed", user}`), plus the id of the run's first item, so a caller can name
-a change across rebuilds (Yjs passes that id to `computeYChange` too). Needs the text's Doc built with gc disabled, as
-`create_doc_from_snapshot` already does. Tested against Yjs's own test cases for it, in ycpp's
-repo, before PRISM uses it.
+- `TextRef::to_delta(const Snapshot* snapshot, const Snapshot* prev_snapshot,
+  std::function<Any(std::string_view type, ID id)> compute_ychange = {})`: a port of Yjs's
+  `toDelta(snapshot, prevSnapshot, computeYChange)`, with Yjs's default (`{type: "added" |
+  "removed"}`) when no callback is given. It splits the structs a snapshot cuts through
+  (`splitSnapshotAffectedStructs`), so it is not const and runs in a transaction, as in Yjs.
+- `TextRef::runs(const Snapshot* snapshot, const Snapshot* prev_snapshot)`: the same walk as
+  `runs()`, the `ychange` mark in the run's attributes, and `TextRun` gains `ID id`, the run's
+  first item, so PRISM can name a change across rebuilds.
+- Needs the text's Doc built with gc disabled, as `create_doc_from_snapshot` already does. Tested
+  against Yjs's own cases, in ycpp's repo, before PRISM uses it.
+- Yjs marks content only: a formatting change between two snapshots carries no `ychange`. PRISM
+  finds those itself (below).
 
 ### PRISM
 
@@ -60,6 +66,9 @@ repo, before PRISM uses it.
   2. the delta from the original's snapshot to the scratch's, with `ychange` marks;
   3. a `Review` holds a read-only `text::Document` built from it, and the list of changes.
   A change is one run of added or removed characters, or one run whose rich attributes differ.
+  Format changes: the characters that are neither added nor removed appear, in the same order, in
+  the original's own runs (`runs()` at the original's snapshot); a run whose inline or block
+  attributes differ between the two is a format change, keyed by its first item's id.
 - Two new decoration styles in `text::Style`: `inserted` and `deleted` (decorations, like `match`:
   never shared). The review Document holds the merged text, with the removed runs put back and
   styled `deleted`, the added runs styled `inserted`, and a format change styled `inserted` over
