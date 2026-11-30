@@ -15,7 +15,8 @@
 // The abi3 build sees only the stable ABI's headers, which leave PyGILState_Check out, though it
 // is a documented public function every CPython since 3.4 exports. The glue needs it to know
 // whether to release the GIL before waiting; PyGILState_Ensure would answer too, but must not run
-// while the interpreter finalizes, where this one is safe.
+// while the interpreter finalizes, where this one is safe. The wheels' abi3 audit allows it
+// (scripts/abi3_audit.py).
 extern "C" int PyGILState_Check(void);
 #endif
 

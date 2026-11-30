@@ -51,6 +51,8 @@ build = ["cp312-*", "cp314t-*", "cp315t-*"]
 skip = ["*-win*", "*-musllinux*", "*_i686", "pp*"]
 build-verbosity = 1
 test-command = "python {project}/python/tests/wheel_smoke.py"
+# abi3audit --strict, but PyGILState_Check, outside the stable ABI list, is allowed (the script says why).
+audit-command = "python {project}/scripts/abi3_audit.py {abi3_wheel}"
 
 [tool.cibuildwheel.linux]
 # AlmaLinux 9: pipewire >= 0.3.47 (SDL3 needs spa/utils/json.h) and gcc-toolset-14.
