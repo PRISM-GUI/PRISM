@@ -79,3 +79,10 @@ environment = { PATH = "/opt/rh/gcc-toolset-14/root/usr/bin:$PATH", CC = "gcc", 
 # (plain C, not installed by its subproject) stays static.
 before-all = "brew install gcc pkg-config"
 config-settings = { "setup-args" = ["-Dsdl3:default_library=shared"] }
+
+# Free-threaded CPython has no stable ABI, and meson-python refuses `limited-api = true` there before
+# 3.15 without this switch (python/prism/meson.build already builds those without the limited API).
+[[tool.cibuildwheel.overrides]]
+select = "*t-*"
+inherit.config-settings = "append"
+config-settings = { "setup-args" = ["-Dpython.allow_limited_api=false"] }
