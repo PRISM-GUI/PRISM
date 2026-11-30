@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -72,6 +73,42 @@ struct Range {
     Position begin, end;
     [[nodiscard]] bool empty() const { return begin == end; }
     bool operator==(const Range&) const = default;
+};
+
+// A diagnostic a language server reports: an underline under the range, in the kind's colour, and a
+// dot in the line-number gutter. Document state, so every view of the document shows it.
+enum class MarkKind : std::uint8_t { error, warning, info };
+
+struct Mark {
+    Range range{};
+    MarkKind kind = MarkKind::error;
+    std::string message{};   // the server's text for it, for whatever shows the diagnostic in full
+    bool operator==(const Mark&) const = default;
+};
+
+class Document;
+
+// What could go at the caret: a source lists candidates, the editor matches and shows them. When
+// the source answers from a cache it fills asynchronously, it calls Document::refresh_completion()
+// as its answers arrive.
+struct Completion {
+    std::string label;      // what the list shows and the typing is matched against
+    std::string insert{};   // what replaces the word; empty: the label
+    std::string detail{};   // shown muted on the right: "keyword", a type, a signature
+    bool operator==(const Completion&) const = default;
+};
+
+using Completer = std::function<std::vector<Completion>(const Document&, Position)>;
+// The text a view shows when the pointer rests on a position: a symbol's signature and docs. Empty:
+// nothing to show.
+using HoverSource = std::function<std::string(const Document&, Position)>;
+
+// A view that holds a caret: an editor. Registered with its document, so an application can move
+// the caret (go to a definition) and follow it without knowing which widget shows the document.
+struct CaretHost {
+    virtual ~CaretHost() = default;
+    [[nodiscard]] virtual Position caret() const = 0;
+    virtual void set_caret(Position at, bool extend) = 0;
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -152,6 +189,31 @@ public:
     // The language changed, no text did: a view resets its highlighting and draws again.
     core::SenderHub<>& on_language_change() { return language_changed_; }
 
+    // The caret in a view showing this document. set_caret moves every such view's caret and
+    // scrolls it into view (a language server's go-to-definition); on_caret fires as one moves.
+    void add_caret_host(CaretHost* host);
+    void remove_caret_host(CaretHost* host);
+    [[nodiscard]] std::optional<Position> caret() const;
+    void set_caret(Position at, bool extend = false);
+    core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
+
+    // What an editor of this document offers and shows: the completions at a position, the hover
+    // text there, and the marks every view draws. Document state, like the language. The refresh
+    // signals ask an open list or the hover again, for a source answering from a cache.
+    void set_completer(Completer source);
+    [[nodiscard]] const Completer& completer() const { return completer_; }
+    void refresh_completion();
+    core::SenderHub<>& on_completion_refresh() { return completion_refresh_; }
+
+    void set_hover(HoverSource source);
+    [[nodiscard]] const HoverSource& hover() const { return hover_; }
+    void refresh_hover();
+    core::SenderHub<>& on_hover_refresh() { return hover_refresh_; }
+
+    void set_marks(std::vector<Mark> marks);
+    [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
+    core::SenderHub<>& on_marks_change() { return marks_changed_; }
+
 private:
     struct Bytes {
         std::size_t operator()(const Block& b) const { return b.text.size() + 1; }   // + its newline
@@ -170,6 +232,14 @@ private:
     core::SenderHub<const Change&> changed_;
     std::string language_{};
     core::SenderHub<> language_changed_;
+    std::vector<CaretHost*> caret_hosts_;
+    core::SenderHub<const Position&> caret_moved_;
+    std::vector<Mark> marks_;
+    core::SenderHub<> marks_changed_;
+    Completer completer_{};
+    core::SenderHub<> completion_refresh_;
+    HoverSource hover_{};
+    core::SenderHub<> hover_refresh_;
     std::vector<Step> undo_, redo_;
     bool grouping_ = false;
     Position replayed_at_{};

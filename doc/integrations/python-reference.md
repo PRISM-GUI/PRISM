@@ -134,6 +134,8 @@ Extra members:
 | slider | `range` | `(min, max)`; assign a tuple to change it. |
 | slider | `label`, `unit`, `step` | Read-only. |
 | choice, combobox | `options` | The list; assignable. A choice no longer listed becomes `None`. |
+| text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field. |
+| text_field | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | button | `checked` | A toggle's state, or `None` for a plain button. Assignable. |
 | button | `text`, `has_icon` | Read-only. |
 | link | `url` | Assignable. |
@@ -267,11 +269,13 @@ Handle: `refresh()` after the data changed; `columns` lists the columns shown, b
 | `attributes(id)` | A dict shown in the detail pane. Optional. |
 | `icon(id)` | A glyph, or `None`. Optional. |
 | `checked(id)`, `set_checked(id, on)` | A checkbox per node (`None`: none). Optional. |
-| `rename(id, name)` | F2 or a double-click renames; return `False` to refuse. Optional. |
+| `rename(id, name)` | F2 renames; return `False` to refuse. Optional. |
 
 Handle: `refresh()`, `selected` (an id or `None`; assignable), `selection` (every selected id),
-`observe_selection(cb)`, `rows()` (the visible rows as `TreeRow(label, depth, has_children,
-expanded, selected)`). `prism.TreeHandle(source)` is a standalone tree, for tests.
+`observe_selection(cb)`, `observe_activate(cb)` (`cb(id)` when a row is activated: a double
+click or Enter; a single click only selects), `rows()` (the visible rows as
+`TreeRow(label, depth, has_children, expanded, selected)`). `prism.TreeHandle(source)` is a
+standalone tree, for tests.
 
 ### Plots
 
@@ -315,10 +319,36 @@ class Notes(prism.Model):
 | `find_all(needle, case_sensitive=True, whole_word=False)` | Every match, as `(start, end)` byte offsets. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. |
 | `observe(cb)` | `cb()` after each change. |
+| `caret` | The caret of the editor showing it, as `(block, byte)`; `(0, 0)` when no editor shows it. A read. |
+| `set_caret(block, byte)` | Moves the caret of every editor showing the document and scrolls it into view (go-to-definition). Posted to the logic thread. |
+| `observe_caret(cb)` | `cb((block, byte))` after the caret moves. |
+| `set_marks(marks)` | Replaces the document's diagnostics, each `(block, begin, end, kind, message)` with kind `"error"`, `"warning"` or `"info"`: an underline in the kind's colour plus a gutter dot in every view. Marks follow edits before them; an edit that touches a mark clears it. Posted. |
+| `set_completer(fn)` | `fn(block, byte)` returns the completions, each `(label, insert, detail)` or a label alone. Called when completion opens (typing a word, Ctrl+Space), so answer at once from a cache; call `refresh_completion()` when the real answer arrives. |
+| `refresh_completion()` | Asks the completer again; an open completion list updates. Posted. |
+| `set_hover(fn)` | `fn(block, byte)` returns a tooltip string (or `None`), asked once the pointer rests on text. Answer at once from a cache; call `refresh_hover()` when the answer arrives. |
+| `refresh_hover()` | Asks the hover source again. Posted. |
 | `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
 | `highlighted(block)` | One block's spans, as `(start, end, style)` tuples (`"keyword"`, `"comment"`, ...). A read. |
 
 `prism.has_markdown` is `True` when PRISM was built with Markdown support.
+
+Marks, the completer and the hover source belong to the document, not to one editor: every view
+of it shows them, and an editor opened later picks them up. A go-to-definition key needs no new
+API: a `prism.menu` item with `"shortcut": "F12"` runs while the code editor has focus, and
+answers with `doc.set_caret(block, byte)`.
+
+```python
+class Ide(prism.Model):
+    doc = prism.document("")
+    navigation = prism.menu("&Navigation", [{"text": "Definition", "shortcut": "F12"}])
+
+    def view(self, vb):
+        vb.widget(self.navigation)
+        vb.code_editor(self.doc, "python")
+
+m = Ide()
+m.navigation.on_choice(lambda label: m.doc.set_caret(*m.definition_of(m.doc.caret)))
+```
 
 A file opened at run time gets its own document, and its own undo, from `m.new_document(text,
 markdown=False)`: the same handle `prism.document(...)` gives, for a file the app opens later.
@@ -377,6 +407,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `run(model, title="PRISM App", headless_seconds=None, until=None)` | Opens the window and blocks until it closes. With `headless_seconds`, runs without a display for that long, or until `until()` is true. |
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |
+| `App.press_keys(keys)`, `App.type_text(text)` | Sends keys (`"Tab"`, `"Ctrl+S"`, ...) or typed text to the running app's focused widget, and waits for it to be handled. |
 | `App.quit()`, `App.is_running` | Ends the app; whether it runs. |
 | `transaction()` | `with prism.transaction():` the writes inside are applied together, with one notification. No rollback. |
 | `on_change(*deps, immediate=False)` | Method decorator: runs the method when one of `deps` changes. |

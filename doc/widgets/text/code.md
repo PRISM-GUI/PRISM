@@ -49,6 +49,38 @@ After an edit, only the lines whose coloring changed are colored again: typing u
 one line. Coloring goes on ahead between frames, so a jump to the end of a long file finds it
 done.
 
+## Diagnostics, completion and hover
+
+A language server's answers go on the document, not on one editor: every view of it shows them,
+and an editor opened later picks them up.
+
+```cpp
+doc.set_marks({{.range = {{2, 4}, {2, 9}}, .kind = text::MarkKind::error, .message = "unknown name"}});
+```
+
+A mark is drawn as an underline in its kind's colour (the theme's `error`, `warning` or `info`)
+with a dot in the line-number gutter. Marks follow lines added or removed before them; an edit
+that touches a mark clears it, since its range no longer means anything.
+
+```cpp
+doc.set_completer([&cache](const text::Document&, text::Position at) { return cache.completions(at); });
+doc.set_hover([&cache](const text::Document&, text::Position at) { return cache.hover(at); });
+doc.set_caret({block, byte});   // go-to-definition: every editor moves and scrolls it into view
+```
+
+Both sources are asked when the editor needs them: the completer when completion opens (typing a
+word or Ctrl+Space), the hover source once the pointer has rested on text for half a second. They
+must answer at once, so a client that asks a server asynchronously returns what its cache holds
+and calls `doc.refresh_completion()` or `doc.refresh_hover()` when the answer arrives; an open
+completion list then updates, and the hover is asked again. `doc.caret()` and
+`doc.set_caret(...)` move every editor showing the document, and `doc.on_caret()` reports each
+move.
+
+An F12 menu item needs nothing new: a `vb.menu` entry with `"shortcut": "F12"` runs while the
+editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
+`doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
+`doc.set_caret(block, byte)`, `doc.observe_caret(cb)`.
+
 ## Your own highlighter
 
 A highlighter is one function: it takes a line and the state the line before ended in

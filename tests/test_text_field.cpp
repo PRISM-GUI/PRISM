@@ -5,6 +5,7 @@
 #include <prism/ui/delegate.hpp>
 #include <prism/core/field.hpp>
 #include <prism/app/widget_tree.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
 namespace prism {
@@ -861,4 +862,46 @@ TEST_CASE("a plain string field takes typing and editing like a TextField") {
     CHECK(model.name.get() == "ada");
     tree.dispatch(leaf, prism::KeyPress{prism::keys::backspace, 0});
     CHECK(model.name.get() == "ad");
+}
+
+// --- hooks a Python handle gives its field (on_submit, on_key) ---
+
+TEST_CASE("Enter in a text field runs its submit hooks with the text") {
+    prism::Field<prism::TextField<>> field{{.value = "hello"}};
+    auto node = make_node();
+    std::vector<std::string> submitted;
+    auto conn = prism::ui::on_text_submit(&field, [&](std::string_view text) {
+        submitted.emplace_back(text);
+    });
+
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{prism::keys::enter, 0}, node);
+    CHECK(submitted == std::vector<std::string>{"hello"});
+    CHECK(field.get().value == "hello");   // Enter does not edit
+}
+
+TEST_CASE("a disconnected submit hook never runs") {
+    prism::Field<prism::TextField<>> field{{.value = "hello"}};
+    auto node = make_node();
+    int calls = 0;
+    auto conn = prism::ui::on_text_submit(&field, [&](std::string_view) { ++calls; });
+    conn.disconnect();
+
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{prism::keys::enter, 0}, node);
+    CHECK(calls == 0);
+}
+
+TEST_CASE("Up, Down, PageUp and PageDown reach the field's key hooks, other keys do not") {
+    prism::Field<prism::TextField<>> field{{.value = "hello"}};
+    auto node = make_node();
+    std::vector<std::string> names;
+    auto conn = prism::ui::on_text_key(&field, [&](const prism::KeyPress& kp) {
+        names.emplace_back(prism::ui::text_key_name(kp));
+        return true;
+    });
+
+    for (auto key : {prism::keys::up, prism::keys::down, prism::keys::page_up, prism::keys::page_down})
+        prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{key, 0}, node);
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{prism::keys::left, 0}, node);
+
+    CHECK(names == std::vector<std::string>{"Up", "Down", "PageUp", "PageDown"});
 }

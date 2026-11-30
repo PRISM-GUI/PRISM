@@ -11,6 +11,7 @@
 #include "py_model.hpp"
 
 #include <prism/app/event_routing.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 
 struct DelayHeadlessBackend final : BackendBase {
     HeadlessWindow window_{0, {}};
@@ -33,6 +34,54 @@ struct DelayHeadlessBackend final : BackendBase {
     void wake() override {}
     void quit() override {}
 };
+
+struct TextKeyBridge {
+    explicit TextKeyBridge(nb::callable cb) : cb_(std::move(cb)) {}
+    TextKeyBridge(const TextKeyBridge&) = default;
+    TextKeyBridge(TextKeyBridge&&) = default;
+    TextKeyBridge& operator=(const TextKeyBridge&) = default;
+    TextKeyBridge& operator=(TextKeyBridge&&) = default;
+    ~TextKeyBridge() { release_py_object_guarded(cb_); }
+
+    bool operator()(const prism::input::KeyPress& kp) const {
+        if (!Py_IsInitialized()) return false;
+        nb::gil_scoped_acquire acq;
+        try {
+            return nb::cast<bool>(cb_(std::string(prism::ui::text_key_name(kp))));
+        } catch (...) {
+            report_python_callback_error();
+            return false;
+        }
+    }
+
+private:
+    nb::callable cb_;
+};
+
+// on_submit/on_key for the one-line fields: the hook registry takes a plain C++ callback because
+// the delegate sees the Field, not the Python handle.
+template <typename H>
+void bind_text_field_hooks(nb::class_<H>& cls) {
+    cls.def("on_submit", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_submit(): handle is not bound to a Model");
+        auto conn = prism::ui::on_text_submit(h.field, [wc = WeakCallback(cb)](std::string_view text) {
+            wc(std::string(text));
+        });
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(text) when Enter is pressed in the field. Returns a Connection.");
+    cls.def("on_key", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_key(): handle is not bound to a Model");
+        auto conn = prism::ui::on_text_key(h.field, TextKeyBridge{cb});
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(key_name) -> bool for Up, Down, PageUp and PageDown while the field has focus; True "
+       "means the field leaves the key alone. Returns a Connection.");
+}
 
 static void bind_runtime(nb::module_& m) {
     prism::core::set_unhandled_error_handler(python_error_hub);
@@ -185,12 +234,14 @@ static void bind_handles(nb::module_& m) {
         "Bound handle for a Model's text area: .value is its text.")
         .def_prop_ro("read_only", [](const BoundTextArea& h) { return h.state().read_only; })
         .def_prop_ro("rows", [](const BoundTextArea& h) { return h.state().rows; });
-    bind_widget_value<BoundTextField, std::string>(m, "BoundTextField",
-        "Bound handle for a Model's one-line text field: .value is its text.")
-        .def_prop_ro("placeholder", [](const BoundTextField& h) { return h.state().placeholder; });
-    bind_widget_value<BoundPassword, std::string>(m, "BoundPassword",
-        "Bound handle for a Model's password field: .value is its text, shown as bullets.")
-        .def_prop_ro("placeholder", [](const BoundPassword& h) { return h.state().placeholder; });
+    auto text_field_cls = bind_widget_value<BoundTextField, std::string>(m, "BoundTextField",
+        "Bound handle for a Model's one-line text field: .value is its text.");
+    text_field_cls.def_prop_ro("placeholder", [](const BoundTextField& h) { return h.state().placeholder; });
+    bind_text_field_hooks(text_field_cls);
+    auto password_cls = bind_widget_value<BoundPassword, std::string>(m, "BoundPassword",
+        "Bound handle for a Model's password field: .value is its text, shown as bullets.");
+    password_cls.def_prop_ro("placeholder", [](const BoundPassword& h) { return h.state().placeholder; });
+    bind_text_field_hooks(password_cls);
     bind_widget_value<BoundTabs, std::int64_t>(m, "BoundTabs",
         "Bound handle for a Model's tab bar (place it with vb.tabs(handle, pages)): .value is the "
         "selected tab's index.");
@@ -263,7 +314,34 @@ static void bind_plot(nb::module_& m) {
              "Replace every match, as one undo step. Returns how many.")
         .def("observe", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc);
+        }, nb::arg("callback"), kObserveDoc)
+        .def_prop_ro("caret", &BoundDocument::caret,
+                     "The caret of the editor showing this document, as (block, byte); (0, 0) "
+                     "with no editor. Any thread: waits for the logic thread's answer.")
+        .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
+             "Move the caret of every editor showing this document and scroll it into view "
+             "(go-to-definition). Any thread: posted to the logic thread.")
+        .def("observe_caret", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback((block, byte)) whenever this document's caret moves.")
+        .def("set_marks", &BoundDocument::set_marks, nb::arg("marks"),
+             "Replace the document's marks, as [(block, begin_byte, end_byte, kind, message)] "
+             "with kind \"error\", \"warning\" or \"info\". Every view of the document draws "
+             "them as an underline in the kind's colour plus a dot in the gutter. Any thread: "
+             "posted to the logic thread.")
+        .def("set_completer", &BoundDocument::set_completer, nb::arg("source"),
+             "Call source(block, byte) when completion opens, returning [(label, insert, "
+             "detail)]. Called on the logic thread; it must not block — call "
+             "refresh_completion() when a later answer arrives.")
+        .def("refresh_completion", &BoundDocument::refresh_completion,
+             "Re-ask the completer for an open completion list. Any thread: posted.")
+        .def("set_hover", &BoundDocument::set_hover, nb::arg("source"),
+             "Call source(block, byte) after the pointer rests on text, returning a string to "
+             "show in a tooltip or None. Called on the logic thread; it must not block — call "
+             "refresh_hover() when the answer arrives.")
+        .def("refresh_hover", &BoundDocument::refresh_hover,
+             "Re-ask the hover source at the pointer. Any thread: posted.");
 #ifdef PRISM_PYTHON_MARKDOWN
     m.attr("has_markdown") = true;
 #else
@@ -344,6 +422,11 @@ static void bind_tree_table(nb::module_& m) {
         .def("observe_selection", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundTree&>(self).observe_selection(cb), cb);
         }, nb::arg("callback"), kObserveDoc)
+        .def("observe_activate", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundTree&>(self).observe_activate(cb), cb);
+        }, nb::arg("callback"),
+           "cb(node_id) when a row is opened: double-clicked, or Enter on the current row. Any "
+           "thread. The subscription lives as long as this handle (or its Model) does.")
         .def("rows", &BoundTree::rows,
              "Any thread; dispatched read. Returns the visible rows as a list of TreeRow "
              "namedtuples (label, depth, has_children, expanded, selected).");
@@ -991,6 +1074,24 @@ static void bind_app(nb::module_& m) {
             prism::app::widget_detail::route_event(tree, snap.get(), KeyPress{s->key, s->mods});
         }
     }, nb::arg("model"), nb::arg("keys"));
+    // Test helper for a RUNNING app: keys and text as the window would deliver them, posted to the
+    // logic thread and waited for, so they land in whatever has focus.
+    m.def("_inject_input", [](std::vector<std::string> keys, std::string text) {
+        dispatch_sync_read<bool>([keys = std::move(keys), text = std::move(text)] {
+            std::lock_guard<std::mutex> lk(g_handle_mutex);
+            if (!g_ctx || !g_ctx->can_inject_input())
+                throw std::runtime_error("_inject_input: no app is running");
+            for (auto& k : keys) {
+                auto s = prism::ui::parse_shortcut(k);
+                if (!s) throw std::invalid_argument("_inject_input: unknown key: " + k);
+                g_ctx->inject_input(KeyPress{s->key, s->mods});
+            }
+            if (!text.empty()) g_ctx->inject_input(prism::input::TextInput{text});
+            return true;
+        });
+    }, nb::arg("keys"), nb::arg("text"),
+       "While an app runs: delivers these keys (\"Ctrl+S\", \"Tab\", ...) and then the text to the "
+       "focused widget, as the window would.");
     m.def("_fail_next_run", [](){ g_fail_next_run.store(true, std::memory_order_release); });
 
     // --- platform services: file dialogs, message boxes, drops ---

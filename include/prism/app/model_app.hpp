@@ -110,6 +110,12 @@ public:
     // How close_main_window() ends the app; AppRun installs its primary-window close path.
     void set_main_window_close_handler(std::function<void()> fn) { main_window_close_ = std::move(fn); }
 
+    // Sends an input event into the running app as the window would (a test typing into the
+    // focused widget). AppRun installs the path; ignored before it does.
+    void set_input_injector(std::function<void(const InputEvent&)> fn) { input_injector_ = std::move(fn); }
+    void inject_input(const InputEvent& event) { if (input_injector_) input_injector_(event); }
+    [[nodiscard]] bool can_inject_input() const { return bool(input_injector_); }
+
     // Lets the widgets of `tree` ask for windows of their own (a dock's floating panels,
     // WidgetTree::request_window). Requests run after the current frame, never inside one.
     void serve_window_requests(WidgetTree& tree);
@@ -249,6 +255,7 @@ private:
     void run_publish_tail();
     scheduler_type sched_;
     std::function<void(const FileDrop&)> file_drop_;
+    std::function<void(const InputEvent&)> input_injector_;
     bool follow_system_theme_ = false;
     // What a widget asked a window to show (WidgetTree::request_window), as that window's model.
     struct RequestedView {
@@ -307,6 +314,9 @@ public:
         // close_main_window() (app::run's quit_after, a Quit menu item) ends the app through
         // the same path as the user closing the primary window.
         ctx_holder_->set_main_window_close_handler([this] { handle_close(primary_id_); });
+        ctx_holder_->set_input_injector([this](const InputEvent& event) {
+            dispatch(event, primary_id_, nullptr);
+        });
         registry_.set_waker(ctx_holder_->waker());
         ctx_holder_->serve_window_requests(*registry_.find(primary_id_)->tree);
         registry_.set_text_measurer(backend_.text_measurer());

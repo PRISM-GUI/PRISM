@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 
 #include <prism/core/enum_names.hpp>
+#include <prism/text/document.hpp>
 #include <prism/text/find.hpp>
 #include <prism/text/highlight.hpp>
 #include <prism/text/to_markdown.hpp>
@@ -22,9 +23,90 @@
 // The document a model owns. Without a view(), it shows as a text editor.
 struct SlotDocument : SlotBase {
     prism::text::Document doc;
+    nb::object completer = nb::none();
+    nb::object hover = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
+    void traverse(visitproc visit, void* arg) override {
+        if (PyObject* o = completer.ptr()) visit(o, arg);
+        if (PyObject* o = hover.ptr()) visit(o, arg);
+    }
+    void clear() override {
+        completer = nb::none();
+        hover = nb::none();
+    }
+    ~SlotDocument() override {
+        release_py_object_guarded(completer);
+        release_py_object_guarded(hover);
+    }
 };
+
+inline prism::text::MarkKind mark_kind_from(const std::string& name) {
+    using Kind = prism::text::MarkKind;
+    if (name == "error") return Kind::error;
+    if (name == "warning") return Kind::warning;
+    if (name == "info") return Kind::info;
+    throw nb::value_error(("unknown mark kind \"" + name + "\" (expected error, warning or info)").c_str());
+}
+
+using PyMark = std::tuple<std::size_t, std::size_t, std::size_t, std::string, std::string>;
+
+inline std::vector<prism::text::Mark> marks_from(const std::vector<PyMark>& marks) {
+    std::vector<prism::text::Mark> out;
+    out.reserve(marks.size());
+    for (const auto& [block, begin, end, kind, message] : marks)
+        out.push_back({{.begin = {block, begin}, .end = {block, end}}, mark_kind_from(kind), message});
+    return out;
+}
+
+inline prism::text::Completion completion_from(nb::handle item) {
+    prism::text::Completion c;
+    if (nb::isinstance<nb::str>(item)) {
+        c.label = nb::cast<std::string>(item);
+        return c;
+    }
+    nb::sequence parts = nb::borrow<nb::sequence>(item);
+    const auto n = nb::len(parts);
+    if (n > 0) c.label = nb::cast<std::string>(parts[0]);
+    if (n > 1) c.insert = nb::cast<std::string>(parts[1]);
+    if (n > 2) c.detail = nb::cast<std::string>(parts[2]);
+    return c;
+}
+
+inline std::vector<prism::text::Completion> completions_from(nb::handle result) {
+    std::vector<prism::text::Completion> out;
+    for (nb::handle item : nb::borrow<nb::object>(result)) out.push_back(completion_from(item));
+    return out;
+}
+
+inline prism::text::Completer python_completer(SlotDocument* slot) {
+    return [slot](const prism::text::Document&, prism::text::Position at) {
+        if (!Py_IsInitialized()) return std::vector<prism::text::Completion>{};
+        nb::gil_scoped_acquire gil;
+        if (slot->completer.is_none()) return std::vector<prism::text::Completion>{};
+        try {
+            return completions_from(slot->completer(at.block, at.byte));
+        } catch (...) {
+            report_python_callback_error();
+            return std::vector<prism::text::Completion>{};
+        }
+    };
+}
+
+inline prism::text::HoverSource python_hover(SlotDocument* slot) {
+    return [slot](const prism::text::Document&, prism::text::Position at) {
+        if (!Py_IsInitialized()) return std::string{};
+        nb::gil_scoped_acquire gil;
+        if (slot->hover.is_none()) return std::string{};
+        try {
+            nb::object answer = slot->hover(at.block, at.byte);
+            return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
+        } catch (...) {
+            report_python_callback_error();
+            return std::string{};
+        }
+    };
+}
 
 inline prism::text::Document document_from(const std::string& text, bool markdown) {
 #ifdef PRISM_PYTHON_MARKDOWN
@@ -97,6 +179,51 @@ struct BoundDocument {
         auto conn = bound().on_change().connect([w = WeakCallback(cb)](const prism::text::Change&) { w(); });
         if (owner) conn.keep_alive(owner);
         return conn;
+    }
+    std::pair<std::size_t, std::size_t> caret() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::pair<std::size_t, std::size_t>>([d] {
+            const auto at = d->caret().value_or(prism::text::Position{});
+            return std::pair{at.block, at.byte};
+        });
+    }
+    // Any thread: posted, where every editor showing the document moves and reveals its caret.
+    void set_caret(std::size_t block, std::size_t byte) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block, byte] { d->set_caret({block, byte}); });
+    }
+    Connection observe_caret(nb::callable cb) {
+        auto conn = bound().on_caret().connect(
+            [w = WeakCallback(cb)](const prism::text::Position& p) { w(std::make_pair(p.block, p.byte)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
+    }
+    void set_marks(const std::vector<PyMark>& marks) {
+        auto* d = &bound();
+        auto converted = marks_from(marks);
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_marks(converted); });
+    }
+    void set_completer(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_completer(): document handle is not bound to a Model");
+        slot->completer = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_completer(python_completer(slot)); });
+    }
+    void refresh_completion() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->refresh_completion(); });
+    }
+    void set_hover(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_hover(): document handle is not bound to a Model");
+        slot->hover = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_hover(python_hover(slot)); });
+    }
+    void refresh_hover() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->refresh_hover(); });
     }
 };
 

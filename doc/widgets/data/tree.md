@@ -83,6 +83,7 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `selected` | `Field<std::optional<TreeNodeId>>` | the current node; set it to select one node |
 | `selection` | `Field<std::vector<TreeNodeId>>` | every selected node, in the rows' order |
 | `on_move` | `std::function<void(node, target, ui::TreeDrop)>` | set: the user drags nodes; you move them in your data |
+| `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
 | `refresh()` | | reads the source again, after you changed it |
 
 `ui::TreeDrop` is `Before`, `After` or `Inside`.
@@ -98,10 +99,13 @@ Pass `false` to show the selection your own way, for example with
 
 - A click selects a node and opens or closes it. Ctrl+click adds to the selection,
   Shift+click selects a range.
+- A double click activates the node; `TreeController::activated` reports it with the node id
+  (a file tree opens the file). A single click only selects.
 - Up and Down move; Shift with them extends the selection. Right opens a node, Left closes it.
-- Enter or Space opens or closes the current node; Space ticks its checkbox when it has one.
-- F2 or a double-click renames, when the source can. Enter keeps the name, Escape drops it.
-  A refused name keeps the editor open, outlined in red.
+- Space opens or closes the current node, or ticks its checkbox when it has one. Enter
+  activates it.
+- F2 renames, when the source can. Enter keeps the name, Escape drops it. A refused name
+  keeps the editor open, outlined in red.
 - With `on_move` set, drag a node: on the middle of a folder it goes inside, near an edge
   before or after. A node never goes into its own subtree.
 

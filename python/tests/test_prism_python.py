@@ -5280,6 +5280,100 @@ def test_document_markdown_in_and_out():
     assert m.doc.to_markdown() == "# Title\n\nSome **bold** text.\n"
 
 
+def test_document_caret_moves_editors_and_reports_moves():
+    """doc.caret / set_caret / observe_caret: every editor showing the document follows a posted
+    move and scrolls it into view; observers get the new (block, byte)."""
+
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    moves = []
+    conn = m.doc.observe_caret(moves.append)
+    with prism.headless(m) as app:
+        app.wait_until(lambda: m.doc.caret == (0, 0))
+        m.doc.set_caret(1, 2)
+        app.wait_until(lambda: m.doc.caret == (1, 2))
+        app.wait_until(lambda: moves and moves[-1] == (1, 2))
+    conn.disconnect()
+
+
+def test_document_marks_are_document_state():
+    """doc.set_marks(): diagnostics for every view. An unknown kind is refused before the call is
+    posted; an empty list clears them. The drawing is covered by the C++ editor tests."""
+
+    class M(Model):
+        doc = prism.document("alpha\nbeta\ngamma")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m) as app:
+        m.doc.set_marks(
+            [
+                (0, 0, 3, "error", "bad"),
+                (1, 0, 2, "warning", "hmm"),
+                (2, 1, 4, "info", "note"),
+            ]
+        )
+        m.doc.set_caret(
+            0, 1
+        )  # queued after the marks: its effect proves they were applied
+        app.wait_until(lambda: m.doc.caret == (0, 1))
+        with pytest.raises(ValueError):
+            m.doc.set_marks([(0, 0, 1, "nope", "")])
+        m.doc.set_marks([])
+        m.doc.set_caret(0, 0)
+        app.wait_until(lambda: m.doc.caret == (0, 0))
+
+
+def test_document_completer_is_asked_by_the_editor():
+    """doc.set_completer(fn): the editor lists what the function returns for the caret's position.
+    doc.refresh_completion() re-asks an open list; with no editor it is a no-op."""
+
+    asked = []
+
+    class M(Model):
+        doc = prism.document("")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_completer(
+        lambda block, byte: (
+            asked.append((block, byte))
+            or [("printf", "printf", "int printf(...)"), "print"]
+        )
+    )
+    prism._press_keys(m, ["Tab", "Ctrl+Space"])
+    assert asked
+    assert asked[-1] == (0, 0)
+    m.doc.refresh_completion()
+
+
+def test_document_hover_source_is_set_and_refreshed():
+    """doc.set_hover(fn) / refresh_hover(): a source that may answer later. Nothing is asked
+    before the pointer rests; the rest itself is covered by the C++ editor tests."""
+
+    asked = []
+
+    class M(Model):
+        doc = prism.document("alpha")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_hover(lambda block, byte: asked.append((block, byte)) or None)
+    m.doc.refresh_hover()
+    assert asked == []
+
+
 def test_markdown_notes_example_runs_headless(monkeypatch):
     module = _load_example("19_markdown_notes")
     monkeypatch.setattr(sys, "argv", [sys.argv[0], "--headless"])
@@ -5388,3 +5482,83 @@ def test_tree_without_detail_shows_the_rows_only():
 
     assert "No selection" in drawn(True)
     assert "No selection" not in drawn(False)
+
+
+# --- what an IDE needs from a one-line field, and live input in a headless app -------------
+
+
+def test_text_field_on_submit_runs_on_enter():
+    class Form(prism.Model):
+        name = prism.text_field("ada")
+
+        def view(self, vb):
+            vb.vstack(self.name)
+
+    m = Form()
+    submitted = []
+    m.name.on_submit(lambda text: submitted.append(text))
+    prism._press_keys(m, ["Tab", "Enter"])
+    assert submitted == ["ada"]
+
+
+def test_text_field_on_key_sees_arrows_and_pages_only():
+    class Chooser(prism.Model):
+        query = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.query)
+
+    m = Chooser()
+    seen = []
+    m.query.on_key(lambda key: seen.append(key) or key in {"Up", "Down"})
+    prism._press_keys(m, ["Tab", "Down", "Up", "PageDown", "Left"])
+    # Left is not one of the four keys a result list drives, so the field never asks about it.
+    assert seen == ["Down", "Up", "PageDown"]
+
+
+def test_headless_app_press_keys_and_type_text_reach_the_focused_field():
+    class Form(prism.Model):
+        name = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.name)
+
+    m = Form()
+    with prism.headless(m) as app:
+        app.press_keys(["Tab"])
+        app.type_text("ada")
+        app.wait_until(lambda: m.name.value == "ada")
+
+
+def test_tree_enter_activates_the_selected_row():
+    class Flat:
+        def root_count(self):
+            return 1
+
+        def root_at(self, i):
+            return 1
+
+        def child_count(self, nid):
+            return 0
+
+        def child_at(self, nid, i):
+            return 0
+
+        def label(self, nid):
+            return f"node {nid}"
+
+        def has_children(self, nid):
+            return False
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(Flat())
+
+        def view(self, vb):
+            vb.tree(self.nodes)
+
+    b = Browser()
+    opened = []
+    b.nodes.observe_activate(opened.append)
+    b.nodes.selected = 1   # Enter activates the current row; there is none until one is picked
+    prism._press_keys(b, ["Tab", "Enter"])
+    assert opened == [1]

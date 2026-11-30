@@ -406,6 +406,8 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
                 wn.opens_menu = Widget<T>::opens_menu;
             if constexpr (requires(const KeyPress& kp) { Widget<T>::try_shortcut(field, kp, wn); })
                 wn.try_shortcut = [&field](const KeyPress& kp, WidgetNode& self) { return Widget<T>::try_shortcut(field, kp, self); };
+            if constexpr (requires(const KeyPress& kp) { Widget<T>::keeps_key(field, kp); })
+                wn.keeps_keys = [&field](const KeyPress& kp) { return Widget<T>::keeps_key(field, kp); };
             if constexpr (requires { Widget<T>::mnemonic_key(field); })
                 wn.mnemonic_key = [&field] { return Widget<T>::mnemonic_key(field); };
             if constexpr (requires { Widget<T>::context_menu; })

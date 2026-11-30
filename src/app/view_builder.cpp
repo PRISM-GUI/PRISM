@@ -6,9 +6,9 @@
 #include <prism/app/view_builder.hpp>
 
 #include <prism/ui/text_metrics.hpp>
+#include <prism/ui/tooltip.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <any>
 #include <cstddef>
@@ -380,12 +380,17 @@ InputEvent on_completions(const InputEvent& ev, const WidgetNode& node, const te
     return editor.completion_rect().contains(at.position) ? InputEvent{at} : ev;
 }
 
-// A text node redraws on an edit, and on a language change: its view recolors every block then.
+// A text node redraws on an edit, a language change, new marks, a refreshed completion or hover,
+// and a caret moved from outside: what its view or editor shows may have changed.
 std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc) {
     return [&doc](std::function<void()> dirty) {
-        auto links = std::make_shared<std::array<Connection, 2>>();
-        (*links)[0] = doc.on_change().connect([dirty](const text::Change&) { dirty(); });
-        (*links)[1] = doc.on_language_change().connect([dirty] { dirty(); });
+        auto links = std::make_shared<std::vector<Connection>>();
+        links->push_back(doc.on_change().connect([dirty](const text::Change&) { dirty(); }));
+        links->push_back(doc.on_language_change().connect([dirty] { dirty(); }));
+        links->push_back(doc.on_marks_change().connect([dirty] { dirty(); }));
+        links->push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
+        links->push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
+        links->push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
         return Connection{std::make_shared<std::function<void()>>([links] {
             for (auto& l : *links) l.disconnect();
         })};
@@ -473,24 +478,32 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
         // Tab indents code; with the completions open, every key is theirs first (Tab takes one).
         wn.keeps_keys = [editor](const KeyPress& k) {
             return editor->completing() || (k.key == keys::tab && editor->options().tab_inserts)
-                || (k.key == keys::space && (k.mods & mods::ctrl) && editor->options().complete);
+                || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.record = [editor](WidgetNode& node) {
             static const Theme fallback{};
+            const Theme& theme = node.theme ? *node.theme : fallback;
             node.draws.clear();
+            if (!node.visual_state.hovered) editor->hover_clear();
             auto marks = editor->view.marks;
             if (!node.visual_state.focused) editor->view.marks.reset();   // no caret or selection unfocused
-            editor->view.draw(node.draws, node.canvas_bounds.extent, node.theme ? *node.theme : fallback);
+            editor->view.draw(node.draws, node.canvas_bounds.extent, theme);
             editor->view.marks = marks;
             node.overlay_draws.clear();
             if (node.visual_state.focused) {
-                editor->draw_completions(node.overlay_draws, node.theme ? *node.theme : fallback);
+                editor->draw_completions(node.overlay_draws, theme);
                 place_completions(node, *editor);
             } else {
                 editor->close_completion();
             }
+            editor->hover_tick(std::chrono::steady_clock::now());
+            if (!editor->hover_text().empty())
+                ui::draw_tooltip(node.overlay_draws, editor->hover_text(), editor->hover_pointer(),
+                                 node.canvas_bounds.extent, theme);
             publish_inner_scroll(node, editor->view);
             highlight_in_idle_time(node, editor->view);
+            if (auto wake = editor->hover_wake())
+                node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, *wake) : *wake;
         };
         wn.record(wn);
         wn.wire = [editor](WidgetNode& node) {

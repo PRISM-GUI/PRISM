@@ -52,6 +52,16 @@ render::Color text_on(render::Color c) {
                        0.114f * static_cast<float>(c.b);
     return luma > 140.f ? render::Color::rgba(24, 24, 24) : render::Color::rgba(255, 255, 255);
 }
+
+// A diagnostic's colour, from the theme's own.
+render::Color mark_color(const ui::Theme& theme, MarkKind kind) {
+    switch (kind) {
+    case MarkKind::error: return theme.error;
+    case MarkKind::warning: return theme.warning;
+    case MarkKind::info: return theme.info;
+    }
+    return theme.error;
+}
 } // namespace
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
@@ -237,6 +247,12 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     dl.text(number, Point{X{left - 1.75f * digit - w}, Y{top + l.lines.front().y}}, style_.size,
             caret_here ? theme.text : theme.text_muted, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
+    for (const Mark& m : doc_.marks()) {
+        if (i < m.range.begin.block || i > m.range.end.block) continue;
+        const float radius = std::max(2.f, 0.28f * digit);
+        const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
+        dl.circle(Point{X{left - 0.5f * digit}, Y{middle}}, radius, mark_color(theme, m.kind));
+    }
 }
 
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
@@ -271,6 +287,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         draw_range(dl, i, l, top, {std::min(marks->caret, marks->anchor), std::max(marks->caret, marks->anchor)},
                    theme.text_selection, true, dx);
     }
+    for (const Mark& m : doc_.marks()) draw_mark(dl, i, l, top, m.range, mark_color(theme, m.kind), dx);
     for (const Line& line : l.lines) {
         const float line_top = top + line.y;
         for (const Run& r : line.runs) {
@@ -303,6 +320,23 @@ void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         if (la > lz || (la == lz && !(last && newline > 0.f && la == b.text.size()))) continue;
         const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_) + (last ? newline : 0.f);
         dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y}}, Size{Width{x1 - x0}, Height{line.height}}}, color);
+    }
+}
+
+// A diagnostic's underline: a 2 px rule under the marked text, line by line.
+void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const Range& r,
+                     render::Color color, float dx) const {
+    if (r.empty() || i < r.begin.block || i > r.end.block) return;
+    const Block& b = doc_[i];
+    const std::size_t a = i == r.begin.block ? r.begin.byte : 0;
+    const std::size_t z = i == r.end.block ? r.end.byte : b.text.size();
+    const float text_x = text_left(l) + dx;
+    for (const Line& line : l.lines) {
+        const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
+        if (la >= lz) continue;
+        const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_);
+        dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y + line.height - 2.f}},
+                            Size{Width{x1 - x0}, Height{2.f}}}, color);
     }
 }
 

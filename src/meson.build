@@ -92,6 +92,7 @@ prism_lib_sources = [
   'ui/delegate.cpp',
   'ui/layout.cpp',
   'ui/node_family.cpp',
+  'ui/text_input_hooks.cpp',
   # The profile recorder (include/prism/profile/recorder.hpp): always in libprism -- tests and
   # ports drive a Recorder directly, with or without PRISM_PROFILING.
   'profile/recorder.cpp',

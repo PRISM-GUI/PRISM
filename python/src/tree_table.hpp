@@ -313,6 +313,16 @@ struct BoundTree {
         if (owner) c.keep_alive(owner);
         return c;
     }
+    // A double click or Enter on a row: the node was opened, not merely selected.
+    Connection observe_activate(nb::callable cb) {
+        if (!ctrl) throw nb::value_error("observe_activate(): handle is not bound to a Model");
+        // simplify: set from the calling thread, which is safe before the app runs (where views
+        // connect it); a later call could race a double click being handled.
+        ctrl->double_click_activates = true;
+        auto c = ctrl->activated.connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
+    }
 };
 struct TreeHandle {
     std::shared_ptr<prism::ui::TreeController> ctrl;

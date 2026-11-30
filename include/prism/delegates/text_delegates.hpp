@@ -3,6 +3,7 @@
 #include <prism/core/utf8.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/text_edit.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/widget_node.hpp>
 
@@ -226,6 +227,13 @@ void record_and_apply(FieldOf& field, WidgetNode& node, EditState& es, const Tex
 template <typename FieldOf, typename DisplayFn>
 void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& node,
                              DisplayFn display_fn, bool allow_copy) {
+    if (auto* kp = std::get_if<KeyPress>(&ev)) {
+        if (kp->key == keys::enter) {
+            if (text_submit(&field, field.get().value)) return;
+        } else if (!text_key_name(*kp).empty() && text_key(&field, *kp)) {
+            return;
+        }
+    }
     const TextMeasurer* m = node.theme ? node.theme->measurer : nullptr;
     auto& es = node.get_or_create<TextEditState>();
     const TextEdit before = current_edit(field, es);
@@ -503,6 +511,11 @@ void Widget<TextField<T>>::record(DrawList& dl, const Field<TextField<T>>& field
     node.visual_state.cursor = CursorShape::Text;
     text_detail::text_field_record(dl, field, node,
         text_detail::plain_display);
+}
+
+template <StringLike T>
+bool Widget<TextField<T>>::keeps_key(const Field<TextField<T>>& field, const KeyPress& kp) {
+    return !text_key_name(kp).empty() && has_text_key_hook(&field);
 }
 
 template <StringLike T>

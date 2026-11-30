@@ -7,6 +7,7 @@
 #include <prism/text/view.hpp>
 #include <prism/ui/clipboard.hpp>
 
+#include <chrono>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -40,9 +41,10 @@ struct EditorOptions {
     Completer complete{};         // what could go at the caret; empty: no completion
 };
 
-class Editor {
+class Editor : public CaretHost {
 public:
     explicit Editor(Document& doc, EditorOptions options = {});
+    ~Editor() override;
     Editor(const Editor&) = delete;
     Editor& operator=(const Editor&) = delete;
 
@@ -51,12 +53,12 @@ public:
     // One input event; true if the editor changed what it shows (redraw).
     bool handle(const input::InputEvent& ev, const ui::Clipboard* clipboard);
 
-    [[nodiscard]] Position caret() const { return caret_; }
+    [[nodiscard]] Position caret() const override { return caret_; }
     [[nodiscard]] Position anchor() const { return anchor_; }
     [[nodiscard]] Range selection() const { return {std::min(caret_, anchor_), std::max(caret_, anchor_)}; }
     [[nodiscard]] std::string selected_text() const { return doc_.text(selection()); }
     [[nodiscard]] const EditorOptions& options() const { return options_; }
-    void set_caret(Position p, bool extend = false);
+    void set_caret(Position p, bool extend = false) override;
     void select_all();
     // Publishes {anchor, caret} to a field whenever either moves: what a peer's presence reads.
     // Read as it is, so a backwards selection keeps its direction.
@@ -70,11 +72,22 @@ public:
     [[nodiscard]] const std::optional<Completing>& completing() const { return completing_; }
     [[nodiscard]] core::Rect completion_rect() const { return list_; }   // where the list was drawn
     void set_completer(Completer source) { options_.complete = std::move(source); }
+    // A source set on the document completes every editor of it; one set here wins.
+    [[nodiscard]] bool has_completer() const;
     void close_completion() { completing_.reset(); }
     // The open list, in the view's coordinates: under the word's line, or above it when the view
     // has no room below. A click on a row takes it.
     void draw_completions(render::DrawList& dl, const ui::Theme& theme);
     [[nodiscard]] float completion_row_height() const { return 1.5f * options_.view.size; }
+
+    // What the pointer rests on: the document's hover source, asked once the pointer has stayed
+    // still for a moment. Empty: nothing to show.
+    [[nodiscard]] const std::string& hover_text() const { return hover_text_; }
+    [[nodiscard]] core::Point hover_pointer() const { return hover_pointer_; }
+    void hover_tick(std::chrono::steady_clock::time_point now);
+    // When the pointer's rest asks the source, so the frame loop can wake for it.
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> hover_wake() const;
+    void hover_clear();
 
 private:
     Document& doc_;
@@ -87,9 +100,17 @@ private:
     std::size_t preedit_caret_ = 0;
     core::Field<Range>* caret_field_ = nullptr;   // where publish_caret() sends {anchor, caret}
     core::Connection follow_;
+    core::Connection completion_refresh_;   // the document's source has new completions
+    core::Connection hover_refresh_;        // the document's source has the hover text
+    std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
+    std::optional<Position> hover_at_;       // the position the pointer rests on
+    core::Point hover_pointer_{};            // where the pointer is, for the tooltip
+    std::optional<Position> hover_asked_;    // the position last asked about
+    std::string hover_text_{};               // what the source answered
+    std::chrono::steady_clock::time_point hover_due_{};   // when the rest ends and the source is asked
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
@@ -113,6 +134,7 @@ private:
     void continue_block(bool at_start);   // after Enter: what the new block becomes
     void move(Position to, bool extend);   // a caret jump: the next typing starts a new undo step
     void show();                           // the view's marks follow the caret, and it scrolls to it
+    bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
     View::Marks marks() const;
     Position word_start() const;          // where the word ending at the caret starts
     void complete(bool asked);            // the list for the word at the caret (asked: even for none)

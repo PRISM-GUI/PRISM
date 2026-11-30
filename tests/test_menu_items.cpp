@@ -187,6 +187,11 @@ TEST_CASE("a shortcut parses from the way people write it, and back") {
     CHECK(parse_shortcut("Ctrl+S") == ctrl_s);
     CHECK(parse_shortcut("ctrl+shift+s") == Shortcut{keys::s, mods::ctrl | mods::shift});
     CHECK(parse_shortcut("Cmd+O") == Shortcut{keys::o, mods::ctrl});   // Cmd is the Mac's Ctrl
+    // Long and short spellings of the paging keys and Escape read the same.
+    CHECK(parse_shortcut("PageDown") == parse_shortcut("PgDown"));
+    CHECK(parse_shortcut("PgDn") == Shortcut{keys::page_down, 0});
+    CHECK(parse_shortcut("PageUp") == Shortcut{keys::page_up, 0});
+    CHECK(parse_shortcut("Escape") == parse_shortcut("Esc"));
     CHECK(parse_shortcut("F5") == Shortcut{keys::f5, 0});
     CHECK(parse_shortcut("Alt+1") == Shortcut{'1', mods::alt});
     CHECK(parse_shortcut("Delete") == Shortcut{keys::delete_, 0});

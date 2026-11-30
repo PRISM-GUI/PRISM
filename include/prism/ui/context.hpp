@@ -102,7 +102,9 @@ struct Theme {
     // Dropdown popup
     Color popup_bg        = Color::rgba(50, 50, 62);
     Color popup_border    = Color::rgba(80, 80, 95);
-    Color error           = Color::rgba(235, 90, 90);   // input that was refused
+    Color error           = Color::rgba(235, 90, 90);   // input that was refused, a diagnostic
+    Color warning         = Color::rgba(230, 180, 70);  // a diagnostic's lesser kind
+    Color info            = Color::rgba(90, 160, 235);  // a diagnostic's least kind
     Color popup_highlight = Color::rgba(60, 100, 180);
     Color scrim           = Color::rgba(0, 0, 0, 140);   // dims the window behind a modal dialog
 
@@ -212,6 +214,7 @@ inline Theme classic_light_theme() {
     t.text_inserted = c(60, 180, 100, 80); t.text_deleted = c(220, 70, 70, 80);
     t.popup_bg = c(252, 252, 254);        t.popup_border = c(190, 192, 200);
     t.error = c(200, 40, 40);
+    t.warning = c(180, 120, 0);            t.info = c(30, 100, 190);
     t.popup_highlight = c(30, 100, 190);  t.scrim = c(0, 0, 0, 90);
     t.table_row_even = c(255, 255, 255);  t.table_row_odd = c(246, 247, 250);   t.table_selected = c(205, 222, 250);
     t.table_header = c(232, 234, 240);    t.table_divider = c(225, 227, 233);

@@ -980,6 +980,9 @@ struct Widget<TextField<T>> {
     static TextEditState& ensure_edit_state(WidgetNode& node);
     static void record(DrawList& dl, const Field<TextField<T>>& field, WidgetNode& node);
     static void handle_input(Field<TextField<T>>& field, const InputEvent& ev, WidgetNode& node);
+    // With a key hook on the field (Python's on_key), it keeps the hooked keys: the page keys
+    // would otherwise scroll its container before reaching it. Defined in text_delegates.hpp.
+    static bool keeps_key(const Field<TextField<T>>& field, const KeyPress& kp);
 };
 
 // A text field with suggestions: typing filters `options` (case-insensitive), Down/Up move

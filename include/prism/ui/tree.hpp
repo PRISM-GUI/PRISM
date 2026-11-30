@@ -269,6 +269,12 @@ public:
     Field<std::optional<TreeNodeId>> selected;          // the current node (keys move from it)
     Field<std::vector<TreeNodeId>> selection;           // every selected node, in the rows' order
     Field<std::optional<TreeDetail>> detail;
+    // A double click or Enter on a row: open it (as opposed to selecting it).
+    core::SenderHub<TreeNodeId> activated;
+    // What a double click and Enter do: activate the row (a file tree opening files), or, by
+    // default, rename it when the source can (double click) and act as a click (Enter). F2 renames
+    // either way.
+    bool double_click_activates = false;
     // Set it to let the user drag nodes (doc/design/drag-and-docking.md): called with the node,
     // the node it was dropped on and where; the app moves it in its data, then the rows refresh.
     std::function<void(TreeNodeId node, TreeNodeId target, TreeDrop where)> on_move;
@@ -309,8 +315,8 @@ public:
     [[nodiscard]] bool renaming() const { return rename_.has_value(); }
 
     // A click on row `index` at `mb` (row-local): on the checkbox it toggles it; a double-click
-    // renames the node when the source can; anything else selects (on_row_clicked). A click on
-    // another row ends a rename first.
+    // activates the node (double_click_activates) or renames it when the source can; anything
+    // else selects (on_row_clicked). A click on another row ends a rename first.
     // simplify: a click inside the editor does not move the caret; it is ignored.
     void on_row_click(size_t index, const MouseButton& mb) {
         if (index >= rows.size()) return;
@@ -318,6 +324,12 @@ public:
         if (rename_ && rename_->first == row.id) return;
         if (rename_ && !commit_rename()) cancel_rename();
         if (Widget<TreeRow>::on_check(row, mb.position.x.raw())) return toggle_check(row.id);
+        if (mb.clicks >= 2 && double_click_activates) {
+            anchor_ = index;
+            select_row(row.id);
+            activate(row.id);
+            return;
+        }
         if (mb.clicks >= 2 && source_.rename) {
             anchor_ = index;
             set_current(row.id);
@@ -326,6 +338,9 @@ public:
         }
         on_row_clicked(index, row, mb.mods);
     }
+
+    // A double click or Enter: open the node, as opposed to selecting it.
+    void activate(TreeNodeId id) { activated.emit(id); }
 
     // Text typed or pasted while renaming.
     void on_text(std::string_view text) {
@@ -471,7 +486,12 @@ public:
         }
         if (kp->key == keys::enter || kp->key == keys::space) {
             if (!has_cur) return std::nullopt;
-            on_row_clicked(cur, snapshot[cur]);
+            if (kp->key == keys::enter && double_click_activates) {
+                select_row(snapshot[cur].id);
+                activate(snapshot[cur].id);
+            } else {
+                on_row_clicked(cur, snapshot[cur]);
+            }
             return cur;
         }
         return std::nullopt;

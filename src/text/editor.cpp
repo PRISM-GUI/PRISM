@@ -24,9 +24,12 @@ bool is_blank(std::string_view s) {
 std::string_view leading_space(std::string_view s) {
     return s.substr(0, s.find_first_not_of(" \t") == std::string_view::npos ? s.size() : s.find_first_not_of(" \t"));
 }
+// How long the pointer stays still before the hover source is asked.
+constexpr auto hover_delay = std::chrono::milliseconds(500);
 } // namespace
 
 Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc), options_(std::move(options)) {
+    doc_.add_caret_host(this);
     // An edit made elsewhere (a reload, an assign, a peer's edit) may leave the caret past the end,
     // or above the blocks it added or removed: a caret at or after them moves with their count.
     follow_ = doc_.on_change().connect([this](const Change& c) {
@@ -35,8 +38,18 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         completing_.reset();   // the editor's own typing opens it again, for the new word
         view.marks = marks();
     });
+    completion_refresh_ = doc_.on_completion_refresh().connect([this] {
+        if (completing_) complete(true);   // the source has more: the open list follows
+    });
+    hover_refresh_ = doc_.on_hover_refresh().connect([this] {
+        if (!hover_at_) return;
+        hover_asked_.reset();
+        hover_due_ = std::chrono::steady_clock::now();
+    });
     show();
 }
+
+Editor::~Editor() { doc_.remove_caret_host(this); }
 
 // simplify: a caret inside a changed line keeps its byte; upgrade: ycpp sticky positions, which
 // move with the text itself.
@@ -100,6 +113,10 @@ void Editor::show() {
     view.marks = marks();
     view.reveal(caret_);
     if (caret_field_) caret_field_->set(Range{anchor_, caret_});
+    if (reported_caret_ != caret_) {
+        reported_caret_ = caret_;
+        doc_.on_caret().emit(caret_);   // what an app follows: a language server's definition, a status bar
+    }
 }
 
 // The bracket at the caret (else just before it) and its match, counting nesting across blocks.
@@ -363,7 +380,7 @@ bool Editor::mouse_button(const input::MouseButton& b) {
 
 bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard) {
     if (auto* k = std::get_if<input::KeyPress>(&ev)) {
-        if (k->key == keys::space && (k->mods & mods::ctrl) && options_.complete) { complete(true); return true; }
+        if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();
@@ -396,6 +413,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         return !options_.read_only;
     }
     if (auto* b = std::get_if<input::MouseButton>(&ev)) {
+        hover_clear();   // a click is not a rest
         if (completion_click(*b)) return true;
         completing_.reset();
         return mouse_button(*b);
@@ -413,7 +431,21 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         show();
         return true;
     }
+    if (auto* m = std::get_if<input::MouseMove>(&ev)) return hover_moved(m->position);
     return false;
+}
+
+// The pointer rests on a new position: its old hover goes, and the source is asked once it stays
+// still. The same position again: nothing changes, so the rest goes on.
+bool Editor::hover_moved(core::Point pointer) {
+    const Position at = view.hit(pointer);
+    if (hover_at_ == at) return false;
+    hover_at_ = at;
+    hover_pointer_ = pointer;
+    hover_asked_.reset();
+    hover_text_.clear();
+    hover_due_ = std::chrono::steady_clock::now() + hover_delay;
+    return true;
 }
 
 Position Editor::word_start() const {
@@ -425,14 +457,35 @@ Position Editor::word_start() const {
 
 void Editor::complete(bool asked) {
     completing_.reset();
-    if (!options_.complete || options_.read_only || caret_ != anchor_) return;
+    const Completer& source = doc_.completer() ? doc_.completer() : options_.complete;
+    if (!source || options_.read_only || caret_ != anchor_) return;
     const Position from = word_start();
     const std::string typed = doc_[caret_.block].text.substr(from.byte, caret_.byte - from.byte);
     if (typed.empty() && !asked) return;
-    auto items = rank(options_.complete(doc_, caret_), typed);
+    auto items = rank(source(doc_, caret_), typed);
     if (items.empty()) return;
     completing_ = Completing{std::move(items)};
     list_first_ = 0;
+}
+
+bool Editor::has_completer() const { return bool(options_.complete) || bool(doc_.completer()); }
+
+void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
+    if (!hover_at_ || hover_asked_ == hover_at_ || now < hover_due_) return;
+    hover_asked_ = hover_at_;
+    const HoverSource& source = doc_.hover();
+    hover_text_ = source ? source(doc_, *hover_at_) : std::string{};
+}
+
+std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {
+    if (!hover_at_ || hover_asked_ == hover_at_) return std::nullopt;
+    return hover_due_;
+}
+
+void Editor::hover_clear() {
+    hover_at_.reset();
+    hover_asked_.reset();
+    hover_text_.clear();
 }
 
 constexpr std::size_t list_rows = 8;   // shown at once; the list scrolls to keep the pick in sight

@@ -75,6 +75,7 @@ from ._prism_ext import (
     _tooltips,
     _enabled,
     _press_keys,
+    _inject_input,
     _drag_text,
     _texts,
     _table_set_cell,
@@ -1960,6 +1961,21 @@ class App:
     def quit(self):
         """Any thread. Requests the app close. Idempotent."""
         _request_quit()
+
+    def press_keys(self, keys):
+        """Any thread except the logic thread. Presses *keys* in the running app.
+
+        Each key is a name the menus take (``"Tab"``, ``"Ctrl+Space"``,
+        ``"F12"``); they are delivered to whatever has focus, as the window
+        would deliver them, and this returns once the logic thread has handled
+        them.
+        """
+        _inject_input(list(keys), "")
+
+    def type_text(self, text):
+        """Any thread except the logic thread. Types *text* into the focused widget of the
+        running app, as the window would; returns once the logic thread has handled it."""
+        _inject_input([], str(text))
 
 
 @_contextlib_mod.contextmanager

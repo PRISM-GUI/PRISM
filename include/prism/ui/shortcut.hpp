@@ -73,6 +73,10 @@ inline std::optional<std::int32_t> key_from_name(std::string_view name) {
     }
     for (auto& k : named_keys)
         if (same_letters(k.name, name)) return k.key;
+    // The long spellings too: the names a text field's key hook reports, and the ones people type.
+    if (same_letters(name, "PageUp")) return input::keys::page_up;
+    if (same_letters(name, "PageDown") || same_letters(name, "PgDn")) return input::keys::page_down;
+    if (same_letters(name, "Escape")) return input::keys::escape;
     return std::nullopt;
 }
 

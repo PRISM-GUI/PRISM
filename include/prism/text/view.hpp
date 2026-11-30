@@ -188,6 +188,9 @@ private:
     void draw_peer_name(render::DrawList& dl, const PeerMark& mark, const core::Rect& bar);
     void draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
                     render::Color color, bool with_newline, float dx) const;
+    // A mark's underline under its range, and its dot in the gutter (draw_number).
+    void draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const Range& r,
+                   render::Color color, float dx) const;
 };
 
 } // namespace prism::text

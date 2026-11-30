@@ -8,7 +8,10 @@
 #include <prism/text/editor.hpp>
 #include <prism/text/highlight.hpp>
 
+#include <chrono>
+#include <optional>
 #include <string>
+#include <vector>
 
 using namespace prism;
 using namespace prism::text;
@@ -431,4 +434,127 @@ TEST_CASE("vb.code_view: read-only code in its colors, with no gutter or minimap
     app::widget_detail::route_event(tree, snap.get(), input::MouseButton{core::Point{core::X{50}, core::Y{10}}, input::buttons::left, false});
     app::widget_detail::route_event(tree, snap.get(), input::TextInput{"x"});
     CHECK(s.doc.text() == "vb.widget(volume);  // a slider");   // read-only
+}
+
+// --- Diagnostics, completion, hover, caret: what an IDE binding uses -----------------------
+
+namespace {
+std::vector<render::FilledRect> rects_of(const render::DrawList& dl, render::Color color) {
+    std::vector<render::FilledRect> out;
+    for (const auto& c : dl.commands)
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color == color) out.push_back(*r);
+    return out;
+}
+std::vector<render::Circle> circles_of(const render::DrawList& dl, render::Color color) {
+    std::vector<render::Circle> out;
+    for (const auto& c : dl.commands)
+        if (auto* r = std::get_if<render::Circle>(&c); r && r->color == color) out.push_back(*r);
+    return out;
+}
+} // namespace
+
+TEST_CASE("a mark underlines its range in its kind's colour, and dots the gutter") {
+    Document doc{"alpha\nbeta\ngamma"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_marks({{{{0, 0}, {0, 2}}, MarkKind::error, "bad"},
+                   {{{1, 0}, {1, 3}}, MarkKind::warning, "careful"},
+                   {{{2, 1}, {2, 4}}, MarkKind::info, "note"}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const auto error = rects_of(dl, theme.error);
+    const auto warning = rects_of(dl, theme.warning);
+    const auto info = rects_of(dl, theme.info);
+    REQUIRE_FALSE(error.empty());
+    REQUIRE_FALSE(warning.empty());
+    REQUIRE_FALSE(info.empty());
+    CHECK(error.front().rect.extent.h.raw() == doctest::Approx(2.f));   // a rule, not a highlight
+    CHECK(warning.front().rect.origin.x.raw() == doctest::Approx(text_cmd(dl, "beta")->origin.x.raw()));
+    CHECK(warning.front().rect.extent.w.raw() == doctest::Approx(30.f));   // three characters
+    CHECK(info.front().rect.origin.x.raw() > text_cmd(dl, "gamma")->origin.x.raw());
+
+    CHECK_FALSE(circles_of(dl, theme.error).empty());   // one dot per marked line
+    CHECK_FALSE(circles_of(dl, theme.warning).empty());
+    CHECK_FALSE(circles_of(dl, theme.info).empty());
+}
+
+TEST_CASE("a mark moves with an edit before its line, and clears when an edit touches it") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_marks({{{{2, 0}, {2, 3}}, MarkKind::error, "bad"}});
+    doc.insert({0, 0}, "zero\n");   // a new first line: the mark's line moves down
+    REQUIRE(doc.marks().size() == 1);
+    CHECK(doc.marks().front().range.begin.block == 3);
+    CHECK(doc.marks().front().range.end.block == 3);
+    doc.insert({3, 0}, "X");   // an edit on the marked line: the mark goes
+    CHECK(doc.marks().empty());
+}
+
+TEST_CASE("a document completer is asked when completion opens, and a refresh re-asks it") {
+    Document doc{"pri"};
+    int asks = 0;
+    bool more = false;
+    doc.set_completer([&](const Document&, Position) {
+        ++asks;
+        std::vector<Completion> items{{"printf", "printf", "int printf(...)"}};
+        if (more) items.push_back({"print", "print", ""});
+        return items;
+    });
+    Editor ed{doc};
+    ed.handle(input::KeyPress{input::keys::space, input::mods::ctrl}, nullptr);
+    REQUIRE(ed.completing());
+    CHECK(asks == 1);
+    REQUIRE(ed.completing()->items.size() == 1);
+    CHECK(ed.completing()->items.front().label == "printf");
+
+    more = true;
+    doc.refresh_completion();   // the source has a later answer: the open list follows
+    REQUIRE(ed.completing());
+    CHECK(asks == 2);
+    CHECK(ed.completing()->items.size() == 2);
+}
+
+TEST_CASE("the hover source is asked once the pointer rests, and again after a refresh") {
+    Document doc{"hello world"};
+    std::optional<Position> asked;
+    bool answer = false;
+    doc.set_hover([&](const Document&, Position p) {
+        asked = p;
+        return answer ? std::string{"greeting"} : std::string{};
+    });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+
+    const core::Point p{core::X{21.f}, core::Y{5.f}};   // over "l" of hello (10 px a character)
+    CHECK(ed.handle(input::MouseMove{p, 0}, nullptr));
+    CHECK(ed.hover_text().empty());   // not yet: the pointer has to rest
+    auto wake = ed.hover_wake();
+    REQUIRE(wake);
+    ed.hover_tick(*wake);
+    REQUIRE(asked);
+    CHECK(asked->block == 0);
+    CHECK(asked->byte == 2);
+    CHECK(ed.hover_text().empty());
+
+    answer = true;
+    doc.refresh_hover();   // the source's answer arrived: ask again at once
+    ed.hover_tick(std::chrono::steady_clock::now());
+    CHECK(ed.hover_text() == "greeting");
+
+    CHECK_FALSE(ed.handle(input::MouseMove{p, 0}, nullptr));   // the same spot: the rest goes on
+    ed.hover_clear();
+    CHECK(ed.hover_text().empty());
+}
+
+TEST_CASE("doc.set_caret moves every editor showing it, and on_caret reports each move") {
+    Document doc{"one\ntwo"};
+    Editor ed{doc};
+    std::vector<Position> seen;
+    auto conn = doc.on_caret().connect([&](const Position& p) { seen.push_back(p); });
+    doc.set_caret({1, 2});
+    CHECK(ed.caret() == Position{1, 2});
+    REQUIRE(doc.caret());
+    CHECK(*doc.caret() == Position{1, 2});
+    REQUIRE_FALSE(seen.empty());
+    CHECK(seen.back() == Position{1, 2});
 }

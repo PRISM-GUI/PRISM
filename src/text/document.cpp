@@ -86,6 +86,24 @@ bool same_format(const Block& a, const Block& b) {
     return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info;
 }
 
+// Blocks [first, first + removed) replaced by `inserted` blocks: a mark on a later block moves
+// with it; a mark the edit touches goes, since where its range now falls is a parser's guess.
+// simplify: block granularity, so an edit in a marked block clears its marks; refine when an
+// editor is expected to keep its diagnostics through typing.
+std::vector<Mark> shifted_marks(std::vector<Mark> marks, std::size_t first, std::size_t removed,
+                                std::size_t inserted) {
+    std::erase_if(marks, [&](const Mark& m) {
+        return m.range.begin.block < first + removed && m.range.end.block >= first;
+    });
+    const auto delta = static_cast<std::ptrdiff_t>(inserted) - static_cast<std::ptrdiff_t>(removed);
+    for (Mark& m : marks) {
+        if (m.range.begin.block < first + removed) continue;   // entirely before the edit: unchanged
+        m.range.begin.block = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(m.range.begin.block) + delta);
+        m.range.end.block = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(m.range.end.block) + delta);
+    }
+    return marks;
+}
+
 } // namespace
 
 Document::Document(std::string_view text) {
@@ -326,6 +344,10 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     for (auto& b : blocks) b.version = next_version_++;
     blocks_.erase(first, first + removed);
     blocks_.insert(first, std::make_move_iterator(blocks.begin()), std::make_move_iterator(blocks.end()));
+    if (auto marks = shifted_marks(marks_, first, removed, inserted); marks != marks_) {
+        marks_ = std::move(marks);
+        marks_changed_.emit();
+    }
     record(first, std::move(before), inserted);
     redo_.clear();
     changed_.emit(Change{first, removed, inserted});
@@ -360,6 +382,10 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
     for (auto& b : step.before) b.version = next_version_++;
     blocks_.erase(step.first, step.first + step.after);
     blocks_.insert(step.first, std::make_move_iterator(step.before.begin()), std::make_move_iterator(step.before.end()));
+    if (auto marks = shifted_marks(marks_, step.first, step.after, restored); marks != marks_) {
+        marks_ = std::move(marks);
+        marks_changed_.emit();
+    }
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
     to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret});
     grouping_ = false;
@@ -388,6 +414,40 @@ void Document::set_language(std::string name) {
     if (name == language_) return;
     language_ = std::move(name);
     language_changed_.emit();
+}
+
+void Document::add_caret_host(CaretHost* host) {
+    if (host && std::ranges::find(caret_hosts_, host) == caret_hosts_.end()) caret_hosts_.push_back(host);
+}
+
+void Document::remove_caret_host(CaretHost* host) { std::erase(caret_hosts_, host); }
+
+std::optional<Position> Document::caret() const {
+    if (caret_hosts_.empty()) return std::nullopt;
+    return caret_hosts_.front()->caret();
+}
+
+void Document::set_caret(Position at, bool extend) {
+    auto hosts = caret_hosts_;   // a host may leave, or join, while it moves
+    for (CaretHost* host : hosts) host->set_caret(at, extend);
+}
+
+void Document::set_completer(Completer source) { completer_ = std::move(source); }
+
+void Document::refresh_completion() {
+    if (completer_) completion_refresh_.emit();
+}
+
+void Document::set_hover(HoverSource source) { hover_ = std::move(source); }
+
+void Document::refresh_hover() {
+    if (hover_) hover_refresh_.emit();
+}
+
+void Document::set_marks(std::vector<Mark> marks) {
+    if (marks == marks_) return;
+    marks_ = std::move(marks);
+    marks_changed_.emit();
 }
 
 } // namespace prism::text

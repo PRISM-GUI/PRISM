@@ -169,15 +169,48 @@ TEST_CASE("Left arrow on a collapsed child moves selection to its parent") {
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
 }
 
-TEST_CASE("Enter on the selected row has the same effect as clicking it") {
+TEST_CASE("Enter activates the selected row instead of expanding it") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.double_click_activates = true;
     ctrl.selected.set(prism::TreeNodeId{1});
+    std::vector<prism::TreeNodeId> opened;
+    auto conn = ctrl.activated.connect([&](prism::TreeNodeId id) { opened.push_back(id); });
 
     auto idx = ctrl.on_key(prism::KeyPress{prism::keys::enter, 0});
     REQUIRE(idx.has_value());
     CHECK(*idx == 0);
-    CHECK(ctrl.rows[0].expanded == true);
+    CHECK(opened == std::vector<prism::TreeNodeId>{1});
+    CHECK(ctrl.rows.size() == 1);   // activation is not expansion
+    CHECK(ctrl.rows[0].expanded == false);
+}
+
+TEST_CASE("Space on the selected row still expands it, and does not activate it") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.selected.set(prism::TreeNodeId{1});
+    int opened = 0;
+    auto conn = ctrl.activated.connect([&](prism::TreeNodeId) { ++opened; });
+
+    auto idx = ctrl.on_key(prism::KeyPress{prism::keys::space, 0});
+    REQUIRE(idx.has_value());
+    CHECK(ctrl.rows.size() == 3);
+    CHECK(opened == 0);
+}
+
+TEST_CASE("a double click activates a row, a single click only selects it") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.double_click_activates = true;
+    std::vector<prism::TreeNodeId> opened;
+    auto conn = ctrl.activated.connect([&](prism::TreeNodeId id) { opened.push_back(id); });
+
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 1});
+    CHECK(opened.empty());
+    CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
+
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 2});
+    CHECK(opened == std::vector<prism::TreeNodeId>{1});
 }
 
 TEST_CASE("on_key ignores non-KeyPress events") {
