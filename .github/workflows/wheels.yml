@@ -37,10 +37,10 @@ jobs:
           TARGET="$(sw_vers -productVersion | cut -d. -f1).0"
           echo "CIBW_ENVIRONMENT=CC=clang CXX=$GXX MACOSX_DEPLOYMENT_TARGET=$TARGET" >> "$GITHUB_ENV"
       - name: Build wheels
-        uses: pypa/cibuildwheel@v3.1.3
+        uses: pypa/cibuildwheel@v4.3.5
         env:
           # a release: the abi3 wheel (cp312) plus the free-threaded ones; a push: the abi3 wheel only
-          CIBW_BUILD: ${{ inputs.all-interpreters && 'cp312-* cp313t-* cp314t-*' || 'cp312-*' }}
+          CIBW_BUILD: ${{ inputs.all-interpreters && 'cp312-* cp314t-* cp315t-*' || 'cp312-*' }}
           # simplify: no musllinux wheels (Alpine) until a job has built and tested one.
           CIBW_SKIP: '*-musllinux_*'
       - uses: actions/upload-artifact@v4
