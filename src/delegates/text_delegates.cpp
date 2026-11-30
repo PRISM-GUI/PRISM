@@ -49,7 +49,7 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
     dl.clip_push(delegate_detail::make_point(X{tf_padding_x.raw()}, Y{0}), Size{text_area_w, tf_widget_h});
 
     auto value = std::string_view(field.value.data(), field.value.size());
-    size_t caret = core::utf8::snap(value, es.cursor);
+    size_t caret = caret_in(value, es);
     // What is drawn: the value, with an input-method preedit inserted at the caret.
     std::string shown = es.preedit.empty() ? std::string(value) : with_preedit(value, caret, es.preedit);
     // Where the text starts on screen: right-aligned right-to-left text, minus the scroll.
@@ -57,7 +57,7 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
 
     // Drawn focused or not: a selection that is invisible but still replaced by the next
     // keystroke would lose text. (Not while composing: offsets would not match `shown`.)
-    if (es.anchor && *es.anchor != es.cursor && es.preedit.empty()) {
+    if (saw(es, value) && es.anchor && *es.anchor != es.cursor && es.preedit.empty()) {
         auto [lo, hi] = std::minmax(*es.anchor, es.cursor);
         for (auto [x0, x1] : range_spans(t.measurer, value, lo, hi, field.display))
             dl.filled_rect(delegate_detail::make_rect(X{x0 + shift}, Y{tf_padding_y.raw()},

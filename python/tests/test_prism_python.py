@@ -5534,6 +5534,26 @@ def test_text_field_in_a_popup_keeps_the_page_keys():
     assert seen == ["Down", "PageDown", "PageUp"]
 
 
+def test_text_set_by_the_program_puts_the_caret_at_its_end():
+    class Form(prism.Model):
+        query = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.query)
+
+    m = Form()
+    with prism.headless(m) as app:
+        app.press_keys(["Tab"])
+        m.query.value = ">"   # the palette opens with its prompt typed
+        app.type_text("ping")
+        app.wait_until(lambda: m.query.value.endswith("g"), 5)
+        assert m.query.value == ">ping"
+        app.press_keys(["Left", "Left"])
+        app.type_text("x")   # the user's own caret is kept
+        app.wait_until(lambda: m.query.value != ">ping", 5)
+        assert m.query.value == ">pixng"
+
+
 def test_headless_app_press_keys_and_type_text_reach_the_focused_field():
     class Form(prism.Model):
         name = prism.text_field("")

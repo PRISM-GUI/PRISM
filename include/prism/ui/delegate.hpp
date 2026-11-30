@@ -154,6 +154,10 @@ struct PRISM_SHARED_TYPE TextEditState {
     // list (an edit reopens it).
     std::size_t completion_index = 0;
     bool completion_closed = false;
+    // A hash of the value this state last saw. A different value was set by the program: the
+    // caret goes to its end, as typed there, not to an offset into text the field never showed.
+    // Empty until the first edit.
+    std::optional<std::size_t> seen_text;
 };
 
 // Ephemeral cursor state for multiline text editing

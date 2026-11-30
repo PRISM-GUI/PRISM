@@ -54,6 +54,8 @@ Put `ui::TextField<>` in the field when it needs a placeholder or a length limit
   in place.
 - Hebrew and Arabic read right to left; a field holding such text sits on the right.
 - A password field never puts its text on the clipboard.
+- The first key typed in a field lands after its text. When the program sets the value, the caret
+  moves to its end, so typing continues what the program wrote (a palette's `>` prompt).
 - Every edit notifies.
 
 A focused text field keeps its own keys: Ctrl+C there copies, even when a menu item has

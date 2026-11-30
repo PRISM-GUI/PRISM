@@ -130,6 +130,26 @@ void set_composition(EditState& es, WidgetNode& node, const Composition& c) {
     node.dirty = true;
 }
 
+// Whether `value` is the text this state last saw; a state with no record yet (a caret placed
+// before any edit) takes the value as seen.
+template <typename EditState>
+bool saw(const EditState& es, std::string_view value) {
+    if constexpr (requires { es.seen_text; })
+        return !es.seen_text || *es.seen_text == std::hash<std::string_view>{}(value);
+    else return true;
+}
+
+template <typename EditState>
+void remember_text(EditState& es, std::string_view value) {
+    if constexpr (requires { es.seen_text; }) es.seen_text = std::hash<std::string_view>{}(value);
+}
+
+// Where the caret is drawn in `value`: at its end when the program set it since the last edit.
+template <typename EditState>
+std::size_t caret_in(std::string_view value, const EditState& es) {
+    return saw(es, value) ? core::utf8::snap(value, es.cursor) : value.size();
+}
+
 // Writes an edit back: the field only if the text changed, the caret and selection always.
 // `FieldOf` is a Field, or a view of one (a plain string read as a TextField).
 template <typename FieldOf, typename EditState>
@@ -145,6 +165,7 @@ void apply_edit(FieldOf& field, WidgetNode& node, EditState& es,
     if (after.cursor != es.cursor || anchor != es.anchor) node.dirty = true;
     es.cursor = after.cursor;
     es.anchor = anchor;
+    remember_text(es, after.text);
 }
 
 template <typename FieldOf, typename EditState>
@@ -152,6 +173,11 @@ TextEdit current_edit(const FieldOf& field, EditState& es) {
     const auto& v = field.get().value;
     TextEdit e{std::string(v.data(), v.size()), 0, 0};
     if (!es.history.tracks(e.text)) es.history.clear();   // changed by the program: steps are stale
+    if (!saw(es, e.text)) {
+        es.cursor = e.text.size();
+        es.anchor.reset();
+    }
+    remember_text(es, e.text);
     e.cursor = core::utf8::snap(e.text, es.cursor);   // the value may have changed under us
     e.anchor = core::utf8::snap(e.text, es.anchor.value_or(es.cursor));
     return e;
@@ -235,7 +261,9 @@ void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& n
         }
     }
     const TextMeasurer* m = node.theme ? node.theme->measurer : nullptr;
+    bool fresh = !node.edit_state.has_value();
     auto& es = node.get_or_create<TextEditState>();
+    if (fresh) es.cursor = field.get().value.size();   // the first key lands after the text, as typed there
     const TextEdit before = current_edit(field, es);
 
     // A secret field never shows plaintext, so it refuses a composition too.
