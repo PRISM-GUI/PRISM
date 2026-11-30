@@ -320,7 +320,8 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
         tree.swallow_next_text_input(menu_detail::is_mnemonic_key(kp.key));   // only a letter types
         return;
     }
-    if (tree.popup_owner() == 0 && tree.focused_keeps(kp)) return tree.dispatch(tree.focused_id(), ev);
+    bool focus_has_keys = tree.popup_owner() == 0 || tree.open_content_popup();   // a popup of widgets lends its focus the keys
+    if (focus_has_keys && tree.focused_keeps(kp)) return tree.dispatch(tree.focused_id(), ev);
     if (tree.popup_owner() == 0 && tree.trigger_shortcut(kp)) return;   // not while a dialog is up
     bool paging = kp.key == keys::page_up || kp.key == keys::page_down;
     if (kp.key == keys::tab) {

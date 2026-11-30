@@ -315,6 +315,7 @@ public:
         // the same path as the user closing the primary window.
         ctx_holder_->set_main_window_close_handler([this] { handle_close(primary_id_); });
         ctx_holder_->set_input_injector([this](const InputEvent& event) {
+            drain_publish();   // as in a frame: a popup opened just before the key has its focus
             dispatch(event, primary_id_, nullptr);
         });
         registry_.set_waker(ctx_holder_->waker());

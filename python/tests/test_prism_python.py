@@ -5516,6 +5516,24 @@ def test_text_field_on_key_sees_arrows_and_pages_only():
     assert seen == ["Down", "Up", "PageDown"]
 
 
+def test_text_field_in_a_popup_keeps_the_page_keys():
+    class Chooser(prism.Model):
+        chooser = prism.popup(modal=True)
+        query = prism.text_field("")
+
+        def view(self, vb):
+            vb.popup(self.chooser, lambda vb: vb.vstack(self.query))
+
+    m = Chooser()
+    seen = []
+    m.query.on_key(lambda key: seen.append(key) or True)
+    with prism.headless(m) as app:
+        m.chooser.open = True
+        app.press_keys(["Down", "PageDown", "PageUp"])
+        app.wait_until(lambda: len(seen) == 3, 5)
+    assert seen == ["Down", "PageDown", "PageUp"]
+
+
 def test_headless_app_press_keys_and_type_text_reach_the_focused_field():
     class Form(prism.Model):
         name = prism.text_field("")

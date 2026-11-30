@@ -316,8 +316,9 @@ static void bind_plot(nb::module_& m) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe(cb), cb);
         }, nb::arg("callback"), kObserveDoc)
         .def_prop_ro("caret", &BoundDocument::caret,
-                     "The caret of the editor showing this document, as (block, byte); (0, 0) "
-                     "with no editor. Any thread: waits for the logic thread's answer.")
+                     "The caret of the editor showing this document, as (block, byte); with no "
+                     "editor, the one the next editor opens at. Any thread: waits for the logic "
+                     "thread's answer.")
         .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
              "Move the caret of every editor showing this document and scroll it into view "
              "(go-to-definition). Any thread: posted to the logic thread.")

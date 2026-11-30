@@ -417,17 +417,25 @@ void Document::set_language(std::string name) {
 }
 
 void Document::add_caret_host(CaretHost* host) {
-    if (host && std::ranges::find(caret_hosts_, host) == caret_hosts_.end()) caret_hosts_.push_back(host);
+    if (!host || std::ranges::find(caret_hosts_, host) != caret_hosts_.end()) return;
+    caret_hosts_.push_back(host);
+    if (auto at = std::exchange(waiting_caret_, std::nullopt)) host->set_caret(*at, false);
 }
 
-void Document::remove_caret_host(CaretHost* host) { std::erase(caret_hosts_, host); }
+void Document::remove_caret_host(CaretHost* host) {
+    if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) waiting_caret_ = host->caret();
+}
 
 std::optional<Position> Document::caret() const {
-    if (caret_hosts_.empty()) return std::nullopt;
+    if (caret_hosts_.empty()) return waiting_caret_;
     return caret_hosts_.front()->caret();
 }
 
 void Document::set_caret(Position at, bool extend) {
+    if (caret_hosts_.empty()) {
+        waiting_caret_ = at;
+        return;
+    }
     auto hosts = caret_hosts_;   // a host may leave, or join, while it moves
     for (CaretHost* host : hosts) host->set_caret(at, extend);
 }

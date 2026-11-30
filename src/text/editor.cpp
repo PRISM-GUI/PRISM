@@ -29,7 +29,6 @@ constexpr auto hover_delay = std::chrono::milliseconds(500);
 } // namespace
 
 Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc), options_(std::move(options)) {
-    doc_.add_caret_host(this);
     // An edit made elsewhere (a reload, an assign, a peer's edit) may leave the caret past the end,
     // or above the blocks it added or removed: a caret at or after them moves with their count.
     follow_ = doc_.on_change().connect([this](const Change& c) {
@@ -47,6 +46,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         hover_due_ = std::chrono::steady_clock::now();
     });
     show();
+    doc_.add_caret_host(this);   // last: a caret waiting for this editor moves a finished one
 }
 
 Editor::~Editor() { doc_.remove_caret_host(this); }

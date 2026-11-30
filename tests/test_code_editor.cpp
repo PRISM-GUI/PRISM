@@ -558,3 +558,24 @@ TEST_CASE("doc.set_caret moves every editor showing it, and on_caret reports eac
     REQUIRE_FALSE(seen.empty());
     CHECK(seen.back() == Position{1, 2});
 }
+
+TEST_CASE("a caret set before any editor shows the document waits for the first one") {
+    Document doc{"one\ntwo"};
+    doc.set_caret({1, 2});   // go-to-definition opens a file and moves its caret in one step
+    CHECK(doc.caret() == Position{1, 2});
+    Editor ed{doc};
+    CHECK(ed.caret() == Position{1, 2});
+    Editor second{doc};
+    CHECK(second.caret() == Position{0, 0});   // only the first editor takes it
+}
+
+TEST_CASE("the caret outlives the editor: the next editor of the document opens there") {
+    Document doc{"one\ntwo"};
+    {
+        Editor ed{doc};   // a tab page, rebuilt or switched away from
+        ed.set_caret({1, 1});
+    }
+    CHECK(doc.caret() == Position{1, 1});
+    Editor next{doc};
+    CHECK(next.caret() == Position{1, 1});
+}

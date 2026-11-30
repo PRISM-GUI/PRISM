@@ -191,6 +191,8 @@ public:
 
     // The caret in a view showing this document. set_caret moves every such view's caret and
     // scrolls it into view (a language server's go-to-definition); on_caret fires as one moves.
+    // With no view showing the document (none yet, or the last one closed), the caret set or left
+    // waits for the next view that shows it.
     void add_caret_host(CaretHost* host);
     void remove_caret_host(CaretHost* host);
     [[nodiscard]] std::optional<Position> caret() const;
@@ -233,6 +235,7 @@ private:
     std::string language_{};
     core::SenderHub<> language_changed_;
     std::vector<CaretHost*> caret_hosts_;
+    std::optional<Position> waiting_caret_;
     core::SenderHub<const Position&> caret_moved_;
     std::vector<Mark> marks_;
     core::SenderHub<> marks_changed_;
