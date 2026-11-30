@@ -5370,3 +5370,21 @@ def test_text_that_is_not_valid_unicode_says_so():
         m.body.value = "ok\udfff"
     assert m.name.value == "ada"  # the write landed nowhere
     assert m.body.value == "first"
+
+
+def test_tree_without_detail_shows_the_rows_only():
+    """vb.tree(h, detail=False) leaves out the panel describing the selected row (by default it
+    reads "No selection" beside the rows)."""
+    from prism import Model, _texts, tree_field
+
+    def drawn(detail):
+        class Browser(Model):
+            tree = tree_field({1: {"label": "row", "children": []}})
+
+            def view(self, vb):
+                vb.tree(self.tree, detail=detail)
+
+        return _texts(Browser())
+
+    assert "No selection" in drawn(True)
+    assert "No selection" not in drawn(False)

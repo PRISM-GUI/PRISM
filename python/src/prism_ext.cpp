@@ -524,8 +524,10 @@ static void bind_view(nb::module_& m) {
              "Show a document field, read-only: only the lines in sight are laid out.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
-        .def("tree", [](ViewBuilder& vb, nb::object h){ py_tree_dispatch(vb, h); }, nb::arg("handle"),
-             "Add a tree widget for a bound tree handle (tree_field()).")
+        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail){ py_tree_dispatch(vb, h, detail); },
+             nb::arg("handle"), nb::arg("detail") = true,
+             "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "
+             "only, without the panel describing the selected row.")
         .def("hstack", [](ViewBuilder& vb, nb::args args){
             // hstack(handle1, handle2, ...) -> Row container with those widgets
             // single callable arg -> container with callable body (for lambda capturing vb)

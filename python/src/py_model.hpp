@@ -54,10 +54,10 @@ inline void py_canvas_dispatch(ViewBuilder& vb, nb::object h) {
         vb.canvas(*b.plot).depends_on(b.plot->x_range).depends_on(b.plot->y_range).depends_on(b.plot->view).depends_on(b.plot->cursor).depends_on(b.plot->revision);
     } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected BoundPlot)");
 }
-inline void py_tree_dispatch(ViewBuilder& vb, nb::object h) {
+inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true) {
     if (nb::isinstance<BoundTree>(h)) {
         auto& b = nb::cast<BoundTree&>(h);
-        if (b.ctrl) vb.tree(*b.ctrl);
+        if (b.ctrl) vb.tree(*b.ctrl, detail);
     } else throw nb::type_error("ViewBuilder.tree: unsupported handle type (expected BoundTree)");
 }
 
