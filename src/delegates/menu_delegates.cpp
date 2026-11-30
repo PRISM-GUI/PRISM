@@ -215,7 +215,7 @@ bool heading_for_submenu(const std::vector<Rect>& rects, const Hit& h, Point fro
 }
 
 bool keeps_key(const WidgetNode& node, std::int32_t key) {
-    auto* es = std::any_cast<MenuEditState>(&node.edit_state);
+    auto* es = node.find_state<MenuEditState>();
     if (!es) return false;
     if (key == keys::right) return es->opener_highlighted;
     if (key == keys::left || key == keys::escape) return es->path.size() > 1;

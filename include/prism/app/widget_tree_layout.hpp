@@ -20,17 +20,17 @@ inline ScrollState& ensure_scroll_state(WidgetNode& node) {
 }
 
 inline TableState* get_table_state(WidgetNode& node) {
-    auto* sp = std::any_cast<std::shared_ptr<TableState>>(&node.edit_state);
+    auto* sp = node.find_state<std::shared_ptr<TableState>>();
     return sp ? sp->get() : nullptr;
 }
 
 inline VirtualListState* get_vlist_state(WidgetNode& node) {
-    auto* sp = std::any_cast<std::shared_ptr<VirtualListState>>(&node.edit_state);
+    auto* sp = node.find_state<std::shared_ptr<VirtualListState>>();
     return sp ? sp->get() : nullptr;
 }
 
 inline TabsState* get_tabs_state_ptr(WidgetNode& node) {
-    auto* sp = std::any_cast<std::shared_ptr<TabsState>>(&node.edit_state);
+    auto* sp = node.find_state<std::shared_ptr<TabsState>>();
     return sp ? sp->get() : nullptr;
 }
 
@@ -57,7 +57,7 @@ struct ScrollView {
 
 inline std::optional<ScrollView> get_scroll_view(WidgetNode& node) {
     if (!node.edit_state.has_value()) return std::nullopt;   // most widgets: no state to cast
-    if (auto* ss = std::any_cast<ScrollState>(&node.edit_state))
+    if (auto* ss = node.find_state<ScrollState>())
         return ScrollView{ss->offset_y, ss->viewport_h, ss->content_h, ss->show_ticks, ss->event_policy};
     if (auto* vls = get_vlist_state(node)) {
         Height ch{static_cast<float>(vls->item_count.raw()) * vls->item_height.raw()};
@@ -67,10 +67,10 @@ inline std::optional<ScrollView> get_scroll_view(WidgetNode& node) {
         Height ch{static_cast<float>(ts->row_count()) * ts->row_height.raw()};
         return ScrollView{ts->scroll_y, ts->viewport_h, ch, ts->show_ticks, ts->event_policy};
     }
-    if (auto* tv = std::any_cast<std::shared_ptr<text::View>>(&node.edit_state))
+    if (auto* tv = node.find_state<std::shared_ptr<text::View>>())
         return ScrollView{(*tv)->scroll, (*tv)->viewport_h, (*tv)->content_h, (*tv)->show_ticks,
                           ScrollEventPolicy::BubbleAtBounds};
-    if (auto* ta = std::any_cast<TextAreaEditState>(&node.edit_state))
+    if (auto* ta = node.find_state<TextAreaEditState>())
         return ScrollView{ta->scroll_y, ta->viewport_h, ta->content_h, ta->show_ticks,
                           ScrollEventPolicy::BubbleAtBounds};
     return std::nullopt;
@@ -99,7 +99,7 @@ inline bool passes_through(const WidgetNode& n) {
 }
 // A splitter rewrites its panes' size hints while measuring, so they are measured afresh.
 inline bool splits(const WidgetNode& n) {
-    return n.is_container && (std::any_cast<SplitState>(&n.edit_state)
+    return n.is_container && (n.find_state<SplitState>()
         || std::ranges::any_of(n.children, [](const WidgetNode& c) { return c.layout_kind == LayoutKind::Handle; }));
 }
 
@@ -236,7 +236,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.id = node.id;
         container.source = &node;
         container.theme = node.theme;
-        if (auto* ss = std::any_cast<ScrollState>(&node.edit_state))
+        if (auto* ss = node.find_state<ScrollState>())
             container.scroll_offset = ss->offset_y;
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
@@ -311,7 +311,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.source = &node;
         container.theme = node.theme;
         container.spacing = stack_spacing(node, node.theme);
-        if (auto* ss = std::any_cast<SplitState>(&node.edit_state); ss && ss->engaged)
+        if (auto* ss = node.find_state<SplitState>(); ss && ss->engaged)
             container.split_sizes = ss->pane_sizes;
         container.frame = node.frame;
         build_children(node, container, keep);

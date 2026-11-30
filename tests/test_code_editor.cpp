@@ -60,6 +60,25 @@ TEST_CASE("a highlighted view draws keywords and types in their colors") {
     CHECK(text_cmd(dl, "int")->color == theme.syntax_type);
 }
 
+TEST_CASE("doc.set_language recolors a live view, over the language it was built with") {
+    Document doc{"# note\n// note"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .highlighter = &language("cpp")}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    REQUIRE(text_cmd(dl, "# note"));
+    CHECK(text_cmd(dl, "# note")->color == theme.syntax_preprocessor);
+
+    doc.set_language("python");
+    CHECK(view.highlighter() == &language("python"));
+    dl.clear();
+    view.draw(dl, window, theme);
+    REQUIRE(text_cmd(dl, "# note"));
+    CHECK(text_cmd(dl, "# note")->color == theme.syntax_comment);
+
+    doc.set_language("");
+    CHECK(view.highlighter() == &language("cpp"));
+}
+
 TEST_CASE("typing on a line highlights that line again, not the ones below it") {
     Counting counting;
     Document doc{many_lines(2000)};

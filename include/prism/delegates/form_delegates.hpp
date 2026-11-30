@@ -4,6 +4,7 @@
 
 #include <prism/ui/delegate.hpp>
 #include <prism/ui/widget_node.hpp>
+#include <prism/core/visibility.hpp>
 
 // simplify: kept for spin_detail::format<T> below, the one template here that formats (fmt's
 // to_string and "{:.2f}"). Move it to non-template helpers in the .cpp -- a std::to_chars pair,
@@ -147,7 +148,8 @@ struct SpinBox {
 };
 
 // What is being typed, until Enter commits it or Escape (or losing focus) drops it.
-struct SpinBoxEditState {
+struct PRISM_SHARED_TYPE SpinBoxEditState {
+    PRISM_SHARED_TYPE_TAG
     std::optional<std::string> typed;
 };
 

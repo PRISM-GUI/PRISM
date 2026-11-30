@@ -313,7 +313,7 @@ void WidgetTree::update_split_drag(float pos) {
     if (split_drag_.container_id == 0) return;
     auto it = index_.find(split_drag_.container_id);
     if (it == index_.end()) return;
-    auto* ss = std::any_cast<SplitState>(&it->second->edit_state);
+    auto* ss = it->second->find_state<SplitState>();
     if (!ss) return;
     auto [before, after] = split_drag_sizes(split_drag_, pos);
     ss->pane_sizes[split_drag_.handle_index] = before;
@@ -323,7 +323,7 @@ void WidgetTree::update_split_drag(float pos) {
 
 void WidgetTree::end_split_drag() {
     if (auto it = index_.find(split_drag_.container_id); it != index_.end() && it->second->split_changed)
-        if (auto* ss = std::any_cast<SplitState>(&it->second->edit_state))
+        if (auto* ss = it->second->find_state<SplitState>())
             it->second->split_changed(ss->pane_sizes);
     split_drag_ = {};
 }
@@ -513,7 +513,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         // Row/Column branch -- it needs the same split_sizes read as that
         // branch, or an engaged split on the sole top-level container
         // would silently never apply.
-        if (auto* ss = std::any_cast<SplitState>(&root_.edit_state); ss && ss->engaged)
+        if (auto* ss = root_.find_state<SplitState>(); ss && ss->engaged)
             layout.split_sizes = ss->pane_sizes;
         layout_kept = 0;   // a later pass builds everything: only the last pass's count holds
         LayoutCacheCursor cursor{keep_layout ? &*last_layout_ : nullptr, 0, &layout_kept};
@@ -675,7 +675,7 @@ void WidgetTree::restore_split(const Node& node, WidgetNode& wn) {
     auto sizes = node.split_get();
     auto panes = std::ranges::count_if(node.children, [](const Node& c) { return c.layout_kind != LayoutKind::Handle; });
     bool usable = std::ssize(sizes) == panes && std::ranges::all_of(sizes, [](float s) { return s > 0.f; });
-    if (usable) wn.edit_state = SplitState{.engaged = true, .pane_sizes = std::move(sizes)};
+    if (usable) wn.set_state(SplitState{.engaged = true, .pane_sizes = std::move(sizes)});
 }
 
 void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
@@ -693,7 +693,7 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
             ScrollState ss;
             ss.scrollbar = node.scroll_bar_policy;
             ss.event_policy = node.scroll_event_policy;
-            wn.edit_state = ss;
+            wn.set_state(ss);
             if (node.build_widget)
                 node.build_widget(wn);  // Field<ScrollArea> overrides
         } else if (node.layout_kind == LayoutKind::VirtualList) {
@@ -703,17 +703,17 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
             vls->follow_tail = node.vlist_follow_tail;
             if (node.vlist_bind_row) vls->bind_row = node.vlist_bind_row;
             if (node.vlist_unbind_row) vls->unbind_row = node.vlist_unbind_row;
-            wn.edit_state = vls;
+            wn.set_state(vls);
             // Opt-in: vb.tree() and vb.list(...).selection() make the container itself take
             // the focus and the keys.
             if (node.build_widget)
                 node.build_widget(wn);
         } else if (node.layout_kind == LayoutKind::Table && node.table_state) {
             node.table_state->event_policy = node.scroll_event_policy;
-            wn.edit_state = node.table_state;
+            wn.set_state(node.table_state);
             wn.focus_policy = FocusPolicy::tab_and_click;
         } else if (node.layout_kind == LayoutKind::Tabs && node.tabs_state) {
-            wn.edit_state = node.tabs_state;
+            wn.set_state(node.tabs_state);
         }
         if (node.layout_kind != LayoutKind::VirtualList
             && node.layout_kind != LayoutKind::Table) {
@@ -933,6 +933,15 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
                 );
             }
             return;
+        }
+
+        // A container whose content is built from a dependency (list-backed tabs, a board's cards)
+        // is only rebuilt when it is dirty: a model change that marks nothing would leave its
+        // content as it was, since no publish is asked for.
+        if (!node.dependencies.empty()) {
+            auto id = wn.id;
+            for (auto& dep : node.dependencies)
+                wn.connections.push_back(dep([this, id]() { set_dirty(id); }));
         }
 
         assert(node.children.size() == wn.children.size());

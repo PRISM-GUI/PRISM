@@ -647,6 +647,25 @@ if can_open_window
   test('model_app_chrome_cursor', test_model_app_chrome_cursor, env : offscreen_env)
 endif
 
+# A client library built with hidden symbols, like the Python extension: the edit state libprism
+# writes must be readable from it and the reverse, which is what breaks on libc++ (it compares
+# type_info by address, so only one copy of a state type's type_info may exist). emscripten has no
+# shared libraries to link an executable against, so the case is skipped there.
+if host_machine.system() != 'emscripten'
+  hidden_visibility = cpp.get_argument_syntax() == 'gcc' ? 'hidden' : 'default'
+  cross_library_state = shared_library('cross_library_state_helper',
+    files('cross_library_state_helper.cpp'),
+    dependencies : [prism_core_dep],
+    gnu_symbol_visibility : hidden_visibility,
+    install : false,
+  )
+  test('cross_library_state', executable('test_cross_library_state',
+    files('test_cross_library_state.cpp'),
+    dependencies : [prism_core_dep, prism_raster_dep, doctest_dep],
+    link_with : cross_library_state,
+  ))
+endif
+
 # Tests that need a backend (SDL)
 backend_tests = {
   'app' : files('test_app.cpp'),

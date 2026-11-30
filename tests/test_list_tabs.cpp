@@ -114,6 +114,20 @@ TEST_CASE("closing keeps the same item shown; closing the shown last one shows t
     CHECK(text_at(*snap, "BODY c.cpp"));
 }
 
+TEST_CASE("a change to the list asks for a publish of the tabs") {
+    Files model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(600, 400, 1);
+    tree.clear_dirty();
+    CHECK_FALSE(tree.any_dirty());
+
+    model.open.erase(0);   // the shown tab, removed as its close button would
+    CHECK(tree.any_dirty());   // nothing else would publish: the tabs must say so themselves
+
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK(text_at(*snap, "BODY b.cpp"));   // the item that took its place is the one shown
+}
+
 TEST_CASE("a middle click closes a tab that allows it") {
     Files model;
     WidgetTree tree{model};

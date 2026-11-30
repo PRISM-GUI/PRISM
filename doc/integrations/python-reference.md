@@ -80,6 +80,7 @@ List handle:
 | Member | What it does |
 |---|---|
 | `push(v)`, `erase(i)`, `set(i, v)`, `replace_all(values)` | Each is one atomic change, from any thread. |
+| `move(from, to)` | Puts the item at `from` at index `to`, shifting the others; the tab drag calls it. |
 | `size()`, `get(i)`, `to_list()` | Reads. |
 | `observe_insert(cb)` | `cb(index, value)` on each insert. |
 | `observe_remove(cb)` | `cb(index)` on each removal. |
@@ -314,8 +315,38 @@ class Notes(prism.Model):
 | `find_all(needle, case_sensitive=True, whole_word=False)` | Every match, as `(start, end)` byte offsets. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. |
 | `observe(cb)` | `cb()` after each change. |
+| `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
+| `highlighted(block)` | One block's spans, as `(start, end, style)` tuples (`"keyword"`, `"comment"`, ...). A read. |
 
 `prism.has_markdown` is `True` when PRISM was built with Markdown support.
+
+A file opened at run time gets its own document, and its own undo, from `m.new_document(text,
+markdown=False)`: the same handle `prism.document(...)` gives, for a file the app opens later.
+Shown one per tab by `vb.document_tabs`:
+
+```python
+class Editor(prism.Model):
+    files = prism.list_field(["main.cpp"])
+    shown = prism.tabs()
+
+    def view(self, vb):
+        def page(vb, name):
+            vb.code_editor(self.docs[name], "cpp")
+        vb.document_tabs(self.files, self.shown, page)
+
+m = Editor()
+m.docs = {"main.cpp": m.new_document("int main() {}\n")}
+m.docs["util.h"] = m.new_document("")   # a file opened later...
+m.files.push("util.h")                  # ...shows its tab
+```
+
+`vb.document_tabs(files, shown, build, closable=True, reorderable=True)`: one tab per item of
+`files` (a `list_field` of file names, which is also the tab's title), the shown tab's page placed
+by `build(vb, name)`; `shown.value` is the shown item's index. Each tab has a close button (and a
+middle click) that erases its item from the list, and `reorderable` lets a dragged tab move its
+item (`files.move(from, to)`); the selection stays on its file, moving to the next one when the
+shown file closes. Closing a tab does not destroy its document: it stays alive as long as the
+model holds the handle, and `files.observe_remove(cb)` tells the app that the tab is gone.
 
 ## The ViewBuilder
 
@@ -334,6 +365,7 @@ class Notes(prism.Model):
 | `tree(h)` | A tree. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
+| `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0)` | Edits a document. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
 | `code_editor(h, language="", rows=0)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. |
 | `text_view(h, rows=0)` | Shows a document, read-only. |

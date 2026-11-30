@@ -57,8 +57,24 @@ render::Color text_on(render::Color c) {
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap};
     reset_heights();
-    if (options_.highlighter) ends_.assign(doc_.size(), unknown);
+    highlighter_ = resolve_highlighter();
+    if (highlighter_) ends_.assign(doc_.size(), unknown);
     follow_ = doc_.on_change().connect([this](const Change& c) { follow(c); });
+    language_ = doc_.on_language_change().connect([this] { follow_language(); });
+}
+
+const Highlighter* View::resolve_highlighter() const {
+    return doc_.language().empty() ? options_.highlighter : &language(doc_.language());
+}
+
+// A new language invalidates every cached layout (its colors are part of them) and every state.
+void View::follow_language() {
+    highlighter_ = resolve_highlighter();
+    ends_.assign(doc_.size(), unknown);
+    valid_ = 0;
+    edit_end_ = 0;
+    cache_.clear();
+    widest_ = 0.f;
 }
 
 // A block's height before it is laid out: its lines at an average glyph width. Cheap on purpose:
@@ -86,7 +102,7 @@ void View::follow(const Change& c) {
     std::vector<float> fresh;
     for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(estimate(doc_[i]));
     heights_.insert(c.first, fresh.begin(), fresh.end());
-    if (options_.highlighter) follow_states(c);
+    if (highlighter_) follow_states(c);
 }
 
 // The changed blocks' states are unknown, and so is everything after the first of them until a
@@ -106,12 +122,12 @@ void View::follow_states(const Change& c) {
 // Between frames highlight_ahead() moves the valid states on by batches, as VS Code's tokenizer
 // does in idle time, so this rarely has far to go.
 Highlighter::State View::state_before(std::size_t i) {
-    if (!options_.highlighter || i == 0) return 0;
+    if (!highlighter_ || i == 0) return 0;
     std::vector<Span> scratch;
     while (valid_ < i) {
         const std::size_t k = valid_;
         scratch.clear();
-        const Highlighter::State end = options_.highlighter->highlight(doc_[k].text, k == 0 ? 0 : ends_[k - 1], scratch);
+        const Highlighter::State end = highlighter_->highlight(doc_[k].text, k == 0 ? 0 : ends_[k - 1], scratch);
         if (k >= edit_end_ && end == ends_[k]) { valid_ = ends_.size(); break; }
         ends_[k] = end;
         valid_ = k + 1;
@@ -127,7 +143,7 @@ const BlockLayout& View::layout(std::size_t i) {
     if (it == cache_.end()) {
         if (cache_.size() >= cache_cap) { cache_.clear(); widest_ = 0.f; }
         std::vector<Span> colors;
-        if (options_.highlighter) options_.highlighter->highlight(b.text, key.before, colors);
+        if (highlighter_) highlighter_->highlight(b.text, key.before, colors);
         it = cache_.emplace(key, layout_block(b, colors, style_)).first;
         ++layouts_made_;
         if (!options_.wrap)
@@ -420,7 +436,7 @@ void View::draw_minimap(render::DrawList& dl, const ui::Theme& theme) {
     for (std::size_t k = minimap_first_; k < n && k < minimap_first_ + minimap_rows_; ++k) {
         const Block& b = doc_[k];
         colors.clear();
-        if (options_.highlighter) options_.highlighter->highlight(b.text, state_before(k), colors);
+        if (highlighter_) highlighter_->highlight(b.text, state_before(k), colors);
         colors.insert(colors.end(), b.spans.begin(), b.spans.end());
         const auto color_at = [&](std::size_t byte) {
             std::optional<render::Color> c;
@@ -481,7 +497,7 @@ void View::minimap_drag(Point p) {
 }
 
 bool View::highlight_ahead(std::size_t lines) {
-    if (!options_.highlighter || valid_ >= ends_.size()) return false;
+    if (!highlighter_ || valid_ >= ends_.size()) return false;
     state_before(std::min(valid_ + lines, ends_.size()));
     return valid_ < ends_.size();
 }

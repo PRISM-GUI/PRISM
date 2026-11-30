@@ -619,13 +619,15 @@ def test_slider_caption_label_unit_and_step():
     its right end, printed to the step's precision (C++ Slider::label/unit/step)."""
 
     class Bench(Model):
-        volts = prism.slider(12.0, min=0.0, max=30.0, step=0.1, label="Voltage", unit="V")
+        volts = prism.slider(
+            12.0, min=0.0, max=30.0, step=0.1, label="Voltage", unit="V"
+        )
         plain = prism.slider(0.5)
 
     m = Bench()
     assert (m.volts.label, m.volts.unit, m.volts.step) == ("Voltage", "V", 0.1)
     assert (m.plain.label, m.plain.unit, m.plain.step) == ("", "", 0.0)
-    m.volts.range = (0.0, 40.0)   # changing the range keeps the caption
+    m.volts.range = (0.0, 40.0)  # changing the range keeps the caption
     assert m.volts.label == "Voltage"
 
 
@@ -652,7 +654,9 @@ def test_slider_set_range_is_a_deprecated_alias():
         volume = prism.slider(0.5, min=0.0, max=1.0)
 
     m = Mixer()
-    with pytest.warns(DeprecationWarning, match="assign a \\(min, max\\) tuple to \\.range"):
+    with pytest.warns(
+        DeprecationWarning, match="assign a \\(min, max\\) tuple to \\.range"
+    ):
         m.volume.set_range(-1.0, 2.0)
     assert m.volume.range == (-1.0, 2.0)
 
@@ -792,9 +796,7 @@ def test_derived_depends_on_slider_and_checkbox():
     class M(Model):
         v = prism.slider(0.5, min=0.0, max=1.0)
         c = prism.checkbox(True)
-        d = prism.derived(
-            lambda self: self.v.value * 2 if self.c.value else 0.0, v, c
-        )
+        d = prism.derived(lambda self: self.v.value * 2 if self.c.value else 0.0, v, c)
 
     m = M()
     assert m.d.value == 1.0
@@ -830,7 +832,9 @@ def test_derived_on_slider_smoke_constructs_06_live_plot(monkeypatch):
     monkeypatch.setattr(prism, "run", lambda *a, **k: None)
     examples_dir = os.path.join(os.path.dirname(__file__), "..", "examples")
     try:
-        runpy.run_path(os.path.join(examples_dir, "06_live_plot.py"), run_name="__not_main__")
+        runpy.run_path(
+            os.path.join(examples_dir, "06_live_plot.py"), run_name="__not_main__"
+        )
     finally:
         # prism.run() is monkeypatched to a no-op, so its usual worker teardown
         # never runs — stop the example's background jitter worker ourselves.
@@ -983,6 +987,7 @@ def test_headless_context_final_drain_delivers_shared_write_before_quit():
     test_standalone_shared_drained_by_app_tick. With no field posts and no
     active animation in this test, nothing would ever drain it except the
     final drain quit() triggers before WindowClose fires."""
+
     class M(Model):
         x = field(0)
 
@@ -1055,6 +1060,7 @@ def test_headless_startup_bounded_and_cleans_up_thread(monkeypatch):
     thread is actually signalled and joined (not abandoned) before the
     RuntimeError is raised.
     """
+
     class M(Model):
         x = field(0)
 
@@ -1072,6 +1078,7 @@ def test_headless_wait_until_from_logic_thread_raises():
     (the logic thread) must raise immediately, not deadlock — that thread
     is the one that would need to keep running for the predicate or
     quit() to ever take effect."""
+
     class M(Model):
         x = field(0)
 
@@ -1079,6 +1086,7 @@ def test_headless_wait_until_from_logic_thread_raises():
     caught = []
 
     with prism.headless(m) as app:
+
         def on_change(v):
             try:
                 app.wait_until(lambda: True)
@@ -1104,6 +1112,7 @@ def test_headless_wait_until_none_timeout_raises_when_app_quits():
 
     m = M()
     with prism.headless(m) as app:
+
         def quitter():
             time.sleep(0.05)
             app.quit()
@@ -1867,7 +1876,7 @@ def test_derived_without_deps_follows_a_branch_once_taken_and_methods():
     assert m.pick.value == 1
     m.use_a.value = False
     assert m.pick.value == 2
-    m.b.value = 5              # read only since the branch changed
+    m.b.value = 5  # read only since the branch changed
     assert m.pick.value == 5
 
 
@@ -2814,8 +2823,15 @@ def test_tree_rows_return_namedtuples_with_named_fields():
     row = rows[1]
     assert isinstance(row, tuple)
     assert isinstance(row, prism.TreeRow)
-    assert row._fields == ("label", "depth", "has_children", "expanded", "selected", "checked")
-    assert row.checked is None   # no checkbox
+    assert row._fields == (
+        "label",
+        "depth",
+        "has_children",
+        "expanded",
+        "selected",
+        "checked",
+    )
+    assert row.checked is None  # no checkbox
     assert row.label == "n1"
     assert row.depth == 0
     assert row.has_children is False
@@ -3129,7 +3145,9 @@ def test_worker_context_manager_starts_and_stops():
         ticked.set()
 
     with prism.worker(tick, interval=0.01) as w:
-        assert ticked.wait(timeout=5.0), "worker never ticked"  # event, not sleep: CI runners are slow
+        assert ticked.wait(timeout=5.0), (
+            "worker never ticked"
+        )  # event, not sleep: CI runners are slow
         assert w.is_alive
 
     assert not w.is_alive
@@ -3244,9 +3262,7 @@ def test_field_add_atomic_across_threads_headless():
             futures = [pool.submit(bump) for _ in range(n_workers)]
             for f in futures:
                 f.result()
-        app.wait_until(
-            lambda: m.counter.value == n_workers * n_per_worker, timeout=5.0
-        )
+        app.wait_until(lambda: m.counter.value == n_workers * n_per_worker, timeout=5.0)
 
     assert m.counter.value == n_workers * n_per_worker
 
@@ -3805,6 +3821,7 @@ def test_missing_bundled_fonts_leave_lookup_to_the_backend(tmp_path):
 
 # ---- radio / spinbox / progress ----
 
+
 def test_radio_value_is_the_chosen_option():
     class Prefs(Model):
         units = prism.radio("Metric", options=["Metric", "Imperial"])
@@ -3879,16 +3896,23 @@ def test_tooltips_on_fields_reach_the_widgets():
     class Form(Model):
         volume = prism.slider(0.5, tooltip="Output level")
         name = prism.field("x", tooltip="Your name")
-        units = prism.radio("Metric", options=["Metric", "Imperial"], tooltip="Length units")
+        units = prism.radio(
+            "Metric", options=["Metric", "Imperial"], tooltip="Length units"
+        )
         level = prism.shared(0.0, tooltip="Live level")
-        mute = prism.checkbox(False, label="Mute")   # no tooltip
+        mute = prism.checkbox(False, label="Mute")  # no tooltip
 
         @prism.derived("volume", tooltip="Volume, in percent")
         def percent(self):
             return round(self.volume.value * 100)
 
     assert sorted(prism._tooltips(Form())) == [
-        "Length units", "Live level", "Output level", "Volume, in percent", "Your name"]
+        "Length units",
+        "Live level",
+        "Output level",
+        "Volume, in percent",
+        "Your name",
+    ]
 
 
 def test_tooltips_with_a_custom_view():
@@ -3904,15 +3928,17 @@ def test_tooltips_with_a_custom_view():
 
 def test_button_counts_clicks_and_takes_an_icon_file(tmp_path):
     svg = tmp_path / "save.svg"
-    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
-                   '<rect width="16" height="16" fill="#fff"/></svg>')
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16">'
+        '<rect width="16" height="16" fill="#fff"/></svg>'
+    )
 
     class Bar(Model):
         save = prism.button("Save", icon=str(svg), tooltip="Write the file")
         plain = prism.button("Reload")
 
     m = Bar()
-    assert m.save.value == 0          # clicks so far
+    assert m.save.value == 0  # clicks so far
     assert m.save.text == "Save"
     assert m.save.has_icon
     assert not m.plain.has_icon
@@ -3922,8 +3948,10 @@ def test_button_counts_clicks_and_takes_an_icon_file(tmp_path):
 
 def test_button_with_a_missing_icon_file_raises(tmp_path):
     with pytest.raises(ValueError):
+
         class Bad(Model):
             b = prism.button("X", icon=str(tmp_path / "missing.png"))
+
         Bad()
 
 
@@ -3936,7 +3964,7 @@ def test_combobox_holds_free_text_and_its_options():
     m.fruit.observe(seen.append)
     assert m.fruit.value == "ap"
     assert m.fruit.options == ["apple", "apricot", "banana"]
-    m.fruit.value = "kiwi"            # free text: not one of the options
+    m.fruit.value = "kiwi"  # free text: not one of the options
     assert m.fruit.value == "kiwi"
     assert seen == ["kiwi"]
     prism._run_headless(m, delay_ms=50)
@@ -3963,12 +3991,13 @@ def test_popup_holds_widgets_while_open():
 
     m = Settings()
     assert not m.prefs.open
-    assert prism._tooltips(m) == []          # closed: its widgets do not exist
+    assert prism._tooltips(m) == []  # closed: its widgets do not exist
     m.prefs.open = True
     assert prism._tooltips(m) == ["Your name"]
 
 
 # --- platform services: file dialogs, message boxes, drops ---
+
 
 def test_choose_files_outside_a_running_app_raises():
     with pytest.raises(RuntimeError):
@@ -3987,7 +4016,9 @@ def test_choose_files_answers_on_the_logic_thread_headless_with_an_error():
         answers.append((paths, error, prism.is_logic_thread()))
 
     with prism.headless(m) as app:
-        prism.choose_files(done, kind="save", title="Save as", filters=[("Text", "txt;md")])
+        prism.choose_files(
+            done, kind="save", title="Save as", filters=[("Text", "txt;md")]
+        )
         app.wait_until(lambda: answers, timeout=5)
     paths, error, on_logic = answers[0]
     assert paths == []
@@ -4009,7 +4040,7 @@ def test_show_message_is_accepted_headless():
         x = prism.field(0)
 
     with prism.headless(M()):
-        prism.show_message("Saved.", title="Notes", kind="info")   # no platform: ignored
+        prism.show_message("Saved.", title="Notes", kind="info")  # no platform: ignored
     with pytest.raises(RuntimeError):
         prism.show_message("too late")
 
@@ -4090,7 +4121,9 @@ def test_an_unsupported_flag_is_a_clear_error():
 
     caught = []
     try:
-        prism.on_error(lambda exc: caught.append(exc))   # a view's errors are reported, not raised
+        prism.on_error(
+            lambda exc: caught.append(exc)
+        )  # a view's errors are reported, not raised
         prism._enabled(Form())
     finally:
         prism.on_error(None)
@@ -4104,12 +4137,15 @@ def test_an_unsupported_flag_is_a_clear_error():
 
 def _editor_with_menu():
     class Editor(prism.Model):
-        file = prism.menu("&File", [
-            "&Open…",
-            {"text": "&Save", "shortcut": "Ctrl+S"},
-            "-",
-            {"text": "&Word wrap", "checked": True},
-        ])
+        file = prism.menu(
+            "&File",
+            [
+                "&Open…",
+                {"text": "&Save", "shortcut": "Ctrl+S"},
+                "-",
+                {"text": "&Word wrap", "checked": True},
+            ],
+        )
         edit = prism.context_menu(["Copy", {"text": "Paste", "enabled": False}])
         body = prism.field("text")
 
@@ -4136,7 +4172,7 @@ def test_menu_items_can_be_greyed_out_and_read_back():
     e.file.on_choice(seen.append)
     e.file.set_enabled("Save", False)
     prism._press_keys(e, ["Ctrl+S"])
-    assert seen == []                       # greyed out: the shortcut does nothing
+    assert seen == []  # greyed out: the shortcut does nothing
     assert e.file.checked("Word wrap") is True
     assert e.file.checked("Save") is None  # not a check item
     assert e.edit.items == ["Copy", "Paste"]
@@ -4144,10 +4180,16 @@ def test_menu_items_can_be_greyed_out_and_read_back():
 
 def test_a_submenu_item_is_reported_and_greyed_by_its_label():
     class Editor(prism.Model):
-        file = prism.menu("&File", [
-            "New",
-            {"text": "Recent", "items": ["notes.txt", {"text": "todo.txt", "shortcut": "Ctrl+T"}]},
-        ])
+        file = prism.menu(
+            "&File",
+            [
+                "New",
+                {
+                    "text": "Recent",
+                    "items": ["notes.txt", {"text": "todo.txt", "shortcut": "Ctrl+T"}],
+                },
+            ],
+        )
 
         def view(self, vb):
             vb.widget(self.file)
@@ -4202,7 +4244,7 @@ def test_toolbar_status_bar_and_group_frame_their_widgets():
             vb.status_bar(lambda: vb.widget(self.status))
 
     texts = prism._texts(Window())
-    assert "Options" in texts      # the group's title
+    assert "Options" in texts  # the group's title
     assert "Bold" in texts and "Ready" in texts
 
 
@@ -4219,7 +4261,7 @@ def test_a_choice_takes_one_of_its_options_or_none():
     assert f.port.value == "ttyUSB1"
     with pytest.raises(ValueError):
         f.port.value = "COM3"
-    f.port.options = ["ttyACM0"]   # the ports changed: the old choice is gone
+    f.port.options = ["ttyACM0"]  # the ports changed: the old choice is gone
     assert f.port.value is None
     assert f.port.options == ["ttyACM0"]
 
@@ -4234,14 +4276,16 @@ def test_a_wrapped_label_breaks_into_lines():
             vb.widget(self.help)
 
     texts = prism._texts(Page())
-    assert long not in texts                      # not drawn as one line
+    assert long not in texts  # not drawn as one line
     assert "".join(texts).replace(" ", "") == long.replace(" ", "")
 
 
 def test_a_picture_shows_an_image_file_and_can_load_another(tmp_path):
     svg = tmp_path / "logo.svg"
-    svg.write_text('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">'
-                   '<rect width="40" height="20" fill="#08f"/></svg>')
+    svg.write_text(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20">'
+        '<rect width="40" height="20" fill="#08f"/></svg>'
+    )
 
     class Page(prism.Model):
         logo = prism.picture(str(svg), width=80, height=80, description="Logo")
@@ -4268,7 +4312,7 @@ def test_a_link_shows_its_text_and_keeps_its_url():
     a = About()
     assert "Read the docs" in prism._texts(a)
     assert a.docs.url == "https://example.org/docs"
-    assert a.docs.value == 0          # clicks so far
+    assert a.docs.value == 0  # clicks so far
 
 
 def test_a_section_shows_its_content_only_while_open():
@@ -4281,7 +4325,9 @@ def test_a_section_shows_its_content_only_while_open():
 
     s = Settings()
     assert "Advanced" in prism._texts(s)
-    assert "verbose" not in " ".join(prism._texts(s)).lower()   # folded away: nothing drawn
+    assert (
+        "verbose" not in " ".join(prism._texts(s)).lower()
+    )  # folded away: nothing drawn
     assert s.advanced.value is False
     s.advanced.value = True
     assert s.advanced.value is True
@@ -4292,14 +4338,21 @@ def test_a_python_table_with_set_cell_takes_edits():
         def __init__(self):
             self.counts = [3, 5]
 
-        def column_count(self): return 1
-        def row_count(self): return len(self.counts)
-        def cell_text(self, r, c): return str(self.counts[r])
-        def header(self, c): return "Count"
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return len(self.counts)
+
+        def cell_text(self, r, c):
+            return str(self.counts[r])
+
+        def header(self, c):
+            return "Count"
 
         def set_cell(self, r, c, text):
             if not text.isdigit():
-                return False          # refused: the editor stays open
+                return False  # refused: the editor stays open
             self.counts[r] = int(text)
 
     inv = Inventory()
@@ -4319,11 +4372,20 @@ def test_a_python_table_with_checkbox_cells():
         def __init__(self):
             self.done = [False, True]
 
-        def column_count(self): return 2
-        def row_count(self): return 2
-        def cell_text(self, r, c): return "task"
-        def header(self, c): return ["Done", "Task"][c]
-        def cell_check(self, r, c): return self.done[r] if c == 0 else None
+        def column_count(self):
+            return 2
+
+        def row_count(self):
+            return 2
+
+        def cell_text(self, r, c):
+            return "task"
+
+        def header(self, c):
+            return ["Done", "Task"][c]
+
+        def cell_check(self, r, c):
+            return self.done[r] if c == 0 else None
 
         def set_cell(self, r, c, text):
             self.done[r] = text == "true"
@@ -4341,14 +4403,29 @@ def test_a_python_tree_source_with_checkboxes_and_rename():
             self.names = {1: "wash", 2: "cook"}
             self.done = {1: False}
 
-        def root_count(self): return 2
-        def root_at(self, i): return i + 1
-        def child_count(self, nid): return 0
-        def child_at(self, nid, i): return 0
-        def label(self, nid): return self.names[nid]
-        def has_children(self, nid): return False
-        def checked(self, nid): return self.done.get(nid)   # node 2 has no box
-        def set_checked(self, nid, on): self.done[nid] = on
+        def root_count(self):
+            return 2
+
+        def root_at(self, i):
+            return i + 1
+
+        def child_count(self, nid):
+            return 0
+
+        def child_at(self, nid, i):
+            return 0
+
+        def label(self, nid):
+            return self.names[nid]
+
+        def has_children(self, nid):
+            return False
+
+        def checked(self, nid):
+            return self.done.get(nid)  # node 2 has no box
+
+        def set_checked(self, nid, on):
+            self.done[nid] = on
 
         def rename(self, nid, name):
             if not name:
@@ -4372,6 +4449,7 @@ def test_a_python_tree_source_with_checkboxes_and_rename():
 
 def test_an_unknown_shortcut_is_a_clear_error():
     with pytest.raises(ValueError, match="Ctrl\\+Banana"):
+
         class Bad(prism.Model):
             m = prism.menu("&File", [{"text": "Go", "shortcut": "Ctrl+Banana"}])
 
@@ -4390,7 +4468,7 @@ def test_set_theme_switches_a_running_app():
         app.wait_until(lambda: prism._theme() == "light", timeout=5)
         prism.set_theme("dark")
         app.wait_until(lambda: prism._theme() == "dark", timeout=5)
-        prism.set_theme("system")   # the headless backend reports no preference: dark
+        prism.set_theme("system")  # the headless backend reports no preference: dark
         app.wait_until(lambda: prism._theme() == "dark", timeout=5)
 
 
@@ -4416,12 +4494,16 @@ def test_a_python_value_is_dragged_and_dropped():
 
         def view(self, vb):
             vb.widget(self.song, drag=lambda: _Track(7))
-            vb.widget(self.playlist, drop=lambda t, x, y: got.append((t.n, x >= 0, y >= 0)), accepts=_Track)
+            vb.widget(
+                self.playlist,
+                drop=lambda t, x, y: got.append((t.n, x >= 0, y >= 0)),
+                accepts=_Track,
+            )
 
     b = Board()
     prism._drag_text(b, "Song", "Playlist")
     assert got == [(7, True, True)]
-    assert b.song.value == 0   # a drag is not a click
+    assert b.song.value == 0  # a drag is not a click
 
 
 def test_a_target_refuses_other_types():
@@ -4454,13 +4536,13 @@ def test_a_list_can_be_reordered_by_dragging():
 def test_docking_and_drag_example_drops_a_chip_on_its_zone():
     m = _load_example("15_docking_and_drag").Workspace()
     prism._drag_text(m, "Alpha", "Drop a chip here")
-    assert m.drop.value.startswith("Alpha (")   # "Alpha (x, y)"
+    assert m.drop.value.startswith("Alpha (")  # "Alpha (x, y)"
 
 
 def test_docking_and_drag_example_builds_its_dock():
     m = _load_example("15_docking_and_drag").Workspace()
     texts = prism._texts(m)
-    assert "Notes" in texts and "Log" in texts   # the two tab groups' titles
+    assert "Notes" in texts and "Log" in texts  # the two tab groups' titles
     assert m.layout.value["parts"][0]["panels"] == ["notes", "list"]
 
 
@@ -4561,12 +4643,23 @@ def test_a_time_of_day_field_shows_hh_mm_and_takes_new_ones():
 
 def test_a_tree_selection_is_readable_and_settable():
     class Flat:
-        def root_count(self): return 3
-        def root_at(self, i): return i + 1
-        def child_count(self, nid): return 0
-        def child_at(self, nid, i): return 0
-        def label(self, nid): return f"node {nid}"
-        def has_children(self, nid): return False
+        def root_count(self):
+            return 3
+
+        def root_at(self, i):
+            return i + 1
+
+        def child_count(self, nid):
+            return 0
+
+        def child_at(self, nid, i):
+            return 0
+
+        def label(self, nid):
+            return f"node {nid}"
+
+        def has_children(self, nid):
+            return False
 
     class Browser(prism.Model):
         nodes = prism.tree_field(Flat())
@@ -4597,15 +4690,22 @@ def _ide():
     class Ide(prism.Model):
         files = prism.field("FILES")
         log = prism.field("LOG")
-        layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"), prism.dock_group("editor", "log")))
+        layout = prism.dock_layout(
+            prism.dock_split(
+                prism.dock_group("files"), prism.dock_group("editor", "log")
+            )
+        )
         code = prism.field("CODE")
 
         def view(self, vb):
-            vb.dock(self.layout, [
-                ("files", "Files", lambda p: p.widget(self.files)),
-                ("editor", "Editor", lambda p: p.widget(self.code)),
-                ("log", "Log", lambda p: p.widget(self.log)),
-            ])
+            vb.dock(
+                self.layout,
+                [
+                    ("files", "Files", lambda p: p.widget(self.files)),
+                    ("editor", "Editor", lambda p: p.widget(self.code)),
+                    ("log", "Log", lambda p: p.widget(self.log)),
+                ],
+            )
 
     return Ide()
 
@@ -4613,7 +4713,7 @@ def _ide():
 def test_a_dock_shows_its_panels_as_the_layout_says():
     texts = prism._texts(_ide())
     assert {"Files", "Editor", "Log", "FILES", "CODE"} <= set(texts)
-    assert "LOG" not in texts   # behind the Editor tab
+    assert "LOG" not in texts  # behind the Editor tab
 
 
 def test_a_dock_layout_is_plain_data_and_a_new_one_rebuilds_the_dock():
@@ -4631,7 +4731,7 @@ def test_a_dock_layout_keeps_its_floating_panels_apart():
     assert ide.layout.floating == []
     ide.layout.floating = ["log"]
     root = ide.layout.value
-    ide.layout.value = root          # setting the arrangement keeps the floating list
+    ide.layout.value = root  # setting the arrangement keeps the floating list
     assert ide.layout.floating == ["log"]
 
 
@@ -4672,7 +4772,7 @@ def test_a_one_line_text_field_and_a_password():
     assert "grace" in prism._texts(m)
     m.secret.value = "hunter2"
     assert m.secret.value == "hunter2"
-    assert "hunter2" not in prism._texts(m)   # shown as bullets
+    assert "hunter2" not in prism._texts(m)  # shown as bullets
     assert m.user.placeholder == "Name"
 
 
@@ -4683,7 +4783,13 @@ def test_tabs_show_the_selected_page():
         b = prism.label("PAGE B")
 
         def view(self, vb):
-            vb.tabs(self.pages, [("First", lambda p: p.widget(self.a)), ("Second", lambda p: p.widget(self.b))])
+            vb.tabs(
+                self.pages,
+                [
+                    ("First", lambda p: p.widget(self.a)),
+                    ("Second", lambda p: p.widget(self.b)),
+                ],
+            )
 
     t = Book()
     texts = prism._texts(t)
@@ -4694,7 +4800,9 @@ def test_tabs_show_the_selected_page():
 
 def test_a_dialog_opens_and_reports_the_button_chosen():
     class Doc(prism.Model):
-        ask = prism.dialog("Discard edits?", "Unsaved edits will be lost.", ["Discard", "Keep"])
+        ask = prism.dialog(
+            "Discard edits?", "Unsaved edits will be lost.", ["Discard", "Keep"]
+        )
         body = prism.field("text")
 
         def view(self, vb):
@@ -4707,7 +4815,7 @@ def test_a_dialog_opens_and_reports_the_button_chosen():
     assert "Discard edits?" in prism._texts(d)
     got = []
     d.ask.on_choice(got.append)
-    prism._press_keys(d, ["Enter"])   # the first button has the focus
+    prism._press_keys(d, ["Enter"])  # the first button has the focus
     assert got == ["Discard"]
     assert d.ask.open is False
     assert d.ask.chosen == "Discard"
@@ -4745,7 +4853,7 @@ def test_a_table_shows_a_python_source():
     b = Board()
     texts = prism._texts(b)
     assert {"Name", "Value", "cpu", "3.2", "mem"} <= set(texts)
-    assert texts.index("cpu") < texts.index("mem")   # sorted by value, highest first
+    assert texts.index("cpu") < texts.index("mem")  # sorted by value, highest first
     src.data.append(["disk", "9.9"])
     b.readings.refresh()
     texts = prism._texts(b)
@@ -4760,8 +4868,8 @@ def test_a_table_hides_and_reorders_columns():
             vb.table(self.readings)
 
     b = Board()
-    assert b.readings.columns == []        # all of them
-    b.readings.columns = [1]               # Value only
+    assert b.readings.columns == []  # all of them
+    b.readings.columns = [1]  # Value only
     assert b.readings.columns == [1]
     texts = prism._texts(b)
     assert "3.2" in texts and "cpu" not in texts and "Name" not in texts
@@ -5097,6 +5205,69 @@ def test_document_views_build_headless():
         app.wait_until(lambda: m.notes.text == "plain notes")
 
 
+def test_document_set_language_changes_colors():
+    """doc.set_language(): what the editors showing the document color their text with, after
+    the view was built with another language."""
+
+    class M(Model):
+        doc = prism.document("def f():\n    pass\n// done\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m) as app:
+        m.doc.set_language("python")
+        app.wait_until(lambda: m.doc.language == "python")
+        assert (4, 8, "keyword") in m.doc.highlighted(1)  # "pass"
+        m.doc.set_language("cpp")
+        app.wait_until(lambda: m.doc.language == "cpp")
+        assert not [s for s in m.doc.highlighted(1) if s[2] == "keyword"]
+        assert (0, 7, "comment") in m.doc.highlighted(2)  # "// done"
+
+
+def test_document_tabs_add_select_close_reorder():
+    """vb.document_tabs: one tab and one page per open file. The list is the strip: pushing a
+    name opens a tab, .value selects, .move reorders (the selection stays on its file), erase
+    closes (the close button does the same)."""
+
+    built = []
+
+    class Editor(Model):
+        files = prism.list_field(["a.py"])
+        shown = prism.tabs()
+
+        def view(self, vb):
+            def page(vb, name):
+                built.append(name)
+                vb.text_view(self.docs[name])
+
+            vb.document_tabs(self.files, self.shown, page)
+
+    m = Editor()
+    m.docs = {"a.py": m.new_document("print(1)\n")}
+    with prism.headless(m) as app:
+        app.wait_until(lambda: built and built[-1] == "a.py")
+        assert m.shown.value == 0
+
+        m.docs["b.py"] = m.new_document("b = 2\n")  # a file opened later
+        m.files.push("b.py")
+        app.wait_until(lambda: m.files.to_list() == ["a.py", "b.py"])
+        assert m.shown.value == 0
+
+        m.shown.value = 1
+        app.wait_until(lambda: built[-1] == "b.py")
+
+        m.files.move(1, 0)  # its tab dragged to the front
+        app.wait_until(lambda: m.files.to_list() == ["b.py", "a.py"])
+        app.wait_until(lambda: m.shown.value == 0)  # still b.py, now first
+        app.wait_until(lambda: built[-1] == "b.py")
+
+        m.files.erase(0)  # its close button
+        app.wait_until(lambda: m.files.to_list() == ["a.py"])
+        app.wait_until(lambda: built[-1] == "a.py")
+
+
 def test_document_markdown_in_and_out():
     if not prism.has_markdown:
         pytest.skip("built without prism-markdown")
@@ -5120,7 +5291,9 @@ def test_markdown_notes_rendering_follows_the_source():
     notes = module.Notes()
     with prism.headless(notes) as app:
         notes.source.set_text("# Changed\n\nnew *text*")
-        expected = "Changed\nnew text" if prism.has_markdown else "# Changed\n\nnew *text*"
+        expected = (
+            "Changed\nnew text" if prism.has_markdown else "# Changed\n\nnew *text*"
+        )
         app.wait_until(lambda: notes.rendered.text == expected)
         assert notes.status.value.startswith("4 words")
 
@@ -5137,10 +5310,9 @@ def test_derived_follows_label_text_area_and_text_field():
         name = prism.text_field("c")
         secret = prism.text_field("d", password=True)
         all_text = prism.derived(
-            lambda self: self.title.value
-            + self.body.value
-            + self.name.value
-            + self.secret.value,
+            lambda self: (
+                self.title.value + self.body.value + self.name.value + self.secret.value
+            ),
             title,
             body,
             name,

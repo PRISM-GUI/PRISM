@@ -248,6 +248,14 @@ static void bind_plot(nb::module_& m) {
              "Replace the text, as a file opened: no undo back to what was there. markdown=True "
              "reads it as Markdown (headings, lists, emphasis...).")
         .def("to_markdown", &BoundDocument::to_markdown, "The document written as Markdown.")
+        .def_prop_ro("language", &BoundDocument::language,
+                     "The document's syntax highlighting language (\"py\", \"cpp\"...), or \"\".")
+        .def("set_language", &BoundDocument::set_language, nb::arg("name"),
+             "Set the syntax highlighting language; every code editor showing this document "
+             "recolors. Any thread: posted to the logic thread.")
+        .def("highlighted", &BoundDocument::highlighted, nb::arg("block"),
+             "One block's spans as (start, end, style), byte offsets in the block's text; style "
+             "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
         .def("find_all", &BoundDocument::find_all, nb::arg("needle"), nb::arg("case_sensitive") = true,
              nb::arg("whole_word") = false, "Byte offsets (start, end) of every match, in order.")
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
@@ -485,6 +493,16 @@ static void bind_view(nb::module_& m) {
              "read and set through handle.selected (None: no row). follow_tail: rows appended while "
              "the last row shows scroll to the new last row, as in a terminal; scrolling up "
              "stops that until the user scrolls back down.")
+        .def("document_tabs", [](ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
+                                 bool closable, bool reorderable) {
+                py_document_tabs_dispatch(vb, files, shown, build, closable, reorderable);
+            }, nb::arg("files"), nb::arg("shown"), nb::arg("build"),
+             nb::arg("closable") = true, nb::arg("reorderable") = true,
+             "An editor area as a tab strip: one tab per item of `files` (a list_field() of file "
+             "names), the shown tab's page placed by build(vb, name). The shown handle's .value is "
+             "the shown item. closable: each tab has a close button (and a middle click) that "
+             "removes its item from the list; reorderable: a tab dragged along the bar moves its "
+             "item there. Items added or removed show or hide a tab; the selection stays on its item.")
         .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows) {
                 auto handle = vb.text_editor(as_document(h, "ViewBuilder.text_editor").bound(),
                                              {.read_only = read_only, .rich = rich});
@@ -804,6 +822,14 @@ static void bind_model(nb::module_& m) {
                 auto [owner, p] = self.add_document_slot(document_from(text, markdown));
                 BoundDocument h; h.owner = std::move(owner); h.doc = p; return h;
             }, nb::arg("text") = "", nb::arg("markdown") = false)
+        // A document opened at run time (a file in an editor): its own undo, shown by whichever
+        // page of a document_tabs() strip names it.
+        .def("new_document", [](PyModel& self, std::string text, bool markdown) {
+                auto [owner, p] = self.add_document_slot(document_from(text, markdown));
+                BoundDocument h; h.owner = std::move(owner); h.doc = p; return h;
+            }, nb::arg("text") = "", nb::arg("markdown") = false,
+             "A new document in this model, with its own undo, for a file opened at run time; show "
+             "it with vb.code_editor(...) or as one page of vb.document_tabs(...). Any thread.")
         .def("_add_plot_internal", [](PyModel& self){
                 auto [owner, p] = self.add_plot_slot();
                 BoundPlot h; h.owner = std::move(owner); h.plot = p; return h;

@@ -6,13 +6,16 @@
 #include "runtime.hpp"
 #include "bound_handles.hpp"
 
+#include <prism/core/enum_names.hpp>
 #include <prism/text/find.hpp>
+#include <prism/text/highlight.hpp>
 #include <prism/text/to_markdown.hpp>
 #ifdef PRISM_PYTHON_MARKDOWN
 #include <prism/text/markdown.hpp>
 #endif
 
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -53,6 +56,26 @@ struct BoundDocument {
     std::string to_markdown() const {
         auto* d = &bound();
         return dispatch_sync_read<std::string>([d] { return prism::text::to_markdown(*d); });
+    }
+    std::string language() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::string>([d] { return d->language(); });
+    }
+    // Any thread: posted to the logic thread, where every view of the document recolors.
+    void set_language(std::string name) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, name = std::move(name)] { d->set_language(name); });
+    }
+    // One block's spans, as (start, end, style) with byte offsets in the block's text.
+    std::vector<std::tuple<std::size_t, std::size_t, std::string>> highlighted(std::size_t block) const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<std::tuple<std::size_t, std::size_t, std::string>>>([d, block] {
+            std::vector<std::tuple<std::size_t, std::size_t, std::string>> out;
+            for (const auto& s : prism::text::highlighted_spans(*d, block))
+                out.emplace_back(s.begin, s.end,
+                                 prism::core::enum_label<prism::text::Style>(prism::core::enum_index(s.style)));
+            return out;
+        });
     }
     // Byte offsets (start, end) of every match, as Python sees the text.
     std::vector<std::pair<std::size_t, std::size_t>> find_all(std::string needle, bool case_sensitive, bool whole_word) const {

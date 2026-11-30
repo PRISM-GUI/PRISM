@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/ui/delegate.hpp>
+#include <prism/core/visibility.hpp>
 
 #include <cstddef>
 #include <optional>
@@ -12,7 +13,8 @@ namespace prism::ui {
 namespace dialog_detail {
 
 // What an open dialog's content was built from.
-struct Shown {
+struct PRISM_SHARED_TYPE Shown {
+    PRISM_SHARED_TYPE_TAG
     std::string title, message;
     std::vector<std::string> buttons;
     bool operator==(const Shown&) const = default;

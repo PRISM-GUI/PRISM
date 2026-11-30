@@ -127,7 +127,7 @@ void select_by_keys(WidgetNode& wn, List<T>& items, Field<std::optional<std::siz
             auto to = list_key_target(selected.get(), items.size(), kp->key);
             if (!to) return;
             selected.set(*to);
-            if (auto* vls = std::any_cast<std::shared_ptr<VirtualListState>>(&self.edit_state))
+            if (auto* vls = self.find_state<std::shared_ptr<VirtualListState>>())
                 tree.scroll_row_into_view(self.id, *to, (*vls)->item_height);
         }));
     };
@@ -868,7 +868,7 @@ public:
         auto shifted_at = std::make_shared<std::uint64_t>(0);
         container.vlist_bind_row = [&items, on_row_click, shifted_at, &tree = tree_](WidgetNode& wn, size_t index) {
             auto field_ptr = std::make_shared<Field<T>>(items[index]);
-            wn.edit_state = std::shared_ptr<void>(field_ptr);
+            wn.edit_state = std::shared_ptr<void>(field_ptr);   // a keep-alive, not a state
             // A row shows a value: a plain number or string is drawn as text, not as the spin box
             // or text field the same type makes in a form.
             wn.focus_policy = PlainValue<T> ? FocusPolicy::none : Widget<T>::focus_policy;

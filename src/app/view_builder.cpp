@@ -8,6 +8,7 @@
 #include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <any>
 #include <cstddef>
@@ -285,7 +286,7 @@ void ViewBuilder::tree(TreeController& ctrl, bool detail) {
 
         container.vlist_bind_row = [&ctrl, container_id = container.id, &tree = tree_](WidgetNode& wn, size_t index) {
             auto field_ptr = std::make_shared<Field<TreeRow>>(ctrl.rows[index]);
-            wn.edit_state = std::shared_ptr<void>(field_ptr);
+            wn.edit_state = std::shared_ptr<void>(field_ptr);   // a keep-alive, not a state
             wn.focus_policy = FocusPolicy::none; // rows never take focus; the container does
             wn.dirty = true;
             wn.is_container = false;
@@ -379,6 +380,18 @@ InputEvent on_completions(const InputEvent& ev, const WidgetNode& node, const te
     return editor.completion_rect().contains(at.position) ? InputEvent{at} : ev;
 }
 
+// A text node redraws on an edit, and on a language change: its view recolors every block then.
+std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc) {
+    return [&doc](std::function<void()> dirty) {
+        auto links = std::make_shared<std::array<Connection, 2>>();
+        (*links)[0] = doc.on_change().connect([dirty](const text::Change&) { dirty(); });
+        (*links)[1] = doc.on_language_change().connect([dirty] { dirty(); });
+        return Connection{std::make_shared<std::function<void()>>([links] {
+            for (auto& l : *links) l.disconnect();
+        })};
+    };
+}
+
 // A text view as a leaf: drawn like a canvas (it fills its space), its View kept in the node's
 // edit state, where the tree's wheel, Page Up/Down and scrollbar find it (get_scroll_view).
 Node text_view_node(text::Document& doc, std::shared_ptr<text::View> view, WidgetId& next_id) {
@@ -386,11 +399,9 @@ Node text_view_node(text::Document& doc, std::shared_ptr<text::View> view, Widge
     n.id = next_id++;
     n.is_leaf = true;
     n.layout_kind = LayoutKind::Canvas;
-    n.on_change = [&doc](std::function<void()> dirty) {
-        return doc.on_change().connect([dirty = std::move(dirty)](const text::Change&) { dirty(); });
-    };
+    n.on_change = text_wakeup(doc);
     n.build_widget = [view](WidgetNode& wn) {
-        wn.edit_state = view;
+        wn.set_state(view);
         wn.focus_policy = FocusPolicy::tab_and_click;
         // A sideways swipe scrolls it (up and down are the tree's); a press or drag in the minimap
         // scrolls to where it lands.
@@ -449,11 +460,9 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
     n.id = next_id++;
     n.is_leaf = true;
     n.layout_kind = LayoutKind::Canvas;
-    n.on_change = [&doc](std::function<void()> dirty) {
-        return doc.on_change().connect([dirty = std::move(dirty)](const text::Change&) { dirty(); });
-    };
+    n.on_change = text_wakeup(doc);
     n.build_widget = [editor](WidgetNode& wn) {
-        wn.edit_state = std::shared_ptr<text::View>(editor, &editor->view);
+        wn.set_state(std::shared_ptr<text::View>(editor, &editor->view));
         wn.focus_policy = FocusPolicy::tab_and_click;
         wn.visual_state.cursor = CursorShape::Text;
         wn.access = [editor] {

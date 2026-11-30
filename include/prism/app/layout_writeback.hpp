@@ -117,7 +117,7 @@ inline bool update_split_state(LayoutNode& layout_node) {
                              && !layout_node.split_sizes.empty();
     if (is_split_container && layout_node.source) {
         {
-            if (auto* ss = std::any_cast<SplitState>(&layout_node.source->edit_state); ss && ss->engaged) {
+            if (auto* ss = layout_node.source->find_state<SplitState>(); ss && ss->engaged) {
                 bool vertical = (layout_node.kind == LayoutNode::Kind::Column);
                 float available = vertical ? layout_node.allocated.extent.h.raw()
                                             : layout_node.allocated.extent.w.raw();

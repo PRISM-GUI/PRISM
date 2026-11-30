@@ -6,6 +6,7 @@
 #include <prism/core/types.hpp>
 #include <prism/core/reflect_annotations.hpp>
 #include <prism/core/reflect_leaf.hpp>
+#include <prism/core/visibility.hpp>
 #include <prism/ui/text_edit.hpp>
 #include <prism/ui/widget_node.hpp>
 
@@ -394,7 +395,8 @@ struct HeaderDrag {
     bool moving = false;
 };
 
-struct TableState {
+struct PRISM_SHARED_TYPE TableState {
+    PRISM_SHARED_TYPE_TAG
     size_t column_count = 0;
     // The first frame showing rows moved by a data change or a re-sort: a body click hit-tested
     // against an earlier frame is dropped (see WidgetTree::input_frame).

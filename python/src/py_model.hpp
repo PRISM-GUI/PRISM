@@ -630,6 +630,8 @@ void bind_list(nb::module_& m, const char* suffix) {
     nb::class_<ListHandle<T>>(m, list_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
         .def(nb::init<>()).def("push", &ListHandle<T>::push).def("erase", &ListHandle<T>::erase)
         .def("set", &ListHandle<T>::set).def("replace_all", &ListHandle<T>::replace_all)
+        .def("move", &ListHandle<T>::move, nb::arg("from"), nb::arg("to"),
+             "Move the item at index from to index to, shifting the others.")
         .def("size", &ListHandle<T>::size).def("get", &ListHandle<T>::get).def("to_list", &ListHandle<T>::to_list)
         .def("observe_insert", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<ListHandle<T>&>(self).observe_insert(cb), cb);
@@ -644,6 +646,8 @@ void bind_list(nb::module_& m, const char* suffix) {
     std::string bound_list_name = std::string("BoundList") + suffix;
     nb::class_<BoundList<T>>(m, bound_list_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
         .def("push", &BoundList<T>::push).def("erase", &BoundList<T>::erase).def("set", &BoundList<T>::set).def("replace_all", &BoundList<T>::replace_all)
+        .def("move", &BoundList<T>::move, nb::arg("from"), nb::arg("to"),
+             "Move the item at index from to index to, shifting the others (the tab drag does this).")
         .def("size", &BoundList<T>::size).def("get", &BoundList<T>::get).def("to_list", &BoundList<T>::to_list)
         .def("observe_insert", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundList<T>&>(self).observe_insert(cb), cb);

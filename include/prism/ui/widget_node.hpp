@@ -11,6 +11,7 @@
 #include <prism/input/input_event.hpp>
 #include <prism/ui/node.hpp>
 #include <prism/core/reflect.hpp>
+#include <prism/core/visibility.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -142,6 +143,10 @@ struct WidgetNode {
 
     template <typename S>
     S& get_or_create() {
+        static_assert(shared_type_tagged<S>(), "state type is not marked PRISM_SHARED_TYPE + "
+                                             "PRISM_SHARED_TYPE_TAG (core/visibility.hpp): with "
+                                             "hidden symbols its type_info is not shared, and libc++ "
+                                             "compares type_info by address");
         auto* p = std::any_cast<S>(&edit_state);
         if (!p) {
             edit_state = S{};
@@ -154,9 +159,30 @@ struct WidgetNode {
     // a shared default-constructed one otherwise.
     template <typename S>
     const S& peek() const {
+        static_assert(shared_type_tagged<S>(), "state type is not marked PRISM_SHARED_TYPE + PRISM_SHARED_TYPE_TAG");
         static const S default_state;
         auto* p = std::any_cast<S>(&edit_state);
         return p ? *p : default_state;
+    }
+
+    // The stored state, or null. The checked way to read edit_state by type.
+    template <typename S>
+    S* find_state() {
+        static_assert(shared_type_tagged<S>(), "state type is not marked PRISM_SHARED_TYPE + PRISM_SHARED_TYPE_TAG");
+        return std::any_cast<S>(&edit_state);
+    }
+
+    template <typename S>
+    const S* find_state() const {
+        static_assert(shared_type_tagged<S>(), "state type is not marked PRISM_SHARED_TYPE + PRISM_SHARED_TYPE_TAG");
+        return std::any_cast<S>(&edit_state);
+    }
+
+    // The checked way to write edit_state by type.
+    template <typename S>
+    void set_state(S state) {
+        static_assert(shared_type_tagged<S>(), "state type is not marked PRISM_SHARED_TYPE + PRISM_SHARED_TYPE_TAG");
+        edit_state = std::move(state);
     }
 
     DrawList draws;
@@ -235,7 +261,8 @@ inline void mark_relayout(WidgetNode& node) {
     flag_up(node.mark->up);
 }
 
-struct VirtualListState {
+struct PRISM_SHARED_TYPE VirtualListState {
+    PRISM_SHARED_TYPE_TAG
     ItemCount item_count{0};
     Height item_height{0};
     DY scroll_offset{0};
@@ -256,7 +283,8 @@ struct VirtualListState {
     std::function<void(WidgetNode&)> unbind_row;
 };
 
-struct TabsState {
+struct PRISM_SHARED_TYPE TabsState {
+    PRISM_SHARED_TYPE_TAG
     std::shared_ptr<std::vector<std::string>> tab_names;
     std::vector<std::function<void(Node&)>> tab_node_builders;
     std::function<size_t()> get_selected;

@@ -3,6 +3,7 @@
 
 #include <prism/ui/delegate.hpp>
 #include <prism/core/field.hpp>
+#include <prism/core/visibility.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/app/widget_tree.hpp>
@@ -487,7 +488,8 @@ TEST_CASE("FocusPolicy: enum delegates are focusable") {
 
 // --- get_or_create tests ---
 
-struct CustomEditState {
+struct PRISM_SHARED_TYPE CustomEditState {
+    PRISM_SHARED_TYPE_TAG
     int cursor = 0;
     bool open = false;
 };
@@ -525,7 +527,8 @@ TEST_CASE("Checkbox observer fires on toggle") {
 
 // --- User-defined sentinel: a Knob with custom edit state ---
 
-struct KnobEditState {
+struct PRISM_SHARED_TYPE KnobEditState {
+    PRISM_SHARED_TYPE_TAG
     bool dragging = false;
 };
 

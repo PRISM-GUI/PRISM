@@ -384,4 +384,10 @@ void Document::set_history(History history) {
     history_ = std::move(history);
 }
 
+void Document::set_language(std::string name) {
+    if (name == language_) return;
+    language_ = std::move(name);
+    language_changed_.emit();
+}
+
 } // namespace prism::text

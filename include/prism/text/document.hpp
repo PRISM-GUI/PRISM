@@ -142,7 +142,15 @@ public:
     // Undo and redo go where the delegate says; passing {} takes the local stack back.
     void set_history(History history);
 
+    // The language a code view of this document highlights by (a name text::language knows:
+    // "cpp", "python"...). Every view of the document follows it; empty leaves each view's own.
+    // What an app sets when a file opens, so the editor showing it changes colors with it.
+    void set_language(std::string name);
+    [[nodiscard]] const std::string& language() const { return language_; }
+
     core::SenderHub<const Change&>& on_change() { return changed_; }
+    // The language changed, no text did: a view resets its highlighting and draws again.
+    core::SenderHub<>& on_language_change() { return language_changed_; }
 
 private:
     struct Bytes {
@@ -160,6 +168,8 @@ private:
 
     core::SumTree<Block, std::size_t, Bytes> blocks_;
     core::SenderHub<const Change&> changed_;
+    std::string language_{};
+    core::SenderHub<> language_changed_;
     std::vector<Step> undo_, redo_;
     bool grouping_ = false;
     Position replayed_at_{};

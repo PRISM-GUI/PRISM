@@ -228,3 +228,27 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
     else if (nb::isinstance<BoundList<std::string>>(h)) place(nb::cast<BoundList<std::string>&>(h));
     else throw nb::type_error("ViewBuilder.list: unsupported handle type");
 }
+
+// An editor area as a strip of tabs, one per open file: the list's items are the tab titles,
+// `build(vb, name)` places the shown tab's page.
+inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
+                                      bool closable, bool reorderable) {
+    if (!nb::isinstance<BoundList<std::string>>(files))
+        throw nb::type_error("ViewBuilder.document_tabs: needs a list_field() handle of file names (str)");
+    if (!nb::isinstance<BoundTabs>(shown))
+        throw nb::type_error("ViewBuilder.document_tabs: needs a prism.tabs() handle");
+    if (!nb::isinstance<nb::callable>(build))
+        throw nb::type_error("ViewBuilder.document_tabs: build must be callable as build(vb, name)");
+    auto& names = *nb::cast<BoundList<std::string>&>(files).list;
+    auto holder = std::make_shared<PyHolder>(std::move(build));
+    auto handle = vb.tabs(*nb::cast<BoundTabs&>(shown).field, names,
+                          [](const std::string& name) { return name; },
+                          // Built on the logic thread when that tab is shown: take the GIL there.
+                          [holder](ViewBuilder& inner, const std::string& name) {
+                              nb::gil_scoped_acquire gil;
+                              try { holder->obj(nb::cast(&inner, nb::rv_policy::reference), nb::cast(name)); }
+                              catch (...) { report_python_callback_error(); }
+                          });
+    if (closable) std::move(handle).closable();
+    if (reorderable) std::move(handle).reorderable();
+}

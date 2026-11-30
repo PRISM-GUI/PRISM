@@ -12,6 +12,7 @@
 #include <prism/render/draw_list.hpp>
 #include <prism/core/enum_names.hpp>
 #include <prism/core/field.hpp>
+#include <prism/core/visibility.hpp>
 #include <prism/input/input_event.hpp>
 
 #include <fmt/format.h>
@@ -140,7 +141,8 @@ struct TextArea {
 inline Width char_width(float font_size) { return Width{0.6f * font_size}; }
 
 // Ephemeral cursor state for text editing delegates
-struct TextEditState {
+struct PRISM_SHARED_TYPE TextEditState {
+    PRISM_SHARED_TYPE_TAG
     size_t cursor = 0;
     std::optional<size_t> anchor;   // selection start; empty when nothing is selected
     bool dragging = false;   // a mouse press started a selection drag
@@ -155,7 +157,8 @@ struct TextEditState {
 };
 
 // Ephemeral cursor state for multiline text editing
-struct TextAreaEditState {
+struct PRISM_SHARED_TYPE TextAreaEditState {
+    PRISM_SHARED_TYPE_TAG
     size_t cursor = 0;
     std::optional<size_t> anchor;
     bool dragging = false;
@@ -177,7 +180,8 @@ struct TextAreaEditState {
 };
 
 // Ephemeral scroll state (stored in WidgetNode::edit_state)
-struct ScrollState {
+struct PRISM_SHARED_TYPE ScrollState {
+    PRISM_SHARED_TYPE_TAG
     DY offset_y{0};
     DX offset_x{0};
     Height content_h{0};
@@ -190,7 +194,8 @@ struct ScrollState {
 };
 
 // Ephemeral split-pane state (stored in WidgetNode::edit_state on a Row/Column container)
-struct SplitState {
+struct PRISM_SHARED_TYPE SplitState {
+    PRISM_SHARED_TYPE_TAG
     bool engaged = false;           // true once the user has dragged a handle at least once
     std::vector<float> pane_sizes;  // main-axis size per pane (excludes Handle thickness); valid when engaged
 };
@@ -240,7 +245,8 @@ struct Menu {
 };
 
 // The highlighted item of each open panel: the popup, then each submenu open beside it.
-struct MenuEditState {
+struct PRISM_SHARED_TYPE MenuEditState {
+    PRISM_SHARED_TYPE_TAG
     std::vector<std::size_t> path{0};
     bool opener_highlighted = false;   // the last panel's highlighted item has a submenu
     std::optional<Point> pointer{};    // where the last pointer move was
@@ -328,7 +334,8 @@ private:
 };
 
 // Ephemeral state for open dropdown popup
-struct DropdownEditState {
+struct PRISM_SHARED_TYPE DropdownEditState {
+    PRISM_SHARED_TYPE_TAG
     bool open = false;
     size_t highlighted = 0;
     Rect popup_rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
@@ -342,7 +349,8 @@ struct Hsv {
 // Ephemeral state for an open color picker. `hsv` is the color being picked: it keeps a hue that
 // the color itself has lost (black, greys). `square` is the saturation/value image, drawn for
 // `square_hue`.
-struct ColorEditState {
+struct PRISM_SHARED_TYPE ColorEditState {
+    PRISM_SHARED_TYPE_TAG
     enum class Drag { none, square, bar };
     bool open = false;
     Hsv hsv{};
@@ -369,7 +377,8 @@ struct TabBar<S> {
 };
 
 // Ephemeral state for tab bar hover tracking and header hit regions
-struct TabBarEditState {
+struct PRISM_SHARED_TYPE TabBarEditState {
+    PRISM_SHARED_TYPE_TAG
     std::optional<size_t> hovered_tab;
     std::vector<std::pair<X, X>> header_x_ranges;
     // Closing tabs (vb.tabs with TabActions::close): which have a button, what it does, and where
@@ -387,6 +396,9 @@ struct TabBarEditState {
 // Type-erased ephemeral widget state stored in WidgetNode::edit_state.
 // Any default-constructible type can be stored; get_or_create<S>() provides
 // typed access with lazy initialization.
+// A state type must carry PRISM_SHARED_TYPE (core/visibility.hpp): libc++ compares type_info by
+// address, and a client built with hidden symbols (the Python extension) would otherwise hold a
+// private type_info and miss state libprism wrote.
 using EditState = std::any;
 
 // WidgetNode is defined in widget_tree.hpp; declared here so delegate
@@ -1044,7 +1056,8 @@ struct Widget<Color> {
 };
 
 // Ephemeral state for an open date picker: the month the calendar shows.
-struct DateEditState {
+struct PRISM_SHARED_TYPE DateEditState {
+    PRISM_SHARED_TYPE_TAG
     bool open = false;
     std::chrono::year_month shown{std::chrono::year{1970}, std::chrono::January};
     Rect popup_rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
@@ -1071,7 +1084,8 @@ struct TimeOfDay {
 
 // Ephemeral state of a time field: the part the keys act on, and a first digit typed into it
 // that a second one may complete.
-struct TimeEditState {
+struct PRISM_SHARED_TYPE TimeEditState {
+    PRISM_SHARED_TYPE_TAG
     enum class Part { hour, minute };
     Part part = Part::hour;
     std::optional<int> pending{};

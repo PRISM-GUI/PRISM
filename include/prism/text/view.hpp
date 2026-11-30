@@ -4,6 +4,7 @@
 #include <prism/core/field.hpp>
 #include <prism/core/sum_tree.hpp>
 #include <prism/core/types.hpp>
+#include <prism/core/visibility.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/text/document.hpp>
 #include <prism/text/highlight.hpp>
@@ -42,8 +43,9 @@ struct PeerMark {
     bool operator==(const PeerMark&) const = default;
 };
 
-class View {
+class PRISM_SHARED_TYPE View {
 public:
+    PRISM_SHARED_TYPE_TAG
     explicit View(Document& doc, ViewOptions options = {});
     View(const View&) = delete;
     View& operator=(const View&) = delete;
@@ -80,6 +82,10 @@ public:
     // what a view does between frames, so a jump far down does not wait for every line above.
     // Returns whether any are left.
     bool highlight_ahead(std::size_t lines);
+
+    // The rules this view highlights by: the document's language when it has one (set_language),
+    // the options' otherwise.
+    [[nodiscard]] const Highlighter* highlighter() const { return highlighter_; }
 
     // What an editor shows over the text: the caret, and the selection between it and the anchor.
     struct Marks {
@@ -134,6 +140,7 @@ private:
 
     Document& doc_;
     ViewOptions options_;
+    const Highlighter* highlighter_ = nullptr;
     LayoutStyle style_{};        // what the cache and the estimates were made with
     core::SumTree<float, Heights, HeightOf> heights_;
     std::unordered_map<Key, BlockLayout, KeyHash> cache_;
@@ -153,6 +160,10 @@ private:
     std::size_t first_drawn_ = 0;
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
+    core::Connection language_;
+
+    const Highlighter* resolve_highlighter() const;
+    void follow_language();
 
     float estimate(const Block& b) const;
     void reset_heights();

@@ -50,4 +50,9 @@ struct Language final : Highlighter {
 // "json", "toml", "markdown"...); one with no rules for a name it does not know.
 [[nodiscard]] const Language& language(std::string_view name);
 
+// The spans a document's language gives one block, highlighted from the document's first block.
+// Empty when the document has no language, or the block is past its end.
+// simplify: highlights every block before it; enough for tooling, not for drawing a view.
+[[nodiscard]] std::vector<Span> highlighted_spans(const Document& doc, std::size_t block);
+
 } // namespace prism::text

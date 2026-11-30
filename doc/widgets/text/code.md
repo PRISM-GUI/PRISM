@@ -26,6 +26,21 @@ The [Text and code page](../text.md) shows a C++ editor.
 
 A name it does not know gives a language with no rules: plain text.
 
+## The document's language
+
+A document can carry its own language, which every view of it follows: an editor that shows
+several documents (a file per tab) sets it when a file opens instead of fixing a language at
+build time.
+
+```cpp
+sql.set_language("python");   // every code editor showing it recolors, on the next frame
+const std::string& name = sql.language();   // "" leaves each view's own language alone
+```
+
+`View::highlighter()` tells which rules a view is highlighting by, and
+`text::highlighted_spans(doc, block)` gives one block's colored spans as data, for tooling.
+From Python: `doc.set_language(name)`, `doc.language`, `doc.highlighted(block)`.
+
 The languages are rules written as data: a list of keywords, a list of types, what a comment
 and a string look like. A word followed by `(` is a function call.
 Colors follow the theme, so a dark theme never gets a color it cannot show.

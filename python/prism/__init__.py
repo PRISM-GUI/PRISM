@@ -320,7 +320,9 @@ def _disconnect_model_observers(model):
     fields = d.get("_prism_fields", {})
     for h in list(fields.values()):
         _disconnect_keepalive(h)
-    _disconnect_keepalive(model)  # future: model may carry its own _prism_keepalive directly
+    _disconnect_keepalive(
+        model
+    )  # future: model may carry its own _prism_keepalive directly
 
 
 def _clear_model_observers(model):
@@ -463,7 +465,7 @@ class _Descriptor:
 
     def __init__(self):
         self.name = None
-        self.tooltip = None   # shown when the pointer rests on the field's widget
+        self.tooltip = None  # shown when the pointer rests on the field's widget
 
     def __set_name__(self, owner, name):
         self.name = name
@@ -496,8 +498,15 @@ class _FieldDescriptor(_Descriptor):
         # allocate via Model's internal add_* (no keep_alive cycle — Model owns slots)
         if self.kind == "slider":
             mn, mx = self.meta["range"]
-            h = instance._add_slider_internal(self.default, mn, mx, self.meta["orientation"],
-                                              self.meta["step"], self.meta["label"], self.meta["unit"])
+            h = instance._add_slider_internal(
+                self.default,
+                mn,
+                mx,
+                self.meta["orientation"],
+                self.meta["step"],
+                self.meta["label"],
+                self.meta["unit"],
+            )
         elif self.kind == "checkbox":
             h = instance._add_checkbox_internal(self.default, self.meta["label"])
         elif self.kind == "expander":
@@ -514,32 +523,54 @@ class _FieldDescriptor(_Descriptor):
             m = self.meta
             h = instance._add_picture_internal(m["path"], m["size"], m["description"])
         elif self.kind == "choice":
-            h = instance._add_choice_internal(self.default, self.meta["options"], self.meta["placeholder"])
+            h = instance._add_choice_internal(
+                self.default, self.meta["options"], self.meta["placeholder"]
+            )
         elif self.kind == "radio":
             h = instance._add_radio_internal(self.default, self.meta["options"])
         elif self.kind == "spinbox":
             m = self.meta
-            alloc = instance._add_spinbox_int_internal if m["int"] else instance._add_spinbox_float_internal
+            alloc = (
+                instance._add_spinbox_int_internal
+                if m["int"]
+                else instance._add_spinbox_float_internal
+            )
             h = alloc(self.default, m["min"], m["max"], m["step"])
         elif self.kind == "progress":
             m = self.meta
-            h = instance._add_progress_internal(self.default, m["min"], m["max"], m["label"], m["busy"])
+            h = instance._add_progress_internal(
+                self.default, m["min"], m["max"], m["label"], m["busy"]
+            )
         elif self.kind == "button":
-            h = instance._add_button_internal(self.meta["text"], self.meta["icon"], self.meta["shortcut"],
-                                              self.meta["checked"])
+            h = instance._add_button_internal(
+                self.meta["text"],
+                self.meta["icon"],
+                self.meta["shortcut"],
+                self.meta["checked"],
+            )
         elif self.kind == "combobox":
-            h = instance._add_combobox_internal(self.default, self.meta["options"], self.meta["placeholder"])
+            h = instance._add_combobox_internal(
+                self.default, self.meta["options"], self.meta["placeholder"]
+            )
         elif self.kind == "popup":
             h = instance._add_popup_internal(self.meta["modal"])
         elif self.kind == "label":
-            h = instance._add_label_internal(self.default, self.meta["heading"], self.meta["wrap"])
+            h = instance._add_label_internal(
+                self.default, self.meta["heading"], self.meta["wrap"]
+            )
         elif self.kind == "text_field":
             m = self.meta
-            add = instance._add_password_internal if m["password"] else instance._add_text_field_internal
+            add = (
+                instance._add_password_internal
+                if m["password"]
+                else instance._add_text_field_internal
+            )
             h = add(self.default, m["placeholder"], m["max_length"])
         elif self.kind == "text_area":
             m = self.meta
-            h = instance._add_text_area_internal(self.default, m["rows"], m["read_only"], m["placeholder"])
+            h = instance._add_text_area_internal(
+                self.default, m["rows"], m["read_only"], m["placeholder"]
+            )
         elif self.kind == "tabs":
             h = instance._add_tabs_internal(self.default)
         elif self.kind == "dialog":
@@ -593,8 +624,18 @@ def field(default, validator=None, *, tooltip=None):
     return _tooltipped(_FieldDescriptor(default, validator=validator), tooltip)
 
 
-def slider(default, min=0.0, max=1.0, validator=None, *, orientation="horizontal", tooltip=None,
-           step=0.0, label="", unit=""):
+def slider(
+    default,
+    min=0.0,
+    max=1.0,
+    validator=None,
+    *,
+    orientation="horizontal",
+    tooltip=None,
+    step=0.0,
+    label="",
+    unit="",
+):
     """Value may be set from any thread (posted to the logic thread).
 
     Float field rendered as a ranged slider widget (C++ ``Slider<double>``
@@ -619,13 +660,21 @@ def slider(default, min=0.0, max=1.0, validator=None, *, orientation="horizontal
         raise ValueError(
             f"slider(): orientation must be 'horizontal' or 'vertical', got {orientation!r}"
         )
-    return _tooltipped(_FieldDescriptor(
-        float(default),
-        validator=validator,
-        kind="slider",
-        meta={"range": (float(min), float(max)), "orientation": orientation,
-              "step": float(step), "label": str(label), "unit": str(unit)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            float(default),
+            validator=validator,
+            kind="slider",
+            meta={
+                "range": (float(min), float(max)),
+                "orientation": orientation,
+                "step": float(step),
+                "label": str(label),
+                "unit": str(unit),
+            },
+        ),
+        tooltip,
+    )
 
 
 def checkbox(default, label=None, validator=None, *, tooltip=None):
@@ -634,9 +683,15 @@ def checkbox(default, label=None, validator=None, *, tooltip=None):
     Bool field rendered as a checkbox widget (C++ ``Checkbox`` delegate)
     showing ``label``.
     """
-    return _tooltipped(_FieldDescriptor(
-        bool(default), validator=validator, kind="checkbox", meta={"label": label or ""}
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            bool(default),
+            validator=validator,
+            kind="checkbox",
+            meta={"label": label or ""},
+        ),
+        tooltip,
+    )
 
 
 def choice(options, default=None, placeholder="", *, tooltip=None):
@@ -650,22 +705,34 @@ def choice(options, default=None, placeholder="", *, tooltip=None):
     options = [str(o) for o in options]
     if default is not None and default not in options:
         raise ValueError(f"choice(): {default!r} is not one of the options {options!r}")
-    return _tooltipped(_FieldDescriptor(default, kind="choice",
-                                        meta={"options": options, "placeholder": str(placeholder)}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            default,
+            kind="choice",
+            meta={"options": options, "placeholder": str(placeholder)},
+        ),
+        tooltip,
+    )
 
 
 def expander(title, open=False, *, tooltip=None):
     """The header of a section the user folds and unfolds (C++ ``Expander``), placed with
     ``vb.section(handle, fn)`` where ``fn(vb)`` places its content. ``.value`` is True while
     it is open; its content exists only then."""
-    return _tooltipped(_FieldDescriptor(bool(open), kind="expander", meta={"title": str(title)}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(bool(open), kind="expander", meta={"title": str(title)}),
+        tooltip,
+    )
 
 
 def link(text, url="", *, tooltip=None):
     """Text that opens ``url`` in the user's browser when clicked (C++ ``Link``). ``.value``
     counts the clicks, so ``handle.observe(cb)`` runs on each; with no ``url`` the click is
     the app's to act on."""
-    return _tooltipped(_FieldDescriptor(0, kind="link", meta={"text": str(text), "url": str(url)}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(0, kind="link", meta={"text": str(text), "url": str(url)}),
+        tooltip,
+    )
 
 
 def color(value="#000000", *, tooltip=None):
@@ -679,7 +746,9 @@ def color(value="#000000", *, tooltip=None):
 
 def _is_iso_date(text):
     try:
-        return bool(_re_mod.fullmatch(r"\d{4}-\d{2}-\d{2}", text)) and bool(_datetime_mod.date.fromisoformat(text))
+        return bool(_re_mod.fullmatch(r"\d{4}-\d{2}-\d{2}", text)) and bool(
+            _datetime_mod.date.fromisoformat(text)
+        )
     except ValueError:
         return False
 
@@ -708,9 +777,18 @@ def picture(path=None, *, width=None, height=None, description="", tooltip=None)
     fitted into ``width`` x ``height`` with its proportions kept. ``handle.load(path)`` shows
     another file; a file that cannot be read raises ``ValueError``."""
     size = None if width is None or height is None else (float(width), float(height))
-    return _tooltipped(_FieldDescriptor(0, kind="picture",
-                                        meta={"path": None if path is None else str(path), "size": size,
-                                              "description": str(description)}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            0,
+            kind="picture",
+            meta={
+                "path": None if path is None else str(path),
+                "size": size,
+                "description": str(description),
+            },
+        ),
+        tooltip,
+    )
 
 
 def radio(default, options, validator=None, *, tooltip=None):
@@ -723,7 +801,12 @@ def radio(default, options, validator=None, *, tooltip=None):
     options = [str(o) for o in options]
     if default not in options:
         raise ValueError(f"radio(): {default!r} is not one of the options {options!r}")
-    return _tooltipped(_FieldDescriptor(default, validator=validator, kind="radio", meta={"options": options}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            default, validator=validator, kind="radio", meta={"options": options}
+        ),
+        tooltip,
+    )
 
 
 def spinbox(default, min=0, max=100, step=1, validator=None, *, tooltip=None):
@@ -734,17 +817,29 @@ def spinbox(default, min=0, max=100, step=1, validator=None, *, tooltip=None):
     the steppers add ``step``; values set from Python are kept inside
     ``[min, max]``, like the widget's own.
     """
-    is_int = all(isinstance(v, int) and not isinstance(v, bool) for v in (default, step))
+    is_int = all(
+        isinstance(v, int) and not isinstance(v, bool) for v in (default, step)
+    )
     cast = int if is_int else float
-    return _tooltipped(_FieldDescriptor(
-        cast(default),
-        validator=validator,
-        kind="spinbox",
-        meta={"int": is_int, "min": cast(min), "max": cast(max), "step": cast(step)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            cast(default),
+            validator=validator,
+            kind="spinbox",
+            meta={
+                "int": is_int,
+                "min": cast(min),
+                "max": cast(max),
+                "step": cast(step),
+            },
+        ),
+        tooltip,
+    )
 
 
-def progress(default=0.0, min=0.0, max=1.0, label="", validator=None, *, busy=False, tooltip=None):
+def progress(
+    default=0.0, min=0.0, max=1.0, label="", validator=None, *, busy=False, tooltip=None
+):
     """Value may be set from any thread (posted to the logic thread).
 
     A display-only progress bar (C++ ``ProgressBar``) showing ``value`` within
@@ -752,12 +847,20 @@ def progress(default=0.0, min=0.0, max=1.0, label="", validator=None, *, busy=Fa
     ``handle.busy = True``) is for work of unknown length: a segment slides
     back and forth instead of showing the value.
     """
-    return _tooltipped(_FieldDescriptor(
-        float(default),
-        validator=validator,
-        kind="progress",
-        meta={"min": float(min), "max": float(max), "label": label, "busy": bool(busy)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            float(default),
+            validator=validator,
+            kind="progress",
+            meta={
+                "min": float(min),
+                "max": float(max),
+                "label": label,
+                "busy": bool(busy),
+            },
+        ),
+        tooltip,
+    )
 
 
 def button(text, icon=None, *, shortcut="", checked=None, tooltip=None):
@@ -768,11 +871,19 @@ def button(text, icon=None, *, shortcut="", checked=None, tooltip=None):
     from anywhere in the window, and is shown after the text. ``checked`` (True or False)
     makes it a toggle: each click flips ``handle.checked``, and it is drawn pressed while True.
     """
-    return _tooltipped(_FieldDescriptor(
-        0, kind="button", meta={"text": str(text), "icon": None if icon is None else str(icon),
-                                "shortcut": str(shortcut),
-                                "checked": None if checked is None else bool(checked)}
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            0,
+            kind="button",
+            meta={
+                "text": str(text),
+                "icon": None if icon is None else str(icon),
+                "shortcut": str(shortcut),
+                "checked": None if checked is None else bool(checked),
+            },
+        ),
+        tooltip,
+    )
 
 
 def combobox(default="", options=(), placeholder="", validator=None, *, tooltip=None):
@@ -782,41 +893,83 @@ def combobox(default="", options=(), placeholder="", validator=None, *, tooltip=
     ``.value`` is the text, which need not be one of the options;
     ``.options`` reads or replaces the suggestions.
     """
-    return _tooltipped(_FieldDescriptor(
-        str(default), validator=validator, kind="combobox",
-        meta={"options": [str(o) for o in options], "placeholder": str(placeholder)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            str(default),
+            validator=validator,
+            kind="combobox",
+            meta={
+                "options": [str(o) for o in options],
+                "placeholder": str(placeholder),
+            },
+        ),
+        tooltip,
+    )
 
 
 def label(text="", heading=False, *, wrap=False, tooltip=None):
     """Text shown, not edited (C++ ``Label``); ``heading`` makes it a title, ``wrap`` breaks it
     into lines to fit its width. ``.value`` is the text."""
-    return _tooltipped(_FieldDescriptor(str(text), kind="label",
-                                        meta={"heading": bool(heading), "wrap": bool(wrap)}), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            str(text), kind="label", meta={"heading": bool(heading), "wrap": bool(wrap)}
+        ),
+        tooltip,
+    )
 
 
-def text_field(default="", placeholder="", *, password=False, max_length=0, validator=None, tooltip=None):
+def text_field(
+    default="",
+    placeholder="",
+    *,
+    password=False,
+    max_length=0,
+    validator=None,
+    tooltip=None,
+):
     """One line of text the user types (C++ ``TextField``; ``password`` shows it as bullets, C++
     ``Password``). ``placeholder`` is shown greyed while it is empty; ``max_length`` > 0 caps
     the number of characters. ``.value`` is the text."""
-    return _tooltipped(_FieldDescriptor(
-        str(default), validator=validator, kind="text_field",
-        meta={"placeholder": str(placeholder), "password": bool(password), "max_length": int(max_length)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            str(default),
+            validator=validator,
+            kind="text_field",
+            meta={
+                "placeholder": str(placeholder),
+                "password": bool(password),
+                "max_length": int(max_length),
+            },
+        ),
+        tooltip,
+    )
 
 
 def text_area(default="", rows=6, read_only=False, placeholder="", *, tooltip=None):
     """Several lines of text (C++ ``TextArea``): edited in a monospace font, or, with
     ``read_only``, shown in the UI font and still selectable and copyable. ``.value`` is the text."""
-    return _tooltipped(_FieldDescriptor(
-        str(default), kind="text_area",
-        meta={"rows": int(rows), "read_only": bool(read_only), "placeholder": str(placeholder)},
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            str(default),
+            kind="text_area",
+            meta={
+                "rows": int(rows),
+                "read_only": bool(read_only),
+                "placeholder": str(placeholder),
+            },
+        ),
+        tooltip,
+    )
 
 
 def tabs(selected=0):
     """A tab bar (C++ ``TabBar``), placed with ``vb.tabs(handle, [(title, fn), ...])``.
-    ``.value`` is the selected page's index."""
+    ``.value`` is the selected page's index.
+
+    For a strip of tabs kept in step with a list (one document per open file),
+    use ``vb.document_tabs(files, shown, build)`` instead: the bar follows the
+    list, and its close button and tab drag change it.
+    """
     return _FieldDescriptor(int(selected), kind="tabs")
 
 
@@ -824,19 +977,38 @@ def dialog(title, message="", buttons=("OK",)):
     """A modal dialog (C++ ``Dialog``), placed with ``vb.dialog(handle)``. Set ``.open = True`` to
     ask; ``handle.on_choice(cb)`` runs ``cb(button)`` when the user picks one, and ``.chosen`` is
     the last pick (None after Escape)."""
-    return _FieldDescriptor(False, kind="dialog",
-                            meta={"title": str(title), "message": str(message), "buttons": [str(b) for b in buttons]})
+    return _FieldDescriptor(
+        False,
+        kind="dialog",
+        meta={
+            "title": str(title),
+            "message": str(message),
+            "buttons": [str(b) for b in buttons],
+        },
+    )
 
 
 def dock_group(*panels, active=0):
     """A dock group: these panels (by name) as tabs, ``active`` shown."""
-    return {"panels": list(panels), "active": int(active), "vertical": False, "sizes": [], "parts": []}
+    return {
+        "panels": list(panels),
+        "active": int(active),
+        "vertical": False,
+        "sizes": [],
+        "parts": [],
+    }
 
 
 def dock_split(*parts, vertical=False, sizes=None):
     """A dock split: ``parts`` (groups or splits) side by side, or above one another if
     ``vertical``; ``sizes`` along that axis (equal if None)."""
-    return {"panels": [], "active": 0, "vertical": bool(vertical), "sizes": list(sizes or []), "parts": list(parts)}
+    return {
+        "panels": [],
+        "active": 0,
+        "vertical": bool(vertical),
+        "sizes": list(sizes or []),
+        "parts": list(parts),
+    }
 
 
 def dock_layout(default):
@@ -855,19 +1027,31 @@ def _menu_items(items):
         if isinstance(it, str):
             it = {"separator": True} if it == "-" else {"text": it}
         elif not isinstance(it, dict):
-            raise TypeError(f"menu item: expected a str or a dict, got {type(it).__name__}")
-        unknown = set(it) - {"text", "shortcut", "enabled", "checked", "icon", "separator", "items"}
+            raise TypeError(
+                f"menu item: expected a str or a dict, got {type(it).__name__}"
+            )
+        unknown = set(it) - {
+            "text",
+            "shortcut",
+            "enabled",
+            "checked",
+            "icon",
+            "separator",
+            "items",
+        }
         if unknown:
             raise TypeError(f"menu item: unknown keys {sorted(unknown)}")
-        out.append({
-            "text": str(it.get("text", "")),
-            "shortcut": str(it.get("shortcut", "")),
-            "enabled": bool(it.get("enabled", True)),
-            "checked": None if it.get("checked") is None else bool(it["checked"]),
-            "icon": None if it.get("icon") is None else str(it["icon"]),
-            "separator": bool(it.get("separator", False)),
-            "items": _menu_items(it.get("items", [])),
-        })
+        out.append(
+            {
+                "text": str(it.get("text", "")),
+                "shortcut": str(it.get("shortcut", "")),
+                "enabled": bool(it.get("enabled", True)),
+                "checked": None if it.get("checked") is None else bool(it["checked"]),
+                "icon": None if it.get("icon") is None else str(it["icon"]),
+                "separator": bool(it.get("separator", False)),
+                "items": _menu_items(it.get("items", [])),
+            }
+        )
     return out
 
 
@@ -878,9 +1062,12 @@ def menu(title, items, *, tooltip=None):
     "icon": "save.svg"}``; ``{"text": "Recent", "items": [...]}`` opens a submenu. A shortcut
     chooses its item from anywhere in the window. ``handle.on_choice(cb)`` runs ``cb(label)``
     on each choice, submenu items included."""
-    return _tooltipped(_FieldDescriptor(
-        0, kind="menu", meta={"title": str(title), "items": _menu_items(items)}
-    ), tooltip)
+    return _tooltipped(
+        _FieldDescriptor(
+            0, kind="menu", meta={"title": str(title), "items": _menu_items(items)}
+        ),
+        tooltip,
+    )
 
 
 def context_menu(items):
@@ -1021,12 +1208,8 @@ class _DerivedDescriptor(_Descriptor):
             # break cycle: capture weakref + dep names (strings), not handles or instance
             wref2 = _wr_mod.ref(instance)
             orig2 = self.fn
-            call_fn = (
-                lambda _w=wref2, _f=orig2, _ns=dep_names: _f(
-                    *[getattr(_w(), n).value for n in _ns]
-                )
-                if _w() is not None
-                else None
+            call_fn = lambda _w=wref2, _f=orig2, _ns=dep_names: (
+                _f(*[getattr(_w(), n).value for n in _ns]) if _w() is not None else None
             )  # type: ignore[no-untyped-call]
             probe_fn = lambda: self.fn(*[h.value for h in dep_handles])  # type: ignore[no-untyped-call]
         else:
@@ -1045,7 +1228,9 @@ class _DerivedDescriptor(_Descriptor):
                 ) from exc
             kind = _kind_of(probe, "derived")
 
-        h = getattr(instance, f"_add_derived_{kind}_internal")(call_fn, self.name, *dep_handles)  # type: ignore[attr-defined]
+        h = getattr(instance, f"_add_derived_{kind}_internal")(
+            call_fn, self.name, *dep_handles
+        )  # type: ignore[attr-defined]
         cache[self.name] = h
         return h
 
@@ -1058,8 +1243,12 @@ class _DerivedDescriptor(_Descriptor):
         try:
             probe = self.fn(_Reads(instance, read))
         except Exception as exc:
-            raise TypeError(f"derived '{self.name}': its first call raised {exc!r}") from exc
-        kind = _kind_of(self.type_hint if self.type_hint is not None else probe, "derived")
+            raise TypeError(
+                f"derived '{self.name}': its first call raised {exc!r}"
+            ) from exc
+        kind = _kind_of(
+            self.type_hint if self.type_hint is not None else probe, "derived"
+        )
         followed = set(read)
         wref = _wr_mod.ref(instance)
         orig = self.fn
@@ -1079,7 +1268,9 @@ class _DerivedDescriptor(_Descriptor):
             return result
 
         deps = [getattr(instance, n) for n in sorted(read)]
-        h = getattr(instance, f"_add_derived_{kind}_internal")(call_fn, self.name, *deps)  # type: ignore[attr-defined]
+        h = getattr(instance, f"_add_derived_{kind}_internal")(
+            call_fn, self.name, *deps
+        )  # type: ignore[attr-defined]
         handle.append(_wr_mod.ref(h))
         cache[self.name] = h
         return h
@@ -1139,7 +1330,9 @@ def derived(fn=None, *deps, type_hint=None, tooltip=None):
     all_deps = (fn,) + deps if fn is not None else deps
 
     def decorator(func):
-        return _tooltipped(_DerivedDescriptor(func, *all_deps, type_hint=type_hint), tooltip)
+        return _tooltipped(
+            _DerivedDescriptor(func, *all_deps, type_hint=type_hint), tooltip
+        )
 
     return decorator
 
@@ -1225,8 +1418,9 @@ def list_field(default=None):
     Each of ``push``/``erase``/``set``/``replace_all`` is one posted, atomic
     operation on the logic thread — there is no read-modify-write hazard
     the way there is for a plain field, so no ``add()`` analogue is needed.
-    ``size()``/``to_list()`` are dispatched reads: they block the calling
-    thread until the logic thread answers.
+    ``move(from, to)`` puts the item at *from* at index *to* (the tab drag
+    calls it); ``size()``/``to_list()`` are dispatched reads: they block the
+    calling thread until the logic thread answers.
 
     The element type is inferred from the first element of *default*
     (int/float/str; an empty or missing default creates a str list). A
@@ -1260,8 +1454,15 @@ def document(text="", *, markdown=False):
 
     The handle: ``.text`` (read), ``.set_text(text, markdown=False)`` (a load: no undo back),
     ``.to_markdown()``, ``.find_all(needle)`` (byte offsets), ``.replace_all(needle, with_)`` (one
-    undo step), ``.observe(callback)`` (called with no argument after each change). Any thread:
-    reads wait for the logic thread, edits are posted to it.
+    undo step), ``.observe(callback)`` (called with no argument after each change).
+    ``.set_language(name)`` / ``.language`` change what the syntax highlighter colors with; every
+    code editor showing the document follows, whatever language it was built with.
+    ``.highlighted(block)`` gives one block's spans as ``(start, end, style)`` tuples. Any thread:
+    reads wait for the logic thread, edits and set_language are posted to it.
+
+    A file opened at run time gets its own document, and its own undo, from
+    ``m.new_document(text)``; ``vb.document_tabs(files, shown, build)`` shows one
+    such document per tab of an editor area.
 
     Usage::
 
@@ -1382,7 +1583,11 @@ class _TableDescriptor(_Descriptor):
         cache, h = self._cached(instance)
         if h is not None:
             return h
-        src = self.source() if callable(self.source) and not hasattr(self.source, "row_count") else self.source
+        src = (
+            self.source()
+            if callable(self.source) and not hasattr(self.source, "row_count")
+            else self.source
+        )
         h = instance._add_table_internal(src)  # type: ignore[attr-defined]
         cache[self.name] = h
         return h

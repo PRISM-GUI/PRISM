@@ -245,4 +245,16 @@ const Language& language(std::string_view name) {
     return languages[std::size(languages) - 1];
 }
 
+std::vector<Span> highlighted_spans(const Document& doc, std::size_t block) {
+    std::vector<Span> spans;
+    if (doc.language().empty() || block >= doc.size()) return spans;
+    const Language& lang = language(doc.language());
+    Highlighter::State before = 0;
+    for (std::size_t i = 0; i <= block; ++i) {
+        spans.clear();
+        before = lang.highlight(doc[i].text, before, spans);
+    }
+    return spans;
+}
+
 } // namespace prism::text

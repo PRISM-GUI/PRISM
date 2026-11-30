@@ -725,6 +725,10 @@ struct ListHandle {
         List<T>* p = list.get();
         list_op_dispatch(list, [p, vec = std::move(vec)]() mutable { p->replace_all(vec); });
     }
+    void move(size_t from, size_t to) {
+        List<T>* p = list.get();
+        list_op_dispatch(list, [p, from, to](){ if (from < p->size() && to < p->size()) p->move(from, to); });
+    }
     size_t size() const {
         List<T>* p = list.get();
         return dispatch_sync_read<size_t>([p](){ return p->size(); });
@@ -789,6 +793,8 @@ struct BoundList {
     void push(T v) { if(list) { auto* p=list; list_op_dispatch(owner, [p, v=std::move(v)]() mutable { p->push_back(std::move(v)); }); } }
     void erase(size_t i) { if(list) { auto* p=list; list_op_dispatch(owner, [p,i](){ if(i<p->size()) p->erase(i); }); } }
     void set(size_t i, T v) { if(list) { auto* p=list; list_op_dispatch(owner, [p,i,v=std::move(v)]() mutable { if(i<p->size()) p->set(i,std::move(v)); }); } }
+    // A row moved to another place (a tab dragged along its bar calls it too).
+    void move(size_t from, size_t to) { if(list) { auto* p=list; list_op_dispatch(owner, [p,from,to](){ if(from<p->size() && to<p->size()) p->move(from,to); }); } }
     void replace_all(nb::list py) { if(!list) return; std::vector<T> vec; vec.reserve(nb::len(py)); for(auto h:py) vec.push_back(nb::cast<T>(h)); auto* p=list; list_op_dispatch(owner, [p, vec=std::move(vec)]() mutable { p->replace_all(vec); }); }
     size_t size() const {
         if (!list) return 0;
