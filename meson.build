@@ -6,7 +6,7 @@
 #   meson setup builddir -Dsdl3:werror=false -Dsdl3:warning_level=0
 # sdl3_ttf's own wrap doesn't hit this in practice here, but is listed for the same intent.
 project('prism', 'cpp',
-  version : '0.1.2',
+  version : '0.1.3',
   default_options : [
     'cpp_std=c++26',
     'warning_level=3',
