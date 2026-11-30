@@ -28,12 +28,17 @@ if python3.found()
       prism_cpp_args += ['-DPRISM_PYTHON_MARKDOWN']
     endif
 
+    # The stable ABI from 3.12 (nanobind's floor): one abi3 wheel per platform serves every later
+    # CPython. A free-threaded interpreter has no stable ABI, so it gets its own build.
+    prism_limited_api = python3.get_variable('Py_GIL_DISABLED', 0) == 0 ? '3.12' : ''
+
     _prism_ext = python3.extension_module('_prism_ext',
       '../src/prism_ext.cpp', python_markdown,
       dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps,
       link_args : prism_link_args,
       cpp_args : prism_cpp_args,
       subdir : 'prism',
+      limited_api : prism_limited_api,
       install : true,
       override_options : ['werror=false', 'warning_level=0'],
     )

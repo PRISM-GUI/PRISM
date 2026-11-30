@@ -810,6 +810,6 @@ static void final_drain_before_close() {
     // model_app()), same guard as the spins/waits above — only re-release if we
     // actually hold it.
     std::optional<nb::gil_scoped_release> rel;
-    if (Py_IsInitialized() && PyGILState_Check()) rel.emplace();
+    if (Py_IsInitialized() && holds_gil()) rel.emplace();
     fut.wait();
 }

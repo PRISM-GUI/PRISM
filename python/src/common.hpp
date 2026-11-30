@@ -11,6 +11,17 @@
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/tuple.h>
 
+#ifdef Py_LIMITED_API
+// The abi3 build sees only the stable ABI's headers, which leave PyGILState_Check out, though it
+// is a documented public function every CPython since 3.4 exports. The glue needs it to know
+// whether to release the GIL before waiting; PyGILState_Ensure would answer too, but must not run
+// while the interpreter finalizes, where this one is safe.
+extern "C" int PyGILState_Check(void);
+#endif
+
+// Whether this thread holds the GIL.
+inline bool holds_gil() { return PyGILState_Check() != 0; }
+
 #include <prism/core/field.hpp>
 #include <prism/render/image_decoder.hpp>
 #include <prism/core/shared.hpp>

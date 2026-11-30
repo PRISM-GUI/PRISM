@@ -118,7 +118,7 @@ static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
     // of how long we spin, so skip straight to the direct read/dispatch below instead of
     // burning the full 1000ms.
     if (g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
-        Py_IsInitialized() && PyGILState_Check()) {
+        Py_IsInitialized() && holds_gil()) {
         nb::gil_scoped_release release;
         for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -194,7 +194,7 @@ T dispatch_sync_read(std::function<T()> reader) {
     // thread under _run_headless's own gil_scoped_release (no GIL held here); skip the
     // spin there and fall straight through to the direct read below.
     if (g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
-        Py_IsInitialized() && PyGILState_Check()) {
+        Py_IsInitialized() && holds_gil()) {
         nb::gil_scoped_release release;
         for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -246,7 +246,7 @@ T dispatch_sync_read(std::function<T()> reader) {
     // waiting, same guard as the spins above (this thread may not hold the GIL here either).
     {
         std::optional<nb::gil_scoped_release> rel;
-        if (Py_IsInitialized() && PyGILState_Check()) rel.emplace();
+        if (Py_IsInitialized() && holds_gil()) rel.emplace();
         fut.wait();
     }
     return fut.get();
@@ -358,7 +358,7 @@ template <typename T> T apply_validator(nb::object self, T v);
 // used to duplicate this dance: PyHolder, SlotDerived, SlotTree, WeakCallback.
 static void release_py_object_guarded(nb::object& obj) {
     if (!obj.ptr()) return;
-    if (PyGILState_Check()) { obj.reset(); return; }
+    if (holds_gil()) { obj.reset(); return; }
     if (!Py_IsInitialized()) { obj.release(); return; }
     nb::gil_scoped_acquire g;
     obj.reset();
@@ -392,7 +392,7 @@ static void wait_for_context(const char* who) {
             if (g_ctx) return;
         }
         if (!g_run_guard.load(std::memory_order_acquire)) break;
-        if (PyGILState_Check()) {
+        if (holds_gil()) {
             nb::gil_scoped_release release;
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         } else {
