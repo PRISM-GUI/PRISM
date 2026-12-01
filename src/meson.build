@@ -133,7 +133,12 @@ endif
 # io::FileWatcher (doc/design/file-watching.md): hosted only; polling everywhere, the system's
 # own way where there is one.
 if host_machine.system() != 'none'
-  prism_lib_sources += ['io/file_watcher.cpp', 'io/file_watcher_poll.cpp', 'io/file_watcher_none.cpp']
+  prism_lib_sources += ['io/file_watcher.cpp', 'io/file_watcher_poll.cpp']
+  if host_machine.system() == 'linux'
+    prism_lib_sources += 'io/file_watcher_inotify.cpp'
+  else
+    prism_lib_sources += 'io/file_watcher_none.cpp'
+  endif
 endif
 if host_machine.system() != 'none'
   if profiling_enabled

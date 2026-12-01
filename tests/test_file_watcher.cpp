@@ -85,7 +85,11 @@ struct Collected {
 
 // The backends to run each case on: polling everywhere, plus the system's own where it has one.
 std::vector<std::optional<std::chrono::milliseconds>> backends() {
-    return {20ms};
+    std::vector<std::optional<std::chrono::milliseconds>> found{20ms};
+#if defined(__linux__) || defined(__APPLE__)
+    found.push_back(std::nullopt);
+#endif
+    return found;
 }
 
 WatchOptions options_for(std::optional<std::chrono::milliseconds> poll) {
@@ -310,6 +314,76 @@ TEST_CASE("a batch merges the changes of one path") {
     CHECK(merged({{b, K::modified}, {a, K::created}, {b, K::removed}}) ==
           std::vector<FileChange>{{b, K::removed}, {a, K::created}});   // first appearance order
     CHECK(merged({{a, K::modified}, {a, K::rescan}}) == std::vector<FileChange>{{a, K::rescan}});
+    // a removed folder stands for what was under it (rm -rf reports the files first)
+    CHECK(merged({{fs::path{"/d/e/f"}, K::removed}, {fs::path{"/d/e"}, K::removed}, {fs::path{"/d"}, K::removed},
+                  {fs::path{"/dx"}, K::removed}}) ==
+          std::vector<FileChange>{{fs::path{"/d"}, K::removed}, {fs::path{"/dx"}, K::removed}});
     prism::io::file_watcher_detail::Batcher empty;
     CHECK(empty.take().empty());
 }
+
+#ifdef __linux__
+// inotify only: a watch per folder, so what is skipped must cost nothing.
+
+TEST_CASE("skipped folders cost no watch") {
+    Tree tree;
+    fs::create_directories(tree.root / "src");
+    for (int i = 0; i < 100; ++i) fs::create_directories(tree.root / "build" / std::to_string(i));
+    Collected got;
+    auto options = options_for(std::nullopt);
+    options.skip = [](const fs::path& folder) { return folder.filename() == "build"; };
+    auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+    REQUIRE(watcher);
+    CHECK(watcher->watched_folders() == 2);   // the root and src
+}
+
+TEST_CASE("a folder that becomes skipped stops being watched") {
+    Tree tree;
+    Collected got;
+    auto options = options_for(std::nullopt);
+    options.skip = [](const fs::path& folder) { return fs::is_directory(folder / "meson-info"); };
+    auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+    REQUIRE(watcher);
+    fs::create_directories(tree.root / "sub");
+    CHECK(got.wait_for(tree.root / "sub", FileChangeKind::created));
+    CHECK(watcher->watched_folders() == 2);
+    fs::create_directories(tree.root / "sub/meson-info");   // as meson setup does
+    CHECK(got.wait_for(tree.root / "sub", FileChangeKind::rescan));
+    CHECK(watcher->watched_folders() == 1);
+    got.clear();
+    tree.write("sub/out.o");
+    settle();
+    CHECK(got.about(tree.root / "sub/out.o").empty());
+}
+
+TEST_CASE("removing a tree drops its watches") {
+    Tree tree;
+    fs::create_directories(tree.root / "d/e/f");
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, options_for(std::nullopt), got.sink());
+    REQUIRE(watcher);
+    CHECK(watcher->watched_folders() == 4);
+    fs::remove_all(tree.root / "d");
+    CHECK(got.wait_for(tree.root / "d", FileChangeKind::removed));
+    settle();
+    CHECK(watcher->watched_folders() == 1);
+}
+
+TEST_CASE("an overflow is a rescan of the root") {
+    Tree tree;
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, options_for(std::nullopt), got.sink());
+    REQUIRE(watcher);
+    prism::io::file_watcher_testing::overflow(*watcher);
+    CHECK(got.wait_for(tree.root, FileChangeKind::rescan));
+}
+
+TEST_CASE("a non-ASCII name is reported exactly") {
+    Tree tree;
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, options_for(std::nullopt), got.sink());
+    REQUIRE(watcher);
+    auto file = tree.write("\xc3\xa9\xe6\xbc\xa2.txt");
+    CHECK(got.wait_for(file, FileChangeKind::created));
+}
+#endif

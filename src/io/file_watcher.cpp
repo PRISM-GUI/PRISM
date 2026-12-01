@@ -23,10 +23,23 @@ void Batcher::add(FileChange change) {
     else kind = change.kind;
 }
 
+namespace {
+// Whether `path` lies under a folder removed in the same batch: that folder stands for it.
+bool under_removed(const std::filesystem::path& path, const std::map<std::filesystem::path, FileChangeKind>& kinds) {
+    for (auto parent = path.parent_path(); parent != parent.parent_path(); parent = parent.parent_path())
+        if (auto it = kinds.find(parent); it != kinds.end() && it->second == FileChangeKind::removed) return true;
+    return false;
+}
+} // namespace
+
 std::vector<FileChange> Batcher::take() {
     std::vector<FileChange> batch;
-    for (auto& path : order_)
-        if (auto it = kinds_.find(path); it != kinds_.end()) batch.push_back({path, it->second});
+    for (auto& path : order_) {
+        auto it = kinds_.find(path);
+        if (it == kinds_.end()) continue;
+        if (it->second == FileChangeKind::removed && under_removed(path, kinds_)) continue;
+        batch.push_back({path, it->second});
+    }
     order_.clear();
     kinds_.clear();
     return batch;
