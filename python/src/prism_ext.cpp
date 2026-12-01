@@ -12,6 +12,7 @@
 
 #include <prism/app/event_routing.hpp>
 #include <prism/ui/text_input_hooks.hpp>
+#include <prism/app/capturing_backend.hpp>
 
 struct DelayHeadlessBackend final : BackendBase {
     HeadlessWindow window_{0, {}};
@@ -967,6 +968,27 @@ static void bind_app(nb::module_& m) {
             g_headless_quit_requested.store(true, std::memory_order_release);
         }
         g_headless_cv.notify_all();
+    });
+    m.def("_probe_overflow", [](PyModel& model, std::vector<std::pair<int,int>> sizes) {   // PROBE, temporary
+        static auto measurer = prism::backends::headless_text_measurer();
+        WidgetTree tree{model};
+        tree.set_text_measurer(measurer.get());
+        std::shared_ptr<const prism::render::SceneSnapshot> snap;
+        std::uint64_t v = 0;
+        std::vector<std::tuple<int, float, float, float, std::string>> out;
+        for (auto [w, h] : sizes) {
+            for (int k = 0; k < 4; ++k) snap = tree.build_snapshot(w, h, ++v);
+            for (std::size_t i = 0; i < snap->draw_lists.size(); ++i) {
+                auto [id, r] = snap->geometry[i];
+                auto b = snap->draw_lists[i]->bounding_box();
+                float right = std::max(b.origin.x.raw() + b.extent.w.raw(), r.origin.x.raw() + r.extent.w.raw());
+                std::string text;
+                for (auto& c : snap->draw_lists[i]->commands)
+                    if (auto* t = std::get_if<prism::render::TextCmd>(&c)) { text = t->text; break; }
+                if (right > w + 0.5f) out.emplace_back(w, r.origin.x.raw(), r.extent.w.raw(), right, text);
+            }
+        }
+        return out;
     });
     // Test helper: the tooltips of the widgets the model's view builds, in layout order.
     m.def("_tooltips", [](PyModel& model) {
