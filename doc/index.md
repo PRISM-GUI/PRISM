@@ -85,6 +85,7 @@ app/app-context
 :maxdepth: 1
 
 integrations/http-and-io
+integrations/file-watching
 integrations/audio
 integrations/crdt
 integrations/python

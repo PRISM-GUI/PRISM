@@ -5684,3 +5684,78 @@ def test_a_key_handler_may_hand_work_to_a_thread_that_sends_on_a_channel():
         app.press_keys(["Down"])
         app.wait_until(lambda: finished, 10)
     assert finished == [True]
+
+
+def _wait(predicate, seconds=5.0):
+    import time
+
+    deadline = time.monotonic() + seconds
+    while not predicate() and time.monotonic() < deadline:
+        time.sleep(0.02)
+    return predicate()
+
+
+def test_watch_reports_a_created_file(tmp_path):
+    root = tmp_path.resolve()
+    seen = []
+    watcher = prism.watch(root, seen.extend, batch=0.03)
+    try:
+        (root / "a.txt").write_text("x")
+        assert _wait(lambda: (str(root / "a.txt"), "created") in seen)
+        assert watcher.watched_folders() >= 1
+    finally:
+        watcher.stop()
+
+
+def test_watch_skip_keeps_a_folder_quiet(tmp_path):
+    root = tmp_path.resolve()
+    (root / "build").mkdir()
+    seen = []
+    watcher = prism.watch(root, seen.extend, skip=lambda folder: folder.endswith("build"), batch=0.03)
+    try:
+        (root / "build" / "out.o").write_text("x")
+        (root / "kept.c").write_text("x")
+        assert _wait(lambda: (str(root / "kept.c"), "created") in seen)
+        assert all("out.o" not in path for path, _kind in seen)
+    finally:
+        watcher.stop()
+
+
+def test_watch_stop_returns_while_a_callback_holds_the_gil(tmp_path):
+    import threading
+    import time
+
+    root = tmp_path.resolve()
+    entered = threading.Event()
+
+    def slow(_changes):
+        entered.set()
+        time.sleep(0.3)
+
+    watcher = prism.watch(root, slow, batch=0.01)
+    (root / "a.txt").write_text("x")
+    assert entered.wait(5)
+    start = time.monotonic()
+    watcher.stop()   # the callback needs the GIL to finish: stop must not hold it while joining
+    assert time.monotonic() - start < 3
+
+
+def test_watch_dropped_from_its_own_callback(tmp_path):
+    import threading
+
+    root = tmp_path.resolve()
+    holder = {}
+    done = threading.Event()
+
+    def drop(_changes):
+        holder.pop("watcher", None)   # the last reference, on the watcher's own thread
+        done.set()
+
+    holder["watcher"] = prism.watch(root, drop, batch=0.01)
+    (root / "a.txt").write_text("x")
+    assert done.wait(5)
+
+
+def test_watch_a_missing_folder_raises(tmp_path):
+    with pytest.raises(NotADirectoryError):
+        prism.watch(tmp_path / "nope", lambda changes: None)

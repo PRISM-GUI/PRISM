@@ -61,6 +61,8 @@ from ._prism_ext import (
     is_logic_thread,
     choose_files,
     show_message,
+    watch,
+    Watcher,
     set_theme,
     open_window,
     settings_dir,
