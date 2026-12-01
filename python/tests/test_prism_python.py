@@ -5638,3 +5638,18 @@ def test_tree_enter_activates_the_selected_row():
     b.nodes.selected = 1   # Enter activates the current row; there is none until one is picked
     prism._press_keys(b, ["Tab", "Enter"])
     assert opened == [1]
+
+
+def test_a_list_under_a_field_in_a_popup_shows_its_rows():
+    class Chooser(prism.Model):
+        chooser = prism.popup(modal=True)
+        query = prism.text_field("")
+        results = prism.list_field(["alpha.py", "beta.py"])
+
+        def view(self, vb):
+            vb.popup(self.chooser, lambda vb: vb.vstack(lambda: (vb.widget(self.query), vb.list(self.results, selectable=True))))
+
+    m = Chooser()
+    m.chooser.open = True
+    texts = prism._texts(m)
+    assert "alpha.py" in texts and "beta.py" in texts

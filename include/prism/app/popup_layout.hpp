@@ -53,6 +53,21 @@ inline std::optional<input::Placed> anchor_place(const LayoutNode& node, WidgetI
     return std::nullopt;
 }
 
+// A list or table asks for no height of its own: it takes what is left. A card sized to its
+// content would leave it none, so the card makes room for the rows, stacked as laid out.
+// simplify: a table's header and a frame around a list are not counted; count them when a
+// popup holds one.
+inline float rows_height(const LayoutNode& n) {
+    using K = LayoutNode::Kind;
+    if (n.kind == K::VirtualList || n.kind == K::Table) return n.scroll_content_h.raw();
+    float sum = 0, most = 0;
+    for (auto& c : n.children) {
+        sum += rows_height(c);
+        most = std::max(most, rows_height(c));
+    }
+    return n.kind == K::Column ? sum : n.kind == K::Row ? most : 0.f;
+}
+
 // The open popup's content, measured, given a card (a modal one centred, a non-modal one
 // next to its anchor, both within the window) and arranged in it. Also sets the anchor's
 // popup_area, which routing reads.
@@ -70,7 +85,7 @@ inline std::optional<PopupLayout> layout_popup(WidgetNode& root, const LayoutNod
     float max_w = std::max(0.f, window.w.raw() - 2 * popup_margin);
     float max_h = std::max(0.f, window.h.raw() - 2 * popup_margin);
     Size size{Width{std::min(max_w, std::max(popup_min_w, p.content.hint.cross + 2 * popup_pad))},
-              Height{std::min(max_h, p.content.hint.preferred + 2 * popup_pad)}};
+              Height{std::min(max_h, p.content.hint.preferred + rows_height(p.content) + 2 * popup_pad)}};
     // The card is at natural size even next to an anchor in a zoomed card, as everything that
     // pops up from a widget is (WidgetNode's in_popup).
     const Point at = anchor_place(main, anchor->id).value_or(input::Placed{}).rect.origin;
