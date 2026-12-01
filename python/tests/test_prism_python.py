@@ -4735,6 +4735,44 @@ def test_a_dock_layout_keeps_its_floating_panels_apart():
     assert ide.layout.floating == ["log"]
 
 
+def test_a_dock_gives_each_open_document_a_panel_of_its_own():
+    class Editor(prism.Model):
+        files = prism.field("FILES")
+        start = prism.field("OPEN A FILE")
+        opened = prism.list_field([])
+        current = prism.field("")
+        layout = prism.dock_layout(
+            prism.dock_split(prism.dock_group("files"), prism.dock_group("start"))
+        )
+
+        def view(self, vb):
+            vb.dock(
+                self.layout,
+                [("files", "Files", lambda p: p.widget(self.files))],
+                documents=self.opened,
+                document=lambda p, name: p.text_view(self.docs[name]),
+                title=lambda name: name.upper(),
+                start=("start", "Start", lambda p: p.widget(self.start)),
+                current=self.current,
+            )
+
+    m = Editor()
+    m.docs = {name: m.new_document(f"TEXT OF {name}") for name in ("a.py", "b.py")}
+    assert "OPEN A FILE" in prism._texts(m)
+    with prism.headless(m) as app:
+        m.opened.push("a.py")
+        m.opened.push("b.py")
+        app.wait_until(lambda: m.layout.value["parts"][1]["panels"] == ["a.py", "b.py"], 5)
+        app.wait_until(lambda: m.current.value == "b.py", 5)
+        m.current.value = "a.py"
+        app.wait_until(lambda: m.layout.value["parts"][1]["active"] == 0, 5)
+        m.opened.erase(0)
+        app.wait_until(lambda: m.layout.value["parts"][1]["panels"] == ["b.py"], 5)
+        app.wait_until(lambda: m.current.value == "b.py", 5)
+    texts = prism._texts(m)
+    assert "B.PY" in texts and "TEXT OF b.py" in texts and "OPEN A FILE" not in texts
+
+
 # --- labels, text areas, tabs, dialogs ---------------------------------------------------
 
 

@@ -305,6 +305,31 @@ inline DockLayout show_panel(DockLayout layout, const std::string& name) {
     return layout;
 }
 
+// The layout with the documents of `opened` it does not hold yet (not docked, not floating)
+// placed: into the group holding panel `home` (the document used last, or the start panel), else
+// the first group, each shown as it joins. One kept as closed (a saved layout) opens again.
+inline DockLayout open_documents(DockLayout layout, const std::vector<std::string>& opened,
+                                 const std::string& home) {
+    for (const auto& name : opened) {
+        std::vector<std::string> held;
+        dock_detail::names_in(layout.root, held);
+        if (std::ranges::contains(held, name) || std::ranges::contains(layout.floating, name)) continue;
+        std::erase(layout.closed, name);
+        auto* group = dock_detail::group_of(layout.root, home);
+        auto& into = group ? *group : dock_detail::first_group(layout.root);
+        into.panels.push_back(name);
+        into.active = into.panels.size() - 1;
+    }
+    return layout;
+}
+
+// The layout with docked panel `name` shown in its group; unchanged if it is not docked.
+inline DockLayout show_docked(DockLayout layout, const std::string& name) {
+    if (auto* group = dock_detail::group_of(layout.root, name))
+        group->active = static_cast<std::size_t>(std::ranges::find(group->panels, name) - group->panels.begin());
+    return layout;
+}
+
 // Where floating panel `name`'s card sits: where it was moved, else stepped down from the
 // dock's corner by its place among the floating panels, so cards do not hide one another.
 inline PanelPlace card_place(const DockLayout& layout, const std::string& name) {

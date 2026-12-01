@@ -6,8 +6,10 @@
 
 #include <prism/ui/dock.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -27,6 +29,7 @@ struct DockState {
     std::vector<Connection> links;
     std::vector<std::string> floating;            // as built last
     std::map<std::string, WindowId> windows;      // floating panels' windows (0: asked for, not open yet)
+    std::function<void(const std::string&)> shown;   // a group showed this panel (the user picked its tab)
 };
 
 // What dragging a dock's tab carries: which dock, which panel.
@@ -44,6 +47,25 @@ inline DockNode& node_at(DockNode& root, const std::vector<std::size_t>& path) {
 
 inline const DockPanel& panel(const std::vector<DockPanel>& panels, const std::string& name) {
     return *std::ranges::find(panels, name, &DockPanel::name);
+}
+
+// The panel, or none: a tab built before its document closed asks until the dock rebuilds.
+inline const DockPanel* find_panel(const std::vector<DockPanel>& panels, const std::string& name) {
+    auto it = std::ranges::find(panels, name, &DockPanel::name);
+    return it == panels.end() ? nullptr : &*it;
+}
+
+// Closes panel `name`: its own action (a document leaves its list), else it is kept aside in the
+// layout's closed panels.
+inline void close(const std::vector<DockPanel>& panels, DockState& state, Field<DockLayout>& layout,
+                  const std::string& name) {
+    auto* p = find_panel(panels, name);
+    if (p && p->on_close) {
+        auto action = p->on_close;   // a copy: running it replaces the panels
+        action();
+    } else {
+        layout.set(close_panel(fitted(layout.get(), state.names), name));
+    }
 }
 
 // What dragging a floating card's title bar carries: which dock, which panel, and where in the
@@ -132,11 +154,22 @@ inline DragRole dock_outer_role(DockState& state, Field<DockLayout>& layout) {
 // a tab let go outside the window floats its panel.
 inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& node) {
     auto& bar = where.state.tabs.emplace_back(TabBar<>{.selected = node.active});
-    where.state.links.push_back(bar.on_change().connect([where](const TabBar<>& b) {
+    auto names = node.panels;
+    where.state.links.push_back(bar.on_change().connect([where, names](const TabBar<>& b) {
         where.write_back([&](DockNode& n) { n.active = b.selected; });
+        if (where.state.shown && b.selected < names.size()) where.state.shown(names[b.selected]);
+    }));
+    // The app shows a panel (the layout's active tab changed, not its structure): the tabs follow.
+    where.state.links.push_back(where.layout.on_change().connect([&bar, where](const DockLayout& l) {
+        auto fit = fitted(l, where.state.names);
+        if (!same_structure(fit.root, where.state.built)) return;   // rebuilt next frame anyway
+        auto active = node_at(fit.root, where.path).active;
+        if (bar.get().selected == active) return;
+        auto b = bar.get();
+        b.selected = active;
+        bar.set(b);
     }));
     const void* dock_id = &where.state;
-    auto names = node.panels;
     vb.with_drag(group_drop_role(where, names.front()), [&] {
         vb.tabs(bar, [&] {
             for (auto& name : node.panels) {
@@ -163,10 +196,11 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
                 layout.set(insert_panel(fitted(layout.get(), state.names), name, anchor, i));
             },
             .closable = [names, &panels = where.panels](std::size_t i) {
-                return i < names.size() && panel(panels, names[i]).closable;
+                auto* p = i < names.size() ? find_panel(panels, names[i]) : nullptr;
+                return p && p->closable;
             },
-            .close = [names, &state = where.state, &layout = where.layout](std::size_t i) {
-                if (i < names.size()) layout.set(close_panel(fitted(layout.get(), state.names), names[i]));
+            .close = [names, &panels = where.panels, &state = where.state, &layout = where.layout](std::size_t i) {
+                if (i < names.size()) close(panels, state, layout, names[i]);
             },
             .detach = [names, &state = where.state, &layout = where.layout](std::size_t i) {
                 if (i < names.size()) layout.set(float_panel(fitted(layout.get(), state.names), names[i]));
@@ -211,7 +245,9 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
                 return std::any(CardDrag{dock_id, name, Point{at.x + DX{inset.left}, at.y + DY{inset.top}}});
             },
             .closable = [closable = p.closable](std::size_t) { return closable; },
-            .close = again([](DockLayout l, const std::string& n) { return close_panel(std::move(l), n); }),
+            .close = [&panels = where.panels, &state = where.state, &layout = where.layout, name](std::size_t) {
+                close(panels, state, layout, name);
+            },
             .detach = again([](DockLayout l, const std::string& n) { return dock_panel(std::move(l), n); })});
     });
 }
@@ -287,6 +323,90 @@ inline void float_windows(WidgetTree& tree, const std::shared_ptr<DockState>& st
     }
 }
 
+using DockDocuments = ViewBuilder::DockDocuments;
+
+inline DockPanel document_panel(const std::shared_ptr<DockDocuments>& docs, const std::string& name) {
+    return {.name = name,
+            .title = docs->title ? docs->title(name) : name,
+            .build = [docs, name](ViewBuilder& vb) { docs->build(vb, name); },
+            .closable = true,
+            .on_close = [docs, name] {
+                auto& list = *docs->names;
+                auto it = std::ranges::find(list, name);
+                if (it != list.end()) list.erase(static_cast<std::size_t>(it - list.begin()));
+            }};
+}
+
+// Where a new document goes: beside the one used last, else the last opened still docked, else
+// in the start panel's place; none of them docked: "" (the first group).
+inline std::string home_of(DockLayout layout, const DockDocuments& docs, const std::vector<std::string>& opened) {
+    std::vector<std::string> candidates;
+    if (docs.current) candidates.push_back(docs.current->get());
+    candidates.insert(candidates.end(), opened.rbegin(), opened.rend());
+    candidates.push_back(docs.start.name);
+    for (auto& name : candidates)
+        if (!name.empty() && dock_detail::group_of(layout.root, name)) return name;
+    return {};
+}
+
+// After a document closed: the one its place now shows, else the last opened, else none.
+inline std::string next_current(const DockLayout& layout, const std::vector<std::string>& opened) {
+    std::vector<const DockNode*> groups{&layout.root};
+    for (std::size_t i = 0; i < groups.size(); ++i)
+        for (auto& part : groups[i]->parts) groups.push_back(&part);
+    for (auto it = opened.rbegin(); it != opened.rend(); ++it)
+        for (auto* g : groups)
+            if (is_group(*g) && g->active < g->panels.size() && g->panels[g->active] == *it) return *it;
+    return opened.empty() ? std::string{} : opened.back();
+}
+
+// The documents' panels follow their list: a new name gets a panel beside the document used last
+// (shown, and made current), a removed one loses its panel; the start panel stands in while none
+// is open. Setting `current` shows that document. The links returned are the dock node's to keep:
+// they end with it (the state they hold must not hold them).
+inline std::shared_ptr<std::vector<Connection>> follow_documents(const std::shared_ptr<DockState>& state,
+                             const std::shared_ptr<std::vector<DockPanel>>& panels,
+                             std::vector<DockPanel> fixed, DockDocuments documents, Field<DockLayout>& layout) {
+    auto docs = std::make_shared<DockDocuments>(std::move(documents));
+    auto opened = std::make_shared<std::vector<std::string>>();
+    auto sync = [state, panels, fixed = std::move(fixed), docs, opened, &layout] {
+        std::vector<std::string> now(docs->names->begin(), docs->names->end());
+        auto all = fixed;
+        if (now.empty() && !docs->start.name.empty()) all.push_back(docs->start);
+        for (auto& name : now) all.push_back(document_panel(docs, name));
+        auto home = home_of(layout.get(), *docs, *opened);
+        *panels = std::move(all);
+        state->names.clear();
+        for (auto& p : *panels) state->names.push_back(p.name);
+        std::vector<std::string> added;
+        for (auto& name : now)
+            if (!std::ranges::contains(*opened, name)) added.push_back(name);
+        *opened = now;
+        // The start panel is placed like a document: back where the last one closed.
+        auto shown = now.empty() && !docs->start.name.empty() ? std::vector{docs->start.name} : now;
+        auto placed = fitted(open_documents(layout.get(), shown, home), state->names);
+        auto current = docs->current ? docs->current->get() : std::string{};
+        layout.set(placed);
+        if (!docs->current) return;
+        if (!added.empty()) docs->current->set(added.back());
+        else if (!std::ranges::contains(now, current)) docs->current->set(next_current(placed, now));
+    };
+    sync();
+    auto links = std::make_shared<std::vector<Connection>>();
+    auto& list = *docs->names;
+    links->push_back(list.on_insert().connect([sync](std::size_t, const std::string&) { sync(); }));
+    links->push_back(list.on_remove().connect([sync](std::size_t) { sync(); }));
+    links->push_back(list.on_update().connect([sync](std::size_t, const std::string&) { sync(); }));
+    if (!docs->current) return links;
+    links->push_back(docs->current->on_change().connect([state, &layout](const std::string& name) {
+        layout.set(show_docked(fitted(layout.get(), state->names), name));
+    }));
+    state->shown = [docs, opened](const std::string& name) {
+        if (std::ranges::contains(*opened, name)) docs->current->set(name);
+    };
+    return links;
+}
+
 } // namespace prism::app::dock_builder
 
 namespace prism::app {
@@ -295,24 +415,36 @@ namespace prism::app {
 // written back into it. Panels the layout does not name join its first group, names with no
 // panel are dropped. The content is built when the layout's structure changes (build_content).
 inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels) {
+    dock(layout, std::move(panels), DockDocuments{});
+}
+
+inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents) {
     placed_.insert(&layout);
     auto state = std::make_shared<dock_builder::DockState>();
-    for (auto& p : panels) {
-        state->names.push_back(p.name);
+    auto probe_panel = [&](const DockPanel& p) {
         // Built later, when the dock builds: run once now, as popups do, to learn the fields it
         // places (they count as placed by the view).
         Node scratch;
         ViewBuilder probe{tree_, scratch};
         p.build(probe);
         placed_.insert(probe.placed().begin(), probe.placed().end());
+    };
+    for (auto& p : panels) {
+        state->names.push_back(p.name);
+        probe_panel(p);
     }
-    auto shared_panels = std::make_shared<std::vector<DockPanel>>(std::move(panels));
+    if (documents.start.build) probe_panel(documents.start);
+    auto shared_panels = std::make_shared<std::vector<DockPanel>>(panels);
+    auto documents_links = documents.names ? dock_builder::follow_documents(state, shared_panels, std::move(panels),
+                                                                            std::move(documents), layout)
+                                           : nullptr;
     Node c;
     c.id = tree_.next_id_++;
     c.is_leaf = false;
     c.layout_kind = LayoutKind::Column;
     c.on_change = view_builder_detail::adapt_on_change(layout);   // a change: the next frame checks
-    c.content_stale = [state, &layout] {
+    c.content_stale = [state, &layout, documents_links] {
+        (void)documents_links;   // held, not used: the documents' links live as long as the dock
         auto fit = fitted(layout.get(), state->names);
         return !same_structure(state->built, fit.root) || state->floating != fit.floating;
     };

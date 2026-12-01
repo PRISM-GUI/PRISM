@@ -43,9 +43,38 @@ Each panel is `{name, title, build, closable}`:
 | `title` | `std::string` | its tab's text |
 | `build` | `std::function<void(app::ViewBuilder&)>` | places its widgets |
 | `closable` | `bool` | a close button on its tab; `false` by default |
+| `on_close` | `std::function<void()>` | run when it closes, instead of keeping it in `closed` |
 
 A moved panel keeps its widgets: its scroll position, caret, selection and focus stay,
 as with Qt's dock widgets.
+
+## Documents
+
+An editor's open files are panels too, each one moved, split and floated like any other.
+`vb.dock(layout, panels, documents)` adds a panel per name of a `List<std::string>`:
+
+```cpp
+vb.dock(layout, {{"files", "Files", files_panel}},
+        {.names = &open_files,                    // List<std::string>
+         .title = [](const std::string& path) { return file_name(path); },
+         .build = [&](app::ViewBuilder& p, const std::string& path) { p.code_editor(doc(path)); },
+         .start = {"start", "Start", start_panel},   // shown in their place while none is open
+         .current = &current});                   // Field<std::string>
+```
+
+- A name added to the list gets a closable panel, in the group of the current document
+  (else the last opened one still docked, else the start panel's), shown there and made
+  current.
+- Closing a document's tab removes its name from the list; the document shown in its
+  place becomes current. With the last one closed, the start panel comes back there.
+- The dock sets `current` as the user picks a document's tab; setting it shows that
+  document. In Python: `vb.dock(layout, panels, documents=..., document=fn(vb, name),
+  title=fn(name), start=(name, title, fn), current=field)`.
+
+| Function | Returns the layout with |
+|---|---|
+| `open_documents(l, names, home)` | each of `names` not placed yet put in `home`'s group, shown |
+| `show_docked(l, name)` | docked panel `name` shown in its group |
 
 ## The layout
 

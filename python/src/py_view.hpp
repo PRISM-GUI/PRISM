@@ -231,6 +231,50 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
 
 // An editor area as a strip of tabs, one per open file: the list's items are the tab titles,
 // `build(vb, name)` places the shown tab's page.
+// A dock panel from a Python (name, title, fn) tuple: fn(vb) places its widgets.
+inline ViewBuilder::DockPanel py_dock_panel(nb::handle item) {
+    auto t = nb::cast<nb::tuple>(item);
+    if (t.size() != 3) throw nb::type_error("ViewBuilder.dock: each panel is (name, title, fn)");
+    // Built on the logic thread when the dock (re)builds: take the GIL there.
+    auto holder = std::make_shared<PyHolder>(nb::borrow<nb::object>(t[2]));
+    return {nb::cast<std::string>(t[0]), nb::cast<std::string>(t[1]), [holder](ViewBuilder& inner) {
+                nb::gil_scoped_acquire gil;
+                try { holder->obj(nb::cast(&inner, nb::rv_policy::reference)); }
+                catch (...) { report_python_callback_error(); }
+            }};
+}
+
+// vb.dock's documents: a list_field() of names, each built by document(vb, name).
+inline ViewBuilder::DockDocuments py_dock_documents(nb::object documents, nb::object document, nb::object title,
+                                                    nb::object start, nb::object current) {
+    if (!nb::isinstance<BoundList<std::string>>(documents))
+        throw nb::type_error("ViewBuilder.dock: documents must be a list_field() of names (str)");
+    if (!nb::isinstance<nb::callable>(document))
+        throw nb::type_error("ViewBuilder.dock: document must be callable as document(vb, name)");
+    if (!current.is_none() && !nb::isinstance<BoundField<std::string>>(current))
+        throw nb::type_error("ViewBuilder.dock: current must be a field(\"\") handle");
+    ViewBuilder::DockDocuments docs;
+    docs.names = nb::cast<BoundList<std::string>&>(documents).list;
+    auto build = std::make_shared<PyHolder>(std::move(document));
+    docs.build = [build](ViewBuilder& inner, const std::string& name) {
+        nb::gil_scoped_acquire gil;
+        try { build->obj(nb::cast(&inner, nb::rv_policy::reference), nb::cast(name)); }
+        catch (...) { report_python_callback_error(); }
+    };
+    if (!title.is_none()) {
+        auto text = std::make_shared<PyHolder>(std::move(title));
+        docs.title = [text](const std::string& name) -> std::string {
+            nb::gil_scoped_acquire gil;
+            try { return nb::cast<std::string>(text->obj(nb::cast(name))); }
+            catch (...) { report_python_callback_error(); }
+            return name;
+        };
+    }
+    if (!start.is_none()) docs.start = py_dock_panel(start);
+    if (!current.is_none()) docs.current = nb::cast<BoundField<std::string>&>(current).field;
+    return docs;
+}
+
 inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
                                       bool closable, bool reorderable) {
     if (!nb::isinstance<BoundList<std::string>>(files))

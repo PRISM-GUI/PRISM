@@ -543,11 +543,25 @@ public:
         std::string title;
         std::function<void(ViewBuilder&)> build;
         bool closable = false;
+        std::function<void()> on_close{};   // closing runs it instead of keeping the panel aside
+    };
+
+    // Panels for a list the app grows and shrinks, an editor's open files: each name is a
+    // closable panel of its own, which the user moves like any other.
+    struct DockDocuments {
+        List<std::string>* names = nullptr;   // closing a document's panel removes its name
+        std::function<std::string(const std::string&)> title{};   // its tab's text; the name if none
+        std::function<void(ViewBuilder&, const std::string&)> build{};
+        DockPanel start{};   // in the documents' place while none is open (no name: none)
+        // The document used last: the dock sets it as the user picks a tab or opens one; the app
+        // sets it to show one. A new document joins this one's group.
+        Field<std::string>* current = nullptr;
     };
 
     // A dock (doc/design/drag-and-docking.md): the panels arranged as `layout` says, in splits
-    // and tab groups. Defined in app/dock_builder.hpp.
+    // and tab groups, then the documents' panels. Defined in app/dock_builder.hpp.
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels);
+    void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents);
 
 public:
     // A right click anywhere in the current container opens this menu at the pointer.

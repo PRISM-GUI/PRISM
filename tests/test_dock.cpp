@@ -7,6 +7,8 @@
 #include <prism/app/widget_tree.hpp>
 #include <prism/ui/dock.hpp>
 
+#include <map>
+
 using namespace prism;
 using namespace prism::core;
 using namespace prism::input;
@@ -921,4 +923,140 @@ TEST_CASE("docking a floating panel from code closes its window") {
     snap = tree.build_snapshot(600, 400, 2);
     CHECK(windows.closed == std::vector<WidgetId>{101});
     CHECK(text_at(*snap, "Search"));
+}
+
+TEST_CASE("open_documents: a new document joins its home's group, shown there") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"a.py", "b.py"})})};
+    l.root.parts[1].active = 0;
+    auto opened = open_documents(l, {"a.py", "b.py", "c.py"}, "a.py");
+    CHECK(same_structure(opened.root, dock_split(false, {dock_group({"files"}), dock_group({"a.py", "b.py", "c.py"})})));
+    CHECK(opened.root.parts[1].active == 2);
+    // Placed already: left where the user put it.
+    CHECK(open_documents(opened, {"a.py", "b.py", "c.py"}, "files") == opened);
+}
+
+TEST_CASE("open_documents: with no home in the layout, the first group takes it") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"problems"})})};
+    auto opened = open_documents(l, {"a.py"}, "gone.py");
+    CHECK(same_structure(opened.root, dock_split(false, {dock_group({"files", "a.py"}), dock_group({"problems"})})));
+    CHECK(opened.root.parts[0].active == 1);
+}
+
+TEST_CASE("open_documents: the first document takes the start panel's place") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"start"})})};
+    auto fit = fitted(open_documents(l, {"a.py"}, "start"), {"files", "a.py"});
+    CHECK(fit.root == dock_split(false, {dock_group({"files"}), dock_group({"a.py"})}));
+}
+
+TEST_CASE("open_documents: a document kept as closed in a saved layout opens again") {
+    DockLayout l{dock_group({"files"})};
+    l.closed = {"a.py"};
+    auto opened = open_documents(l, {"a.py"}, "files");
+    CHECK(opened.closed.empty());
+    CHECK(same_structure(opened.root, dock_group({"files", "a.py"})));
+}
+
+TEST_CASE("show_docked: the panel's group shows it") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"a.py", "b.py"})})};
+    CHECK(show_docked(l, "b.py").root.parts[1].active == 1);
+    CHECK(show_docked(l, "nowhere") == l);
+}
+
+namespace dock_test {
+// An editor: fixed panels, then one panel per open file, the start panel while none is open.
+struct Editor {
+    Field<Label<>> files{{"FILES"}};
+    Field<Label<>> problems{{"PROBLEMS"}};
+    Field<Label<>> start{{"OPEN A FILE"}};
+    std::map<std::string, Field<Label<>>> texts;
+    List<std::string> open;
+    Field<std::string> current{""};
+    Field<DockLayout> layout{{dock_split(true, {dock_split(false, {dock_group({"files"}), dock_group({"start"})}),
+                                                dock_group({"problems"})})}};
+    void opens(const std::string& name) {
+        texts.try_emplace(name, Label<>{"TEXT OF " + name});
+        open.push_back(name);
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout,
+                {{"files", "Files", [&](WidgetTree::ViewBuilder& p) { p.widget(files); }},
+                 {"problems", "Problems", [&](WidgetTree::ViewBuilder& p) { p.widget(problems); }}},
+                {.names = &open,
+                 .title = [](const std::string& name) { return name + "!"; },
+                 .build = [&](WidgetTree::ViewBuilder& p, const std::string& name) { p.widget(texts.at(name)); },
+                 .start = {"start", "Start", [&](WidgetTree::ViewBuilder& p) { p.widget(start); }},
+                 .current = &current});
+    }
+};
+}  // namespace dock_test
+
+TEST_CASE("documents: the start panel stands in until a file opens in its place, then files join the current one") {
+    Editor model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    CHECK(text_rect(*snap, "OPEN A FILE"));
+
+    model.opens("a.py");
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK_FALSE(text_rect(*snap, "OPEN A FILE"));
+    CHECK(text_rect(*snap, "TEXT OF a.py"));
+    CHECK(text_rect(*snap, "a.py!"));
+    auto top = model.layout.get().root.parts[0];
+    CHECK(top.parts[1].panels == std::vector<std::string>{"a.py"});
+    CHECK(model.current.get() == "a.py");
+
+    model.opens("b.py");
+    snap = tree.build_snapshot(600, 400, 3);
+    top = model.layout.get().root.parts[0];
+    CHECK(top.parts[1].panels == std::vector<std::string>{"a.py", "b.py"});
+    CHECK(top.parts[1].active == 1);
+    CHECK(model.current.get() == "b.py");
+    CHECK(text_rect(*snap, "TEXT OF b.py"));
+
+    model.current.set("a.py");   // the app shows a file: its tab comes to the front
+    snap = tree.build_snapshot(600, 400, 4);
+    CHECK(model.layout.get().root.parts[0].parts[1].active == 0);
+    CHECK(text_rect(*snap, "TEXT OF a.py"));
+}
+
+TEST_CASE("documents: a file moved to another group draws the next file there; picking a tab makes it current") {
+    Editor model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    model.opens("a.py");
+    model.layout.set(move_panel(fitted(model.layout.get(), {"files", "problems", "a.py"}), "a.py", "problems", DockZone::Middle));
+    model.opens("b.py");   // beside a.py, now under Problems
+    CHECK(model.layout.get().root.parts[1].panels == std::vector<std::string>{"problems", "a.py", "b.py"});
+
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto tab = text_at(*snap, "a.py!");
+    REQUIRE(tab);
+    route_event(tree, snap.get(), MouseButton{*tab, buttons::left, true});
+    route_event(tree, snap.get(), MouseButton{*tab, buttons::left, false});
+    CHECK(model.current.get() == "a.py");
+}
+
+TEST_CASE("documents: a file's close button takes it out of the list; the file shown in its place is current") {
+    Editor model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    model.opens("a.py");
+    model.opens("b.py");
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto x = close_button(*snap, "b.py!");
+    REQUIRE(x);
+    route_event(tree, snap.get(), MouseButton{*x, buttons::left, true});
+    route_event(tree, snap.get(), MouseButton{*x, buttons::left, false});
+    CHECK(std::vector<std::string>(model.open.begin(), model.open.end()) == std::vector<std::string>{"a.py"});
+    CHECK(model.layout.get().closed.empty());
+    CHECK(model.current.get() == "a.py");
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK_FALSE(text_rect(*snap, "b.py!"));
+
+    model.open.erase(0);   // the last one: the start panel comes back in its place
+    snap = tree.build_snapshot(600, 400, 3);
+    CHECK(text_rect(*snap, "OPEN A FILE"));
+    CHECK(model.layout.get().root.parts[0].parts[1].panels == std::vector<std::string>{"start"});
+    CHECK(model.current.get() == "");
 }
