@@ -132,7 +132,8 @@ Groups left empty go away, and a split left with one part becomes that part.
 - Drag it onto the dock's edge buttons to put it along a whole side.
 - Drag a tab along its bar to reorder the tabs.
 - Let a tab go outside the window, double-click it, or press the button at the right end of
-  its bar: the panel floats in a window of its own. Close that window and it docks again.
+  its bar: the panel floats in a window of its own. The same button on the window's bar
+  docks it again, and so does closing the window.
 - A closable panel's tab has a close button; a middle click closes it too.
 
 ## In the browser

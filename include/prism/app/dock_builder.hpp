@@ -295,6 +295,23 @@ inline void place_part(ViewBuilder& vb, const Place& where, const DockNode& node
     else place_split(vb, where, node);
 }
 
+// The window's dock button: the panel back in the dock, which then closes the window.
+inline std::function<void(std::size_t)> dock_from_window(const std::shared_ptr<DockState>& state,
+                                                         Field<DockLayout>& layout, const std::string& name) {
+    return [state, &layout, name](std::size_t) { layout.set(dock_panel(fitted(layout.get(), state->names), name)); };
+}
+
+// A floating panel's window: its title on a bar with the button docking it back, as on a card,
+// over the panel itself.
+inline std::function<void(ViewBuilder&)> window_of(const DockPanel& p, std::function<void(std::size_t)> docks) {
+    auto bar = std::make_shared<Field<TabBar<>>>(TabBar<>{});   // the window's tree outlives this build
+    return [bar, title = p.title, build = p.build, docks = std::move(docks)](ViewBuilder& vb) {
+        vb.tabs(*bar, [&] {
+            vb.tab(title, [build](ViewBuilder& inner) { inner.vstack([&] { build(inner); }); });
+        }, {.detach = docks});
+    };
+}
+
 // Opens a window for each floating panel that has none, and closes the windows of panels docked
 // again. A window that cannot open (no opener: the browser, tests), or that the user closes,
 // puts its panel back in the dock.
@@ -314,7 +331,7 @@ inline void float_windows(WidgetTree& tree, const std::shared_ptr<DockState>& st
             layout.set(dock_panel(fitted(layout.get(), state->names), name));
         };
         auto& p = panel(panels, name);
-        tree.request_window({.title = p.title, .build = p.build,
+        tree.request_window({.title = p.title, .build = window_of(p, dock_from_window(state, layout, name)),
                              .on_opened = [state, name, dock_again](WindowId id) {
                                  if (id == 0) dock_again();
                                  else state->windows[name] = id;
