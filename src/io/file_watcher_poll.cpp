@@ -29,8 +29,9 @@ Snapshot walk(const Setup& setup) {
     for (; !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         const auto& path = it->path();
         bool folder = it->is_directory(error) && !it->is_symlink(error);
-        if (folder && skipped(setup, path)) {
+        if (folder && skipped(setup, path)) {   // listed (it can appear and go), not looked into
             snap.skipped.insert(path);
+            snap.entries.emplace(path, Entry{true, 0, {}});
             it.disable_recursion_pending();
             continue;
         }
@@ -71,6 +72,7 @@ public:
                 cv_.wait_until(lock, until, [&] { return stopping.load(); });
             }
             if (stopping) break;
+            run_test_task();
             if (std::chrono::steady_clock::now() >= next_scan) {
                 scan();
                 next_scan = std::chrono::steady_clock::now() + interval_;
@@ -87,11 +89,11 @@ private:
             if (!last_.skipped.contains(folder) && last_.entries.contains(folder)) newly_skipped.insert(folder);
         std::set<fs::path> removed_folders;
         for (auto& [path, entry] : last_.entries) {
-            if (now.entries.contains(path) || newly_skipped.contains(path) || under_any(path, newly_skipped)) continue;
+            if (now.entries.contains(path) || under_any(path, newly_skipped)) continue;
             if (entry.folder) removed_folders.insert(path);
         }
         for (auto& [path, entry] : last_.entries) {
-            if (now.entries.contains(path) || newly_skipped.contains(path) || under_any(path, newly_skipped)) continue;
+            if (now.entries.contains(path) || under_any(path, newly_skipped)) continue;
             if (!under_any(path, removed_folders)) collect({path, FileChangeKind::removed});   // a folder alone
         }
         for (auto& folder : newly_skipped) collect({folder, FileChangeKind::rescan});

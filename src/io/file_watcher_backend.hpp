@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <set>
 #include <thread>
 
 namespace prism::io::file_watcher_detail {
@@ -22,11 +23,13 @@ public:
 
 private:
     std::vector<std::filesystem::path> order_;
+    std::set<std::filesystem::path> listed_;   // what order_ holds: a lookup, not a scan
     std::map<std::filesystem::path, FileChangeKind> kinds_;   // absent: cancelled out
 };
 
 struct Setup {
-    std::filesystem::path root;
+    std::filesystem::path root;        // as the caller gave it (absolute): changes are under it
+    std::filesystem::path real_root;   // with symlinks resolved, as FSEvents reports paths
     WatchOptions options;
     std::function<void(std::vector<FileChange>)> on_change;
 };
@@ -50,9 +53,18 @@ struct Backend : std::enable_shared_from_this<Backend> {
     std::thread thread;
     virtual void wake() {}   // interrupts the backend's wait so it sees `stopping`
     virtual void run() = 0;  // the backend's loop, until `stopping`
+    // Tests: runs `meanwhile` on the backend's thread, drops the events it causes and reports
+    // the loss, as a full event queue would. Backends call run_test_task() in their loop.
+    void post_test_task(std::function<void()> meanwhile);
+    void run_test_task();
+    virtual void lose_events_now(const std::function<void()>& meanwhile) {
+        meanwhile();
+        collect({setup.root, FileChangeKind::rescan});
+    }
 
 private:
-    mutable std::mutex mutex_;   // the pending batch: the tests' overflow hook adds from outside
+    std::function<void()> test_task_;   // guarded by mutex_
+    mutable std::mutex mutex_;   // the pending batch and the test task
     Batcher pending_;
     std::chrono::steady_clock::time_point first_{};
 };
@@ -62,7 +74,7 @@ bool skipped(const Setup& setup, const std::filesystem::path& folder);
 int depth_of(const Setup& setup, const std::filesystem::path& folder);   // root: 0
 
 // Built and started; null with `error` set when the system refused.
-std::shared_ptr<Backend> make_native(Setup setup, std::error_code& error);
+std::shared_ptr<Backend> make_native(const Setup& setup, std::error_code& error);
 std::shared_ptr<Backend> make_polling(Setup setup, std::chrono::milliseconds interval);
 
 } // namespace prism::io::file_watcher_detail

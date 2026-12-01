@@ -60,6 +60,7 @@ def changed(changes):           # on the watcher's thread
         print(kind, path)
 
 watcher = prism.watch("src", changed, skip=lambda folder: folder.endswith("/build"))
+# poll=1.0: walk the tree every second instead of the system's own way
 ...
 watcher.stop()
 ```
@@ -77,7 +78,11 @@ callback; dropping the last reference stops it too.
 | `removed` | a file or folder went away; a removed folder is reported alone, everything under it went with it |
 | `rescan` | the system dropped events for this folder, or the folder just became skipped: read it again |
 
-- Paths are absolute. A rename is a `removed` and a `created`.
+- Paths are absolute, under the root as you gave it: watching `~/src` through a symlink
+  reports `~/src/...`, not where the link points. A rename is a `removed` and a `created`; a
+  file replaced by a rename onto it (how many editors save) is `modified`.
+- In Python, paths are `str` decoded as `os.fsdecode` does: a name that is not valid UTF-8 comes
+  back to its bytes with `os.fsencode`.
 - Changes are merged over `batch` (50 ms): a file written in a thousand small writes is one
   `modified`; a file created and removed in the same batch is not reported.
 - `skip(folder)` is asked as folders are found, never for the root, and again for a folder when

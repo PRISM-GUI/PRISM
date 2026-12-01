@@ -5759,3 +5759,57 @@ def test_watch_dropped_from_its_own_callback(tmp_path):
 def test_watch_a_missing_folder_raises(tmp_path):
     with pytest.raises(NotADirectoryError):
         prism.watch(tmp_path / "nope", lambda changes: None)
+
+
+def test_watch_can_poll(tmp_path):
+    root = tmp_path.resolve()
+    seen = []
+    watcher = prism.watch(root, seen.extend, poll=0.02, batch=0.03)
+    try:
+        assert watcher.watched_folders() == 1   # polling: one walk of the tree, no watch per folder
+        (root / "a.txt").write_text("x")
+        assert _wait(lambda: (str(root / "a.txt"), "created") in seen)
+    finally:
+        watcher.stop()
+
+
+def test_watch_reports_a_name_that_is_not_utf8(tmp_path):
+    import os
+
+    root = tmp_path.resolve()
+    seen = []
+    watcher = prism.watch(root, seen.extend, batch=0.03)
+    try:
+        bad = os.path.join(os.fsencode(root), b"caf\xe9.txt")   # Latin-1, not UTF-8
+        with open(bad, "wb") as f:
+            f.write(b"x")
+        good = root / "next.txt"
+        good.write_text("x")
+        assert _wait(lambda: (str(good), "created") in seen)
+        assert (os.fsdecode(bad), "created") in seen   # the same bytes back through os.fsencode
+    finally:
+        watcher.stop()
+
+
+def test_an_unstopped_watcher_lets_python_exit(tmp_path):
+    import subprocess
+    import sys
+    import textwrap
+
+    script = textwrap.dedent(f"""
+        import threading, time, prism
+        started = threading.Event()
+        def slow(changes):
+            started.set()
+            time.sleep(0.5)   # still running when the interpreter shuts down
+        watcher = prism.watch({str(tmp_path)!r}, slow, batch=0.01)
+        def keep_writing():
+            for i in range(400):
+                open({str(tmp_path)!r} + f"/f{{i}}", "w").write("x")
+                time.sleep(0.005)
+        threading.Thread(target=keep_writing, daemon=True).start()
+        started.wait(5)
+        """)   # exits with the watcher running, a callback in flight and more due
+    result = subprocess.run([sys.executable, "-c", script], timeout=30, capture_output=True,
+                            env={**__import__("os").environ})
+    assert result.returncode == 0, result.stderr.decode()

@@ -35,7 +35,7 @@ public:
         std::vector<const char*> excluded;
         for (auto& folder : skipped_)
             if (excluded.size() < 8) excluded.push_back(folder.c_str());
-        stream_ = prism_fsevents_start(setup.root.c_str(), setup.options.batch.count() / 1000.0, excluded.data(),
+        stream_ = prism_fsevents_start(setup.real_root.c_str(), setup.options.batch.count() / 1000.0, excluded.data(),
                                        static_cast<int>(excluded.size()), &FsEvents::queue_event, this);
         return stream_ != nullptr;
     }
@@ -56,6 +56,7 @@ public:
                 events.swap(raw_);
             }
             if (stopping) break;
+            run_test_task();
             for (auto& [path, flags] : events) handle(path, flags);
             deliver_due();
         }
@@ -64,9 +65,20 @@ public:
 private:
     static void queue_event(void* context, const char* path, unsigned flags) {
         auto* self = static_cast<FsEvents*>(context);
+        auto given = self->as_given(fs::path(path));
         std::lock_guard lock(self->mutex_);
-        self->raw_.emplace_back(fs::path(path), flags);
+        self->raw_.emplace_back(std::move(given), flags);
         self->cv_.notify_all();
+    }
+
+    // FSEvents reports resolved paths (/private/var/...): back under the root as the caller gave it.
+    fs::path as_given(fs::path path) const {
+        auto text = path.string();
+        while (text.size() > 1 && text.back() == '/') text.pop_back();   // a rescan of a folder may end in '/'
+        path = text;
+        auto relative = path.lexically_relative(setup.real_root);
+        if (relative.empty() || *relative.begin() == "..") return path;
+        return relative == "." ? setup.root : (setup.root / relative).lexically_normal();
     }
 
     void handle(const fs::path& path, unsigned flags) {
@@ -87,7 +99,8 @@ private:
             known_.insert(path);
             if (real_folder(path) && !skipped(setup, path)) add_tree(path, true);
             else if (real_folder(path)) skipped_.insert(path);
-        } else if ((flags & PRISM_FSE_MODIFIED) && !(flags & PRISM_FSE_FOLDER)) {
+        } else if ((flags & (PRISM_FSE_MODIFIED | PRISM_FSE_RENAMED | PRISM_FSE_CREATED)) && !real_folder(path)) {
+            // a file it knew: written, or replaced by a rename (an editor's save)
             collect({path, FileChangeKind::modified});
         }
         if (!before && now) recheck(path.parent_path());   // what makes a folder skipped can arrive after it
@@ -140,8 +153,8 @@ private:
 
 } // namespace
 
-std::shared_ptr<Backend> make_native(Setup setup, std::error_code& error) {
-    auto backend = std::make_shared<FsEvents>(std::move(setup));
+std::shared_ptr<Backend> make_native(const Setup& setup, std::error_code& error) {
+    auto backend = std::make_shared<FsEvents>(setup);
     if (!backend->open()) {
         error = std::make_error_code(std::errc::io_error);
         return nullptr;

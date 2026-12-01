@@ -43,7 +43,7 @@ struct Backend;
 }
 class FileWatcher;
 namespace file_watcher_testing {
-void overflow(FileWatcher& watcher);
+void lose_events(FileWatcher& watcher, std::function<void()> meanwhile);
 }
 
 class FileWatcher {
@@ -67,7 +67,7 @@ public:
     [[nodiscard]] std::size_t watched_folders() const;
 
 private:
-    friend void file_watcher_testing::overflow(FileWatcher& watcher);
+    friend void file_watcher_testing::lose_events(FileWatcher& watcher, std::function<void()> meanwhile);
     explicit FileWatcher(std::shared_ptr<file_watcher_detail::Backend> backend);
     // Shared with the backend's thread: destroyed from its own callback, the watcher lets go
     // and the thread frees the backend when it ends.

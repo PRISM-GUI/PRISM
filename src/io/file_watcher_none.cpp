@@ -3,7 +3,7 @@
 
 namespace prism::io::file_watcher_detail {
 
-std::shared_ptr<Backend> make_native(Setup, std::error_code& error) {
+std::shared_ptr<Backend> make_native(const Setup&, std::error_code& error) {
     error = std::make_error_code(std::errc::not_supported);
     return nullptr;
 }

@@ -3,6 +3,7 @@
 #include "file_watcher_backend.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace prism::io {
 namespace file_watcher_detail {
@@ -11,7 +12,7 @@ void Batcher::add(FileChange change) {
     using K = FileChangeKind;
     auto it = kinds_.find(change.path);
     if (it == kinds_.end()) {
-        if (!std::ranges::contains(order_, change.path)) order_.push_back(change.path);
+        if (listed_.insert(change.path).second) order_.push_back(change.path);
         kinds_.emplace(std::move(change.path), change.kind);
         return;
     }
@@ -41,6 +42,7 @@ std::vector<FileChange> Batcher::take() {
         batch.push_back({path, it->second});
     }
     order_.clear();
+    listed_.clear();
     kinds_.clear();
     return batch;
 }
@@ -80,6 +82,23 @@ void Backend::deliver_due() {
     if (!batch.empty() && !stopping) setup.on_change(std::move(batch));
 }
 
+void Backend::post_test_task(std::function<void()> meanwhile) {
+    {
+        std::lock_guard lock(mutex_);
+        test_task_ = std::move(meanwhile);
+    }
+    wake();
+}
+
+void Backend::run_test_task() {
+    std::function<void()> task;
+    {
+        std::lock_guard lock(mutex_);
+        task = std::exchange(test_task_, nullptr);
+    }
+    if (task) lose_events_now(task);
+}
+
 int depth_of(const Setup& setup, const std::filesystem::path& folder) {
     auto relative = folder.lexically_relative(setup.root);
     if (relative.empty() || relative == ".") return 0;
@@ -99,14 +118,20 @@ FileWatcher::watch(std::filesystem::path root, WatchOptions options,
                    std::function<void(std::vector<FileChange>)> on_change) {
     std::error_code error;
     if (!std::filesystem::is_directory(root, error)) return std::unexpected(std::make_error_code(std::errc::not_a_directory));
-    root = std::filesystem::canonical(root, error);
+    // As given, made absolute: a caller watching ~/src through a symlink gets ~/src paths.
+    auto given = std::filesystem::absolute(root, error).lexically_normal();
+    if (given.has_parent_path() && !given.has_filename()) given = given.parent_path();   // no trailing '/'
+    auto real = std::filesystem::canonical(root, error);
     if (error) return std::unexpected(error);
-    file_watcher_detail::Setup setup{std::move(root), std::move(options), std::move(on_change)};
-    if (setup.options.poll)
-        return FileWatcher{file_watcher_detail::make_polling(std::move(setup), *setup.options.poll)};
-    auto backend = file_watcher_detail::make_native(std::move(setup), error);
-    if (error) return std::unexpected(error);
-    return FileWatcher{std::move(backend)};
+    file_watcher_detail::Setup setup{std::move(given), std::move(real), std::move(options), std::move(on_change)};
+    if (!setup.options.poll) {
+        auto backend = file_watcher_detail::make_native(setup, error);
+        if (backend) return FileWatcher{std::move(backend)};
+        if (error != std::errc::not_supported) return std::unexpected(error);
+    }
+    // No native way here (Windows, the BSDs...), or polling asked for.
+    auto interval = setup.options.poll.value_or(std::chrono::milliseconds{1000});
+    return FileWatcher{file_watcher_detail::make_polling(std::move(setup), interval)};
 }
 
 FileWatcher::FileWatcher(std::shared_ptr<file_watcher_detail::Backend> backend) : backend_(std::move(backend)) {}
@@ -129,8 +154,8 @@ void FileWatcher::stop() {
 std::size_t FileWatcher::watched_folders() const { return backend_ ? backend_->watched_folders() : 0; }
 
 namespace file_watcher_testing {
-void overflow(FileWatcher& watcher) {
-    if (watcher.backend_) watcher.backend_->collect({watcher.backend_->setup.root, FileChangeKind::rescan});
+void lose_events(FileWatcher& watcher, std::function<void()> meanwhile) {
+    if (watcher.backend_) watcher.backend_->post_test_task(std::move(meanwhile));
 }
 }
 

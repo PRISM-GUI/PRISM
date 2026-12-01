@@ -10,6 +10,8 @@
 #include <sys/inotify.h>
 #include <unistd.h>
 
+#include <set>
+
 namespace prism::io::file_watcher_detail {
 namespace {
 
@@ -39,12 +41,21 @@ public:
         (void)!::write(wake_fd_, &one, sizeof one);
     }
 
+    // Tests: as a full queue would, the events `meanwhile` causes are lost, then reported so.
+    void lose_events_now(const std::function<void()>& meanwhile) override {
+        drain();
+        meanwhile();
+        drain();
+        overflowed();
+    }
+
     void run() override {
         alignas(inotify_event) char buffer[64 * 1024];
         while (!stopping) {
             pollfd fds[2] = {{fd_, POLLIN, 0}, {wake_fd_, POLLIN, 0}};
             ::poll(fds, 2, static_cast<int>(wait_time().count()) + 1);
             if (stopping) break;
+            run_test_task();
             if (fds[0].revents & POLLIN) {
                 for (ssize_t n; (n = ::read(fd_, buffer, sizeof buffer)) > 0;)
                     for (char* at = buffer; at < buffer + n;) {
@@ -60,7 +71,7 @@ public:
 private:
     void handle(const inotify_event& event) {
         if (event.mask & IN_Q_OVERFLOW) {
-            collect({setup.root, FileChangeKind::rescan});
+            overflowed();
             return;
         }
         auto folder = folders_.find(event.wd);
@@ -74,12 +85,15 @@ private:
         fs::path path = parent / event.name;
         bool is_folder = event.mask & IN_ISDIR;
         if (event.mask & (IN_CREATE | IN_MOVED_TO)) {
-            collect({path, FileChangeKind::created});
+            // a file moved onto one that was there (an editor's save) replaces it: modified
+            bool replaced = !is_folder && !files_.insert(path).second;
+            collect({path, replaced ? FileChangeKind::modified : FileChangeKind::created});
             if (is_folder && !skipped(setup, path)) add_tree(path, true);
             recheck(parent);   // what makes a folder skipped can arrive after it
         } else if (event.mask & (IN_DELETE | IN_MOVED_FROM)) {
             collect({path, FileChangeKind::removed});
             if (is_folder) unwatch_tree(path);
+            else files_.erase(path);
         } else if (event.mask & (IN_MODIFY | IN_CLOSE_WRITE)) {
             if (!is_folder) collect({path, FileChangeKind::modified});
         }
@@ -93,13 +107,16 @@ private:
         for (fs::directory_iterator it(folder, fs::directory_options::skip_permission_denied, error);
              !error && it != fs::directory_iterator(); it.increment(error)) {
             const auto& path = it->path();
+            bool folder = real_folder(path);
+            if (!folder) files_.insert(path);
             if (report) collect({path, FileChangeKind::created});
-            if (real_folder(path) && !skipped(setup, path)) add_tree(path, report);
+            if (folder && !skipped(setup, path)) add_tree(path, report);
         }
     }
 
     bool watch(const fs::path& folder) {
-        int wd = ::inotify_add_watch(fd_, folder.c_str(), mask);
+        // The root may be a symlink the caller chose: followed. Links inside the tree are not.
+        int wd = ::inotify_add_watch(fd_, folder.c_str(), folder == setup.root ? mask & ~IN_DONT_FOLLOW : mask);
         if (wd < 0) {
             if (errno == ENOSPC && !warned_) {
                 warned_ = true;
@@ -121,7 +138,25 @@ private:
         collect({folder, FileChangeKind::rescan});
     }
 
+    // Events were lost: what appeared meanwhile is found by walking again (watching a folder
+    // twice is harmless: inotify returns the same watch), and the caller reads the tree again.
+    void overflowed() {
+        add_tree(setup.root, false);
+        collect({setup.root, FileChangeKind::rescan});
+    }
+
+    void drain() {
+        alignas(inotify_event) char buffer[64 * 1024];
+        while (::read(fd_, buffer, sizeof buffer) > 0) {}
+    }
+
     void unwatch_tree(const fs::path& folder) {
+        // the files known under it go too
+        for (auto it = files_.lower_bound(folder); it != files_.end();) {
+            auto relative = it->lexically_relative(folder);
+            if (relative.empty() || *relative.begin() == "..") break;
+            it = files_.erase(it);
+        }
         for (auto it = watched_.lower_bound(folder); it != watched_.end();) {
             auto relative = it->first.lexically_relative(folder);
             if (it->first != folder && (relative.empty() || *relative.begin() == "..")) break;
@@ -143,13 +178,14 @@ private:
     int wake_fd_;
     std::map<int, fs::path> folders_;   // watch -> folder
     std::map<fs::path, int> watched_;   // folder -> watch, sorted: a subtree is a range
+    std::set<fs::path> files_;          // the files under watched folders: replaced or new?
     std::atomic<std::size_t> count_{0};
     bool warned_ = false;
 };
 
 } // namespace
 
-std::shared_ptr<Backend> make_native(Setup setup, std::error_code& error) {
+std::shared_ptr<Backend> make_native(const Setup& setup, std::error_code& error) {
     int fd = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (fd < 0) {
         error = std::error_code(errno, std::generic_category());
@@ -161,7 +197,7 @@ std::shared_ptr<Backend> make_native(Setup setup, std::error_code& error) {
         ::close(fd);
         return nullptr;
     }
-    auto backend = std::make_shared<Inotify>(std::move(setup), fd, wake_fd);
+    auto backend = std::make_shared<Inotify>(setup, fd, wake_fd);
     backend->start();
     return backend;
 }

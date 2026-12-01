@@ -322,6 +322,82 @@ TEST_CASE("a batch merges the changes of one path") {
     CHECK(empty.take().empty());
 }
 
+TEST_CASE("a skipped folder that appears is reported, not watched; so is a subfolder past the depth") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        Collected got;
+        auto options = options_for(poll);
+        options.skip = [](const fs::path& folder) { return folder.filename() == "build"; };
+        options.depth = 0;
+        auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+        REQUIRE(watcher);
+        settle();
+        fs::create_directories(tree.root / "build");
+        fs::create_directories(tree.root / "sub");
+        CHECK(got.wait_for(tree.root / "build", FileChangeKind::created));
+        CHECK(got.wait_for(tree.root / "sub", FileChangeKind::created));
+        tree.write("build/x.o");
+        tree.write("sub/y.txt");
+        settle();
+        CHECK(got.about(tree.root / "build/x.o").empty());
+        CHECK(got.about(tree.root / "sub/y.txt").empty());
+    }
+}
+
+TEST_CASE("a file replaced by a rename, as an editor saves, is modified") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        auto file = tree.write("a.txt", "old");
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        auto temp = tree.write(".a.txt.swp", "new text");
+        fs::rename(temp, file);
+        CHECK(got.wait_for(file, FileChangeKind::modified));
+        CHECK_FALSE(got.has(file, FileChangeKind::created));
+    }
+}
+
+TEST_CASE("paths are under the root as given, not its resolved form") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        fs::create_directories(tree.root / "real");
+        fs::create_directory_symlink(tree.root / "real", tree.root / "link");
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root / "link", options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        tree.write("real/a.txt");
+        CHECK(got.wait_for(tree.root / "link/a.txt", FileChangeKind::created));
+    }
+}
+
+TEST_CASE("a batch of fifty thousand paths is quick") {
+    prism::io::file_watcher_detail::Batcher batcher;
+    auto start = std::chrono::steady_clock::now();
+    for (int i = 0; i < 50000; ++i) batcher.add({fs::path("/w/node_modules") / std::to_string(i), FileChangeKind::removed});
+    batcher.add({fs::path("/w/node_modules"), FileChangeKind::removed});
+    auto batch = batcher.take();
+    CHECK(std::chrono::steady_clock::now() - start < 2s);
+    CHECK(batch == std::vector<FileChange>{{fs::path("/w/node_modules"), FileChangeKind::removed}});
+}
+
+#if !defined(__linux__) && !defined(__APPLE__)
+TEST_CASE("without a native way, watching polls") {
+    Tree tree;
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, WatchOptions{}, got.sink());   // no `poll` asked for
+    REQUIRE(watcher);
+    std::this_thread::sleep_for(1200ms);
+    auto file = tree.write("a.txt");
+    CHECK(got.wait_for(file, FileChangeKind::created, 5s));
+}
+#endif
+
 #ifdef __linux__
 // inotify only: a watch per folder, so what is skipped must cost nothing.
 
@@ -369,13 +445,17 @@ TEST_CASE("removing a tree drops its watches") {
     CHECK(watcher->watched_folders() == 1);
 }
 
-TEST_CASE("an overflow is a rescan of the root") {
+TEST_CASE("an overflow is a rescan of the root, and folders made meanwhile are watched") {
     Tree tree;
     Collected got;
     auto watcher = FileWatcher::watch(tree.root, options_for(std::nullopt), got.sink());
     REQUIRE(watcher);
-    prism::io::file_watcher_testing::overflow(*watcher);
+    // the events of making `late/` are lost, as in a real queue overflow
+    prism::io::file_watcher_testing::lose_events(*watcher, [&] { fs::create_directories(tree.root / "late/deeper"); });
     CHECK(got.wait_for(tree.root, FileChangeKind::rescan));
+    CHECK(watcher->watched_folders() == 3);
+    auto file = tree.write("late/deeper/f.txt");
+    CHECK(got.wait_for(file, FileChangeKind::created));
 }
 
 TEST_CASE("a non-ASCII name is reported exactly") {

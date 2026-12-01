@@ -16,6 +16,18 @@
 
 // prism.watch's handle: the watcher, stopped (and its thread joined) without the GIL, since its
 // callbacks take the GIL to run.
+// A path as Python names it, as os.fsdecode would: any file name, even one that is not valid
+// UTF-8 (its bytes come back through os.fsencode).
+static nb::object py_path(const std::filesystem::path& path) {
+#ifdef _WIN32
+    const auto& wide = path.native();
+    return nb::steal(PyUnicode_FromWideChar(wide.c_str(), static_cast<Py_ssize_t>(wide.size())));
+#else
+    const auto& bytes = path.native();
+    return nb::steal(PyUnicode_DecodeFSDefaultAndSize(bytes.c_str(), static_cast<Py_ssize_t>(bytes.size())));
+#endif
+}
+
 struct PyWatcher {
     std::optional<prism::io::FileWatcher> watcher;
     explicit PyWatcher(prism::io::FileWatcher w) : watcher(std::move(w)) {}
@@ -1129,18 +1141,20 @@ static void bind_app(nb::module_& m) {
         .def("stop", &PyWatcher::stop, "Stops watching: no callback starts after this returns.")
         .def("watched_folders", &PyWatcher::watched_folders,
              "How many folders the system watches: one per folder with inotify (Linux), one otherwise.");
-    m.def("watch", [](nb::object root_path, nb::callable on_change, nb::object skip, int depth, double batch) {
+    m.def("watch", [](nb::object root_path, nb::callable on_change, nb::object skip, int depth, double batch,
+                      std::optional<double> poll) {
         // str or any os.PathLike (pathlib.Path)
         auto root = nb::cast<std::string>(nb::module_::import_("os").attr("fspath")(root_path));
         prism::io::WatchOptions options;
         options.depth = depth;
         options.batch = std::chrono::milliseconds(static_cast<long>(batch * 1000));
+        if (poll) options.poll = std::chrono::milliseconds(static_cast<long>(*poll * 1000));
         if (!skip.is_none()) {
             auto holder = std::make_shared<PyHolder>(std::move(skip));
             options.skip = [holder](const std::filesystem::path& folder) {
                 if (!Py_IsInitialized()) return false;
                 nb::gil_scoped_acquire gil;
-                try { return nb::cast<bool>(holder->obj(folder.string())); }
+                try { return nb::cast<bool>(holder->obj(py_path(folder))); }
                 catch (...) { report_python_callback_error(); return false; }
             };
         }
@@ -1152,7 +1166,7 @@ static void bind_app(nb::module_& m) {
             try {
                 nb::list batch;
                 for (auto& c : changes)
-                    batch.append(nb::make_tuple(c.path.string(), kinds[static_cast<int>(c.kind)]));
+                    batch.append(nb::make_tuple(py_path(c.path), kinds[static_cast<int>(c.kind)]));
                 holder->obj(batch);
             } catch (...) { report_python_callback_error(); }
         };
@@ -1167,12 +1181,13 @@ static void bind_app(nb::module_& m) {
         }
         return PyWatcher{std::move(*made)};
     }, nb::arg("root"), nb::arg("on_change"), nb::kw_only(), nb::arg("skip") = nb::none(), nb::arg("depth") = -1,
-       nb::arg("batch") = 0.05,
+       nb::arg("batch") = 0.05, nb::arg("poll") = nb::none(),
        "Watches the folder tree at root. on_change(changes) runs on the watcher's own thread with a "
        "batch of (path, kind) pairs, kind one of 'created', 'modified', 'removed', 'rescan' (read "
        "that folder again). skip(folder) -> True leaves a folder unwatched; it is asked as folders "
        "are found, and again when an entry appears in one. depth -1: the whole tree, 0: root's "
-       "entries only. batch: seconds over which changes are coalesced. Returns a Watcher; it "
+       "entries only. batch: seconds over which changes are coalesced. poll: seconds between walks "
+       "of the tree, instead of the system's own way (used anyway where there is none). Returns a Watcher; it "
        "stops when stopped or collected.");
 
     // --- platform services: file dialogs, message boxes, drops ---
