@@ -415,7 +415,7 @@ Node text_view_node(text::Document& doc, std::shared_ptr<text::View> view, Widge
                 auto held = std::make_shared<bool>(false);   // the minimap's band is held
                 node.connections.push_back(node.on_input.connect([view, &node, held](const InputEvent& ev) {
                     if (auto* w = std::get_if<MouseScroll>(&ev); w && w->dx.raw() != 0.f && !view->options().wrap) {
-                        view->scroll_sideways(-w->dx.raw() * 40.f);
+                        view->scroll_sideways(w->dx.raw() * 40.f);
                         node.dirty = true;
                     }
                     if (auto* b = std::get_if<MouseButton>(&ev); b && b->button == buttons::left) {

@@ -419,7 +419,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         return mouse_button(*b);
     }
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !options_.view.wrap) {
-        view.scroll_sideways(-w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
+        view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
         return true;
     }
     if (auto* m = std::get_if<input::MouseMove>(&ev); m && dragging_map_ && (m->buttons & input::buttons::left_mask)) {

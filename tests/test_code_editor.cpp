@@ -249,7 +249,8 @@ TEST_CASE("the caret is kept in sight sideways, and a sideways swipe scrolls") {
     CHECK(ed.view.scroll_x.raw() > 1500.f);
     ed.handle(input::KeyPress{input::keys::home, 0}, nullptr);
     CHECK(ed.view.scroll_x.raw() == 0.f);
-    ed.handle(input::MouseScroll{core::Point{core::X{50}, core::Y{5}}, core::DX{-10}, core::DY{0}}, nullptr);
+    // SDL's wheel: positive x is a swipe right, as positive y is one up (the same under the fingers)
+    ed.handle(input::MouseScroll{core::Point{core::X{50}, core::Y{5}}, core::DX{10}, core::DY{0}}, nullptr);
     CHECK(ed.view.scroll_x.raw() > 0.f);
     // a click lands where the text is now drawn
     dl.clear();
