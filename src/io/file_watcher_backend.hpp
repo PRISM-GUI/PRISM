@@ -1,0 +1,69 @@
+#pragma once
+
+// What FileWatcher's backends share (src/io/file_watcher_*.cpp): the batch, the thread rule, and
+// the walk that honours skip and depth. Internal; the tests include it for the batch and hooks.
+#include <prism/io/file_watcher.hpp>
+
+#include <atomic>
+#include <chrono>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <thread>
+
+namespace prism::io::file_watcher_detail {
+
+// The changes of one batch, one per path, in the order paths first appeared.
+class Batcher {
+public:
+    void add(FileChange change);
+    [[nodiscard]] bool empty() const { return order_.empty(); }
+    std::vector<FileChange> take();
+
+private:
+    std::vector<std::filesystem::path> order_;
+    std::map<std::filesystem::path, FileChangeKind> kinds_;   // absent: cancelled out
+};
+
+struct Setup {
+    std::filesystem::path root;
+    WatchOptions options;
+    std::function<void(std::vector<FileChange>)> on_change;
+};
+
+// A backend runs its own thread, which holds a reference to it. stop() from any other thread
+// joins it; from the thread itself (a callback destroying the watcher) it only asks it to end.
+struct Backend : std::enable_shared_from_this<Backend> {
+    explicit Backend(Setup setup) : setup(std::move(setup)) {}
+    virtual ~Backend() = default;
+    virtual std::size_t watched_folders() const = 0;
+    void start();   // runs run() on the backend's thread
+    void stop();
+    // Called on the backend's thread with what it saw; delivers when the window has passed.
+    void collect(FileChange change);
+    // Called on the backend's thread at least every `batch`: delivers a batch that is due.
+    void deliver_due();
+    std::chrono::milliseconds wait_time() const;   // until the pending batch is due
+
+    Setup setup;
+    std::atomic<bool> stopping{false};
+    std::thread thread;
+    virtual void wake() {}   // interrupts the backend's wait so it sees `stopping`
+    virtual void run() = 0;  // the backend's loop, until `stopping`
+
+private:
+    mutable std::mutex mutex_;   // the pending batch: the tests' overflow hook adds from outside
+    Batcher pending_;
+    std::chrono::steady_clock::time_point first_{};
+};
+
+// Whether a folder is watched: not the root's business, depth and skip for the others.
+bool skipped(const Setup& setup, const std::filesystem::path& folder);
+int depth_of(const Setup& setup, const std::filesystem::path& folder);   // root: 0
+
+// Built and started; null with `error` set when the system refused.
+std::shared_ptr<Backend> make_native(Setup setup, std::error_code& error);
+std::shared_ptr<Backend> make_polling(Setup setup, std::chrono::milliseconds interval);
+
+} // namespace prism::io::file_watcher_detail
+

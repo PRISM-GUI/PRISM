@@ -1,0 +1,315 @@
+// io::FileWatcher (doc/design/file-watching.md): a tree watched in batches, skipped folders
+// never watched. Each case runs on every backend this system has.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <prism/io/file_watcher.hpp>
+
+#include "../src/io/file_watcher_backend.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <condition_variable>
+#include <fstream>
+#include <mutex>
+#include <optional>
+#include <random>
+#include <string>
+#include <thread>
+#include <vector>
+
+using namespace std::chrono_literals;
+namespace fs = std::filesystem;
+using prism::io::FileChange;
+using prism::io::FileChangeKind;
+using prism::io::FileWatcher;
+using prism::io::WatchOptions;
+
+namespace {
+
+// A temporary folder, removed with what it holds.
+struct Tree {
+    fs::path root;
+    Tree() {
+        std::random_device rd;
+        root = fs::temp_directory_path() / ("prism-watch-" + std::to_string(rd()));
+        fs::create_directories(root);
+        root = fs::canonical(root);
+    }
+    ~Tree() {
+        std::error_code ec;
+        fs::remove_all(root, ec);
+    }
+    fs::path write(const std::string& relative, const std::string& text = "x") const {
+        auto path = root / relative;
+        fs::create_directories(path.parent_path());
+        std::ofstream(path, std::ios::binary) << text;
+        return path;
+    }
+};
+
+// What a watcher reported, waited for from the test thread.
+struct Collected {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::vector<FileChange> all;
+    int batches = 0;
+
+    auto sink() {
+        return [this](std::vector<FileChange> batch) {
+            std::lock_guard lock(mutex);
+            all.insert(all.end(), batch.begin(), batch.end());
+            ++batches;
+            changed.notify_all();
+        };
+    }
+    bool has(const fs::path& path, FileChangeKind kind) {
+        return std::ranges::contains(all, FileChange{path, kind});
+    }
+    bool wait_for(const fs::path& path, FileChangeKind kind, std::chrono::milliseconds limit = 3s) {
+        std::unique_lock lock(mutex);
+        return changed.wait_for(lock, limit, [&] { return has(path, kind); });
+    }
+    std::vector<FileChange> about(const fs::path& path) {
+        std::lock_guard lock(mutex);
+        std::vector<FileChange> found;
+        for (auto& c : all)
+            if (c.path == path) found.push_back(c);
+        return found;
+    }
+    void clear() {
+        std::lock_guard lock(mutex);
+        all.clear();
+    }
+};
+
+// The backends to run each case on: polling everywhere, plus the system's own where it has one.
+std::vector<std::optional<std::chrono::milliseconds>> backends() {
+    return {20ms};
+}
+
+WatchOptions options_for(std::optional<std::chrono::milliseconds> poll) {
+    WatchOptions options;
+    options.batch = 30ms;
+    options.poll = poll;
+    return options;
+}
+
+// Long enough for any backend to have looked twice.
+void settle() { std::this_thread::sleep_for(300ms); }
+
+} // namespace
+
+TEST_CASE("a created file is reported once as created") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        auto file = tree.write("a.txt");
+        CHECK(got.wait_for(file, FileChangeKind::created));
+        settle();
+        CHECK(got.about(file).size() == 1);
+    }
+}
+
+TEST_CASE("a modified file is modified; many writes in a batch are one change") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        auto file = tree.write("a.txt");
+        Collected got;
+        auto options = options_for(poll);
+        options.batch = 400ms;   // every write below falls in one batch
+        auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+        REQUIRE(watcher);
+        settle();
+        {
+            std::ofstream out(file, std::ios::app);
+            for (int i = 0; i < 50; ++i) out << "line\n" << std::flush;
+        }
+        CHECK(got.wait_for(file, FileChangeKind::modified));
+        settle();
+        CHECK(got.about(file).size() == 1);
+    }
+}
+
+TEST_CASE("a removed file is removed; a renamed one is removed and created") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        auto gone = tree.write("gone.txt");
+        auto old_name = tree.write("old.txt");
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        fs::remove(gone);
+        fs::rename(old_name, tree.root / "new.txt");
+        CHECK(got.wait_for(gone, FileChangeKind::removed));
+        CHECK(got.wait_for(old_name, FileChangeKind::removed));
+        CHECK(got.wait_for(tree.root / "new.txt", FileChangeKind::created));
+    }
+}
+
+TEST_CASE("a new folder with files reports itself and its files") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        auto file = tree.write("a/b/c/f.txt");   // as mkdir -p and a write, at once
+        CHECK(got.wait_for(tree.root / "a", FileChangeKind::created));
+        CHECK(got.wait_for(tree.root / "a/b", FileChangeKind::created));
+        CHECK(got.wait_for(tree.root / "a/b/c", FileChangeKind::created));
+        CHECK(got.wait_for(file, FileChangeKind::created));
+        // and the new folders are watched from now on
+        got.clear();
+        auto later = tree.write("a/b/c/later.txt");
+        CHECK(got.wait_for(later, FileChangeKind::created));
+    }
+}
+
+TEST_CASE("a removed folder reports itself only") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        tree.write("d/e/f.txt");
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        fs::remove_all(tree.root / "d");
+        CHECK(got.wait_for(tree.root / "d", FileChangeKind::removed));
+        settle();
+        CHECK(got.about(tree.root / "d/e/f.txt").empty());
+        CHECK(got.about(tree.root / "d/e").empty());
+    }
+}
+
+TEST_CASE("a skipped folder is never reported, the root is never asked about") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        tree.write("build/old.o");
+        Collected got;
+        std::vector<fs::path> asked;
+        std::mutex asked_mutex;
+        auto options = options_for(poll);
+        options.skip = [&](const fs::path& folder) {
+            std::lock_guard lock(asked_mutex);
+            asked.push_back(folder);
+            return folder.filename() == "build";
+        };
+        auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+        REQUIRE(watcher);
+        settle();
+        tree.write("build/new.o");
+        auto kept = tree.write("src.c");
+        CHECK(got.wait_for(kept, FileChangeKind::created));
+        settle();
+        CHECK(got.about(tree.root / "build/new.o").empty());
+        std::lock_guard lock(asked_mutex);
+        CHECK_FALSE(std::ranges::contains(asked, tree.root));
+    }
+}
+
+TEST_CASE("depth 0 watches the folder's entries, not its subfolders") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        fs::create_directories(tree.root / "sub");
+        Collected got;
+        auto options = options_for(poll);
+        options.depth = 0;
+        auto watcher = FileWatcher::watch(tree.root, options, got.sink());
+        REQUIRE(watcher);
+        settle();
+        tree.write("sub/deep.txt");
+        auto top = tree.write("top.txt");
+        CHECK(got.wait_for(top, FileChangeKind::created));
+        settle();
+        CHECK(got.about(tree.root / "sub/deep.txt").empty());
+    }
+}
+
+TEST_CASE("a missing root, or a file as root, is not a directory") {
+    for (auto poll : backends()) {
+        Tree tree;
+        auto file = tree.write("f.txt");
+        Collected got;
+        auto missing = FileWatcher::watch(tree.root / "nope", options_for(poll), got.sink());
+        REQUIRE_FALSE(missing);
+        CHECK(missing.error() == std::make_error_code(std::errc::not_a_directory));
+        auto not_folder = FileWatcher::watch(file, options_for(poll), got.sink());
+        REQUIRE_FALSE(not_folder);
+        CHECK(not_folder.error() == std::make_error_code(std::errc::not_a_directory));
+    }
+}
+
+TEST_CASE("stop returns quickly, and nothing arrives after it") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        auto start = std::chrono::steady_clock::now();
+        watcher->stop();
+        CHECK(std::chrono::steady_clock::now() - start < 1s);
+        tree.write("late.txt");
+        settle();
+        CHECK(got.about(tree.root / "late.txt").empty());
+    }
+}
+
+TEST_CASE("the watcher may be destroyed from its own callback") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree;
+        std::optional<FileWatcher> watcher;
+        std::mutex mutex;
+        std::condition_variable done_cv;
+        bool done = false;
+        auto made = FileWatcher::watch(tree.root, options_for(poll), [&](std::vector<FileChange>) {
+            std::lock_guard lock(mutex);
+            watcher.reset();   // stops it, on its own thread: must not join itself
+            done = true;
+            done_cv.notify_all();
+        });
+        REQUIRE(made);
+        {
+            std::lock_guard lock(mutex);
+            watcher.emplace(std::move(*made));
+        }
+        settle();
+        tree.write("trigger.txt");
+        std::unique_lock lock(mutex);
+        CHECK(done_cv.wait_for(lock, 3s, [&] { return done; }));
+        CHECK_FALSE(watcher.has_value());
+    }
+}
+
+TEST_CASE("a batch merges the changes of one path") {
+    using K = FileChangeKind;
+    auto merged = [](std::vector<FileChange> in) {
+        prism::io::file_watcher_detail::Batcher batcher;
+        for (auto& c : in) batcher.add(std::move(c));
+        return batcher.take();
+    };
+    fs::path a{"/a"}, b{"/b"};
+    CHECK(merged({{a, K::created}, {a, K::modified}}) == std::vector<FileChange>{{a, K::created}});
+    CHECK(merged({{a, K::created}, {a, K::removed}}).empty());
+    CHECK(merged({{a, K::removed}, {a, K::created}}) == std::vector<FileChange>{{a, K::modified}});
+    CHECK(merged({{a, K::modified}, {a, K::modified}}) == std::vector<FileChange>{{a, K::modified}});
+    CHECK(merged({{b, K::modified}, {a, K::created}, {b, K::removed}}) ==
+          std::vector<FileChange>{{b, K::removed}, {a, K::created}});   // first appearance order
+    CHECK(merged({{a, K::modified}, {a, K::rescan}}) == std::vector<FileChange>{{a, K::rescan}});
+    prism::io::file_watcher_detail::Batcher empty;
+    CHECK(empty.take().empty());
+}

@@ -129,6 +129,13 @@ endif
 # global recorder (-Dprofiling=enabled).
 if host_machine.system() != 'none'
   prism_lib_sources += 'io/file_stream.cpp'
+endif
+# io::FileWatcher (doc/design/file-watching.md): hosted only; polling everywhere, the system's
+# own way where there is one.
+if host_machine.system() != 'none'
+  prism_lib_sources += ['io/file_watcher.cpp', 'io/file_watcher_poll.cpp', 'io/file_watcher_none.cpp']
+endif
+if host_machine.system() != 'none'
   if profiling_enabled
     prism_lib_sources += 'profile/dump.cpp'
   endif

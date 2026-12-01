@@ -102,6 +102,7 @@ headless_tests = {
   'enabled' : files('test_enabled.cpp'),
   'drag' : files('test_drag.cpp'),
   'dock' : files('test_dock.cpp'),
+  'file_watcher' : files('test_file_watcher.cpp'),
   'settings' : files('test_settings.cpp'),
   'text_segmentation' : files('test_text_segmentation.cpp'),
   'text_bidi' : files('test_text_bidi.cpp'),
