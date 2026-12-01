@@ -1060,3 +1060,33 @@ TEST_CASE("documents: a file's close button takes it out of the list; the file s
     CHECK(model.layout.get().root.parts[0].parts[1].panels == std::vector<std::string>{"start"});
     CHECK(model.current.get() == "");
 }
+
+namespace {
+struct NineWide : TextMeasurer {
+    float width(std::string_view s, float, FontStyle) const override { return 9.f * static_cast<float>(s.size()); }
+    float line_height(float, FontStyle) const override { return 20.f; }
+};
+const NineWide nine_wide;
+}
+
+TEST_CASE("a split sized in pixels fits the window, the theme's spacing around its handles included") {
+    struct Shell {
+        Field<Label<>> files{{"FILES"}}, code{{"CODE"}}, bottom{{"BOTTOM"}};
+        Field<DockLayout> layout{{dock_split(true, {
+            dock_split(false, {dock_group({"files"}), dock_group({"code"})}, {240.f, 960.f}),
+            dock_group({"bottom"})}, {720.f, 140.f})}};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.dock(layout, {{"files", "Files", [&](WidgetTree::ViewBuilder& p) { p.widget(files); }},
+                             {"code", "Code", [&](WidgetTree::ViewBuilder& p) { p.widget(code); }},
+                             {"bottom", "Bottom", [&](WidgetTree::ViewBuilder& p) { p.widget(bottom); }}});
+        }
+    } model;
+    WidgetTree tree{model};   // the default theme: room around a split's handles
+    tree.set_text_measurer(&nine_wide);
+    std::shared_ptr<const SceneSnapshot> snap;
+    for (std::uint64_t v = 1; v < 4; ++v) snap = tree.build_snapshot(800, 500, v);
+    for (auto& [id, r] : snap->geometry) {
+        CHECK(r.origin.x.raw() + r.extent.w.raw() <= 800.5f);
+        CHECK(r.origin.y.raw() + r.extent.h.raw() <= 500.5f);
+    }
+}

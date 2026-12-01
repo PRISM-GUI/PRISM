@@ -127,7 +127,9 @@ inline bool update_split_state(LayoutNode& layout_node) {
                         handle_total += splitter::thickness_px;
                 float pane_total = 0.f;
                 for (float sz : ss->pane_sizes) pane_total += sz;
-                float target = available - handle_total;
+                const auto n = layout_node.children.size();
+                const float gaps = n > 1 ? layout_node.spacing * float(n - 1) : 0.f;   // as arrange leaves them
+                float target = available - handle_total - gaps;
                 // A split nested in another starts out squeezed (the outer one's sizes are still
                 // fractions on the first pass): scaling to a target below zero would leave
                 // negative sizes that no later pass corrects.
