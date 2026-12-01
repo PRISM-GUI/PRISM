@@ -1077,15 +1077,23 @@ static void bind_app(nb::module_& m) {
     // logic thread and waited for, so they land in whatever has focus.
     m.def("_inject_input", [](std::vector<std::string> keys, std::string text) {
         dispatch_sync_read<bool>([keys = std::move(keys), text = std::move(text)] {
-            std::lock_guard<std::mutex> lk(g_handle_mutex);
-            if (!g_ctx || !g_ctx->can_inject_input())
+            // The lock only to read the app: the handlers the keys run may hand work to a
+            // thread whose channel send takes this lock (to wake the app) while holding the
+            // GIL; held here, that thread and this one waited on each other forever. On the
+            // logic thread the app outlives this call (it is cleared after the run returns).
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (!ctx || !ctx->can_inject_input())
                 throw std::runtime_error("_inject_input: no app is running");
             for (auto& k : keys) {
                 auto s = prism::ui::parse_shortcut(k);
                 if (!s) throw std::invalid_argument("_inject_input: unknown key: " + k);
-                g_ctx->inject_input(KeyPress{s->key, s->mods});
+                ctx->inject_input(KeyPress{s->key, s->mods});
             }
-            if (!text.empty()) g_ctx->inject_input(prism::input::TextInput{text});
+            if (!text.empty()) ctx->inject_input(prism::input::TextInput{text});
             return true;
         });
     }, nb::arg("keys"), nb::arg("text"),

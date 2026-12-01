@@ -5653,3 +5653,34 @@ def test_a_list_under_a_field_in_a_popup_shows_its_rows():
     m.chooser.open = True
     texts = prism._texts(m)
     assert "alpha.py" in texts and "beta.py" in texts
+
+
+def test_a_key_handler_may_hand_work_to_a_thread_that_sends_on_a_channel():
+    # press_keys held the app's handle lock while the handler ran; the thread's send waited
+    # for that lock holding the GIL, and both hung (no assert can fail then: meson's test
+    # timeout is what catches it).
+    import threading
+
+    class Form(prism.Model):
+        query = prism.text_field("")
+        events = prism.channel(0)
+
+        def view(self, vb):
+            vb.vstack(self.query)
+
+    m = Form()
+    finished = []
+
+    def on_key(_key):
+        worker = threading.Thread(target=lambda: m.events.send(1))
+        worker.start()
+        worker.join(3)
+        finished.append(not worker.is_alive())
+        return True
+
+    m.query.on_key(on_key)
+    with prism.headless(m, timeout=20) as app:
+        app.press_keys(["Tab"])
+        app.press_keys(["Down"])
+        app.wait_until(lambda: finished, 10)
+    assert finished == [True]
