@@ -366,7 +366,12 @@ TEST_CASE("paths are under the root as given, not its resolved form") {
         CAPTURE(poll.has_value());
         Tree tree;
         fs::create_directories(tree.root / "real");
-        fs::create_directory_symlink(tree.root / "real", tree.root / "link");
+        std::error_code no_links;   // Windows without developer mode or the privilege
+        fs::create_directory_symlink(tree.root / "real", tree.root / "link", no_links);
+        if (no_links) {
+            MESSAGE("no symbolic links here: " << no_links.message());
+            return;
+        }
         Collected got;
         auto watcher = FileWatcher::watch(tree.root / "link", options_for(poll), got.sink());
         REQUIRE(watcher);
