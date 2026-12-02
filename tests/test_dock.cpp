@@ -738,6 +738,28 @@ TEST_CASE("auto-hiding the dock's last panel leaves an empty root") {
     CHECK(dock_auto_hidden(hidden, "files").root == dock_group({"files"}));
 }
 
+TEST_CASE("a left side bar's tabs run down it: the tab under a point, and where a dropped one goes") {
+    Theme theme{};
+    SideBar bar{.titles = {"Files", "Outline"}, .side = DockSide::Left};
+    auto spans = side_tab_spans(bar, theme);
+    REQUIRE(spans.size() == 2);
+    CHECK(spans[1].first > spans[0].second);
+    auto size = side_bar_size(bar, theme);
+    CHECK(size.w.raw() == doctest::Approx(side_bar_thickness(theme)));
+    CHECK(size.h.raw() > spans[1].second);
+    auto mid = [](std::pair<float, float> s) { return (s.first + s.second) / 2.f; };
+    CHECK(side_tab_at(bar, theme, Point{X{5}, Y{mid(spans[0])}}) == 0u);
+    CHECK(side_tab_at(bar, theme, Point{X{5}, Y{mid(spans[1])}}) == 1u);
+    CHECK_FALSE(side_tab_at(bar, theme, Point{X{5}, Y{size.h.raw() + 10.f}}));
+    CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{spans[0].first + 1.f}}) == 0u);
+    CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{spans[0].second - 1.f}}) == 1u);
+    CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{size.h.raw()}}) == 2u);
+    // A top bar runs across.
+    SideBar top{.titles = {"Files"}, .side = DockSide::Top};
+    CHECK(side_bar_size(top, theme).h.raw() == doctest::Approx(side_bar_thickness(theme)));
+    CHECK(side_tab_at(top, theme, Point{X{mid(side_tab_spans(top, theme)[0])}, Y{5}}) == 0u);
+}
+
 namespace {
 // Stands in for AppContext: records what the dock asks for.
 struct Windows {

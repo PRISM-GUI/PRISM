@@ -775,3 +775,44 @@ TEST_CASE("a backwards peer selection is tinted the same") {
     CHECK(std::abs(forward_left - backward_left) <= 2);
     CHECK(std::abs(forward_right - backward_right) <= 3);
 }
+
+// A left side bar (a dock edge's auto-hidden panels) writes its titles turned, reading upwards,
+// inside the bar: the ink of a title is taller than wide, and within the bar's thickness.
+namespace {
+struct LeftBar {
+    Field<SideBar> bar;
+    void view(WidgetTree::ViewBuilder& vb) { vb.widget(bar); }
+};
+
+Frame side_bar_frame(Rig& rig, std::string title, float scale) {
+    LeftBar model;
+    model.bar.set({.titles = {std::move(title)}, .side = DockSide::Left});
+    WidgetTree tree{model};
+    std::string tag = "side-bar@" + std::to_string(static_cast<int>(scale)) + "x-" + std::to_string(rig.version);
+    return rig.render<LeftBar>(tree, scale, tag.c_str());
+}
+
+void check_side_bar_title_turned(float scale) {
+    Rig rig;
+    Frame f = side_bar_frame(rig, "oooo", scale);
+    int s = device_scale(f);
+    auto far = [&](int x, int y, int bx, int by) {
+        auto *p = f.at(x, y), *b = f.at(bx, by);
+        return std::abs(p[0] - b[0]) + std::abs(p[1] - b[1]) + std::abs(p[2] - b[2]) > ink_threshold;
+    };
+    int x0 = f.w, x1 = -1, y0 = f.h, y1 = -1;
+    for (int y = 0; y < f.h; ++y)   // ink: unlike both the bar's edge and the window, on that row
+        for (int x = 0; x < f.w; ++x)
+            if (far(x, y, s, y) && far(x, y, f.w - 2, y)) {
+                x0 = std::min(x0, x); x1 = std::max(x1, x);
+                y0 = std::min(y0, y); y1 = std::max(y1, y);
+            }
+    INFO("scale " << scale << ": ink x [" << x0 << ", " << x1 << "], y [" << y0 << ", " << y1 << "]");
+    REQUIRE(x1 >= x0);
+    CHECK(y1 - y0 > 2 * (x1 - x0));   // turned: the word runs down the bar
+    CHECK(x1 < static_cast<int>(side_bar_thickness(Theme{}) * static_cast<float>(s)) + s);
+}
+} // namespace
+
+TEST_CASE("a left side bar writes its title turned, inside the bar, at 1x") { check_side_bar_title_turned(1.f); }
+TEST_CASE("a left side bar writes its title turned, inside the bar, at 2x") { check_side_bar_title_turned(2.f); }

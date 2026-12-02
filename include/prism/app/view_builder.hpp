@@ -16,6 +16,7 @@
 #include <prism/ui/layout.hpp>
 #include <prism/ui/table.hpp>
 #include <prism/ui/dock.hpp>
+#include <prism/ui/side_bar.hpp>
 // Kept for the tree/example code that names TreeController/TreeRow/TreeNodeId without including
 // it (the module headers used to provide it transitively). Only tree()'s declaration needs it
 // here, and that would take a forward declaration -- dropping it means adding the include to
