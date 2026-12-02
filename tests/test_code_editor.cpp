@@ -8,6 +8,7 @@
 #include <prism/text/editor.hpp>
 #include <prism/text/highlight.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <string>
@@ -595,6 +596,34 @@ TEST_CASE("a hover format turns the text into a document, drawn in the tooltip")
     render::DrawList cleared;
     ed.draw_hover(cleared, window, theme);
     CHECK(cleared.commands.empty());
+}
+
+TEST_CASE("a hover card is as wide as its code drawn in the monospace font: no wrap") {
+    struct MonoWider : ui::TextMeasurer {
+        float width(std::string_view s, float, render::FontStyle f) const override {
+            return (f.family == render::FontRole::Mono ? 14.f : 10.f) * static_cast<float>(s.size());
+        }
+        float line_height(float, render::FontStyle) const override { return 21.f; }
+    };
+    const MonoWider mono_wider;
+    ui::Theme wide = theme;
+    wide.measurer = &mono_wider;
+    Document doc{"hello world"};
+    doc.set_hover([](const Document&, Position) { return std::string{"x"}; });
+    doc.set_hover_format([](std::string_view) {
+        Document card{"(variable) line: int"};   // basedpyright's hover: one line of code
+        card.set_kind(0, BlockKind::code, 0, "python");
+        return card;
+    });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    render::DrawList dl;
+    ed.draw_hover(dl, window, wide);
+    std::vector<float> rows;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c)) rows.push_back(t->origin.y.raw());
+    REQUIRE_FALSE(rows.empty());
+    CHECK(std::ranges::all_of(rows, [&](float y) { return y == rows.front(); }));
 }
 
 TEST_CASE("Ctrl+click moves the caret there and asks to follow the symbol") {

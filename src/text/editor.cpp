@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <string>
 #include <variant>
@@ -495,11 +496,13 @@ namespace {
 constexpr float card_max_width = 520.f;
 constexpr float card_max_height_share = 0.6f;
 
-float widest_block(const Document& doc, const ui::Theme& theme) {
-    float widest = 0.f;
-    for (std::size_t i = 0; i < doc.size(); ++i)
-        widest = std::max(widest, ui::text_width(theme.measurer, doc[i].text, ui::tooltip_metrics::font_size));
-    return widest;
+// The right edge of the text drawn, each run in its own font: a code block is monospace.
+float drawn_width(const render::DrawList& dl, const ui::Theme& theme) {
+    float right = 0.f;
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<render::TextCmd>(&c))
+            right = std::max(right, t->origin.x.raw() + ui::text_width(theme.measurer, t->text, t->size, t->font));
+    return right;
 }
 } // namespace
 
@@ -511,9 +514,12 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
     }
     using namespace ui::tooltip_metrics;
     auto& card_view = hover_card_->view;
-    const float w = std::max(1.f, std::min({card_max_width, window.w.raw() - 2 * pad_x,
-                                            widest_block(hover_card_->doc, theme) + 1.f}));
-    render::DrawList measuring;   // lays the blocks out, so content_h is the real height
+    const float widest = std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x));
+    // Laid out as wide as allowed, then again as wide as what was drawn: the height follows.
+    render::DrawList measuring;
+    card_view.draw(measuring, core::Size{core::Width{widest}, window.h}, theme);
+    const float w = std::clamp(std::ceil(drawn_width(measuring, theme)), 1.f, widest);
+    measuring.clear();
     card_view.draw(measuring, core::Size{core::Width{w}, window.h}, theme);
     const float h = std::min(card_view.content_h.raw(), card_max_height_share * window.h.raw());
     const core::Size text{core::Width{w}, core::Height{h}};
