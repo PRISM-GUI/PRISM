@@ -5244,6 +5244,29 @@ def test_document_text_set_observe_find_replace():
     conn.disconnect()
 
 
+def test_document_replace_each_replaces_ranges_given_in_any_order():
+    """doc.replace_each: ranges (block, byte) to (block, byte), one undo step; a rename."""
+    import pytest
+
+    class M(Model):
+        doc = prism.document("run(x)\nrun(y)  # rerun")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m):
+        assert m.doc.replace_each([((1, 0), (1, 3)), ((0, 0), (0, 3))], "go") == 2
+        assert m.doc.text == "go(x)\ngo(y)  # rerun"
+        with pytest.raises(ValueError, match="one line"):
+            m.doc.replace_each([((0, 0), (1, 1))], "z")
+        with pytest.raises(ValueError, match="overlap"):
+            m.doc.replace_each([((0, 0), (0, 2)), ((0, 1), (0, 3))], "z")
+        with pytest.raises(ValueError, match="outside"):
+            m.doc.replace_each([((5, 0), (5, 1))], "z")
+        assert m.doc.text == "go(x)\ngo(y)  # rerun"   # a refused list changes nothing
+
+
 def test_document_views_build_headless():
     class M(Model):
         notes = prism.document("plain notes")

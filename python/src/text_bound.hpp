@@ -15,6 +15,7 @@
 #include <prism/text/markdown.hpp>
 #endif
 
+#include <algorithm>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -117,6 +118,27 @@ inline prism::text::Document document_from(const std::string& text, bool markdow
     return prism::text::Document{text};
 }
 
+using BlockByte = std::pair<std::size_t, std::size_t>;
+
+inline std::vector<prism::text::Range> sorted_ranges(const std::vector<std::pair<BlockByte, BlockByte>>& given) {
+    std::vector<prism::text::Range> ranges;
+    for (const auto& [a, z] : given) ranges.push_back({{a.first, a.second}, {z.first, z.second}});
+    std::ranges::sort(ranges, {}, [](const prism::text::Range& r) { return std::pair{r.begin.block, r.begin.byte}; });
+    return ranges;
+}
+
+// Why Document::replace_each cannot take these sorted ranges, or nullptr.
+inline const char* shape_refusal(const std::vector<prism::text::Range>& ranges) {
+    for (std::size_t i = 0; i < ranges.size(); ++i) {
+        const auto& r = ranges[i];
+        if (r.begin.block != r.end.block || r.end.byte < r.begin.byte)
+            return "replace_each: each range must stay within one line";
+        if (i > 0 && ranges[i - 1].end.block == r.begin.block && ranges[i - 1].end.byte > r.begin.byte)
+            return "replace_each: two ranges overlap";
+    }
+    return nullptr;
+}
+
 struct BoundDocument {
     std::shared_ptr<SlotBase> owner;
     prism::text::Document* doc = nullptr;
@@ -174,6 +196,22 @@ struct BoundDocument {
         return dispatch_sync_read<std::size_t>([d, needle, with, case_sensitive, whole_word] {
             return prism::text::replace_all(*d, needle, with, {case_sensitive, whole_word});
         });
+    }
+    // Ranges (block, byte) to (block, byte), in any order, each within one line, none overlapping,
+    // all replaced by `with` as one undo step: a rename. A refused list changes nothing.
+    std::size_t replace_each(const std::vector<std::pair<BlockByte, BlockByte>>& given, std::string with) {
+        auto ranges = sorted_ranges(given);
+        if (const char* why = shape_refusal(ranges)) throw nb::value_error(why);
+        auto* d = &bound();
+        const bool inside = dispatch_sync_read<bool>([d, ranges, with] {
+            const bool fits = std::ranges::all_of(ranges, [d](const prism::text::Range& r) {
+                return r.begin.block < d->size() && r.end.byte <= (*d)[r.begin.block].text.size();
+            });
+            if (fits) d->replace_each(ranges, with);
+            return fits;
+        });
+        if (!inside) throw nb::value_error("replace_each: a range is outside the document");
+        return ranges.size();
     }
     Connection observe(nb::callable cb) {
         auto conn = bound().on_change().connect([w = WeakCallback(cb)](const prism::text::Change&) { w(); });

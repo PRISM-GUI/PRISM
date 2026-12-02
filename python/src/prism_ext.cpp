@@ -347,6 +347,10 @@ static void bind_plot(nb::module_& m) {
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
              nb::arg("case_sensitive") = true, nb::arg("whole_word") = false,
              "Replace every match, as one undo step. Returns how many.")
+        .def("replace_each", &BoundDocument::replace_each, nb::arg("ranges"), nb::arg("with_"),
+             "Replace each range ((block, byte), (block, byte)) by with_, as one undo step: a rename. "
+             "Any order; each within one line, none overlapping, else ValueError and nothing changes. "
+             "Returns how many.")
         .def("observe", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe(cb), cb);
         }, nb::arg("callback"), kObserveDoc)
