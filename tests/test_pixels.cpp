@@ -310,6 +310,99 @@ TEST_CASE("a selection covers exactly its word, at 2x (HiDPI)") { check_selectio
 TEST_CASE("a tree row's icon is clear of its label, at 1x") { check_icon_clear_of_label(1.f); }
 TEST_CASE("a tree row's icon is clear of its label, at 2x") { check_icon_clear_of_label(2.f); }
 
+namespace {
+struct Fruits {
+    std::vector<std::string> name = {"alpha", "beta", "gamma", "delta", "bravo"};
+    size_t column_count() const { return 1; }
+    size_t row_count() const { return name.size(); }
+    std::string_view header(size_t) const { return "Name"; }
+    std::string cell_text(size_t r, size_t) const { return name[r]; }
+};
+struct FruitTable {
+    Fruits data;
+    Field<std::string> text;
+    bool box = true;
+    void view(WidgetTree::ViewBuilder& vb) {
+        if (box) vb.table(data).filter(text);
+        else vb.table(data);
+    }
+};
+
+WidgetNode* table_node(WidgetNode& n) {
+    if (n.layout_kind == LayoutKind::Table) return &n;
+    for (auto& c : n.children)
+        if (auto* t = table_node(c)) return t;
+    return nullptr;
+}
+
+struct TableShot {
+    Frame frame;
+    int row_h = 0;   // device pixels
+};
+
+TableShot table_frame(Rig& rig, bool box, std::string filter, float scale) {
+    FruitTable model;
+    model.box = box;
+    model.text.set(std::move(filter));
+    WidgetTree tree{model};
+    std::string tag = "table@" + std::to_string(static_cast<int>(scale)) + "x-" + std::to_string(rig.version);
+    Frame f = rig.render<FruitTable>(tree, scale, tag.c_str(), Rig::w, 200);
+    auto* n = table_node(tree.root());
+    REQUIRE(n);
+    auto& ts = **std::any_cast<std::shared_ptr<TableState>>(&n->edit_state);
+    return {std::move(f), static_cast<int>(ts.row_height.raw()) * std::max(1, f.w / Rig::w)};
+}
+
+// Pixels in rows [top, bottom) of `b` that differ from `a` drawn `a_shift` rows lower.
+int differing(const Frame& a, const Frame& b, int top, int bottom, int a_shift = 0) {
+    int n = 0;
+    for (int y = top; y < bottom; ++y)
+        for (int x = 0; x < a.w; ++x) {
+            auto *p = a.at(x, y + a_shift), *q = b.at(x, y);
+            n += std::abs(p[0] - q[0]) + std::abs(p[1] - q[1]) + std::abs(p[2] - q[2]) > 24;
+        }
+    return n;
+}
+
+// The box takes the top row: the "Filter" placeholder is drawn there, the header one row lower,
+// drawn as it is in a table without the box.
+void check_filter_box_above_header(float scale) {
+    Rig rig;
+    auto boxed = table_frame(rig, true, "", scale);
+    auto plain = table_frame(rig, false, "", scale);
+    int rh = boxed.row_h, s = device_scale(boxed.frame);
+    REQUIRE(rh > 0);
+    int placeholder = 0;
+    auto bg = boxed.frame.at(boxed.frame.w - 4 * s, rh / 2);
+    for (int x = 6 * s; x < boxed.frame.w / 2; ++x)
+        for (int y = 4 * s; y < rh - 4 * s; ++y) {
+            auto* p = boxed.frame.at(x, y);
+            placeholder += std::abs(p[0] - bg[0]) + std::abs(p[1] - bg[1]) + std::abs(p[2] - bg[2]) > ink_threshold;
+        }
+    INFO("scale " << scale << ", row " << rh << " px");
+    CHECK(placeholder > 10 * s * s);
+    CHECK(differing(boxed.frame, plain.frame, 1, rh - 1, rh) == 0);
+}
+
+// Filtered by "b", the table draws two rows (beta, bravo): below them, it is the same as a table
+// filtered to nothing.
+void check_filter_paints_matching_rows_only(float scale) {
+    Rig rig;
+    auto some = table_frame(rig, true, "b", scale);
+    auto none = table_frame(rig, true, "zzz", scale);
+    int rh = some.row_h;
+    REQUIRE(rh > 0);
+    INFO("scale " << scale << ", row " << rh << " px");
+    CHECK(differing(some.frame, none.frame, 2 * rh, 4 * rh) > 0);
+    CHECK(differing(some.frame, none.frame, 4 * rh, some.frame.h) == 0);
+}
+} // namespace
+
+TEST_CASE("a table's filter box sits above its header, with its placeholder, at 1x") { check_filter_box_above_header(1.f); }
+TEST_CASE("a table's filter box sits above its header, with its placeholder, at 2x") { check_filter_box_above_header(2.f); }
+TEST_CASE("a filtered table paints its matching rows only, at 1x") { check_filter_paints_matching_rows_only(1.f); }
+TEST_CASE("a filtered table paints its matching rows only, at 2x") { check_filter_paints_matching_rows_only(2.f); }
+
 #ifdef PRISM_TEST_WEBGPU
 // The same properties through the WebGPU renderer: text measured by SDL_ttf must land where the
 // GPU draws it, at 1x and 2x.

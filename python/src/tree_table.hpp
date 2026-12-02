@@ -226,6 +226,7 @@ struct SlotTable : SlotBase {
     PyTableData data;
     Field<std::int64_t> revision{0};   // refresh() bumps it: the table re-reads the source
     Field<std::vector<std::size_t>> columns{};   // the columns shown, in order; empty: all
+    Field<std::string> filter{};   // the filter box's text, when the view shows one
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
     void build(ViewBuilder& vb) override { vb.table(data).depends_on(revision).columns(columns); }
@@ -248,6 +249,16 @@ struct BoundTable {
         if (!slot) return {};
         auto* s = slot;
         return dispatch_sync_read<std::vector<std::size_t>>([s] { return s->columns.get(); });
+    }
+    std::string get_filter() const {
+        if (!slot) return {};
+        auto* s = slot;
+        return dispatch_sync_read<std::string>([s] { return s->filter.get(); });
+    }
+    void set_filter(std::string text) {
+        if (!slot) return;
+        auto* s = slot;
+        list_op_dispatch(owner, [s, text = std::move(text)] { s->filter.set(text); });
     }
     void set_columns(std::vector<std::size_t> shown) {
         if (!slot) return;

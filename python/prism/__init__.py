@@ -1599,7 +1599,8 @@ class _TableDescriptor(_Descriptor):
 def table_field(source):
     """A table over ``source`` (a ``prism.TableSource``: ``column_count()``, ``row_count()``,
     ``cell_text(row, col)``, optionally ``header(col)``), or a zero-arg callable returning one.
-    Place it with ``vb.table(handle, sort_column=None, descending=False)``; call
+    Place it with ``vb.table(handle, sort_column=None, descending=False, filter=False)``
+    (``filter=True``: a filter box above the header; ``handle.filter`` holds its text); call
     ``handle.refresh()`` when the source's data changed. The source is read on the logic thread.
     With a ``set_cell(row, col, text)`` the cells can be edited (double-click or F2); returning
     False refuses the text. An ``editable(col)`` method limits that to some columns."""

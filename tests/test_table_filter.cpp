@@ -5,6 +5,7 @@
 
 #include <prism/ui/table_ops.hpp>
 #include <prism/app/table_input.hpp>
+#include <prism/app/widget_tree.hpp>
 
 #include <string>
 #include <vector>
@@ -14,6 +15,7 @@ using namespace prism::core;
 using namespace prism::ui;
 using namespace prism::input;
 using prism::app::handle_table_input;
+using prism::app::WidgetTree;
 
 namespace {
 struct Names {
@@ -262,4 +264,71 @@ TEST_CASE("editing a cell ends typing in the box") {
     handle_table_input(ts, MouseButton{Point{X{20}, Y{58}}, buttons::left, true, 0, 2});
     CHECK(ts.editing);
     CHECK(!ts.filter_edit);
+}
+
+namespace {
+struct Boxed {
+    Names data;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).filter(); }
+};
+struct Owned {
+    Names data;
+    Field<std::string> text;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).filter(text); }
+};
+struct Plain {
+    Names data;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data); }
+};
+
+WidgetNode* find_table(WidgetNode& node) {
+    if (node.layout_kind == LayoutKind::Table) return &node;
+    for (auto& c : node.children)
+        if (auto* t = find_table(c)) return t;
+    return nullptr;
+}
+TableState& table_of(WidgetTree& tree) {
+    auto* n = find_table(tree.root());
+    REQUIRE(n);
+    return **std::any_cast<std::shared_ptr<TableState>>(&n->edit_state);
+}
+size_t rows_drawn(WidgetTree& tree) { return find_table(tree.root())->children.size(); }
+} // namespace
+
+TEST_CASE("filter() shows the box; a table without it has none") {
+    Boxed boxed;
+    WidgetTree tree{boxed};
+    (void)tree.build_snapshot(400, 300, 1);
+    CHECK(table_of(tree).filter_shown);
+
+    Plain plain;
+    WidgetTree other{plain};
+    (void)other.build_snapshot(400, 300, 1);
+    CHECK(!table_of(other).filter_shown);
+}
+
+TEST_CASE("filter(text): the app's field holds the text, and setting it narrows the rows") {
+    Owned doc;
+    WidgetTree tree{doc};
+    (void)tree.build_snapshot(400, 300, 1);
+    CHECK(rows_drawn(tree) == 5);
+    doc.text.set("b");
+    (void)tree.build_snapshot(400, 300, 1);
+    CHECK(rows_drawn(tree) == 2);
+    CHECK(filter_text(table_of(tree)) == "b");
+}
+
+TEST_CASE("narrowing a scrolled table brings the scroll back into range") {
+    Owned doc;
+    for (int i = 0; i < 200; ++i) {
+        doc.data.name.push_back("row" + std::to_string(i));
+        doc.data.size.push_back("0");
+    }
+    WidgetTree tree{doc};
+    (void)tree.build_snapshot(400, 300, 1);
+    auto& ts = table_of(tree);
+    ts.scroll_y = DY{3000.f};
+    doc.text.set("b");
+    (void)tree.build_snapshot(400, 300, 1);
+    CHECK(ts.scroll_y.raw() == 0.f);   // two rows fit: nothing to scroll
 }

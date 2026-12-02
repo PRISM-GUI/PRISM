@@ -350,6 +350,22 @@ public:
             }
             return *this;
         }
+        // A filter box above the header: the rows shown are those holding every word typed, in
+        // some shown column (case-insensitive). Ctrl+F in the table goes to it.
+        TableBuilder& filter() {
+            if (node_ref.table_state) node_ref.table_state->filter_shown = true;
+            return *this;
+        }
+        // The same box, its text kept in the app's `text`: setting `text` filters the rows.
+        TableBuilder& filter(Field<std::string>& text) {
+            placed_ref.insert(&text);
+            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(text));
+            if (auto ts = node_ref.table_state) {
+                ts->filter_shown = true;
+                ts->app_filter = &text;
+            }
+            return *this;
+        }
         // Initial sort; the user changes it by clicking a header.
         TableBuilder& sort(size_t column, bool descending = false) {
             if (node_ref.table_state)

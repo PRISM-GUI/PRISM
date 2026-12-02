@@ -443,7 +443,10 @@ static void bind_tree_table(nb::module_& m) {
              "The source changed: the table reads it again. Any thread; posted to the logic thread.")
         .def_prop_rw("columns", &BoundTable::get_columns, &BoundTable::set_columns,
                      "The columns shown, by source index, left to right ([]: all). Dragging a "
-                     "header rewrites it; setting it hides or reorders columns. Any thread.");
+                     "header rewrites it; setting it hides or reorders columns. Any thread.")
+        .def_prop_rw("filter", &BoundTable::get_filter, &BoundTable::set_filter,
+                     "The filter box's text (vb.table(..., filter=True)): the rows shown hold every "
+                     "word of it, in some shown column, ignoring case. Setting it filters. Any thread.");
 
     nb::class_<BoundTree>(m, "BoundTree", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's tree field. refresh() may be called "
@@ -515,7 +518,7 @@ static void bind_view(nb::module_& m) {
              "and takes no input. drag: a callable giving the Python object a drag from this "
              "widget carries (None: nothing to drag). drop: callable(value, x, y) for objects "
              "dropped here, of type accepts (a type or tuple of types; any object if None).")
-        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending) {
+        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter) {
                 if (!nb::isinstance<BoundTable>(h)) throw nb::type_error("ViewBuilder.table: needs a prism.table_field() handle");
                 auto* s = nb::cast<BoundTable&>(h).slot;
                 if (!s) throw nb::value_error("ViewBuilder.table: handle is not bound to a Model");
@@ -523,9 +526,12 @@ static void bind_view(nb::module_& m) {
                 std::move(t).depends_on(s->revision);
                 std::move(t).columns(s->columns);
                 if (!sort_column.is_none()) std::move(t).sort(nb::cast<std::size_t>(sort_column), descending);
+                if (filter) std::move(t).filter(s->filter);
             }, nb::arg("handle"), nb::arg("sort_column") = nb::none(), nb::arg("descending") = false,
+             nb::arg("filter") = false,
              "A table over the handle's Python source; sorted by sort_column if given (the user can "
-             "click a header to sort too).")
+             "click a header to sort too). filter: a box above the header; the rows shown hold every "
+             "word typed there (the handle's filter holds the text).")
         .def("tabs", [](ViewBuilder& vb, nb::object h, nb::list pages) {
                 if (!nb::isinstance<BoundTabs>(h)) throw nb::type_error("ViewBuilder.tabs: needs a prism.tabs() handle");
                 std::vector<std::pair<std::string, std::shared_ptr<PyHolder>>> built;

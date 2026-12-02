@@ -4913,6 +4913,22 @@ def test_a_table_hides_and_reorders_columns():
     assert "3.2" in texts and "cpu" not in texts and "Name" not in texts
 
 
+def test_a_table_filter_set_from_code_narrows_the_rows():
+    class Board(prism.Model):
+        readings = prism.table_field(_Readings())
+
+        def view(self, vb):
+            vb.table(self.readings, filter=True)
+
+    b = Board()
+    assert b.readings.filter == ""
+    assert "Filter" in prism._texts(b)  # the box's placeholder
+    b.readings.filter = "CPU"
+    assert b.readings.filter == "CPU"
+    texts = prism._texts(b)
+    assert "cpu" in texts and "mem" not in texts
+
+
 def test_a_table_source_without_header_gets_empty_titles():
     class NoHeader:
         def column_count(self):
