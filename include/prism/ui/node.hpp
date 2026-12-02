@@ -123,8 +123,9 @@ struct Node {
     // capture); none: routed as usual. The nearest container claiming wins. Copied.
     std::function<std::optional<WidgetId>(const input::InputEvent&)> claims;
     // Light dismiss (vb.dismissable): run when a press lands outside this container, Tab moves
-    // the focus out of it, or Escape is pressed inside it. Copied.
-    std::function<void()> on_outside;
+    // the focus out of it, or Escape is pressed inside it; given what was pressed or focused (0:
+    // Escape, or nothing). Copied.
+    std::function<void(WidgetId)> on_outside;
     // Resting hover (vb.rests): run when the pointer has stayed still on this container, or a
     // widget in it, for a moment. Copied.
     std::function<void()> on_rest;

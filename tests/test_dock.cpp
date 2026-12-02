@@ -855,6 +855,210 @@ TEST_CASE("the float button at the end of a tab bar floats the panel shown") {
     CHECK(model.layout.get().floating == std::vector<std::string>{"editor"});
 }
 
+namespace {
+// The auto-hide button of the tab bar over `content`: the small outline left of the float button.
+std::optional<Point> auto_hide_button(const SceneSnapshot& snap, std::string_view content) {
+    auto shown = text_rect(snap, content);
+    if (!shown) return std::nullopt;
+    std::vector<Rect> outlines;
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        for (auto& c : snap.draw_lists[i]->commands)
+            if (auto* r = std::get_if<RectOutline>(&c); r && r->rect.extent.w.raw() < 16.f
+                && r->rect.origin.x.raw() >= shown->origin.x.raw() - 1.f
+                && r->rect.origin.x.raw() < shown->origin.x.raw() + 300.f)
+                outlines.push_back(r->rect);
+    std::ranges::sort(outlines, {}, [](const Rect& r) { return r.origin.x.raw(); });
+    if (outlines.size() < 3) return std::nullopt;   // the float button draws two
+    auto r = outlines[outlines.size() - 3];
+    return r.center();
+}
+} // namespace
+
+// --- side bars: auto-hidden panels in the dock -------------------------------------------
+
+namespace {
+// Files auto-hidden on the left; it shared its group with Search.
+struct Edges {
+    Field<Label<>> files{{"FILES"}};
+    Field<TextField<>> editor{{.value = "code"}};
+    Field<TextField<>> search{{.value = "query"}};
+    Field<DockLayout> layout{
+        {auto_hide_panel(DockLayout{dock_split(false, {dock_group({"files", "search"}), dock_group({"editor"})})}, "files")}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {
+            {"files", "Files", [&](WidgetTree::ViewBuilder& p) { p.widget(files); }},
+            {"editor", "Editor", [&](WidgetTree::ViewBuilder& p) { p.widget(editor); }},
+            {"search", "Search", [&](WidgetTree::ViewBuilder& p) { p.widget(search); }},
+        });
+    }
+};
+
+// Every place `text` is drawn, with the widget drawing it.
+std::vector<std::pair<WidgetId, Rect>> drawn(const SceneSnapshot& snap, std::string_view text) {
+    std::vector<std::pair<WidgetId, Rect>> out;
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        for (auto& c : snap.draw_lists[i]->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text && snap.geometry[i].second.extent.w.raw() > 0.f)
+                out.push_back(snap.geometry[i]);
+    return out;
+}
+
+std::optional<Point> tab_text_center(const SceneSnapshot& snap, std::string_view text, bool right = false) {
+    std::optional<Point> best;
+    for (auto& dl : snap.draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text && t->anchor == TextAnchor::Center
+                && (!best || (right ? t->origin.x.raw() > best->x.raw() : t->origin.x.raw() < best->x.raw())))
+                best = t->origin;
+    return best;
+}
+
+void press(WidgetTree& tree, const SceneSnapshot& snap, Point p) {
+    route_event(tree, &snap, MouseButton{p, buttons::left, true});
+    route_event(tree, &snap, MouseButton{p, buttons::left, false});
+}
+} // namespace
+
+TEST_CASE("a panel auto-hidden shows a side tab, not its group") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    auto tab = tab_text_center(*snap, "Files");
+    REQUIRE(tab);
+    CHECK(tab->x.raw() < 30.f);   // on the bar at the window's left edge
+    CHECK(drawn(*snap, "FILES").empty());
+    CHECK_FALSE(drawn(*snap, "code").empty());
+}
+
+TEST_CASE("pressing the side tab opens the panel over the dock, pressing it again closes it") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    CHECK(model.layout.get().auto_open == "files");
+    snap = tree.build_snapshot(900, 400, 2);
+    auto files = drawn(*snap, "FILES");
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].second.origin.x.raw() < 320.f);   // over the dock's left side
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    CHECK(model.layout.get().auto_open.empty());
+    snap = tree.build_snapshot(900, 400, 3);
+    CHECK(drawn(*snap, "FILES").empty());
+}
+
+TEST_CASE("a press in the editor closes the open panel and reaches the editor") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    snap = tree.build_snapshot(900, 400, 2);
+    auto code = drawn(*snap, "code");
+    REQUIRE(code.size() == 1);
+    Point in_editor{X{800}, code[0].second.center().y};
+    press(tree, *snap, in_editor);
+    CHECK(model.layout.get().auto_open.empty());
+    CHECK(tree.focused_id() == code[0].first);
+}
+
+TEST_CASE("Escape in the open panel closes it, and the focus goes with it") {
+    Edges model;
+    model.layout.set(auto_hide_panel(model.layout.get(), "search"));
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Search"));   // a text field: it takes the focus
+    snap = tree.build_snapshot(900, 400, 2);
+    auto search = drawn(*snap, "query");
+    REQUIRE(search.size() == 1);
+    press(tree, *snap, search[0].second.center());
+    REQUIRE(tree.focused_id() == search[0].first);
+    REQUIRE(model.layout.get().auto_open == "search");   // a press inside keeps it open
+    route_event(tree, snap.get(), KeyPress{keys::escape, 0});
+    CHECK(model.layout.get().auto_open.empty());
+    CHECK(tree.focused_id() == 0);
+}
+
+TEST_CASE("the pin button docks it back beside its mates") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    snap = tree.build_snapshot(900, 400, 2);
+    auto pin = float_button(*snap, "Files");   // the card's own bar: its button docks the panel back
+    REQUIRE(pin);
+    press(tree, *snap, *pin);
+    CHECK(model.layout.get().auto_hidden.empty());
+    CHECK(model.layout.get().root ==
+          dock_split(false, {DockNode{.panels = {"search", "files"}, .active = 1}, dock_group({"editor"})}));
+}
+
+TEST_CASE("dragging a side tab onto the right bar moves it there") {
+    Edges model;
+    model.layout.set(auto_hide_panel(model.layout.get(), "search", DockSide::Right));
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    auto from = tab_text_center(*snap, "Files");
+    auto search = tab_text_center(*snap, "Search", true);
+    REQUIRE(from);
+    REQUIRE(search);
+    CHECK(search->x.raw() > 870.f);
+    Point to{search->x, search->y - DY{8}};   // the first half of Search's tab: before it
+    route_event(tree, snap.get(), MouseButton{*from, buttons::left, true});
+    route_event(tree, snap.get(), MouseMove{Point{from->x + DX{12}, from->y}});
+    route_event(tree, snap.get(), MouseMove{to});
+    route_event(tree, snap.get(), MouseButton{to, buttons::left, false});
+    CHECK(auto_hidden_on(model.layout.get(), DockSide::Left).empty());
+    CHECK(auto_hidden_on(model.layout.get(), DockSide::Right) == std::vector<std::string>{"files", "search"});
+}
+
+TEST_CASE("a group's auto-hide button sends its shown panel to the side bar") {
+    Ide model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto button = auto_hide_button(*snap, "FILES");
+    REQUIRE(button);
+    press(tree, *snap, *button);
+    CHECK(auto_hidden_on(model.layout.get(), DockSide::Left) == std::vector<std::string>{"files"});
+    CHECK(model.layout.get().root == dock_group({"editor", "search"}));
+}
+
+TEST_CASE("an open panel keeps its widgets across hide and show") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    snap = tree.build_snapshot(900, 400, 2);
+    auto before = drawn(*snap, "FILES");
+    REQUIRE(before.size() == 1);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    snap = tree.build_snapshot(900, 400, 3);
+    press(tree, *snap, *tab_text_center(*snap, "Files"));
+    snap = tree.build_snapshot(900, 400, 4);
+    auto after = drawn(*snap, "FILES");
+    REQUIRE(after.size() == 1);
+    CHECK(after[0].first == before[0].first);
+}
+
+TEST_CASE("the pointer resting on a side tab opens its panel") {
+    Edges model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto now = TooltipState::clock::time_point{} + std::chrono::hours{1};
+    tree.set_clock([&] { return now; });
+    auto snap = tree.build_snapshot(900, 400, 1);
+    route_event(tree, snap.get(), MouseMove{*tab_text_center(*snap, "Files")});
+    now += std::chrono::milliseconds{450};
+    tree.tick(now);
+    CHECK(model.layout.get().auto_open == "files");
+}
+
 TEST_CASE("place_card keeps where a floating panel's card sits; fitted forgets places of docked panels") {
     DockLayout l{dock_group({"editor", "search"})};
     l = float_panel(l, "search");

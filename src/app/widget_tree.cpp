@@ -281,8 +281,8 @@ namespace {
 // The on_outside of the containers that `pick` chooses, copied first: running one may rebuild
 // the very containers walked.
 template <typename Pick>
-std::vector<std::function<void()>> outside_calls(const WidgetNode& n, Pick&& pick) {
-    std::vector<std::function<void()>> calls;
+std::vector<std::function<void(WidgetId)>> outside_calls(const WidgetNode& n, Pick&& pick) {
+    std::vector<std::function<void(WidgetId)>> calls;
     auto walk = [&](auto& self, const WidgetNode& at) -> void {
         if (at.on_outside && pick(at.id)) calls.push_back(at.on_outside);
         for (auto& c : at.children) self(self, c);
@@ -294,13 +294,14 @@ std::vector<std::function<void()>> outside_calls(const WidgetNode& n, Pick&& pic
 
 void WidgetTree::notify_outside(WidgetId target) {
     for (auto& call : outside_calls(root_, [&](WidgetId id) { return target == 0 || !holds(id, target); }))
-        call();
+        call(target);
 }
 
 bool WidgetTree::dismiss_focused() {
     if (focused_id_ == 0) return false;
     auto calls = outside_calls(root_, [&](WidgetId id) { return holds(id, focused_id_); });
-    for (auto& call : calls) call();
+    for (auto& call : calls) call(0);
+    if (!calls.empty()) clear_focus();   // what held it is going: keys must not go on typing into it
     return !calls.empty();
 }
 

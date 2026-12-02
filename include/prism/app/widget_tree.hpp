@@ -267,7 +267,8 @@ public:
     // Light dismiss (ViewBuilder::dismissable): runs the on_outside of every container that does
     // not hold `target` (0: of all of them).
     void notify_outside(WidgetId target);
-    // Escape: runs the on_outside of the containers holding the focus; false if there is none.
+    // Escape: runs the on_outside of the containers holding the focus, and clears the focus;
+    // false if there is none.
     bool dismiss_focused();
     // Resting hover (ViewBuilder::rests): the pointer moved at `now`, over widget `hovered` (0:
     // over nothing, or busy): the wait starts again on the nearest container with on_rest holding it.

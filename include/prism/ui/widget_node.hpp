@@ -96,7 +96,7 @@ struct WidgetNode {
     BoardDraw board_over;
     std::function<float()> board_scale;   // see Node::board_scale
     std::function<std::optional<WidgetId>(const InputEvent&)> claims;   // see Node::claims
-    std::function<void()> on_outside;   // see Node::on_outside
+    std::function<void(WidgetId)> on_outside;   // see Node::on_outside
     std::function<void()> on_rest;      // see Node::on_rest
     bool content_built = false;   // build_content has run (its content may well be empty)
     std::string keep_key;   // see Node::keep_key

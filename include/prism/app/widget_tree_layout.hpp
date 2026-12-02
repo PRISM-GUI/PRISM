@@ -175,6 +175,24 @@ inline void build_children(WidgetNode& node, LayoutNode& into, bool keep) {
         build_layout(c, into, keep);
 }
 
+// A layer given no room (an auto-hidden panel not open) stands in as an empty spacer: its widgets
+// are not laid out, so they are neither drawn nor hit, though they are kept, state and all.
+inline void build_layers(WidgetNode& node, LayoutNode& into, bool keep) {
+    into.children.reserve(into.children.size() + node.children.size());
+    for (std::size_t i = 0; i < node.children.size(); ++i) {
+        const auto& rects = into.layer_rects;
+        bool hidden = i > 0 && i - 1 < rects.size() && (rects[i - 1].extent.w.raw() <= 0.f || rects[i - 1].extent.h.raw() <= 0.f);
+        if (!hidden) {
+            build_layout(node.children[i], into, keep);
+            continue;
+        }
+        LayoutNode none;
+        none.kind = LayoutNode::Kind::Spacer;
+        none.id = node.children[i].id;
+        into.children.push_back(std::move(none));
+    }
+}
+
 inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
     using LK = LayoutKind;
 
@@ -281,7 +299,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.source = &node;
         container.theme = node.theme;
         if (node.layer_places) container.layer_rects = node.layer_places();
-        build_children(node, container, keep);
+        build_layers(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Board) {
         LayoutNode container;

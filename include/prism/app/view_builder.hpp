@@ -690,6 +690,11 @@ public:
     // the focus inside it (and the focused widget did not take the key). For a panel that hides
     // again once the user is done with it.
     WidgetId dismissable(std::function<void()> on_outside, std::invocable auto&& fn) {
+        return dismissable([on_outside = std::move(on_outside)](WidgetId) { on_outside(); }, fn);
+    }
+    // The same, told what the press landed on or the focus moved to (0: Escape), to let some of it
+    // count as inside (the tab that opened the panel).
+    WidgetId dismissable(std::function<void(WidgetId)> on_outside, std::invocable auto&& fn) {
         auto& n = push_container(LayoutKind::Column, fn);
         n.on_outside = std::move(on_outside);
         return n.id;
@@ -1055,6 +1060,7 @@ public:
         std::function<bool(std::size_t)> closable{};          // tab i has a close button (none: all, with close)
         std::function<void(std::size_t)> close{};             // its button, or a middle click on it
         std::function<void(std::size_t)> detach{};            // a double click, or the bar's button (shown tab)
+        std::function<void(std::size_t)> auto_hide{};         // the bar's auto-hide button (shown tab)
     };
     void tabs(Field<TabBar<>>& field, std::invocable auto&& builder, TabActions drag) {
         switched_pages(field, builder, true, std::move(drag));
@@ -1162,9 +1168,11 @@ private:
             auto bar_build = bar.build_widget;
             auto names_ptr = state->tab_names;
             bar.build_widget = [bar_build, names_ptr, closable = std::move(drag.closable),
-                                close = std::move(drag.close), detach = std::move(drag.detach)](WidgetNode& wn) {
+                                close = std::move(drag.close), detach = std::move(drag.detach),
+                                auto_hide = std::move(drag.auto_hide)](WidgetNode& wn) {
                 wn.tab_names = names_ptr;
                 if (detach) wn.get_or_create<TabBarEditState>().detach = detach;
+                if (auto_hide) wn.get_or_create<TabBarEditState>().auto_hide = auto_hide;
                 if (close) {
                     auto& es = wn.get_or_create<TabBarEditState>();
                     es.close = close;

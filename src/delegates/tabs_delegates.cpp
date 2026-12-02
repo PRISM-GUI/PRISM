@@ -26,6 +26,12 @@ void draw_detach(DrawList& dl, X x0, Color ink) {
     dl.rect_outline(Rect{Point{x0 + DX{3.f}, Y{y0 + 3.f}}, Size{Width{9.f}, Height{9.f}}}, ink, 1.f);
     dl.rect_outline(Rect{Point{x0 + DX{8.f}, Y{y0 - 1.f}}, Size{Width{9.f}, Height{9.f}}}, ink, 1.f);
 }
+// An auto-hide button: a window with its left side filled, a side bar.
+void draw_auto_hide(DrawList& dl, X x0, Color ink) {
+    const float y0 = (tab_h.raw() - 10.f) / 2.f;
+    dl.rect_outline(Rect{Point{x0 + DX{5.f}, Y{y0}}, Size{Width{10.f}, Height{10.f}}}, ink, 1.f);
+    dl.filled_rect(Rect{Point{x0 + DX{5.f}, Y{y0}}, Size{Width{3.f}, Height{10.f}}}, ink);
+}
 constexpr float underline_h = 3.f;
 
 // The line the modern bar sits on, the whole width of the widget.
@@ -101,10 +107,17 @@ void tabs_record(DrawList& dl, WidgetNode& node,
         x += DX{w.raw()};
     }
 
+    X end{std::max(total_w.raw(), delegate_detail::widget_w(node).raw() - detach_margin)};
     if (es.detach) {
-        const X x0{std::max(total_w.raw(), delegate_detail::widget_w(node).raw() - detach_w - detach_margin)};
+        const X x0{std::max(total_w.raw(), end.raw() - detach_w)};
         es.detach_x_range = {x0, x0 + DX{detach_w}};
         draw_detach(dl, x0, t.tab_text);
+        end = x0;
+    }
+    if (es.auto_hide) {
+        const X x0{std::max(total_w.raw(), end.raw() - detach_w)};
+        es.auto_hide_x_range = {x0, x0 + DX{detach_w}};
+        draw_auto_hide(dl, x0, t.tab_text);
     }
 
     if (vs.focus_visible)
@@ -153,6 +166,10 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
         if (mb->button != buttons::left) return false;
         if (es.detach && mx >= es.detach_x_range.first && mx < es.detach_x_range.second && count > 0) {
             es.detach(selected);
+            return true;
+        }
+        if (es.auto_hide && mx >= es.auto_hide_x_range.first && mx < es.auto_hide_x_range.second && count > 0) {
+            es.auto_hide(selected);
             return true;
         }
         if (auto i = tab_at(node, mx); i && mb->clicks == 2 && es.detach) {

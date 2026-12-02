@@ -26,8 +26,11 @@ struct DockState {
     DockNode built;
     std::deque<Field<TabBar<>>> tabs;        // a deque: fields never move once made
     std::deque<Field<SplitSizes>> splits;
+    std::deque<Field<SideBar>> side_bars;
+    std::vector<WidgetId> side_bar_ids;           // their containers: a press there is not "outside"
     std::vector<Connection> links;
     std::vector<std::string> floating;            // as built last
+    std::vector<AutoHidden> auto_hidden;          // as built last
     std::map<std::string, WindowId> windows;      // floating panels' windows (0: asked for, not open yet)
     std::function<void(const std::string&)> shown;   // a group showed this panel (the user picked its tab)
 };
@@ -204,6 +207,9 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
             },
             .detach = [names, &state = where.state, &layout = where.layout](std::size_t i) {
                 if (i < names.size()) layout.set(float_panel(fitted(layout.get(), state.names), names[i]));
+            },
+            .auto_hide = [names, &state = where.state, &layout = where.layout](std::size_t i) {
+                if (i < names.size()) layout.set(auto_hide_panel(fitted(layout.get(), state.names), names[i]));
             }});
     });
 }
@@ -252,22 +258,143 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
     });
 }
 
+// Where auto-hidden panel `name` lies over the dock: along its side, the whole length of it, if
+// it is the one open; nowhere (an empty rect) otherwise. Layers keep a rect inside the dock, so
+// "the whole length" and "the far side" are just very large.
+inline Rect auto_open_rect(const DockLayout& l, const std::string& name) {
+    constexpr float far = 1e6f;
+    auto it = std::ranges::find(l.auto_hidden, name, &AutoHidden::name);
+    if (it == l.auto_hidden.end() || l.auto_open != name) return Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
+    const float s = auto_hide_size(*it);
+    switch (it->side) {
+    case DockSide::Left: return {Point{X{0}, Y{0}}, Size{Width{s}, Height{far}}};
+    case DockSide::Right: return {Point{X{far}, Y{0}}, Size{Width{s}, Height{far}}};
+    case DockSide::Top: return {Point{X{0}, Y{0}}, Size{Width{far}, Height{s}}};
+    case DockSide::Bottom: break;
+    }
+    return {Point{X{0}, Y{far}}, Size{Width{far}, Height{s}}};
+}
+
+// An auto-hidden panel as a card over the dock, built whether open or not (a closed one has no
+// room, so nothing is rebuilt as it opens and closes): its title on a bar whose button docks it
+// back, over the panel itself, kept under the same key as in a group. A press outside it, the
+// focus leaving it, or Escape in it closes it.
+inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const std::string& name) {
+    auto& p = panel(where.panels, name);
+    auto& bar = where.state.tabs.emplace_back(TabBar<>{});
+    const void* dock_id = &where.state;
+    auto& state = where.state;
+    auto& layout = where.layout;
+    vb.dismissable([&state, &layout, &tree = where.tree, name](WidgetId target) {
+        // A side tab decides for itself: it closes its own panel, or opens another in its place.
+        if (std::ranges::any_of(state.side_bar_ids, [&](WidgetId bar) { return target && tree.holds(bar, target); })) return;
+        if (layout.get().auto_open == name) layout.set(close_auto_open(fitted(layout.get(), state.names)));
+    }, [&] {
+        vb.card([&] {
+            vb.tabs(bar, [&] {
+                vb.tab(p.title, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
+                    inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
+                });
+            }, {.closable = [closable = p.closable](std::size_t) { return closable; },
+                .close = [&panels = where.panels, &state, &layout, name](std::size_t) { close(panels, state, layout, name); },
+                .detach = [&state, &layout, name](std::size_t) {
+                    layout.set(dock_auto_hidden(fitted(layout.get(), state.names), name));
+                }});
+        });
+    });
+}
+
+// The dock's layers: the docked panels, then the floating cards (`floating`: in the browser) and
+// the auto-hidden panels over them.
+inline void place_layers(ViewBuilder& vb, const Place& where, const DockNode& root,
+                         const std::vector<std::string>& floating, const std::vector<std::string>& hidden) {
+    vb.layers([&layout = where.layout, floating, hidden] {
+        std::vector<Rect> out;
+        const auto& l = layout.get();
+        for (auto& name : floating) {
+            auto p = card_place(l, name);
+            out.push_back(Rect{Point{X{p.x}, Y{p.y}}, Size{Width{p.width}, Height{p.height}}});
+        }
+        for (auto& name : hidden) out.push_back(auto_open_rect(l, name));
+        return out;
+    }, [&] {
+        place_part(vb, where, root);
+        for (auto& name : floating) place_card_of(vb, where, name);
+        for (auto& name : hidden) place_auto_hidden_card(vb, where, name);
+    });
+}
+
 // The dock with its floating panels as cards over it, each where its place says.
 inline void place_with_cards(ViewBuilder& vb, const Place& where, const DockNode& root,
-                             const std::vector<std::string>& floating) {
-    vb.with_drag(card_move_role(where.state, where.layout), [&] {
-        vb.layers([&layout = where.layout, floating] {
-            std::vector<Rect> out;
-            const auto& l = layout.get();
-            for (auto& name : floating) {
-                auto p = card_place(l, name);
-                out.push_back(Rect{Point{X{p.x}, Y{p.y}}, Size{Width{p.width}, Height{p.height}}});
-            }
-            return out;
-        }, [&] {
-            place_part(vb, where, root);
-            for (auto& name : floating) place_card_of(vb, where, name);
+                             const std::vector<std::string>& floating, const std::vector<std::string>& hidden) {
+    vb.with_drag(card_move_role(where.state, where.layout), [&] { place_layers(vb, where, root, floating, hidden); });
+}
+
+// A side bar takes a tab or a card dropped on it: that panel goes there, between its tabs.
+inline DragRole side_bar_role(const Place& where, Field<SideBar>& bar, DockSide side, std::vector<std::string> names) {
+    const void* dock_id = &where.state;
+    return {.source = [&bar, dock_id, names](const WidgetNode& self, Point at) {
+                auto i = side_tab_at(bar.get(), *self.theme, at);
+                return i && *i < names.size() ? std::any(PanelDrag{dock_id, names[*i]}) : std::any{};
+            },
+            .accepts = [dock_id](const std::any& v) { return dragged_panel(v, dock_id) != nullptr; },
+            .drop = [&state = where.state, &layout = where.layout, dock_id, side](const std::any& v, DropPlace at) {
+                layout.set(auto_hide_panel(fitted(layout.get(), state.names), *dragged_panel(v, dock_id), side, at.slot));
+            },
+            .slot = [&bar](const WidgetNode& self, Point at) { return side_tab_slot(bar.get(), *self.theme, at); },
+            .slot_marker = [&bar](const WidgetNode& self, std::size_t slot) {
+                return side_tab_marker(bar.get(), *self.theme, slot);
+            }};
+}
+
+// The tabs of side `side`'s auto-hidden panels: a press opens one (or closes it, if open), as does
+// the pointer resting on it; each is dragged like a group's tab. The bar follows the layout's
+// open panel, and writes the user's choice back into it.
+inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, std::vector<std::string> names) {
+    auto& state = where.state;
+    auto& layout = where.layout;
+    auto open_of = [names](const DockLayout& l) -> std::optional<std::size_t> {
+        auto it = std::ranges::find(names, l.auto_open);
+        return it == names.end() ? std::nullopt : std::optional{static_cast<std::size_t>(it - names.begin())};
+    };
+    std::vector<std::string> titles;
+    for (auto& name : names) titles.push_back(panel(where.panels, name).title);
+    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .side = side, .open = open_of(layout.get())});
+    auto open = [&state, &layout](std::string name) {
+        auto l = fitted(layout.get(), state.names);
+        if (l.auto_open == name) return;
+        l.auto_open = std::move(name);
+        layout.set(std::move(l));
+    };
+    state.links.push_back(bar.on_change().connect([names, open, &layout](const SideBar& b) {
+        bool mine = std::ranges::contains(names, layout.get().auto_open);
+        if (b.open) open(names[*b.open]);
+        else if (mine) open({});   // its own tab closed it (not a hover, nor another side's panel)
+    }));
+    state.links.push_back(layout.on_change().connect([&bar, open_of](const DockLayout& l) {
+        if (bar.get().open == open_of(l)) return;
+        auto b = bar.get();
+        b.open = open_of(l);
+        bar.set(std::move(b));
+    }));
+    state.side_bar_ids.push_back(vb.rests([&bar, names, open] {
+        if (auto at = bar.get().hovered; at && *at < names.size()) open(names[*at]);
+    }, [&] { vb.with_drag(side_bar_role(where, bar, side, names), [&] { vb.widget(bar); }); }));
+}
+
+// The side bars on the dock's edges holding auto-hidden panels, around `body`.
+inline void place_with_side_bars(ViewBuilder& vb, const Place& where, const DockLayout& fit, auto&& body) {
+    auto side = [&](DockSide s) {
+        if (auto names = auto_hidden_on(fit, s); !names.empty()) place_side_bar(vb, where, s, std::move(names));
+    };
+    vb.vstack([&] {
+        side(DockSide::Top);
+        vb.hstack([&] {
+            side(DockSide::Left);
+            body();
+            side(DockSide::Right);
         });
+        side(DockSide::Bottom);
     });
 }
 
@@ -463,22 +590,34 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
     c.content_stale = [state, &layout, documents_links] {
         (void)documents_links;   // held, not used: the documents' links live as long as the dock
         auto fit = fitted(layout.get(), state->names);
-        return !same_structure(state->built, fit.root) || state->floating != fit.floating;
+        return !same_structure(state->built, fit.root) || state->floating != fit.floating
+            || state->auto_hidden != fit.auto_hidden;
     };
     c.build_content = [state, shared_panels, &layout, &tree = tree_](Node& target) {
         state->links.clear();
         state->tabs.clear();
         state->splits.clear();
+        state->side_bars.clear();
+        state->side_bar_ids.clear();
         auto fit = fitted(layout.get(), state->names);
         state->built = fit.root;
         state->floating = fit.floating;
+        state->auto_hidden = fit.auto_hidden;
         ViewBuilder vb{tree, target};
-        if (tree.can_open_windows()) {
-            dock_builder::place_part(vb, {*state, *shared_panels, layout, tree, {}}, state->built);
+        const dock_builder::Place where{*state, *shared_panels, layout, tree, {}};
+        std::vector<std::string> hidden;
+        for (auto& a : fit.auto_hidden) hidden.push_back(a.name);
+        auto body = [&] {
+            if (!tree.can_open_windows()) {   // the browser: floating panels are cards over the dock
+                dock_builder::place_with_cards(vb, where, state->built, state->floating, hidden);
+                return;
+            }
+            if (hidden.empty()) dock_builder::place_part(vb, where, state->built);
+            else dock_builder::place_layers(vb, where, state->built, {}, hidden);
             dock_builder::float_windows(tree, state, *shared_panels, layout);
-        } else {   // the browser: floating panels are cards over the dock
-            dock_builder::place_with_cards(vb, {*state, *shared_panels, layout, tree, {}}, state->built, state->floating);
-        }
+        };
+        if (hidden.empty()) body();
+        else dock_builder::place_with_side_bars(vb, where, fit, body);
     };
     c.drag = dock_builder::dock_outer_role(*state, layout);
     current_parent().children.push_back(std::move(c));
