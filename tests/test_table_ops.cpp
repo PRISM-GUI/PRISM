@@ -370,3 +370,53 @@ TEST_CASE("an unknown change still re-sorts everything") {
     prism::ui::refresh_order(ts);
     CHECK(ts.order == std::vector<std::size_t>{0, 2, 1});
 }
+
+// --- filtering ------------------------------------------------------------------
+
+namespace {
+struct FilterData {
+    std::vector<std::string> a = {"cpp_args", "b_lto", "docs"};
+    std::vector<std::string> b = {"-O2", "false", "auto"};
+    std::vector<std::string> c = {"compiler", "base", "user"};
+    const std::vector<std::string>& col(size_t i) const { return i == 0 ? a : i == 1 ? b : c; }
+    size_t column_count() const { return 3; }
+    size_t row_count() const { return a.size(); }
+    std::string_view header(size_t i) const {
+        static constexpr std::array<const char*, 3> h = {"A", "B", "C"};
+        return h[i];
+    }
+    std::string cell_text(size_t r, size_t i) const { return col(i)[r]; }
+};
+}
+
+TEST_CASE("an empty filter keeps every row") {
+    FilterData d;
+    auto src = wrap_column_storage(d);
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "") == std::vector<size_t>{0, 1, 2});
+}
+
+TEST_CASE("a word matches case-insensitively in any shown column") {
+    FilterData d;
+    auto src = wrap_column_storage(d);
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "LTO") == std::vector<size_t>{1});
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "  docs   ") == std::vector<size_t>{2});
+}
+
+TEST_CASE("every word must match the same row, in any of the columns") {
+    FilterData d;
+    auto src = wrap_column_storage(d);
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "cpp -o2") == std::vector<size_t>{0});
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "lto base") == std::vector<size_t>{1});
+    CHECK(matching_rows(src, std::vector<size_t>{0, 1, 2}, "cpp base") == std::vector<size_t>{});
+}
+
+TEST_CASE("a hidden column does not match") {
+    FilterData d;
+    auto src = wrap_column_storage(d);
+    CHECK(matching_rows(src, std::vector<size_t>{0}, "compiler") == std::vector<size_t>{});
+}
+
+TEST_CASE("filter_words: lower-cased words, split on whitespace") {
+    CHECK(table_detail::filter_words("A  b\tC") == std::vector<std::string>{"a", "b", "c"});
+    CHECK(table_detail::filter_words("  ") == std::vector<std::string>{});
+}

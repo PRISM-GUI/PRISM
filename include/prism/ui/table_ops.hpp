@@ -3,11 +3,13 @@
 #include <prism/ui/table.hpp>
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <iterator>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -82,6 +84,65 @@ inline std::vector<size_t> sort_order(const TableSource& src, SortSpec spec) {
 inline SortSpec next_sort(std::optional<SortSpec> current, size_t column) {
     if (current && current->column == column) return {column, !current->descending};
     return {column, false};
+}
+
+// ---- Filtering ---------------------------------------------------------------
+
+namespace table_detail {
+// ASCII case fold; every other byte unchanged.
+inline std::string lower_ascii(std::string_view s) {
+    std::string out(s);
+    for (auto& c : out)
+        if (c >= 'A' && c <= 'Z') c = char(c + 'a' - 'A');
+    return out;
+}
+
+// Lower-cased (ASCII) words of `text`, split on any whitespace; no empty words.
+inline std::vector<std::string> filter_words(std::string_view text) {
+    std::vector<std::string> words;
+    size_t start = 0;
+    while (start < text.size()) {
+        while (start < text.size() && std::isspace(static_cast<unsigned char>(text[start]))) ++start;
+        size_t end = start;
+        while (end < text.size() && !std::isspace(static_cast<unsigned char>(text[end]))) ++end;
+        if (end > start) words.push_back(lower_ascii(text.substr(start, end - start)));
+        start = end;
+    }
+    return words;
+}
+
+// Whether `word` is a substring of the row's text in any of `columns`.
+inline bool word_in_row(const TableSource& src, size_t row, std::span<const size_t> columns,
+                        const std::string& word) {
+    for (size_t c : columns)
+        if (lower_ascii(src.cell_text(row, c)).find(word) != std::string::npos) return true;
+    return false;
+}
+
+// Whether every word is a substring of the cell_text of at least one of `columns` in `row`.
+inline bool row_matches(const TableSource& src, size_t row, std::span<const size_t> columns,
+                        std::span<const std::string> words) {
+    for (auto& w : words)
+        if (!word_in_row(src, row, columns, w)) return false;
+    return true;
+}
+} // namespace table_detail
+
+// The source rows matching `text`, ascending; every row when `text` has no words.
+// simplify: a full pass per text change; scan only the rows still shown when the text grows,
+// when perf_lab's 100k rows need it.
+inline std::vector<size_t> matching_rows(const TableSource& src, std::span<const size_t> columns,
+                                         std::string_view text) {
+    auto words = table_detail::filter_words(text);
+    std::vector<size_t> rows;
+    if (words.empty()) {
+        rows.resize(src.row_count());
+        std::iota(rows.begin(), rows.end(), size_t{0});
+        return rows;
+    }
+    for (size_t r = 0; r < src.row_count(); ++r)
+        if (table_detail::row_matches(src, r, columns, words)) rows.push_back(r);
+    return rows;
 }
 
 // The selected rows: the app's field when it gave one (vb.table(...).selection), else the table's.
