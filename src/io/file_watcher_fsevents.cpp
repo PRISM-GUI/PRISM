@@ -91,8 +91,9 @@ private:
         bool now = present(path), before = known_.contains(path);
         if (!now) {
             if (before) {
-                collect({path, FileChangeKind::removed});
-                forget_tree(path);
+                auto gone = removed_with(path);
+                collect({gone, FileChangeKind::removed});
+                forget_tree(gone);
             }
         } else if (!before) {
             collect({path, FileChangeKind::created});
@@ -104,6 +105,15 @@ private:
             collect({path, FileChangeKind::modified});
         }
         if (!before && now) recheck(path.parent_path());   // what makes a folder skipped can arrive after it
+    }
+
+    // The topmost folder removed along with `path`: FSEvents can send a removed file in an
+    // earlier batch than its removed folder, and the folder alone is reported.
+    fs::path removed_with(fs::path path) const {
+        for (auto parent = path.parent_path(); parent != setup.root && known_.contains(parent) && !present(parent);
+             parent = parent.parent_path())
+            path = parent;
+        return path;
     }
 
     // Under a skipped folder, or deeper than the depth asked for: not reported.
