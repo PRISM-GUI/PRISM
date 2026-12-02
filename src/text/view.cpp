@@ -4,6 +4,7 @@
 #include <cmath>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace prism::text {
@@ -186,6 +187,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     }
     text_w_ = width;
     viewport_h = Height{std::max(0.f, size.h.raw() - 2.f * pad)};
+    if (auto p = std::exchange(reveal_at_draw_, std::nullopt); p && p->block < doc_.size()) reveal(*p);
     const auto clamp_scroll = [&] {
         content_h = Height{heights_.total().height};
         scroll = DY{std::clamp(scroll.raw(), 0.f, std::max(0.f, content_h.raw() - viewport_h.raw()))};
@@ -547,7 +549,10 @@ void View::clamp_sideways() {
 }
 
 void View::reveal(Position p) {
-    if (viewport_h.raw() <= 0.f) return;   // not drawn yet: no window to bring it into
+    if (viewport_h.raw() <= 0.f) {   // not drawn yet: the first draw brings it into sight
+        reveal_at_draw_ = p;
+        return;
+    }
     const BlockLayout& l = layout(p.block);
     const Line& line = l.lines[line_of(l, p.byte)];
     if (!options_.wrap) {

@@ -670,6 +670,20 @@ TEST_CASE("a caret set before any editor shows the document waits for the first 
     CHECK(second.caret() == Position{0, 0});   // only the first editor takes it
 }
 
+TEST_CASE("a caret set before the editor was drawn is in sight at its first draw") {
+    std::string text;
+    for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";
+    Document doc{text};
+    doc.set_caret({80, 0});   // go-to-definition into a file not shown yet
+    Editor ed{doc};
+    render::DrawList dl;
+    const core::Size size{core::Width{400}, core::Height{105}};
+    ed.view.draw(dl, size, theme);
+    const core::Rect caret = ed.view.caret_rect({80, 0});
+    CHECK(caret.origin.y.raw() >= 0.f);
+    CHECK(caret.origin.y.raw() + caret.extent.h.raw() <= size.h.raw());
+}
+
 TEST_CASE("the caret outlives the editor: the next editor of the document opens there") {
     Document doc{"one\ntwo"};
     {

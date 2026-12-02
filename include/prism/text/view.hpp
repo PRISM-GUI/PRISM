@@ -158,6 +158,7 @@ private:
     std::size_t last_drawn_ = 0;
     float text_w_ = 0.f;   // the text's column at the last draw
     std::size_t first_drawn_ = 0;
+    std::optional<Position> reveal_at_draw_;   // asked before the view had a size
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
     core::Connection language_;
