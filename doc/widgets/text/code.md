@@ -23,6 +23,7 @@ The [Text and code page](../text.md) shows a C++ editor.
 | JSON | `"json"` |
 | TOML and INI | `"toml"`, `"ini"` |
 | Shell | `"shell"`, `"sh"`, `"bash"`, `"zsh"` |
+| Diff (each line coloured by how it starts) | `"diff"`, `"patch"` |
 
 A name it does not know gives a language with no rules: plain text.
 
@@ -80,6 +81,20 @@ An F12 menu item needs nothing new: a `vb.menu` entry with `"shortcut": "F12"` r
 editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
 `doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
 `doc.set_caret(block, byte)`, `doc.observe_caret(cb)`.
+
+## Changed lines
+
+What changed since the last commit goes on the document too, as bars in the line-number gutter:
+green beside added lines, blue beside modified ones, a red notch where lines were deleted.
+
+```cpp
+doc.set_line_changes({{.first = 4, .count = 2, .kind = text::LineChangeKind::added},
+                      {.first = 9, .count = 0, .kind = text::LineChangeKind::deleted}});
+```
+
+A deletion has no lines left to mark, so its count is 0 and the notch sits above block `first`.
+The colours are the theme's `line_added`, `line_modified` and `line_deleted`. From Python:
+`doc.set_line_changes([(4, 2, "added"), (9, 0, "deleted")])`.
 
 ## Your own highlighter
 

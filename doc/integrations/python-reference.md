@@ -326,6 +326,7 @@ class Notes(prism.Model):
 | `set_caret(block, byte)` | Moves the caret of every editor showing the document and scrolls it into view (go-to-definition). Posted to the logic thread. |
 | `observe_caret(cb)` | `cb((block, byte))` after the caret moves. |
 | `set_marks(marks)` | Replaces the document's diagnostics, each `(block, begin, end, kind, message)` with kind `"error"`, `"warning"` or `"info"`: an underline in the kind's colour plus a gutter dot in every view. Marks follow edits before them; an edit that touches a mark clears it. Posted. |
+| `set_line_changes(changes)`, `line_changes` | Lines changed since a reference, each `(first_block, count, kind)` with kind `"added"`, `"modified"` or `"deleted"` (count 0, before `first_block`): bars in a code editor's gutter. Posted. |
 | `set_completer(fn)` | `fn(block, byte)` returns the completions, each `(label, insert, detail)` or a label alone. Called when completion opens (typing a word, Ctrl+Space), so answer at once from a cache; call `refresh_completion()` when the real answer arrives. |
 | `refresh_completion()` | Asks the completer again; an open completion list updates. Posted. |
 | `set_hover(fn)` | `fn(block, byte)` returns a tooltip string (or `None`), asked once the pointer rests on text. Answer at once from a cache; call `refresh_hover()` when the answer arrives. |
