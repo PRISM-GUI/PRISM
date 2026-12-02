@@ -29,7 +29,7 @@ void DataTab::view(prism::app::ViewBuilder& vb) {
     vb.widget(title);
     vb.hstack([&] {
         vb.vstack([&] {
-            vb.table(readings).sort(3, /*descending=*/true).columns(columns);
+            vb.table(readings).filter().sort(3, /*descending=*/true).columns(columns);
             vb.context_menu(column_menu);
         });
         vb.handle();

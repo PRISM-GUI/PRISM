@@ -73,6 +73,7 @@ The [gallery's Data tab](https://prism-gui.github.io/PRISM/widget_gallery.html) 
 |---|---|
 | `.headers({...})` | column titles that replace the source's |
 | `.sort(column, descending = false)` | the starting sort; the user changes it by clicking a header |
+| `.filter()` | a filter box above the header; with `.filter(text)`, the app's `Field<std::string>` holds it (see *Filtering*) |
 | `.columns(field)` | a `Field<std::vector<std::size_t>>` of the columns shown, in order; empty: all |
 | `.depends_on(a, b...)` | redraws and re-sorts when any of these fields change |
 | `.selection(field)` | a `Field<std::vector<std::size_t>>` of the selected rows: the user's selection lands in it, and setting it selects rows; over a `List<T>`, a row inserted or removed moves them with their items |
@@ -118,6 +119,50 @@ selection does, so the same items stay picked.
 
 A table over a `List` hears its changes itself. A table over your own source does not know
 when your data changes: list the fields it depends on with `.depends_on(...)`.
+
+## Filtering
+
+A filter box above the header narrows the rows: a row stays when every word typed appears in
+some shown column, ignoring case (ASCII). Sorting, selection and the keys work on the rows left.
+
+```cpp
+struct Sensor {
+    core::Field<std::string> name{""};
+    core::Field<double> value{0.0};
+};
+
+struct FilteredTable {
+    core::List<Sensor> sensors;
+
+    FilteredTable() {
+        sensors.push_back(Sensor{.name = {"cpu"}, .value = {62.0}});
+        sensors.push_back(Sensor{.name = {"mem"}, .value = {71.0}});
+        sensors.push_back(Sensor{.name = {"disk"}, .value = {8.0}});
+    }
+
+    void view(app::ViewBuilder& vb) {
+        vb.table(sensors).filter().headers({"Name", "Value"});
+    }
+};
+```
+
+The table keeps the box's text itself. With `.filter(text)`, the text lives in a
+`Field<std::string>` the app owns: setting it from code narrows the rows too.
+
+In Python, `vb.table(self.table, filter=True)` adds the box, and the handle's `filter`
+holds the text:
+
+```python
+def view(self, vb):
+    vb.table(self.table, filter=True)
+
+# later, from the app:
+self.table.filter = "cpu"
+```
+
+Ctrl+F in the table goes to the box. Escape clears it; a second Escape leaves it. Down or Enter
+goes to the first row shown. An "x" at the right of the box clears it too. A selected row the
+filter hides stays selected; the current row moves to the first row shown.
 
 ## Using it
 

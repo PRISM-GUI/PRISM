@@ -255,7 +255,9 @@ class App(prism.Model):
 | `cell_image(row, col)` | An icon's file path, or `None`. |
 
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order
-(`[]`: all). `vb.table(h, sort_column=None, descending=False)` places it.
+(`[]`: all); `filter` (a str) reads and sets the filter box's text. `vb.table(h,
+sort_column=None, descending=False, filter=False)` places it; `filter=True` shows the box
+above the header.
 
 ### Trees
 
@@ -391,7 +393,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
-| `table(h, sort_column=None, descending=False)` | A table. |
+| `table(h, sort_column=None, descending=False, filter=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text). |
 | `tree(h)` | A tree. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
