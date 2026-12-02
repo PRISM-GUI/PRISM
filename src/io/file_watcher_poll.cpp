@@ -25,9 +25,10 @@ Snapshot walk(const Setup& setup) {
     Snapshot snap;
     std::error_code error;
     // simplify: a symlinked folder is listed, not followed (no cycles); follow it when asked for.
-    fs::recursive_directory_iterator it(setup.root, fs::directory_options::skip_permission_denied, error);
+    // From the resolved root: Emscripten's NODERAWFS cannot open a symlinked folder (ENOTDIR).
+    fs::recursive_directory_iterator it(setup.real_root, fs::directory_options::skip_permission_denied, error);
     for (; !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
-        const auto& path = it->path();
+        const auto path = setup.root / it->path().lexically_relative(setup.real_root);
         bool folder = it->is_directory(error) && !it->is_symlink(error);
         if (folder && skipped(setup, path)) {   // listed (it can appear and go), not looked into
             snap.skipped.insert(path);

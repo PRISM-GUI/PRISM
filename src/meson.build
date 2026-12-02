@@ -51,6 +51,7 @@ prism_headers_dep = declare_dependency(
 # whose inline code differs on those must keep that code in the header. A project linking an
 # installed libprism with other flags needs a library per flag set; add when one is packaged.
 prism_lib_platform_deps = []   # system libraries a hosted backend needs (CoreServices on macOS)
+prism_lib_parts = []           # C code built apart, without the C++ flags of prism_headers_dep
 prism_lib_sources = [
   'app/backend.cpp',
   'app/model_app.cpp',
@@ -140,8 +141,11 @@ if host_machine.system() != 'none'
   elif host_machine.system() == 'darwin'
     # FSEvents through a C shim: Apple's headers want Apple clang, PRISM's C++ may be GCC there.
     add_languages('c', native : false, required : true)
-    prism_lib_sources += ['io/file_watcher_fsevents.cpp', 'io/fsevents_shim.c']
-    prism_lib_platform_deps += dependency('appleframeworks', modules : ['CoreServices'])
+    prism_lib_sources += 'io/file_watcher_fsevents.cpp'
+    core_services = dependency('appleframeworks', modules : ['CoreServices'])
+    prism_lib_parts += static_library('prism_fsevents_shim', 'io/fsevents_shim.c',
+      dependencies : core_services, pic : true)
+    prism_lib_platform_deps += core_services
   else
     prism_lib_sources += 'io/file_watcher_none.cpp'
   endif
@@ -155,6 +159,7 @@ endif
 prism_lib = build_target('prism',
   prism_lib_sources,
   dependencies : [prism_headers_dep] + prism_lib_platform_deps,
+  link_whole : prism_lib_parts,
   # A bare-metal link has no shared libraries.
   target_type : host_machine.system() == 'none' ? 'static_library' : 'library',
   install : true,
