@@ -437,6 +437,16 @@ struct PRISM_SHARED_TYPE TableState {
 
     std::optional<CellEdit> editing;   // a cell being edited in place (ui::begin_edit)
 
+    // The filter (vb.table(...).filter()): the rows shown are the rows matching its text
+    // (ui::matching_rows). `app_filter`: the app's field holds the text instead of `filter`.
+    // `filtered` and `order_filter`: what `order` was built with (ui::refresh_order).
+    Field<std::string> filter{};
+    Field<std::string>* app_filter = nullptr;
+    bool filter_shown = false;            // the box above the header
+    std::optional<TextEdit> filter_edit;  // the box has the keyboard
+    bool filtered = false;
+    std::string order_filter;
+
     // The columns shown, by source index, in screen order; empty: all of them, in the source's
     // order. vb.table(...).columns(field) makes the app's field the one used.
     Field<std::vector<size_t>> own_columns{};
@@ -477,5 +487,8 @@ struct PRISM_SHARED_TYPE TableState {
         return source.header ? source.header(col) : "";
     }
 };
+
+// The rows on screen: the matching rows when filtered (ui::refresh_order), else every row.
+inline size_t view_count(const TableState& ts) { return ts.filtered ? ts.order.size() : ts.row_count(); }
 
 } // namespace prism::ui

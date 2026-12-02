@@ -364,6 +364,7 @@ backend_base_tests = {
   'text_area_scroll' : files('test_text_area_scroll.cpp'),
   'input_skew' : files('test_input_skew.cpp'),
   'table_selection' : files('test_table_selection.cpp'),
+  'table_filter' : files('test_table_filter.cpp'),
   'menu_mnemonics' : files('test_menu_mnemonics.cpp'),
 }
 

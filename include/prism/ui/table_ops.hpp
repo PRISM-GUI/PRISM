@@ -114,17 +114,15 @@ inline std::vector<std::string> filter_words(std::string_view text) {
 // Whether `word` is a substring of the row's text in any of `columns`.
 inline bool word_in_row(const TableSource& src, size_t row, std::span<const size_t> columns,
                         const std::string& word) {
-    for (size_t c : columns)
-        if (lower_ascii(src.cell_text(row, c)).find(word) != std::string::npos) return true;
-    return false;
+    return std::ranges::any_of(columns, [&](size_t c) {
+        return lower_ascii(src.cell_text(row, c)).find(word) != std::string::npos;
+    });
 }
 
 // Whether every word is a substring of the cell_text of at least one of `columns` in `row`.
 inline bool row_matches(const TableSource& src, size_t row, std::span<const size_t> columns,
                         std::span<const std::string> words) {
-    for (auto& w : words)
-        if (!word_in_row(src, row, columns, w)) return false;
-    return true;
+    return std::ranges::all_of(words, [&](const std::string& w) { return word_in_row(src, row, columns, w); });
 }
 } // namespace table_detail
 
@@ -205,10 +203,67 @@ inline bool can_patch(const TableState& ts, SortSpec spec, size_t changed) {
 }
 } // namespace table_detail
 
+inline std::vector<size_t> shown_columns(const TableState& ts);
+
+// The filter's text: the app's field when it gave one (vb.table(...).filter(text)).
+inline Field<std::string>& filter_field(TableState& ts) { return ts.app_filter ? *ts.app_filter : ts.filter; }
+inline const std::string& filter_text(const TableState& ts) {
+    return ts.app_filter ? ts.app_filter->get() : ts.filter.get();
+}
+
+// The rank of a row the filter hides.
+inline constexpr size_t hidden_row = static_cast<size_t>(-1);
+
+namespace table_detail {
+inline void rank_order(TableState& ts, size_t hidden) {
+    ts.rank.assign(ts.filtered ? ts.row_count() : ts.order.size(), hidden);
+    for (size_t pos = 0; pos < ts.order.size(); ++pos) ts.rank[ts.order[pos]] = pos;
+}
+
+// The matching rows, in sort order when sorted: the view of a filtered table.
+inline void filter_order(TableState& ts, std::optional<SortSpec> spec) {
+    ts.order = matching_rows(ts.source, shown_columns(ts), filter_text(ts));
+    if (spec) {
+        ts.keys = sort_keys(ts.source, spec->column);
+        std::ranges::stable_sort(ts.order, row_less(ts.keys, spec->descending));
+    }
+    ts.changed_rows.clear();
+    ts.filtered = true;
+    rank_order(ts, hidden_row);
+}
+
+// A current row the filter hides moves to the first row shown; the selection keeps it.
+inline void keep_current_shown(TableState& ts) {
+    auto current = ts.selected_row.get();
+    if (!current || (*current < ts.rank.size() && ts.rank[*current] != hidden_row)) return;
+    ts.selected_row.set(ts.order.empty() ? std::nullopt : std::optional{ts.order.front()});
+    if (ts.anchor_row && ts.rank[*ts.anchor_row] == hidden_row) ts.anchor_row = ts.selected_row.get();
+}
+} // namespace table_detail
+
 inline void refresh_order(TableState& ts) {
     prune_selection(ts);
     auto spec = ts.sort.get();
-    if (!spec || spec->column >= ts.columns()) {
+    if (spec && spec->column >= ts.columns()) spec.reset();
+    if (!table_detail::filter_words(filter_text(ts)).empty()) {
+        if (ts.filtered && !ts.order_stale && ts.order_spec == spec && ts.order_filter == filter_text(ts)
+            && ts.changed_rows.empty() && ts.rank.size() == ts.row_count())
+            return;
+        table_detail::filter_order(ts, spec);
+        ts.order_spec = spec;
+        ts.order_filter = filter_text(ts);
+        ts.order_stale = false;
+        table_detail::keep_current_shown(ts);
+        return;
+    }
+    if (ts.filtered) {   // the filter was cleared: everything below starts over
+        ts.filtered = false;
+        ts.order_filter.clear();
+        ts.order.clear();
+        ts.keys.clear();
+        ts.order_stale = true;
+    }
+    if (!spec) {
         ts.order.clear();
         ts.rank.clear();
         ts.keys.clear();
@@ -224,8 +279,7 @@ inline void refresh_order(TableState& ts) {
         ts.keys = table_detail::sort_keys(ts.source, spec->column);
         ts.order = table_detail::sorted_rows(ts.keys, spec->descending);
     }
-    ts.rank.assign(ts.order.size(), 0);
-    for (size_t pos = 0; pos < ts.order.size(); ++pos) ts.rank[ts.order[pos]] = pos;
+    table_detail::rank_order(ts, 0);
     ts.order_spec = spec;
     ts.order_stale = false;
 }
@@ -340,6 +394,7 @@ inline void select_single(TableState& ts, size_t row) {
 // Every row between the anchor and view_pos, in view order -- the rows the user sees.
 inline void select_range_to(TableState& ts, size_t view_pos) {
     size_t from = view_position(ts, ts.anchor_row.value_or(source_row(ts, view_pos)));
+    if (from == hidden_row) from = view_pos;   // the anchor is filtered out
     std::vector<size_t> rows;
     for (size_t p = std::min(from, view_pos); p <= std::max(from, view_pos); ++p)
         rows.push_back(source_row(ts, p));
@@ -366,10 +421,11 @@ inline bool only_selected(const TableState& ts, size_t row) {
 }
 
 inline void select_all(TableState& ts) {
-    std::vector<size_t> rows(ts.row_count());
-    std::iota(rows.begin(), rows.end(), size_t{0});
+    std::vector<size_t> rows(view_count(ts));
+    for (size_t pos = 0; pos < rows.size(); ++pos) rows[pos] = source_row(ts, pos);
+    std::ranges::sort(rows);
     rows_field(ts).set(std::move(rows));
-    if (!ts.selected_row.get() && ts.row_count() > 0) {
+    if (!ts.selected_row.get() && view_count(ts) > 0) {
         ts.selected_row.set(source_row(ts, 0));
         ts.anchor_row = source_row(ts, 0);
     }

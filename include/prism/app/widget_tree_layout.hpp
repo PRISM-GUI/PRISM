@@ -64,7 +64,7 @@ inline std::optional<ScrollView> get_scroll_view(WidgetNode& node) {
         return ScrollView{vls->scroll_offset, vls->viewport_h, ch, vls->show_ticks, vls->event_policy};
     }
     if (auto* ts = get_table_state(node)) {
-        Height ch{static_cast<float>(ts->row_count()) * ts->row_height.raw()};
+        Height ch{static_cast<float>(view_count(*ts)) * ts->row_height.raw()};
         return ScrollView{ts->scroll_y, ts->viewport_h, ch, ts->show_ticks, ts->event_policy};
     }
     if (auto* tv = node.find_state<std::shared_ptr<text::View>>())
@@ -264,7 +264,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         if (auto* ts = get_table_state(node)) {
             container.scroll_offset = ts->scroll_y;
             container.scroll_content_h = Height{
-                static_cast<float>(ts->row_count()) * ts->row_height.raw()};
+                static_cast<float>(view_count(*ts)) * ts->row_height.raw()};
             container.vlist_visible_start = ts->visible_start.raw();
             container.vlist_item_height = ts->row_height;
             container.table_column_count = ts->columns();

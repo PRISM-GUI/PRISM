@@ -1176,9 +1176,10 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     auto shown = static_cast<float>(shown_columns(*ts).size());
     ts->auto_column_w = shown > 0 ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;
     ts->scroll_x = DX{std::min(ts->scroll_x.raw(), max_scroll_x(*ts))};
+    ts->scroll_y = DY{std::min(ts->scroll_y.raw(), table_input_detail::max_scroll_y(*ts).raw())};   // a filter may have narrowed it
     auto edges = column_edges(*ts);
 
-    size_t total_rows = ts->row_count();
+    size_t total_rows = view_count(*ts);
     auto [new_start, new_end] = compute_visible_range(
         ItemCount{total_rows}, ts->row_height, ts->scroll_y,
         ts->viewport_h, ts->overscan);

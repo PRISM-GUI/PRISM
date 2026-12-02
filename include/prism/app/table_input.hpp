@@ -21,12 +21,12 @@ using namespace prism::input;
 using namespace prism::ui;
 
 inline DY max_scroll_y(const TableState& ts) {
-    return DY{std::max(0.f, ts.row_height.raw() * static_cast<float>(ts.row_count()) - ts.viewport_h.raw())};
+    return DY{std::max(0.f, ts.row_height.raw() * static_cast<float>(view_count(ts)) - ts.viewport_h.raw())};
 }
 
 inline void reveal_current(TableState& ts) {
     auto row = ts.selected_row.get();
-    if (!row) return;
+    if (!row || view_position(ts, *row) == hidden_row) return;
     DY top{static_cast<float>(view_position(ts, *row)) * ts.row_height.raw()};
     ts.scroll_y = widget_detail::reveal_row_offset(top, ts.row_height, ts.scroll_y, ts.viewport_h, max_scroll_y(ts));
 }
@@ -80,7 +80,7 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);   // a click elsewhere ends the edit
     float body_y = local.y.raw() - ts.row_height.raw() + ts.scroll_y.raw();
     auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
-    if (pos >= ts.row_count()) return {true, CursorShape::Default};
+    if (pos >= view_count(ts)) return {true, CursorShape::Default};
     size_t row = source_row(ts, pos);
     if (auto c = check_box_at(ts, row, local)) {   // every click on a box flips it
         toggle_check(ts, row, *c);
@@ -171,7 +171,7 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
         if (auto c = first_editable_column(ts, *ts.selected_row.get())) begin_edit(ts, *ts.selected_row.get(), *c);
         return {true, std::nullopt};
     }
-    size_t n = ts.row_count();
+    size_t n = view_count(ts);
     if (n == 0) return {};
     bool extend = (kp.mods & mods::shift) != 0;
     auto current = ts.selected_row.get();
