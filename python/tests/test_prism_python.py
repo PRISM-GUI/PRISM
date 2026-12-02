@@ -5781,8 +5781,11 @@ def test_watch_reports_a_name_that_is_not_utf8(tmp_path):
     watcher = prism.watch(root, seen.extend, batch=0.03)
     try:
         bad = os.path.join(os.fsencode(root), b"caf\xe9.txt")   # Latin-1, not UTF-8
-        with open(bad, "wb") as f:
-            f.write(b"x")
+        try:
+            with open(bad, "wb") as f:
+                f.write(b"x")
+        except OSError:
+            pytest.skip("this file system only takes UTF-8 names (macOS APFS)")
         good = root / "next.txt"
         good.write_text("x")
         assert _wait(lambda: (str(good), "created") in seen)
