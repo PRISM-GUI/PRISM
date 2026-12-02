@@ -50,7 +50,7 @@ inline bool update_scroll_state_of(LayoutNode& layout_node, WidgetNode& node) {
     if (layout_node.kind == LayoutNode::Kind::Table) {
         if (auto* ts = get_table_state(*wn)) {
             bool was_zero = ts->viewport_w.raw() == 0.f;
-            Height h{layout_node.allocated.extent.h.raw() - ts->row_height.raw()};
+            Height h{layout_node.allocated.extent.h.raw() - header_height(*ts).raw()};
             viewport_moved = ts->viewport_h != h;
             ts->viewport_h = h;
             ts->viewport_w = layout_node.allocated.extent.w;

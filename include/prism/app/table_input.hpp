@@ -31,7 +31,11 @@ inline void reveal_current(TableState& ts) {
     ts.scroll_y = widget_detail::reveal_row_offset(top, ts.row_height, ts.scroll_y, ts.viewport_h, max_scroll_y(ts));
 }
 
-inline bool in_header(const TableState& ts, Point local) { return local.y.raw() < ts.row_height.raw(); }
+inline bool in_filter_box(const TableState& ts, Point local) { return local.y.raw() < filter_band_height(ts).raw(); }
+inline bool in_header(const TableState& ts, Point local) {
+    return !in_filter_box(ts, local) && local.y.raw() < header_height(ts).raw();
+}
+inline bool in_body(const TableState& ts, Point local) { return local.y.raw() >= header_height(ts).raw(); }
 inline float content_x(const TableState& ts, Point local) { return local.x.raw() + ts.scroll_x.raw(); }
 
 inline CursorShape hover_cursor(const TableState& ts, Point local) {
@@ -76,9 +80,65 @@ inline std::optional<size_t> check_box_at(const TableState& ts, size_t row, Poin
     return is_check_cell(ts, row, c) && in >= 4.f && in < 20.f ? std::optional<size_t>{c} : std::nullopt;
 }
 
+// ---- The filter box --------------------------------------------------------
+
+// The clear button: the box's right end, one row wide, while there is text.
+inline bool on_clear_button(const TableState& ts, Point local) {
+    return !filter_text(ts).empty() && local.x.raw() >= ts.viewport_w.raw() - ts.row_height.raw();
+}
+
+inline void begin_filter_edit(TableState& ts) {
+    if (ts.editing && !commit_edit(ts)) cancel_edit(ts);
+    const auto& text = filter_text(ts);
+    ts.filter_edit = text_edit::move_to(TextEdit{text}, text.size(), false);
+}
+
+inline void set_filter(TableState& ts, TextEdit edit) {
+    filter_field(ts).set(edit.text);
+    ts.filter_edit = std::move(edit);
+}
+
+inline TableInputResult filter_press(TableState& ts, Point local) {
+    if (on_clear_button(ts, local)) {
+        filter_field(ts).set("");
+        if (ts.filter_edit) ts.filter_edit = TextEdit{};
+        return {true, CursorShape::Default};
+    }
+    begin_filter_edit(ts);
+    return {true, CursorShape::Default};
+}
+
+// Down or Enter: from the box to the first row shown, if any.
+inline void leave_filter_for_rows(TableState& ts) {
+    ts.filter_edit.reset();
+    refresh_order(ts);   // the text changed since the last frame
+    if (view_count(ts) == 0) return;
+    select_single(ts, source_row(ts, 0));
+    reveal_current(ts);
+}
+
+// Keys while the box has the keyboard: Escape clears the text, then leaves; Down and Enter go
+// to the rows; the rest edit the text.
+inline TableInputResult filter_key(TableState& ts, const KeyPress& kp) {
+    auto& e = *ts.filter_edit;
+    if (kp.key == keys::escape) {
+        if (e.text.empty()) ts.filter_edit.reset();
+        else set_filter(ts, TextEdit{});
+    } else if (kp.key == keys::down || kp.key == keys::enter) {
+        leave_filter_for_rows(ts);
+    } else if (kp.key == keys::home || kp.key == keys::end) {
+        e = text_edit::move_to(e, kp.key == keys::home ? 0 : e.text.size(), (kp.mods & mods::shift) != 0);
+    } else if (auto after = text_detail::common_edit_key(e, kp)) {
+        set_filter(ts, *after);
+    } else {
+        return {};
+    }
+    return {true, std::nullopt};
+}
+
 inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint8_t clicks) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);   // a click elsewhere ends the edit
-    float body_y = local.y.raw() - ts.row_height.raw() + ts.scroll_y.raw();
+    float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
     auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
     if (pos >= view_count(ts)) return {true, CursorShape::Default};
     size_t row = source_row(ts, pos);
@@ -110,6 +170,8 @@ inline TableInputResult on_button(TableState& ts, const MouseButton& mb) {
         ts.resizing.reset();
         return {was_resizing, hover_cursor(ts, mb.position)};
     }
+    if (in_filter_box(ts, mb.position)) return filter_press(ts, mb.position);
+    ts.filter_edit.reset();   // a press elsewhere leaves the box; its text stays
     return in_header(ts, mb.position) ? header_press(ts, mb.position) : body_press(ts, mb.position, mb.mods, mb.clicks);
 }
 
@@ -166,7 +228,12 @@ inline TableInputResult edit_key(TableState& ts, const KeyPress& kp) {
 }
 
 inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
+    if (ts.filter_edit) return filter_key(ts, kp);
     if (ts.editing) return edit_key(ts, kp);
+    if (kp.key == keys::f && mods::shortcut(kp.mods) && ts.filter_shown) {
+        begin_filter_edit(ts);
+        return {true, std::nullopt};
+    }
     if (kp.key == keys::f2 && ts.selected_row.get()) {
         if (auto c = first_editable_column(ts, *ts.selected_row.get())) begin_edit(ts, *ts.selected_row.get(), *c);
         return {true, std::nullopt};
@@ -198,7 +265,14 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
 
 } // namespace table_input_detail
 
-// Pointer positions are local to the table widget (header at y = 0).
+inline std::optional<std::string_view> typed_text(const input::InputEvent& ev) {
+    if (auto* ti = std::get_if<input::TextInput>(&ev)) return ti->text;
+    if (auto* p = std::get_if<input::Paste>(&ev)) return p->text;
+    return std::nullopt;
+}
+
+// Pointer positions are local to the table widget (the filter box, when shown, at y = 0, then
+// the header).
 inline TableInputResult handle_table_input(ui::TableState& ts, const input::InputEvent& ev) {
     using namespace table_input_detail;
     if (ts.row_height.raw() <= 0.f) return {};
@@ -206,16 +280,17 @@ inline TableInputResult handle_table_input(ui::TableState& ts, const input::Inpu
     if (auto* mm = std::get_if<input::MouseMove>(&ev)) return on_move(ts, *mm);
     if (auto* ms = std::get_if<input::MouseScroll>(&ev)) return on_scroll(ts, *ms);
     if (auto* kp = std::get_if<input::KeyPress>(&ev)) return on_key(ts, *kp);
-    if (ts.editing) {   // typed or pasted text goes into the cell
-        std::string_view text;
-        if (auto* ti = std::get_if<input::TextInput>(&ev)) text = ti->text;
-        else if (auto* p = std::get_if<input::Paste>(&ev)) text = p->text;
-        else return {};
-        ts.editing->text = text_edit::insert(ts.editing->text, text, 0);
+    auto text = typed_text(ev);
+    if (!text) return {};
+    if (ts.filter_edit) {   // typed or pasted text goes into the box, or the cell being edited
+        set_filter(ts, text_edit::insert(*ts.filter_edit, *text, 0));
+    } else if (ts.editing) {
+        ts.editing->text = text_edit::insert(ts.editing->text, *text, 0);
         ts.editing->rejected = false;
-        return {true, std::nullopt};
+    } else {
+        return {};
     }
-    return {};
+    return {true, std::nullopt};
 }
 
 } // namespace prism::app

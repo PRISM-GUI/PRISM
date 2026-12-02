@@ -96,12 +96,31 @@ inline void draw_drop_marker(DrawList& dl, const TableState& ts, const std::vect
     size_t to = drop_position(edges, d.position, d.x);
     size_t gap = to < d.position ? to : to + 1;   // `to` counts the columns without the dragged one
     float x = edges[std::min(gap, edges.size() - 1)] + dx;
-    dl.filled_rect(Rect{Point{X{x - 1.5f}, Y{0}}, Size{Width{3.f}, ts.row_height}}, theme.accent);
+    dl.filled_rect(Rect{Point{X{x - 1.5f}, Y{filter_band_height(ts).raw()}}, Size{Width{3.f}, ts.row_height}}, theme.accent);
 }
 
-// Renders header cells into overlay_draws (picked up by table flatten).
+// The filter box in its band: the editor while typing, else the text or a muted "Filter"; an
+// x at the right end clears it (table_input_detail::on_clear_button).
+inline void paint_filter_box(DrawList& dl, const TableState& ts, const Theme& theme) {
+    float h = ts.row_height.raw();
+    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, ts.viewport_w.raw() - 8.f)}, Height{h - 4.f}}};
+    const auto& text = filter_text(ts);
+    if (ts.filter_edit) {
+        draw_line_editor(dl, *ts.filter_edit, false, box, 14.f, theme);
+    } else {
+        delegate_detail::fill_box(dl, box, theme.surface, theme.corner_radius);
+        dl.text(text.empty() ? std::string("Filter") : text, Point{X{8.f}, Y{4.f}}, 14.f,
+                text.empty() ? theme.text_muted : theme.text);
+    }
+    if (!text.empty())
+        dl.text("\u00d7", Point{X{ts.viewport_w.raw() - h + 6.f}, Y{3.f}}, 16.f, theme.text_muted);
+}
+
+// Renders the filter box and the header cells into overlay_draws (picked up by table flatten).
 inline void render_table_header(WidgetNode& node, const TableState& ts, const std::vector<float>& edges, const Theme& theme) {
     node.overlay_draws.clear();
+    if (ts.filter_shown) paint_filter_box(node.overlay_draws, ts, theme);
+    float top = filter_band_height(ts).raw();
     auto sort = ts.sort.get();
     float dx = -ts.scroll_x.raw();
     auto shown = shown_columns(ts);
@@ -110,13 +129,13 @@ inline void render_table_header(WidgetNode& node, const TableState& ts, const st
         X cx{edges[pos] + dx};
         X right{edges[pos + 1] + dx};
         Width cw{edges[pos + 1] - edges[pos]};
-        node.overlay_draws.clip_push(Point{cx, Y{0}}, Size{cw, ts.row_height});  // origin moves to cx
+        node.overlay_draws.clip_push(Point{cx, Y{top}}, Size{cw, ts.row_height});  // origin moves to (cx, top)
         node.overlay_draws.text(std::string(ts.column_header(c)), Point{X{4.f}, Y{4.f}},
                                 14.f, theme.table_header_text);
         if (sort && sort->column == c)
             draw_sort_arrow(node.overlay_draws, X{cw.raw()}, sort->descending, theme.table_header_text);
         node.overlay_draws.clip_pop();
-        node.overlay_draws.filled_rect(Rect{Point{right, Y{4.f}},
+        node.overlay_draws.filled_rect(Rect{Point{right, Y{top + 4.f}},
                                             Size{Width{1.f}, ts.row_height - Height{8.f}}},
                                        theme.table_header_divider);
     }

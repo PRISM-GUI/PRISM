@@ -4,6 +4,7 @@
 #include <doctest.h>
 
 #include <prism/ui/table_ops.hpp>
+#include <prism/app/table_input.hpp>
 
 #include <string>
 #include <vector>
@@ -11,6 +12,8 @@
 using namespace prism;
 using namespace prism::core;
 using namespace prism::ui;
+using namespace prism::input;
+using prism::app::handle_table_input;
 
 namespace {
 struct Names {
@@ -28,6 +31,25 @@ TableState state_of(Names& data) {
     ts.column_count = data.column_count();
     return ts;
 }
+
+// A table with the filter box, 300 x 200, rows of 24 px: the box at y 0-24, the header at 24-48.
+TableState boxed(Names& data) {
+    auto ts = state_of(data);
+    ts.filter_shown = true;
+    ts.row_height = Height{24.f};
+    ts.viewport_w = Width{300.f};
+    ts.viewport_h = Height{152.f};
+    refresh_order(ts);
+    return ts;
+}
+
+void click(TableState& ts, float x, float y) {
+    handle_table_input(ts, MouseButton{Point{X{x}, Y{y}}, buttons::left, true});
+    handle_table_input(ts, MouseButton{Point{X{x}, Y{y}}, buttons::left, false});
+}
+
+void type(TableState& ts, std::string text) { handle_table_input(ts, TextInput{std::move(text)}); }
+void press(TableState& ts, int32_t key, uint16_t m = 0) { handle_table_input(ts, KeyPress{key, m}); }
 
 std::vector<size_t> shown(TableState& ts) {
     refresh_order(ts);
@@ -156,4 +178,88 @@ TEST_CASE("select all takes the rows shown") {
     refresh_order(ts);
     select_all(ts);
     CHECK(selected_rows(ts) == std::vector<size_t>{1, 4});
+}
+
+TEST_CASE("a click on the box lets the user type the filter") {
+    Names data;
+    auto ts = boxed(data);
+    click(ts, 50, 10);
+    REQUIRE(ts.filter_edit);
+    type(ts, "b");
+    CHECK(filter_text(ts) == "b");
+    CHECK(shown(ts) == std::vector<size_t>{1, 4});
+}
+
+TEST_CASE("Escape clears the filter, a second Escape leaves the box") {
+    Names data;
+    auto ts = boxed(data);
+    click(ts, 50, 10);
+    type(ts, "b");
+    press(ts, keys::escape);
+    CHECK(filter_text(ts).empty());
+    CHECK(ts.filter_edit);
+    press(ts, keys::escape);
+    CHECK(!ts.filter_edit);
+}
+
+TEST_CASE("Down leaves the box for the first row shown") {
+    Names data;
+    auto ts = boxed(data);
+    click(ts, 50, 10);
+    type(ts, "b");
+    refresh_order(ts);
+    press(ts, keys::down);
+    CHECK(!ts.filter_edit);
+    CHECK(ts.selected_row.get() == std::optional<size_t>{1});
+}
+
+TEST_CASE("Enter in a box matching nothing only leaves the box") {
+    Names data;
+    auto ts = boxed(data);
+    click(ts, 50, 10);
+    type(ts, "zzz");
+    refresh_order(ts);
+    press(ts, keys::enter);
+    CHECK(!ts.filter_edit);
+    CHECK(!ts.selected_row.get());
+}
+
+TEST_CASE("Ctrl+F goes to the box; without a box it does nothing") {
+    Names data;
+    auto ts = boxed(data);
+    press(ts, keys::f, mods::ctrl);
+    CHECK(ts.filter_edit);
+
+    auto plain = state_of(data);
+    plain.row_height = Height{24.f};
+    press(plain, keys::f, mods::ctrl);
+    CHECK(!plain.filter_edit);
+}
+
+TEST_CASE("the clear button empties the filter") {
+    Names data;
+    auto ts = boxed(data);
+    filter_field(ts).set("b");
+    click(ts, 300 - 10, 10);
+    CHECK(filter_text(ts).empty());
+}
+
+TEST_CASE("with the box, the header and the rows sit one row lower") {
+    Names data;
+    auto ts = boxed(data);
+    click(ts, 20, 24 + 10);   // the header: sorts
+    CHECK(ts.sort.get());
+    refresh_order(ts);
+    click(ts, 20, 48 + 10);   // the first row
+    CHECK(ts.selected_row.get() == std::optional<size_t>{source_row(ts, 0)});
+}
+
+TEST_CASE("editing a cell ends typing in the box") {
+    Names data;
+    auto ts = boxed(data);
+    ts.source.set_cell = [](size_t, size_t, std::string_view) { return true; };
+    click(ts, 50, 10);
+    handle_table_input(ts, MouseButton{Point{X{20}, Y{58}}, buttons::left, true, 0, 2});
+    CHECK(ts.editing);
+    CHECK(!ts.filter_edit);
 }

@@ -268,7 +268,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
             container.vlist_visible_start = ts->visible_start.raw();
             container.vlist_item_height = ts->row_height;
             container.table_column_count = ts->columns();
-            container.table_header_h = ts->row_height;
+            container.table_header_h = header_height(*ts);
             container.table_scroll_x = ts->scroll_x;
         }
         container.overlay_draws = node.overlay_draws;

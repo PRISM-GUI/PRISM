@@ -821,7 +821,7 @@ private:
     // on whichever row has since taken that place.
     bool stale_body_press(const TableState& ts, const InputEvent& ev) const {
         auto* mb = std::get_if<MouseButton>(&ev);
-        return mb && mb->pressed && !table_input_detail::in_header(ts, mb->position) && input_frame() < ts.shifted_at;
+        return mb && mb->pressed && table_input_detail::in_body(ts, mb->position) && input_frame() < ts.shifted_at;
     }
 
     // Wires the input handler for selection, sorting, resizing and scrolling (once per node).

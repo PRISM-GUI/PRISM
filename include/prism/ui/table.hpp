@@ -488,6 +488,10 @@ struct PRISM_SHARED_TYPE TableState {
     }
 };
 
+// The filter box's band (one row when shown) and, below it, the header: the rows start after both.
+inline Height filter_band_height(const TableState& ts) { return ts.filter_shown ? ts.row_height : Height{0.f}; }
+inline Height header_height(const TableState& ts) { return filter_band_height(ts) + ts.row_height; }
+
 // The rows on screen: the matching rows when filtered (ui::refresh_order), else every row.
 inline size_t view_count(const TableState& ts) { return ts.filtered ? ts.order.size() : ts.row_count(); }
 
