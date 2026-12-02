@@ -3,6 +3,9 @@
 
 #include "common.hpp"
 
+#include <algorithm>
+#include <array>
+
 // --- List dispatch helper (mirrors field_set_dispatch but for arbitrary op) ---
 // `keep` is the owning shared_ptr (standalone handle state, or a Bound* handle's
 // SlotBase owner) that any posted/buffered copy of `fn` carries along, so the object
@@ -274,6 +277,31 @@ inline DockNode dock_from_py(nb::handle h) {
         for (auto p : nb::cast<nb::list>(d["parts"])) n.parts.push_back(dock_from_py(p));
     return n;
 }
+// An auto-hidden panel as Python sees it: {"name", "side": "left"|"right"|"top"|"bottom", "size",
+// "mates"}; size and mates may be left out. An unknown side raises ValueError.
+inline constexpr std::array<std::string_view, 4> dock_side_names{"left", "right", "top", "bottom"};
+
+inline nb::dict auto_hidden_to_py(const AutoHidden& a) {
+    nb::dict d;
+    d["name"] = a.name;
+    d["side"] = std::string(dock_side_names[static_cast<std::size_t>(a.side)]);
+    d["size"] = a.size;
+    d["mates"] = nb::cast(a.mates);
+    return d;
+}
+
+inline AutoHidden auto_hidden_from_py(nb::handle h) {
+    auto d = nb::cast<nb::dict>(h);
+    AutoHidden a{.name = nb::cast<std::string>(d["name"])};
+    auto side = d.contains("side") ? nb::cast<std::string>(d["side"]) : std::string{"left"};
+    auto it = std::ranges::find(dock_side_names, side);
+    if (it == dock_side_names.end()) throw nb::value_error(("unknown side: " + side + " (left, right, top or bottom)").c_str());
+    a.side = static_cast<DockSide>(it - dock_side_names.begin());
+    if (d.contains("size")) a.size = nb::cast<float>(d["size"]);
+    if (d.contains("mates")) a.mates = nb::cast<std::vector<std::string>>(d["mates"]);
+    return a;
+}
+
 using BoundContextMenu = BoundWidgetValue<ContextMenu, std::int64_t>;
 
 template <typename M>

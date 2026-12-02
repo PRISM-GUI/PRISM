@@ -216,7 +216,7 @@ Dock layouts are built from:
 |---|---|
 | `dock_group(*panels, active=0)` | Panels, by name, as tabs; `active` shown. |
 | `dock_split(*parts, vertical=False, sizes=None)` | Groups or splits side by side, or stacked if `vertical`. |
-| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed). |
+| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates"}` (size and mates may be left out); `.auto_open` the one shown over the dock, or `""`. |
 
 ```python
 layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"),

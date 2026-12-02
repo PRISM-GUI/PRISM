@@ -86,6 +86,8 @@ vb.dock(layout, {{"files", "Files", files_panel}},
 | `floating` | `std::vector<std::string>` | panels in windows of their own (cards in the browser) |
 | `closed` | `std::vector<std::string>` | panels the user closed |
 | `places` | `std::vector<ui::PanelPlace>` | where floating cards sit, in the browser |
+| `auto_hidden` | `std::vector<ui::AutoHidden>` | panels on the side bars (see [Auto-hide](#auto-hide)) |
+| `auto_open` | `std::string` | the auto-hidden panel shown now, or empty |
 
 A `ui::DockNode` is a group of panels shown as tabs, or a split of parts:
 
@@ -121,6 +123,10 @@ layout = ui::show_panel(layout.get(), "log");   // a "View > Log" menu item
 | `move_panel(l, name, anchor, zone)` | `name` moved into `anchor`'s group (`ui::DockZone::Middle`) or beside it (`Left`, `Right`, `Top`, `Bottom`) |
 | `insert_panel(l, name, anchor, index)` | `name` put into `anchor`'s group before tab `index` |
 | `dock_panel_at_edge(l, name, side)` | `name` along a whole side of the dock |
+| `auto_hide_panel(l, name, side = {}, index = npos)` | `name` on a side bar: its group's nearest edge, or `side` |
+| `dock_auto_hidden(l, name)` | auto-hidden `name` docked again, beside the panels it shared a group with |
+| `toggle_auto_open(l, name)` | auto-hidden `name` shown, or hidden if shown |
+| `close_auto_open(l)` | no auto-hidden panel shown |
 
 Groups left empty go away, and a split left with one part becomes that part.
 
@@ -135,6 +141,36 @@ Groups left empty go away, and a split left with one part becomes that part.
   its bar: the panel floats in a window of its own. The same button on the window's bar
   docks it again, and so does closing the window.
 - A closable panel's tab has a close button; a middle click closes it too.
+
+## Auto-hide
+
+A panel can leave the dock for a **side bar**, as in Qt Advanced Docking System or an IDE's
+tool windows. Each edge of the dock that holds such panels gets a bar with their tabs; on the
+left and right edges the titles are turned.
+
+- Press the button with the filled left side, at the right end of a group's bar: the panel
+  shown goes to the side bar of the edge its group is nearest to.
+- Press a side tab, or rest the pointer on it a moment: the panel lies over the dock along that
+  edge. Press it again to hide it.
+- It hides by itself when you press somewhere else (the press still does what it does there),
+  move the focus out of it with Tab, or press Escape in it.
+- The button on its bar docks it back beside the panels it shared a group with; if they have
+  left, along that whole side of the dock.
+- Drag a side tab to another side bar, or onto a group, as any tab. Dropping a group's tab on a
+  side bar auto-hides that panel there.
+
+The panel keeps its widgets while hidden: its scroll position, selection and text stay.
+In the layout, each auto-hidden panel is a `ui::AutoHidden`:
+
+| Member | Type | Meaning |
+|---|---|---|
+| `name` | `std::string` | the panel |
+| `side` | `ui::DockSide` | `Left`, `Right`, `Top` or `Bottom` |
+| `size` | `float` | how far it reaches over the dock when shown; 0: 280 px from the left or right, 200 px from the top or bottom |
+| `mates` | `std::vector<std::string>` | the panels it docks back beside |
+
+A side bar shows only on an edge holding at least one panel: to put a panel on an empty edge,
+call `auto_hide_panel` with that side.
 
 ## In the browser
 

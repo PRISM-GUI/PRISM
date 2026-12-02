@@ -4748,6 +4748,28 @@ def test_a_closed_panel_stays_out_of_the_dock_until_shown_again():
     assert "Log" in prism._texts(ide)  # no longer closed: the dock places it again
 
 
+def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
+    """layout.auto_hidden: the panels on the dock's side bars, as dicts (an app saves and restores
+    them); layout.auto_open: the one shown over the dock."""
+    ide = _ide()
+    assert ide.layout.auto_hidden == []
+    assert ide.layout.auto_open == ""
+    ide.layout.value = prism.dock_group("editor", "log")
+    files = {"name": "files", "side": "left", "size": 0.0, "mates": ["log"]}
+    ide.layout.auto_hidden = [files]
+    assert ide.layout.auto_hidden == [files]
+    texts = prism._texts(ide)
+    assert "FILES" not in texts  # not docked, not open
+    assert "Files" in texts  # its tab on the left side bar
+    ide.layout.auto_open = "files"
+    assert ide.layout.auto_open == "files"
+    assert "FILES" in prism._texts(ide)
+    ide.layout.auto_hidden = [{"name": "log", "side": "bottom"}]  # size and mates: defaults
+    assert ide.layout.auto_hidden == [{"name": "log", "side": "bottom", "size": 0.0, "mates": []}]
+    with pytest.raises(ValueError):
+        ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
+
+
 def test_a_dock_gives_each_open_document_a_panel_of_its_own():
     class Editor(prism.Model):
         files = prism.field("FILES")

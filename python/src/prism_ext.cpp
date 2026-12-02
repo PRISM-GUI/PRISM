@@ -323,7 +323,25 @@ static void bind_handles(nb::module_& m) {
                          h.modify([v = std::move(v)](DockLayout& l) { l.closed = v; });
                      },
                      "The panels kept out of the dock: closed by the user, or hidden by the app "
-                     "(taken out of .value and listed here). Any thread; writes are posted.");
+                     "(taken out of .value and listed here). Any thread; writes are posted.")
+        .def_prop_rw("auto_hidden", [](const BoundDockLayout& h) {
+                         nb::list out;
+                         for (auto& a : h.get().auto_hidden) out.append(auto_hidden_to_py(a));
+                         return out;
+                     },
+                     [](BoundDockLayout& h, nb::handle v) {
+                         std::vector<AutoHidden> list;
+                         for (auto a : nb::cast<nb::list>(v)) list.push_back(auto_hidden_from_py(a));
+                         h.modify([list = std::move(list)](DockLayout& l) { l.auto_hidden = list; });
+                     },
+                     "The panels on the dock's side bars, as dicts: name, side (left, right, top or "
+                     "bottom), size (0: the default) and mates (the panels it docks back beside). "
+                     "Any thread; writes are posted.")
+        .def_prop_rw("auto_open", [](const BoundDockLayout& h) { return h.get().auto_open; },
+                     [](BoundDockLayout& h, std::string v) {
+                         h.modify([v = std::move(v)](DockLayout& l) { l.auto_open = v; });
+                     },
+                     "The auto-hidden panel shown over the dock, or \"\". Any thread; writes are posted.");
 
     bind_list<int>(m, "Int");
     bind_list<double>(m, "Float");
