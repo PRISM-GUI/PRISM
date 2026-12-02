@@ -4735,6 +4735,19 @@ def test_a_dock_layout_keeps_its_floating_panels_apart():
     assert ide.layout.floating == ["log"]
 
 
+def test_a_closed_panel_stays_out_of_the_dock_until_shown_again():
+    """layout.closed: an app hides a panel (a Markdown preview with no Markdown file open) by
+    taking it out of the arrangement and listing it there; else the dock puts it back."""
+    ide = _ide()
+    assert ide.layout.closed == []
+    ide.layout.value = prism.dock_split(prism.dock_group("files"), prism.dock_group("editor"))
+    ide.layout.closed = ["log"]
+    assert ide.layout.closed == ["log"]
+    assert "Log" not in prism._texts(ide)
+    ide.layout.closed = []
+    assert "Log" in prism._texts(ide)  # no longer closed: the dock places it again
+
+
 def test_a_dock_gives_each_open_document_a_panel_of_its_own():
     class Editor(prism.Model):
         files = prism.field("FILES")

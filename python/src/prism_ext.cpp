@@ -317,7 +317,13 @@ static void bind_handles(nb::module_& m) {
                      [](BoundDockLayout& h, std::vector<std::string> v) {
                          h.modify([v = std::move(v)](DockLayout& l) { l.floating = v; });
                      },
-                     "The panels in windows of their own (desktop). Any thread; writes are posted.");
+                     "The panels in windows of their own (desktop). Any thread; writes are posted.")
+        .def_prop_rw("closed", [](const BoundDockLayout& h) { return h.get().closed; },
+                     [](BoundDockLayout& h, std::vector<std::string> v) {
+                         h.modify([v = std::move(v)](DockLayout& l) { l.closed = v; });
+                     },
+                     "The panels kept out of the dock: closed by the user, or hidden by the app "
+                     "(taken out of .value and listed here). Any thread; writes are posted.");
 
     bind_list<int>(m, "Int");
     bind_list<double>(m, "Float");
