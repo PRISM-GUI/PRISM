@@ -257,7 +257,10 @@ private:
     std::string language_{};
     core::SenderHub<> language_changed_;
     std::vector<CaretHost*> caret_hosts_;
-    std::optional<Position> waiting_caret_;
+    struct WaitingCaret {
+        Position anchor, caret;
+    };
+    std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;

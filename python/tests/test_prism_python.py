@@ -5398,6 +5398,27 @@ def test_document_caret_moves_editors_and_reports_moves():
     conn.disconnect()
 
 
+def test_document_set_caret_extend_selects_from_the_last_caret():
+    """set_caret(..., extend=True) keeps the anchor: go-to-definition selects the name it lands on.
+    The selection itself is checked by the C++ editor tests; here the binding takes the flag, before
+    and after an editor shows the document."""
+
+    class M(Model):
+        doc = prism.document("int main() {}\nvoid helper() {}")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "cpp")
+
+    m = M()
+    m.doc.set_caret(1, 5)
+    m.doc.set_caret(1, 11, extend=True)
+    with prism.headless(m) as app:
+        app.wait_until(lambda: m.doc.caret == (1, 11))
+        m.doc.set_caret(0, 4)
+        m.doc.set_caret(0, 8, extend=True)
+        app.wait_until(lambda: m.doc.caret == (0, 8))
+
+
 def test_document_hover_takes_markdown_and_ctrl_click_is_observable():
     """set_hover(fn, markdown=True) and observe_follow(): the drawing and the Ctrl+click are covered
     by the C++ editor tests; here the binding takes them and a connection comes back."""

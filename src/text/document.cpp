@@ -419,21 +419,28 @@ void Document::set_language(std::string name) {
 void Document::add_caret_host(CaretHost* host) {
     if (!host || std::ranges::find(caret_hosts_, host) != caret_hosts_.end()) return;
     caret_hosts_.push_back(host);
-    if (auto at = std::exchange(waiting_caret_, std::nullopt)) host->set_caret(*at, false);
+    if (auto waiting = std::exchange(waiting_caret_, std::nullopt)) {
+        host->set_caret(waiting->anchor, false);
+        if (waiting->caret != waiting->anchor) host->set_caret(waiting->caret, true);
+    }
 }
 
 void Document::remove_caret_host(CaretHost* host) {
-    if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) waiting_caret_ = host->caret();
+    if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) {
+        const Position at = host->caret();
+        waiting_caret_ = WaitingCaret{at, at};
+    }
 }
 
 std::optional<Position> Document::caret() const {
-    if (caret_hosts_.empty()) return waiting_caret_;
+    if (caret_hosts_.empty()) return waiting_caret_ ? std::optional{waiting_caret_->caret} : std::nullopt;
     return caret_hosts_.front()->caret();
 }
 
 void Document::set_caret(Position at, bool extend) {
     if (caret_hosts_.empty()) {
-        waiting_caret_ = at;
+        const Position anchor = extend && waiting_caret_ ? waiting_caret_->anchor : at;
+        waiting_caret_ = WaitingCaret{anchor, at};
         return;
     }
     auto hosts = caret_hosts_;   // a host may leave, or join, while it moves

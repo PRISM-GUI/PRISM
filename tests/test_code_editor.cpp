@@ -696,6 +696,15 @@ TEST_CASE("a caret set before the editor was drawn is in sight at its first draw
     CHECK(caret.origin.y.raw() + caret.extent.h.raw() <= size.h.raw());
 }
 
+TEST_CASE("a selection set before an editor shows the document is selected in it") {
+    Document doc{"int main() {}\nvoid helper() {}"};
+    doc.set_caret({1, 5});         // go-to-definition selects the name, in a file not shown yet
+    doc.set_caret({1, 11}, true);
+    Editor ed{doc};
+    CHECK(ed.selected_text() == "helper");
+    CHECK(ed.caret() == Position{1, 11});
+}
+
 TEST_CASE("the caret outlives the editor: the next editor of the document opens there") {
     Document doc{"one\ntwo"};
     {

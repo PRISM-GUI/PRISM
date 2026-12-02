@@ -323,7 +323,7 @@ class Notes(prism.Model):
 | `replace_each(ranges, with_)` | Replaces each range `((block, byte), (block, byte))` by `with_` as one undo step (a rename); any order, each within one line, none overlapping, else `ValueError` and nothing changes. Returns how many. |
 | `observe(cb)` | `cb()` after each change. |
 | `caret` | The caret of the editor showing it, as `(block, byte)`. When no editor shows it, the caret the next editor opens at: one set with `set_caret`, or where the last editor left it. A read. |
-| `set_caret(block, byte)` | Moves the caret of every editor showing the document and scrolls it into view (go-to-definition). Posted to the logic thread. |
+| `set_caret(block, byte, extend=False)` | Moves the caret of every editor showing the document and scrolls it into view (go-to-definition). With `extend=True` the anchor stays where the caret was, so the text between is selected: set the caret at a name's start, then at its end with `extend=True`, to select it. Works before an editor shows the document too. Posted to the logic thread. |
 | `observe_caret(cb)` | `cb((block, byte))` after the caret moves. |
 | `set_marks(marks)` | Replaces the document's diagnostics, each `(block, begin, end, kind, message)` with kind `"error"`, `"warning"` or `"info"`: an underline in the kind's colour plus a gutter dot in every view. Marks follow edits before them; an edit that touches a mark clears it. Posted. |
 | `set_line_changes(changes)`, `line_changes` | Lines changed since a reference, each `(first_block, count, kind)` with kind `"added"`, `"modified"` or `"deleted"` (count 0, before `first_block`): bars in a code editor's gutter. Posted. |

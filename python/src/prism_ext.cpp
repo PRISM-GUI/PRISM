@@ -364,8 +364,10 @@ static void bind_plot(nb::module_& m) {
                      "editor, the one the next editor opens at. Any thread: waits for the logic "
                      "thread's answer.")
         .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
+             nb::arg("extend") = false,
              "Move the caret of every editor showing this document and scroll it into view "
-             "(go-to-definition). Any thread: posted to the logic thread.")
+             "(go-to-definition). extend=True keeps the anchor where the caret was: a selection. "
+             "Any thread: posted to the logic thread.")
         .def("observe_caret", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
         }, nb::arg("callback"),

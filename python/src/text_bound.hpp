@@ -241,9 +241,9 @@ struct BoundDocument {
         });
     }
     // Any thread: posted, where every editor showing the document moves and reveals its caret.
-    void set_caret(std::size_t block, std::size_t byte) {
+    void set_caret(std::size_t block, std::size_t byte, bool extend) {
         auto* d = &bound();
-        list_op_dispatch(owner, [d, block, byte] { d->set_caret({block, byte}); });
+        list_op_dispatch(owner, [d, block, byte, extend] { d->set_caret({block, byte}, extend); });
     }
     Connection observe_caret(nb::callable cb) {
         auto conn = bound().on_caret().connect(
