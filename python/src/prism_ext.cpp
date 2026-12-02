@@ -363,6 +363,9 @@ static void bind_plot(nb::module_& m) {
                      "The caret of the editor showing this document, as (block, byte); with no "
                      "editor, the one the next editor opens at. Any thread: waits for the logic "
                      "thread's answer.")
+        .def_prop_ro("selection", &BoundDocument::selection,
+                     "The selected text's ((block, byte), (block, byte)), in document order; both "
+                     "ends equal when nothing is selected. Read as caret is.")
         .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
              nb::arg("extend") = false,
              "Move the caret of every editor showing this document and scroll it into view "

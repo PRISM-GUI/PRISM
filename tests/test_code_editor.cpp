@@ -700,9 +700,15 @@ TEST_CASE("a selection set before an editor shows the document is selected in it
     Document doc{"int main() {}\nvoid helper() {}"};
     doc.set_caret({1, 5});         // go-to-definition selects the name, in a file not shown yet
     doc.set_caret({1, 11}, true);
-    Editor ed{doc};
-    CHECK(ed.selected_text() == "helper");
-    CHECK(ed.caret() == Position{1, 11});
+    CHECK(doc.selection() == Range{{1, 5}, {1, 11}});
+    {
+        Editor ed{doc};
+        CHECK(ed.selected_text() == "helper");
+        CHECK(ed.caret() == Position{1, 11});
+        ed.set_caret({0, 4}, true);
+        CHECK(doc.selection() == Range{{0, 4}, {1, 5}});   // the document reads its editor's
+    }
+    CHECK(doc.selection() == Range{{0, 4}, {1, 5}});       // and keeps it for the next editor
 }
 
 TEST_CASE("the caret outlives the editor: the next editor of the document opens there") {

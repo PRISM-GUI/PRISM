@@ -5399,9 +5399,8 @@ def test_document_caret_moves_editors_and_reports_moves():
 
 
 def test_document_set_caret_extend_selects_from_the_last_caret():
-    """set_caret(..., extend=True) keeps the anchor: go-to-definition selects the name it lands on.
-    The selection itself is checked by the C++ editor tests; here the binding takes the flag, before
-    and after an editor shows the document."""
+    """set_caret(..., extend=True) keeps the anchor: go-to-definition selects the name it lands on,
+    before and after an editor shows the document; doc.selection reads it in document order."""
 
     class M(Model):
         doc = prism.document("int main() {}\nvoid helper() {}")
@@ -5413,10 +5412,11 @@ def test_document_set_caret_extend_selects_from_the_last_caret():
     m.doc.set_caret(1, 5)
     m.doc.set_caret(1, 11, extend=True)
     with prism.headless(m) as app:
-        app.wait_until(lambda: m.doc.caret == (1, 11))
-        m.doc.set_caret(0, 4)
-        m.doc.set_caret(0, 8, extend=True)
-        app.wait_until(lambda: m.doc.caret == (0, 8))
+        app.wait_until(lambda: m.doc.selection == ((1, 5), (1, 11)))
+        m.doc.set_caret(0, 8)
+        m.doc.set_caret(0, 4, extend=True)
+        app.wait_until(lambda: m.doc.caret == (0, 4))
+        assert m.doc.selection == ((0, 4), (0, 8))
 
 
 def test_document_hover_takes_markdown_and_ctrl_click_is_observable():

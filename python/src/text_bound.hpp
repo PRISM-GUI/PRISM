@@ -233,6 +233,14 @@ struct BoundDocument {
         if (owner) conn.keep_alive(owner);
         return conn;
     }
+    using BlockBytePair = std::pair<std::pair<std::size_t, std::size_t>, std::pair<std::size_t, std::size_t>>;
+    BlockBytePair selection() const {
+        auto* d = &bound();
+        return dispatch_sync_read<BlockBytePair>([d] {
+            const auto r = d->selection().value_or(prism::text::Range{});
+            return BlockBytePair{{r.begin.block, r.begin.byte}, {r.end.block, r.end.byte}};
+        });
+    }
     std::pair<std::size_t, std::size_t> caret() const {
         auto* d = &bound();
         return dispatch_sync_read<std::pair<std::size_t, std::size_t>>([d] {

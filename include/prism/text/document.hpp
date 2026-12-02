@@ -121,6 +121,7 @@ using HoverFormat = std::function<Document(std::string_view)>;
 struct CaretHost {
     virtual ~CaretHost() = default;
     [[nodiscard]] virtual Position caret() const = 0;
+    [[nodiscard]] virtual Position anchor() const = 0;   // the selection's other end
     virtual void set_caret(Position at, bool extend) = 0;
 };
 
@@ -209,6 +210,8 @@ public:
     void add_caret_host(CaretHost* host);
     void remove_caret_host(CaretHost* host);
     [[nodiscard]] std::optional<Position> caret() const;
+    // Between the caret and its anchor, in document order: empty when nothing is selected.
+    [[nodiscard]] std::optional<Range> selection() const;
     void set_caret(Position at, bool extend = false);
     core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
 

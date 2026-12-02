@@ -55,7 +55,7 @@ public:
     bool handle(const input::InputEvent& ev, const ui::Clipboard* clipboard);
 
     [[nodiscard]] Position caret() const override { return caret_; }
-    [[nodiscard]] Position anchor() const { return anchor_; }
+    [[nodiscard]] Position anchor() const override { return anchor_; }
     [[nodiscard]] Range selection() const { return {std::min(caret_, anchor_), std::max(caret_, anchor_)}; }
     [[nodiscard]] std::string selected_text() const { return doc_.text(selection()); }
     [[nodiscard]] const EditorOptions& options() const { return options_; }

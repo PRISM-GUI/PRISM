@@ -427,14 +427,21 @@ void Document::add_caret_host(CaretHost* host) {
 
 void Document::remove_caret_host(CaretHost* host) {
     if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) {
-        const Position at = host->caret();
-        waiting_caret_ = WaitingCaret{at, at};
+        waiting_caret_ = WaitingCaret{host->anchor(), host->caret()};
     }
 }
 
 std::optional<Position> Document::caret() const {
     if (caret_hosts_.empty()) return waiting_caret_ ? std::optional{waiting_caret_->caret} : std::nullopt;
     return caret_hosts_.front()->caret();
+}
+
+std::optional<Range> Document::selection() const {
+    if (caret_hosts_.empty() && !waiting_caret_) return std::nullopt;
+    const auto [anchor, at] = caret_hosts_.empty()
+                                  ? std::pair{waiting_caret_->anchor, waiting_caret_->caret}
+                                  : std::pair{caret_hosts_.front()->anchor(), caret_hosts_.front()->caret()};
+    return Range{std::min(anchor, at), std::max(anchor, at)};
 }
 
 void Document::set_caret(Position at, bool extend) {
