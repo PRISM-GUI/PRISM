@@ -57,9 +57,11 @@ struct prism_fsevents* prism_fsevents_start(const char* root, double latency, co
     self->context = context;
     FSEventStreamContext ctx = {0, self, NULL, NULL, NULL};
     CFArrayRef roots = path_array(&root, 1);
+    // No kFSEventStreamCreateFlagNoDefer: it delivers a burst's first event alone, at once. A removed
+    // folder's first event is then a file inside it, while the folder still exists, and it cannot be
+    // folded into the folder's removal. Waiting the latency gets the whole burst in one batch.
     self->stream = FSEventStreamCreate(NULL, on_events, &ctx, roots, kFSEventStreamEventIdSinceNow, latency,
-                                       kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagNoDefer |
-                                           kFSEventStreamCreateFlagWatchRoot);
+                                       kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagWatchRoot);
     CFRelease(roots);
     if (!self->stream) {
         free(self);
