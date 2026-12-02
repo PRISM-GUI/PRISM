@@ -86,6 +86,16 @@ struct Mark {
     bool operator==(const Mark&) const = default;
 };
 
+// Lines changed against a reference (a version control's last commit), for the gutter: blocks
+// [first, first + count) added or modified, or lines deleted just before block `first` (count 0).
+enum class LineChangeKind : std::uint8_t { added, modified, deleted };
+
+struct LineChange {
+    std::size_t first = 0, count = 0;
+    LineChangeKind kind = LineChangeKind::modified;
+    bool operator==(const LineChange&) const = default;
+};
+
 class Document;
 
 // What could go at the caret: a source lists candidates, the editor matches and shows them. When
@@ -223,6 +233,9 @@ public:
 
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
+    // Changed lines, drawn as bars in a gutter; views repaint through on_marks_change.
+    void set_line_changes(std::vector<LineChange> changes);
+    [[nodiscard]] const std::vector<LineChange>& line_changes() const { return line_changes_; }
     core::SenderHub<>& on_marks_change() { return marks_changed_; }
 
 private:
@@ -247,6 +260,7 @@ private:
     std::optional<Position> waiting_caret_;
     core::SenderHub<const Position&> caret_moved_;
     std::vector<Mark> marks_;
+    std::vector<LineChange> line_changes_;
     core::SenderHub<> marks_changed_;
     Completer completer_{};
     core::SenderHub<> completion_refresh_;

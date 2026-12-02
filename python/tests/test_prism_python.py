@@ -5267,6 +5267,26 @@ def test_document_replace_each_replaces_ranges_given_in_any_order():
         assert m.doc.text == "go(x)\ngo(y)  # rerun"   # a refused list changes nothing
 
 
+def test_document_line_changes_take_added_modified_deleted():
+    """doc.set_line_changes: the gutter's bars for lines changed since the last commit."""
+    import pytest
+
+    class M(Model):
+        doc = prism.document("a\nb\nc")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m) as app:
+        m.doc.set_line_changes([(0, 1, "added"), (1, 1, "modified"), (3, 0, "deleted")])
+        app.wait_until(lambda: m.doc.line_changes == [(0, 1, "added"), (1, 1, "modified"), (3, 0, "deleted")])
+        with pytest.raises(ValueError, match="added, modified or deleted"):
+            m.doc.set_line_changes([(0, 1, "moved")])
+        m.doc.set_line_changes([])
+        app.wait_until(lambda: m.doc.line_changes == [])
+
+
 def test_document_views_build_headless():
     class M(Model):
         notes = prism.document("plain notes")

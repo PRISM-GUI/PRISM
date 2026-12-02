@@ -458,4 +458,10 @@ void Document::set_marks(std::vector<Mark> marks) {
     marks_changed_.emit();
 }
 
+void Document::set_line_changes(std::vector<LineChange> changes) {
+    if (changes == line_changes_) return;
+    line_changes_ = std::move(changes);
+    marks_changed_.emit();
+}
+
 } // namespace prism::text

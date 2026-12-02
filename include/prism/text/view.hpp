@@ -183,6 +183,7 @@ private:
     void draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                     const ui::Theme& theme, float dx) const;
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    void draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).
     void draw_peer(render::DrawList& dl, const PeerMark& mark);

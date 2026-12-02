@@ -223,7 +223,10 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     }
     if (!options_.wrap) dl.clip_pop();
     if (options_.line_numbers)
-        for (const auto& [k, top] : drawn) draw_number(dl, k, layout(k), top, theme);
+        for (const auto& [k, top] : drawn) {
+            draw_number(dl, k, layout(k), top, theme);
+            draw_line_changes(dl, k, layout(k), top, theme);
+        }
     if (marks && marks->caret.block < doc_.size() && !marks->preedit.empty()) {
         draw_preedit(dl, theme);
     } else if (marks && marks->caret.block < doc_.size()) {
@@ -254,6 +257,30 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
         const float radius = std::max(2.f, 0.28f * digit);
         const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
         dl.circle(Point{X{left - 0.5f * digit}, Y{middle}}, radius, mark_color(theme, m.kind));
+    }
+}
+
+// Changed lines: a bar against the gutter's edge beside an added or modified block, a notch across
+// it above a block where lines were deleted (below the last block, for lines deleted at the end).
+// simplify: every change is looked at for each drawn block; a gutter shows a few dozen at most.
+void View::draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
+                             const ui::Theme& theme) const {
+    constexpr float bar = 3.f;
+    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
+    const float edge = options_.padding + gutter_ - digit;
+    const float height = l.height;
+    const bool last = i + 1 == doc_.size();
+    for (const LineChange& c : doc_.line_changes()) {
+        if (c.kind == LineChangeKind::deleted) {
+            const bool above = c.first == i, below = last && c.first >= doc_.size();
+            if (above || below)
+                dl.filled_rect(Rect{Point{X{edge - 2.f * bar}, Y{(above ? top : top + height) - 1.f}},
+                                    Size{Width{3.f * bar}, Height{2.f}}},
+                               theme.line_deleted);
+        } else if (c.first <= i && i < c.first + c.count) {
+            dl.filled_rect(Rect{Point{X{edge - bar}, Y{top}}, Size{Width{bar}, Height{height}}},
+                           c.kind == LineChangeKind::added ? theme.line_added : theme.line_modified);
+        }
     }
 }
 

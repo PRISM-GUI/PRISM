@@ -670,6 +670,18 @@ TEST_CASE("a caret set before any editor shows the document waits for the first 
     CHECK(second.caret() == Position{0, 0});   // only the first editor takes it
 }
 
+TEST_CASE("line changes are document state; setting them repaints the views, the same ones do not") {
+    Document doc{"one\ntwo"};
+    int repaints = 0;
+    auto conn = doc.on_marks_change().connect([&] { ++repaints; });
+    const std::vector<LineChange> changes{{0, 1, LineChangeKind::modified}, {2, 0, LineChangeKind::deleted}};
+    doc.set_line_changes(changes);
+    CHECK(doc.line_changes() == changes);
+    CHECK(repaints == 1);
+    doc.set_line_changes(changes);
+    CHECK(repaints == 1);
+}
+
 TEST_CASE("a caret set before the editor was drawn is in sight at its first draw") {
     std::string text;
     for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";

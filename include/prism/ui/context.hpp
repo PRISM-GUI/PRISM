@@ -105,6 +105,9 @@ struct Theme {
     Color error           = Color::rgba(235, 90, 90);   // input that was refused, a diagnostic
     Color warning         = Color::rgba(230, 180, 70);  // a diagnostic's lesser kind
     Color info            = Color::rgba(90, 160, 235);  // a diagnostic's least kind
+    Color line_added      = Color::rgba(80, 190, 110);  // a gutter's bar: lines new since the last commit
+    Color line_modified   = Color::rgba(90, 160, 235);  // changed since
+    Color line_deleted    = Color::rgba(235, 90, 90);   // where lines were removed
     Color popup_highlight = Color::rgba(60, 100, 180);
     Color scrim           = Color::rgba(0, 0, 0, 140);   // dims the window behind a modal dialog
 
@@ -215,6 +218,7 @@ inline Theme classic_light_theme() {
     t.popup_bg = c(252, 252, 254);        t.popup_border = c(190, 192, 200);
     t.error = c(200, 40, 40);
     t.warning = c(180, 120, 0);            t.info = c(30, 100, 190);
+    t.line_added = c(40, 160, 80);         t.line_modified = c(30, 120, 210);     t.line_deleted = c(200, 40, 40);
     t.popup_highlight = c(30, 100, 190);  t.scrim = c(0, 0, 0, 90);
     t.table_row_even = c(255, 255, 255);  t.table_row_odd = c(246, 247, 250);   t.table_selected = c(205, 222, 250);
     t.table_header = c(232, 234, 240);    t.table_divider = c(225, 227, 233);

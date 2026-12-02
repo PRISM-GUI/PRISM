@@ -16,6 +16,7 @@
 #endif
 
 #include <algorithm>
+#include <array>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -51,6 +52,20 @@ inline prism::text::MarkKind mark_kind_from(const std::string& name) {
 }
 
 using PyMark = std::tuple<std::size_t, std::size_t, std::size_t, std::string, std::string>;
+
+using PyLineChange = std::tuple<std::size_t, std::size_t, std::string>;
+constexpr std::array<std::string_view, 3> line_change_kinds{"added", "modified", "deleted"};
+
+inline std::vector<prism::text::LineChange> line_changes_from(const std::vector<PyLineChange>& given) {
+    std::vector<prism::text::LineChange> out;
+    for (const auto& [first, count, name] : given) {
+        const auto at = std::ranges::find(line_change_kinds, name);
+        if (at == line_change_kinds.end())
+            throw nb::value_error(("unknown line change \"" + name + "\" (expected added, modified or deleted)").c_str());
+        out.push_back({first, count, static_cast<prism::text::LineChangeKind>(at - line_change_kinds.begin())});
+    }
+    return out;
+}
 
 inline std::vector<prism::text::Mark> marks_from(const std::vector<PyMark>& marks) {
     std::vector<prism::text::Mark> out;
@@ -240,6 +255,21 @@ struct BoundDocument {
         auto* d = &bound();
         auto converted = marks_from(marks);
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_marks(converted); });
+    }
+    // Any thread: posted. Lines changed since a reference, as the gutter's bars.
+    void set_line_changes(const std::vector<PyLineChange>& changes) {
+        auto* d = &bound();
+        auto converted = line_changes_from(changes);
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_line_changes(converted); });
+    }
+    std::vector<PyLineChange> line_changes() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyLineChange>>([d] {
+            std::vector<PyLineChange> out;
+            for (const auto& c : d->line_changes())
+                out.emplace_back(c.first, c.count, std::string(line_change_kinds[static_cast<std::size_t>(c.kind)]));
+            return out;
+        });
     }
     void set_completer(nb::callable fn) {
         auto* d = &bound();

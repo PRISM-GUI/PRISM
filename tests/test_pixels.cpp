@@ -711,6 +711,54 @@ void check_peer_mark(float scale) {
 TEST_CASE("a peer's mark is its colour at the caret and tints its selection, at 1x") { check_peer_mark(1.f); }
 TEST_CASE("a peer's mark is its colour at the caret and tints its selection, at 2x (HiDPI)") { check_peer_mark(2.f); }
 
+namespace {
+
+// A code editor with line numbers, no padding: the view's coordinates are the frame's.
+struct ChangedLines {
+    text::Document doc{"one\ntwo\nthree\nfour"};
+    std::shared_ptr<text::View> shown;
+    void view(WidgetTree::ViewBuilder& vb) {
+        shown = vb.text_editor(doc, {.view = {.family = FontRole::Mono, .padding = 0, .line_numbers = true}}).view;
+    }
+};
+
+// An added second line: a bar in the gutter, beside that line only, left of the text.
+void check_line_change_bar(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const Frame plain = rig.render<ChangedLines>(tree, scale, "changes-plain");
+    model.doc.set_line_changes({text::LineChange{1, 1, text::LineChangeKind::added}});
+    const Frame marked = rig.render<ChangedLines>(tree, scale, "changes-added");
+    const int s = device_scale(marked);
+    const float k = static_cast<float>(s);
+    const core::Rect line = model.shown->caret_rect({1, 0});
+    const float text_left = line.origin.x.raw();
+
+    int top = marked.h, bottom = -1, right = -1, green = 0, seen = 0;
+    for (int y = 0; y < marked.h; ++y)
+        for (int x = 0; x < marked.w; ++x)
+            if (marked.differs(plain, x, y, 10)) {
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+                right = std::max(right, x);
+                const auto* px = marked.at(x, y);
+                ++seen;
+                if (px[1] > px[0] + 30 && px[1] > px[2] + 30) ++green;
+            }
+    INFO("scale " << scale << ": changed rows " << top << ".." << bottom << ", right " << right);
+    REQUIRE(seen > 0);
+    CHECK(right < static_cast<int>(text_left * k));                                  // in the gutter
+    CHECK(top >= static_cast<int>(line.origin.y.raw() * k) - s);                     // not above line 2
+    CHECK(bottom <= static_cast<int>((line.origin.y.raw() + line.extent.h.raw()) * k) + s);   // nor below
+    CHECK(green * 2 > seen);                                                         // mostly green
+}
+
+} // namespace
+
+TEST_CASE("an added line shows a green bar in the gutter beside it, at 1x") { check_line_change_bar(1.f); }
+TEST_CASE("an added line shows a green bar in the gutter beside it, at 2x (HiDPI)") { check_line_change_bar(2.f); }
+
 TEST_CASE("a backwards peer selection is tinted the same") {
     Rig rig;
     const text::PeerMark forward = second_word();

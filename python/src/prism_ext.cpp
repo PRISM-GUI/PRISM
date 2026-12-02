@@ -347,6 +347,11 @@ static void bind_plot(nb::module_& m) {
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
              nb::arg("case_sensitive") = true, nb::arg("whole_word") = false,
              "Replace every match, as one undo step. Returns how many.")
+        .def("set_line_changes", &BoundDocument::set_line_changes, nb::arg("changes"),
+             "Lines changed since a reference (a version control's last commit), drawn as bars in a "
+             "code editor's gutter: (first_block, count, \"added\" | \"modified\" | \"deleted\"); a deletion "
+             "has count 0 and marks the place before first_block. Any thread: posted.")
+        .def_prop_ro("line_changes", &BoundDocument::line_changes, "The changed lines set_line_changes gave.")
         .def("replace_each", &BoundDocument::replace_each, nb::arg("ranges"), nb::arg("with_"),
              "Replace each range ((block, byte), (block, byte)) by with_, as one undo step: a rename. "
              "Any order; each within one line, none overlapping, else ValueError and nothing changes. "
