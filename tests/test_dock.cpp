@@ -635,6 +635,109 @@ TEST_CASE("a floating panel is out of the dock's groups; an unknown one is dropp
     CHECK(fitted(both, {"files", "search"}).floating.empty());
 }
 
+// --- auto-hidden panels --------------------------------------------------------------------
+
+TEST_CASE("auto_hide_panel takes a panel to the side bar of its nearest edge, remembering its mates") {
+    DockLayout l{dock_split(false, {dock_group({"files", "outline"}),
+                                    dock_split(true, {dock_group({"editor"}), dock_group({"log"})}),
+                                    dock_group({"search"})})};
+    CHECK(nearest_side(l.root, "files") == DockSide::Left);
+    CHECK(nearest_side(l.root, "search") == DockSide::Right);
+    CHECK(nearest_side(l.root, "log") == DockSide::Bottom);
+    CHECK(nearest_side(l.root, "editor") == DockSide::Top);
+    CHECK(nearest_side(dock_group({"editor"}), "editor") == DockSide::Left);   // no split: the left
+    auto hidden = auto_hide_panel(l, "files");
+    CHECK(hidden.root.parts[0] == dock_group({"outline"}));
+    REQUIRE(hidden.auto_hidden.size() == 1);
+    CHECK(hidden.auto_hidden[0] == AutoHidden{"files", DockSide::Left, 0.f, {"outline"}});
+    CHECK(auto_hidden_on(hidden, DockSide::Left) == std::vector<std::string>{"files"});
+    CHECK(auto_hide_size(hidden.auto_hidden[0]) == 280.f);
+    CHECK(auto_hide_size(AutoHidden{"log", DockSide::Bottom}) == 200.f);
+    CHECK(auto_hide_size(AutoHidden{"log", DockSide::Bottom, 120.f}) == 120.f);
+    // A side asked for, and a place among that side's panels.
+    auto two = auto_hide_panel(hidden, "search", DockSide::Left, 0);
+    CHECK(auto_hidden_on(two, DockSide::Left) == std::vector<std::string>{"search", "files"});
+    // A floating panel, or a closed one, goes too; an unknown one does not.
+    DockLayout floating{dock_group({"editor"}), {"files"}};
+    CHECK(auto_hide_panel(floating, "files").floating.empty());
+    CHECK(auto_hidden_on(auto_hide_panel(floating, "files"), DockSide::Left) == std::vector<std::string>{"files"});
+    CHECK(auto_hide_panel(l, "nobody") == l);
+}
+
+TEST_CASE("a side tab dropped on another edge moves it there, at the slot") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"editor"}), dock_group({"search"})})};
+    auto both = auto_hide_panel(auto_hide_panel(l, "files"), "search");
+    CHECK(auto_hidden_on(both, DockSide::Right) == std::vector<std::string>{"search"});
+    auto moved = auto_hide_panel(both, "files", DockSide::Right, 0);
+    CHECK(auto_hidden_on(moved, DockSide::Left).empty());
+    CHECK(auto_hidden_on(moved, DockSide::Right) == std::vector<std::string>{"files", "search"});
+    CHECK(moved.auto_hidden.size() == 2);
+    CHECK(moved.root == dock_group({"editor"}));
+}
+
+TEST_CASE("dock_auto_hidden puts it back beside its mates, else along its edge") {
+    DockLayout l{dock_split(false, {dock_group({"files", "outline"}), dock_group({"editor"})})};
+    auto hidden = toggle_auto_open(auto_hide_panel(l, "files"), "files");
+    CHECK(hidden.auto_open == "files");
+    auto back = dock_auto_hidden(hidden, "files");
+    CHECK(back.auto_hidden.empty());
+    CHECK(back.auto_open.empty());
+    CHECK(back.root == dock_split(false, {DockNode{.panels = {"outline", "files"}, .active = 1}, dock_group({"editor"})}));
+    // Its mates gone too: along the left edge of the dock.
+    auto alone = dock_auto_hidden(auto_hide_panel(auto_hide_panel(l, "files"), "outline"), "files");
+    CHECK(alone.root == dock_split(false, {dock_group({"files"}), dock_group({"editor"})}));
+    CHECK(auto_hidden_on(alone, DockSide::Left) == std::vector<std::string>{"outline"});
+}
+
+TEST_CASE("toggle_auto_open opens one auto-hidden panel at a time; close_auto_open closes it") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"editor"}), dock_group({"search"})})};
+    auto both = auto_hide_panel(auto_hide_panel(l, "files"), "search");
+    CHECK(toggle_auto_open(both, "files").auto_open == "files");
+    CHECK(toggle_auto_open(toggle_auto_open(both, "files"), "search").auto_open == "search");   // replaces it
+    CHECK(toggle_auto_open(toggle_auto_open(both, "files"), "files").auto_open.empty());       // its own tab
+    CHECK(toggle_auto_open(both, "editor").auto_open.empty());                                 // not auto-hidden
+    CHECK(close_auto_open(toggle_auto_open(both, "files")).auto_open.empty());
+}
+
+TEST_CASE("fitted keeps auto-hidden panels out of the groups and drops unknown ones") {
+    DockLayout l{dock_group({"editor"})};
+    l.auto_hidden = {{"files", DockSide::Left}, {"gone", DockSide::Right}, {"editor", DockSide::Right}};
+    l.auto_open = "gone";
+    auto fit = fitted(l, {"files", "editor"});
+    CHECK(fit.root == dock_group({"editor"}));   // files not added back; editor docked wins
+    REQUIRE(fit.auto_hidden.size() == 1);
+    CHECK(fit.auto_hidden[0].name == "files");
+    CHECK(fit.auto_open.empty());   // only an auto-hidden panel is open
+    l.auto_open = "files";
+    CHECK(fitted(l, {"files", "editor"}).auto_open == "files");
+}
+
+TEST_CASE("a group tab dropped on a group takes an auto-hidden panel out of its side bar") {
+    DockLayout l{dock_split(false, {dock_group({"files"}), dock_group({"editor", "log"})})};
+    auto hidden = toggle_auto_open(auto_hide_panel(l, "files"), "files");
+    auto joined = move_panel(hidden, "files", "editor", DockZone::Middle);
+    CHECK(joined.auto_hidden.empty());
+    CHECK(joined.auto_open.empty());
+    CHECK(joined.root.panels == std::vector<std::string>{"editor", "log", "files"});
+    auto beside = move_panel(hidden, "files", "editor", DockZone::Left);
+    CHECK(beside.root == dock_split(false, {dock_group({"files"}), dock_group({"editor", "log"})}));
+    auto inserted = insert_panel(hidden, "files", "editor", 0);
+    CHECK(inserted.root.panels == std::vector<std::string>{"files", "editor", "log"});
+    CHECK(inserted.auto_hidden.empty());
+    auto edge = dock_panel_at_edge(hidden, "files", DockZone::Right);
+    CHECK(edge.root == dock_split(false, {dock_group({"editor", "log"}), dock_group({"files"})}));
+    CHECK(close_panel(hidden, "files").auto_hidden.empty());
+    CHECK(close_panel(hidden, "files").closed == std::vector<std::string>{"files"});
+}
+
+TEST_CASE("auto-hiding the dock's last panel leaves an empty root") {
+    DockLayout l{dock_group({"files"})};
+    auto hidden = auto_hide_panel(l, "files");
+    CHECK(hidden.root.panels.empty());
+    CHECK(hidden.root.parts.empty());
+    CHECK(dock_auto_hidden(hidden, "files").root == dock_group({"files"}));
+}
+
 namespace {
 // Stands in for AppContext: records what the dock asks for.
 struct Windows {

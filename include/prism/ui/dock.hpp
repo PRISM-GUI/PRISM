@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdint>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <utility>
@@ -33,11 +35,26 @@ struct PanelPlace {
     bool operator==(const PanelPlace&) const = default;
 };
 
+// An edge of the dock, where auto-hidden panels wait as tabs on a side bar.
+enum class DockSide : std::uint8_t { Left, Right, Top, Bottom };
+
+// A panel out of the dock, a tab on the side bar of `side`; shown over the dock when opened, `size`
+// across (0: the default for its side). `mates` shared its group: it docks back beside them.
+struct AutoHidden {
+    std::string name;
+    DockSide side = DockSide::Left;
+    float size = 0.f;
+    std::vector<std::string> mates{};
+    bool operator==(const AutoHidden&) const = default;
+};
+
 struct DockLayout {
     DockNode root{};
     std::vector<std::string> floating{};   // panels in windows of their own (cards in the browser)
     std::vector<std::string> closed{};     // panels the user closed: shown again with show_panel
     std::vector<PanelPlace> places{};      // floating panels' cards, once moved
+    std::vector<AutoHidden> auto_hidden{}; // panels on the side bars
+    std::string auto_open{};               // the auto-hidden panel shown over the dock, if any
     bool operator==(const DockLayout&) const = default;
 };
 
@@ -109,6 +126,12 @@ inline DockLayout fitted(DockLayout layout, const std::vector<std::string>& name
     if (!dock_detail::prune(layout.root, names, seen)) layout.root = DockNode{};
     layout.floating = dock_detail::known(layout.floating, names, seen);
     layout.closed = dock_detail::known(layout.closed, names, seen);
+    std::erase_if(layout.auto_hidden, [&](const AutoHidden& a) {
+        bool keep = std::ranges::contains(names, a.name) && !std::ranges::contains(seen, a.name);
+        if (keep) seen.push_back(a.name);
+        return !keep;
+    });
+    if (!std::ranges::contains(layout.auto_hidden, layout.auto_open, &AutoHidden::name)) layout.auto_open.clear();
     std::erase_if(layout.places, [&](const PanelPlace& p) { return !std::ranges::contains(layout.floating, p.name); });
     auto& first = dock_detail::first_group(layout.root);
     for (const auto& name : names)
@@ -194,12 +217,33 @@ inline void names_in(const DockNode& n, std::vector<std::string>& out) {
     out.insert(out.end(), n.panels.begin(), n.panels.end());
     for (auto& p : n.parts) names_in(p, out);
 }
+
+// Panel `name` off its side bar (and closed if it was open); false if it was not auto-hidden.
+inline bool drop_auto_hidden(DockLayout& layout, const std::string& name) {
+    if (std::erase_if(layout.auto_hidden, [&](const AutoHidden& a) { return a.name == name; }) == 0) return false;
+    if (layout.auto_open == name) layout.auto_open.clear();
+    return true;
+}
+
+// Auto-hidden panel `name` put back at the end of the group holding `anchor` (else the first),
+// that group's shown tab unchanged; the group, or null if it was not auto-hidden.
+inline DockNode* unhide(DockLayout& layout, const std::string& name, const std::string& anchor) {
+    if (!drop_auto_hidden(layout, name)) return nullptr;
+    auto* to = group_of(layout.root, anchor);
+    auto& group = to ? *to : first_group(layout.root);
+    group.panels.push_back(name);
+    return &group;
+}
 } // namespace dock_detail
 
 // The layout with panel `name` moved next to panel `anchor`: into anchor's group (Middle,
 // shown there), or into a new group on one side of it (an edge). Groups left empty go, and
 // splits left with one part become that part.
 inline DockLayout move_panel(DockLayout layout, const std::string& name, std::string anchor, DockZone zone) {
+    if (auto* back = dock_detail::unhide(layout, name, anchor); back && zone == DockZone::Middle) {
+        back->active = back->panels.size() - 1;
+        return layout;
+    }
     auto* from = dock_detail::group_of(layout.root, name);
     auto* to = dock_detail::group_of(layout.root, anchor);
     if (!from || !to) return layout;
@@ -230,6 +274,7 @@ inline DockLayout move_panel(DockLayout layout, const std::string& name, std::st
 // tab count or more: after the last), and shown there: a reorder within its own group, a move
 // from another. Groups left empty go, as in move_panel.
 inline DockLayout insert_panel(DockLayout layout, const std::string& name, const std::string& anchor, std::size_t index) {
+    dock_detail::unhide(layout, name, anchor);
     auto* from = dock_detail::group_of(layout.root, name);
     auto* to = dock_detail::group_of(layout.root, anchor);
     if (!from || !to) return layout;
@@ -254,6 +299,7 @@ inline DockLayout insert_panel(DockLayout layout, const std::string& name, const
 // The layout with panel `name` docked along the whole side `side` of the dock: out of its group
 // (pruned, as a move does), into a group of its own that the root is split with.
 inline DockLayout dock_panel_at_edge(DockLayout layout, const std::string& name, DockZone side) {
+    dock_detail::unhide(layout, name, {});
     auto* from = dock_detail::group_of(layout.root, name);
     if (!from || side == DockZone::Middle) return layout;
     if (is_group(layout.root) && layout.root.panels.size() == 1) return layout;   // nothing to split it with
@@ -289,7 +335,7 @@ inline DockLayout close_panel(DockLayout layout, const std::string& name) {
         std::vector<std::string> left, seen;
         dock_detail::names_in(layout.root, left);
         if (!dock_detail::prune(layout.root, left, seen)) layout.root = DockNode{};
-    } else if (std::erase(layout.floating, name) == 0) {
+    } else if (std::erase(layout.floating, name) == 0 && !dock_detail::drop_auto_hidden(layout, name)) {
         return layout;
     }
     if (!std::ranges::contains(layout.closed, name)) layout.closed.push_back(name);
@@ -379,6 +425,108 @@ inline DockLayout dock_floating_at_edge(DockLayout layout, const std::string& na
 inline DockLayout dock_panel(DockLayout layout, const std::string& name) {
     if (std::erase(layout.floating, name) == 0) return layout;
     dock_detail::first_group(layout.root).panels.push_back(name);
+    return layout;
+}
+
+// --- auto-hidden panels: tabs on the dock's side bars, shown over the dock when opened ---------
+
+namespace dock_detail {
+inline bool holds(const DockNode& n, const std::string& name) {
+    return is_group(n) ? std::ranges::contains(n.panels, name)
+                       : std::ranges::any_of(n.parts, [&](const DockNode& p) { return holds(p, name); });
+}
+
+inline DockZone zone_of(DockSide side) {
+    constexpr std::array zones{DockZone::Left, DockZone::Right, DockZone::Top, DockZone::Bottom};
+    return zones[static_cast<std::size_t>(side)];
+}
+} // namespace dock_detail
+
+// The dock edge panel `name`'s group is nearest to: the first part of a side-by-side split is on
+// the left, its last on the right (above and below for a stacked one); a part in between, deeper.
+// A group alone, or no such panel: the left.
+inline DockSide nearest_side(const DockNode& root, const std::string& name) {
+    const DockNode* n = &root;
+    while (!is_group(*n)) {
+        auto it = std::ranges::find_if(n->parts, [&](const DockNode& p) { return dock_detail::holds(p, name); });
+        if (it == n->parts.end()) break;
+        if (it == n->parts.begin()) return n->vertical ? DockSide::Top : DockSide::Left;
+        if (it + 1 == n->parts.end()) return n->vertical ? DockSide::Bottom : DockSide::Right;
+        n = &*it;
+    }
+    return DockSide::Left;
+}
+
+// How far an opened auto-hidden panel reaches over the dock: its own size, else 280 px from the
+// left or right edge, 200 px from the top or bottom.
+inline float auto_hide_size(const AutoHidden& a) {
+    if (a.size > 0.f) return a.size;
+    return a.side == DockSide::Left || a.side == DockSide::Right ? 280.f : 200.f;
+}
+
+// The auto-hidden panels on side `side`, in tab order.
+inline std::vector<std::string> auto_hidden_on(const DockLayout& layout, DockSide side) {
+    std::vector<std::string> out;
+    for (auto& a : layout.auto_hidden)
+        if (a.side == side) out.push_back(a.name);
+    return out;
+}
+
+// The layout with panel `name` on a side bar: out of its group (its mates remembered), its window
+// or the closed panels; on `side` (else its group's nearest edge, or the left), before that side's
+// tab `index` (else last). An auto-hidden one moves there. An unknown panel: unchanged.
+inline DockLayout auto_hide_panel(DockLayout layout, const std::string& name, std::optional<DockSide> side = {},
+                                  std::size_t index = std::string::npos) {
+    AutoHidden entry{.name = name};
+    if (auto it = std::ranges::find(layout.auto_hidden, name, &AutoHidden::name); it != layout.auto_hidden.end()) {
+        entry = std::move(*it);
+        layout.auto_hidden.erase(it);
+    } else if (auto* from = dock_detail::group_of(layout.root, name)) {
+        entry.side = nearest_side(layout.root, name);
+        std::ranges::copy_if(from->panels, std::back_inserter(entry.mates), [&](const std::string& p) { return p != name; });
+        std::erase(from->panels, name);
+        std::vector<std::string> left, seen;
+        dock_detail::names_in(layout.root, left);
+        if (!dock_detail::prune(layout.root, left, seen)) layout.root = DockNode{};
+    } else if (std::erase(layout.floating, name) != 0) {
+        std::erase_if(layout.places, [&](const PanelPlace& p) { return p.name == name; });
+    } else if (std::erase(layout.closed, name) == 0) {
+        return layout;
+    }
+    if (side) entry.side = *side;
+    std::size_t on_side = 0;
+    auto at = std::ranges::find_if(layout.auto_hidden,
+                                   [&](const AutoHidden& a) { return a.side == entry.side && on_side++ == index; });
+    layout.auto_hidden.insert(at, std::move(entry));
+    return layout;
+}
+
+// The layout with auto-hidden panel `name` docked again: shown beside the first of its mates
+// still docked, else along the whole side of the dock its side bar is on.
+inline DockLayout dock_auto_hidden(DockLayout layout, const std::string& name) {
+    auto it = std::ranges::find(layout.auto_hidden, name, &AutoHidden::name);
+    if (it == layout.auto_hidden.end()) return layout;
+    const AutoHidden entry = *it;
+    dock_detail::drop_auto_hidden(layout, name);
+    for (auto& mate : entry.mates)
+        if (auto* group = dock_detail::group_of(layout.root, mate)) {
+            group->panels.push_back(name);
+            group->active = group->panels.size() - 1;
+            return layout;
+        }
+    dock_detail::first_group(layout.root).panels.push_back(name);
+    return dock_panel_at_edge(std::move(layout), name, dock_detail::zone_of(entry.side));
+}
+
+// The layout with auto-hidden panel `name` shown over the dock, or hidden if it is the one shown.
+inline DockLayout toggle_auto_open(DockLayout layout, const std::string& name) {
+    if (layout.auto_open == name) layout.auto_open.clear();
+    else if (std::ranges::contains(layout.auto_hidden, name, &AutoHidden::name)) layout.auto_open = name;
+    return layout;
+}
+
+inline DockLayout close_auto_open(DockLayout layout) {
+    layout.auto_open.clear();
     return layout;
 }
 
