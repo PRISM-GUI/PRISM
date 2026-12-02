@@ -1,6 +1,8 @@
 #include <prism/text/editor.hpp>
 
 #include <prism/core/utf8.hpp>
+#include <prism/ui/text_metrics.hpp>
+#include <prism/ui/tooltip.hpp>
 #include <prism/ui/text_segmentation.hpp>
 
 #include <algorithm>
@@ -371,6 +373,9 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         anchor_ = {at.block, 0};
         caret_ = {at.block, doc_[at.block].text.size()};
         show();
+    } else if (mods::shortcut(b.mods)) {
+        move(at, false);
+        doc_.on_follow().emit(at);
     } else {
         move(at, (b.mods & mods::shift) != 0);
         dragging_ = true;
@@ -444,6 +449,7 @@ bool Editor::hover_moved(core::Point pointer) {
     hover_pointer_ = pointer;
     hover_asked_.reset();
     hover_text_.clear();
+    hover_card_.reset();
     hover_due_ = std::chrono::steady_clock::now() + hover_delay;
     return true;
 }
@@ -475,6 +481,47 @@ void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
     hover_asked_ = hover_at_;
     const HoverSource& source = doc_.hover();
     hover_text_ = source ? source(doc_, *hover_at_) : std::string{};
+    hover_card_.reset();
+    if (doc_.hover_format() && !hover_text_.empty())
+        hover_card_ = std::make_unique<HoverCard>(doc_.hover_format(), hover_text_);
+}
+
+Editor::HoverCard::HoverCard(const HoverFormat& format, std::string_view text)
+    : doc(format(text)), view(doc, {.size = ui::tooltip_metrics::font_size, .padding = 0.f}) {}
+
+namespace {
+// A docstring is wider than a one-line tooltip; taller than this, it is cut.
+// simplify: no scrolling in the card; add it when a long docstring needs reading in full.
+constexpr float card_max_width = 520.f;
+constexpr float card_max_height_share = 0.6f;
+
+float widest_block(const Document& doc, const ui::Theme& theme) {
+    float widest = 0.f;
+    for (std::size_t i = 0; i < doc.size(); ++i)
+        widest = std::max(widest, ui::text_width(theme.measurer, doc[i].text, ui::tooltip_metrics::font_size));
+    return widest;
+}
+} // namespace
+
+void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme& theme) {
+    if (hover_text_.empty()) return;
+    if (!hover_card_) {
+        ui::draw_tooltip(dl, hover_text_, hover_pointer_, window, theme);
+        return;
+    }
+    using namespace ui::tooltip_metrics;
+    auto& card_view = hover_card_->view;
+    const float w = std::max(1.f, std::min({card_max_width, window.w.raw() - 2 * pad_x,
+                                            widest_block(hover_card_->doc, theme) + 1.f}));
+    render::DrawList measuring;   // lays the blocks out, so content_h is the real height
+    card_view.draw(measuring, core::Size{core::Width{w}, window.h}, theme);
+    const float h = std::min(card_view.content_h.raw(), card_max_height_share * window.h.raw());
+    const core::Size text{core::Width{w}, core::Height{h}};
+    const auto r = ui::tooltip_rect(hover_pointer_, text, window);
+    ui::draw_tooltip_card(dl, r, theme);
+    dl.clip_push(core::Point{r.origin.x + core::DX{pad_x}, r.origin.y + core::DY{pad_y}}, text);
+    card_view.draw(dl, text, theme);
+    dl.clip_pop();
 }
 
 std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {
@@ -486,6 +533,7 @@ void Editor::hover_clear() {
     hover_at_.reset();
     hover_asked_.reset();
     hover_text_.clear();
+    hover_card_.reset();
 }
 
 constexpr std::size_t list_rows = 8;   // shown at once; the list scrolls to keep the pick in sight

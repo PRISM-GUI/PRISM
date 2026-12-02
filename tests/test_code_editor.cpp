@@ -547,6 +547,77 @@ TEST_CASE("the hover source is asked once the pointer rests, and again after a r
     CHECK(ed.hover_text().empty());
 }
 
+namespace {
+// The hover asked and answered at once at (21, 5): over "hello".
+void rest(Editor& ed) {
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    (void)ed.handle(input::MouseMove{core::Point{core::X{21.f}, core::Y{5.f}}, 0}, nullptr);
+    auto wake = ed.hover_wake();
+    REQUIRE(wake);
+    ed.hover_tick(*wake);
+}
+} // namespace
+
+TEST_CASE("without a hover format the tooltip draws the source's text as it is") {
+    Document doc{"hello world"};
+    doc.set_hover([](const Document&, Position) { return std::string{"**greeting**"}; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    render::DrawList dl;
+    ed.draw_hover(dl, window, theme);
+    CHECK(text_cmd(dl, "**greeting**"));
+}
+
+TEST_CASE("a hover format turns the text into a document, drawn in the tooltip") {
+    Document doc{"hello world"};
+    doc.set_hover([](const Document&, Position) { return std::string{"**greeting**"}; });
+    int formatted = 0;
+    doc.set_hover_format([&](std::string_view text) {
+        ++formatted;
+        return Document{std::string{text.substr(2, text.size() - 4)} + "\nsecond line"};
+    });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    render::DrawList dl;
+    ed.draw_hover(dl, window, theme);
+    const auto* first = text_cmd(dl, "greeting");
+    const auto* second = text_cmd(dl, "second line");
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK(second->origin.y.raw() > first->origin.y.raw());
+    CHECK_FALSE(text_cmd(dl, "**greeting**"));
+
+    render::DrawList again;
+    ed.draw_hover(again, window, theme);
+    CHECK(formatted == 1);   // once per answer, not once per frame
+    ed.hover_clear();
+    render::DrawList cleared;
+    ed.draw_hover(cleared, window, theme);
+    CHECK(cleared.commands.empty());
+}
+
+TEST_CASE("Ctrl+click moves the caret there and asks to follow the symbol") {
+    Document doc{"hello world"};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    std::vector<Position> followed;
+    auto conn = doc.on_follow().connect([&](const Position& p) { followed.push_back(p); });
+    const core::Point at{core::X{71.f}, core::Y{5.f}};   // "w" of world
+    CHECK(ed.handle(input::MouseButton{at, input::buttons::left, true, input::mods::ctrl}, nullptr));
+    (void)ed.handle(input::MouseButton{at, input::buttons::left, false, input::mods::ctrl}, nullptr);
+    REQUIRE(followed.size() == 1);
+    CHECK(followed.front() == Position{0, 7});
+    CHECK(ed.caret() == Position{0, 7});
+
+    (void)ed.handle(input::MouseButton{at, input::buttons::left, true, input::mods::gui}, nullptr);
+    CHECK(followed.size() == 2);   // Cmd+click on macOS
+
+    (void)ed.handle(input::MouseButton{at, input::buttons::left, true}, nullptr);
+    CHECK(followed.size() == 2);   // a plain click only moves the caret
+}
+
 TEST_CASE("doc.set_caret moves every editor showing it, and on_caret reports each move") {
     Document doc{"one\ntwo"};
     Editor ed{doc};

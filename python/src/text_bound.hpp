@@ -214,12 +214,24 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d] { d->refresh_completion(); });
     }
-    void set_hover(nb::callable fn) {
+    void set_hover(nb::callable fn, bool markdown) {
         auto* d = &bound();
         auto* slot = dynamic_cast<SlotDocument*>(owner.get());
         if (!slot) throw nb::value_error("set_hover(): document handle is not bound to a Model");
+        if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
         slot->hover = fn;
-        list_op_dispatch(owner, [d, slot] { d->set_hover(python_hover(slot)); });
+        prism::text::HoverFormat format;
+        if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
+        list_op_dispatch(owner, [d, slot, format = std::move(format)] {
+            d->set_hover(python_hover(slot));
+            d->set_hover_format(format);
+        });
+    }
+    Connection observe_follow(nb::callable cb) {
+        auto conn = bound().on_follow().connect(
+            [w = WeakCallback(cb)](const prism::text::Position& p) { w(std::make_pair(p.block, p.byte)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
     }
     void refresh_hover() {
         auto* d = &bound();

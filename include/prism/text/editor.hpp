@@ -8,6 +8,7 @@
 #include <prism/ui/clipboard.hpp>
 
 #include <chrono>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -88,6 +89,8 @@ public:
     // When the pointer's rest asks the source, so the frame loop can wake for it.
     [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> hover_wake() const;
     void hover_clear();
+    // The tooltip, at the pointer: the text, or the document the hover format made of it.
+    void draw_hover(render::DrawList& dl, core::Size window, const ui::Theme& theme);
 
 private:
     Document& doc_;
@@ -111,6 +114,13 @@ private:
     std::optional<Position> hover_asked_;    // the position last asked about
     std::string hover_text_{};               // what the source answered
     std::chrono::steady_clock::time_point hover_due_{};   // when the rest ends and the source is asked
+    // The formatted hover and the view drawing it: made once per answer.
+    struct HoverCard {
+        Document doc;
+        View view;
+        HoverCard(const HoverFormat& format, std::string_view text);
+    };
+    std::unique_ptr<HoverCard> hover_card_;
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);

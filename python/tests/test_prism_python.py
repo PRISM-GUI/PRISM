@@ -5355,6 +5355,24 @@ def test_document_caret_moves_editors_and_reports_moves():
     conn.disconnect()
 
 
+def test_document_hover_takes_markdown_and_ctrl_click_is_observable():
+    """set_hover(fn, markdown=True) and observe_follow(): the drawing and the Ctrl+click are covered
+    by the C++ editor tests; here the binding takes them and a connection comes back."""
+
+    class M(Model):
+        doc = prism.document("one\ntwo")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_hover(lambda block, byte: "**bold**", markdown=True)
+    conn = m.doc.observe_follow(lambda at: None)
+    with prism.headless(m) as app:
+        app.wait_until(lambda: m.doc.caret == (0, 0))
+    conn.disconnect()
+
+
 def test_document_marks_are_document_state():
     """doc.set_marks(): diagnostics for every view. An unknown kind is refused before the call is
     posted; an empty list clears them. The drawing is covered by the C++ editor tests."""

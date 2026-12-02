@@ -102,6 +102,9 @@ using Completer = std::function<std::vector<Completion>(const Document&, Positio
 // The text a view shows when the pointer rests on a position: a symbol's signature and docs. Empty:
 // nothing to show.
 using HoverSource = std::function<std::string(const Document&, Position)>;
+// Turns the hover text into the document the tooltip shows: text::markdown for a language server's
+// Markdown. Without one the text is drawn as it is.
+using HoverFormat = std::function<Document(std::string_view)>;
 
 // A view that holds a caret: an editor. Registered with its document, so an application can move
 // the caret (go to a definition) and follow it without knowing which widget shows the document.
@@ -211,6 +214,12 @@ public:
     [[nodiscard]] const HoverSource& hover() const { return hover_; }
     void refresh_hover();
     core::SenderHub<>& on_hover_refresh() { return hover_refresh_; }
+    void set_hover_format(HoverFormat format) { hover_format_ = std::move(format); }
+    [[nodiscard]] const HoverFormat& hover_format() const { return hover_format_; }
+
+    // Ctrl+click (Cmd+click) on a position in an editor: the app follows the symbol there (goes
+    // to its definition). The caret has moved there first.
+    core::SenderHub<const Position&>& on_follow() { return follow_; }
 
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
@@ -243,6 +252,8 @@ private:
     core::SenderHub<> completion_refresh_;
     HoverSource hover_{};
     core::SenderHub<> hover_refresh_;
+    HoverFormat hover_format_{};
+    core::SenderHub<const Position&> follow_;
     std::vector<Step> undo_, redo_;
     bool grouping_ = false;
     Position replayed_at_{};

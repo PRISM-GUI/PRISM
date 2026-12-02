@@ -80,6 +80,17 @@ inline std::string_view tooltip_line(std::string_view text, LineSpan span) {
     return line;
 }
 
+// The box behind a tooltip. A rounded theme rounds it; the classic look (radius 0) keeps it square.
+inline void draw_tooltip_card(render::DrawList& dl, core::Rect r, const Theme& theme) {
+    if (theme.corner_radius > 0.f) {
+        dl.rounded_rect(r, theme.popup_bg, theme.corner_radius);
+        dl.rounded_rect(r, theme.popup_border, theme.corner_radius, 1.f);
+    } else {
+        dl.filled_rect(r, theme.popup_bg);
+        dl.rect_outline(r, theme.popup_border, 1.f);
+    }
+}
+
 // Wrapped at max_width (or the window, if narrower) and at newlines; the box is as wide as the
 // widest line.
 inline void draw_tooltip(render::DrawList& dl, std::string_view text, core::Point pointer,
@@ -94,14 +105,7 @@ inline void draw_tooltip(render::DrawList& dl, std::string_view text, core::Poin
     float line_h = line_height(theme.measurer, font_size);
     core::Size size{Width{widest}, Height{line_h * static_cast<float>(spans.size())}};
     auto r = tooltip_rect(pointer, size, window);
-    // A rounded theme rounds the box; the classic look (radius 0) keeps the square one.
-    if (theme.corner_radius > 0.f) {
-        dl.rounded_rect(r, theme.popup_bg, theme.corner_radius);
-        dl.rounded_rect(r, theme.popup_border, theme.corner_radius, 1.f);
-    } else {
-        dl.filled_rect(r, theme.popup_bg);
-        dl.rect_outline(r, theme.popup_border, 1.f);
-    }
+    draw_tooltip_card(dl, r, theme);
     for (std::size_t i = 0; i < spans.size(); ++i)
         dl.text(std::string(tooltip_line(text, spans[i])),
                 core::Point{r.origin.x + DX{pad_x}, r.origin.y + DY{pad_y + line_h * static_cast<float>(i)}},

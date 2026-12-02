@@ -372,10 +372,16 @@ static void bind_plot(nb::module_& m) {
              "refresh_completion() when a later answer arrives.")
         .def("refresh_completion", &BoundDocument::refresh_completion,
              "Re-ask the completer for an open completion list. Any thread: posted.")
-        .def("set_hover", &BoundDocument::set_hover, nb::arg("source"),
+        .def("set_hover", &BoundDocument::set_hover, nb::arg("source"), nb::arg("markdown") = false,
              "Call source(block, byte) after the pointer rests on text, returning a string to "
-             "show in a tooltip or None. Called on the logic thread; it must not block — call "
-             "refresh_hover() when the answer arrives.")
+             "show in a tooltip or None. markdown=True: the string is Markdown (a language "
+             "server's docs), drawn with its headings, code and emphasis. Called on the logic "
+             "thread; it must not block — call refresh_hover() when the answer arrives.")
+        .def("observe_follow", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_follow(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback((block, byte)) on a Ctrl+click (Cmd+click) in an editor of this "
+             "document: follow the symbol there (go to its definition). The caret is already there.")
         .def("refresh_hover", &BoundDocument::refresh_hover,
              "Re-ask the hover source at the pointer. Any thread: posted.");
 #ifdef PRISM_PYTHON_MARKDOWN

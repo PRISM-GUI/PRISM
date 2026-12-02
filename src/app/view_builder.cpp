@@ -497,9 +497,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
                 editor->close_completion();
             }
             editor->hover_tick(std::chrono::steady_clock::now());
-            if (!editor->hover_text().empty())
-                ui::draw_tooltip(node.overlay_draws, editor->hover_text(), editor->hover_pointer(),
-                                 node.canvas_bounds.extent, theme);
+            editor->draw_hover(node.overlay_draws, node.canvas_bounds.extent, theme);
             publish_inner_scroll(node, editor->view);
             highlight_in_idle_time(node, editor->view);
             if (auto wake = editor->hover_wake())
