@@ -221,8 +221,8 @@ inline bool route_claimed_press(WidgetTree& tree, const SceneSnapshot& snap, con
     return true;
 }
 
-inline void route_mouse_button(WidgetTree& tree, const SceneSnapshot& snap,
-                               const InputEvent& ev, const MouseButton& mb) {
+inline void route_mouse_button_to(WidgetTree& tree, const SceneSnapshot& snap,
+                                  const InputEvent& ev, const MouseButton& mb) {
     if (!mb.pressed && mb.button == buttons::left && route_drag_release(tree, snap, mb.position)) return;
     if (route_popup_mouse(tree, snap, ev, mb.position, mb.pressed)) return;
     if (route_other_button(tree, snap, ev, mb)) return;
@@ -259,6 +259,16 @@ inline void route_mouse_button(WidgetTree& tree, const SceneSnapshot& snap,
         tree.close_overlays();
         tree.clear_focus();
     }
+}
+
+// A press with no popup open also tells the containers it lands outside of (light dismiss),
+// after reaching its target: a side tab's own press decides first whether its panel stays open.
+inline void route_mouse_button(WidgetTree& tree, const SceneSnapshot& snap,
+                               const InputEvent& ev, const MouseButton& mb) {
+    bool tells = mb.pressed && tree.popup_owner() == 0 && !tree.dragging();
+    auto target = tells ? hit_test(snap, mb.position) : std::nullopt;
+    route_mouse_button_to(tree, snap, ev, mb);
+    if (tells) tree.notify_outside(target.value_or(0));
 }
 
 inline void route_mouse_scroll(WidgetTree& tree, const SceneSnapshot& snap,
@@ -323,11 +333,13 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
     bool focus_has_keys = tree.popup_owner() == 0 || tree.open_content_popup();   // a popup of widgets lends its focus the keys
     if (focus_has_keys && tree.focused_keeps(kp)) return tree.dispatch(tree.focused_id(), ev);
     if (tree.popup_owner() == 0 && tree.trigger_shortcut(kp)) return;   // not while a dialog is up
+    if (kp.key == keys::escape && tree.popup_owner() == 0 && tree.dismiss_focused()) return;
     bool paging = kp.key == keys::page_up || kp.key == keys::page_down;
     if (kp.key == keys::tab) {
         tree.close_overlays();   // a dropdown's list or a picker's popup stays with its widget
         if (kp.mods & mods::shift) tree.focus_prev();
         else tree.focus_next();
+        tree.notify_outside(tree.focused_id());
     } else if (paging && tree.focused_id() != 0 && tree.has_open_overlay(tree.focused_id())) {
         tree.dispatch(tree.focused_id(), ev);   // an open list or calendar pages itself
     } else if (kp.key == keys::page_up && tree.focused_id() != 0) {
@@ -361,12 +373,14 @@ inline void route_key_release(WidgetTree& tree, const InputEvent& ev) {
 inline void route_tooltip(WidgetTree& tree, const InputEvent& ev) {
     if (std::holds_alternative<MouseLeave>(ev)) {
         tree.hover_tooltip(0, {}, TooltipState::clock::now());
+        tree.hover_rest(0, tree.now());
         return;
     }
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
         bool busy = tree.popup_owner() != 0 || tree.captured_id() != 0;   // a popup, or a drag
         WidgetId over = busy ? 0 : tree.hovered_id();
         tree.hover_tooltip(over, mm->position, TooltipState::clock::now());
+        tree.hover_rest(over, tree.now());
         return;
     }
     auto* mb = std::get_if<MouseButton>(&ev);

@@ -684,6 +684,22 @@ public:
         n.layer_places = std::move(places);
         return n.id;
     }
+    // A column told when the user leaves it: `on_outside` runs when a press lands outside it (the
+    // press still reaches what it hit), Tab moves the focus out of it, or Escape is pressed with
+    // the focus inside it (and the focused widget did not take the key). For a panel that hides
+    // again once the user is done with it.
+    WidgetId dismissable(std::function<void()> on_outside, std::invocable auto&& fn) {
+        auto& n = push_container(LayoutKind::Column, fn);
+        n.on_outside = std::move(on_outside);
+        return n.id;
+    }
+    // A column told when the pointer rests on it: `on_rest` runs once the pointer has stayed still
+    // on it, or on a widget in it, for 400 ms (each move starts the wait again).
+    WidgetId rests(std::function<void()> on_rest, std::invocable auto&& fn) {
+        auto& n = push_container(LayoutKind::Column, fn);
+        n.on_rest = std::move(on_rest);
+        return n.id;
+    }
     // A node editor (prism/nodes/graph.hpp): each node a card at its position (a header with its
     // title and family, then its view()), the wires drawn between the cards' port rows. Built
     // again when a node comes or goes; moving one or adding a wire rebuilds no widget.

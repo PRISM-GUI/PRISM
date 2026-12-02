@@ -243,6 +243,7 @@ void WidgetTree::update_hover(std::optional<WidgetId> id) {
 
 [[nodiscard]] std::optional<TooltipState::clock::time_point> WidgetTree::next_wake() const {
     auto wake = tooltip_wake();
+    if (rest_due_ && (!wake || *rest_due_ < *wake)) wake = rest_due_;
     auto earliest = [&](auto& self, const WidgetNode& n) -> void {
         if (n.redraw_at && (!wake || *n.redraw_at < *wake)) wake = n.redraw_at;
         for (auto& c : n.children) self(self, c);
@@ -253,6 +254,13 @@ void WidgetTree::update_hover(std::optional<WidgetId> id) {
 
 void WidgetTree::tick(TooltipState::clock::time_point now) {
     tick_tooltip(now);
+    if (rest_due_ && *rest_due_ <= now) {
+        rest_due_.reset();
+        if (auto it = index_.find(resting_id_); it != index_.end() && it->second->on_rest) {
+            auto run = it->second->on_rest;   // a copy: it may rebuild what holds it
+            run();
+        }
+    }
     auto due = [&](auto& self, WidgetNode& n) -> void {
         if (n.redraw_at && *n.redraw_at <= now) {   // its record() sets the next one
             n.dirty = true;
@@ -261,6 +269,50 @@ void WidgetTree::tick(TooltipState::clock::time_point now) {
         for (auto& c : n.children) self(self, c);
     };
     due(due, root_);
+}
+
+bool WidgetTree::holds(WidgetId ancestor, WidgetId id) const {
+    for (std::optional<WidgetId> at = id; at; at = parent_of(*at))
+        if (*at == ancestor) return true;
+    return false;
+}
+
+namespace {
+// The on_outside of the containers that `pick` chooses, copied first: running one may rebuild
+// the very containers walked.
+template <typename Pick>
+std::vector<std::function<void()>> outside_calls(const WidgetNode& n, Pick&& pick) {
+    std::vector<std::function<void()>> calls;
+    auto walk = [&](auto& self, const WidgetNode& at) -> void {
+        if (at.on_outside && pick(at.id)) calls.push_back(at.on_outside);
+        for (auto& c : at.children) self(self, c);
+    };
+    walk(walk, n);
+    return calls;
+}
+} // namespace
+
+void WidgetTree::notify_outside(WidgetId target) {
+    for (auto& call : outside_calls(root_, [&](WidgetId id) { return target == 0 || !holds(id, target); }))
+        call();
+}
+
+bool WidgetTree::dismiss_focused() {
+    if (focused_id_ == 0) return false;
+    auto calls = outside_calls(root_, [&](WidgetId id) { return holds(id, focused_id_); });
+    for (auto& call : calls) call();
+    return !calls.empty();
+}
+
+void WidgetTree::hover_rest(WidgetId hovered, TooltipState::clock::time_point now) {
+    resting_id_ = 0;
+    rest_due_.reset();
+    for (std::optional<WidgetId> at = hovered; at && *at != 0; at = parent_of(*at))
+        if (auto it = index_.find(*at); it != index_.end() && it->second->on_rest) {
+            resting_id_ = *at;
+            rest_due_ = now + std::chrono::milliseconds{400};
+            return;
+        }
 }
 
 [[nodiscard]] CursorShape WidgetTree::desired_cursor() const {
@@ -658,6 +710,8 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.board_under = node.board_under;
     wn.board_scale = node.board_scale;
     wn.claims = node.claims;
+    wn.on_outside = node.on_outside;
+    wn.on_rest = node.on_rest;
     wn.board_over = node.board_over;
     wn.keep_key = node.keep_key;
 #ifdef PRISM_DEBUG_TOOLS_ENABLED

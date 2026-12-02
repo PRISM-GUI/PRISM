@@ -122,6 +122,12 @@ struct Node {
     // press, on a widget inside, the widget it names gets the event instead (and a press's
     // capture); none: routed as usual. The nearest container claiming wins. Copied.
     std::function<std::optional<WidgetId>(const input::InputEvent&)> claims;
+    // Light dismiss (vb.dismissable): run when a press lands outside this container, Tab moves
+    // the focus out of it, or Escape is pressed inside it. Copied.
+    std::function<void()> on_outside;
+    // Resting hover (vb.rests): run when the pointer has stayed still on this container, or a
+    // widget in it, for a moment. Copied.
+    std::function<void()> on_rest;
     // Kept when what holds it is rebuilt (a dock panel moved elsewhere): the built widgets are
     // parked under this key and put back where a node with the same key is built next.
     std::string keep_key;

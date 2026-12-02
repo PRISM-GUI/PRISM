@@ -260,8 +260,20 @@ public:
     // (busy progress). The app arms its timer with it and calls tick() then.
     [[nodiscard]] std::optional<TooltipState::clock::time_point> next_wake() const;
 
-    // Runs what is due at `now`: shows a tooltip, redraws animating widgets.
+    // Runs what is due at `now`: shows a tooltip, redraws animating widgets, runs a rested
+    // container's on_rest.
     void tick(TooltipState::clock::time_point now);
+
+    // Light dismiss (ViewBuilder::dismissable): runs the on_outside of every container that does
+    // not hold `target` (0: of all of them).
+    void notify_outside(WidgetId target);
+    // Escape: runs the on_outside of the containers holding the focus; false if there is none.
+    bool dismiss_focused();
+    // Resting hover (ViewBuilder::rests): the pointer moved at `now`, over widget `hovered` (0:
+    // over nothing, or busy): the wait starts again on the nearest container with on_rest holding it.
+    void hover_rest(WidgetId hovered, TooltipState::clock::time_point now);
+    // Whether `ancestor` is `id` or holds it.
+    [[nodiscard]] bool holds(WidgetId ancestor, WidgetId id) const;
 
     // The time animations here run on: the steady clock. set_clock exists for tests, which move
     // time by hand.
@@ -534,6 +546,9 @@ private:
     WidgetId next_id_ = 1;
     std::vector<WidgetId> popup_stack_;   // open popups, bottom to top (see popup_owner())
     WidgetId hovered_id_ = 0;
+    // Resting hover: the container waited on, and when its on_rest is due (none: fired or idle).
+    WidgetId resting_id_ = 0;
+    std::optional<TooltipState::clock::time_point> rest_due_;
     WidgetId focused_id_ = 0;
     bool focus_shown_ = false;   // see show_focus()
     WidgetId captured_id_ = 0;
