@@ -59,10 +59,19 @@ void check(const char *name, bool ok) {
 
 std::uint64_t ptr_of(const Site &site) { return reinterpret_cast<std::uintptr_t>(&site); }
 
+// Until the clock has moved, a bounded while: QEMU can run a task's 100 marks inside one
+// tick (1 µs), and "the clock moves" then failed with a working clock. A stuck clock still fails.
+void wait_for_a_tick() {
+    const std::uint64_t start = prism::platform::profile_ticks();
+    for (long spins = 0; spins < 10'000'000 && prism::platform::profile_ticks() == start; ++spins) {
+    }
+}
+
 // One task's marks: kBlocks nested blocks, the site alternating with depth.
 void mark_blocks() {
     for (int i = 0; i < kBlocks; ++i)
         recorder.begin(i % 2 == 0 ? kOuter : kInner);
+    wait_for_a_tick();
     for (int i = kBlocks - 1; i >= 0; --i)
         recorder.end(i % 2 == 0 ? kOuter : kInner);
 }
