@@ -218,9 +218,31 @@ Language shell() {
     return l;
 }
 
+// A diff line's style: headers dim, hunk headers marked, added and removed lines whole.
+std::optional<Style> diff_style(std::string_view line) {
+    constexpr std::string_view headers[] = {"diff ", "index ", "--- ", "+++ ", "new file", "deleted file",
+                                            "similarity ", "rename ", "old mode", "new mode"};
+    for (std::string_view h : headers)
+        if (line.starts_with(h)) return Style::comment;
+    if (line.starts_with("@@")) return Style::preprocessor;
+    if (line.starts_with('+')) return Style::inserted;
+    if (line.starts_with('-')) return Style::deleted;
+    return std::nullopt;
+}
+
+Language diff() {
+    Language l = make("diff", {}, {});
+    l.diff_lines = true;
+    return l;
+}
+
 } // namespace
 
 Highlighter::State Language::highlight(std::string_view line, State before, std::vector<Span>& out) const {
+    if (diff_lines) {
+        if (auto style = diff_style(line)) out.push_back(Span{0, line.size(), *style});
+        return before;
+    }
     const Scan scan{*this, line, out};
     std::size_t i = 0;
     if (before != normal) {
@@ -231,7 +253,7 @@ Highlighter::State Language::highlight(std::string_view line, State before, std:
 }
 
 const Language& language(std::string_view name) {
-    static const Language languages[] = {cpp(), python(), sql(), json(), toml(), shell(), Language{}};
+    static const Language languages[] = {cpp(), python(), sql(), json(), toml(), shell(), diff(), Language{}};
     static const std::pair<std::string_view, std::size_t> aliases[] = {
         {"cpp", 0}, {"c++", 0}, {"cxx", 0}, {"hpp", 0}, {"c", 0}, {"h", 0},
         {"python", 1}, {"py", 1},
@@ -239,6 +261,7 @@ const Language& language(std::string_view name) {
         {"json", 3},
         {"toml", 4}, {"ini", 4},
         {"shell", 5}, {"sh", 5}, {"bash", 5}, {"zsh", 5},
+        {"diff", 6}, {"patch", 6},
     };
     for (const auto& [alias, index] : aliases)
         if (alias == name) return languages[index];

@@ -95,6 +95,21 @@ TEST_CASE("JSON: keys, strings, numbers and literals; TOML: sections, keys, comm
     CHECK(at(kv, 14) == Style::comment);
 }
 
+TEST_CASE("a diff colours each line by what it is") {
+    const auto& diff = language("diff");
+    CHECK(language("patch").name == "diff");
+    CHECK(at(run(diff, "diff --git a/x b/x"), 3) == Style::comment);
+    CHECK(at(run(diff, "index 1234..5678 100644"), 3) == Style::comment);
+    CHECK(at(run(diff, "--- a/x"), 3) == Style::comment);
+    CHECK(at(run(diff, "+++ b/x"), 3) == Style::comment);
+    CHECK(at(run(diff, "@@ -1,2 +1,2 @@ int main()"), 20) == Style::preprocessor);
+    const auto removed = run(diff, "-old // not a comment here");
+    CHECK(at(removed, 0) == Style::deleted);
+    CHECK(at(removed, 10) == Style::deleted);   // the whole line, no token rules
+    CHECK(at(run(diff, "+new"), 2) == Style::inserted);
+    CHECK(run(diff, " same").spans.empty());
+}
+
 TEST_CASE("an unknown language highlights nothing") {
     CHECK(run(language("klingon"), "int x; // y").spans.empty());
     CHECK(language("c++").name == "cpp");     // common aliases
