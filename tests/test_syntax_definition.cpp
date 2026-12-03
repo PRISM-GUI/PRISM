@@ -236,11 +236,11 @@ TEST_CASE("entities that multiply into nothing fail instead of running for ever"
     CHECK_FALSE(error.empty());
 }
 
-TEST_CASE("an expansion past four times the input size fails") {
+TEST_CASE("an expansion past the limit fails") {
     std::string xml = "<!DOCTYPE language [ <!ENTITY big \"" + std::string(1000, 'x') + "\"> ]>"
                       "<language name=\"Toy\"><highlighting><contexts><context name=\"N\" attribute=\"Normal\">"
                       "<keyword String=\"";
-    for (int i = 0; i < 200; ++i) xml += "&big;";
+    for (int i = 0; i < 2000; ++i) xml += "&big;";
     xml += "\"/></context></contexts></highlighting></language>";
     std::string error;
     CHECK_FALSE(parse_definition(xml, &error).has_value());
@@ -279,4 +279,38 @@ TEST_CASE("a context reads stopEmptyLineContextSwitchLoop") {
     REQUIRE(d.has_value());
     CHECK(d->contexts[0].stop_empty_line_loop);
     CHECK_FALSE(d->contexts[1].stop_empty_line_loop);
+}
+
+TEST_CASE("a small definition may reuse an entity many times") {
+    std::string xml = "<!DOCTYPE language [ <!ENTITY big \"" + std::string(1000, 'x') + "\"> ]>"
+                      "<language name=\"Toy\"><highlighting><contexts><context name=\"N\" attribute=\"Normal\">"
+                      "<keyword String=\"";
+    for (int i = 0; i < 20; ++i) xml += "&big;";
+    xml += "\"/></context></contexts></highlighting></language>";
+    CHECK(parse_definition(xml).has_value());
+}
+
+TEST_CASE("parse_header does not read the body, and still expands entities in the header") {
+    const auto d = parse_header(
+        R"xml(<!DOCTYPE language [ <!ENTITY ext "*.toy;*.ty"> ]>
+           <language name="Toy" extensions="&ext;" version="2"><highlighting><<< not xml at all)xml");
+    REQUIRE(d.has_value());
+    CHECK(d->extensions == std::vector<std::string>{"*.toy", "*.ty"});
+    CHECK(d->version == 2);
+}
+
+TEST_CASE("attributes read as KDE writes them: casesensitive=\"0\", \"1\" for true, char1, non-ASCII chars, unknown elements") {
+    const auto d = parse_definition(
+        R"(<language name="Toy"><general><keywords casesensitive="0"/></general>
+             <highlighting><contexts><context name="N" attribute="Normal">
+               <Detect2Chars attribute="Normal" char="/" char1="*" context="#stay"/>
+               <DetectChar attribute="Normal" char="é" dynamic="1" context="#stay"/>
+               <NotARule attribute="Normal"/>
+             </context></contexts></highlighting></language>)");
+    REQUIRE(d.has_value());
+    CHECK_FALSE(d->case_sensitive);
+    const auto& rules = d->contexts.at(0).rules;
+    REQUIRE(rules.size() == 2);
+    CHECK((rules[0].char0 == U'/' && rules[0].char1 == U'*'));
+    CHECK((rules[1].char0 == U'\u00e9' && rules[1].dynamic));
 }

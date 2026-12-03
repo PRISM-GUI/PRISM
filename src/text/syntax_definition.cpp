@@ -178,6 +178,7 @@ std::vector<Entity> entities_in(string_view xml) {
 // KDE definitions declare few entities; the bounds keep a hostile file from blowing up the text.
 constexpr std::size_t max_entities = 1000;
 constexpr std::size_t max_expansion_factor = 4;
+constexpr std::size_t min_expanded_bytes = 1024 * 1024;   // a small definition may reuse its entities many times
 constexpr std::size_t max_expanded_bytes = 8 * 1024 * 1024;
 constexpr std::size_t max_entity_depth = 16;
 
@@ -209,7 +210,11 @@ struct Expansion {
 // A quote in an entity's value must not end the attribute the value lands in: an XML parser
 // substitutes a value after it has found the end of the attribute, this textual pass before.
 void append_escaped(string& out, string_view text) {
-    for (const char c : text) out += c == '"' ? "&quot;" : c == '\'' ? "&apos;" : string(1, c);
+    for (const char c : text) {
+        if (c == '"') out += "&quot;";
+        else if (c == '\'') out += "&apos;";
+        else out.push_back(c);
+    }
 }
 
 // Appends `text` with its entity references replaced, the replacement text in turn.
@@ -237,7 +242,7 @@ bool expand_into(Expansion& x, string_view text, std::size_t depth) {
 
 // pugixml does not expand entities declared in a DOCTYPE, so they are substituted before parsing.
 // Nullopt (and `error`) when there are too many entities, they nest too deeply, or the result is larger
-// than four times the input, or 8 MB, whichever is smaller.
+// than four times the input (but at least 1 MB), or 8 MB, whichever is smaller.
 std::optional<string> expand_entities(string_view xml, string& error) {
     const auto declared = entities_in(xml);
     if (declared.size() > max_entities) {
@@ -246,7 +251,8 @@ std::optional<string> expand_entities(string_view xml, string& error) {
     }
     EntityMap by_name;
     for (const auto& [name, value] : declared) by_name.emplace(name, value);
-    Expansion x{by_name, std::min(max_expansion_factor * xml.size(), max_expanded_bytes), {}};
+    const std::size_t limit = std::min(std::max(max_expansion_factor * xml.size(), min_expanded_bytes), max_expanded_bytes);
+    Expansion x{by_name, limit, {}};
     if (expand_into(x, xml, 0)) return std::move(x.out);
     error = "entity expansion is larger than the limit, or the entities refer to each other";
     return std::nullopt;
@@ -346,6 +352,23 @@ Definition read_definition(pugi::xml_node lang) {
     return d;
 }
 
+// The document up to the end of the <language> start tag, closed: the DOCTYPE with its entities and the header
+// attributes, without the contexts that make up nearly all of a definition.
+string header_prefix(string_view xml) {
+    const auto start = xml.find("<language");
+    if (start == npos) return string(xml);
+    char quote = 0;
+    for (std::size_t i = start; i < xml.size(); ++i) {
+        if (quote) quote = xml[i] == quote ? 0 : quote;
+        else if (xml[i] == '"' || xml[i] == '\'') quote = xml[i];
+        else if (xml[i] == '>') {
+            const string_view tag = xml.substr(0, i + 1);
+            return string(tag) + (tag.ends_with("/>") ? "" : "</language>");
+        }
+    }
+    return string(xml);
+}
+
 // Parses the document and hands its <language> element to `read`.
 template <class Read>
 std::optional<Definition> with_language(string_view xml, string* error, Read read) {
@@ -376,7 +399,8 @@ std::optional<Definition> parse_definition(string_view xml, string* error) {
 }
 
 std::optional<Definition> parse_header(string_view xml) {
-    return with_language(xml, nullptr, read_header);
+    const string head = header_prefix(xml);
+    return with_language(head, nullptr, read_header);
 }
 
 } // namespace prism::text::syntax
