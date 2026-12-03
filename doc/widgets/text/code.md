@@ -66,11 +66,14 @@ that touches a mark clears it, since its range no longer means anything.
 ```cpp
 doc.set_completer([&cache](const text::Document&, text::Position at) { return cache.completions(at); });
 doc.set_hover([&cache](const text::Document&, text::Position at) { return cache.hover(at); });
+doc.set_gutter_hover([&cache](const text::Document&, std::size_t block) { return cache.line_warnings(block); });
 doc.set_caret({block, byte});   // go-to-definition: every editor moves and scrolls it into view
 ```
 
 Both sources are asked when the editor needs them: the completer when completion opens (typing a
-word or Ctrl+Space), the hover source once the pointer has rested on text for half a second. They
+word or Ctrl+Space), the hover source once the pointer has rested on text for half a second. The gutter has a hover
+source of its own, asked with the line's block when the pointer rests on the line numbers (a line's
+diagnostics); it is shown the same way. They
 must answer at once, so a client that asks a server asynchronously returns what its cache holds
 and calls `doc.refresh_completion()` or `doc.refresh_hover()` when the answer arrives; an open
 completion list then updates, and the hover is asked again. `doc.caret()` and
@@ -79,7 +82,7 @@ move.
 
 An F12 menu item needs nothing new: a `vb.menu` entry with `"shortcut": "F12"` runs while the
 editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
-`doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
+`doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.set_gutter_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
 `doc.set_caret(block, byte)`, `doc.observe_caret(cb)`.
 
 ## Changed lines

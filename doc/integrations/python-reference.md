@@ -345,7 +345,8 @@ class Notes(prism.Model):
 | `set_completer(fn)` | `fn(block, byte)` returns the completions, each `(label, insert, detail)` or a label alone. Called when completion opens (typing a word, Ctrl+Space), so answer at once from a cache; call `refresh_completion()` when the real answer arrives. |
 | `refresh_completion()` | Asks the completer again; an open completion list updates. Posted. |
 | `set_hover(fn)` | `fn(block, byte)` returns a tooltip string (or `None`), asked once the pointer rests on text. Answer at once from a cache; call `refresh_hover()` when the answer arrives. |
-| `refresh_hover()` | Asks the hover source again. Posted. |
+| `set_gutter_hover(fn)` | `fn(block)` returns a tooltip string (or `None`), asked once the pointer rests on a line's number gutter: the line's diagnostics. `markdown=True` as for `set_hover`. `refresh_hover()` asks it again. |
+| `refresh_hover()` | Asks the hover source (text or gutter) again. Posted. |
 | `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
 | `highlighted(block)` | One block's spans, as `(start, end, style)` tuples (`"keyword"`, `"comment"`, ...). A read. |
 

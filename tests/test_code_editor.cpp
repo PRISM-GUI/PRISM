@@ -560,6 +560,52 @@ void rest(Editor& ed) {
 }
 } // namespace
 
+TEST_CASE("a pointer over the gutter asks the gutter source for the line, not the text source") {
+    Document doc{"first\nsecond"};
+    std::optional<std::size_t> gutter_block;
+    bool text_asked = false;
+    doc.set_hover([&](const Document&, Position) { text_asked = true; return std::string{"text"}; });
+    doc.set_gutter_hover([&](const Document&, std::size_t block) {
+        gutter_block = block;
+        return std::string{"line warning"};
+    });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+
+    const core::Point in_gutter{core::X{5.f}, core::Y{ed.view.caret_rect({1, 0}).origin.y.raw() + 2.f}};
+    CHECK(ed.handle(input::MouseMove{in_gutter, 0}, nullptr));
+    auto wake = ed.hover_wake();
+    REQUIRE(wake);
+    ed.hover_tick(*wake);
+    CHECK(gutter_block == 1);
+    CHECK_FALSE(text_asked);
+    CHECK(ed.hover_text() == "line warning");
+
+    const core::Point in_text{core::X{60.f}, in_gutter.y};
+    CHECK(ed.handle(input::MouseMove{in_text, 0}, nullptr));   // text again: the gutter's answer goes
+    CHECK(ed.hover_text().empty());
+    ed.hover_tick(*ed.hover_wake());
+    CHECK(text_asked);
+    CHECK(ed.hover_text() == "text");
+}
+
+TEST_CASE("a gutter source alone shows nothing over the text, and a refresh asks it again") {
+    Document doc{"hello"};
+    std::string answer;
+    doc.set_gutter_hover([&](const Document&, std::size_t) { return answer; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    (void)ed.handle(input::MouseMove{core::Point{core::X{5.f}, core::Y{5.f}}, 0}, nullptr);
+    ed.hover_tick(*ed.hover_wake());
+    CHECK(ed.hover_text().empty());
+    answer = "late";
+    doc.refresh_hover();
+    ed.hover_tick(std::chrono::steady_clock::now());
+    CHECK(ed.hover_text() == "late");
+}
+
 TEST_CASE("without a hover format the tooltip draws the source's text as it is") {
     Document doc{"hello world"};
     doc.set_hover([](const Document&, Position) { return std::string{"**greeting**"}; });

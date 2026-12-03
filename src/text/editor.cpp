@@ -444,9 +444,12 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
 // The pointer rests on a new position: its old hover goes, and the source is asked once it stays
 // still. The same position again: nothing changes, so the rest goes on.
 bool Editor::hover_moved(core::Point pointer) {
-    const Position at = view.hit(pointer);
-    if (hover_at_ == at) return false;
+    const bool gutter = view.in_gutter(pointer);
+    Position at = view.hit(pointer);
+    if (gutter) at.byte = 0;
+    if (hover_at_ == at && hover_gutter_ == gutter) return false;
     hover_at_ = at;
+    hover_gutter_ = gutter;
     hover_pointer_ = pointer;
     hover_asked_.reset();
     hover_text_.clear();
@@ -477,14 +480,23 @@ void Editor::complete(bool asked) {
 
 bool Editor::has_completer() const { return bool(options_.complete) || bool(doc_.completer()); }
 
+std::string Editor::ask_text_hover() const {
+    const HoverSource& source = doc_.hover();
+    return source ? source(doc_, *hover_at_) : std::string{};
+}
+
+std::string Editor::ask_gutter_hover() const {
+    const GutterHoverSource& source = doc_.gutter_hover();
+    return source ? source(doc_, hover_at_->block) : std::string{};
+}
+
 void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
     if (!hover_at_ || hover_asked_ == hover_at_ || now < hover_due_) return;
     hover_asked_ = hover_at_;
-    const HoverSource& source = doc_.hover();
-    hover_text_ = source ? source(doc_, *hover_at_) : std::string{};
+    hover_text_ = hover_gutter_ ? ask_gutter_hover() : ask_text_hover();
     hover_card_.reset();
-    if (doc_.hover_format() && !hover_text_.empty())
-        hover_card_ = std::make_unique<HoverCard>(doc_.hover_format(), hover_text_);
+    const HoverFormat& format = hover_gutter_ ? doc_.gutter_hover_format() : doc_.hover_format();
+    if (format && !hover_text_.empty()) hover_card_ = std::make_unique<HoverCard>(format, hover_text_);
 }
 
 Editor::HoverCard::HoverCard(const HoverFormat& format, std::string_view text)

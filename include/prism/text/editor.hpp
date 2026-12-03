@@ -110,6 +110,7 @@ private:
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
     std::optional<Position> hover_at_;       // the position the pointer rests on
+    bool hover_gutter_ = false;              // ... in the gutter: hover_at_ is then the line's start
     core::Point hover_pointer_{};            // where the pointer is, for the tooltip
     std::optional<Position> hover_asked_;    // the position last asked about
     std::string hover_text_{};               // what the source answered
@@ -144,6 +145,8 @@ private:
     void continue_block(bool at_start);   // after Enter: what the new block becomes
     void move(Position to, bool extend);   // a caret jump: the next typing starts a new undo step
     void show();                           // the view's marks follow the caret, and it scrolls to it
+    std::string ask_text_hover() const;
+    std::string ask_gutter_hover() const;
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
     View::Marks marks() const;
     Position word_start() const;          // where the word ending at the caret starts

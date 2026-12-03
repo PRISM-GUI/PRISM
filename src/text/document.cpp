@@ -465,7 +465,7 @@ void Document::refresh_completion() {
 void Document::set_hover(HoverSource source) { hover_ = std::move(source); }
 
 void Document::refresh_hover() {
-    if (hover_) hover_refresh_.emit();
+    if (hover_ || gutter_hover_) hover_refresh_.emit();
 }
 
 void Document::set_marks(std::vector<Mark> marks) {

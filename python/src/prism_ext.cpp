@@ -505,6 +505,12 @@ static void bind_plot(nb::module_& m) {
     m.attr("has_markdown") = false;
 #endif
 
+        .def("set_gutter_hover", &BoundDocument::set_gutter_hover, nb::arg("source"),
+             nb::arg("markdown") = false,
+             "Call source(block) after the pointer rests on a line's number gutter (code_editor "
+             "with line numbers), returning a string to show in a tooltip or None: the line's "
+             "diagnostics. markdown=True: the string is Markdown. Same threading as set_hover(); "
+             "refresh_hover() asks it again.")
     nb::class_<BoundPlot>(m, "BoundPlot", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's plot field. All mutation methods may "
                           "be called from any thread — each is one posted operation on the "

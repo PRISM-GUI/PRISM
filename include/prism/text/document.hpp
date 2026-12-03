@@ -113,6 +113,9 @@ using Completer = std::function<std::vector<Completion>(const Document&, Positio
 // The text a view shows when the pointer rests on a position: a symbol's signature and docs. Empty:
 // nothing to show.
 using HoverSource = std::function<std::string(const Document&, Position)>;
+// The text shown when the pointer rests on a block's line-number gutter: its diagnostics. Empty:
+// nothing to show.
+using GutterHoverSource = std::function<std::string(const Document&, std::size_t block)>;
 // Turns the hover text into the document the tooltip shows: text::markdown for a language server's
 // Markdown. Without one the text is drawn as it is.
 using HoverFormat = std::function<Document(std::string_view)>;
@@ -226,6 +229,10 @@ public:
 
     void set_hover(HoverSource source);
     [[nodiscard]] const HoverSource& hover() const { return hover_; }
+    void set_gutter_hover(GutterHoverSource source) { gutter_hover_ = std::move(source); }
+    [[nodiscard]] const GutterHoverSource& gutter_hover() const { return gutter_hover_; }
+    void set_gutter_hover_format(HoverFormat format) { gutter_hover_format_ = std::move(format); }
+    [[nodiscard]] const HoverFormat& gutter_hover_format() const { return gutter_hover_format_; }
     void refresh_hover();
     core::SenderHub<>& on_hover_refresh() { return hover_refresh_; }
     void set_hover_format(HoverFormat format) { hover_format_ = std::move(format); }
@@ -274,6 +281,8 @@ private:
     HoverSource hover_{};
     core::SenderHub<> hover_refresh_;
     HoverFormat hover_format_{};
+    GutterHoverSource gutter_hover_{};
+    HoverFormat gutter_hover_format_{};
     core::SenderHub<const Position&> follow_;
     std::vector<Step> undo_, redo_;
     bool grouping_ = false;

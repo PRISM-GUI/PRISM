@@ -27,19 +27,23 @@ struct SlotDocument : SlotBase {
     prism::text::Document doc;
     nb::object completer = nb::none();
     nb::object hover = nb::none();
+    nb::object gutter_hover = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
         if (PyObject* o = completer.ptr()) visit(o, arg);
         if (PyObject* o = hover.ptr()) visit(o, arg);
+        if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
         hover = nb::none();
+        gutter_hover = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
         release_py_object_guarded(hover);
+        release_py_object_guarded(gutter_hover);
     }
 };
 
@@ -116,6 +120,21 @@ inline prism::text::HoverSource python_hover(SlotDocument* slot) {
         if (slot->hover.is_none()) return std::string{};
         try {
             nb::object answer = slot->hover(at.block, at.byte);
+            return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
+        } catch (...) {
+            report_python_callback_error();
+            return std::string{};
+        }
+    };
+}
+
+inline prism::text::GutterHoverSource python_gutter_hover(SlotDocument* slot) {
+    return [slot](const prism::text::Document&, std::size_t block) {
+        if (!Py_IsInitialized()) return std::string{};
+        nb::gil_scoped_acquire gil;
+        if (slot->gutter_hover.is_none()) return std::string{};
+        try {
+            nb::object answer = slot->gutter_hover(block);
             return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
         } catch (...) {
             report_python_callback_error();
@@ -331,6 +350,19 @@ struct BoundDocument {
         list_op_dispatch(owner, [d, slot, format = std::move(format)] {
             d->set_hover(python_hover(slot));
             d->set_hover_format(format);
+        });
+    }
+    void set_gutter_hover(nb::callable fn, bool markdown) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_gutter_hover(): document handle is not bound to a Model");
+        if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
+        slot->gutter_hover = fn;
+        prism::text::HoverFormat format;
+        if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
+        list_op_dispatch(owner, [d, slot, format = std::move(format)] {
+            d->set_gutter_hover(python_gutter_hover(slot));
+            d->set_gutter_hover_format(format);
         });
     }
     Connection observe_follow(nb::callable cb) {

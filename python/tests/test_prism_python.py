@@ -5924,6 +5924,25 @@ def test_markdown_notes_rendering_follows_the_source():
         )
         app.wait_until(lambda: notes.rendered.text == expected)
         assert notes.status.value.startswith("4 words")
+def test_document_gutter_hover_source_is_set_and_refreshed():
+    """doc.set_gutter_hover(fn(block)): nothing is asked before the pointer rests on the gutter
+    (the rest itself is covered by the C++ editor tests); markdown is taken like set_hover."""
+
+    asked = []
+
+    class M(Model):
+        doc = prism.document("alpha")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_gutter_hover(lambda block: asked.append(block) or None)
+    m.doc.set_gutter_hover(lambda block: "x", markdown=prism.has_markdown)
+    m.doc.refresh_hover()
+    assert asked == []
+
+
 
 
 def test_derived_follows_label_text_area_and_text_field():
