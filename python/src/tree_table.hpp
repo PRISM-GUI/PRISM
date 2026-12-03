@@ -302,6 +302,20 @@ struct BoundTree {
         auto snapshot = dispatch_sync_read<std::vector<prism::ui::TreeRow>>([p](){ return snapshot_tree_rows(p); });
         return tree_rows_to_pylist(snapshot);
     }
+    std::string get_filter() const {
+        if (!ctrl) return {};
+        auto* p = ctrl;
+        return dispatch_sync_read<std::string>([p] { return p->filter.get().value; });
+    }
+    void set_filter(std::string text) {
+        if (!ctrl) return;
+        auto* p = ctrl;
+        list_op_dispatch(owner, [p, text = std::move(text)] {
+            auto box = p->filter.get();
+            box.value = text;
+            p->filter.set(box);
+        });
+    }
     // The current node and every selected one (Ctrl/Shift-click, Shift+arrows), in row order.
     std::optional<prism::ui::TreeNodeId> get_selected() const {
         if (!ctrl) return std::nullopt;

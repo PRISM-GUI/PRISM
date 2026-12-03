@@ -989,7 +989,13 @@ public:
 
     // A tree, with a pane beside it showing the selected row's details; `detail = false` places
     // the tree alone (the app shows the selection its own way, through ctrl.selected).
-    void tree(TreeController& ctrl, bool detail = true);
+    // `filter = true` puts a box above it holding ctrl.filter (rows matching what is typed).
+    void tree(TreeController& ctrl, bool detail = true, bool filter = false);
+
+private:
+    void tree_rows(TreeController& ctrl, bool detail);
+
+public:
 
     template <ColumnStorage T>
     TableBuilder table(T& data) {

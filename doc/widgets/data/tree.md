@@ -84,16 +84,23 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `selection` | `Field<std::vector<TreeNodeId>>` | every selected node, in the rows' order |
 | `on_move` | `std::function<void(node, target, ui::TreeDrop)>` | set: the user drags nodes; you move them in your data |
 | `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
+| `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
 | `refresh()` | | reads the source again, after you changed it |
 
 `ui::TreeDrop` is `Before`, `After` or `Inside`.
 
 ## The call
 
-`vb.tree(controller, detail = true)` places the tree.
+`vb.tree(controller, detail = true, filter = false)` places the tree.
 With `detail`, a pane beside it shows the selected node's label and attributes.
 Pass `false` to show the selection your own way, for example with
 [`vb.pages`](../layout/tabs.md) following `controller.selected`.
+
+With `filter`, a box above the rows filters them. The rows shown are the nodes whose label
+holds every word typed there, ignoring case, and the nodes holding them, opened. A matching
+node that holds no match shows closed, and opens to all its children. Clearing the box
+brings the rows back as they were. In Python, `vb.tree(self.files, filter=True)`; the
+handle's `filter` holds the text.
 
 ## Using it
 

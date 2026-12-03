@@ -156,6 +156,7 @@ headless_tests = {
   'tree_widget' : files('test_tree_widget.cpp'),
   'tree_controller' : files('test_tree_controller.cpp'),
   'tree_view_builder' : files('test_tree_view_builder.cpp'),
+  'tree_filter' : files('test_tree_filter.cpp'),
   'tree_reflect' : files('test_tree_reflect.cpp'),
   'file_tree_source' : files('test_file_tree_source.cpp'),
   'proc_metrics' : files('test_proc_metrics.cpp'),

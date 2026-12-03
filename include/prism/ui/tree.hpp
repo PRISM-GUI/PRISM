@@ -7,6 +7,7 @@
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/ui/delegate.hpp>
+#include <prism/ui/filter_words.hpp>
 
 #include <cstdint>
 #include <fmt/format.h>
@@ -215,10 +216,8 @@ struct Widget<std::optional<TreeDetail>> {
 };
 
 namespace tree_detail {
-inline void flatten_node(const TreeSource& source, TreeNodeId id, int depth,
-                          const std::set<TreeNodeId>& expanded,
-                          const std::set<TreeNodeId>& selected,
-                          std::vector<TreeRow>& out) {
+inline TreeRow make_row(const TreeSource& source, TreeNodeId id, int depth,
+                        const std::set<TreeNodeId>& expanded, const std::set<TreeNodeId>& selected) {
     TreeRow row;
     row.id = id;
     row.label = source.label(id);
@@ -229,13 +228,51 @@ inline void flatten_node(const TreeSource& source, TreeNodeId id, int depth,
     row.expanded = expanded.contains(id);
     row.selected = selected.contains(id);
     row.checked = source.checked ? source.checked(id) : std::nullopt;
-    out.push_back(row);
+    return row;
+}
 
-    if (row.has_children && row.expanded) {
+inline void flatten_node(const TreeSource& source, TreeNodeId id, int depth,
+                          const std::set<TreeNodeId>& expanded,
+                          const std::set<TreeNodeId>& selected,
+                          std::vector<TreeRow>& out) {
+    out.push_back(make_row(source, id, depth, expanded, selected));
+    if (out.back().has_children && out.back().expanded) {
         size_t n = source.child_count(id);
         for (size_t i = 0; i < n; ++i)
             flatten_node(source, source.child_at(id, i), depth + 1, expanded, selected, out);
     }
+}
+
+// Appends `id`'s rows when it matches `words` or holds a node that does; returns whether it did.
+// A node holding a match shows open on its matching rows; a matching node holding none shows as
+// the user left it (open: all its children).
+// simplify: walks the whole tree on each filter change; a source of ~100k nodes wants an index.
+inline bool flatten_matching(const TreeSource& source, TreeNodeId id, int depth,
+                             std::span<const std::string> words, const std::set<TreeNodeId>& expanded,
+                             const std::set<TreeNodeId>& selected, std::vector<TreeRow>& out) {
+    const size_t at = out.size();
+    out.push_back(make_row(source, id, depth, expanded, selected));
+    bool holds = false;
+    if (out[at].has_children) {
+        size_t n = source.child_count(id);
+        for (size_t i = 0; i < n; ++i)
+            holds = flatten_matching(source, source.child_at(id, i), depth + 1, words, expanded, selected, out) || holds;
+    }
+    if (holds) {
+        out[at].expanded = true;
+        return true;
+    }
+    out.resize(at + 1);
+    if (!filter_match::holds_words(out[at].label, words)) {
+        out.pop_back();
+        return false;
+    }
+    if (out[at].has_children && out[at].expanded) {
+        size_t n = source.child_count(id);
+        for (size_t i = 0; i < n; ++i)
+            flatten_node(source, source.child_at(id, i), depth + 1, expanded, selected, out);
+    }
+    return true;
 }
 } // namespace tree_detail
 
@@ -246,6 +283,19 @@ inline std::vector<TreeRow> visible_rows(const TreeSource& source,
     size_t n = source.root_count();
     for (size_t i = 0; i < n; ++i)
         tree_detail::flatten_node(source, source.root_at(i), 0, expanded, selected, rows);
+    return rows;
+}
+
+// The rows a filter leaves: every row when it has no words.
+inline std::vector<TreeRow> filtered_rows(const TreeSource& source, std::string_view filter,
+                                          const std::set<TreeNodeId>& expanded,
+                                          const std::set<TreeNodeId>& selected = {}) {
+    const auto words = filter_match::filter_words(filter);
+    if (words.empty()) return visible_rows(source, expanded, selected);
+    std::vector<TreeRow> rows;
+    size_t n = source.root_count();
+    for (size_t i = 0; i < n; ++i)
+        tree_detail::flatten_matching(source, source.root_at(i), 0, words, expanded, selected, rows);
     return rows;
 }
 
@@ -262,6 +312,7 @@ public:
             selection.set(s ? std::vector<TreeNodeId>{*s} : std::vector<TreeNodeId>{});
             refresh();
         });
+        follow_filter_ = filter.on_change().connect([this](const TextField<>&) { refresh(); });
         refresh();
     }
 
@@ -269,6 +320,9 @@ public:
     Field<std::optional<TreeNodeId>> selected;          // the current node (keys move from it)
     Field<std::vector<TreeNodeId>> selection;           // every selected node, in the rows' order
     Field<std::optional<TreeDetail>> detail;
+    // The filter box's text (vb.tree(ctrl, detail, true) shows it): the rows shown are the nodes
+    // whose label holds every word, in any case, and the nodes holding them.
+    Field<TextField<>> filter{TextField<>{.placeholder = "Filter"}};
     // A double click or Enter on a row: open it (as opposed to selecting it).
     core::SenderHub<TreeNodeId> activated;
     // What a double click and Enter do: activate the row (a file tree opening files), or, by
@@ -304,7 +358,7 @@ public:
 
     void refresh() {
         auto sel = selection.get();
-        auto fresh = visible_rows(source_, expanded_, std::set<TreeNodeId>(sel.begin(), sel.end()));
+        auto fresh = filtered_rows(source_, filter.get().value, expanded_, std::set<TreeNodeId>(sel.begin(), sel.end()));
         if (rename_)
             for (auto& r : fresh)
                 if (r.id == rename_->first) r.rename = rename_->second;
@@ -579,6 +633,7 @@ private:
     std::optional<std::pair<TreeNodeId, TreeRename>> rename_;
     bool setting_current_ = false;
     Connection follow_;
+    Connection follow_filter_;
 };
 
 #if __cpp_impl_reflection

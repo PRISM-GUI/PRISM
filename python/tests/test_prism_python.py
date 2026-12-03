@@ -4964,6 +4964,42 @@ def test_a_table_filter_set_from_code_narrows_the_rows():
     assert "cpu" in texts and "mem" not in texts
 
 
+def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders():
+    class Src(prism.TreeSource):
+        names = {1: "src", 2: "main.cpp", 3: "util.py"}
+
+        def root_count(self):
+            return 1
+
+        def root_at(self, i):
+            return 1
+
+        def child_count(self, nid):
+            return 2 if nid == 1 else 0
+
+        def child_at(self, nid, i):
+            return 2 + i
+
+        def label(self, nid):
+            return self.names[nid]
+
+        def has_children(self, nid):
+            return nid == 1
+
+    class Browser(prism.Model):
+        files = prism.tree_field(Src())
+
+        def view(self, vb):
+            vb.tree(self.files, detail=False, filter=True)
+
+    b = Browser()
+    assert b.files.filter == ""
+    assert "Filter" in prism._texts(b)  # the box's placeholder
+    b.files.filter = "MAIN"
+    assert b.files.filter == "MAIN"
+    assert [r.label for r in b.files.rows()] == ["src", "main.cpp"]
+
+
 def test_a_table_source_without_header_gets_empty_titles():
     class NoHeader:
         def column_count(self):

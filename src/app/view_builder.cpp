@@ -260,7 +260,15 @@ void ViewBuilder::handle() {
     current_parent().children.push_back(std::move(h));
 }
 
-void ViewBuilder::tree(TreeController& ctrl, bool detail) {
+void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
+    if (!filter) return tree_rows(ctrl, detail);
+    vstack([&] {
+        widget(ctrl.filter);
+        tree_rows(ctrl, detail);
+    });
+}
+
+void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
     hstack([&] {
         Node container;
         container.id = tree_.next_id_++;

@@ -505,6 +505,10 @@ static void bind_tree_table(nb::module_& m) {
                           "dispatched read that blocks until the logic thread answers.")
         .def("refresh", &BoundTree::refresh,
              "Any thread; posted to the logic thread. Re-pulls rows from the tree source.")
+        .def_prop_rw("filter", &BoundTree::get_filter, &BoundTree::set_filter,
+                     "The filter box's text (vb.tree(..., filter=True)): the rows shown are the nodes "
+                     "whose label holds every word of it, ignoring case, and the nodes holding them. "
+                     "Setting it filters. Any thread.")
         .def_prop_rw("selected", &BoundTree::get_selected, &BoundTree::set_selected,
                      "The current node's id (None: none). Setting it selects that node alone. Any thread.")
         .def_prop_ro("selection", &BoundTree::selection,
@@ -698,10 +702,12 @@ static void bind_view(nb::module_& m) {
              "Show a document field, read-only: only the lines in sight are laid out.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
-        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail){ py_tree_dispatch(vb, h, detail); },
-             nb::arg("handle"), nb::arg("detail") = true,
+        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter){ py_tree_dispatch(vb, h, detail, filter); },
+             nb::arg("handle"), nb::arg("detail") = true, nb::arg("filter") = false,
              "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "
-             "only, without the panel describing the selected row.")
+             "only, without the panel describing the selected row. ``filter=True``: a box above the "
+             "rows; they show the nodes whose label holds every word typed there, and the nodes "
+             "holding them (the handle's filter holds the text).")
         .def("hstack", [](ViewBuilder& vb, nb::args args){
             // hstack(handle1, handle2, ...) -> Row container with those widgets
             // single callable arg -> container with callable body (for lambda capturing vb)

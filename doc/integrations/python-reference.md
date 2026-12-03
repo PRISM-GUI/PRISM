@@ -400,7 +400,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text). |
-| `tree(h)` | A tree. |
+| `tree(h, detail=True, filter=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text). |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
