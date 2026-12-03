@@ -135,6 +135,15 @@ TEST_CASE("a keyword rule's insensitive attribute overrides the definition's cas
     CHECK_FALSE(length_at(r, "ELSE x", 0, def).has_value());
 }
 
+TEST_CASE("a rule's additional delimiters apply after the definition's weak ones") {
+    Definition def = toy();
+    def.weak_delimiters = "{";
+    Rule r = rule_of(RuleKind::Int);
+    CHECK_FALSE(length_at(r, "{1", 1, def).has_value());
+    r.additional_delimiters = "{";
+    CHECK(length_at(r, "{1", 1, def) == 1);
+}
+
 TEST_CASE("Int matches digits after a boundary and stops at the first non-digit") {
     const Rule r = rule_of(RuleKind::Int);
     CHECK(length_at(r, "123", 0) == 3);

@@ -71,11 +71,12 @@ bool contains_cp(string_view set, char32_t cp) {
     return false;
 }
 
-// KDE's word delimiters for a rule: the defaults and both additional lists, less both weak lists.
+// KDE's word delimiters for a rule: the defaults, plus the definition's additional ones, less its weak ones;
+// then the rule's additional ones, less its weak ones. The order matters: a rule can add back what the definition removed.
 bool is_delimiter(const Definition& def, const Rule& rule, char32_t cp) {
-    const bool listed = contains_cp(default_delimiters, cp) || contains_cp(def.additional_delimiters, cp) ||
-                        contains_cp(rule.additional_delimiters, cp);
-    return listed && !contains_cp(def.weak_delimiters, cp) && !contains_cp(rule.weak_delimiters, cp);
+    const bool of_definition = (contains_cp(default_delimiters, cp) || contains_cp(def.additional_delimiters, cp)) &&
+                               !contains_cp(def.weak_delimiters, cp);
+    return (of_definition || contains_cp(rule.additional_delimiters, cp)) && !contains_cp(rule.weak_delimiters, cp);
 }
 
 bool is_digit(char c) { return c >= '0' && c <= '9'; }
