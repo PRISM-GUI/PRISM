@@ -1,21 +1,30 @@
 #!/usr/bin/env python3
-"""Fetch KDE's syntax highlighting reference tests into tests/data/kde/.
+"""Fetch KDE's syntax highlighting reference tests, then run a test program over them.
 
-    scripts/fetch_kde_syntax_tests.py COMMIT highlight.cpp:C++ test.py:Python ...
+    scripts/fetch_kde_syntax_tests.py CACHE_ROOT TEST_PROGRAM
 
-For each INPUT:DEFINITION pair: the input (autotests/input/<name>), its reference (autotests/reference/<name>.ref)
-and its optional `.syntax` hint (the definition to use) from KDE's syntax-highlighting repository at
-COMMIT, plus the named definition and what it needs (data/syntax/*.xml) and, recursively, every definition a
-`##Name` include or context switch names. Definition names resolve to files through kate-editor.org's
-update list of the commit's KF series (update-<major.minor>.xml, from KF_VERSION). A definition missing from the repository (generated from a template) comes from the
-`url` of that list instead.
+The files go to CACHE_ROOT/<COMMIT>/{input,reference,syntax}, once: a folder with a SOURCE file is
+complete and is reused. TEST_PROGRAM runs with PRISM_KDE_DATA set to that folder. When the files cannot
+be downloaded the exit status is 77, which meson reports as a skip.
+
+For each INPUT:DEFINITION pair of PAIRS: the input (autotests/input/<name>), its reference
+(autotests/reference/<name>.ref) and its optional `.syntax` hint (the definition to use) from KDE's
+syntax-highlighting repository at COMMIT, plus the named definition and what it needs (data/syntax/*.xml)
+and, recursively, every definition a `##Name` include or context switch names. Definition names resolve
+to files through kate-editor.org's update list of the commit's KF series (update-<major.minor>.xml, from
+KF_VERSION). A definition missing from the repository (generated from a template) comes from the `url`
+of that list instead.
 
 Everything downloaded is data: it is only written to disk, never executed.
 """
 import datetime
+import os
 import pathlib
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -27,7 +36,12 @@ FALLBACK_HOST = "kate-editor.org"
 DEFINITION_ENTRY = re.compile(r'<Definition name="([^"]+)" url="([^"]+)"')
 INCLUDED_NAME = re.compile(r'context="[^"]*##([^"]+)"')
 SAFE_FILE = re.compile(r"[A-Za-z0-9_.+-]+\.xml")
-DEST = pathlib.Path(__file__).resolve().parent.parent / "tests" / "data" / "kde"
+COMMIT = "a418fce921e3a5c40a40c44f8dd13b7e2ea02353"
+PAIRS = [
+    ("highlight.cpp", "C++"), ("test.py", "Python"), ("highlight.sh", "Bash"), ("highlight.cmake", "CMake"),
+    ("test.rs", "Rust"), ("test.yaml", "YAML"), ("test.json.witherror", "JSON"), ("test.markdown", "Markdown"),
+]
+SKIP = 77
 
 
 def get(url):
@@ -99,19 +113,44 @@ def write(path, data):
     path.write_bytes(data)
 
 
-def main(commit, pairs):
+def fetch_into(dest, commit, pairs):
     fetched = {name: fetch_input(commit, name) for name, _ in pairs}
     for name, parts in fetched.items():
-        write(DEST / "input" / name, parts["input"])
-        write(DEST / "reference" / (name + ".ref"), parts["reference"])
+        write(dest / "input" / name, parts["input"])
+        write(dest / "reference" / (name + ".ref"), parts["reference"])
         if parts["syntax"]:
-            write(DEST / "input" / (name + ".syntax"), parts["syntax"])
+            write(dest / "input" / (name + ".syntax"), parts["syntax"])
     for file_name, text in fetch_definitions(commit, [d for _, d in pairs]).values():
-        write(DEST / "syntax" / file_name, text)
-    write(DEST / "SOURCE", f"{commit}\n{datetime.date.today().isoformat()}\n".encode())
+        write(dest / "syntax" / file_name, text)
+    write(dest / "SOURCE", f"{commit}\n{datetime.date.today().isoformat()}\n".encode())
+
+
+def ensure_fetched(cache_root):
+    """The complete folder of COMMIT under cache_root; made in a temp folder and renamed at the end."""
+    final = cache_root / COMMIT
+    if (final / "SOURCE").exists():
+        return final
+    cache_root.mkdir(parents=True, exist_ok=True)
+    work = pathlib.Path(tempfile.mkdtemp(dir=cache_root, prefix="partial-"))
+    try:
+        fetch_into(work, COMMIT, PAIRS)
+        shutil.rmtree(final, ignore_errors=True)
+        work.rename(final)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    return final
+
+
+def main(cache_root, program):
+    try:
+        folder = ensure_fetched(pathlib.Path(cache_root))
+    except (OSError, ValueError, AttributeError) as error:
+        print(f"cannot fetch KDE's reference files: {error}", file=sys.stderr)
+        return SKIP
+    return subprocess.run([program], env={**os.environ, "PRISM_KDE_DATA": str(folder)}).returncode
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 3:
+    if len(sys.argv) != 3:
         sys.exit(__doc__)
-    main(sys.argv[1], [tuple(arg.split(":", 1)) for arg in sys.argv[2:]])
+    sys.exit(main(sys.argv[1], sys.argv[2]))

@@ -5,6 +5,7 @@
 
 #include <prism/text/syntax.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
@@ -17,7 +18,9 @@ namespace fs = std::filesystem;
 
 namespace {
 
-const fs::path data = fs::path(PRISM_KDE_DATA);
+// Where scripts/fetch_kde_syntax_tests.py put KDE's files; the meson test runs the script first.
+const fs::path data = std::getenv("PRISM_KDE_DATA") ? std::getenv("PRISM_KDE_DATA") : "";
+constexpr std::size_t expected_inputs = 8;
 
 // Inputs the engine does not match yet, with why. A test that no longer fails here must leave this map.
 const std::map<std::string, std::string> known_failing = {};
@@ -70,7 +73,8 @@ std::vector<std::string> highlight_file(const KdeHighlighter& h, const std::vect
 // The hint file next to an input names its definition; without one, the file name does.
 std::string definition_name(const Repository& repo, const std::string& input) {
     const auto hint = data / "input" / (input + ".syntax");
-    if (fs::exists(hint)) return lines_of(read_file(hint)).front();
+    const auto hint_lines = fs::exists(hint) ? lines_of(read_file(hint)) : std::vector<std::string>{};
+    if (!hint_lines.empty()) return hint_lines.front();
     return repo.name_for_file(input).value_or("");
 }
 
@@ -87,10 +91,13 @@ std::string first_difference(const std::vector<std::string>& got, const std::vec
 
 TEST_CASE("KDE reference highlighting") {
     Repository repo;
+    REQUIRE_MESSAGE(!data.empty(), "PRISM_KDE_DATA is not set: run through scripts/fetch_kde_syntax_tests.py");
     repo.add_folder(data / "syntax");
+    std::size_t inputs = 0;
     for (const auto& entry : fs::directory_iterator(data / "input")) {
         const std::string input = entry.path().filename().string();
         if (input.ends_with(".syntax")) continue;
+        ++inputs;
         SUBCASE(input.c_str()) {
             const auto name = definition_name(repo, input);
             const auto* highlighter = repo.by_name(name);
@@ -105,9 +112,11 @@ TEST_CASE("KDE reference highlighting") {
             }
         }
     }
+    CHECK_MESSAGE(inputs == expected_inputs, "found " << inputs << " inputs, not " << expected_inputs);
 }
 
 TEST_CASE("every fetched KDE definition parses") {
+    REQUIRE(!data.empty());
     for (const auto& entry : fs::directory_iterator(data / "syntax")) {
         std::string error;
         const auto def = parse_definition(read_file(entry.path()), &error);
