@@ -117,6 +117,23 @@ struct PythonTreeSource {
                 return r.is_none() || nb::cast<bool>(r);
             };
         }
+        if (has("actions")) {
+            src.actions = [held](prism::ui::TreeNodeId id) -> std::vector<std::string> {
+                nb::gil_scoped_acquire g;
+                auto o = *held;
+                auto v = o.attr("actions")(to_py_id(id));
+                if (v.is_none()) return {};
+                auto l = nb::cast<nb::list>(v);
+                std::vector<std::string> glyphs;
+                for (auto e : l) glyphs.push_back(nb::cast<std::string>(e));
+                return glyphs;
+            };
+            src.run_action = [held](prism::ui::TreeNodeId id, std::size_t index) {
+                nb::gil_scoped_acquire g;
+                auto o = *held;
+                if (nb::hasattr(o, "run_action")) o.attr("run_action")(to_py_id(id), index);
+            };
+        }
     }
 };
 struct SlotTree : SlotBase {

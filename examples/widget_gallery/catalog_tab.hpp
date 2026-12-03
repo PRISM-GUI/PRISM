@@ -42,6 +42,11 @@ struct Chores {
         nodes[id].name = std::string(to);
         return true;
     }
+    // A chore has two buttons: tick it, untick it. Rooms have none.
+    std::vector<std::string> actions(prism::ui::TreeNodeId id) const {
+        return nodes[id].children.empty() ? std::vector<std::string>{"+", "x"} : std::vector<std::string>{};
+    }
+    void run_action(prism::ui::TreeNodeId id, std::size_t i) { nodes[id].done = i == 0; }
 };
 
 // The fields the samples show, with sample data.

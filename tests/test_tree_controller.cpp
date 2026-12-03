@@ -205,11 +205,11 @@ TEST_CASE("a double click activates a row, a single click only selects it") {
     std::vector<prism::TreeNodeId> opened;
     auto conn = ctrl.activated.connect([&](prism::TreeNodeId id) { opened.push_back(id); });
 
-    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 1});
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 1}, prism::Width{300});
     CHECK(opened.empty());
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
 
-    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 2});
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 2}, prism::Width{300});
     CHECK(opened == std::vector<prism::TreeNodeId>{1});
 }
 

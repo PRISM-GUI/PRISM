@@ -279,6 +279,8 @@ above the header.
 | `icon(id)` | A glyph, or `None`. Optional. |
 | `checked(id)`, `set_checked(id, on)` | A checkbox per node (`None`: none). Optional. |
 | `rename(id, name)` | F2 renames; return `False` to refuse. Optional. |
+| `actions(id)` | Small buttons at the row's right edge, shown while hovered (`None`: none). Optional. |
+| `run_action(id, index)` | What a click on the row's i-th button does. Optional. |
 
 Handle: `refresh()`, `selected` (an id or `None`; assignable), `selection` (every selected id),
 `observe_selection(cb)`, `observe_activate(cb)` (`cb(id)` when a row is activated: a double

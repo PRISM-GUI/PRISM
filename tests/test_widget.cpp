@@ -2,6 +2,7 @@
 #include <doctest.h>
 
 #include <prism/ui/delegate.hpp>
+#include <prism/ui/tree.hpp>
 #include <prism/core/field.hpp>
 #include <prism/core/visibility.hpp>
 #include <prism/render/draw_list.hpp>
@@ -645,4 +646,30 @@ TEST_CASE("an unsigned slider stops at its minimum instead of wrapping") {
     auto node = make_node();
     prism::Widget<prism::Slider<unsigned>>::handle_input(field, prism::KeyPress{prism::keys::left, 0}, node);
     CHECK(field.get().value == 0u);
+}
+
+TEST_CASE("a tree row's action buttons show on the hovered row, not on a plain one") {
+    prism::ui::TreeRow row;
+    row.id = 1;
+    row.label = "wash";
+    row.actions = {"+", "x"};
+    prism::Field<prism::ui::TreeRow> field{row};
+    auto shows_actions = [](const prism::DrawList& dl) {
+        bool plus = false, x = false;
+        for (auto& c : dl.commands)
+            if (auto* t = std::get_if<prism::render::TextCmd>(&c)) {
+                plus = plus || t->text == "+";
+                x = x || t->text == "x";
+            }
+        return plus && x;
+    };
+    prism::DrawList plain;
+    auto node = make_node();
+    prism::Widget<prism::ui::TreeRow>::record(plain, field, node);
+    CHECK_FALSE(shows_actions(plain));
+
+    prism::DrawList hovered;
+    auto hot = make_node(prism::ui::WidgetVisualState{.hovered = true});
+    prism::Widget<prism::ui::TreeRow>::record(hovered, field, hot);
+    CHECK(shows_actions(hovered));
 }

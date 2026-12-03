@@ -73,6 +73,21 @@ Add any of these methods for more:
 | `std::vector<std::pair<std::string, std::string>> attributes(id)` | name and value lines in the detail pane |
 | `std::optional<bool> checked(id)` and `void set_checked(id, bool)` | a checkbox on the node |
 | `bool rename(id, std::string_view name)` | renaming in place; return false to refuse the name |
+| `std::vector<std::string> actions(id)` and `void run_action(id, std::size_t)` | small action buttons at the row's right edge |
+
+## Row actions
+
+`actions(id)` gives a row one-character buttons, left to right; a click on the i-th one calls
+`run_action(id, i)`. The buttons sit at the row's right edge and show while the row is hovered
+(or selected, for touch screens); a click on one runs it and does not select the node. A long
+label is not shortened: it runs under the buttons.
+
+```cpp
+std::vector<std::string> actions(ui::TreeNodeId id) const { return {"+", "x"}; }
+void run_action(ui::TreeNodeId id, std::size_t i) { nodes[id].done = i == 0; }
+```
+
+Python: the same two methods; `actions` may return `None` for a row without buttons.
 
 ## `ui::TreeController`
 
@@ -113,6 +128,7 @@ handle's `filter` holds the text.
   activates it.
 - F2 renames, when the source can. Enter keeps the name, Escape drops it. A refused name
   keeps the editor open, outlined in red.
+- A click on an action button runs it (the source's `run_action`) and does not select the node.
 - With `on_move` set, drag a node: on the middle of a folder it goes inside, near an edge
   before or after. A node never goes into its own subtree.
 

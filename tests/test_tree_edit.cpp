@@ -22,6 +22,8 @@ namespace {
 struct Tasks {
     std::map<TreeNodeId, std::string> names{{1, "wash"}, {2, "cook"}, {3, "rest"}};
     std::map<TreeNodeId, bool> done{{1, false}, {2, true}};
+    std::map<TreeNodeId, std::vector<std::string>> actions_of{{1, {"+", "x"}}, {2, {"+"}}};   // node 3 has none
+    std::vector<std::pair<TreeNodeId, std::size_t>> ran;   // what run_action was called with
     TreeSource source() {
         return {.root_count = [] { return std::size_t{3}; },
                 .root_at = [](std::size_t i) { return static_cast<TreeNodeId>(i + 1); },
@@ -38,7 +40,12 @@ struct Tasks {
                     if (to.empty()) return false;
                     names[id] = std::string(to);
                     return true;
-                }};
+                },
+                .actions = [this](TreeNodeId id) -> std::vector<std::string> {
+                    if (auto it = actions_of.find(id); it != actions_of.end()) return it->second;
+                    return {};
+                },
+                .run_action = [this](TreeNodeId id, std::size_t i) { ran.push_back({id, i}); }};
     }
 };
 
@@ -68,6 +75,14 @@ struct Fixture {
                 if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return true;
         return false;
     }
+    // The width of the row showing `text`, from the snapshot's per-widget geometry.
+    float row_width(std::string_view text) const {
+        for (std::size_t i = 0; i < snap->draw_lists.size(); ++i)
+            for (auto& c : snap->draw_lists[i]->commands)
+                if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text)
+                    return snap->geometry[i].second.extent.w.raw();
+        return 0.f;
+    }
 };
 }
 
@@ -79,6 +94,26 @@ TEST_CASE("rows carry their checkbox state; a node without one has none") {
     CHECK_FALSE(p.ctrl.rows[2].checked.has_value());
 }
 
+TEST_CASE("rows carry their source's actions; a node without any has none") {
+    Page p;
+    CHECK(p.ctrl.rows[0].actions == std::vector<std::string>{"+", "x"});
+    CHECK(p.ctrl.rows[1].actions == std::vector<std::string>{"+"});
+    CHECK(p.ctrl.rows[2].actions.empty());
+}
+
+TEST_CASE("action_at maps a row-local x onto the slots at the right edge") {
+    TreeRow row;
+    row.actions = {"+", "x"};
+    const float w = 300.f;
+    const float right = w - 4.f;
+    CHECK(Widget<TreeRow>::action_at(row, right - 22.f / 2, w) == std::optional<std::size_t>{1});
+    CHECK(Widget<TreeRow>::action_at(row, right - 3 * 22.f / 2, w) == std::optional<std::size_t>{0});
+    CHECK_FALSE(Widget<TreeRow>::action_at(row, right - 3 * 22.f, w).has_value());   // left of the slots
+    CHECK_FALSE(Widget<TreeRow>::action_at(row, right + 2.f, w).has_value());        // past the margin
+    TreeRow bare;
+    CHECK_FALSE(Widget<TreeRow>::action_at(bare, right, w).has_value());
+}
+
 TEST_CASE("a click on the box toggles it, without selecting the node") {
     Fixture f;
     f.click(Widget<TreeRow>::check_x(f.p.ctrl.rows[0]) + 8, Fixture::row_y(0));
@@ -87,6 +122,21 @@ TEST_CASE("a click on the box toggles it, without selecting the node") {
     CHECK(f.p.ctrl.selection.get().empty());
     f.click(200, Fixture::row_y(0));   // on the label: selects, the box stays
     CHECK(f.p.tasks.done[1]);
+    CHECK(f.p.ctrl.selection.get() == std::vector<TreeNodeId>{1});
+}
+
+TEST_CASE("a click on an action runs it, without selecting the node") {
+    Fixture f;
+    const float w = f.row_width("wash");
+    REQUIRE(w > 3 * Widget<TreeRow>::action_w);
+    const float left = w - 4.f - 2.f * Widget<TreeRow>::action_w;   // the row's two slots
+    f.click(left + Widget<TreeRow>::action_w + Widget<TreeRow>::action_w / 2, Fixture::row_y(0));   // "x"
+    CHECK(f.p.tasks.ran == std::vector<std::pair<TreeNodeId, std::size_t>>{{1, 1}});
+    CHECK(f.p.ctrl.selection.get().empty());
+    f.click(left + Widget<TreeRow>::action_w / 2, Fixture::row_y(0));   // "+"
+    CHECK(f.p.tasks.ran == std::vector<std::pair<TreeNodeId, std::size_t>>{{1, 1}, {1, 0}});
+    f.click(200, Fixture::row_y(0));   // on the label: selects, runs nothing
+    CHECK(f.p.tasks.ran.size() == 2);
     CHECK(f.p.ctrl.selection.get() == std::vector<TreeNodeId>{1});
 }
 

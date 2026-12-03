@@ -4504,6 +4504,51 @@ def test_a_python_tree_source_with_checkboxes_and_rename():
     assert prism._tree_rename(Plain(), 1, "x") is None
 
 
+def test_a_python_tree_source_with_row_actions():
+    class Chores:
+        def __init__(self):
+            self.ran = []
+
+        def root_count(self):
+            return 2
+
+        def root_at(self, i):
+            return i + 1
+
+        def child_count(self, nid):
+            return 0
+
+        def child_at(self, nid, i):
+            return 0
+
+        def label(self, nid):
+            return f"chore {nid}"
+
+        def has_children(self, nid):
+            return False
+
+        def actions(self, nid):
+            return ["+", "x"] if nid == 1 else None
+
+        def run_action(self, nid, index):
+            self.ran.append((nid, index))
+
+    chores = Chores()
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(chores)
+
+        def view(self, vb):
+            vb.tree(self.nodes, False)
+
+    b = Browser()
+    b.nodes.selected = 1  # the buttons show on the selected row; _click cannot hover
+    prism._click(b, "+")
+    assert chores.ran == [(1, 0)]
+    assert b.nodes.selected == 1
+    assert b.nodes.selection == [1]
+
+
 def test_an_unknown_shortcut_is_a_clear_error():
     with pytest.raises(ValueError, match="Ctrl\\+Banana"):
 

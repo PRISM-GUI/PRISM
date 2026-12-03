@@ -46,6 +46,10 @@ struct TreeSource {
     std::function<void(TreeNodeId, bool)> set_checked{};
     // Renames the node in place (F2, double-click); false refuses the name and keeps the editor.
     std::function<bool(TreeNodeId, std::string_view)> rename{};
+    // One-character buttons for the row, left to right; a click on the i-th one calls
+    // run_action(id, i). Shown at the row's right edge while it is hovered (or selected).
+    std::function<std::vector<std::string>(TreeNodeId)> actions{};
+    std::function<void(TreeNodeId, std::size_t)> run_action{};
 };
 
 template <typename T>
@@ -83,6 +87,13 @@ TreeSource wrap_tree_storage(T& data) {
     if constexpr (requires(T& t, TreeNodeId id, std::string_view s) { { t.rename(id, s) } -> std::convertible_to<bool>; }) {
         src.rename = [&data](TreeNodeId id, std::string_view s) { return data.rename(id, s); };
     }
+    if constexpr (requires(T& t, TreeNodeId id, std::size_t i) {
+                      { t.actions(id) } -> std::convertible_to<std::vector<std::string>>;
+                      t.run_action(id, i);
+                  }) {
+        src.actions = [&data](TreeNodeId id) { return data.actions(id); };
+        src.run_action = [&data](TreeNodeId id, std::size_t i) { data.run_action(id, i); };
+    }
     return src;
 }
 
@@ -104,6 +115,7 @@ struct TreeRow {
     std::shared_ptr<const Image> image{};   // drawn in the icon slot instead of `icon`
     std::optional<bool> checked{};          // the node's checkbox, if it has one
     std::optional<TreeRename> rename{};     // the editor over the label, while renaming
+    std::vector<std::string> actions{};     // one-character buttons, left to right
 
     bool operator==(const TreeRow&) const = default;
 };
@@ -128,11 +140,22 @@ struct Widget<TreeRow> {
     }
     static constexpr Height row_h{22.f};
     static constexpr float font = 13.f, marker_slot = 14.f, check_slot = 20.f, box = 16.f;
+    static constexpr float action_w = 22.f, action_margin = 4.f;   // one action's square slot
 
     // Where a row's checkbox starts, and whether a click at `x` (row-local) lands on it.
     static float check_x(const TreeRow& row) { return 8.f + static_cast<float>(row.depth) * 16.f + marker_slot; }
     static bool on_check(const TreeRow& row, float x) {
         return row.checked && x >= check_x(row) && x < check_x(row) + box;
+    }
+
+    // Which action a row-local x lands on: the slots sit at the row's right edge, last action
+    // rightmost, action_margin from it; none if x is left of them or the row has no actions.
+    static std::optional<std::size_t> action_at(const TreeRow& row, float x, float row_w) {
+        const std::size_t n = row.actions.size();
+        if (n == 0) return std::nullopt;
+        const float left = row_w - action_margin - static_cast<float>(n) * action_w;
+        if (x < left || x >= row_w - action_margin) return std::nullopt;
+        return static_cast<std::size_t>((x - left) / action_w);
     }
 
     static void record(DrawList& dl, const Field<TreeRow>& field, WidgetNode& node) {
@@ -172,6 +195,18 @@ struct Widget<TreeRow> {
                              font, t);
         else
             dl.text(row.label, delegate_detail::make_point(x, Y{4.f}), font, t.text);
+
+        // The row's actions, at the right edge over the label: each glyph centred in its slot,
+        // on a background in the row's colour, so a long label never shows through. Shown
+        // while the row is hovered, or selected (a touch screen has no hover).
+        if (highlight && !row.actions.empty()) {
+            const float left = w.raw() - action_margin - static_cast<float>(row.actions.size()) * action_w;
+            dl.filled_rect(delegate_detail::make_rect(X{left}, Y{0}, Width{static_cast<float>(row.actions.size()) * action_w}, row_h), bg);
+            for (std::size_t i = 0; i < row.actions.size(); ++i)
+                dl.text(row.actions[i],
+                        delegate_detail::make_point(X{left + (static_cast<float>(i) + 0.5f) * action_w}, Y{row_h.raw() / 2}),
+                        font, t.text, 0.f, render::TextAnchor::Center);
+        }
     }
 
     // Selection/expand-toggle/keyboard nav are handled centrally by TreeController via the
@@ -228,6 +263,7 @@ inline TreeRow make_row(const TreeSource& source, TreeNodeId id, int depth,
     row.expanded = expanded.contains(id);
     row.selected = selected.contains(id);
     row.checked = source.checked ? source.checked(id) : std::nullopt;
+    if (source.actions) row.actions = source.actions(id);
     return row;
 }
 
@@ -368,9 +404,10 @@ public:
 
     [[nodiscard]] bool renaming() const { return rename_.has_value(); }
 
-    // A click on row `index` at `mb` (row-local): on the checkbox it toggles it; a double-click
-    // activates the node (double_click_activates) or renames it when the source can; anything
-    // else selects (on_row_clicked). A click on another row ends a rename first.
+    // A click on row `index` at `mb` (row-local), in a row `row_w` wide: on one of the row's
+    // actions it runs it, without selecting or activating; on the checkbox it toggles it; a
+    // double-click activates the node (double_click_activates) or renames it when the source
+    // can; anything else selects (on_row_clicked). A click on another row ends a rename first.
     // simplify: a click inside the editor does not move the caret; it is ignored.
     // A right press on row `index`: selects it, unless it is selected already (one of several),
     // so the tree's context menu acts on the rows the user sees selected.
@@ -379,11 +416,17 @@ public:
         on_row_clicked(index, rows[index], 0);
     }
 
-    void on_row_click(size_t index, const MouseButton& mb) {
+    void on_row_click(size_t index, const MouseButton& mb, Width row_w) {
         if (index >= rows.size()) return;
         auto row = rows[index];
         if (rename_ && rename_->first == row.id) return;
         if (rename_ && !commit_rename()) cancel_rename();
+        if (auto action = Widget<TreeRow>::action_at(row, mb.position.x.raw(), row_w.raw());
+            action && source_.run_action) {
+            source_.run_action(row.id, *action);
+            refresh();
+            return;
+        }
         if (Widget<TreeRow>::on_check(row, mb.position.x.raw())) return toggle_check(row.id);
         if (mb.clicks >= 2 && double_click_activates) {
             anchor_ = index;

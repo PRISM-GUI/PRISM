@@ -121,7 +121,7 @@ std::vector<Entry> catalog_entries(Samples& s) {
         E{"List", "Data", "One row per item of a core::List<T>; it follows push_back and erase. .selection(field) keeps the selected row; a click or the arrow keys move it.",
           "core::List<std::string> items; ... vb.list(items).selection(selected);",
           [&s](Vb& vb) { vb.list(s.list).selection(s.list_selected); }},
-        E{"Tree", "Data", "Nodes from your source. Ctrl/Shift-click select several; checked() adds boxes, rename() lets F2 rename.",
+        E{"Tree", "Data", "Nodes from your source. Ctrl/Shift-click select several; checked() adds boxes, rename() lets F2 rename, actions() adds buttons on the hovered row.",
           "ui::TreeController tree{ui::wrap_tree_storage(chores)}; ... vb.tree(tree, false);",
           [&s](Vb& vb) { vb.tree(s.chore_tree, /*detail=*/false); }},
         E{"Plot", "Data", "A chart: drag to pan, the wheel to zoom, right-click to fit.",
