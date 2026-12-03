@@ -407,6 +407,19 @@ static void bind_handles(nb::module_& m) {
                      "The panels on the dock's side bars, as dicts: name, side (left, right, top or "
                      "bottom), size (0: the default) and mates (the panels it docks back beside). "
                      "Any thread; writes are posted.")
+        .def_prop_rw("places", [](const BoundDockLayout& h) {
+                         nb::list out;
+                         for (auto& p : h.get().places) out.append(panel_place_to_py(p));
+                         return out;
+                     },
+                     [](BoundDockLayout& h, nb::handle v) {
+                         std::vector<PanelPlace> list;
+                         for (auto p : nb::cast<nb::list>(v)) list.push_back(panel_place_from_py(p));
+                         h.modify([list = std::move(list)](DockLayout& l) { l.places = list; });
+                     },
+                     "Where the floating panels' cards sit once moved, as dicts: name, x, y, width, "
+                     "height (all but the name optional). Only floating panels' places are kept when a "
+                     "saved layout is reconciled. Any thread; writes are posted.")
         .def_prop_rw("auto_open", [](const BoundDockLayout& h) { return h.get().auto_open; },
                      [](BoundDockLayout& h, std::string v) {
                          h.modify([v = std::move(v)](DockLayout& l) { l.auto_open = v; });
@@ -492,6 +505,12 @@ static void bind_plot(nb::module_& m) {
              "show in a tooltip or None. markdown=True: the string is Markdown (a language "
              "server's docs), drawn with its headings, code and emphasis. Called on the logic "
              "thread; it must not block — call refresh_hover() when the answer arrives.")
+        .def("set_gutter_hover", &BoundDocument::set_gutter_hover, nb::arg("source"),
+             nb::arg("markdown") = false,
+             "Call source(block) after the pointer rests on a line's number gutter (code_editor "
+             "with line numbers), returning a string to show in a tooltip or None: the line's "
+             "diagnostics. markdown=True: the string is Markdown. Same threading as set_hover(); "
+             "refresh_hover() asks it again.")
         .def("observe_follow", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_follow(cb), cb);
         }, nb::arg("callback"),
@@ -505,12 +524,6 @@ static void bind_plot(nb::module_& m) {
     m.attr("has_markdown") = false;
 #endif
 
-        .def("set_gutter_hover", &BoundDocument::set_gutter_hover, nb::arg("source"),
-             nb::arg("markdown") = false,
-             "Call source(block) after the pointer rests on a line's number gutter (code_editor "
-             "with line numbers), returning a string to show in a tooltip or None: the line's "
-             "diagnostics. markdown=True: the string is Markdown. Same threading as set_hover(); "
-             "refresh_hover() asks it again.")
     nb::class_<BoundPlot>(m, "BoundPlot", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's plot field. All mutation methods may "
                           "be called from any thread — each is one posted operation on the "

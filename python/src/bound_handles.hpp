@@ -304,6 +304,28 @@ inline AutoHidden auto_hidden_from_py(nb::handle h) {
     return a;
 }
 
+// A floating panel's card as Python sees it: {"name", "x", "y", "width", "height"}; all but the
+// name may be left out.
+inline nb::dict panel_place_to_py(const PanelPlace& p) {
+    nb::dict d;
+    d["name"] = p.name;
+    d["x"] = p.x;
+    d["y"] = p.y;
+    d["width"] = p.width;
+    d["height"] = p.height;
+    return d;
+}
+
+inline PanelPlace panel_place_from_py(nb::handle h) {
+    auto d = nb::cast<nb::dict>(h);
+    PanelPlace p{.name = nb::cast<std::string>(d["name"])};
+    if (d.contains("x")) p.x = nb::cast<float>(d["x"]);
+    if (d.contains("y")) p.y = nb::cast<float>(d["y"]);
+    if (d.contains("width")) p.width = nb::cast<float>(d["width"]);
+    if (d.contains("height")) p.height = nb::cast<float>(d["height"]);
+    return p;
+}
+
 using BoundContextMenu = BoundWidgetValue<ContextMenu, std::int64_t>;
 
 template <typename M>

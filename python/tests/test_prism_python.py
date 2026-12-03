@@ -4932,6 +4932,22 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
         ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
 
 
+def test_floating_panel_places_round_trip_and_stay_for_floating_panels():
+    """layout.places: where the floating panels' cards sit, as dicts (an app saves and restores
+    them); the dock keeps them while the panel floats."""
+    ide = _ide()
+    assert ide.layout.places == []
+    ide.layout.value = prism.dock_group("files", "editor")
+    ide.layout.floating = ["log"]
+    place = {"name": "log", "x": 120.0, "y": 80.0, "width": 400.0, "height": 300.0}
+    ide.layout.places = [place]
+    assert ide.layout.places == [place]
+    prism._texts(ide)
+    assert ide.layout.places == [place]  # the dock kept it: the panel floats
+    ide.layout.places = [{"name": "log"}]  # all but the name: the defaults
+    assert ide.layout.places == [{"name": "log", "x": 0.0, "y": 0.0, "width": 320.0, "height": 240.0}]
+
+
 def test_a_dock_gives_each_open_document_a_panel_of_its_own():
     class Editor(prism.Model):
         files = prism.field("FILES")
@@ -5908,22 +5924,6 @@ def test_document_hover_source_is_set_and_refreshed():
     assert asked == []
 
 
-def test_markdown_notes_example_runs_headless(monkeypatch):
-    module = _load_example("19_markdown_notes")
-    monkeypatch.setattr(sys, "argv", [sys.argv[0], "--headless"])
-    module.main()
-
-
-def test_markdown_notes_rendering_follows_the_source():
-    module = _load_example("19_markdown_notes")
-    notes = module.Notes()
-    with prism.headless(notes) as app:
-        notes.source.set_text("# Changed\n\nnew *text*")
-        expected = (
-            "Changed\nnew text" if prism.has_markdown else "# Changed\n\nnew *text*"
-        )
-        app.wait_until(lambda: notes.rendered.text == expected)
-        assert notes.status.value.startswith("4 words")
 def test_document_gutter_hover_source_is_set_and_refreshed():
     """doc.set_gutter_hover(fn(block)): nothing is asked before the pointer rests on the gutter
     (the rest itself is covered by the C++ editor tests); markdown is taken like set_hover."""
@@ -5943,6 +5943,22 @@ def test_document_gutter_hover_source_is_set_and_refreshed():
     assert asked == []
 
 
+def test_markdown_notes_example_runs_headless(monkeypatch):
+    module = _load_example("19_markdown_notes")
+    monkeypatch.setattr(sys, "argv", [sys.argv[0], "--headless"])
+    module.main()
+
+
+def test_markdown_notes_rendering_follows_the_source():
+    module = _load_example("19_markdown_notes")
+    notes = module.Notes()
+    with prism.headless(notes) as app:
+        notes.source.set_text("# Changed\n\nnew *text*")
+        expected = (
+            "Changed\nnew text" if prism.has_markdown else "# Changed\n\nnew *text*"
+        )
+        app.wait_until(lambda: notes.rendered.text == expected)
+        assert notes.status.value.startswith("4 words")
 
 
 def test_derived_follows_label_text_area_and_text_field():
