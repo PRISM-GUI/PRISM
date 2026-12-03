@@ -283,7 +283,7 @@ const Highlighter* highlighter(std::string_view name) {
 std::vector<Span> highlighted_spans(const Document& doc, std::size_t block) {
     std::vector<Span> spans;
     if (doc.language().empty() || block >= doc.size()) return spans;
-    const Language& lang = language(doc.language());
+    const Highlighter& lang = *highlighter(doc.language());
     Highlighter::State before = 0;
     for (std::size_t i = 0; i <= block; ++i) {
         spans.clear();

@@ -351,6 +351,11 @@ class Notes(prism.Model):
 
 `prism.has_markdown` is `True` when PRISM was built with Markdown support.
 
+KDE syntax definitions, when `prism.has_syntax` is `True` (see [Code and syntax colors](../widgets/text/code.md)):
+`prism.syntax_folder(path)` adds a folder of them, `prism.syntax_for(file_name)` gives the name
+of the definition for a file name (or `None`), and `prism.syntax_names()` lists the loaded ones.
+Call `syntax_folder` before the app starts.
+
 Marks, the completer and the hover source belong to the document, not to one editor: every view
 of it shows them, and an editor opened later picks them up. A go-to-definition key needs no new
 API: a `prism.menu` item with `"shortcut": "F12"` runs while the code editor has focus, and

@@ -28,13 +28,21 @@ if python3.found()
       prism_cpp_args += ['-DPRISM_PYTHON_MARKDOWN']
     endif
 
+    # Syntax definitions: prism-syntax linked in statically, as src/meson.build builds it. Without
+    # it, has_syntax is False and the syntax functions raise, as document(markdown=True) does.
+    python_syntax_deps = []
+    if prism_syntax_dep.found()
+      python_syntax_deps = [prism_syntax_dep]
+      prism_cpp_args += ['-DPRISM_PYTHON_SYNTAX']
+    endif
+
     # The stable ABI from 3.12 (nanobind's floor): one abi3 wheel per platform serves every later
     # CPython. A free-threaded interpreter has no stable ABI, so it gets its own build.
     prism_limited_api = python3.get_variable('Py_GIL_DISABLED', 0) == 0 ? '3.12' : ''
 
     _prism_ext = python3.extension_module('_prism_ext',
       '../src/prism_ext.cpp', python_markdown,
-      dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps,
+      dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps,
       link_args : prism_link_args,
       cpp_args : prism_cpp_args,
       subdir : 'prism',

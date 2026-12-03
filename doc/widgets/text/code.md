@@ -124,6 +124,43 @@ lines follows line for line.
 In Python: `vb.code_editor(h, "markdown", preview=lambda p: p.text_view(r, follow_editor=True),
 preview_shown=True)`, where `preview_shown` is a `prism.field(bool)` or where it starts.
 
+## KDE syntax definitions
+
+A folder of KDE syntax definitions (the `*.xml` files of KSyntaxHighlighting, the set KDE's
+editors use) adds a language per file. PRISM reads them as they are; the keyword, string,
+comment and other styles map onto PRISM's own, so the theme colors them. Built with `-Dsyntax`,
+which is on by default on a desktop. A rule the regular-expression engine cannot compile is
+skipped; the rest of the file still highlights.
+
+In C++, once at startup and before the app runs:
+
+```cpp
+#include <prism/text/syntax.hpp>
+
+text::syntax::install_repository_lookup();
+text::syntax::repository().add_folder("path/to/syntax");
+
+// Later, by the name the file defines (here "Rust"):
+vb.code_editor(doc, "Rust");
+auto name = text::syntax::repository().name_for_file("main.rs");   // "Rust", or nullopt
+```
+
+In Python, the same three calls:
+
+```python
+prism.syntax_folder("path/to/syntax")     # once, before the app starts
+prism.syntax_for("main.rs")               # "Rust", or None
+prism.syntax_names()                      # every definition loaded
+
+class Editor(prism.Model):
+    source = prism.document("fn main() {}")
+
+    def view(self, vb):
+        vb.code_editor(self.source, "Rust")
+```
+
+`prism.has_syntax` is `False` in a build without `prism-syntax`; there the three functions raise.
+
 ## Your own highlighter
 
 A highlighter is one function: it takes a line and the state the line before ended in

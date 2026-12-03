@@ -119,6 +119,12 @@ that block until the end state stops changing (usually one block). Two implement
 - **Rules, as data** (built in, no dependency, works in the browser): per language, keywords,
   types, string and comment delimiters (multi-line ones carry over in `State`), numbers. Shipped
   for C++, Python, SQL, JSON, TOML and Markdown.
+- **KDE definitions** (`text/syntax.hpp`, `prism-syntax`, `-Dsyntax`): KSyntaxHighlighting's XML
+  files, read as they are, through pugixml and PCRE2. `Repository` finds a definition by name or
+  file name; `KdeHighlighter` runs its contexts behind the same `Highlighter` interface. Equal
+  context stacks give equal state numbers, so an edit re-highlights only until the state settles.
+  Its styles map onto PRISM's `Style` values, so the theme colors them. Python:
+  `prism.syntax_folder`, `syntax_for`, `syntax_names`.
 - **tree-sitter** (later, optional, on WrapDB): precise, but one grammar per language to bundle.
   It fits the same interface through a per-document parse.
 

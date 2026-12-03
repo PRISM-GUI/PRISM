@@ -13,7 +13,12 @@
 #include <prism/app/event_routing.hpp>
 #include <prism/app/headless_clipboard.hpp>
 #include <prism/io/file_watcher.hpp>
+#include <prism/text/syntax.hpp>
 #include <prism/ui/text_input_hooks.hpp>
+
+#include <mutex>
+#include <optional>
+#include <vector>
 
 // prism.watch's handle: the watcher, stopped (and its thread joined) without the GIL, since its
 // callbacks take the GIL to run.
@@ -1602,8 +1607,53 @@ static void bind_app(nb::module_& m) {
     }, nb::arg("model"), nb::arg("title")="PRISM App", nb::arg("ui_font")="", nb::arg("mono_font")="");
 }
 
+// KDE syntax definitions (prism-syntax). Without it these raise, as document(markdown=True)
+// does without prism-markdown; has_syntax tells the two apart.
+static void add_syntax_folder(const std::string& path) {
+#ifdef PRISM_PYTHON_SYNTAX
+    static std::once_flag lookup_installed;
+    std::call_once(lookup_installed, prism::text::syntax::install_repository_lookup);
+    prism::text::syntax::repository().add_folder(path);
+#else
+    throw nb::value_error("syntax_folder: this build has no prism-syntax");
+#endif
+}
+
+static std::optional<std::string> syntax_name_for(const std::string& file_name) {
+#ifdef PRISM_PYTHON_SYNTAX
+    return prism::text::syntax::repository().name_for_file(file_name);
+#else
+    throw nb::value_error("syntax_for: this build has no prism-syntax");
+#endif
+}
+
+static std::vector<std::string> syntax_definition_names() {
+#ifdef PRISM_PYTHON_SYNTAX
+    return prism::text::syntax::repository().names();
+#else
+    throw nb::value_error("syntax_names: this build has no prism-syntax");
+#endif
+}
+
+static void bind_syntax(nb::module_& m) {
+#ifdef PRISM_PYTHON_SYNTAX
+    m.attr("has_syntax") = true;
+#else
+    m.attr("has_syntax") = false;
+#endif
+    m.def("syntax_folder", [](nb::object path) {
+        add_syntax_folder(nb::cast<std::string>(nb::module_::import_("os").attr("fspath")(path)));
+    }, nb::arg("path"),
+         "Adds a folder of KDE syntax definitions (*.xml) to the ones code editors highlight with. "
+         "Call it before the app starts: the repository is read by the logic thread only.");
+    m.def("syntax_for", &syntax_name_for, nb::arg("file_name"),
+          "The name of the syntax definition for a file name (\"Python\" for \"a.py\"), or None.");
+    m.def("syntax_names", &syntax_definition_names, "The names of the syntax definitions loaded.");
+}
+
 NB_MODULE(_prism_ext, m) {
     bind_runtime(m);
+    bind_syntax(m);
     bind_handles(m);
     bind_plot(m);
     bind_tree_table(m);

@@ -5697,6 +5697,55 @@ def test_document_markdown_in_and_out():
     assert m.doc.to_markdown() == "# Title\n\nSome **bold** text.\n"
 
 
+TOY_SYNTAX_XML = """<?xml version="1.0" encoding="UTF-8"?>
+<language name="Toy" section="Sources" extensions="*.toy" version="1" priority="0">
+  <highlighting>
+    <itemDatas>
+      <itemData name="Normal" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+    </itemDatas>
+    <list name="kw"><item>kw</item></list>
+    <contexts>
+      <context name="Normal" attribute="Normal">
+        <keyword attribute="Keyword" String="kw"/>
+      </context>
+    </contexts>
+  </highlighting>
+</language>
+"""
+
+
+def test_syntax_folder_names_the_definitions_of_its_files(tmp_path):
+    if not prism.has_syntax:
+        pytest.skip("built without prism-syntax")
+    (tmp_path / "toy.xml").write_text(TOY_SYNTAX_XML)
+
+    prism.syntax_folder(tmp_path)
+
+    assert prism.syntax_for("a.toy") == "Toy"
+    assert prism.syntax_for("a.unknown") is None
+    assert "Toy" in prism.syntax_names()
+
+
+def test_syntax_folder_definition_colors_a_code_editor(tmp_path):
+    if not prism.has_syntax:
+        pytest.skip("built without prism-syntax")
+    (tmp_path / "toy.xml").write_text(TOY_SYNTAX_XML)
+    prism.syntax_folder(tmp_path)
+
+    class M(Model):
+        doc = prism.document("kw other\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "Toy")
+
+    m = M()
+    with prism.headless(m) as app:
+        m.doc.set_language("Toy")
+        app.wait_until(lambda: m.doc.language == "Toy")
+        assert (0, 2, "keyword") in m.doc.highlighted(0)
+
+
 def test_document_caret_moves_editors_and_reports_moves():
     """doc.caret / set_caret / observe_caret: every editor showing the document follows a posted
     move and scrolls it into view; observers get the new (block, byte)."""
