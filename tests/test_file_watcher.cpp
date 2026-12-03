@@ -187,11 +187,15 @@ TEST_CASE("a removed folder reports itself only") {
         auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
         REQUIRE(watcher);
         settle();
-        fs::remove_all(tree.root / "d");
+        // Moved out whole, not remove_all: that deletes the file first, and on Windows slowly
+        // enough that a 20 ms poll rightly sees the file go before its folder.
+        auto gone = tree.root.parent_path() / (tree.root.filename().string() + "-gone");
+        fs::rename(tree.root / "d", gone);
         CHECK(got.wait_for(tree.root / "d", FileChangeKind::removed));
         settle();
         CHECK(got.about(tree.root / "d/e/f.txt").empty());
         CHECK(got.about(tree.root / "d/e").empty());
+        fs::remove_all(gone);
     }
 }
 
