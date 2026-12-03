@@ -165,3 +165,24 @@ TEST_CASE("a plain vstack of hstacks keeps each label its own width") {
     CHECK(origin_x(snap, "f1") != origin_x(snap, "f2"));
     CHECK(origin_x(snap, "f2") >= right_of(snap, "Longer label"));
 }
+
+namespace {
+struct LoneFlushColumn {
+    Field<Label<std::string>> a{Label<std::string>{.value = "upper"}};
+    Field<Label<std::string>> b{Label<std::string>{.value = "lower"}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.flush_vstack([&] {
+            vb.widget(a);
+            vb.widget(b);
+        });
+    }
+};
+} // namespace
+
+// The view's only container is hoisted into the root; its flags must come along.
+TEST_CASE("a lone top-level flush column leaves no gap between its children") {
+    LoneFlushColumn model;
+    const auto snap = snapshot_of(model, modern_dark_theme());
+
+    CHECK(origin_y(snap, "lower") == bottom_of(snap, "upper"));
+}

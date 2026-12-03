@@ -352,7 +352,8 @@ void ViewBuilder::finalize() {
         auto lk = target_.children[0].layout_kind;
         if (lk == LayoutKind::Row || lk == LayoutKind::Column) {
             target_.layout_kind = lk;
-            target_.form = target_.children[0].form;   // a form hoisted to the root stays a form
+            target_.form = target_.children[0].form;   // a hoisted form or flush stack keeps its flags
+            target_.flush = target_.children[0].flush;
             // Adopt the hoisted container's own id: callers that captured it
             // (e.g. hstack()'s single-lambda overload return value) must be
             // able to look it up in the built tree afterward -- without this,
