@@ -321,6 +321,7 @@ class Notes(prism.Model):
 | `find_all(needle, case_sensitive=True, whole_word=False)` | Every match, as `(start, end)` byte offsets. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. |
 | `replace(start, end, with_)` | Replaces the range `(block, byte)` to `(block, byte)` by `with_`, which may hold newlines, as one undo step: a formatter's edits, or any edit list, made into one change. A range outside the document or ending before it begins raises `ValueError`. |
+| `undo()` / `redo()` | Takes back the last edit, or makes the last undone one again, as Ctrl+Z and Ctrl+Shift+Z do in the editor: for an Edit menu. Returns `False` when there is nothing to take back or make again. |
 | `replace_each(ranges, with_)` | Replaces each range `((block, byte), (block, byte))` by `with_` as one undo step (a rename); any order, each within one line, none overlapping, else `ValueError` and nothing changes. Returns how many. |
 | `observe(cb)` | `cb()` after each change. |
 | `caret` | The caret of the editor showing it, as `(block, byte)`. When no editor shows it, the caret the next editor opens at: one set with `set_caret`, or where the last editor left it. A read. |

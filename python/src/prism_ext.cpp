@@ -376,6 +376,10 @@ static void bind_plot(nb::module_& m) {
              "code editor's gutter: (first_block, count, \"added\" | \"modified\" | \"deleted\"); a deletion "
              "has count 0 and marks the place before first_block. Any thread: posted.")
         .def_prop_ro("line_changes", &BoundDocument::line_changes, "The changed lines set_line_changes gave.")
+        .def("undo", &BoundDocument::undo,
+             "Any thread. Takes back the last edit, as Ctrl+Z in the editor; False when there is none.")
+        .def("redo", &BoundDocument::redo,
+             "Any thread. Makes the last undone edit again, as Ctrl+Shift+Z; False when there is none.")
         .def("replace", &BoundDocument::replace, nb::arg("start"), nb::arg("end"), nb::arg("with_"),
              "Replace the range (block, byte) to (block, byte) by with_, which may hold newlines, as one "
              "undo step: a formatter's edits, or any edit list, made into one change.")

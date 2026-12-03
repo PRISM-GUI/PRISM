@@ -5324,6 +5324,26 @@ def test_document_replace_takes_a_range_across_lines():
         assert m.doc.text == "def f(x):\n    return x\n"
 
 
+def test_document_undo_takes_back_one_replace_and_redo_brings_it_again():
+    """doc.undo / doc.redo: what Ctrl+Z and Ctrl+Shift+Z do in the editor, for an Edit menu or a test."""
+
+    class M(Model):
+        doc = prism.document("def f( x ):\n    return  x\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m):
+        assert m.doc.undo() is False  # a load leaves nothing to undo
+        m.doc.replace((0, 6), (1, 12), "x):\n    return ")
+        assert m.doc.undo() is True
+        assert m.doc.text == "def f( x ):\n    return  x\n"
+        assert m.doc.redo() is True
+        assert m.doc.text == "def f(x):\n    return x\n"
+        assert m.doc.redo() is False
+
+
 def test_document_line_changes_take_added_modified_deleted():
     """doc.set_line_changes: the gutter's bars for lines changed since the last commit."""
     import pytest

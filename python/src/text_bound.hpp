@@ -228,6 +228,15 @@ struct BoundDocument {
         if (!inside) throw nb::value_error("replace_each: a range is outside the document");
         return ranges.size();
     }
+    // What Ctrl+Z and Ctrl+Shift+Z do in the editor; False when there is nothing to take back.
+    bool undo() {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->undo(); });
+    }
+    bool redo() {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->redo(); });
+    }
     void replace(BlockByte from, BlockByte to, std::string with) {
         const prism::text::Range r{{from.first, from.second}, {to.first, to.second}};
         if (to < from) throw nb::value_error("replace: the range ends before it begins");
