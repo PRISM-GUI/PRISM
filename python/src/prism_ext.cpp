@@ -812,7 +812,15 @@ static void bind_view(nb::module_& m) {
                 for (auto a : args) py_widget_dispatch(vb, nb::cast<nb::object>(a));
             });
         }, "Column container — same dual calling convention as hstack(): vstack(h1, h2, ...) "
-           "stacks the handles' widgets vertically, vstack(fn) runs fn() in the column's scope.");
+           "stacks the handles' widgets vertically, vstack(fn) runs fn() in the column's scope.")
+         .def("form", [](ViewBuilder& vb, nb::callable fn) { vb.form([&] { fn(); }); }, nb::arg("fn"),
+              "A column of form rows (form_row): every label is as wide as the widest one, so the "
+              "fields beside them start at the same x; a field taller than its label pushes only "
+              "its row down.")
+         .def("form_row", [](ViewBuilder& vb, std::string label, nb::object h) {
+             vb.form_row(std::move(label), [&] { py_widget_dispatch(vb, h); });
+         }, nb::arg("label"), nb::arg("handle"),
+              "A form row: the label, then the handle's widget beside it.");
 }
 
 static void bind_model(nb::module_& m) {

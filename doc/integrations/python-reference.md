@@ -403,6 +403,8 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `widget(h, enabled=None, drag=None, drop=None, accepts=None)` | Places a handle's widget. `enabled`: a bool field or checkbox that greys it out while false. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
 | `hstack(h1, h2, ...)` or `hstack(fn)` | Side by side. |
 | `vstack(h1, h2, ...)` or `vstack(fn)` | Stacked. |
+| `form(fn)` | A form: a column of `form_row` rows — every label as wide as the widest, so the fields start at the same x. |
+| `form_row(label, h)` | A form row: the label, then `h`'s widget beside it. |
 | `group(title, fn)` | Outlined, under a title. |
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |

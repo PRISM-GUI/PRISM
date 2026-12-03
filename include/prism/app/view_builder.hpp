@@ -693,6 +693,56 @@ public:
     // grip on its edge).
     WidgetId flush_hstack(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Row, fn); n.flush = true; return n.id; }
     WidgetId flush_vstack(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Column, fn); n.flush = true; return n.id; }
+    // A form: a column of rows (form_row), each a label and a field beside it. The layout
+    // widens every label to the widest one, so the fields start at the same x; a field taller
+    // than its label pushes only its row down.
+    WidgetId form(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Column, fn); n.form = true; return n.id; }
+    // A form row: the label, then the field beside it. Returns the field's handle, so a focus or
+    // a tooltip can be set on it.
+    template <typename T>
+    LeafHandle form_row(const std::string& label, Field<T>& field) {
+        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
+        auto leaf = node_leaf(*label_field, tree_.next_id_);
+        auto build = std::move(leaf.build_widget);
+        leaf.build_widget = [label_field, build = std::move(build)](WidgetNode& wn) mutable {
+            wn.edit_state = std::shared_ptr<void>(label_field);   // a keep-alive, not a state: the record and wire lambdas point into this
+            build(wn);
+        };
+        Node* out = nullptr;
+        push_container(LayoutKind::Row, [this, &leaf, &field, &out]() mutable {
+            current_parent().children.push_back(std::move(leaf));
+            (void) widget(field);
+            out = &current_parent().children.back();
+        });
+        return LeafHandle{*out, placed_};
+    }
+    // A form row whose label is a field: the label reads it at every record, so it redraws
+    // when it changes (a name held in a model).
+    template <typename T, typename U>
+    LeafHandle form_row(Field<Label<T>>& label, Field<U>& field) {
+        Node* out = nullptr;
+        push_container(LayoutKind::Row, [this, &label, &field, &out]() mutable {
+            (void) widget(label);
+            widget(field);
+            out = &current_parent().children.back();
+        });
+        return LeafHandle{*out, placed_};
+    }
+    // The placement is given as a callable (the Python bindings dispatch the handle into it).
+    WidgetId form_row(const std::string& label, std::invocable auto&& place) {
+        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
+        auto leaf = node_leaf(*label_field, tree_.next_id_);
+        auto build = std::move(leaf.build_widget);
+        leaf.build_widget = [label_field, build = std::move(build)](WidgetNode& wn) mutable {
+            wn.edit_state = std::shared_ptr<void>(label_field);   // a keep-alive, not a state: the record and wire lambdas point into this
+            build(wn);
+        };
+        auto& row = push_container(LayoutKind::Row, [this, &leaf, place = std::move(place)]() mutable {
+            current_parent().children.push_back(std::move(leaf));
+            place();
+        });
+        return row.id;
+    }
 
     // Children over one another: the first fills the area; each later one lies where `places()`
     // says (in the area's coordinates, kept inside it), drawn over the first and hit before it.

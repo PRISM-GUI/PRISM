@@ -333,6 +333,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.source = &node;
         container.theme = node.theme;
         container.spacing = stack_spacing(node, node.theme);
+        container.form = node.form;
         if (auto* ss = node.find_state<SplitState>(); ss && ss->engaged)
             container.split_sizes = ss->pane_sizes;
         container.frame = node.frame;

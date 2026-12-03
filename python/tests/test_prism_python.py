@@ -4305,6 +4305,22 @@ def test_toolbar_status_bar_and_group_frame_their_widgets():
     assert "Bold" in texts and "Ready" in texts
 
 
+def test_a_form_lines_up_its_labels_and_fields():
+    class Dialog(prism.Model):
+        title = prism.field("A title")
+        body = prism.field("A body")
+
+        def view(self, vb):
+            vb.form(lambda: (
+                vb.form_row("Title", self.title),
+                vb.form_row("Longer label", self.body),
+            ))
+
+    texts = prism._texts(Dialog())
+    assert "Title" in texts and "Longer label" in texts
+    assert "A title" in texts and "A body" in texts
+
+
 def test_a_choice_takes_one_of_its_options_or_none():
     class Form(prism.Model):
         port = prism.choice(["ttyUSB0", "ttyUSB1"], placeholder="Pick a port")

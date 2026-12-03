@@ -31,6 +31,7 @@ headless_tests = {
   'software_renderer' : files('test_software_renderer.cpp'),
   'layout' : files('test_layout.cpp'),
   'layout_spacing' : files('test_layout_spacing.cpp'),
+  'form_layout' : files('test_form_layout.cpp'),
   'board_layout' : files('test_board_layout.cpp'),
   'hit_test' : files('test_hit_test.cpp'),
   'connection' : files('test_connection.cpp'),

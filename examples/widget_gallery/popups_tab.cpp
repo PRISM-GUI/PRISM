@@ -67,9 +67,11 @@ void PopupsTab::view(prism::app::ViewBuilder& vb) {
     vb.context_menu(edit_menu);
     vb.dialog(confirm);
     vb.dialog(rename_dialog, [&](prism::app::ViewBuilder& d) {
-        d.widget(new_name).focus_on_open();
-        d.widget(file_type).tooltip("A dropdown inside a dialog: its list opens over the dialog");
-        d.widget(backup);
+        d.form([&] {
+            d.form_row("Name", new_name).focus_on_open();
+            d.form_row("Type", file_type).tooltip("A dropdown inside a dialog: its list opens over the dialog");
+            d.form_row("Keep a backup", backup);
+        });
     });
 }
 

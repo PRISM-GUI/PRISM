@@ -124,6 +124,9 @@ struct LayoutNode {
     // Kind::Row/Column: the gap left between two children, along the stack's own axis. It comes
     // from the theme, and a stack with an explicit gap of its own keeps 0 here.
     float spacing = 0.f;
+    // Kind::Column: a form -- its Row children's first cells (the labels) all take the widest
+    // one's width, so the fields beside them start at the same x.
+    bool form = false;
     std::optional<float> canvas_min_width;   // only meaningful for Kind::Canvas
     std::optional<float> canvas_min_height;  // only meaningful for Kind::Canvas
     // Set by prism::app::widget_layout_detail::build_layout() for Leaf/Canvas/Handle nodes -- lets
@@ -173,6 +176,29 @@ inline float stack_gaps(const LayoutNode& node) {
     return n > 1 ? node.spacing * float(n - 1) : 0.f;
 }
 
+// A form (a Column marked `form`): every Row child's first cell (the label) takes the widest
+// one's natural width, so the fields beside them start at the same x. Re-measure each cell
+// first: a row kept from the last publish is not measured again, and its cell's hint still
+// holds that publish's widened width, so a label that got shorter would otherwise never shrink
+// the cells. Then re-measure the rows, so their width hints follow the widened cells.
+inline void equalize_form_cells(LayoutNode& node, LayoutAxis own_axis) {
+    float widest = 0.f;
+    for (auto& row : node.children) {
+        if (row.kind != LayoutNode::Kind::Row || row.children.empty()) continue;
+        auto& cell = row.children.front();
+        cell.measured_axis.reset();
+        layout_measure(cell, LayoutAxis::Horizontal);
+        widest = std::max(widest, cell.hint.preferred);
+    }
+    if (widest <= 0.f) return;
+    for (auto& row : node.children) {
+        if (row.kind != LayoutNode::Kind::Row || row.children.empty()) continue;
+        row.children.front().hint.preferred = widest;
+        row.measured_axis.reset();
+        layout_measure(row, own_axis);
+    }
+}
+
 inline void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis parent_axis) {
     float sum = 0, max_cross = 0;
     bool has_expander = false;        // some child expands along this container's own axis
@@ -192,6 +218,8 @@ inline void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis par
             if (none_expand && node.split_sizes.empty()) child.hint.expand = true;
         }
     }
+    // A form widens its label cells to the widest before the rows' sizes are summed up.
+    if (node.form) layout_detail::equalize_form_cells(node, own_axis);
     for (auto& child : node.children) {
         // Read the child's expand intent BEFORE the split override below clears it:
         // engaging split mode fixes pane sizes along this container's own axis, but says

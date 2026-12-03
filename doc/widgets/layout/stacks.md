@@ -61,6 +61,37 @@ vb.hstack([&] {
 });
 ```
 
+## Forms
+
+A form is a column of rows, each a label and a field beside it.
+Every label cell is as wide as the widest label, so the fields all start at the same x;
+a field taller than its label pushes only its row down:
+
+```cpp
+struct PrDialog {
+    core::Field<std::string> title{};
+    core::Field<std::string> body{{.rows = 4}};
+
+    void view(app::ViewBuilder& vb) {
+        vb.form([&] {
+            vb.form_row("Title", title);
+            vb.form_row("Body", body);
+        });
+    }
+}
+```
+
+```python
+def view(self, vb):
+    vb.form(lambda: (
+        vb.form_row("Title", self.title),
+        vb.form_row("Body", self.body),
+    ))
+```
+
+`form_row` returns the field's handle, so a dialog can focus its first field
+(`vb.form_row("Title", title).focus_on_open()`) or give a row a tooltip.
+
 ## Splits
 
 A `handle()` between two parts of a row or a column turns it into a split.

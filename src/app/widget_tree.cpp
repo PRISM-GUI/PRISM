@@ -571,6 +571,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         layout.source = &root_;
         layout.theme = &theme_;
         layout.spacing = widget_detail::stack_spacing(root_, &theme_);
+        layout.form = root_.form;   // a lone top-level form hoisted into the root (finalize)
         // ViewBuilder::finalize() hoists a lone top-level Row/Column into
         // root_ itself (see its id-adoption comment), so this root layout
         // node is built by hand here rather than via build_layout()'s
@@ -712,6 +713,7 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.tooltip = node.tooltip;
     wn.frame = node.frame;
     wn.flush = node.flush;
+    wn.form = node.form;
     wn.focus_on_open = node.focus_on_open;
     wn.popup_builder = node.popup_builder;
     wn.drag = node.drag;
