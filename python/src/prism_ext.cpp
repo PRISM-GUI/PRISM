@@ -376,6 +376,9 @@ static void bind_plot(nb::module_& m) {
              "code editor's gutter: (first_block, count, \"added\" | \"modified\" | \"deleted\"); a deletion "
              "has count 0 and marks the place before first_block. Any thread: posted.")
         .def_prop_ro("line_changes", &BoundDocument::line_changes, "The changed lines set_line_changes gave.")
+        .def("replace", &BoundDocument::replace, nb::arg("start"), nb::arg("end"), nb::arg("with_"),
+             "Replace the range (block, byte) to (block, byte) by with_, which may hold newlines, as one "
+             "undo step: a formatter's edits, or any edit list, made into one change.")
         .def("replace_each", &BoundDocument::replace_each, nb::arg("ranges"), nb::arg("with_"),
              "Replace each range ((block, byte), (block, byte)) by with_, as one undo step: a rename. "
              "Any order; each within one line, none overlapping, else ValueError and nothing changes. "

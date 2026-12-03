@@ -5302,6 +5302,28 @@ def test_document_replace_each_replaces_ranges_given_in_any_order():
         assert m.doc.text == "go(x)\ngo(y)  # rerun"   # a refused list changes nothing
 
 
+def test_document_replace_takes_a_range_across_lines():
+    """doc.replace: one range (block, byte) to (block, byte), over several lines, one undo step: what a
+    formatter's or any edit list's result becomes."""
+    import pytest
+
+    class M(Model):
+        doc = prism.document("def f( x ):\n    return  x\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m):
+        m.doc.replace((0, 6), (1, 12), "x):\n    return ")
+        assert m.doc.text == "def f(x):\n    return x\n"
+        with pytest.raises(ValueError, match="outside"):
+            m.doc.replace((0, 0), (7, 0), "z")
+        with pytest.raises(ValueError, match="before"):
+            m.doc.replace((1, 2), (0, 1), "z")
+        assert m.doc.text == "def f(x):\n    return x\n"
+
+
 def test_document_line_changes_take_added_modified_deleted():
     """doc.set_line_changes: the gutter's bars for lines changed since the last commit."""
     import pytest

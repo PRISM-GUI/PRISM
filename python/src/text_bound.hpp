@@ -228,6 +228,18 @@ struct BoundDocument {
         if (!inside) throw nb::value_error("replace_each: a range is outside the document");
         return ranges.size();
     }
+    void replace(BlockByte from, BlockByte to, std::string with) {
+        const prism::text::Range r{{from.first, from.second}, {to.first, to.second}};
+        if (to < from) throw nb::value_error("replace: the range ends before it begins");
+        auto* d = &bound();
+        const bool inside = dispatch_sync_read<bool>([d, r, with] {
+            const bool fits = r.end.block < d->size() && r.end.byte <= (*d)[r.end.block].text.size()
+                           && r.begin.byte <= (*d)[r.begin.block].text.size();
+            if (fits) d->replace(r, with);
+            return fits;
+        });
+        if (!inside) throw nb::value_error("replace: the range is outside the document");
+    }
     Connection observe(nb::callable cb) {
         auto conn = bound().on_change().connect([w = WeakCallback(cb)](const prism::text::Change&) { w(); });
         if (owner) conn.keep_alive(owner);
