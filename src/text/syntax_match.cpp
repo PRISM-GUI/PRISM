@@ -133,7 +133,10 @@ string substitute(string_view text, std::span<const string> captures, bool escap
         }
         const std::size_t index = static_cast<std::size_t>(text[i + 1] - '1');
         ++i;
-        if (index < captures.size()) out += escape ? escape_regex(captures[index]) : captures[index];
+        if (index < captures.size())
+            out += escape ? escape_regex(captures[index]) : captures[index];
+        else
+            out += {text[i - 1], text[i]};   // KDE leaves a reference to a missing capture as it is
     }
     return out;
 }
@@ -150,8 +153,7 @@ struct Site {
     // NO_UTF_CHECK is undefined from inside a character: there PCRE2 keeps its own check, which
     // rejects the start offset, so the rule does not match mid-character.
     std::uint32_t match_options() const {
-        const bool boundary = column >= line.size() || (static_cast<unsigned char>(line[column]) & 0xC0) != 0x80;
-        return utf_checked && boundary ? PCRE2_NO_UTF_CHECK : 0u;
+        return utf_checked && !mid_character() ? PCRE2_NO_UTF_CHECK : 0u;
     }
     bool mid_character() const {
         return column < line.size() && (static_cast<unsigned char>(line[column]) & 0xC0) == 0x80;
@@ -319,7 +321,7 @@ std::optional<std::size_t> escape_length(string_view s) {
 
 std::optional<std::size_t> char_literal_length(const Site& s) {
     const string_view rest = s.rest();
-    if (rest.size() < 3 || !rest.starts_with('\'')) return std::nullopt;
+    if (rest.size() < 3 || !rest.starts_with('\'') || rest[1] == '\'') return std::nullopt;
     const auto body = rest[1] == '\\' ? escape_length(rest.substr(1)) : std::optional<std::size_t>(decode_at(rest, 1).len);
     if (!body) return std::nullopt;
     const std::size_t close = 1 + *body;
@@ -345,6 +347,8 @@ std::optional<std::size_t> line_continue_length(const Rule& rule, const Site& s)
     return first->len;
 }
 
+// simplify: spaces and tabs only, where KDE takes every Unicode space. Upgrade path: decode and test
+// PCRE2's \p{Z}, once a definition's indentation uses non-ASCII spaces.
 std::optional<std::size_t> spaces_length(string_view rest) {
     const std::size_t n = run_end(rest, 0, is_space);
     if (n == 0) return std::nullopt;
@@ -353,7 +357,9 @@ std::optional<std::size_t> spaces_length(string_view rest) {
 
 std::optional<Match> regex_match(const Rule& rule, const Site& s);
 
-// KDE tests QChar::isLetter and isLetterOrNumber, which are PCRE2's \p{L} and \p{N}.
+// KDE tests QChar::isLetter and isLetterOrNumber on UTF-16 units; PCRE2's \p{L} and \p{N} work on code points.
+// simplify: a letter beyond the BMP counts as a letter here and not in KDE. Upgrade path: none wanted, a name made of
+// such letters is better highlighted as a name.
 const Rule& unicode_identifier_rule() {
     static const Rule rule = [] {
         Rule r;

@@ -347,3 +347,15 @@ TEST_CASE("a regex tried inside a UTF-8 character never matches there, checked o
     CHECK(match_rule(r, toy(), line, 2, {}, compiled, true).has_value());
     CHECK(next_candidate(r, toy(), line, 1, {}, compiled, true) == 1);
 }
+
+TEST_CASE("HlCChar rejects an empty literal") {
+    const Rule r = rule_of(RuleKind::HlCChar);
+    CHECK_FALSE(length_at(r, "'''", 0).has_value());
+}
+
+TEST_CASE("a reference to a capture that does not exist stays as written") {
+    Rule r = rule_of(RuleKind::RegExpr);
+    r.string = "%2x";
+    r.dynamic = true;
+    CHECK(length_at(r, "%2x", 0, toy(), {"a"}) == 3);
+}
