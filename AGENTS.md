@@ -130,7 +130,7 @@ meson test -C builddir
   `subprojects/glaze.wrap` is not on WrapDB: bump it by hand (tag, hash), and keep
   `GLZ_REFLECTION26=0` in its build file (`subprojects/packagefiles/glaze/meson.build` says
   why). A change to a `packagefiles/` build file reaches an existing checkout only after
-  `meson subprojects download --redownload <name>` or a manual copy.
+  `meson subprojects purge --confirm <name>` then `meson subprojects download <name>` (Meson has no `--redownload`) or a manual copy.
 - SDL-backed tests run on SDL's offscreen driver (`offscreen_env` in `tests/meson.build`), so
   they need no display. `tests/test_pixels.cpp` renders real widgets through the SDL backend
   at 1x and 2x and checks properties of the pixels (a selection covers exactly its word, an
