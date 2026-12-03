@@ -158,6 +158,10 @@ left and right edges the titles are turned.
   left, along that whole side of the dock.
 - Drag a side tab to another side bar, or onto a group, as any tab. Dropping a group's tab on a
   side bar auto-hides that panel there.
+- While a tab is dragged, the dock shows, one step in from each of its edge buttons, a button
+  with a thin strip on that edge: a drop there auto-hides the panel on that edge, even one with
+  no side bar yet.
+- Drag the inner edge of a shown panel to resize it; the layout keeps its `size`.
 
 The panel keeps its widgets while hidden: its scroll position, selection and text stay.
 In the layout, each auto-hidden panel is a `ui::AutoHidden`:
@@ -170,8 +174,8 @@ In the layout, each auto-hidden panel is a `ui::AutoHidden`:
 | `mates` | `std::vector<std::string>` | the panels it docks back beside |
 | `beside` | `std::string` | alone in its group: a panel of the group next to it, which it docks back on its side of |
 
-A side bar shows only on an edge holding at least one panel: to put a panel on an empty edge,
-call `auto_hide_panel` with that side.
+A side bar shows only on an edge holding at least one panel. From code, `auto_hide_panel` with a
+side puts a panel on any edge.
 
 ## In the browser
 

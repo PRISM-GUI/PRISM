@@ -103,14 +103,41 @@ inline void guide(DrawList& dl, Rect r, DropPlace at, Color accent, bool buttons
     }
 }
 
-// A dock's edge guide: the four buttons (ui::dock_edge_guide), the one under the pointer lit.
+// A side bar button: a guide button whose window has a thin strip on that edge with a small tab
+// out of it, where an edge button fills half the window.
+inline void side_bar_button(DrawList& dl, Rect r, ui::DockSide side, bool lit, Color accent) {
+    auto surface = Color::rgba(250, 250, 252, 235);
+    auto ink = lit ? Color::rgba(255, 255, 255) : accent;
+    dl.rounded_rect(r, lit ? accent : surface, 4.f);
+    dl.rounded_rect(r, accent, 4.f, 1.f);
+    float inset = r.extent.w.raw() / 5.f;
+    float x0 = r.origin.x.raw() + inset, y0 = r.origin.y.raw() + inset;
+    float w = r.extent.w.raw() - 2 * inset, h = r.extent.h.raw() - 2 * inset;
+    dl.rect_outline(Rect{Point{X{x0}, Y{y0}}, Size{Width{w}, Height{h}}}, ink, 1.25f);
+    float strip = w / 6.f, tab = h / 3.f;
+    auto box = [&](float x, float y, float bw, float bh) {
+        dl.filled_rect(Rect{Point{X{x}, Y{y}}, Size{Width{bw}, Height{bh}}}, ink);
+    };
+    switch (side) {
+    case ui::DockSide::Left: box(x0, y0, strip, tab); break;
+    case ui::DockSide::Right: box(x0 + w - strip, y0, strip, tab); break;
+    case ui::DockSide::Top: box(x0, y0, tab, strip); break;
+    case ui::DockSide::Bottom: box(x0, y0 + h - strip, tab, strip); break;
+    }
+}
+
+// A dock's edge guide: the four edge buttons (ui::dock_edge_guide) and the four side bar ones
+// beside them (ui::dock_side_bar_guide), the one under the pointer lit.
 inline void edge_guide(DrawList& dl, Rect r, Point pointer, Color accent) {
     Point at{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}};
+    auto place = [&](Rect local) {
+        return Rect{Point{r.origin.x + DX{local.origin.x.raw()}, r.origin.y + DY{local.origin.y.raw()}}, local.extent};
+    };
     auto over = ui::dock_edge_zone(DropPlace{at, r.extent});
-    for (auto& [zone, local] : ui::dock_edge_guide(r.extent)) {
-        Rect button{Point{r.origin.x + DX{local.origin.x.raw()}, r.origin.y + DY{local.origin.y.raw()}}, local.extent};
-        guide_button(dl, button, zone, over == zone, accent);
-    }
+    for (auto& [zone, local] : ui::dock_edge_guide(r.extent)) guide_button(dl, place(local), zone, over == zone, accent);
+    auto over_bar = ui::dock_side_bar_zone(DropPlace{at, r.extent});
+    for (auto& [side, local] : ui::dock_side_bar_guide(r.extent))
+        side_bar_button(dl, place(local), side, over_bar == side, accent);
 }
 
 // The area a drop would take: shaded in the accent, outlined.
@@ -130,10 +157,24 @@ inline void dock_zone(DrawList& dl, Rect r, Point pointer, Color accent) {
     preview(dl, zone_area(r, ui::dock_zone(place_in(r, pointer))), accent);
 }
 
+// The thin strip along `side` of `r` where a side bar would sit.
+inline Rect side_strip(Rect r, ui::DockSide side) {
+    constexpr float t = 24.f;
+    float w = r.extent.w.raw(), h = r.extent.h.raw();
+    switch (side) {
+    case ui::DockSide::Left: return {r.origin, Size{Width{t}, Height{h}}};
+    case ui::DockSide::Right: return {Point{r.origin.x + DX{w - t}, r.origin.y}, Size{Width{t}, Height{h}}};
+    case ui::DockSide::Top: return {r.origin, Size{Width{w}, Height{t}}};
+    case ui::DockSide::Bottom: return {Point{r.origin.x, r.origin.y + DY{h - t}}, Size{Width{w}, Height{t}}};
+    }
+    return r;
+}
+
 // A dock under a dragged panel: the whole side an edge button would give it, or an outline while
 // the pointer is between the buttons (nothing there is a drop of its own).
 inline void dock_edge_marker(DrawList& dl, Rect r, Point pointer, Color accent) {
     Point at{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}};
+    if (auto bar = ui::dock_side_bar_zone(DropPlace{at, r.extent})) return preview(dl, side_strip(r, *bar), accent);
     auto side = ui::dock_edge_zone(DropPlace{at, r.extent});
     if (!side) return dl.rect_outline(r, accent, 2.f);
     preview(dl, zone_area(r, *side), accent);

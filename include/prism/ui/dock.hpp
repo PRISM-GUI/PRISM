@@ -195,6 +195,28 @@ inline std::array<std::pair<DockZone, Rect>, 4> dock_edge_guide(Size dock) {
              {DockZone::Bottom, dock_detail::square(Point{X{cx}, Y{y1}}, b)}}};
 }
 
+// Next to each edge button, one step in from it (along the edge, the top one would lie on tab
+// bars), one sending the panel to that edge's side bar, auto-hidden: the way to start a side bar
+// on an edge that has none.
+inline std::array<std::pair<DockSide, Rect>, 4> dock_side_bar_guide(Size dock) {
+    auto edges = dock_edge_guide(dock);
+    float step = edges[0].second.extent.w.raw() * 9.f / 8.f;
+    auto moved = [](Rect r, float dx, float dy) {
+        return Rect{Point{X{r.origin.x.raw() + dx}, Y{r.origin.y.raw() + dy}}, r.extent};
+    };
+    return {{{DockSide::Left, moved(edges[0].second, step, 0.f)},
+             {DockSide::Right, moved(edges[1].second, -step, 0.f)},
+             {DockSide::Top, moved(edges[2].second, 0.f, step)},
+             {DockSide::Bottom, moved(edges[3].second, 0.f, -step)}}};
+}
+
+// The side bar button of a dock at `at`, if any.
+inline std::optional<DockSide> dock_side_bar_zone(DropPlace at) {
+    for (auto& [side, r] : dock_side_bar_guide(at.size))
+        if (r.contains(at.at)) return side;
+    return std::nullopt;
+}
+
 // The edge button of a dock at `at` (a drop anywhere else on the dock is not one).
 inline std::optional<DockZone> dock_edge_zone(DropPlace at) {
     for (auto& [zone, r] : dock_edge_guide(at.size))

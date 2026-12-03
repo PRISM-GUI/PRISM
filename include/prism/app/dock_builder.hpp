@@ -5,6 +5,7 @@
 // ViewBuilder::dock, which places the container these build into.
 
 #include <prism/ui/dock.hpp>
+#include <prism/ui/size_grip.hpp>
 
 #include <algorithm>
 #include <cstdint>
@@ -27,6 +28,8 @@ struct DockState {
     std::deque<Field<TabBar<>>> tabs;        // a deque: fields never move once made
     std::deque<Field<SplitSizes>> splits;
     std::deque<Field<SideBar>> side_bars;
+    std::deque<Field<SizeGrip<Orientation::Horizontal>>> grips_across;   // open side panels' inner edges
+    std::deque<Field<SizeGrip<Orientation::Vertical>>> grips_down;
     std::vector<WidgetId> side_bar_ids;           // their containers: a press there is not "outside"
     std::vector<Connection> links;
     std::vector<std::string> floating;            // as built last
@@ -135,21 +138,23 @@ inline DragRole group_drop_role(const Place& where, std::string anchor) {
 }
 
 // The dock's own container: four buttons at the middle of its edges dock a panel along that
-// whole side of the dock (a new top-level split). Elsewhere on it, the group under it takes the
-// drop: `claims` is only true over one of those buttons.
+// whole side of the dock (a new top-level split), and one beside each auto-hides it on that edge's
+// side bar. Elsewhere on it, the group under it takes the drop: `claims` is only true over one of
+// those buttons.
 inline DragRole dock_outer_role(DockState& state, Field<DockLayout>& layout) {
     const void* dock_id = &state;
     return {.accepts = [dock_id](const std::any& v) { return dragged_panel(v, dock_id) != nullptr; },
             .drop = [&state, &layout, dock_id](const std::any& v, DropPlace at) {
-                auto side = dock_edge_zone(at);
-                if (!side) return;
                 auto fit = fitted(layout.get(), state.names);
                 auto& name = *dragged_panel(v, dock_id);
+                if (auto bar = dock_side_bar_zone(at)) return layout.set(auto_hide_panel(std::move(fit), name, *bar));
+                auto side = dock_edge_zone(at);
+                if (!side) return;
                 layout.set(std::any_cast<CardDrag>(&v) ? dock_floating_at_edge(std::move(fit), name, *side)
                                                         : dock_panel_at_edge(std::move(fit), name, *side));
             },
             .edge_zones = true,
-            .claims = [](DropPlace at) { return dock_edge_zone(at).has_value(); }};
+            .claims = [](DropPlace at) { return dock_edge_zone(at).has_value() || dock_side_bar_zone(at).has_value(); }};
 }
 
 // A group: its panels as tabs, every group a lone panel too, since a tab is what the user drags
@@ -275,10 +280,48 @@ inline Rect auto_open_rect(const DockLayout& l, const std::string& name) {
     return {Point{X{0}, Y{far}}, Size{Width{far}, Height{s}}};
 }
 
+// The auto-hidden panels as built: a change of one's size alone (its grip dragged) needs no
+// rebuild, which would drop the grip in the middle of its drag.
+inline bool same_auto_hidden(const std::vector<AutoHidden>& a, const std::vector<AutoHidden>& b) {
+    return std::ranges::equal(a, b, [](AutoHidden x, const AutoHidden& y) {
+        x.size = y.size;
+        return x == y;
+    });
+}
+
+// The grip on an open auto-hidden panel's inner edge: dragging it writes the panel's size into
+// the layout, which lays the card out again (its layer's rect follows the size).
+template <Orientation O>
+inline void place_size_grip(ViewBuilder& vb, std::deque<Field<SizeGrip<O>>>& grips, std::vector<Connection>& links,
+                            Field<DockLayout>& layout, const AutoHidden& entry) {
+    bool grows_forward = entry.side == DockSide::Left || entry.side == DockSide::Top;
+    auto& grip = grips.emplace_back(SizeGrip<O>{.size = auto_hide_size(entry), .sign = grows_forward ? 1.f : -1.f});
+    vb.widget(grip);
+    links.push_back(grip.on_change().connect([&layout, name = entry.name](const SizeGrip<O>& g) {
+        auto l = layout.get();
+        auto it = std::ranges::find(l.auto_hidden, name, &AutoHidden::name);
+        if (it == l.auto_hidden.end() || it->size == g.size) return;
+        it->size = g.size;
+        layout.set(std::move(l));
+    }));
+}
+
+// The card of an open auto-hidden panel with its grip on the side facing the dock.
+inline void with_grip(ViewBuilder& vb, DockState& state, Field<DockLayout>& layout, const AutoHidden& entry, auto&& card) {
+    auto grip_across = [&] { place_size_grip(vb, state.grips_across, state.links, layout, entry); };
+    auto grip_down = [&] { place_size_grip(vb, state.grips_down, state.links, layout, entry); };
+    switch (entry.side) {
+    case DockSide::Left: vb.hstack([&] { card(); grip_across(); }); break;
+    case DockSide::Right: vb.hstack([&] { grip_across(); card(); }); break;
+    case DockSide::Top: vb.vstack([&] { card(); grip_down(); }); break;
+    case DockSide::Bottom: vb.vstack([&] { grip_down(); card(); }); break;
+    }
+}
+
 // An auto-hidden panel as a card over the dock, built whether open or not (a closed one has no
 // room, so nothing is rebuilt as it opens and closes): its title on a bar whose button docks it
 // back, over the panel itself, kept under the same key as in a group. A press outside it, the
-// focus leaving it, or Escape in it closes it.
+// focus leaving it, or Escape in it closes it; its inner edge's grip resizes it.
 inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const std::string& name) {
     auto& p = panel(where.panels, name);
     auto& bar = where.state.tabs.emplace_back(TabBar<>{});
@@ -290,7 +333,8 @@ inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const st
         if (std::ranges::any_of(state.side_bar_ids, [&](WidgetId bar) { return target && tree.holds(bar, target); })) return;
         if (layout.get().auto_open == name) layout.set(close_auto_open(fitted(layout.get(), state.names)));
     }, [&] {
-        vb.card([&] {
+        auto entry = *std::ranges::find(layout.get().auto_hidden, name, &AutoHidden::name);
+        with_grip(vb, state, layout, entry, [&] { vb.card([&] {
             vb.tabs(bar, [&] {
                 vb.tab(p.title, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
                     inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
@@ -300,7 +344,7 @@ inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const st
                 .detach = [&state, &layout, name](std::size_t) {
                     layout.set(dock_auto_hidden(fitted(layout.get(), state.names), name));
                 }});
-        });
+        }); });
     });
 }
 
@@ -591,13 +635,15 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
         (void)documents_links;   // held, not used: the documents' links live as long as the dock
         auto fit = fitted(layout.get(), state->names);
         return !same_structure(state->built, fit.root) || state->floating != fit.floating
-            || state->auto_hidden != fit.auto_hidden;
+            || !dock_builder::same_auto_hidden(state->auto_hidden, fit.auto_hidden);
     };
     c.build_content = [state, shared_panels, &layout, &tree = tree_](Node& target) {
         state->links.clear();
         state->tabs.clear();
         state->splits.clear();
         state->side_bars.clear();
+        state->grips_across.clear();
+        state->grips_down.clear();
         state->side_bar_ids.clear();
         auto fit = fitted(layout.get(), state->names);
         state->built = fit.root;

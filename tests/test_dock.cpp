@@ -170,6 +170,23 @@ TEST_CASE("dock_panel_at_edge: a new group along that whole side of the dock") {
     CHECK(dock_panel_at_edge(floating, "search", DockZone::Left) == floating);
 }
 
+TEST_CASE("one step in from each edge button, a button sends the panel to that edge's side bar") {
+    Size s{Width{600}, Height{400}};
+    auto bars = dock_side_bar_guide(s);
+    REQUIRE(bars.size() == 4);
+    CHECK(bars[0].first == DockSide::Left);
+    CHECK(bars[0].second.center() == Point{X{60}, Y{200}});
+    CHECK(bars[1].first == DockSide::Right);
+    CHECK(bars[1].second.center() == Point{X{540}, Y{200}});
+    CHECK(bars[2].first == DockSide::Top);
+    CHECK(bars[2].second.center() == Point{X{300}, Y{60}});
+    CHECK(bars[3].first == DockSide::Bottom);
+    CHECK(bars[3].second.center() == Point{X{300}, Y{340}});
+    CHECK(dock_side_bar_zone(DropPlace{Point{X{60}, Y{200}}, s}) == DockSide::Left);
+    CHECK_FALSE(dock_side_bar_zone(DropPlace{Point{X{24}, Y{200}}, s}));   // the edge button
+    CHECK_FALSE(dock_edge_zone(DropPlace{Point{X{60}, Y{200}}, s}));
+}
+
 TEST_CASE("the edge buttons: one at the middle of each of the dock's sides") {
     Size s{Width{600}, Height{400}};
     auto guide = dock_edge_guide(s);
@@ -533,6 +550,27 @@ TEST_CASE("dropping a tab on the dock's edge button docks it along that whole si
     REQUIRE(search);
     REQUIRE(files);
     CHECK(search->origin.x.raw() < files->origin.x.raw());   // a column of its own, on the left
+}
+
+TEST_CASE("dropping a tab on the dock's side bar button auto-hides it on that edge") {
+    Ide model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto tab = text_at(*snap, "Search");
+    auto dock = dock_rect(tree);
+    REQUIRE(tab);
+    REQUIRE(dock);
+    auto right = dock_side_bar_guide(dock->extent)[1].second;
+    Point to{dock->origin.x + DX{right.center().x.raw()}, dock->origin.y + DY{right.center().y.raw()}};
+    Point from{tab->x + DX{5}, tab->y + DY{5}};
+    route_event(tree, snap.get(), MouseButton{from, buttons::left, true});
+    route_event(tree, snap.get(), MouseMove{Point{from.x + DX{10}, from.y}});
+    route_event(tree, snap.get(), MouseMove{to});
+    route_event(tree, snap.get(), MouseButton{to, buttons::left, false});
+    REQUIRE(model.layout.get().auto_hidden.size() == 1);
+    CHECK(model.layout.get().auto_hidden[0].name == "search");
+    CHECK(model.layout.get().auto_hidden[0].side == DockSide::Right);
 }
 
 TEST_CASE("a moved panel keeps its widgets: same widget, focus and wiring") {
@@ -1539,4 +1577,40 @@ TEST_CASE("fitted puts a side it does not know (a corrupt file) on the left") {
     auto fit = fitted(l, {"editor", "files"});
     REQUIRE(fit.auto_hidden.size() == 1);
     CHECK(fit.auto_hidden[0].side == DockSide::Left);
+}
+
+namespace {
+// The grip on an open left side panel's inner edge: the tall, thin widget nearest the left (the
+// docked split's handle is thin and tall too, further right).
+std::optional<Rect> grip_rect(const SceneSnapshot& snap) {
+    std::optional<Rect> out;
+    for (auto& [id, r] : snap.geometry)
+        if (r.extent.w.raw() > 0.f && r.extent.w.raw() <= 8.f && r.extent.h.raw() > 100.f
+            && (!out || r.origin.x.raw() < out->origin.x.raw()))
+            out = r;
+    return out;
+}
+} // namespace
+
+TEST_CASE("dragging the inner edge of an open side panel resizes it, and the size is kept") {
+    Edges model;
+    model.layout.set(toggle_auto_open(model.layout.get(), "files"));
+    REQUIRE(model.layout.get().auto_hidden[0].side == DockSide::Left);
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    auto grip = grip_rect(*snap);
+    REQUIRE(grip);
+    Point from = grip->center();
+    route_event(tree, snap.get(), MouseButton{from, buttons::left, true});
+    route_event(tree, snap.get(), MouseMove{Point{from.x + DX{30}, from.y}});
+    snap = tree.build_snapshot(900, 400, 2);
+    route_event(tree, snap.get(), MouseMove{Point{from.x + DX{60}, from.y}});
+    route_event(tree, snap.get(), MouseButton{Point{from.x + DX{60}, from.y}, buttons::left, false});
+    CHECK(model.layout.get().auto_hidden[0].size == doctest::Approx(340.f));
+    CHECK(model.layout.get().auto_open == "files");   // still open
+    snap = tree.build_snapshot(900, 400, 3);
+    auto moved = grip_rect(*snap);
+    REQUIRE(moved);
+    CHECK(moved->center().x.raw() == doctest::Approx(from.x.raw() + 60.f));
 }
