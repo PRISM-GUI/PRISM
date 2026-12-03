@@ -378,7 +378,7 @@ if syntax_on
                          fallback : ['pcre2', 'libpcre2_8_dep'],
                          default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
   if pugixml_dep.found() and pcre2_dep.found()
-    prism_syntax_lib = static_library('prism-syntax', 'text/syntax_definition.cpp',
+    prism_syntax_lib = static_library('prism-syntax', 'text/syntax_definition.cpp', 'text/syntax_match.cpp',
       dependencies : [prism_core_dep, pugixml_dep, pcre2_dep.as_system('system')],
       install : true,
     )

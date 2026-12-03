@@ -1,0 +1,471 @@
+#include <prism/text/syntax_match.hpp>
+
+#include <prism/core/utf8.hpp>
+
+#define PCRE2_CODE_UNIT_WIDTH 8
+#include <pcre2.h>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <utility>
+
+namespace prism::text::syntax::match_detail {
+
+struct Pattern {
+    pcre2_code* code;
+
+    explicit Pattern(pcre2_code* c) : code(c) {}
+    ~Pattern() { pcre2_code_free(code); }
+    Pattern(const Pattern&) = delete;
+    Pattern& operator=(const Pattern&) = delete;
+};
+
+struct Compiled::Cache {
+    std::map<const Rule*, std::shared_ptr<const Pattern>> patterns;
+    std::map<const Rule*, std::set<std::string, std::less<>>> keyword_sets;
+};
+
+Compiled::Compiled() : cache_(std::make_unique<Cache>()) {}
+Compiled::~Compiled() = default;
+
+namespace {
+
+using std::string;
+using std::string_view;
+
+constexpr std::size_t npos = string::npos;
+
+// KDE's default word delimiters, plus space and tab.
+constexpr string_view default_delimiters = ".():!+,-<=>%&*/;?[]^{|}~\\ \t";
+constexpr string_view simple_escapes = "abefnrtv'\"?\\";
+
+struct Decoded {
+    char32_t cp;
+    std::size_t len;
+};
+
+// The code point at byte i of s (i < s.size()) and its length in bytes.
+Decoded decode_at(string_view s, std::size_t i) {
+    const std::size_t end = core::utf8::next(s, i);
+    const std::size_t len = end > i ? std::min<std::size_t>(end - i, 4) : 1;
+    char32_t cp = static_cast<unsigned char>(s[i]);
+    if (len > 1) cp &= 0xFFu >> (len + 1);
+    for (std::size_t k = 1; k < len; ++k) cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
+    return {cp, len};
+}
+
+std::optional<Decoded> first_of(string_view s) {
+    if (s.empty()) return std::nullopt;
+    return decode_at(s, 0);
+}
+
+bool contains_cp(string_view set, char32_t cp) {
+    for (std::size_t i = 0; i < set.size();) {
+        const auto d = decode_at(set, i);
+        if (d.cp == cp) return true;
+        i += d.len;
+    }
+    return false;
+}
+
+// KDE's word delimiters for a rule: the defaults and both additional lists, less both weak lists.
+bool is_delimiter(const Definition& def, const Rule& rule, char32_t cp) {
+    const bool listed = contains_cp(default_delimiters, cp) || contains_cp(def.additional_delimiters, cp) ||
+                        contains_cp(rule.additional_delimiters, cp);
+    return listed && !contains_cp(def.weak_delimiters, cp) && !contains_cp(rule.weak_delimiters, cp);
+}
+
+bool is_digit(char c) { return c >= '0' && c <= '9'; }
+bool is_octal(char c) { return c >= '0' && c <= '7'; }
+bool is_hex(char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }
+bool is_space(char c) { return c == ' ' || c == '\t'; }
+
+// simplify: ASCII letters, digits and '_' only; every non-ASCII byte counts as a letter.
+// Upgrade path: Unicode ID_Start / ID_Continue, once a definition names non-ASCII identifiers.
+bool is_identifier_part(char c) {
+    const auto u = static_cast<unsigned char>(c);
+    return std::isalnum(u) || c == '_' || u >= 0x80;
+}
+
+bool is_identifier_start(char c) { return is_identifier_part(c) && !is_digit(c); }
+
+// Index of the first byte at or after `from` that fails `pred`.
+template <class Pred>
+std::size_t run_end(string_view s, std::size_t from, Pred pred) {
+    while (from < s.size() && pred(s[from])) ++from;
+    return from;
+}
+
+// simplify: ASCII case folding only. Upgrade path: Unicode simple case folding, once a definition
+// needs case-insensitive non-ASCII words.
+char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+
+string lowercase(string_view s) {
+    string out(s);
+    for (char& c : out) c = fold(c);
+    return out;
+}
+
+bool starts_with_text(string_view text, string_view prefix, bool insensitive) {
+    if (text.size() < prefix.size()) return false;
+    const auto head = text.substr(0, prefix.size());
+    if (!insensitive) return head == prefix;
+    return std::ranges::equal(head, prefix, [](char a, char b) { return fold(a) == fold(b); });
+}
+
+// KDE escapes the captures that go into a regular expression: ASCII punctuation gets a backslash.
+string escape_regex(string_view s) {
+    string out;
+    for (const char c : s) {
+        const auto u = static_cast<unsigned char>(c);
+        if (u < 0x80 && !std::isalnum(u) && c != '_') out += '\\';
+        out += c;
+    }
+    return out;
+}
+
+// "%1end" with captures {"x"} becomes "xend". %1 is the first capture, %9 the ninth.
+string substitute(string_view text, std::span<const string> captures, bool escape) {
+    string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool reference = text[i] == '%' && i + 1 < text.size() && text[i + 1] >= '1' && text[i + 1] <= '9';
+        if (!reference) {
+            out += text[i];
+            continue;
+        }
+        const std::size_t index = static_cast<std::size_t>(text[i + 1] - '1');
+        ++i;
+        if (index < captures.size()) out += escape ? escape_regex(captures[index]) : captures[index];
+    }
+    return out;
+}
+
+// Where a rule is tried: the definition, the line, the column, and the captures of the enclosing match.
+struct Site {
+    const Definition& def;
+    const Compiled& compiled;
+    string_view line;
+    std::size_t column;
+    std::span<const string> captures;
+
+    string_view rest() const { return line.substr(column); }
+};
+
+// A word starts at the site: the column is the line's start or follows a delimiter.
+bool word_starts(const Rule& rule, const Site& s) {
+    if (s.column == 0) return true;
+    return is_delimiter(s.def, rule, decode_at(s.line, core::utf8::prev(s.line, s.column)).cp);
+}
+
+// A word ends at `end`: the line's end or a delimiter.
+bool word_ends(const Rule& rule, const Site& s, std::size_t end) {
+    return end == s.line.size() || is_delimiter(s.def, rule, decode_at(s.line, end).cp);
+}
+
+// The end of the word that starts at the site: the first delimiter after it, or the line's end.
+std::size_t word_end(const Rule& rule, const Site& s) {
+    std::size_t end = s.column;
+    while (end < s.line.size()) {
+        const auto d = decode_at(s.line, end);
+        if (is_delimiter(s.def, rule, d.cp)) break;
+        end += d.len;
+    }
+    return end;
+}
+
+// The text of a String rule, with the captures substituted when the rule is dynamic.
+std::optional<std::size_t> string_length(const Rule& rule, const Site& s) {
+    const string substituted = rule.dynamic ? substitute(rule.string, s.captures, false) : string();
+    const string_view word = rule.dynamic ? string_view(substituted) : string_view(rule.string);
+    if (!starts_with_text(s.rest(), word, rule.insensitive)) return std::nullopt;
+    return word.size();
+}
+
+std::optional<std::size_t> detect_char_length(const Rule& rule, string_view rest) {
+    const auto first = first_of(rest);
+    if (!first || first->cp != rule.char0) return std::nullopt;
+    return first->len;
+}
+
+std::optional<std::size_t> detect_2chars_length(const Rule& rule, string_view rest) {
+    const auto first = first_of(rest);
+    if (!first || first->cp != rule.char0 || first->len >= rest.size()) return std::nullopt;
+    const auto second = decode_at(rest, first->len);
+    if (second.cp != rule.char1) return std::nullopt;
+    return first->len + second.len;
+}
+
+std::optional<std::size_t> any_char_length(const Rule& rule, string_view rest) {
+    const auto first = first_of(rest);
+    if (!first || string_view(rule.string).find(rest.substr(0, first->len)) == npos) return std::nullopt;
+    return first->len;
+}
+
+std::optional<std::size_t> word_length(const Rule& rule, const Site& s) {
+    const auto len = string_length(rule, s);
+    if (!len || !word_starts(rule, s) || !word_ends(rule, s, s.column + *len)) return std::nullopt;
+    return len;
+}
+
+std::optional<std::size_t> keyword_length(const Rule& rule, const Site& s) {
+    if (!word_starts(rule, s)) return std::nullopt;
+    const std::size_t end = word_end(rule, s);
+    if (end == s.column) return std::nullopt;
+    const string_view word = s.line.substr(s.column, end - s.column);
+    const string folded = s.def.case_sensitive ? string() : lowercase(word);
+    const string_view key = s.def.case_sensitive ? word : string_view(folded);
+    const auto& words = s.compiled.keywords(s.def, rule);
+    if (words.find(key) == words.end()) return std::nullopt;
+    return word.size();
+}
+
+// The end of a number's suffix (a child rule such as "U" after 10), or `end` when no child matches.
+std::size_t with_suffix(const Rule& rule, const Site& s, std::size_t end) {
+    for (const auto& child : rule.children)
+        if (const auto m = match_rule(child, s.def, s.line, end, s.captures, s.compiled)) return end + m->length;
+    return end;
+}
+
+// A number whose digits end at token_end: its suffix may extend it, and word boundaries bound it.
+std::optional<std::size_t> bounded_number(const Rule& rule, const Site& s, std::size_t token_end) {
+    const std::size_t end = with_suffix(rule, s, token_end);
+    if (!word_starts(rule, s) || !word_ends(rule, s, end)) return std::nullopt;
+    return end - s.column;
+}
+
+std::optional<std::size_t> int_length(const Rule& rule, const Site& s) {
+    const std::size_t digits_end = run_end(s.line, s.column, is_digit);
+    if (digits_end == s.column) return std::nullopt;
+    return bounded_number(rule, s, digits_end);
+}
+
+// The end of an exponent ("e3", "E-2") at `at`, or `at` when there is none.
+std::size_t exponent_end(string_view line, std::size_t at) {
+    if (at >= line.size() || (line[at] != 'e' && line[at] != 'E')) return at;
+    std::size_t p = at + 1;
+    if (p < line.size() && (line[p] == '+' || line[p] == '-')) ++p;
+    const std::size_t digits_end = run_end(line, p, is_digit);
+    return digits_end > p ? digits_end : at;
+}
+
+// The end of a decimal with a fraction ("1.5", ".5") or an exponent ("1e3"), or nullopt.
+std::optional<std::size_t> float_end(string_view line, std::size_t from) {
+    const std::size_t int_end = run_end(line, from, is_digit);
+    std::size_t p = int_end;
+    bool fraction = false;
+    if (p < line.size() && line[p] == '.') {
+        const std::size_t frac_end = run_end(line, p + 1, is_digit);
+        fraction = frac_end > p + 1;
+        if (fraction) p = frac_end;
+    }
+    const std::size_t end = exponent_end(line, p);
+    const bool exponent = end > p;
+    if (!fraction && !(exponent && int_end > from)) return std::nullopt;
+    return end;
+}
+
+std::optional<std::size_t> float_length(const Rule& rule, const Site& s) {
+    const auto end = float_end(s.line, s.column);
+    if (!end) return std::nullopt;
+    return bounded_number(rule, s, *end);
+}
+
+std::optional<std::size_t> oct_length(const Rule& rule, const Site& s) {
+    if (!s.rest().starts_with('0')) return std::nullopt;
+    const std::size_t digits_end = run_end(s.line, s.column + 1, is_octal);
+    if (digits_end == s.column + 1) return std::nullopt;
+    return bounded_number(rule, s, digits_end);
+}
+
+std::optional<std::size_t> hex_length(const Rule& rule, const Site& s) {
+    if (!s.rest().starts_with("0x") && !s.rest().starts_with("0X")) return std::nullopt;
+    const std::size_t digits_end = run_end(s.line, s.column + 2, is_hex);
+    if (digits_end == s.column + 2) return std::nullopt;
+    return bounded_number(rule, s, digits_end);
+}
+
+// The length of the escape sequence at the start of s (a backslash and what it escapes), or nullopt.
+std::optional<std::size_t> escape_length(string_view s) {
+    if (s.size() < 2 || !s.starts_with('\\')) return std::nullopt;
+    const char c = s[1];
+    if (simple_escapes.find(c) != npos) return 2;
+    if (is_octal(c)) return 1 + std::min<std::size_t>(run_end(s, 1, is_octal) - 1, 3);
+    if (c == 'x') {
+        const std::size_t digits = std::min<std::size_t>(run_end(s, 2, is_hex) - 2, 2);
+        if (digits == 0) return std::nullopt;
+        return 2 + digits;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> char_literal_length(const Site& s) {
+    const string_view rest = s.rest();
+    if (rest.size() < 3 || !rest.starts_with('\'')) return std::nullopt;
+    const auto body = rest[1] == '\\' ? escape_length(rest.substr(1)) : std::optional<std::size_t>(decode_at(rest, 1).len);
+    if (!body) return std::nullopt;
+    const std::size_t close = 1 + *body;
+    if (close >= rest.size() || rest[close] != '\'') return std::nullopt;
+    return close + 1;
+}
+
+std::optional<std::size_t> range_length(const Rule& rule, string_view rest) {
+    const auto first = first_of(rest);
+    if (!first || first->cp != rule.char0) return std::nullopt;
+    for (std::size_t i = first->len; i < rest.size();) {
+        const auto d = decode_at(rest, i);
+        if (d.cp == rule.char1) return i + d.len;
+        i += d.len;
+    }
+    return std::nullopt;
+}
+
+std::optional<std::size_t> line_continue_length(const Rule& rule, const Site& s) {
+    const char32_t marker = rule.char0 ? rule.char0 : U'\\';   // KDE's default marker
+    const auto first = first_of(s.rest());
+    if (!first || first->cp != marker || first->len != s.rest().size()) return std::nullopt;
+    return first->len;
+}
+
+std::optional<std::size_t> spaces_length(string_view rest) {
+    const std::size_t n = run_end(rest, 0, is_space);
+    if (n == 0) return std::nullopt;
+    return n;
+}
+
+std::optional<std::size_t> identifier_length(const Rule& rule, const Site& s) {
+    const string_view rest = s.rest();
+    if (rest.empty() || !is_identifier_start(rest[0]) || !word_starts(rule, s)) return std::nullopt;
+    return run_end(rest, 1, is_identifier_part);
+}
+
+// The length of a rule that is not a regular expression, or nullopt.
+std::optional<std::size_t> match_length(const Rule& rule, const Site& s) {
+    switch (rule.kind) {
+    case RuleKind::DetectChar: return detect_char_length(rule, s.rest());
+    case RuleKind::Detect2Chars: return detect_2chars_length(rule, s.rest());
+    case RuleKind::AnyChar: return any_char_length(rule, s.rest());
+    case RuleKind::StringDetect: return string_length(rule, s);
+    case RuleKind::WordDetect: return word_length(rule, s);
+    case RuleKind::keyword: return keyword_length(rule, s);
+    case RuleKind::Int: return int_length(rule, s);
+    case RuleKind::Float: return float_length(rule, s);
+    case RuleKind::HlCOct: return oct_length(rule, s);
+    case RuleKind::HlCHex: return hex_length(rule, s);
+    case RuleKind::HlCStringChar: return escape_length(s.rest());
+    case RuleKind::HlCChar: return char_literal_length(s);
+    case RuleKind::RangeDetect: return range_length(rule, s.rest());
+    case RuleKind::LineContinue: return line_continue_length(rule, s);
+    case RuleKind::DetectSpaces: return spaces_length(s.rest());
+    case RuleKind::DetectIdentifier: return identifier_length(rule, s);
+    case RuleKind::RegExpr:
+    case RuleKind::IncludeRules: return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+// The column and firstNonSpace attributes: whether the rule may start at this column at all.
+bool column_allowed(const Rule& rule, string_view line, std::size_t column) {
+    if (rule.column >= 0 && static_cast<std::size_t>(rule.column) != column) return false;
+    return !rule.first_non_space || line.substr(0, column).find_first_not_of(" \t") == npos;
+}
+
+// Compiles a pattern; on failure `why` holds PCRE2's message.
+std::shared_ptr<const Pattern> compile(string_view text, const Rule& rule, string& why) {
+    const std::uint32_t options = PCRE2_UTF | PCRE2_UCP | (rule.insensitive ? PCRE2_CASELESS : 0u) |
+                                  (rule.minimal ? PCRE2_UNGREEDY : 0u);
+    int error = 0;
+    PCRE2_SIZE offset = 0;
+    pcre2_code* code = pcre2_compile(reinterpret_cast<PCRE2_SPTR>(text.data()), text.size(), options, &error,
+                                     &offset, nullptr);
+    if (code) return std::make_shared<Pattern>(code);
+    PCRE2_UCHAR message[256];
+    pcre2_get_error_message(error, message, sizeof message);
+    why = reinterpret_cast<const char*>(message);
+    return nullptr;
+}
+
+void report_bad_pattern(string_view text, const string& why) {
+    std::fprintf(stderr, "prism: syntax: regular expression \"%.*s\" does not compile (%s); its rule is skipped\n",
+                 static_cast<int>(text.size()), text.data(), why.c_str());
+}
+
+// The groups 1..count-1 of a match, empty for a group that did not take part.
+std::vector<string> groups_of(string_view line, const PCRE2_SIZE* ov, int count) {
+    std::vector<string> out;
+    for (int i = 1; i < count; ++i) {
+        const PCRE2_SIZE start = ov[2 * i];
+        const PCRE2_SIZE end = ov[2 * i + 1];
+        out.push_back(start == PCRE2_UNSET ? string() : string(line.substr(start, end - start)));
+    }
+    return out;
+}
+
+// The match of the pattern anchored at column, or nullopt.
+std::optional<Match> run_pattern(const Pattern& pattern, string_view line, std::size_t column) {
+    pcre2_match_data* data = pcre2_match_data_create_from_pattern(pattern.code, nullptr);
+    const int count = pcre2_match(pattern.code, reinterpret_cast<PCRE2_SPTR>(line.data()), line.size(), column,
+                                  PCRE2_ANCHORED, data, nullptr);
+    std::optional<Match> result;
+    if (count > 0) {
+        const PCRE2_SIZE* ov = pcre2_get_ovector_pointer(data);
+        result = Match{ov[1] - ov[0], groups_of(line, ov, count)};
+    }
+    pcre2_match_data_free(data);
+    return result;
+}
+
+std::optional<Match> regex_match(const Rule& rule, const Site& s) {
+    const auto pattern = s.compiled.pattern(rule, s.captures);
+    if (!pattern) return std::nullopt;
+    auto match = run_pattern(*pattern, s.line, s.column);
+    if (match && rule.look_ahead) match->length = 0;
+    return match;
+}
+
+// simplify: a `##Def` include names another definition's list; it is skipped until include
+// resolution reaches other definitions (Task 4). Upgrade path: resolve it through the registry.
+void collect_words(const Definition& def, const string& list, bool fold_case, std::set<string, std::less<>>& words,
+                   std::set<string, std::less<>>& visited) {
+    if (!visited.insert(list).second) return;
+    if (const auto items = def.keyword_lists.find(list); items != def.keyword_lists.end())
+        for (const auto& item : items->second) words.insert(fold_case ? lowercase(item) : item);
+    if (const auto includes = def.list_includes.find(list); includes != def.list_includes.end())
+        for (const auto& name : includes->second)
+            if (name.find("##") == npos) collect_words(def, name, fold_case, words, visited);
+}
+
+} // namespace
+
+std::shared_ptr<const Pattern> Compiled::pattern(const Rule& rule, std::span<const string> captures) const {
+    string why;
+    if (rule.dynamic) return compile(substitute(rule.string, captures, true), rule, why);
+    auto& cache = cache_->patterns;
+    if (const auto cached = cache.find(&rule); cached != cache.end()) return cached->second;
+    auto compiled = compile(rule.string, rule, why);
+    if (!compiled) report_bad_pattern(rule.string, why);
+    cache.emplace(&rule, compiled);
+    return compiled;
+}
+
+const std::set<string, std::less<>>& Compiled::keywords(const Definition& def, const Rule& rule) const {
+    auto& cache = cache_->keyword_sets;
+    if (const auto cached = cache.find(&rule); cached != cache.end()) return cached->second;
+    std::set<string, std::less<>> words, visited;
+    collect_words(def, rule.string, !def.case_sensitive, words, visited);
+    return cache.emplace(&rule, std::move(words)).first->second;
+}
+
+std::optional<Match> match_rule(const Rule& rule, const Definition& def, string_view line, std::size_t column,
+                                std::span<const string> captures, const Compiled& compiled) {
+    if (column > line.size() || !column_allowed(rule, line, column)) return std::nullopt;
+    const Site site{def, compiled, line, column, captures};
+    if (rule.kind == RuleKind::RegExpr) return regex_match(rule, site);
+    const auto length = match_length(rule, site);
+    if (!length) return std::nullopt;
+    return Match{*length, {}};
+}
+
+} // namespace prism::text::syntax::match_detail
