@@ -159,7 +159,7 @@ class Editor(prism.Model):
         vb.code_editor(self.source, "Rust")
 ```
 
-`prism.has_syntax` is `False` in a build without `prism-syntax`; there the three functions raise.
+`prism.has_syntax` is `False` in a build without `prism-syntax`; there the three functions raise `ValueError`.
 
 ## Your own highlighter
 

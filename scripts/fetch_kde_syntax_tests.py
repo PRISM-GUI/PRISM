@@ -34,7 +34,8 @@ UPDATE_LIST = "https://kate-editor.org/syntax/update-{series}.xml"
 KF_VERSION = re.compile(r'set\(KF_VERSION "(\d+\.\d+)')
 FALLBACK_HOST = "kate-editor.org"
 DEFINITION_ENTRY = re.compile(r'<Definition name="([^"]+)" url="([^"]+)"')
-INCLUDED_NAME = re.compile(r'context="[^"]*##([^"]+)"')
+CONTEXT_ATTRIBUTE = re.compile(r'\w*[Cc]ontext="([^"]*)"')
+MAX_BYTES = 16 * 1024 * 1024
 SAFE_FILE = re.compile(r"[A-Za-z0-9_.+-]+\.xml")
 COMMIT = "a418fce921e3a5c40a40c44f8dd13b7e2ea02353"
 PAIRS = [
@@ -46,7 +47,10 @@ SKIP = 77
 
 def get(url):
     with urllib.request.urlopen(url, timeout=60) as response:
-        return response.read()
+        data = response.read(MAX_BYTES + 1)
+    if len(data) > MAX_BYTES:
+        raise ValueError(f"{url} is larger than {MAX_BYTES} bytes")
+    return data
 
 
 def get_optional(url):
@@ -63,6 +67,12 @@ def definition_urls(commit):
     series = KF_VERSION.search(cmake).group(1)
     entries = DEFINITION_ENTRY.findall(get(UPDATE_LIST.format(series=series)).decode("utf-8"))
     return {name: url for name, url in entries}
+
+
+def included_names(text):
+    """The definitions named by `Context##Name` in any context attribute, also in a `A##X!B##Y` multi-push."""
+    values = CONTEXT_ATTRIBUTE.findall(text.decode("utf-8", errors="replace"))
+    return {part.split("##", 1)[1] for value in values for part in value.split("!") if "##" in part}
 
 
 def definition_file(url):
@@ -95,7 +105,7 @@ def fetch_definitions(commit, wanted):
             continue
         file_name, text = fetch_definition(commit, urls[name])
         found[name] = (file_name, text)
-        queue.extend(INCLUDED_NAME.findall(text.decode("utf-8")))
+        queue.extend(included_names(text))
     return {name: value for name, value in found.items() if value}
 
 
