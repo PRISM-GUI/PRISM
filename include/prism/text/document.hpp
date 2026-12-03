@@ -169,8 +169,8 @@ public:
     // shared text does not carry (is_inline) stay as this replica computed them.
     void format_from_peer(std::size_t block, std::vector<Span> spans, BlockKind kind, int level,
                           std::string info = {});
-    // Each range (in order, apart, each within one block) replaced by `with`, as one edit: what
-    // text::replace_all is made of.
+    // Each range (in order, apart, each within one block) replaced by `with`, which holds no line
+    // break, as one edit: what text::replace_all is made of. Text with breaks goes through replace.
     void replace_each(const std::vector<Range>& ranges, std::string_view with);
     void style(Range r, Style s, std::string target = {});
     void unstyle(Range r, Style s);

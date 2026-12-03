@@ -5299,6 +5299,10 @@ def test_document_replace_each_replaces_ranges_given_in_any_order():
             m.doc.replace_each([((0, 0), (0, 2)), ((0, 1), (0, 3))], "z")
         with pytest.raises(ValueError, match="outside"):
             m.doc.replace_each([((5, 0), (5, 1))], "z")
+        with pytest.raises(ValueError, match="line break"):
+            m.doc.replace_each([((0, 0), (0, 2))], "a\nb")
+        with pytest.raises(ValueError, match="line break"):
+            m.doc.replace_all("go", "a\nb")
         assert m.doc.text == "go(x)\ngo(y)  # rerun"   # a refused list changes nothing
 
 

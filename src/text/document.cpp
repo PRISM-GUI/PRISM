@@ -1,6 +1,7 @@
 #include <prism/text/document.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <iterator>
 #include <utility>
 
@@ -247,6 +248,7 @@ void Document::format_from_peer(std::size_t block, std::vector<Span> spans, Bloc
 
 void Document::replace_each(const std::vector<Range>& ranges, std::string_view with) {
     if (ranges.empty()) return;
+    assert(with.find('\n') == std::string_view::npos && "replace_each: a line break goes through replace");
     const std::size_t first = ranges.front().begin.block, last = ranges.back().begin.block;
     auto blocks = take(first, last - first + 1);
     for (auto r = ranges.rbegin(); r != ranges.rend(); ++r) {   // from the end: earlier offsets stay put

@@ -143,6 +143,13 @@ inline std::vector<prism::text::Range> sorted_ranges(const std::vector<std::pair
 }
 
 // Why Document::replace_each cannot take these sorted ranges, or nullptr.
+// replace_each and replace_all put their text inside one line: a line break there would end up
+// inside a block. doc.replace takes one.
+inline void refuse_line_break(std::string_view with, const char* who) {
+    if (with.find('\n') != std::string_view::npos)
+        throw nb::value_error((std::string(who) + ": the text holds a line break; use doc.replace").c_str());
+}
+
 inline const char* shape_refusal(const std::vector<prism::text::Range>& ranges) {
     for (std::size_t i = 0; i < ranges.size(); ++i) {
         const auto& r = ranges[i];
@@ -207,6 +214,7 @@ struct BoundDocument {
         });
     }
     std::size_t replace_all(std::string needle, std::string with, bool case_sensitive, bool whole_word) {
+        refuse_line_break(with, "replace_all");
         auto* d = &bound();
         return dispatch_sync_read<std::size_t>([d, needle, with, case_sensitive, whole_word] {
             return prism::text::replace_all(*d, needle, with, {case_sensitive, whole_word});
@@ -215,6 +223,7 @@ struct BoundDocument {
     // Ranges (block, byte) to (block, byte), in any order, each within one line, none overlapping,
     // all replaced by `with` as one undo step: a rename. A refused list changes nothing.
     std::size_t replace_each(const std::vector<std::pair<BlockByte, BlockByte>>& given, std::string with) {
+        refuse_line_break(with, "replace_each");
         auto ranges = sorted_ranges(given);
         if (const char* why = shape_refusal(ranges)) throw nb::value_error(why);
         auto* d = &bound();
