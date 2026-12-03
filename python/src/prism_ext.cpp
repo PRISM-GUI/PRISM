@@ -284,7 +284,10 @@ static void bind_handles(nb::module_& m) {
                      "The work's length is unknown: a segment slides instead of the value.");
     bind_widget_value<BoundButton, std::int64_t>(m, "BoundButton",
         "Bound handle for a Model's button: .value counts the clicks; observe() fires on each.")
-        .def_prop_ro("text", [](const BoundButton& h) { return h.state().text; })
+        .def_prop_rw("text", [](const BoundButton& h) { return h.state().text; },
+                     [](BoundButton& h, std::string v) { h.modify([v = std::move(v)](Button& b) { b.text = std::move(v); }); },
+                     "The label. Assignable; any thread, posted.")
+        .def_prop_ro("primary", [](const BoundButton& h) { return h.state().primary; })
         .def_prop_ro("has_icon", [](const BoundButton& h) { return h.state().icon != nullptr; })
         .def_prop_rw("checked", [](const BoundButton& h) { return h.state().checked; },
                      [](BoundButton& h, std::optional<bool> v) { h.modify([v](Button& b) { b.checked = v; }); },
@@ -798,6 +801,9 @@ static void bind_view(nb::module_& m) {
            "for a lambda capturing vb that mixes in further vb.* calls.")
         .def("toolbar", [](ViewBuilder& vb, nb::callable fn) { vb.toolbar([&] { fn(); }); }, nb::arg("fn"),
              "A row of tools across the window (buttons, toggles), on the window's chrome colour.")
+        .def("spacer", [](ViewBuilder& vb) { vb.spacer(); },
+             "Elastic space: takes all the room left in the row or column, pushing what comes "
+             "after it to the edge (a hstack's right side).")
         .def("status_bar", [](ViewBuilder& vb, nb::callable fn) { vb.status_bar([&] { fn(); }); }, nb::arg("fn"),
              "A row of short status texts, usually last in the window.")
         .def("group", [](ViewBuilder& vb, std::string title, nb::callable fn) { vb.group(std::move(title), [&] { fn(); }); },
@@ -920,7 +926,7 @@ static void bind_model(nb::module_& m) {
                 return make_bound_progress(std::move(owner), p);
             }, nb::arg("value"), nb::arg("min"), nb::arg("max"), nb::arg("label"), nb::arg("busy") = false)
         .def("_add_button_internal", [](PyModel& self, std::string text, std::optional<std::string> icon, std::string keys,
-                                        std::optional<bool> checked){
+                                        std::optional<bool> checked, bool primary){
                 std::shared_ptr<const prism::render::Image> img;
                 if (icon) {
                     auto loaded = prism::render::load_image(*icon, Size{Width{16}, Height{16}});
@@ -934,10 +940,10 @@ static void bind_model(nb::module_& m) {
                     shortcut = *s;
                 }
                 auto [owner, p] = self.add_widget_slot(Button{.text = std::move(text), .click_count = 0, .icon = std::move(img),
-                                                              .shortcut = shortcut, .checked = checked});
+                                                              .primary = primary, .shortcut = shortcut, .checked = checked});
                 return make_bound_button(std::move(owner), p);
             }, nb::arg("text"), nb::arg("icon") = nb::none(), nb::arg("shortcut") = "",
-               nb::arg("checked") = nb::none())
+               nb::arg("checked") = nb::none(), nb::arg("primary") = true)
         .def("_add_combobox_internal", [](PyModel& self, std::string v, std::vector<std::string> options, std::string placeholder){
                 auto [owner, p] = self.add_widget_slot(ComboBox{.value = std::move(v), .placeholder = std::move(placeholder),
                                                                 .max_length = 0, .options = std::move(options)});

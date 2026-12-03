@@ -102,7 +102,7 @@ Each takes `tooltip="..."` as a keyword.
 | `spinbox(default, min=0, max=100, step=1, validator=None)` | `Field<SpinBox<int64_t>>` or `<double>` | the number, kept in range |
 | `text_field(default="", placeholder="", password=False, max_length=0)` | `Field<TextField<>>`, or `Field<Password<>>` with `password=True` | the text |
 | `text_area(default="", rows=6, read_only=False, placeholder="")` | `Field<TextArea<>>` | the text |
-| `button(text, icon=None, *, shortcut="", checked=None)` | `Field<Button>` | the click count |
+| `button(text, icon=None, *, shortcut="", checked=None, primary=True)` | `Field<Button>` | the click count |
 | `link(text, url="")` | `Field<Link>` | the click count |
 | `color(value="#000000")` | `Field<Color>` | `"#RRGGBB"` |
 | `date(value)` | `Field<year_month_day>` | `"YYYY-MM-DD"` |
@@ -137,7 +137,8 @@ Extra members:
 | text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field. |
 | text_field | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | button | `checked` | A toggle's state, or `None` for a plain button. Assignable. |
-| button | `text`, `has_icon` | Read-only. |
+| button | `text` | The label; assigning it changes what is drawn. |
+| button | `primary`, `has_icon` | Read-only. `primary`: the filled main button, `False` the quieter one. |
 | link | `url` | Assignable. |
 
 Notes:
@@ -407,6 +408,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `form_row(label, h)` | A form row: the label, then `h`'s widget beside it. |
 | `group(title, fn)` | Outlined, under a title. |
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
+| `spacer()` | Elastic space: pushes what follows to the row's (or column's) far edge. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text). |

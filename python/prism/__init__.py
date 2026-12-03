@@ -553,6 +553,7 @@ class _FieldDescriptor(_Descriptor):
                 self.meta["icon"],
                 self.meta["shortcut"],
                 self.meta["checked"],
+                self.meta["primary"],
             )
         elif self.kind == "combobox":
             h = instance._add_combobox_internal(
@@ -869,13 +870,16 @@ def progress(
     )
 
 
-def button(text, icon=None, *, shortcut="", checked=None, tooltip=None):
+def button(text, icon=None, *, shortcut="", checked=None, primary=True, tooltip=None):
     """A push button (C++ ``Button``). ``.value`` counts the clicks, so
     ``handle.observe(cb)`` runs ``cb`` on each click. ``icon`` is an image file
     (PNG, JPEG, SVG) drawn left of the text; one that cannot be read raises
     ``ValueError`` when the Model is created. ``shortcut`` ("F5", "Ctrl+Enter") presses it
     from anywhere in the window, and is shown after the text. ``checked`` (True or False)
     makes it a toggle: each click flips ``handle.checked``, and it is drawn pressed while True.
+    ``primary`` (default True) is the filled main button; ``primary=False`` draws the
+    quieter button, for a Cancel beside an OK. ``handle.text`` is the label; assigning it
+    changes what is drawn.
     """
     return _tooltipped(
         _FieldDescriptor(
@@ -886,6 +890,7 @@ def button(text, icon=None, *, shortcut="", checked=None, tooltip=None):
                 "icon": None if icon is None else str(icon),
                 "shortcut": str(shortcut),
                 "checked": None if checked is None else bool(checked),
+                "primary": bool(primary),
             },
         ),
         tooltip,

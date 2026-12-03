@@ -3955,6 +3955,50 @@ def test_button_with_a_missing_icon_file_raises(tmp_path):
         Bad()
 
 
+def test_a_quiet_button_is_not_primary():
+    class Git(Model):
+        commit = prism.button("Commit (3)", primary=False)
+        push = prism.button("Push")
+
+        def view(self, vb):
+            vb.hstack(self.commit, self.push)
+
+    m = Git()
+    assert m.push.primary  # the filled main button is the default
+    assert not m.commit.primary  # the state the quiet look is drawn from
+    texts = prism._texts(m)
+    assert "Commit (3)" in texts and "Push" in texts
+    prism._run_headless(m, delay_ms=50)
+
+
+def test_vb_spacer_pushes_what_follows_to_the_right():
+    class Toolbar(Model):
+        a = prism.button("Alpha")
+        b = prism.button("Beta")
+
+        def view(self, vb):
+            vb.hstack(lambda: (vb.widget(self.a), vb.spacer(), vb.widget(self.b)))
+
+    texts = prism._texts(Toolbar())  # the model lays out; positions aren't readable
+    assert "Alpha" in texts and "Beta" in texts
+    prism._run_headless(Toolbar(), delay_ms=50)
+
+
+def test_a_buttons_text_can_be_read_and_set():
+    class Git(Model):
+        commit = prism.button("Commit")
+
+        def view(self, vb):
+            vb.widget(self.commit)
+
+    m = Git()
+    assert m.commit.text == "Commit"
+    m.commit.text = "Commit (3 staged)"
+    assert m.commit.text == "Commit (3 staged)"
+    assert "Commit (3 staged)" in prism._texts(m)
+    prism._run_headless(m, delay_ms=50)
+
+
 def test_combobox_holds_free_text_and_its_options():
     class Form(Model):
         fruit = prism.combobox("ap", options=["apple", "apricot", "banana"])
