@@ -1,6 +1,6 @@
 # KDE syntax definitions in PRISM
 
-Status: draft for review (2026-12-03).
+Status: draft for review (2026-12-03); download question decided.
 
 ## Why
 
@@ -71,13 +71,27 @@ on first use. `repository.for_file("src/app.py")` returns the best match by exte
 and priority, `repository.by_name("Python")` by name. The built-in rule languages stay, for
 builds without the module and as the fallback.
 
-**Where the definitions come from.** The KDE repository's `data/syntax/*.xml` (and the generated
-ones it builds from templates). Each file declares its license: most are MIT, some LGPL or GPL.
-PRISM does not compile them in; it reads a folder.
+**Where the definitions come from.** KDE's published set (below). Each file declares its license:
+most are MIT, some LGPL or GPL; downloading them at run time ships none of them with PRISM or
+Candide. PRISM does not compile them in; it reads a folder.
+
+**Getting the definitions: downloaded, like Qt Creator.** KDE publishes an index of every
+definition, one per KDE Frameworks version: `https://kate-editor.org/syntax/update-6.10.xml`
+(checked 2026-12-03: 439 entries, each `<Definition name url version/>`). Qt Creator downloads
+from it (KSyntaxHighlighting's `DefinitionDownloader`). We do the same:
+- The wheel ships no definitions; the built-in rule languages work offline from the start.
+- Candide downloads the whole set into its cache folder on first start, in the background (a few
+  MB, once), then highlights open files again with the KDE definitions. The index has no file
+  extensions, so it is all of them, not one language on demand.
+- "Update Syntax Definitions" downloads only the entries whose `version` grew.
+- The index version we read is fixed in the code and raised when our engine supports what the
+  newer format adds; KDE bumps the index name when definitions start using new features.
+- Offline or on a failed download: the built-in rules, and a status message.
+- The download is plain Python (`urllib`) in Candide; PRISM only reads folders. If a second app
+  wants it, it moves into PRISM's Python package.
 
 **Python.** `prism.syntax_folder(path)` adds a folder; `vb.code_editor(doc, "Python")` then
-finds the KDE definition by name, and `prism.syntax_for("x.rs")` gives the name for a file. The
-wheel ships a definitions folder (see the question below).
+finds the KDE definition by name, and `prism.syntax_for("x.rs")` gives the name for a file.
 
 **Testing.** KDE's repository has, for many languages, an input file and the expected
 highlighting (`autotests/input/` and `autotests/reference/`). A test highlights each input with
@@ -92,12 +106,7 @@ The exact names of the new `Style` values and their theme colors; how to cache a
 (per rule, compiled on first use); how much of KDE's behaviour on malformed definitions to match
 (log and skip a bad rule).
 
-## Question for the user
+## Decided
 
-Which definitions does the Python wheel ship?
-1. All of them, each keeping its license file (about 300 files, a few MB). Simplest for users.
-2. Only the MIT ones; Candide or the user adds the rest from a folder.
-3. None; Candide downloads them on first start.
-
-I would pick 1: these are data files, redistributing them with their notices is what Linux
-distributions already do, and an editor that highlights everything out of the box is the point.
+- 2026-12-03, the user: download the definitions on the fly, as Qt Creator does (see "Getting the
+  definitions"). Nothing bundled.
