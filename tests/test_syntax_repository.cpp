@@ -141,3 +141,21 @@ TEST_CASE("an unreadable or malformed file is skipped") {
     CHECK(repo.names() == std::vector<std::string>{"Toy"});
     CHECK(repo.by_name("broken") == nullptr);
 }
+
+TEST_CASE("a replaced definition keeps its highlighter alive for open views") {
+    TempFolder first, second;
+    first.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>alpha</item>"));
+    second.write("toy.xml", toy_xml("Toy", "*.toy", 2, 0, "<item>beta</item>"));
+    Repository repo;
+    repo.add_folder(first.dir);
+    const KdeHighlighter* open_view = repo.by_name("toy");
+    REQUIRE(open_view != nullptr);
+
+    repo.add_folder(second.dir);
+
+    CHECK(keyword_at(highlight(*open_view, "alpha"), 0, 5));
+    const KdeHighlighter* current = repo.by_name("toy");
+    REQUIRE(current != nullptr);
+    CHECK(current != open_view);
+    CHECK(keyword_at(highlight(*current, "beta"), 0, 4));
+}

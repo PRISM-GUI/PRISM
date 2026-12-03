@@ -155,6 +155,7 @@ private:
     [[nodiscard]] std::shared_ptr<const Definition> definition(std::string_view name) const;
 
     std::map<std::string, RepositoryEntry, std::less<>> entries_;   // keyed by lowercase name
+    std::vector<std::unique_ptr<KdeHighlighter>> retired_;          // replaced ones, kept for open views
 };
 
 // The process's one repository, read by install_repository_lookup.

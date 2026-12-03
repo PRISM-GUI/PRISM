@@ -114,6 +114,9 @@ void Repository::add_folder(const fs::path& dir) {
         RepositoryEntry entry;
         entry.header = std::move(*header);
         entry.file = file;
+        // simplify: the retired list only grows, one highlighter per replaced definition that had been used;
+        // views keep the old highlighter until they are rebuilt. Upgrade path: drop retired ones once no view holds them.
+        if (found != entries_.end() && found->second.highlighter) retired_.push_back(std::move(found->second.highlighter));
         entries_.insert_or_assign(key, std::move(entry));
     }
 }
