@@ -85,14 +85,33 @@ std::optional<string_view> char_rest(string_view pattern, char c) {
     return std::nullopt;
 }
 
-// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself.
+// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself. Iterative with one
+// backtrack point (the last `*`): linear in the pattern times the text, where trying every split of
+// every star is exponential in a hostile pattern.
 bool glob_match(string_view pattern, string_view text) {
-    if (pattern.empty()) return text.empty();
-    if (pattern.front() == '*')
-        return glob_match(pattern.substr(1), text) || (!text.empty() && glob_match(pattern, text.substr(1)));
-    if (text.empty()) return false;
-    const auto rest = char_rest(pattern, text.front());
-    return rest && glob_match(*rest, text.substr(1));
+    string_view after_star, resume;
+    bool starred = false;
+    for (;;) {
+        if (!pattern.empty() && pattern.front() == '*') {
+            pattern.remove_prefix(1);
+            after_star = pattern;
+            resume = text;
+            starred = true;
+            continue;
+        }
+        if (pattern.empty() && text.empty()) return true;
+        if (!pattern.empty() && !text.empty()) {
+            if (const auto rest = char_rest(pattern, text.front())) {
+                pattern = *rest;
+                text.remove_prefix(1);
+                continue;
+            }
+        }
+        if (!starred || resume.empty()) return false;
+        resume.remove_prefix(1);
+        text = resume;
+        pattern = after_star;
+    }
 }
 
 bool matches_any(const std::vector<string>& globs, string_view file_name) {
@@ -119,6 +138,7 @@ void Repository::add_folder(const fs::path& dir) {
         if (found != entries_.end() && found->second.highlighter) retired_.push_back(std::move(found->second.highlighter));
         entries_.insert_or_assign(key, std::move(entry));
     }
+    text::highlighters_changed().emit();
 }
 
 std::shared_ptr<const Definition> Repository::definition(string_view name) const {

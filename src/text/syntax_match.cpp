@@ -480,8 +480,16 @@ using Words = std::set<string, std::less<>>;
 using Visited = std::set<std::pair<const Definition*, string>>;
 
 // `list` is "Name" in `def`, or "Name##Other" in the definition Other. Lists it includes are read the same way.
+// Lists include lists a few levels deep; a hostile chain of thousands would overflow the stack in this recursion.
+constexpr std::size_t max_list_include_depth = 64;
+
 void collect_words(const Definition& def, const string& list, bool fold_case, Words& words, Visited& visited,
-                   const Compiled::DefinitionLookup& lookup) {
+                   const Compiled::DefinitionLookup& lookup, std::size_t depth = 0) {
+    if (depth >= max_list_include_depth) {
+        std::fprintf(stderr, "prism: syntax: keyword list includes nested deeper than %zu in \"%s\" are skipped\n",
+                     max_list_include_depth, def.name.c_str());
+        return;
+    }
     const auto hash = list.find("##");
     const Definition* owner = hash == npos ? &def : (lookup ? lookup(string_view(list).substr(hash + 2)) : nullptr);
     if (!owner) return;
@@ -490,7 +498,7 @@ void collect_words(const Definition& def, const string& list, bool fold_case, Wo
     if (const auto items = owner->keyword_lists.find(name); items != owner->keyword_lists.end())
         for (const auto& item : items->second) words.insert(fold_case ? lowercase(item) : item);
     if (const auto includes = owner->list_includes.find(name); includes != owner->list_includes.end())
-        for (const auto& included : includes->second) collect_words(*owner, included, fold_case, words, visited, lookup);
+        for (const auto& included : includes->second) collect_words(*owner, included, fold_case, words, visited, lookup, depth + 1);
 }
 
 } // namespace

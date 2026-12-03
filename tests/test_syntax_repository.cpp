@@ -3,10 +3,13 @@
 #include <doctest.h>
 
 #include <prism/text/syntax.hpp>
+#include <prism/text/view.hpp>
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
+#include <optional>
+#include <variant>
 #include <string>
 #include <vector>
 
@@ -158,4 +161,116 @@ TEST_CASE("a replaced definition keeps its highlighter alive for open views") {
     REQUIRE(current != nullptr);
     CHECK(current != open_view);
     CHECK(keyword_at(highlight(*current, "beta"), 0, 4));
+}
+
+namespace {
+
+struct Fixed : prism::ui::TextMeasurer {
+    float width(std::string_view s, float size, prism::render::FontStyle) const override {
+        return static_cast<float>(s.size()) * 10.f * size / 14.f;
+    }
+    float line_height(float size, prism::render::FontStyle) const override { return 1.5f * size; }
+};
+const Fixed fixed;
+
+prism::ui::Theme fixed_theme() {
+    prism::ui::Theme t;
+    t.measurer = &fixed;
+    return t;
+}
+
+// The color a view draws `text` in, when it draws a run of exactly that text.
+std::optional<prism::render::Color> drawn_color(View& view, std::string_view text) {
+    const auto theme = fixed_theme();
+    prism::render::DrawList dl;
+    view.draw(dl, prism::core::Size{prism::core::Width{400}, prism::core::Height{200}}, theme);
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<prism::render::TextCmd>(&c); t && t->text == text) return t->color;
+    return std::nullopt;
+}
+
+} // namespace
+
+TEST_CASE("a code view of a document with a KDE language colors by that definition") {
+    TempFolder folder;
+    folder.write("viewtoy.xml", toy_xml("ViewToy", "*.vt", 1, 0, "<item>kw</item>"));
+    install_repository_lookup();
+    repository().add_folder(folder.dir);
+    Document doc{"kw other"};
+    doc.set_language("ViewToy");
+    View view{doc, {.family = prism::render::FontRole::Mono, .padding = 0}};
+    CHECK(drawn_color(view, "kw") == fixed_theme().syntax_keyword);
+}
+
+TEST_CASE("a view picks up a definition added after it was built") {
+    TempFolder folder;
+    folder.write("latetoy.xml", toy_xml("LateToy", "*.lt", 1, 0, "<item>kw</item>"));
+    install_repository_lookup();
+    Document doc{"kw other"};
+    doc.set_language("LateToy");
+    View view{doc, {.family = prism::render::FontRole::Mono, .padding = 0}};
+    CHECK(drawn_color(view, "kw other") != std::nullopt);
+    CHECK(drawn_color(view, "kw") == std::nullopt);
+    repository().add_folder(folder.dir);
+    CHECK(drawn_color(view, "kw") == fixed_theme().syntax_keyword);
+}
+
+TEST_CASE("a glob with many stars does not take exponential time") {
+    TempFolder folder;
+    folder.write("star.xml", toy_xml("Star", "******************************x", 1, 0, "<item>kw</item>"));
+    Repository repo;
+    repo.add_folder(folder.dir);
+    const auto start = std::chrono::steady_clock::now();
+    CHECK(repo.name_for_file("abcdefghijklmnopqrstuvwxy.txt") == std::nullopt);
+    CHECK(repo.name_for_file("abcdefghijklmnopqrstuvwxy-ends-in-x") == "Star");
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(1));
+}
+
+TEST_CASE("a chain of includes far longer than the cap does not crash") {
+    std::string contexts;
+    for (int i = 0; i < 20000; ++i)
+        contexts += "<context name=\"c" + std::to_string(i) + "\" attribute=\"Normal\"><IncludeRules context=\"c" +
+                    std::to_string(i + 1) + "\"/></context>";
+    contexts += "<context name=\"c20000\" attribute=\"Normal\"/>";
+    const std::string xml = "<language name=\"Chain\" section=\"S\" extensions=\"*.ch\" version=\"1\">"
+        "<highlighting>" + items + "<contexts>" + contexts + "</contexts></highlighting></language>";
+    TempFolder folder;
+    folder.write("chain.xml", xml);
+    Repository repo;
+    repo.add_folder(folder.dir);
+    const KdeHighlighter* chain = repo.by_name("Chain");
+    REQUIRE(chain != nullptr);
+    CHECK(highlight(*chain, "anything").empty());
+}
+
+TEST_CASE("a chain of keyword-list includes far longer than the cap does not crash") {
+    std::string lists;
+    for (int i = 0; i < 20000; ++i)
+        lists += "<list name=\"l" + std::to_string(i) + "\"><include>l" + std::to_string(i + 1) + "</include></list>";
+    lists += "<list name=\"l20000\"><item>deep</item></list>";
+    const std::string xml = "<language name=\"ListChain\" section=\"S\" extensions=\"*.lc\" version=\"1\">"
+        "<highlighting>" + items + lists + "<contexts><context name=\"Normal\" attribute=\"Normal\">"
+        "<keyword attribute=\"Keyword\" String=\"l0\"/></context></contexts></highlighting></language>";
+    TempFolder folder;
+    folder.write("lc.xml", xml);
+    Repository repo;
+    repo.add_folder(folder.dir);
+    const KdeHighlighter* h = repo.by_name("ListChain");
+    REQUIRE(h != nullptr);
+    CHECK_FALSE(keyword_at(highlight(*h, "deep"), 0, 4));
+}
+
+TEST_CASE("an include cycle terminates") {
+    const std::string xml = "<language name=\"Cycle\" section=\"S\" extensions=\"*.cy\" version=\"1\">"
+        "<highlighting>" + items + "<contexts>"
+        "<context name=\"A\" attribute=\"Normal\"><IncludeRules context=\"B\"/></context>"
+        "<context name=\"B\" attribute=\"Normal\"><IncludeRules context=\"A\"/></context>"
+        "</contexts></highlighting></language>";
+    TempFolder folder;
+    folder.write("cy.xml", xml);
+    Repository repo;
+    repo.add_folder(folder.dir);
+    const KdeHighlighter* h = repo.by_name("Cycle");
+    REQUIRE(h != nullptr);
+    CHECK(highlight(*h, "x").empty());
 }

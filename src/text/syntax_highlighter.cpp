@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <map>
 #include <memory>
 #include <optional>
@@ -28,6 +29,9 @@ constexpr std::size_t npos = string::npos;
 constexpr int endless_limit = 1024;
 // A definition that pushes without popping would otherwise grow the stack, and the state table, line by line.
 constexpr std::size_t max_stack_depth = 256;
+// Real definitions nest includes a few levels; a hostile one with thousands would overflow the logic
+// thread's stack in the recursion that splices them. Deeper includes are dropped, like a stack push past its cap.
+constexpr std::size_t max_include_depth = 64;
 
 // One context of the stack, and the captures a dynamic rule of it substitutes.
 struct Frame {
@@ -161,6 +165,7 @@ struct KdeHighlighter::Impl {
     std::map<std::pair<const Definition*, string>, std::optional<Target>> targets;
     std::vector<Stack> stacks;
     std::map<Stack, State> ids;
+    bool warned_depth = false;
 
     Impl(std::shared_ptr<const Definition> def, IncludeResolver r)
         : main(std::move(def)), resolve(std::move(r)),
@@ -204,6 +209,11 @@ struct KdeHighlighter::Impl {
     void splice_include(FlatContext& out, const Rule& include, const Definition& def, std::set<ContextKey>& open) {
         const auto inner = target(def, include.include);
         if (!inner || open.contains({inner->def, inner->context})) return;
+        if (open.size() >= max_include_depth) {
+            if (!warned_depth) std::fprintf(stderr, "prism: syntax: includes nested deeper than %zu in \"%s\" are skipped\n", max_include_depth, def.name.c_str());
+            warned_depth = true;
+            return;
+        }
         const FlatContext& included = flat(*inner, open);
         if (include.include_attrib) out.item = included.item;
         out.rules.insert(out.rules.end(), included.rules.begin(), included.rules.end());
