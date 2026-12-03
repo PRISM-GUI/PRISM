@@ -82,7 +82,7 @@ file.update([](ui::Menu& m) { m.items[1].enabled = false; });   // grey out Save
 ## Using it
 
 - A click on the title opens the menu. With one menu open, moving to the next title opens it.
-- Alt and the title's marked letter opens it: Alt+F for `"&File"`.
+- Alt and the title's marked letter opens it: Alt+F for `"&File"`. With Shift as well, the key is left to the shortcuts: Shift+Alt+F can be an item's shortcut.
 - In an open menu: Up and Down move, Right opens a submenu, Left closes it or moves to the
   previous menu; Enter or Space chooses; a marked letter chooses its item; Escape closes.
 - A shortcut chooses its item while the window has the focus. A focused text field keeps

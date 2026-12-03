@@ -30,7 +30,7 @@ TEST_CASE("parse_mnemonic: & marks the letter, && is a literal &") {
 namespace {
 struct Doc {
     Field<Menu> file{{.title = "&File", .items = {{"&Open"}, {"&Save"}, {"Plain"}}}};
-    Field<Menu> edit{{.title = "&Edit", .items = {{"&Copy"}}}};
+    Field<Menu> edit{{.title = "&Edit", .items = {{"&Copy"}, {.text = "Format", .shortcut = parse_shortcut("Shift+Alt+F").value()}}}};
     Field<TextField<>> name{{}};
     Field<Dialog> ask{{.title = "Sure?", .message = "", .buttons = {"Yes", "No"}}};
     Field<ContextMenu> ctx{{.items = {{"&Select all"}}}};
@@ -67,6 +67,13 @@ TEST_CASE("Alt+letter opens the menu marked with it, wherever the focus is") {
     CHECK(f.tree.popup_owner() == f.id_of(1));
     f.key(keys::f, mods::alt);   // another menu's letter switches to it
     CHECK(f.tree.popup_owner() == f.id_of(0));
+}
+
+TEST_CASE("Shift+Alt+letter is a shortcut, not the menu marked with the letter") {
+    Fixture f;
+    f.key(keys::f, mods::alt | mods::shift);
+    CHECK(f.tree.popup_owner() == 0);
+    CHECK(f.model.edit.get().chosen == std::optional<std::size_t>{1});
 }
 
 TEST_CASE("Alt with a letter no menu has does nothing") {
