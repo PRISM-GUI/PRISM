@@ -24,7 +24,7 @@ struct Pattern {
 };
 
 struct Compiled::Cache {
-    std::map<const Rule*, std::shared_ptr<const Pattern>> patterns;
+    std::map<std::pair<const Rule*, std::string>, std::shared_ptr<const Pattern>> patterns;
     std::map<const Rule*, std::set<std::string, std::less<>>> keyword_sets;
 };
 
@@ -160,9 +160,18 @@ bool word_starts(const Rule& rule, const Site& s) {
     return is_delimiter(s.def, rule, decode_at(s.line, core::utf8::prev(s.line, s.column)).cp);
 }
 
-// A word ends at `end`: the line's end or a delimiter.
-bool word_ends(const Rule& rule, const Site& s, std::size_t end) {
-    return end == s.line.size() || is_delimiter(s.def, rule, decode_at(s.line, end).cp);
+// KDE's WordDetect left edge: the line's start, a delimiter before the site, or a delimiter starting the word.
+bool word_edge_before(const Rule& rule, const Site& s) {
+    if (s.column == 0) return true;
+    const auto before = decode_at(s.line, core::utf8::prev(s.line, s.column)).cp;
+    const bool first_is_delimiter = s.column < s.line.size() && is_delimiter(s.def, rule, decode_at(s.line, s.column).cp);
+    return is_delimiter(s.def, rule, before) || first_is_delimiter;
+}
+
+// KDE's WordDetect right edge: the line's end, a delimiter after the word, or a delimiter ending the word.
+bool word_edge_after(const Rule& rule, const Site& s, std::size_t end) {
+    if (end == s.line.size() || is_delimiter(s.def, rule, decode_at(s.line, end).cp)) return true;
+    return end > s.column && is_delimiter(s.def, rule, decode_at(s.line, core::utf8::prev(s.line, end)).cp);
 }
 
 // The end of the word that starts at the site: the first delimiter after it, or the line's end.
@@ -184,9 +193,19 @@ std::optional<std::size_t> string_length(const Rule& rule, const Site& s) {
     return word.size();
 }
 
-std::optional<std::size_t> detect_char_length(const Rule& rule, string_view rest) {
-    const auto first = first_of(rest);
-    if (!first || first->cp != rule.char0) return std::nullopt;
+// A dynamic DetectChar names a capture: char="1" is the first capture, and so on. Nullopt when there is none.
+std::optional<char32_t> named_capture_char(const Rule& rule, std::span<const string> captures) {
+    if (rule.char0 < U'1' || rule.char0 > U'9') return std::nullopt;
+    const auto index = static_cast<std::size_t>(rule.char0 - U'1');
+    if (index >= captures.size() || captures[index].empty()) return std::nullopt;
+    return decode_at(captures[index], 0).cp;
+}
+
+std::optional<std::size_t> detect_char_length(const Rule& rule, const Site& s) {
+    const auto first = first_of(s.rest());
+    if (!first) return std::nullopt;
+    const auto expected = rule.dynamic ? named_capture_char(rule, s.captures) : std::optional<char32_t>(rule.char0);
+    if (!expected || first->cp != *expected) return std::nullopt;
     return first->len;
 }
 
@@ -206,12 +225,13 @@ std::optional<std::size_t> any_char_length(const Rule& rule, string_view rest) {
 
 std::optional<std::size_t> word_length(const Rule& rule, const Site& s) {
     const auto len = string_length(rule, s);
-    if (!len || !word_starts(rule, s) || !word_ends(rule, s, s.column + *len)) return std::nullopt;
+    if (!len || *len == 0 || !word_edge_before(rule, s) || !word_edge_after(rule, s, s.column + *len))
+        return std::nullopt;
     return len;
 }
 
+// KDE's keyword rule has no left boundary check: the engine skips the columns inside a word.
 std::optional<std::size_t> keyword_length(const Rule& rule, const Site& s) {
-    if (!word_starts(rule, s)) return std::nullopt;
     const std::size_t end = word_end(rule, s);
     if (end == s.column) return std::nullopt;
     const string_view word = s.line.substr(s.column, end - s.column);
@@ -222,24 +242,14 @@ std::optional<std::size_t> keyword_length(const Rule& rule, const Site& s) {
     return word.size();
 }
 
-// The end of a number's suffix (a child rule such as "U" after 10), or `end` when no child matches.
-std::size_t with_suffix(const Rule& rule, const Site& s, std::size_t end) {
-    for (const auto& child : rule.children)
-        if (const auto m = match_rule(child, s.def, s.line, end, s.captures, s.compiled)) return end + m->length;
-    return end;
-}
-
-// A number whose digits end at token_end: its suffix may extend it, and word boundaries bound it.
-std::optional<std::size_t> bounded_number(const Rule& rule, const Site& s, std::size_t token_end) {
-    const std::size_t end = with_suffix(rule, s, token_end);
-    if (!word_starts(rule, s) || !word_ends(rule, s, end)) return std::nullopt;
+// KDE checks a boundary before a number only: whatever follows it is left to the next rule.
+std::optional<std::size_t> number_length(const Rule& rule, const Site& s, std::size_t end) {
+    if (end == s.column || !word_starts(rule, s)) return std::nullopt;
     return end - s.column;
 }
 
 std::optional<std::size_t> int_length(const Rule& rule, const Site& s) {
-    const std::size_t digits_end = run_end(s.line, s.column, is_digit);
-    if (digits_end == s.column) return std::nullopt;
-    return bounded_number(rule, s, digits_end);
+    return number_length(rule, s, run_end(s.line, s.column, is_digit));
 }
 
 // The end of an exponent ("e3", "E-2") at `at`, or `at` when there is none.
@@ -251,40 +261,34 @@ std::size_t exponent_end(string_view line, std::size_t at) {
     return digits_end > p ? digits_end : at;
 }
 
-// The end of a decimal with a fraction ("1.5", ".5") or an exponent ("1e3"), or nullopt.
+// KDE's Float shape: digits, then a dot (required), then digits, then an exponent only after the dot.
+// "1." and "1.f" are floats, "1e3" is not, and a lone dot is not.
 std::optional<std::size_t> float_end(string_view line, std::size_t from) {
     const std::size_t int_end = run_end(line, from, is_digit);
-    std::size_t p = int_end;
-    bool fraction = false;
-    if (p < line.size() && line[p] == '.') {
-        const std::size_t frac_end = run_end(line, p + 1, is_digit);
-        fraction = frac_end > p + 1;
-        if (fraction) p = frac_end;
-    }
-    const std::size_t end = exponent_end(line, p);
-    const bool exponent = end > p;
-    if (!fraction && !(exponent && int_end > from)) return std::nullopt;
-    return end;
+    if (int_end >= line.size() || line[int_end] != '.') return std::nullopt;
+    const std::size_t frac_end = run_end(line, int_end + 1, is_digit);
+    if (frac_end == from + 1) return std::nullopt;
+    return exponent_end(line, frac_end);
 }
 
 std::optional<std::size_t> float_length(const Rule& rule, const Site& s) {
     const auto end = float_end(s.line, s.column);
     if (!end) return std::nullopt;
-    return bounded_number(rule, s, *end);
+    return number_length(rule, s, *end);
 }
 
 std::optional<std::size_t> oct_length(const Rule& rule, const Site& s) {
     if (!s.rest().starts_with('0')) return std::nullopt;
     const std::size_t digits_end = run_end(s.line, s.column + 1, is_octal);
     if (digits_end == s.column + 1) return std::nullopt;
-    return bounded_number(rule, s, digits_end);
+    return number_length(rule, s, digits_end);
 }
 
 std::optional<std::size_t> hex_length(const Rule& rule, const Site& s) {
     if (!s.rest().starts_with("0x") && !s.rest().starts_with("0X")) return std::nullopt;
     const std::size_t digits_end = run_end(s.line, s.column + 2, is_hex);
     if (digits_end == s.column + 2) return std::nullopt;
-    return bounded_number(rule, s, digits_end);
+    return number_length(rule, s, digits_end);
 }
 
 // The length of the escape sequence at the start of s (a backslash and what it escapes), or nullopt.
@@ -335,16 +339,17 @@ std::optional<std::size_t> spaces_length(string_view rest) {
     return n;
 }
 
-std::optional<std::size_t> identifier_length(const Rule& rule, const Site& s) {
+// KDE's DetectIdentifier has no left boundary check either.
+std::optional<std::size_t> identifier_length(const Site& s) {
     const string_view rest = s.rest();
-    if (rest.empty() || !is_identifier_start(rest[0]) || !word_starts(rule, s)) return std::nullopt;
+    if (rest.empty() || !is_identifier_start(rest[0])) return std::nullopt;
     return run_end(rest, 1, is_identifier_part);
 }
 
 // The length of a rule that is not a regular expression, or nullopt.
 std::optional<std::size_t> match_length(const Rule& rule, const Site& s) {
     switch (rule.kind) {
-    case RuleKind::DetectChar: return detect_char_length(rule, s.rest());
+    case RuleKind::DetectChar: return detect_char_length(rule, s);
     case RuleKind::Detect2Chars: return detect_2chars_length(rule, s.rest());
     case RuleKind::AnyChar: return any_char_length(rule, s.rest());
     case RuleKind::StringDetect: return string_length(rule, s);
@@ -359,7 +364,7 @@ std::optional<std::size_t> match_length(const Rule& rule, const Site& s) {
     case RuleKind::RangeDetect: return range_length(rule, s.rest());
     case RuleKind::LineContinue: return line_continue_length(rule, s);
     case RuleKind::DetectSpaces: return spaces_length(s.rest());
-    case RuleKind::DetectIdentifier: return identifier_length(rule, s);
+    case RuleKind::DetectIdentifier: return identifier_length(s);
     case RuleKind::RegExpr:
     case RuleKind::IncludeRules: return std::nullopt;
     }
@@ -440,13 +445,16 @@ void collect_words(const Definition& def, const string& list, bool fold_case, st
 } // namespace
 
 std::shared_ptr<const Pattern> Compiled::pattern(const Rule& rule, std::span<const string> captures) const {
-    string why;
-    if (rule.dynamic) return compile(substitute(rule.string, captures, true), rule, why);
+    const string text = rule.dynamic ? substitute(rule.string, captures, true) : rule.string;
     auto& cache = cache_->patterns;
-    if (const auto cached = cache.find(&rule); cached != cache.end()) return cached->second;
-    auto compiled = compile(rule.string, rule, why);
-    if (!compiled) report_bad_pattern(rule.string, why);
-    cache.emplace(&rule, compiled);
+    const auto key = std::pair(&rule, text);
+    if (const auto cached = cache.find(key); cached != cache.end()) return cached->second;
+    string why;
+    auto compiled = compile(text, rule, why);
+    if (!compiled) report_bad_pattern(text, why);
+    // simplify: dynamic patterns are cached without a bound, one entry per distinct capture text.
+    // Upgrade path: an LRU bound, once a long file shows the cache growing.
+    cache.emplace(key, compiled);
     return compiled;
 }
 

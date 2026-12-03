@@ -73,6 +73,12 @@ TEST_CASE("WordDetect matches only a whole word") {
     CHECK_FALSE(length_at(r, "integer", 0).has_value());
 }
 
+TEST_CASE("WordDetect passes a side when the word's own edge character is a delimiter") {
+    Rule r = rule_of(RuleKind::WordDetect);
+    r.string = "->";
+    CHECK(length_at(r, "a->b", 1) == 2);
+}
+
 TEST_CASE("WordDetect word ends follow the definition's delimiters, less weak ones, plus additional ones") {
     Rule r = rule_of(RuleKind::WordDetect);
     r.string = "a";
@@ -98,6 +104,14 @@ TEST_CASE("keyword matches words of its list and of the lists it includes") {
     CHECK(length_at(r, "x while", 2, def) == 5);
 }
 
+TEST_CASE("keyword needs no boundary before it: the engine skips mid-word columns") {
+    Definition def = toy();
+    def.keyword_lists["kw"] = {"if"};
+    Rule r = rule_of(RuleKind::keyword);
+    r.string = "kw";
+    CHECK(length_at(r, "#if", 1, def) == 2);
+}
+
 TEST_CASE("keyword respects the definition's case sensitivity") {
     Definition def = toy();
     def.keyword_lists["kw"] = {"else"};
@@ -108,33 +122,31 @@ TEST_CASE("keyword respects the definition's case sensitivity") {
     CHECK(length_at(r, "ELSE x", 0, def) == 4);
 }
 
-TEST_CASE("Int matches a whole number") {
+TEST_CASE("Int matches digits after a boundary and stops at the first non-digit") {
     const Rule r = rule_of(RuleKind::Int);
     CHECK(length_at(r, "123", 0) == 3);
     CHECK(length_at(r, "x=42;", 2) == 2);
-    CHECK_FALSE(length_at(r, "123abc", 0).has_value());
+    CHECK(length_at(r, "123abc", 0) == 3);
+    CHECK_FALSE(length_at(r, "x123", 1).has_value());
 }
 
-TEST_CASE("Int takes a suffix child rule") {
-    Rule r = rule_of(RuleKind::Int);
-    Rule suffix = rule_of(RuleKind::AnyChar);
-    suffix.string = "uU";
-    r.children = {suffix};
-    CHECK(length_at(r, "10U", 0) == 3);
-    CHECK(length_at(r, "10 ", 0) == 2);
-    CHECK_FALSE(length_at(r, "10x", 0).has_value());
-}
-
-TEST_CASE("Float matches a decimal with a fraction or an exponent") {
+TEST_CASE("Float follows KDE: a dot is required, an exponent only after it") {
     const Rule r = rule_of(RuleKind::Float);
     CHECK(length_at(r, "1.5e3", 0) == 5);
     CHECK(length_at(r, "1.5", 0) == 3);
+    CHECK(length_at(r, "1.", 0) == 2);
+    CHECK(length_at(r, "1.f", 0) == 2);
+    CHECK(length_at(r, ".5", 0) == 2);
+    CHECK(length_at(r, "1.5px", 0) == 3);
     CHECK_FALSE(length_at(r, "15", 0).has_value());
+    CHECK_FALSE(length_at(r, "1e3", 0).has_value());
+    CHECK_FALSE(length_at(r, ".", 0).has_value());
 }
 
 TEST_CASE("HlCOct matches a leading zero and octal digits") {
     const Rule r = rule_of(RuleKind::HlCOct);
     CHECK(length_at(r, "017", 0) == 3);
+    CHECK(length_at(r, "017x", 0) == 3);
     CHECK_FALSE(length_at(r, "0x1F", 0).has_value());
 }
 
@@ -186,6 +198,11 @@ TEST_CASE("DetectIdentifier matches a name that does not start with a digit") {
     CHECK_FALSE(length_at(r, "9ab", 0).has_value());
 }
 
+TEST_CASE("DetectIdentifier needs no boundary before it") {
+    const Rule r = rule_of(RuleKind::DetectIdentifier);
+    CHECK(length_at(r, "$HOME", 1) == 4);
+}
+
 TEST_CASE("RegExpr matches anchored at the column") {
     Rule r = rule_of(RuleKind::RegExpr);
     r.string = "[0-9]+";
@@ -207,6 +224,16 @@ TEST_CASE("RegExpr dynamic substitutes the captures of the enclosing match") {
     r.dynamic = true;
     CHECK(length_at(r, "xend!", 0, toy(), {"x"}) == 4);
     CHECK_FALSE(length_at(r, "yend!", 0, toy(), {"x"}).has_value());
+}
+
+TEST_CASE("DetectChar dynamic matches the first character of a capture") {
+    Rule r = rule_of(RuleKind::DetectChar);
+    r.char0 = '1';
+    r.dynamic = true;
+    CHECK(length_at(r, "xa", 0, toy(), {"x"}) == 1);
+    CHECK_FALSE(length_at(r, "ya", 0, toy(), {"x"}).has_value());
+    CHECK_FALSE(length_at(r, "xa", 0, toy(), {""}).has_value());
+    CHECK_FALSE(length_at(r, "xa", 0, toy(), {}).has_value());
 }
 
 TEST_CASE("RegExpr with lookAhead matches with length zero") {

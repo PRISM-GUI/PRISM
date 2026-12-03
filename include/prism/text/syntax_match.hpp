@@ -31,8 +31,8 @@ public:
     Compiled(const Compiled&) = delete;
     Compiled& operator=(const Compiled&) = delete;
 
-    // The pattern of a RegExpr rule with %1..%9 replaced by captures (dynamic rules compile each
-    // time). nullptr when it does not compile; a static pattern that fails is reported once.
+    // The pattern of a RegExpr rule with %1..%9 replaced by captures. nullptr when it does not
+    // compile; each failing pattern text is reported once.
     [[nodiscard]] std::shared_ptr<const Pattern> pattern(const Rule& rule, std::span<const std::string> captures) const;
 
     // The words of a keyword rule's list and of the lists it includes. Lowercase when the definition
