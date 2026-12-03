@@ -19,6 +19,8 @@ option('io', type : 'feature', value : 'auto',
        description : 'Build prism-io: TCP and serial byte streams through Asio (never in the browser)')
 option('markdown', type : 'feature', value : 'auto',
        description : 'Build prism-markdown: GitHub-flavoured Markdown into a text::Document, through cmark-gfm')
+option('syntax', type : 'feature', value : 'auto',
+       description : 'Build prism-syntax: KDE syntax definitions, through pugixml and PCRE2')
 option('crdt', type : 'feature', value : 'auto',
        description : 'Build prism-crdt: shared model fields through ycpp, a Yjs-compatible CRDT in plain C++ (doc/design/sync.md)')
 option('profiling', type : 'feature', value : 'disabled',

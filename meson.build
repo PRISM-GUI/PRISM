@@ -94,7 +94,7 @@ endif
 add_project_arguments(prism_header_args, language : 'cpp')
 
 # No sockets, no filesystem on bare metal: the optional libraries are off unless asked for.
-foreach o : ['http', 'io', 'markdown']
+foreach o : ['http', 'io', 'markdown', 'syntax']
   opt = get_option(o)
   set_variable(o + '_on', opt.enabled() or (opt.auto() and host_machine.system() != 'none'))
 endforeach

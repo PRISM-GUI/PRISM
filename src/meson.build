@@ -367,6 +367,25 @@ if markdown_on
   endif
 endif
 
+# Syntax definitions (text/syntax.hpp): KDE's XML definitions through pugixml, their regular
+# expressions through PCRE2. Static, like markdown: a wheel needs no extra shared library.
+prism_syntax_dep = dependency('', required : false)
+if syntax_on
+  pugixml_dep = dependency('pugixml', required : get_option('syntax'),
+                           fallback : ['pugixml', 'pugixml_dep'],
+                           default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
+  pcre2_dep = dependency('libpcre2-8', required : get_option('syntax'),
+                         fallback : ['pcre2', 'libpcre2_8_dep'],
+                         default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
+  if pugixml_dep.found() and pcre2_dep.found()
+    prism_syntax_lib = static_library('prism-syntax', 'text/syntax_definition.cpp',
+      dependencies : [prism_core_dep, pugixml_dep, pcre2_dep.as_system('system')],
+      install : true,
+    )
+    prism_syntax_dep = declare_dependency(link_with : prism_syntax_lib, dependencies : [prism_core_dep])
+  endif
+endif
+
 # Byte streams (io/streams.hpp): TCP and serial ports through standalone Asio (header-only) behind
 # prism-io. No sockets in the browser, so never built there.
 prism_io_dep = dependency('', required : false)

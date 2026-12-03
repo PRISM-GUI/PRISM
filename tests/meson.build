@@ -419,6 +419,12 @@ if prism_markdown_dep.found()
     dependencies : [prism_markdown_dep, doctest_dep]))
 endif
 
+# text::syntax: KDE syntax definitions read into the definition model.
+if prism_syntax_dep.found()
+  test('syntax_definition', executable('test_syntax_definition', files('test_syntax_definition.cpp'),
+    dependencies : [prism_syntax_dep, doctest_dep]))
+endif
+
 # crdt::Doc: model fields shared between replicas (doc/design/sync.md).
 if prism_crdt_dep.found()
   test('crdt_doc', executable('test_crdt_doc', files('test_crdt_doc.cpp'),
