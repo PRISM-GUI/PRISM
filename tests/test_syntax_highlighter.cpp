@@ -329,3 +329,25 @@ TEST_CASE("a rule that ends inside a multi-byte character leaves the next rule o
     h.highlight("\xC3\xA9\xE2\x82\xACx", 0, out);
     CHECK(out == std::vector<Span>{Span{0, 2, Style::keyword}, Span{2, 6, Style::string}});
 }
+
+TEST_CASE("A!B pushes both contexts, B on top") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="One!Two" char="x"/></context>
+        <context name="One" attribute="Keyword"/>
+        <context name="Two" attribute="String" lineEndContext="#pop"/>
+    </contexts>)xml");
+    std::vector<Span> out;
+    const auto state = h.highlight("x ab", 0, out);
+    CHECK(out == std::vector<Span>{Span{1, 4, Style::string}});
+    CHECK(state != 0);
+}
+
+TEST_CASE("#pop(N) leaves N contexts") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="B" char="b"/></context>
+        <context name="B" attribute="Keyword"><DetectChar attribute="Normal" context="C" char="c"/></context>
+        <context name="C" attribute="String"><DetectChar attribute="Normal" context="#pop(2)" char="d"/></context>
+    </contexts>)xml");
+    std::vector<Span> out;
+    CHECK(h.highlight("bcd e", 0, out) == 0);
+}

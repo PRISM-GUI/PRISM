@@ -124,13 +124,30 @@ char32_t first_code_point(string_view s) {
     return cp;
 }
 
-// "" stays, "#pop#pop!Name" is two pops and then Name, "Name##Def" keeps its raw text.
+// "#pop(N)", N of one or two digits, is N pops; a bare "#pop" is one. Returns the pops and the text it covers.
+std::pair<int, std::size_t> pop_token(string_view s) {
+    constexpr std::size_t bare = 4;
+    const auto digit = [&](std::size_t i) { return i < s.size() && s[i] >= '0' && s[i] <= '9'; };
+    if (s.size() > bare + 2 && s[bare] == '(' && digit(bare + 1)) {
+        const bool two = digit(bare + 2);
+        const std::size_t close = bare + (two ? 3 : 2);
+        if (close < s.size() && s[close] == ')') {
+            const int n = s[bare + 1] - '0';
+            return {two ? n * 10 + (s[bare + 2] - '0') : n, close + 1};
+        }
+    }
+    return {1, bare};
+}
+
+// "" stays, "#pop#pop!Name" is two pops and then Name, "#pop(3)" three pops, "A!B" pushes A then B,
+// "Name##Def" keeps its raw text.
 ContextSwitch parse_switch(string_view s) {
     if (s.empty() || s == "#stay") return {};
     ContextSwitch out;
     while (s.starts_with("#pop")) {
-        ++out.pops;
-        s.remove_prefix(4);
+        const auto [pops, length] = pop_token(s);
+        out.pops += pops;
+        s.remove_prefix(length);
     }
     if (s.starts_with('!')) s.remove_prefix(1);
     out.push = string(s);

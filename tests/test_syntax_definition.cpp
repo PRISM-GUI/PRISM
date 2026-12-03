@@ -82,6 +82,20 @@ TEST_CASE("context switches parse") {
     CHECK(switch_of("Cmt##Doxygen") == ContextSwitch{0, "Cmt##Doxygen"});
 }
 
+TEST_CASE("#pop(N) pops N contexts, one or two digits") {
+    const auto switch_of = [](const std::string& target) {
+        const auto d = parse_definition(language(
+            "<contexts><context name=\"A\" attribute=\"Normal\">"
+            "<DetectChar char=\"x\" context=\"" + target + "\"/>"
+            "</context></contexts>"));
+        REQUIRE(d.has_value());
+        return d->contexts[0].rules[0].context;
+    };
+    CHECK(switch_of("#pop(3)") == ContextSwitch{3, ""});
+    CHECK(switch_of("#pop(12)!Other") == ContextSwitch{12, "Other"});
+    CHECK(switch_of("#pop(2)#pop") == ContextSwitch{3, ""});
+}
+
 TEST_CASE("keyword lists keep their items, trimmed") {
     const auto d = parse_definition(language(
         R"(<list name="kw"><item> if </item><item>else</item></list>)"));

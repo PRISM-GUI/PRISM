@@ -8,6 +8,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <string>
@@ -115,7 +116,7 @@ std::vector<Span> spans_of(const std::vector<Run>& runs) {
     std::vector<Span> spans;
     for (const auto& run : runs) {
         const auto style = style_of(run.item);
-        if (!style) continue;
+        if (!style || run.begin == run.end) continue;
         if (!spans.empty() && spans.back().end == run.begin && spans.back().style == *style)
             spans.back().end = run.end;
         else
@@ -237,6 +238,23 @@ struct KdeHighlighter::Impl {
 
     const ItemData* top_item(const Stack& stack) { return flat_of(stack.back()).item; }
 
+    // "A!B!C" names several contexts, pushed in order; one that cannot be found is left out.
+    std::vector<Target> targets_of(const Definition& scope, string_view spec) {
+        std::vector<Target> out;
+        for (const auto part : std::views::split(spec, '!')) {
+            const string name(part.begin(), part.end());
+            if (const auto at = name.empty() ? std::nullopt : target(scope, name)) out.push_back(*at);
+        }
+        return out;
+    }
+
+    void push_frame(Stack& stack, const Target& at, std::vector<string> captures) {
+        if (stack.size() >= max_stack_depth) return;
+        std::set<ContextKey> open;
+        if (!flat(at, open).has_dynamic) captures.clear();
+        stack.push_back(Frame{at.def, at.context, std::move(captures)});
+    }
+
     // KDE's AbstractHighlighterPrivate::switchContext. `scope` is where the switch was written.
     // False when it tried to pop the initial context.
     bool switch_context(Stack& stack, const ContextSwitch& sw, const Definition& scope, std::vector<string> captures) {
@@ -245,12 +263,9 @@ struct KdeHighlighter::Impl {
         const bool survived = stack.size() > pops;
         stack.resize(std::max<std::size_t>(1, stack.size() - std::min(pops, stack.size())));
         if (sw.push.empty()) return survived;
-        const auto at = target(scope, sw.push);
-        if (!at) return survived;
-        if (stack.size() >= max_stack_depth) return true;
-        std::set<ContextKey> open;
-        if (!flat(*at, open).has_dynamic) captures.clear();
-        stack.push_back(Frame{at->def, at->context, std::move(captures)});
+        const auto targets = targets_of(scope, sw.push);
+        if (targets.empty()) return survived;
+        for (const Target& at : targets) push_frame(stack, at, captures);
         return true;
     }
 
@@ -343,6 +358,7 @@ struct KdeHighlighter::Impl {
         Stack stack = before < stacks.size() ? stacks[before] : stacks[0];
         if (line.empty()) {
             switch_at_line_boundary(stack, empty_line_switch, true);
+            out.push_back(Run{0, 0, top_item(stack)});
             return intern(stack);
         }
         const auto clean = match_detail::utf8_sanitized(line);
