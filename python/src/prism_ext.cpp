@@ -682,23 +682,27 @@ static void bind_view(nb::module_& m) {
              "A section the user folds and unfolds: the handle's header, then content(vb), built only "
              "while it is open.")
         .def("dock", [](ViewBuilder& vb, nb::object h, nb::list panels, nb::object documents, nb::object document,
-                        nb::object title, nb::object start, nb::object current) {
+                        nb::object title, nb::object start, nb::object current, nb::object tab_menu,
+                        nb::object on_tab_menu) {
                 if (!nb::isinstance<BoundDockLayout>(h))
                     throw nb::type_error("ViewBuilder.dock: needs a prism.dock_layout() handle");
                 std::vector<ViewBuilder::DockPanel> built;
                 for (auto item : panels) built.push_back(py_dock_panel(item));
                 auto& layout = *nb::cast<BoundDockLayout&>(h).field;
-                if (documents.is_none()) return vb.dock(layout, std::move(built));
-                vb.dock(layout, std::move(built), py_dock_documents(documents, document, title, start, current));
+                auto menu = py_dock_tab_menu(std::move(tab_menu), std::move(on_tab_menu));
+                if (documents.is_none()) return vb.dock(layout, std::move(built), ViewBuilder::DockDocuments{}, std::move(menu));
+                vb.dock(layout, std::move(built), py_dock_documents(documents, document, title, start, current), std::move(menu));
             }, nb::arg("handle"), nb::arg("panels"), nb::kw_only(), nb::arg("documents") = nb::none(),
              nb::arg("document") = nb::none(), nb::arg("title") = nb::none(), nb::arg("start") = nb::none(),
-             nb::arg("current") = nb::none(),
+             nb::arg("current") = nb::none(), nb::arg("tab_menu") = nb::none(), nb::arg("on_tab_menu") = nb::none(),
              "A dock: panels, a list of (name, title, fn) where fn(vb) places the panel's widgets, "
              "arranged as the layout handle says. The user drags tabs to move panels. documents: a "
              "list_field() of names, each a closable panel built by document(vb, name), titled "
              "title(name) (the name if None); closing one removes its name. start: (name, title, fn), "
              "shown in their place while none is open. current: a field(\"\") the dock sets to the "
-             "document used last; set it to show one. A new document joins the current one's group.")
+             "document used last; set it to show one. A new document joins the current one's group. "
+             "tab_menu(name) gives the app's items for a tab's right-click menu (strings, \"-\" a "
+             "separator), after its Close and Close others; on_tab_menu(name, item) hears the pick.")
         .def("context_menu", [](ViewBuilder& vb, nb::object h) {
                 if (!nb::isinstance<BoundContextMenu>(h))
                     throw nb::type_error("ViewBuilder.context_menu: needs a prism.context_menu() handle");

@@ -13,12 +13,14 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <vector>
 
 namespace prism::app::dock_builder {
 
 using DockPanel = ViewBuilder::DockPanel;
+using DockTabMenu = ViewBuilder::DockTabMenu;
 
 // What a dock keeps between builds: its panels, the layout it built last, and the fields its
 // tab groups and splits use, with the links writing their changes back into the layout.
@@ -36,6 +38,8 @@ struct DockState {
     std::vector<AutoHidden> auto_hidden;          // as built last
     std::map<std::string, WindowId> windows;      // floating panels' windows (0: asked for, not open yet)
     std::function<void(const std::string&)> shown;   // a group showed this panel (the user picked its tab)
+    DockTabMenu tab_menu;
+    std::deque<Field<ContextMenu>> tab_menus;     // a tab group's menu, its items set on each right press
 };
 
 // What dragging a dock's tab carries: which dock, which panel.
@@ -115,6 +119,55 @@ inline const std::string* dragged_panel(const std::any& v, const void* dock_id) 
     return nullptr;
 }
 
+inline bool closable_tab(const std::vector<DockPanel>& panels, const std::string& name) {
+    auto* p = find_panel(panels, name);
+    return p && p->closable;
+}
+
+// One item of a tab's menu, and what choosing it does (none for a separator).
+struct TabMenuEntry {
+    MenuItem item;
+    std::function<void()> run{};
+};
+
+// Close, if the tab has a close button; Close others, if another tab of its group does.
+inline std::vector<TabMenuEntry> built_in_tab_entries(const Place& where, const std::vector<std::string>& names,
+                                                      const std::string& name) {
+    std::vector<TabMenuEntry> out;
+    if (closable_tab(where.panels, name))
+        out.push_back({{.text = "Close"}, [where, name] { close(where.panels, where.state, where.layout, name); }});
+    if (std::ranges::any_of(names, [&](const std::string& n) { return n != name && closable_tab(where.panels, n); }))
+        out.push_back({{.text = "Close others"}, [where, names, name] {
+            for (auto& n : names)
+                if (n != name && closable_tab(where.panels, n)) close(where.panels, where.state, where.layout, n);
+        }});
+    return out;
+}
+
+inline std::vector<TabMenuEntry> app_tab_entries(const Place& where, const std::string& name) {
+    auto& state = where.state;
+    if (!state.tab_menu.items) return {};
+    std::vector<TabMenuEntry> out;
+    for (auto& item : state.tab_menu.items(name)) {
+        auto run = item.separator ? std::function<void()>{}
+                                  : [&state, name, text = item.text] {
+                                        if (state.tab_menu.picked) state.tab_menu.picked(name, text);
+                                    };
+        out.push_back({item, run});
+    }
+    return out;
+}
+
+// The menu of tab `name`: the built-in items, a separator, then the app's.
+inline std::vector<TabMenuEntry> tab_menu_entries(const Place& where, const std::vector<std::string>& names,
+                                                  const std::string& name) {
+    auto out = built_in_tab_entries(where, names, name);
+    auto app = app_tab_entries(where, name);
+    if (!out.empty() && !app.empty()) out.push_back({{.separator = true}});
+    out.insert(out.end(), app.begin(), app.end());
+    return out;
+}
+
 inline bool on_guide(DropPlace at) {
     return std::ranges::any_of(dock_guide(at.size), [&](const auto& b) { return b.second.contains(at.at); });
 }
@@ -178,6 +231,17 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
         bar.set(b);
     }));
     const void* dock_id = &where.state;
+    auto& menu = where.state.tab_menus.emplace_back(ContextMenu{});
+    auto entries = std::make_shared<std::vector<TabMenuEntry>>();   // the last right press's menu
+    where.state.links.push_back(on_choice(menu, [entries](std::size_t i) {
+        if (i < entries->size() && (*entries)[i].run) (*entries)[i].run();
+    }));
+    auto open_menu = [where, names, &menu, entries](std::optional<std::size_t> i) {
+        *entries = i && *i < names.size() ? tab_menu_entries(where, names, names[*i]) : std::vector<TabMenuEntry>{};
+        auto m = menu.get();
+        m.items = *entries | std::views::transform(&TabMenuEntry::item) | std::ranges::to<std::vector>();
+        menu.set(std::move(m));
+    };
     vb.with_drag(group_drop_role(where, names.front()), [&] {
         vb.tabs(bar, [&] {
             for (auto& name : node.panels) {
@@ -215,7 +279,9 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
             },
             .auto_hide = [names, &state = where.state, &layout = where.layout](std::size_t i) {
                 if (i < names.size()) layout.set(auto_hide_panel(fitted(layout.get(), state.names), names[i]));
-            }});
+            },
+            .menu = &menu,
+            .menu_tab = open_menu});
     });
 }
 
@@ -608,8 +674,14 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
 }
 
 inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents) {
+    dock(layout, std::move(panels), std::move(documents), DockTabMenu{});
+}
+
+inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents,
+                              DockTabMenu tab_menu) {
     placed_.insert(&layout);
     auto state = std::make_shared<dock_builder::DockState>();
+    state->tab_menu = std::move(tab_menu);
     auto probe_panel = [&](const DockPanel& p) {
         // Built later, when the dock builds: run once now, as popups do, to learn the fields it
         // places (they count as placed by the view).
@@ -641,6 +713,7 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
     c.build_content = [state, shared_panels, &layout, &tree = tree_](Node& target) {
         state->links.clear();
         state->tabs.clear();
+        state->tab_menus.clear();
         state->splits.clear();
         state->side_bars.clear();
         state->grips_across.clear();

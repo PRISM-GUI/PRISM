@@ -267,6 +267,18 @@ std::vector<std::function<Connection(std::function<void()>)>> list_changes(List<
             [&items](std::function<void()> cb) { return items.on_move().connect([cb](std::size_t, std::size_t) { cb(); }); }};
 }
 
+// A tab bar with a context menu beside it, in a column of its own: a container's menu opens for
+// every widget under it, so the tabs' content would open the bar's menu too.
+inline Node bar_with_menu(Node bar, Field<ContextMenu>& menu, WidgetId& next_id) {
+    Node column;
+    column.id = next_id++;
+    column.is_leaf = false;
+    column.layout_kind = LayoutKind::Column;
+    column.children.push_back(std::move(bar));
+    column.children.push_back(node_leaf(menu, next_id));
+    return column;
+}
+
 } // namespace view_builder_detail
 
 // An editor's scroll, for a preview to follow (ViewBuilder::previewed_editor): its view as first
@@ -578,6 +590,13 @@ public:
 
     // Panels for a list the app grows and shrinks, an editor's open files: each name is a
     // closable panel of its own, which the user moves like any other.
+    // A dock's tab menu, for every tab: the app's items for a tab (by its name), after the built-in
+    // Close and Close others; `picked` gets the tab's name and the chosen item's text.
+    struct DockTabMenu {
+        std::function<std::vector<MenuItem>(std::string_view)> items{};
+        std::function<void(std::string_view, std::string_view)> picked{};
+    };
+
     struct DockDocuments {
         List<std::string>* names = nullptr;   // closing a document's panel removes its name
         std::function<std::string(const std::string&)> title{};   // its tab's text; the name if none
@@ -592,6 +611,7 @@ public:
     // and tab groups, then the documents' panels. Defined in app/dock_builder.hpp.
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels);
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents);
+    void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents, DockTabMenu tab_menu);
 
 public:
     // A right click anywhere in the current container opens this menu at the pointer.
@@ -1146,6 +1166,8 @@ public:
         std::function<void(std::size_t)> close{};             // its button, or a middle click on it
         std::function<void(std::size_t)> detach{};            // a double click, or the bar's button (shown tab)
         std::function<void(std::size_t)> auto_hide{};         // the bar's auto-hide button (shown tab)
+        Field<ContextMenu>* menu = nullptr;                   // its popup opens on a right press in the bar
+        std::function<void(std::optional<std::size_t>)> menu_tab{};   // that press: the tab under it, if any
     };
     void tabs(Field<TabBar<>>& field, std::invocable auto&& builder, TabActions drag) {
         switched_pages(field, builder, true, std::move(drag));
@@ -1254,10 +1276,11 @@ private:
             auto names_ptr = state->tab_names;
             bar.build_widget = [bar_build, names_ptr, closable = std::move(drag.closable),
                                 close = std::move(drag.close), detach = std::move(drag.detach),
-                                auto_hide = std::move(drag.auto_hide)](WidgetNode& wn) {
+                                auto_hide = std::move(drag.auto_hide), menu_tab = std::move(drag.menu_tab)](WidgetNode& wn) {
                 wn.tab_names = names_ptr;
                 if (detach) wn.get_or_create<TabBarEditState>().detach = detach;
                 if (auto_hide) wn.get_or_create<TabBarEditState>().auto_hide = auto_hide;
+                if (menu_tab) wn.get_or_create<TabBarEditState>().menu_tab = menu_tab;
                 if (close) {
                     auto& es = wn.get_or_create<TabBarEditState>();
                     es.close = close;
@@ -1285,7 +1308,8 @@ private:
                     return Rect{Point{x0, Y{0}}, Size{Width{x1.raw() - x0.raw()}, delegate_detail::widget_h(n)}};
                 };
             }
-            tabs_node.children.push_back(std::move(bar));
+            tabs_node.children.push_back(drag.menu ? view_builder_detail::bar_with_menu(std::move(bar), *drag.menu, tree_.next_id_)
+                                                   : std::move(bar));
         } else {
             Node none;
             none.id = tree_.next_id_++;

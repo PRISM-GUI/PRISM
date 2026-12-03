@@ -180,6 +180,8 @@ class Status(prism.Model):
 | `dock_layout(default)` | `vb.dock(h, [(name, title, fn), ...])` | the layout, as nested dicts |
 
 Each `fn` receives the `ViewBuilder` and places the page's widgets.
+A dock's `tab_menu=fn(name)` gives the app's items for a tab's right-click menu (strings, `"-"` a
+separator), after its Close and Close others; `on_tab_menu=fn(name, item)` hears the pick.
 
 ```python
 class App(prism.Model):

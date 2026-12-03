@@ -163,6 +163,10 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
                 return true;
             }
         }
+        if (mb->button == buttons::right && es.menu_tab) {
+            es.menu_tab(tab_at(node, mx));
+            return true;
+        }
         if (mb->button != buttons::left) return false;
         if (es.detach && mx >= es.detach_x_range.first && mx < es.detach_x_range.second && count > 0) {
             es.detach(selected);

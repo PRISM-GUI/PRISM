@@ -230,6 +230,8 @@ std::optional<Point> text_at(const SceneSnapshot& snap, std::string_view text) {
     for (auto& dl : snap.draw_lists)
         for (auto& c : dl->commands)
             if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->origin;
+    for (auto& c : snap.overlay.commands)   // an open menu's items: the popup's overlay
+        if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->origin;
     return std::nullopt;
 }
 
@@ -446,6 +448,26 @@ struct ClosableIde {
         });
     }
 };
+// Closable panels for the tab menu: files alone in its group; editor, search and log share one.
+struct TabMenuIde {
+    Field<Label<>> files{{"FILES"}};
+    Field<TextField<>> editor{{.value = "code"}};
+    Field<Label<>> search{{"SEARCH"}};
+    Field<Label<>> log{{"LOG"}};
+    Field<DockLayout> layout{{dock_split(false, {dock_group({"files"}), dock_group({"editor", "search", "log"})})}};
+    std::vector<std::string> picked;   // "tab: item", for each item of the app's that was chosen
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {
+            {"files", "Files", [&](WidgetTree::ViewBuilder& p) { p.widget(files); }, true},
+            {"editor", "Editor", [&](WidgetTree::ViewBuilder& p) { p.widget(editor); }},
+            {"search", "Search", [&](WidgetTree::ViewBuilder& p) { p.widget(search); }, true},
+            {"log", "Log", [&](WidgetTree::ViewBuilder& p) { p.widget(log); }, true},
+        }, {}, {.items = [](std::string_view) { return std::vector<MenuItem>{{.text = "Copy path"}}; },
+                .picked = [&](std::string_view tab, std::string_view item) {
+                    picked.push_back(std::string(tab) + ": " + std::string(item));
+                }});
+    }
+};
 } // namespace dock_test
 
 namespace {
@@ -500,6 +522,82 @@ TEST_CASE("a middle click on a closable tab closes it; on another, nothing") {
     route_event(tree, snap.get(), MouseButton{*files, buttons::middle, true});
     route_event(tree, snap.get(), MouseButton{*files, buttons::middle, false});
     CHECK(model.layout.get().closed == std::vector<std::string>{"files"});
+}
+
+namespace {
+void click(WidgetTree& tree, const SceneSnapshot& snap, Point p, uint8_t button) {
+    route_event(tree, &snap, MouseButton{p, button, true});
+    route_event(tree, &snap, MouseButton{p, button, false});
+}
+
+// A point inside the item whose text is drawn at `text`.
+Point on_item(Point text) { return Point{text.x + DX{4}, text.y + DY{4}}; }
+}
+
+TEST_CASE("a right press on a tab that is not shown, then Close: the panel closes and the shown one stays") {
+    TabMenuIde model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto tab = text_at(*snap, "Search");
+    REQUIRE(tab);
+    click(tree, *snap, *tab, buttons::right);
+    snap = tree.build_snapshot(600, 400, 2);
+    auto item = text_at(*snap, "Close");
+    REQUIRE(item);
+    click(tree, *snap, on_item(*item), buttons::left);
+    CHECK(model.layout.get().closed == std::vector<std::string>{"search"});
+    CHECK(model.layout.get().root.parts[1].panels == std::vector<std::string>{"editor", "log"});
+    CHECK(model.layout.get().root.parts[1].active == 0);   // the editor is still shown
+}
+
+TEST_CASE("Close others closes the other closable tabs of its group, not the tabs of other groups") {
+    TabMenuIde model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    click(tree, *snap, *text_at(*snap, "Search"), buttons::right);
+    snap = tree.build_snapshot(600, 400, 2);
+    auto item = text_at(*snap, "Close others");
+    REQUIRE(item);
+    click(tree, *snap, on_item(*item), buttons::left);
+    CHECK(model.layout.get().closed == std::vector<std::string>{"log"});   // editor is not closable
+    CHECK(model.layout.get().root.parts[0].panels == std::vector<std::string>{"files"});
+    CHECK(model.layout.get().root.parts[1].panels == std::vector<std::string>{"editor", "search"});
+}
+
+TEST_CASE("a tab with no close button has no Close item; Close others is still offered") {
+    TabMenuIde model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    click(tree, *snap, *text_at(*snap, "Editor"), buttons::right);
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK_FALSE(text_at(*snap, "Close"));
+    CHECK(text_at(*snap, "Close others"));
+}
+
+TEST_CASE("the app's items come after a separator; picking one reports the tab's name and the item") {
+    TabMenuIde model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    click(tree, *snap, *text_at(*snap, "Search"), buttons::right);
+    snap = tree.build_snapshot(600, 400, 2);
+    auto item = text_at(*snap, "Copy path");
+    REQUIRE(item);
+    click(tree, *snap, on_item(*item), buttons::left);
+    CHECK(model.picked == std::vector<std::string>{"search: Copy path"});
+    CHECK(model.layout.get().closed.empty());
+}
+
+TEST_CASE("a right press in a panel's content opens no tab menu") {
+    TabMenuIde model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    click(tree, *snap, *text_at(*snap, "FILES"), buttons::right);
+    CHECK(tree.popup_owner() == 0);
 }
 
 TEST_CASE("dropping a tab on a group's guide button splits the group that way") {
@@ -1483,6 +1581,22 @@ TEST_CASE("documents: a file's close button takes it out of the list; the file s
     CHECK(text_rect(*snap, "OPEN A FILE"));
     CHECK(model.layout.get().root.parts[0].parts[1].panels == std::vector<std::string>{"start"});
     CHECK(model.current.get() == "");
+}
+
+TEST_CASE("documents: Close on a tab that is not shown closes its file; the shown one stays") {
+    Editor model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    model.opens("a.py");
+    model.opens("b.py");
+    auto snap = tree.build_snapshot(600, 400, 1);
+    click(tree, *snap, *text_at(*snap, "a.py!"), buttons::right);
+    snap = tree.build_snapshot(600, 400, 2);
+    auto item = text_at(*snap, "Close");
+    REQUIRE(item);
+    click(tree, *snap, on_item(*item), buttons::left);
+    CHECK(std::vector<std::string>(model.open.begin(), model.open.end()) == std::vector<std::string>{"b.py"});
+    CHECK(model.current.get() == "b.py");
 }
 
 namespace {

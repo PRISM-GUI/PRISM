@@ -4970,6 +4970,26 @@ def test_a_dock_gives_each_open_document_a_panel_of_its_own():
     assert "B.PY" in texts and "TEXT OF b.py" in texts and "OPEN A FILE" not in texts
 
 
+def test_a_dock_tab_menu_asks_the_app_for_the_tab_a_right_click_is_on():
+    asked = []
+
+    class Ide(prism.Model):
+        files = prism.field("FILES")
+        log = prism.field("LOG")
+        layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"), prism.dock_group("log")))
+
+        def view(self, vb):
+            vb.dock(
+                self.layout,
+                [("files", "Files", lambda p: p.widget(self.files)), ("log", "Log", lambda p: p.widget(self.log))],
+                tab_menu=lambda name: asked.append(name) or ["Copy path", "-", "Pin"],
+                on_tab_menu=lambda name, item: None,
+            )
+
+    prism._click(Ide(), "Log", right=True)
+    assert asked == ["log"]
+
+
 # --- labels, text areas, tabs, dialogs ---------------------------------------------------
 
 

@@ -275,6 +275,36 @@ inline ViewBuilder::DockDocuments py_dock_documents(nb::object documents, nb::ob
     return docs;
 }
 
+// vb.dock's tab_menu and on_tab_menu: items(name) gives the app's items for a tab (strings, "-" a
+// separator); picked(name, item) runs when one is chosen.
+inline ViewBuilder::DockTabMenu py_dock_tab_menu(nb::object items, nb::object picked) {
+    ViewBuilder::DockTabMenu menu;
+    if (!items.is_none()) {
+        auto fn = std::make_shared<PyHolder>(std::move(items));
+        menu.items = [fn](std::string_view name) {
+            nb::gil_scoped_acquire gil;
+            std::vector<MenuItem> out;
+            try {
+                for (auto item : fn->obj(nb::cast(std::string(name)))) {
+                    auto text = nb::cast<std::string>(item);
+                    out.push_back(text == "-" ? MenuItem{.separator = true} : MenuItem{.text = text});
+                }
+            }
+            catch (...) { report_python_callback_error(); }
+            return out;
+        };
+    }
+    if (!picked.is_none()) {
+        auto fn = std::make_shared<PyHolder>(std::move(picked));
+        menu.picked = [fn](std::string_view name, std::string_view item) {
+            nb::gil_scoped_acquire gil;
+            try { fn->obj(nb::cast(std::string(name)), nb::cast(std::string(item))); }
+            catch (...) { report_python_callback_error(); }
+        };
+    }
+    return menu;
+}
+
 inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
                                       bool closable, bool reorderable) {
     if (!nb::isinstance<BoundList<std::string>>(files))

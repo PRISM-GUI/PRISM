@@ -399,6 +399,8 @@ struct PRISM_SHARED_TYPE TabBarEditState {
     // Auto-hiding (a dock's tab onto a side bar): the button left of the detach one, for the tab shown.
     std::function<void(size_t)> auto_hide{};
     std::pair<X, X> auto_hide_x_range{};
+    // A right press in the bar: the tab under it, none past the last one (its menu, see vb.tabs).
+    std::function<void(std::optional<size_t>)> menu_tab{};
 };
 
 // Type-erased ephemeral widget state stored in WidgetNode::edit_state.

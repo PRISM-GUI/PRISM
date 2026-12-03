@@ -142,6 +142,34 @@ Groups left empty go away, and a split left with one part becomes that part.
   docks it again, and so does closing the window.
 - A closable panel's tab has a close button; a middle click closes it too.
 
+## Tab menu
+
+A right press on a tab opens a menu for that tab, even when it is not the one shown.
+The menu starts with the built-in items: **Close**, if the tab has a close button, and
+**Close others**, if another closable tab of its group does. After a separator come the
+app's own items. The app gives them with `tab_menu`, a function of the tab's name, and
+hears the pick in `on_tab_menu`, which gets the tab's name and the chosen item's text:
+
+```cpp
+vb.dock(layout, panels, documents,
+        {.items = [](std::string_view name) {
+             return std::vector<ui::MenuItem>{{.text = "Copy path"}, {.separator = true}, {.text = "Pin"}};
+         },
+         .picked = [&](std::string_view name, std::string_view item) { run(name, item); }});
+```
+
+In Python, `tab_menu` returns a list of strings (`"-"` is a separator) and `on_tab_menu`
+takes the name and the item:
+
+```python
+vb.dock(self.layout, panels, documents=..., document=...,
+        tab_menu=lambda name: ["Copy path", "-", "Pin"],
+        on_tab_menu=lambda name, item: self.run(name, item))
+```
+
+Both arguments are optional: without them the menu has the built-in items only, and a
+tab with nothing to offer opens no menu.
+
 ## Auto-hide
 
 A panel can leave the dock for a **side bar**, as in Qt Advanced Docking System or an IDE's
