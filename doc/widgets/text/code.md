@@ -96,6 +96,34 @@ A deletion has no lines left to mark, so its count is 0 and the notch sits above
 The colours are the theme's `line_added`, `line_modified` and `line_deleted`. From Python:
 `doc.set_line_changes([(4, 2, "added"), (9, 0, "deleted")])`.
 
+## A preview beside the editor
+
+`vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text
+beside it, in a split: what `preview` builds while `shown` is true, such as a Markdown rendering
+or a graph. A **Preview** button in the editor's top right corner shows or hides it. The editor
+stays the same widget either way: its caret, selection and scroll stay.
+
+```cpp
+struct Note {
+    text::Document source{"# Title\n\nSome text"};
+    text::Document rendered = text::markdown("# Title\n\nSome text");
+    Field<bool> preview{true};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.previewed_editor(source, "markdown", preview,
+                            [&](WidgetTree::ViewBuilder& p) { p.text_view(rendered).follow_editor(); });
+    }
+};
+```
+
+The app renders the preview again as the source changes, for example after a pause in typing.
+`.follow_editor()` scrolls a text view in the preview along with the editor: to the block made
+from the editor's top line, by each block's `source_line`, which `text::markdown` sets. Scrolled
+by the user, the preview stays there until the editor scrolls again. A document without source
+lines follows line for line.
+
+In Python: `vb.code_editor(h, "markdown", preview=lambda p: p.text_view(r, follow_editor=True),
+preview_shown=True)`, where `preview_shown` is a `prism.field(bool)` or where it starts.
+
 ## Your own highlighter
 
 A highlighter is one function: it takes a line and the state the line before ended in

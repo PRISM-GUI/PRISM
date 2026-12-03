@@ -5000,6 +5000,27 @@ def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders()
     assert [r.label for r in b.files.rows()] == ["src", "main.cpp"]
 
 
+def test_a_code_editor_with_a_preview_shows_it_beside_and_its_button_hides_it():
+    class Page(prism.Model):
+        source = prism.document("# Title\n\nSome text")
+        rendered = prism.document("# Title\n\nSome text", markdown=True)
+        shown = prism.field(True)
+
+        def view(self, vb):
+            vb.code_editor(self.source, "markdown",
+                           preview=lambda p: p.text_view(self.rendered, follow_editor=True),
+                           preview_shown=self.shown)
+
+    page = Page()
+    texts = prism._texts(page)
+    assert "Preview" in texts
+    assert texts.count("Some text") == 2  # the editor's line and the preview's paragraph
+    page.shown.value = False
+    texts = prism._texts(page)
+    assert "Preview" in texts
+    assert texts.count("Some text") == 1
+
+
 def test_a_table_source_without_header_gets_empty_titles():
     class NoHeader:
         def column_count(self):

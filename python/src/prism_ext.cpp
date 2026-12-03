@@ -689,17 +689,45 @@ static void bind_view(nb::module_& m) {
              "Edit a document field (prism.document()): a caret, selection, undo, the mouse. rich: "
              "Ctrl+B/I/E style the selection, \"# \" or \"- \" at a line's start makes a heading or a "
              "list item. rows: so many lines tall (inside a scroll area); 0 fills the space.")
-        .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows) {
-                auto handle = vb.code_editor(as_document(h, "ViewBuilder.code_editor").bound(), language);
+        .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
+                               nb::object preview_shown) {
+                auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
+                if (!preview.is_none()) {
+                    // Run on each build of the preview, on the logic thread; PyHolder releases the
+                    // callable safely from any thread.
+                    auto holder = std::make_shared<PyHolder>(nb::cast<nb::callable>(preview));
+                    auto build = [holder](ViewBuilder& p) {
+                        nb::gil_scoped_acquire gil;
+                        try { holder->obj(nb::cast(&p, nb::rv_policy::reference)); }
+                        catch (...) { report_python_callback_error(); }
+                    };
+                    if (nb::isinstance<BoundField<bool>>(preview_shown))
+                        vb.previewed_editor(doc, language, *nb::cast<BoundField<bool>&>(preview_shown).field, build);
+                    else
+                        vb.previewed_editor(doc, language, nb::cast<bool>(preview_shown), build);
+                    return;
+                }
+                auto handle = vb.code_editor(doc, language);
                 if (rows > 0) std::move(handle).rows(rows);
-            }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0,
+            }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
+             nb::arg("preview_shown") = true,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
-             "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets.")
-        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows) {
+             "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
+             "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
+             "Markdown rendering, a graph); a Preview button in the editor's corner shows or hides it. "
+             "preview_shown: a bool field (prism.field(True)) holding whether it shows, or where it "
+             "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor.")
+        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
                 if (rows > 0) std::move(handle).rows(rows);
-            }, nb::arg("handle"), nb::arg("rows") = 0,
-             "Show a document field, read-only: only the lines in sight are laid out.")
+                if (follow_editor) {
+                    if (!handle.previewed) throw nb::value_error("text_view(follow_editor=True): only in a code_editor's preview");
+                    std::move(handle).follow_editor();
+                }
+            }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("follow_editor") = false,
+             "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
+             "in a code_editor's preview, scroll to the block made from the editor's top line "
+             "(by the blocks' source lines, which a Markdown document has).")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
         .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter){ py_tree_dispatch(vb, h, detail, filter); },

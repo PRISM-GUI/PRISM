@@ -167,3 +167,33 @@ TEST_CASE("an empty document shows the placeholder, muted; any text replaces it"
     view.draw(dl, window, theme);
     CHECK_FALSE(draws_text(dl, "Select a file"));
 }
+
+TEST_CASE("line_at_top: the block at the view's top and how far into it; scroll_to_line goes back there") {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    view.scroll = core::DY{21.f * 10 + 10.5f};
+    CHECK(view.line_at_top() == doctest::Approx(10.5));
+    view.scroll_to_line(42.25);
+    CHECK(view.scroll.raw() == doctest::Approx(21.f * 42.25f));
+    CHECK(view.line_at_top() == doctest::Approx(42.25));
+}
+
+TEST_CASE("preview_line: a source line to the preview block made from it, and how far into it") {
+    std::vector<Block> blocks;
+    for (int line : {0, 2, 5, 6})
+        blocks.push_back(Block{.text = "b", .source_line = line});
+    Document preview{std::move(blocks)};
+    CHECK(preview_line(preview, 0.0) == doctest::Approx(0.0));
+    CHECK(preview_line(preview, 1.0) == doctest::Approx(0.5));   // halfway through block 0's two lines
+    CHECK(preview_line(preview, 3.5) == doctest::Approx(1.5));   // block 1 covers lines 2-4
+    CHECK(preview_line(preview, 5.0) == doctest::Approx(2.0));
+    CHECK(preview_line(preview, 6.5) == doctest::Approx(3.5));   // the last block: one line
+    CHECK(preview_line(preview, 50.0) == doctest::Approx(4.0));  // past the end: the end
+}
+
+TEST_CASE("preview_line without source lines: the same line") {
+    Document plain{numbered_lines(10)};
+    CHECK(preview_line(plain, 3.25) == doctest::Approx(3.25));
+}

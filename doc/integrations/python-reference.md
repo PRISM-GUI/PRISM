@@ -405,8 +405,8 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0)` | Edits a document. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
-| `code_editor(h, language="", rows=0)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. |
-| `text_view(h, rows=0)` | Shows a document, read-only. |
+| `code_editor(h, language="", rows=0, preview=None, preview_shown=True)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. |
+| `text_view(h, rows=0, follow_editor=False)` | Shows a document, read-only; `follow_editor=True` in a code_editor preview scrolls with the editor. |
 
 ## Running
 

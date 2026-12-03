@@ -269,11 +269,19 @@ std::vector<std::function<Connection(std::function<void()>)>> list_changes(List<
 
 } // namespace view_builder_detail
 
+// An editor's scroll, for a preview to follow (ViewBuilder::previewed_editor): its view as first
+// built (kept across rebuilds) and the source line at its top (text::View::line_at_top).
+struct EditorScroll {
+    std::shared_ptr<text::View> view;
+    Field<double> top{0.0};
+};
+
 class ViewBuilder {
     WidgetTree& tree_;
     Node& target_;
     std::vector<Node*> stack_;
     std::set<const void*> placed_;
+    std::shared_ptr<EditorScroll> previewed_;   // set while a previewed_editor's preview builds
     TabsState* current_tabs_state_ = nullptr;
     NodeBoardParts* board_ = nullptr;   // set while a node_board builds its cards: vb.port records there
 
@@ -387,6 +395,7 @@ public:
         std::set<const void*>& placed_ref;
         std::shared_ptr<text::View> view;
         std::shared_ptr<text::Editor> editor{};   // null for a text_view
+        std::shared_ptr<EditorScroll> previewed{};   // inside a previewed_editor's preview: its editor
         TextHandle&& rows(int n) && {
             node_ref.canvas_min_height = static_cast<float>(n) * text_line_estimate + 2.f * text_padding;
             return std::move(*this);
@@ -416,6 +425,10 @@ public:
             return std::move(*this);
         }
         TextHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
+        // In a previewed_editor's preview: scrolls to the block made from the editor's top line
+        // (text::preview_line, by the blocks' source_line) as the editor scrolls. Scrolled by the
+        // user, it stays until the editor scrolls again.
+        TextHandle&& follow_editor() &&;
         // Completion (text/complete.hpp): a list under the caret as a word is typed, or on
         // Ctrl+Space, ranked against it. `source` lists what could go at the caret; or always
         // these words. An editor's only: a text_view is not typed in.
@@ -849,6 +862,19 @@ public:
     // Code shown, not edited: `language`'s colors, selectable and copyable, no gutter or minimap
     // (a snippet in a page). .rows(n) for its height in a scroll area.
     TextHandle code_view(text::Document& doc, std::string_view language = {});
+
+    // A code editor with a preview of its text beside it, in a split: what `preview` builds while
+    // `shown` is true (a Markdown rendering, a graph). A "Preview" button in the editor's top
+    // right corner shows or hides it. In `preview`, text_view(...).follow_editor() scrolls along
+    // with the editor. The editor is the same widget either way: its caret and scroll stay.
+    void previewed_editor(text::Document& doc, std::string_view language, Field<bool>& shown,
+                          std::function<void(ViewBuilder&)> preview);
+    // The same, the shown flag its own, starting at `shown` (an editor made at run time).
+    void previewed_editor(text::Document& doc, std::string_view language, bool shown,
+                          std::function<void(ViewBuilder&)> preview) {
+        auto own = std::make_shared<Field<bool>>(shown);
+        previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); });
+    }
 
     template <typename T>
         requires requires(T& t, DrawList& dl, Rect r, const WidgetNode& n) {

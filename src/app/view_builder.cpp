@@ -547,6 +547,110 @@ ViewBuilder::TextHandle ViewBuilder::text_editor(text::Document& doc, text::Edit
 ViewBuilder::TextHandle ViewBuilder::text_view(text::Document& doc, text::ViewOptions options) {
     auto view = std::make_shared<text::View>(doc, options);
     current_parent().children.push_back(text_view_node(doc, view, tree_.next_id_));
-    return {current_parent().children.back(), placed_, view};
+    return {current_parent().children.back(), placed_, view, nullptr, previewed_};
+}
+
+namespace {
+// Runs `after` once the node's record has drawn it (its view's scroll is current then).
+void after_record(Node& n, std::function<void(WidgetNode&)> after) {
+    n.build_widget = [build = std::move(n.build_widget), after = std::move(after)](WidgetNode& wn) {
+        build(wn);
+        wn.record = [record = std::move(wn.record), after](WidgetNode& node) {
+            record(node);
+            after(node);
+        };
+    };
+}
+
+// The editor's top line published as it scrolls.
+void publish_top(Node& editor, std::shared_ptr<EditorScroll> scroll) {
+    after_record(editor, [scroll](WidgetNode&) {
+        const double top = scroll->view->line_at_top();
+        if (top != scroll->top.get()) scroll->top.set(top);
+    });
+}
+} // namespace
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::follow_editor() && {
+    assert(previewed && ".follow_editor() is for a text_view in a previewed_editor's preview");
+    if (!previewed) return std::move(*this);
+    node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(previewed->top));
+    auto applied = std::make_shared<double>(-1.0);   // the editor line last followed
+    // Before the draw: the view scrolls to the editor's line, then draws there.
+    node_ref.build_widget = [build = std::move(node_ref.build_widget), scroll = previewed, view = view,
+                             applied](WidgetNode& wn) {
+        build(wn);
+        wn.record = [record = std::move(wn.record), scroll, view, applied](WidgetNode& node) {
+            const double top = scroll->top.get();
+            if (top != *applied) {
+                *applied = top;
+                view->scroll_to_line(text::preview_line(view->document(), top));
+            }
+            record(node);
+        };
+        wn.record(wn);
+    };
+    return std::move(*this);
+}
+
+void ViewBuilder::previewed_editor(text::Document& doc, std::string_view language, Field<bool>& shown,
+                                   std::function<void(ViewBuilder&)> preview) {
+    struct State {
+        std::shared_ptr<EditorScroll> scroll = std::make_shared<EditorScroll>();
+        Field<Button> toggle;
+        std::vector<Connection> links;
+        bool built = false;
+    };
+    auto state = std::make_shared<State>();
+    state->toggle.set(Button{.text = "Preview", .primary = false, .checked = shown.get()});
+    state->links.push_back(state->toggle.on_change().connect([&shown](const Button& b) {
+        if (b.checked && *b.checked != shown.get()) shown.set(*b.checked);
+    }));
+    state->links.push_back(shown.on_change().connect([weak = std::weak_ptr<State>(state)](const bool& on) {
+        auto state = weak.lock();
+        if (!state) return;
+        auto b = state->toggle.get();
+        if (b.checked == on) return;
+        b.checked = on;
+        state->toggle.set(b);
+    }));
+    placed_.insert(&shown);
+    auto built_shown = std::make_shared<std::optional<bool>>();
+    const std::string key = "previewed_editor:" + std::to_string(reinterpret_cast<std::uintptr_t>(state.get()));
+    Node c;
+    c.id = tree_.next_id_++;
+    c.is_leaf = false;
+    c.layout_kind = LayoutKind::Column;
+    c.on_change = view_builder_detail::adapt_on_change(shown);
+    c.content_stale = [&shown, built_shown] { return *built_shown != shown.get(); };
+    c.build_content = [&tree = tree_, &doc, lang = std::string(language), &shown, preview = std::move(preview), state,
+                       built_shown, key](Node& target) {
+        *built_shown = shown.get();
+        ViewBuilder vb{tree, target};
+        // The button row lies over the editor's top, left of its minimap.
+        vb.layers([] { return std::vector<Rect>{Rect{Point{X{0}, Y{0}}, Size{Width{1e6f}, Height{34.f}}}}; }, [&] {
+            vb.hstack([&] {
+                vb.keep_as(key, [&] {
+                    auto editor = vb.code_editor(doc, lang);
+                    if (!state->scroll->view) {   // the first build's editor is the one kept
+                        state->scroll->view = editor.view;
+                        publish_top(editor.node_ref, state->scroll);
+                    }
+                });
+                if (shown.get()) {
+                    vb.handle();
+                    vb.previewed_ = state->scroll;
+                    vb.vstack([&] { preview(vb); });
+                    vb.previewed_.reset();
+                }
+            });
+            vb.hstack([&] {
+                vb.spacer();
+                vb.widget(state->toggle);
+                vb.gap(shown.get() ? 8.f : 100.f);   // clear of the minimap, when it is at the right edge
+            });
+        });
+    };
+    current_parent().children.push_back(std::move(c));
 }
 } // namespace prism::app

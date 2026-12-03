@@ -108,3 +108,14 @@ TEST_CASE("review: an empty list item is kept, with its marker") {
     CHECK(doc[1].text.empty());
     CHECK(doc[1].info == "\xE2\x80\xA2");
 }
+
+TEST_CASE("each block keeps the source line it starts on, a code block's lines theirs") {
+    auto doc = markdown("# Title\n\nSome text\nmore\n\n- a\n- b\n\n```cpp\nx\ny\n```\n");
+    REQUIRE(doc.size() == 6);
+    CHECK(doc[0].source_line == 0);   // Title
+    CHECK(doc[1].source_line == 2);   // Some text more
+    CHECK(doc[2].source_line == 5);   // a
+    CHECK(doc[3].source_line == 6);   // b
+    CHECK(doc[4].source_line == 9);   // x
+    CHECK(doc[5].source_line == 10);  // y
+}

@@ -592,4 +592,35 @@ void View::reveal(Position p) {
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
 }
 
+double View::line_at_top() {
+    auto at = heights_.seek([](const Heights& h) { return h.height; }, scroll.raw());
+    if (at.index >= doc_.size()) return static_cast<double>(doc_.size());
+    const float h = heights_[at.index];
+    const float into = scroll.raw() - block_top(at.index);
+    return static_cast<double>(at.index) + (h > 0.f ? std::clamp(into / h, 0.f, 1.f) : 0.f);
+}
+
+void View::scroll_to_line(double line) {
+    line = std::clamp(line, 0.0, static_cast<double>(doc_.size()));
+    const auto i = static_cast<std::size_t>(line);
+    if (i >= doc_.size()) {
+        scroll = DY{heights_.total().height};   // the draw holds it at the end
+        return;
+    }
+    scroll = DY{block_top(i) + static_cast<float>(line - static_cast<double>(i)) * heights_[i]};
+}
+
+double preview_line(const Document& preview, double line) {
+    std::vector<std::pair<std::size_t, int>> made;   // block, its source line
+    for (std::size_t i = 0; i < preview.size(); ++i)
+        if (preview[i].source_line >= 0) made.emplace_back(i, preview[i].source_line);
+    if (made.empty()) return line;
+    auto after = std::ranges::upper_bound(made, line, {}, [](const auto& m) { return static_cast<double>(m.second); });
+    if (after == made.begin()) return static_cast<double>(made.front().first);
+    auto [block, first] = *std::prev(after);
+    const double next = after == made.end() ? first + 1 : after->second;
+    const double into = next > first ? (line - first) / (next - first) : 0.0;
+    return static_cast<double>(block) + std::clamp(into, 0.0, 1.0);
+}
+
 } // namespace prism::text

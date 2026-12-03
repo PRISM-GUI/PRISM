@@ -61,6 +61,7 @@ struct Block {
     BlockKind kind = BlockKind::paragraph;
     int level = 0;               // a heading's level (1-6), a list item's depth
     std::string info{};          // a code block's language; a list item's marker ("•", "3.", "☑")
+    int source_line = -1;        // made from a source's line (text::markdown's, from 0); -1: not
     std::uint64_t version = 0;   // new at each change: what a layout cache keys on
 };
 

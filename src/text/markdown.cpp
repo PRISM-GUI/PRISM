@@ -49,6 +49,9 @@ const char* bullet(int depth) {
     return marks[depth % 3];
 }
 
+// The source line a node starts on, from 0 (cmark counts from 1).
+int line_of(cmark_node* n) { return cmark_node_get_start_line(n) - 1; }
+
 // Where a block sits: inside quotes, inside list items (depth), and the marker its first
 // paragraph takes when it opens a list item.
 struct Place {
@@ -72,14 +75,14 @@ struct Walker {
         switch (cmark_node_get_type(n)) {
         case CMARK_NODE_PARAGRAPH: paragraph(n, place); break;
         case CMARK_NODE_HEADING: {
-            Block b{.kind = BlockKind::heading, .level = cmark_node_get_heading_level(n)};
+            Block b{.kind = BlockKind::heading, .level = cmark_node_get_heading_level(n), .source_line = line_of(n)};
             inlines(n, b);
             out.push_back(std::move(b));
             break;
         }
-        case CMARK_NODE_CODE_BLOCK: code(literal(n), cmark_node_get_fence_info(n)); break;
-        case CMARK_NODE_HTML_BLOCK: code(literal(n), "html"); break;
-        case CMARK_NODE_THEMATIC_BREAK: out.push_back(Block{.kind = BlockKind::rule}); break;
+        case CMARK_NODE_CODE_BLOCK: code(literal(n), cmark_node_get_fence_info(n), first_code_line(n)); break;
+        case CMARK_NODE_HTML_BLOCK: code(literal(n), "html", line_of(n)); break;
+        case CMARK_NODE_THEMATIC_BREAK: out.push_back(Block{.kind = BlockKind::rule, .source_line = line_of(n)}); break;
         case CMARK_NODE_BLOCK_QUOTE: {
             Place inner = place;
             inner.quote = true;
@@ -94,7 +97,7 @@ struct Walker {
     }
 
     void paragraph(cmark_node* n, const Place& place) {
-        Block b;
+        Block b{.source_line = line_of(n)};
         inlines(n, b);
         if (place.depth >= 0) {
             b.kind = place.item_kind;
@@ -106,14 +109,23 @@ struct Walker {
         out.push_back(std::move(b));
     }
 
-    void code(const std::string& text, const char* info) {
+    // A code block's first line of code: after its opening fence, if it has one.
+    static int first_code_line(cmark_node* n) {
+        int length = 0, offset = 0;
+        char fence = 0;
+        return line_of(n) + (cmark_node_get_fenced(n, &length, &offset, &fence) ? 1 : 0);
+    }
+
+    void code(const std::string& text, const char* info, int first_line) {
         std::size_t start = 0;
+        int line = first_line;
         const std::string lang = info ? info : "";
         const std::size_t end = !text.empty() && text.back() == '\n' ? text.size() - 1 : text.size();
         while (start <= end) {
             std::size_t nl = text.find('\n', start);
             if (nl == std::string::npos || nl > end) nl = end;
-            out.push_back(Block{.text = text.substr(start, nl - start), .kind = BlockKind::code, .info = lang});
+            out.push_back(Block{.text = text.substr(start, nl - start), .kind = BlockKind::code, .info = lang,
+                                .source_line = line++});
             start = nl + 1;
         }
     }
@@ -134,7 +146,8 @@ struct Walker {
             // still a line with its marker.
             cmark_node* first = cmark_node_first_child(item);
             if (!first || cmark_node_get_type(first) != CMARK_NODE_PARAGRAPH) {
-                out.push_back(Block{.kind = inner.item_kind, .level = inner.depth, .info = inner.marker});
+                out.push_back(Block{.kind = inner.item_kind, .level = inner.depth, .info = inner.marker,
+                                    .source_line = line_of(item)});
                 inner.marker.clear();
             }
             children(item, inner);
@@ -143,7 +156,8 @@ struct Walker {
 
     void table(cmark_node* n) {
         for (cmark_node* row = cmark_node_first_child(n); row; row = cmark_node_next(row)) {
-            Block b{.kind = BlockKind::table_row, .level = cmark_gfm_extensions_get_table_row_is_header(row) ? 1 : 0};
+            Block b{.kind = BlockKind::table_row, .level = cmark_gfm_extensions_get_table_row_is_header(row) ? 1 : 0,
+                    .source_line = line_of(row)};
             for (cmark_node* cell = cmark_node_first_child(row); cell; cell = cmark_node_next(cell)) {
                 if (cell != cmark_node_first_child(row)) b.text += '\t';
                 inlines(cell, b);

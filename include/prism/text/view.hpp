@@ -111,6 +111,10 @@ public:
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
     void reveal(Position p);                                        // scrolls p into sight
+    // The scroll as a line: the block at the view's top and how far into it (12.5: halfway down
+    // block 12), and back. What a preview following an editor goes by (preview_line).
+    [[nodiscard]] double line_at_top();
+    void scroll_to_line(double line);
 
     [[nodiscard]] Document& document() { return doc_; }
     [[nodiscard]] const ViewOptions& options() const { return options_; }
@@ -194,5 +198,11 @@ private:
     void draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const Range& r,
                    render::Color color, float dx) const;
 };
+
+// Where source line `line` (12.5: halfway down line 12) is in `preview`, a document made from
+// that source (text::markdown): the block holding it and how far into it, by the blocks'
+// source_line. A document with none is the source itself: the same line.
+// simplify: scans the blocks at each call; fine for a page, an index for a huge document.
+[[nodiscard]] double preview_line(const Document& preview, double line);
 
 } // namespace prism::text
