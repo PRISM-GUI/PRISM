@@ -40,11 +40,13 @@ enum class DockSide : std::uint8_t { Left, Right, Top, Bottom };
 
 // A panel out of the dock, a tab on the side bar of `side`; shown over the dock when opened, `size`
 // across (0: the default for its side). `mates` shared its group: it docks back beside them.
+// Alone in its group, it docks back on its side of `beside`, a panel of the group next to it.
 struct AutoHidden {
     std::string name;
     DockSide side = DockSide::Left;
     float size = 0.f;
     std::vector<std::string> mates{};
+    std::string beside{};
     bool operator==(const AutoHidden&) const = default;
 };
 
@@ -442,18 +444,44 @@ inline DockZone zone_of(DockSide side) {
 }
 } // namespace dock_detail
 
-// The dock edge panel `name`'s group is nearest to: the first part of a side-by-side split is on
-// the left, its last on the right (above and below for a stacked one); a part in between, deeper.
-// A group alone, or no such panel: the left.
-inline DockSide nearest_side(const DockNode& root, const std::string& name) {
-    const DockNode* n = &root;
-    while (!is_group(*n)) {
-        auto it = std::ranges::find_if(n->parts, [&](const DockNode& p) { return dock_detail::holds(p, name); });
-        if (it == n->parts.end()) break;
-        if (it == n->parts.begin()) return n->vertical ? DockSide::Top : DockSide::Left;
-        if (it + 1 == n->parts.end()) return n->vertical ? DockSide::Bottom : DockSide::Right;
+namespace dock_detail {
+// A panel of the group next to panel `name`'s group, on the far side from `side`, when both are
+// parts of one split along that side; else none.
+inline std::string beside_of(const DockNode& root, const std::string& name, DockSide side) {
+    const DockNode* parent = nullptr;
+    for (const DockNode* n = &root; !is_group(*n);) {
+        auto it = std::ranges::find_if(n->parts, [&](const DockNode& p) { return holds(p, name); });
+        if (it == n->parts.end()) return {};
+        parent = n;
         n = &*it;
     }
+    if (!parent || parent->vertical != (side == DockSide::Top || side == DockSide::Bottom)) return {};
+    auto& parts = parent->parts;
+    auto at = std::ranges::find_if(parts, [&](const DockNode& p) { return holds(p, name); }) - parts.begin();
+    bool toward_start = side == DockSide::Left || side == DockSide::Top;
+    auto next = toward_start ? at + 1 : at - 1;
+    if (toward_start ? at != 0 : at + 1 != std::ssize(parts)) return {};
+    if (next < 0 || next >= std::ssize(parts) || !is_group(parts[next]) || parts[next].panels.empty()) return {};
+    return parts[next].panels.front();
+}
+} // namespace dock_detail
+
+// The dock edge panel `name`'s group lies along: the edges it touches (first part of every
+// side-by-side split on its way: the left; last: the right; likewise top and bottom for stacked
+// splits), leaving out a direction it spans end to end; the left or right first, where side
+// panels go. A group touching none, or no such panel: the left.
+inline DockSide nearest_side(const DockNode& root, const std::string& name) {
+    bool left = true, right = true, top = true, bottom = true;
+    for (const DockNode* n = &root; !is_group(*n);) {
+        auto it = std::ranges::find_if(n->parts, [&](const DockNode& p) { return dock_detail::holds(p, name); });
+        if (it == n->parts.end()) return DockSide::Left;
+        bool first = it == n->parts.begin(), last = it + 1 == n->parts.end();
+        (n->vertical ? top : left) &= first;
+        (n->vertical ? bottom : right) &= last;
+        n = &*it;
+    }
+    if (left != right) return left ? DockSide::Left : DockSide::Right;
+    if (top != bottom) return top ? DockSide::Top : DockSide::Bottom;
     return DockSide::Left;
 }
 
@@ -483,6 +511,7 @@ inline DockLayout auto_hide_panel(DockLayout layout, const std::string& name, st
         layout.auto_hidden.erase(it);
     } else if (auto* from = dock_detail::group_of(layout.root, name)) {
         entry.side = nearest_side(layout.root, name);
+        if (from->panels.size() == 1) entry.beside = dock_detail::beside_of(layout.root, name, entry.side);
         std::ranges::copy_if(from->panels, std::back_inserter(entry.mates), [&](const std::string& p) { return p != name; });
         std::erase(from->panels, name);
         std::vector<std::string> left, seen;
@@ -502,7 +531,8 @@ inline DockLayout auto_hide_panel(DockLayout layout, const std::string& name, st
 }
 
 // The layout with auto-hidden panel `name` docked again: shown beside the first of its mates
-// still docked, else along the whole side of the dock its side bar is on.
+// still docked, else on its side of the group holding `beside`, else along the whole side of the
+// dock its side bar is on.
 inline DockLayout dock_auto_hidden(DockLayout layout, const std::string& name) {
     auto it = std::ranges::find(layout.auto_hidden, name, &AutoHidden::name);
     if (it == layout.auto_hidden.end()) return layout;
@@ -514,6 +544,10 @@ inline DockLayout dock_auto_hidden(DockLayout layout, const std::string& name) {
             group->active = group->panels.size() - 1;
             return layout;
         }
+    if (auto* next = entry.beside.empty() ? nullptr : dock_detail::group_of(layout.root, entry.beside)) {
+        next->panels.push_back(name);
+        return move_panel(std::move(layout), name, entry.beside, dock_detail::zone_of(entry.side));
+    }
     dock_detail::first_group(layout.root).panels.push_back(name);
     return dock_panel_at_edge(std::move(layout), name, dock_detail::zone_of(entry.side));
 }

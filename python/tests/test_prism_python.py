@@ -4755,7 +4755,7 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
     assert ide.layout.auto_hidden == []
     assert ide.layout.auto_open == ""
     ide.layout.value = prism.dock_group("editor", "log")
-    files = {"name": "files", "side": "left", "size": 0.0, "mates": ["log"]}
+    files = {"name": "files", "side": "left", "size": 0.0, "mates": ["log"], "beside": "editor"}
     ide.layout.auto_hidden = [files]
     assert ide.layout.auto_hidden == [files]
     texts = prism._texts(ide)
@@ -4765,7 +4765,7 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
     assert ide.layout.auto_open == "files"
     assert "FILES" in prism._texts(ide)
     ide.layout.auto_hidden = [{"name": "log", "side": "bottom"}]  # size and mates: defaults
-    assert ide.layout.auto_hidden == [{"name": "log", "side": "bottom", "size": 0.0, "mates": []}]
+    assert ide.layout.auto_hidden == [{"name": "log", "side": "bottom", "size": 0.0, "mates": [], "beside": ""}]
     with pytest.raises(ValueError):
         ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
 

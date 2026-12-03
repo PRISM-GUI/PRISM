@@ -168,6 +168,7 @@ In the layout, each auto-hidden panel is a `ui::AutoHidden`:
 | `side` | `ui::DockSide` | `Left`, `Right`, `Top` or `Bottom` |
 | `size` | `float` | how far it reaches over the dock when shown; 0: 280 px from the left or right, 200 px from the top or bottom |
 | `mates` | `std::vector<std::string>` | the panels it docks back beside |
+| `beside` | `std::string` | alone in its group: a panel of the group next to it, which it docks back on its side of |
 
 A side bar shows only on an edge holding at least one panel: to put a panel on an empty edge,
 call `auto_hide_panel` with that side.

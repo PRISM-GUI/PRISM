@@ -646,10 +646,16 @@ TEST_CASE("auto_hide_panel takes a panel to the side bar of its nearest edge, re
     CHECK(nearest_side(l.root, "log") == DockSide::Bottom);
     CHECK(nearest_side(l.root, "editor") == DockSide::Top);
     CHECK(nearest_side(dock_group({"editor"}), "editor") == DockSide::Left);   // no split: the left
+    // An IDE: a row of files and editor above a bottom panel. Files touches the top and the left
+    // edges: the left, where side panels go; the bottom panel spans the width: the bottom.
+    auto ide = dock_split(true, {dock_split(false, {dock_group({"files"}), dock_group({"editor"})}), dock_group({"problems"})});
+    CHECK(nearest_side(ide, "files") == DockSide::Left);
+    CHECK(nearest_side(ide, "editor") == DockSide::Right);
+    CHECK(nearest_side(ide, "problems") == DockSide::Bottom);
     auto hidden = auto_hide_panel(l, "files");
     CHECK(hidden.root.parts[0] == dock_group({"outline"}));
     REQUIRE(hidden.auto_hidden.size() == 1);
-    CHECK(hidden.auto_hidden[0] == AutoHidden{"files", DockSide::Left, 0.f, {"outline"}});
+    CHECK(hidden.auto_hidden[0] == AutoHidden{"files", DockSide::Left, 0.f, {"outline"}, {}});
     CHECK(auto_hidden_on(hidden, DockSide::Left) == std::vector<std::string>{"files"});
     CHECK(auto_hide_size(hidden.auto_hidden[0]) == 280.f);
     CHECK(auto_hide_size(AutoHidden{"log", DockSide::Bottom}) == 200.f);
@@ -687,6 +693,22 @@ TEST_CASE("dock_auto_hidden puts it back beside its mates, else along its edge")
     auto alone = dock_auto_hidden(auto_hide_panel(auto_hide_panel(l, "files"), "outline"), "files");
     CHECK(alone.root == dock_split(false, {dock_group({"files"}), dock_group({"editor"})}));
     CHECK(auto_hidden_on(alone, DockSide::Left) == std::vector<std::string>{"outline"});
+}
+
+TEST_CASE("a panel alone in its group docks back beside the part next to it") {
+    // An IDE: files beside the editor, above a bottom panel. Files alone in its group: it
+    // remembers the editor, and comes back to its left, not along the whole left of the dock.
+    DockLayout l{dock_split(true, {dock_split(false, {dock_group({"files"}), dock_group({"editor"})}), dock_group({"problems"})})};
+    auto hidden = auto_hide_panel(l, "files");
+    REQUIRE(hidden.auto_hidden.size() == 1);
+    CHECK(hidden.auto_hidden[0].mates.empty());
+    CHECK(hidden.auto_hidden[0].beside == "editor");
+    CHECK(dock_auto_hidden(hidden, "files").root == l.root);
+    // The bottom panel remembers the row above it.
+    auto bottom = auto_hide_panel(l, "problems");
+    CHECK(bottom.auto_hidden[0].side == DockSide::Bottom);
+    CHECK(dock_auto_hidden(bottom, "problems").root ==
+          dock_split(true, {dock_split(false, {dock_group({"files"}), dock_group({"editor"})}), dock_group({"problems"})}));
 }
 
 TEST_CASE("toggle_auto_open opens one auto-hidden panel at a time; close_auto_open closes it") {

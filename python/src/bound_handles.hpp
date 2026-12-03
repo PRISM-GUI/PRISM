@@ -278,7 +278,7 @@ inline DockNode dock_from_py(nb::handle h) {
     return n;
 }
 // An auto-hidden panel as Python sees it: {"name", "side": "left"|"right"|"top"|"bottom", "size",
-// "mates"}; size and mates may be left out. An unknown side raises ValueError.
+// "mates", "beside"}; all but the name may be left out. An unknown side raises ValueError.
 inline constexpr std::array<std::string_view, 4> dock_side_names{"left", "right", "top", "bottom"};
 
 inline nb::dict auto_hidden_to_py(const AutoHidden& a) {
@@ -287,6 +287,7 @@ inline nb::dict auto_hidden_to_py(const AutoHidden& a) {
     d["side"] = std::string(dock_side_names[static_cast<std::size_t>(a.side)]);
     d["size"] = a.size;
     d["mates"] = nb::cast(a.mates);
+    d["beside"] = a.beside;
     return d;
 }
 
@@ -299,6 +300,7 @@ inline AutoHidden auto_hidden_from_py(nb::handle h) {
     a.side = static_cast<DockSide>(it - dock_side_names.begin());
     if (d.contains("size")) a.size = nb::cast<float>(d["size"]);
     if (d.contains("mates")) a.mates = nb::cast<std::vector<std::string>>(d["mates"]);
+    if (d.contains("beside")) a.beside = nb::cast<std::string>(d["beside"]);
     return a;
 }
 
