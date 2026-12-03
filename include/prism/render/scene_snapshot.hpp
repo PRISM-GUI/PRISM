@@ -49,8 +49,8 @@ struct SceneSnapshot {
     // The whole rect of each widget of an open popup (its overlay_geometry entry is only the
     // visible part): where its own coordinates start.
     std::vector<std::pair<WidgetId, Rect>> overlay_placed;
-    // Scrollbar tracks (also in overlay_geometry): only a press here starts a thumb drag. Kept
-    // apart because a popup's widgets are in overlay_geometry too.
+    // Scrollbars, two entries each: the thumb, then its track. A press on a track starts a thumb
+    // drag where the track is on top (its entry in geometry, or in overlay_geometry in a popup).
     std::vector<std::pair<WidgetId, Rect>> scrollbar_geometry;
 
     // Instrumentation, populated by WidgetTree::build_snapshot(). Not part of the

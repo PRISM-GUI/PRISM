@@ -274,20 +274,20 @@ TEST_CASE("Scroll node creation via ViewBuilder") {
     CHECK(snap->geometry.size() >= 2);
 }
 
-TEST_CASE("Scrollbar overlay appears when content overflows") {
+TEST_CASE("A scrollbar appears when content overflows") {
     ScrollModel8 model;
     WidgetTree tree(model);
     auto snap = tree.build_snapshot(400, 100, 1);
-    CHECK(!snap->overlay_geometry.empty());
+    CHECK(!snap->scrollbar_geometry.empty());
 }
 
 TEST_CASE("Scrollbar drag updates scroll offset") {
     ScrollModel8 model;
     WidgetTree tree(model);
     auto snap = tree.build_snapshot(400, 100, 1);
-    REQUIRE(!snap->overlay_geometry.empty());
+    REQUIRE(!snap->scrollbar_geometry.empty());
 
-    auto [scroll_id, thumb_rect] = snap->overlay_geometry[0];
+    auto [scroll_id, thumb_rect] = snap->scrollbar_geometry[0];
     Y thumb_center_y = thumb_rect.origin.y + DY{thumb_rect.extent.h.raw() / 2.f};
 
     tree.begin_scrollbar_drag(scroll_id, thumb_center_y);
@@ -300,7 +300,7 @@ TEST_CASE("Scrollbar drag updates scroll offset") {
     CHECK(tree.any_dirty());
 
     auto snap2 = tree.build_snapshot(400, 100, 2);
-    CHECK(snap2->overlay_geometry[0].second.origin.y.raw() > thumb_rect.origin.y.raw());
+    CHECK(snap2->scrollbar_geometry[0].second.origin.y.raw() > thumb_rect.origin.y.raw());
 
     tree.end_scrollbar_drag();
     CHECK_FALSE(tree.in_scrollbar_drag());
@@ -311,10 +311,10 @@ TEST_CASE("Scrollbar track gutter is a drag hit region") {
     WidgetTree tree(model);
     auto snap = tree.build_snapshot(400, 100, 1);
     // [0] is the moving thumb, [1] the full-height track gutter behind it
-    REQUIRE(snap->overlay_geometry.size() >= 2);
+    REQUIRE(snap->scrollbar_geometry.size() >= 2);
 
-    auto [thumb_id, thumb_rect] = snap->overlay_geometry[0];
-    auto [track_id, track_rect] = snap->overlay_geometry[1];
+    auto [thumb_id, thumb_rect] = snap->scrollbar_geometry[0];
+    auto [track_id, track_rect] = snap->scrollbar_geometry[1];
     CHECK(track_id == thumb_id);
     CHECK(track_rect.extent.h.raw() >= thumb_rect.extent.h.raw());
     CHECK(track_rect.origin.y.raw() <= thumb_rect.origin.y.raw());
@@ -324,7 +324,7 @@ TEST_CASE("Scrollbar track gutter is a drag hit region") {
     Point gutter{track_rect.origin.x + DX{2.f},
                  Y{track_rect.origin.y.raw() + track_rect.extent.h.raw() - 2.f}};
     REQUIRE(!thumb_rect.contains(gutter));
-    auto hit = hit_test_overlay(*snap, gutter);
+    auto hit = hit_test_scrollbar(*snap, gutter);
     REQUIRE(hit.has_value());
     tree.begin_scrollbar_drag(*hit, gutter.y);
     CHECK(tree.in_scrollbar_drag());

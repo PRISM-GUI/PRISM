@@ -26,16 +26,14 @@ namespace scrollbar {
         return Height{std::max(min_thumb_h.raw(), viewport_h.raw() * (viewport_h.raw() / content_h.raw()))};
     }
 
-    // Draws the thumb into `snap.overlay` and records hit regions in
-    // `snap.overlay_geometry` -- the overlay hit region is what starts a
-    // scrollbar drag (see app::widget_detail::route_mouse_button), so both go
-    // through this one function. Two entries: the thumb first (tests and
-    // callers read [0] as the moving thumb), then the full-height track gutter,
-    // so a press anywhere on the track starts a drag for every scrollable kind.
+    // The thumb, drawn as an entry of the scroll view's own, right after its content: whatever
+    // lies over the view (a side panel's card, a later layer) covers it, and is hit before it.
+    // The entry is the track, under the view's id, so a press on it reaches the view.
+    // scrollbar_geometry gets two entries: the thumb first (tests and callers read [0] as the
+    // moving thumb), then the full-height track gutter, where a press starts a drag.
     // No-op when the content fits the viewport.
-    // `clip`: what the scroll views around this one leave visible. The overlay itself is not
-    // clipped, so the thumb and its track are cut to it here (both are plain rectangles); a
-    // part outside is neither drawn nor grabbable.
+    // `clip`: what the scroll views around this one leave visible. The thumb and its track are
+    // cut to it here (both are plain rectangles); a part outside is neither drawn nor grabbable.
     inline void emit_thumb(SceneSnapshot& snap, WidgetId id, Rect viewport,
                            Height content_h, DY scroll_offset, const Theme& theme,
                            std::optional<Rect> clip = std::nullopt) {
@@ -56,12 +54,17 @@ namespace scrollbar {
         thumb_rect = visible(thumb_rect);
         track_rect = visible(track_rect);
         if (empty(track_rect)) return;
+        auto dl = std::make_shared<DrawList>();
         if (!empty(thumb_rect) && theme.corner_radius > 0.f)
-            snap.overlay.rounded_rect(thumb_rect, theme.scrollbar_thumb, track_width.raw() / 2.f);
+            dl->rounded_rect(thumb_rect, theme.scrollbar_thumb, track_width.raw() / 2.f);
         else if (!empty(thumb_rect))
-            snap.overlay.filled_rect(thumb_rect, theme.scrollbar_thumb);
-        snap.overlay_geometry.push_back({id, thumb_rect});   // [0]: the thumb, even if cut away
-        snap.overlay_geometry.push_back({id, track_rect});
+            dl->filled_rect(thumb_rect, theme.scrollbar_thumb);
+        snap.geometry.push_back({id, track_rect});
+        snap.visible.push_back(track_rect);
+        snap.scale.push_back(1.f);
+        snap.draw_lists.push_back(std::move(dl));
+        snap.z_order.push_back(static_cast<uint32_t>(snap.geometry.size() - 1));
+        snap.scrollbar_geometry.push_back({id, thumb_rect});   // [0]: the thumb, even if cut away
         snap.scrollbar_geometry.push_back({id, track_rect});
     }
 }

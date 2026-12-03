@@ -493,7 +493,7 @@ TEST_CASE("VirtualList full scroll workflow") {
     auto snap2 = tree.build_snapshot(400, 100, 2);
     CHECK(snap2->geometry.size() > 0);
 
-    CHECK(!snap2->overlay_geometry.empty());
+    CHECK(!snap2->scrollbar_geometry.empty());
 }
 
 TEST_CASE("VirtualList items at correct Y position after scroll") {

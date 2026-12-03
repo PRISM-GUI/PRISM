@@ -51,8 +51,8 @@ struct Scrolling {
 };
 
 Point thumb_center(const SceneSnapshot& s) {   // the thumb comes first, then its track
-    REQUIRE(!s.overlay_geometry.empty());
-    return s.overlay_geometry.front().second.center();
+    REQUIRE(!s.scrollbar_geometry.empty());
+    return s.scrollbar_geometry.front().second.center();
 }
 
 struct OneSlider {

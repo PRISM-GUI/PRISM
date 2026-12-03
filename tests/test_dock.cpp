@@ -7,6 +7,7 @@
 #include <prism/app/widget_tree.hpp>
 #include <prism/ui/dock.hpp>
 
+#include <deque>
 #include <map>
 
 using namespace prism;
@@ -1613,4 +1614,38 @@ TEST_CASE("dragging the inner edge of an open side panel resizes it, and the siz
     auto moved = grip_rect(*snap);
     REQUIRE(moved);
     CHECK(moved->center().x.raw() == doctest::Approx(from.x.raw() + 60.f));
+}
+
+namespace {
+// A long scrolled list docked, and a right side panel open over its right edge.
+struct Covered {
+    std::deque<Field<Label<>>> lines;
+    Field<Label<>> side{{"SIDE"}};
+    Field<DockLayout> layout{
+        {toggle_auto_open(auto_hide_panel(DockLayout{dock_split(false, {dock_group({"list"}), dock_group({"side"})})},
+                                          "side", DockSide::Right), "side")}};
+    Covered() { for (int i = 0; i < 80; ++i) lines.emplace_back(Label<>{"line"}); }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {
+            {"list", "List", [&](WidgetTree::ViewBuilder& p) { p.scroll([&] { for (auto& l : lines) p.widget(l); }); }},
+            {"side", "Side", [&](WidgetTree::ViewBuilder& p) { p.widget(side); }},
+        });
+    }
+};
+} // namespace
+
+TEST_CASE("a side panel open over a scrolled list hides its scroll bar, and a press there reaches the panel") {
+    Covered model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    REQUIRE(snap->scrollbar_geometry.size() == 2);   // the list's thumb and track: the side panel does not scroll
+    const auto [list, track] = snap->scrollbar_geometry[1];
+    auto side = drawn(*snap, "SIDE");
+    REQUIRE(side.size() == 1);
+    const Point on_track = Point{track.center().x, side[0].second.center().y};
+    // The card lies over the track: drawn after the list's thumb, and hit before it.
+    CHECK(snap->overlay.commands.empty());
+    CHECK_FALSE(hit_test_scrollbar(*snap, on_track).has_value());
+    CHECK(hit_test(*snap, on_track) != std::optional<WidgetId>{list});
 }

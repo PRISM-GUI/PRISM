@@ -55,10 +55,13 @@ using namespace prism::render;
     return find_widget_place(snap, id).transform([](const Placed& p) { return p.rect; });
 }
 
-// The scroll view whose scrollbar is under `pos` (a press there drags its thumb).
+// The scroll view whose scrollbar is under `pos` (a press there drags its thumb): only one on
+// top there, not one that a card or a later layer covers.
 [[nodiscard]] inline std::optional<WidgetId> hit_test_scrollbar(const SceneSnapshot& snap, Point pos) {
-    for (auto it = snap.scrollbar_geometry.rbegin(); it != snap.scrollbar_geometry.rend(); ++it)
-        if (it->second.contains(pos)) return it->first;
+    const auto top = hit_test(snap, pos);
+    if (!top) return std::nullopt;
+    for (auto& [id, rect] : snap.scrollbar_geometry)
+        if (id == *top && rect.contains(pos)) return id;
     return std::nullopt;
 }
 

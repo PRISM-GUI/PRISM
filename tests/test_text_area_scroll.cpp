@@ -48,7 +48,7 @@ struct Fixture {
         return false;
     }
     std::optional<Rect> thumb_of(WidgetId id) const {
-        for (auto& [oid, r] : snap->overlay_geometry) if (oid == id) return r;   // [0] is the thumb
+        for (auto& [oid, r] : snap->scrollbar_geometry) if (oid == id) return r;   // [0] is the thumb
         return std::nullopt;
     }
 };
@@ -136,7 +136,7 @@ struct PageFixture {
     WidgetId body_id() const { return tree.leaf_ids()[0]; }
     std::vector<Rect> overlay_rects_of(WidgetId id) const {
         std::vector<Rect> out;
-        for (auto& [oid, r] : snap->overlay_geometry) if (oid == id) out.push_back(r);
+        for (auto& [oid, r] : snap->scrollbar_geometry) if (oid == id) out.push_back(r);
         return out;
     }
     void scroll_page(float dy) {   // the wheel turned down by dy, over the filler below the text area
