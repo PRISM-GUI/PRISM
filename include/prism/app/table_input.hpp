@@ -162,7 +162,19 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
     return {true, CursorShape::Default};
 }
 
+// A right press on a row selects it, unless it is selected already: the table's context menu
+// acts on the selection.
+inline TableInputResult context_press(TableState& ts, Point local) {
+    if (in_filter_box(ts, local) || in_header(ts, local)) return {};
+    float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
+    auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
+    if (body_y < 0.f || pos >= view_count(ts)) return {};
+    if (size_t row = source_row(ts, pos); !is_selected(ts, row)) select_single(ts, row);
+    return {true, CursorShape::Default};
+}
+
 inline TableInputResult on_button(TableState& ts, const MouseButton& mb) {
+    if (mb.button == buttons::right) return mb.pressed ? context_press(ts, mb.position) : TableInputResult{};
     if (mb.button != buttons::left) return {};
     if (!mb.pressed && ts.header_drag) return header_release(ts);
     if (!mb.pressed) {

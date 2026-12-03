@@ -43,7 +43,8 @@ void show_selection(WidgetNode& wn, size_t index, Field<std::optional<std::size_
         wire(node);
         node.connections.push_back(node.on_input.connect([index, &selected, &tree, list_id, &node](const InputEvent& ev) {
             auto* mb = std::get_if<MouseButton>(&ev);
-            if (!mb || !mb->pressed || mb->button != buttons::left) return;
+            // A right press selects too: the list's context menu acts on that row.
+            if (!mb || !mb->pressed || (mb->button != buttons::left && mb->button != buttons::right)) return;
             if (node.focus_policy == FocusPolicy::none) tree.set_focused(list_id);
             selected.set(index);
         }));
@@ -313,6 +314,10 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                             && index < ctrl.rows.size()) {
                             tree.set_focused(container_id);
                             ctrl.on_row_click(index, std::get<MouseButton>(ev));
+                        } else if (auto* mb = std::get_if<MouseButton>(&ev);
+                                   mb && mb->pressed && mb->button == buttons::right) {
+                            tree.set_focused(container_id);
+                            ctrl.on_row_context(index);
                         }
                     })
                 );

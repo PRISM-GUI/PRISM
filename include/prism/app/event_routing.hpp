@@ -168,8 +168,12 @@ inline void route_mouse_move(WidgetTree& tree, const SceneSnapshot& snap,
 inline bool open_context_menu(WidgetTree& tree, const SceneSnapshot& snap, const InputEvent& ev,
                               const MouseButton& mb) {
     if (!mb.pressed || mb.button != buttons::right) return false;
-    auto menu = tree.context_menu_for(hit_test(snap, mb.position), mb.position);
+    const auto hit = hit_test(snap, mb.position);
+    auto menu = tree.context_menu_for(hit, mb.position);
     if (!menu) return false;
+    // The row under the pointer hears the press first: it selects itself, and the menu then acts
+    // on it (ui::on_open sets the items from the selection).
+    if (hit) tree.dispatch(*hit, local_to(snap, *hit, ev));
     tree.dispatch(*menu, local_to(snap, *menu, ev));
     return true;
 }

@@ -263,6 +263,7 @@ struct ContextMenu {
     std::optional<std::size_t> chosen{};
     std::vector<std::size_t> chosen_path{};
     std::uint64_t activations = 0;
+    std::uint64_t opened = 0;   // counts the times it opened (ui::on_open hears them)
     bool operator==(const ContextMenu&) const = default;
 };
 

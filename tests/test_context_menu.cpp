@@ -263,3 +263,96 @@ TEST_CASE("menu items with icons draw each icon left of its label, labels aligne
     CHECK(label_x[0] >= icons[0].origin.x.raw() + icons[0].extent.w.raw());
     CHECK(icons[1].origin.y.raw() > icons[0].origin.y.raw());   // the third row
 }
+
+namespace {
+// Where `text` is drawn: the centre of the entry drawing it.
+std::optional<Point> text_at(const SceneSnapshot& snap, std::string_view text) {
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        for (auto& c : snap.draw_lists[i]->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text)
+                return Point{t->origin.x + DX{4}, snap.geometry[i].second.center().y};
+    for (auto& c : snap.overlay.commands)   // an open menu's items
+        if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->origin;
+    return std::nullopt;
+}
+
+TreeSource four_nodes() {
+    return {.root_count = [] { return std::size_t{4}; },
+            .root_at = [](std::size_t i) { return static_cast<TreeNodeId>(i + 1); },
+            .child_count = [](TreeNodeId) { return std::size_t{0}; },
+            .child_at = [](TreeNodeId, std::size_t) { return TreeNodeId{0}; },
+            .label = [](TreeNodeId id) { return "node " + std::to_string(id); },
+            .has_children = [](TreeNodeId) { return false; }};
+}
+
+// A tree, a list and a table, each with a menu whose items name the row it opens on.
+struct Rows {
+    TreeController files{four_nodes()};
+    Field<ContextMenu> file_menu{{.items = {{"?"}}}};
+    std::vector<std::optional<TreeNodeId>> seen;   // the selection each time the menu opened
+    Connection on_file_menu = on_open(file_menu, [this] {
+        seen.push_back(files.selected.get());
+        return std::vector<MenuItem>{{"Stage node " + std::to_string(files.selected.get().value_or(0))}};
+    });
+    List<std::string> names;
+    Field<std::optional<std::size_t>> name_picked{std::nullopt};
+    Field<ContextMenu> name_menu{{.items = {{"Rename"}}}};
+    struct Cols {
+        std::vector<std::string> cell = {"ant", "bee", "cat"};
+        size_t column_count() const { return 1; }
+        size_t row_count() const { return cell.size(); }
+        std::string_view header(size_t) const { return "Name"; }
+        std::string cell_text(size_t r, size_t) const { return cell[r]; }
+    } table;
+    Field<std::vector<size_t>> table_picked;
+    Field<ContextMenu> table_menu{{.items = {{"Copy"}}}};
+    Rows() { for (auto s : {"red", "green", "blue"}) names.push_back(s); }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.hstack([&] {
+            vb.vstack([&] { vb.tree(files); vb.context_menu(file_menu); });
+            vb.vstack([&] { vb.list(names).selection(name_picked); vb.context_menu(name_menu); });
+            vb.vstack([&] { vb.table(table).selection(table_picked); vb.context_menu(table_menu); });
+        });
+    }
+};
+
+struct RowsFixture {
+    Rows m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap;
+    RowsFixture() { tree.set_theme(classic_dark_theme()); snap = tree.build_snapshot(900, 400, 1); }
+    void right_click(std::string_view text) {
+        auto at = text_at(*snap, text);
+        REQUIRE(at);
+        route_event(tree, snap.get(), MouseButton{*at, buttons::right, true});
+        route_event(tree, snap.get(), MouseButton{*at, buttons::right, false});
+        snap = tree.build_snapshot(900, 400, 2);
+    }
+};
+} // namespace
+
+TEST_CASE("a right click on a tree row selects it, and the menu opens with the items set for it") {
+    RowsFixture f;
+    f.right_click("node 3");
+    CHECK(f.m.files.selected.get() == std::optional<TreeNodeId>{3});
+    REQUIRE(f.m.seen.size() == 1);
+    CHECK(f.m.seen[0] == std::optional<TreeNodeId>{3});   // selected before the menu opened
+    REQUIRE(f.tree.popup_owner() != 0);
+    CHECK(text_at(*f.snap, "Stage node 3"));   // the items the app set are the ones shown
+}
+
+TEST_CASE("a right click on a row of a multiple selection keeps the selection") {
+    RowsFixture f;
+    f.m.files.selection.set({2, 4});
+    f.right_click("node 4");
+    CHECK(f.m.files.selection.get() == std::vector<TreeNodeId>{2, 4});
+}
+
+TEST_CASE("a right click on a list row or a table row selects it") {
+    RowsFixture f;
+    f.right_click("green");
+    CHECK(f.m.name_picked.get() == std::optional<std::size_t>{1});
+    f.tree.close_overlays();
+    f.right_click("cat");
+    CHECK(f.m.table_picked.get() == std::vector<size_t>{2});
+}

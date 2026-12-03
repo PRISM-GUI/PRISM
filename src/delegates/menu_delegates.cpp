@@ -263,8 +263,10 @@ void Widget<ContextMenu>::handle_input(Field<ContextMenu>& field, const InputEve
         open_popup_input(field, ev, node);
         return;
     }
-    if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed && mb->button == buttons::right)
+    if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed && mb->button == buttons::right) {
+        field.set([m = field.get()]() mutable { ++m.opened; return m; }());   // on_open sets the items now
         open_at(field.get().items, node, Rect{mb->position, Size{Width{0}, Height{0}}}, 120.f);
+    }
 }
 
 } // namespace prism::ui

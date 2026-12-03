@@ -232,6 +232,21 @@ Connection on_choice(Field<M>& menu, F cb) {
     });
 }
 
+// Each time the context menu opens, before it shows, `cb()` gives the items to show: those for
+// where it opens. A right press on a row selects that row first, so `cb` reads the selection.
+template <typename F>
+    requires std::convertible_to<std::invoke_result_t<F&>, std::vector<MenuItem>>
+Connection on_open(Field<ContextMenu>& menu, F cb) {
+    auto last = std::make_shared<std::uint64_t>(menu.get().opened);
+    return menu.on_change().connect([&menu, cb = std::move(cb), last](const ContextMenu& m) mutable {
+        if (m.opened == *last) return;
+        *last = m.opened;
+        auto now = m;
+        now.items = cb();
+        menu.set(std::move(now));
+    });
+}
+
 inline bool Widget<Menu>::try_shortcut(Field<Menu>& f, const KeyPress& kp, WidgetNode& n) {
     return menu_detail::try_shortcut(f, kp, n);
 }

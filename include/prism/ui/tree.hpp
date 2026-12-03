@@ -372,6 +372,13 @@ public:
     // activates the node (double_click_activates) or renames it when the source can; anything
     // else selects (on_row_clicked). A click on another row ends a rename first.
     // simplify: a click inside the editor does not move the caret; it is ignored.
+    // A right press on row `index`: selects it, unless it is selected already (one of several),
+    // so the tree's context menu acts on the rows the user sees selected.
+    void on_row_context(size_t index) {
+        if (index >= rows.size() || std::ranges::contains(selection.get(), rows[index].id)) return;
+        on_row_clicked(index, rows[index], 0);
+    }
+
     void on_row_click(size_t index, const MouseButton& mb) {
         if (index >= rows.size()) return;
         auto row = rows[index];
