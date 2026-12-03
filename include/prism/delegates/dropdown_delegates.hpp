@@ -21,6 +21,12 @@ constexpr float dd_font_size = 14.f;
 constexpr Height dd_option_h{28.f};
 
 // Defined in src/delegates/dropdown_delegates.cpp.
+
+// The open list of a dropdown: its box, one dd_option_h row per option from the box's top, the
+// highlighted one filled. Also the list a table's choice cell opens.
+void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resolver, size_t highlighted,
+                      const Theme& t);
+
 void dropdown_record(DrawList& dl, WidgetNode& node,
                      const std::string& current_label,
                      const DropdownLabelResolver& resolver);

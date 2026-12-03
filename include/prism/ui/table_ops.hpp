@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/ui/filter_words.hpp>
+#include <prism/ui/popup_place.hpp>
 #include <prism/ui/table.hpp>
 
 #include <algorithm>
@@ -425,8 +426,17 @@ inline bool is_check_cell(const TableState& ts, size_t row, size_t column) {
     return ts.source.cell_check && row < ts.row_count() && ts.source.cell_check(row, column).has_value();
 }
 
-// Whether the text editor may open on a cell: an editable column, not a checkbox.
-inline bool text_editable(const TableState& ts, std::optional<size_t> row, size_t column) {
+// The values the cell may take, if it is an editable choice cell (TableSource::cell_choices);
+// empty for free text, a checkbox, or a column that takes no edits.
+inline std::vector<std::string> cell_choice_values(const TableState& ts, size_t row, size_t column) {
+    if (!ts.source.cell_choices || row >= ts.row_count() || !column_editable(ts, column) || is_check_cell(ts, row, column))
+        return {};
+    return ts.source.cell_choices(row, column);
+}
+
+// Whether an edit may start on a cell: an editable column, not a checkbox. It opens the text
+// editor, or the list of values for a choice cell.
+inline bool cell_editable(const TableState& ts, std::optional<size_t> row, size_t column) {
     return column_editable(ts, column) && !(row && is_check_cell(ts, *row, column));
 }
 
@@ -438,13 +448,13 @@ inline std::optional<size_t> next_editable_column(const TableState& ts, size_t f
     auto n = static_cast<std::ptrdiff_t>(shown.size());
     auto p = at ? static_cast<std::ptrdiff_t>(*at) + step : (step > 0 ? 0 : n - 1);
     for (; p >= 0 && p < n; p += step)
-        if (text_editable(ts, row, shown[static_cast<size_t>(p)])) return shown[static_cast<size_t>(p)];
+        if (cell_editable(ts, row, shown[static_cast<size_t>(p)])) return shown[static_cast<size_t>(p)];
     return std::nullopt;
 }
 
 inline std::optional<size_t> first_editable_column(const TableState& ts, std::optional<size_t> row = std::nullopt) {
     for (size_t c : shown_columns(ts))
-        if (text_editable(ts, row, c)) return c;
+        if (cell_editable(ts, row, c)) return c;
     return std::nullopt;
 }
 
@@ -467,14 +477,72 @@ inline void reveal_column(TableState& ts, size_t column) {
     ts.scroll_x = DX{std::max(0.f, x)};
 }
 
-// Opens the editor on a cell (source row, column), its text all selected, scrolled into view.
+// Opens the list of values on a cell, the cell's current text highlighted (the first if none is).
+inline void open_choices(TableState& ts, size_t row, size_t column, std::vector<std::string> options) {
+    auto current = std::ranges::find(options, ts.source.cell_text(row, column));
+    size_t at = current == options.end() ? 0 : static_cast<size_t>(current - options.begin());
+    ts.choosing = CellChoice{row, column, std::move(options), at};
+}
+
+// Opens the editor on a cell (source row, column), its text all selected, scrolled into view;
+// on a choice cell, the list of its values instead.
 inline void begin_edit(TableState& ts, size_t row, size_t column) {
-    if (!text_editable(ts, row, column) || row >= ts.row_count()) return;
+    if (!cell_editable(ts, row, column) || row >= ts.row_count()) return;
     reveal_column(ts, column);
+    if (auto options = cell_choice_values(ts, row, column); !options.empty())
+        return open_choices(ts, row, column, std::move(options));
     ts.editing = CellEdit{row, column, text_edit::select_all(TextEdit{ts.source.cell_text(row, column)})};
 }
 
 inline void cancel_edit(TableState& ts) { ts.editing.reset(); }
+
+inline void cancel_choice(TableState& ts) { ts.choosing.reset(); }
+
+// Closes the list and hands the source the option `index`; false if it refuses or there is none.
+inline bool pick_choice(TableState& ts, size_t index) {
+    if (!ts.choosing) return false;
+    auto c = std::move(*ts.choosing);
+    ts.choosing.reset();
+    return index < c.options.size() && ts.source.set_cell(c.row, c.column, c.options[index]);
+}
+
+inline void move_choice(TableState& ts, int step) {
+    auto& c = *ts.choosing;
+    auto last = static_cast<int>(c.options.size()) - 1;
+    c.highlighted = static_cast<size_t>(std::clamp(static_cast<int>(c.highlighted) + step, 0, last));
+}
+
+// Highlights the next option (after the highlighted one, wrapping) that starts with `letter`.
+inline void jump_choice(TableState& ts, char letter) {
+    auto& c = *ts.choosing;
+    auto starts = [&](const std::string& o) {
+        return !o.empty() && std::tolower(static_cast<unsigned char>(o[0])) == std::tolower(static_cast<unsigned char>(letter));
+    };
+    for (size_t step = 1; step <= c.options.size(); ++step) {
+        size_t i = (c.highlighted + step) % c.options.size();
+        if (starts(c.options[i])) return void(c.highlighted = i);
+    }
+}
+
+// The open list's rows are as tall as the Choice widget's (dropdown_detail::dd_option_h).
+inline constexpr float choice_option_h = 28.f;
+
+// The open list, in the table's coordinates: under its cell, as wide as the column (at least
+// 80 px), or above the cell when there is no room below in the window.
+inline Rect choice_rect(const TableState& ts) {
+    const auto& c = *ts.choosing;
+    auto edges = column_edges(ts);
+    auto pos = screen_position(ts, c.column);
+    float left = pos ? edges[*pos] - ts.scroll_x.raw() : 0.f;
+    float width = pos ? std::max(edges[*pos + 1] - edges[*pos], 80.f) : 80.f;
+    float height = static_cast<float>(c.options.size()) * choice_option_h;
+    float top = header_height(ts).raw() + static_cast<float>(view_position(ts, c.row)) * ts.row_height.raw() - ts.scroll_y.raw();
+    float below = top + ts.row_height.raw();
+    float y = ts.window_h.raw() > 0.f
+        ? place_on_axis(height, ts.window_y.raw() + top, ts.window_y.raw() + below, ts.window_h.raw()) - ts.window_y.raw()
+        : below;
+    return Rect{Point{X{left}, Y{y}}, Size{Width{width}, Height{height}}};
+}
 
 // Hands the typed text to the source: true and closed if it took it, false and marked if not.
 inline bool commit_edit(TableState& ts) {

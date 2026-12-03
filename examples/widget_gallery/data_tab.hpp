@@ -55,11 +55,15 @@ struct Readings {
         return c == 5 && cell_text(r, c) != "ok" ? alert : nullptr;
     }
     bool editable(std::size_t c) const { return c == 1 || c == 6; }
+    std::vector<std::string> cell_choices(std::size_t, std::size_t c) const {
+        if (c != 6) return {};
+        return {"none", "check wiring", "recalibrate", "ignore"};
+    }
     bool set_cell(std::size_t r, std::size_t c, std::string_view text) {
         if (c == 1) {
             if (text == "true") watched.insert(r);
             else watched.erase(r);
-        } else if (text.empty()) {
+        } else if (text.empty() || text == "none") {
             notes.erase(r);
         } else {
             notes[r] = std::string(text);

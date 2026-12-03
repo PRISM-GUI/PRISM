@@ -43,6 +43,9 @@ struct TableSource {
     std::function<std::optional<bool>(size_t row, size_t col)> cell_check{};
     // An icon drawn before the cell's text (nullptr: none).
     std::function<std::shared_ptr<const Image>(size_t row, size_t col)> cell_image{};
+    // The values an editable cell takes (empty: free text). Editing such a cell opens a drop-down
+    // list of them, the current text highlighted; picking one goes through set_cell.
+    std::function<std::vector<std::string>(size_t row, size_t col)> cell_choices{};
 };
 
 template <typename T>
@@ -89,6 +92,14 @@ std::function<std::shared_ptr<const Image>(size_t, size_t)> column_cell_image(T&
 }
 
 template <ColumnStorage T>
+std::function<std::vector<std::string>(size_t, size_t)> column_cell_choices(T& data) {
+    if constexpr (requires(size_t r) { { data.cell_choices(r, r) } -> std::convertible_to<std::vector<std::string>>; })
+        return [d = &data](size_t r, size_t c) -> std::vector<std::string> { return d->cell_choices(r, c); };
+    else
+        return {};
+}
+
+template <ColumnStorage T>
 TableSource wrap_column_storage(T& data) {
     return TableSource{
         .column_count = [&data] { return data.column_count(); },
@@ -103,6 +114,7 @@ TableSource wrap_column_storage(T& data) {
         .column_editable = column_editable_of(data),
         .cell_check = column_cell_check(data),
         .cell_image = column_cell_image(data),
+        .cell_choices = column_cell_choices(data),
     };
 }
 
@@ -382,6 +394,14 @@ struct CellEdit {
     bool rejected = false;
 };
 
+// The drop-down list open on a cell (ui::begin_edit): its values, and the one highlighted.
+struct CellChoice {
+    size_t row = 0;
+    size_t column = 0;
+    std::vector<std::string> options;
+    size_t highlighted = 0;
+};
+
 struct ColumnResize {
     size_t column;  // its position on screen
     float grab_dx;  // pointer offset from the column's right edge when grabbed
@@ -436,6 +456,11 @@ struct PRISM_SHARED_TYPE TableState {
     std::vector<Connection> row_watch;   // the List's per-row signals, for changed_rows
 
     std::optional<CellEdit> editing;   // a cell being edited in place (ui::begin_edit)
+    std::optional<CellChoice> choosing;   // a cell's list of values open (ui::begin_edit)
+    // Where the table is in the window, as of the last layout: the open list goes above its cell
+    // when there is no room below (ui::choice_rect).
+    Y window_y{0};
+    Height window_h{0};
 
     // The filter (vb.table(...).filter()): the rows shown are the rows matching its text
     // (ui::matching_rows). `app_filter`: the app's field holds the text instead of `filter`.

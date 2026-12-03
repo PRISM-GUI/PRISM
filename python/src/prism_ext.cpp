@@ -1249,6 +1249,11 @@ static void bind_app(nb::module_& m) {
         nb::gil_scoped_release rel;
         return prism::ui::wrap_column_storage(d).cell_check(r, c);
     });
+    m.def("_table_cell_choices", [](nb::object src, size_t r, size_t c) {
+        PyTableData d{std::make_shared<nb::object>(src), {}, {}};
+        nb::gil_scoped_release rel;
+        return prism::ui::wrap_column_storage(d).cell_choices(r, c);
+    });
     m.def("_table_editable", [](nb::object src, size_t c) {
         PyTableData d{std::make_shared<nb::object>(src), {}, {}};
         nb::gil_scoped_release rel;

@@ -10,6 +10,19 @@ namespace prism::ui {
 
 namespace dropdown_detail {
 
+void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resolver, size_t highlighted,
+                      const Theme& t) {
+    delegate_detail::fill_box(dl, box, t.popup_bg, t.corner_radius);
+    delegate_detail::outline_box(dl, box, t.popup_border, 1.0f, t.corner_radius);
+    for (size_t i = 0; i < resolver.count; ++i) {
+        Y y{box.origin.y.raw() + static_cast<float>(i) * dd_option_h.raw()};
+        if (i == highlighted)
+            dl.filled_rect(delegate_detail::make_rect(box.origin.x, y, box.extent.w, dd_option_h), t.popup_highlight);
+        dl.text(resolver.label_at(i), delegate_detail::make_point(box.origin.x + DX{dd_padding.raw()}, y + DY{6.f}),
+                dd_font_size, i == highlighted ? t.text_on_primary : t.text);
+    }
+}
+
 void dropdown_record(DrawList& dl, WidgetNode& node,
                      const std::string& current_label,
                      const DropdownLabelResolver& resolver) {
@@ -43,24 +56,8 @@ void dropdown_record(DrawList& dl, WidgetNode& node,
             popup_y = Y{place_on_axis(popup_h.raw(), top, top + box_h, node.viewport_height.raw()) - top};
         }
 
-        delegate_detail::fill_box(node.overlay_draws, delegate_detail::make_rect(X{0}, popup_y, w, popup_h),
-                                  t.popup_bg, t.corner_radius);
-        delegate_detail::outline_box(node.overlay_draws, delegate_detail::make_rect(X{0}, popup_y, w, popup_h),
-                                     t.popup_border, 1.0f, t.corner_radius);
-
-        for (size_t i = 0; i < resolver.count; ++i) {
-            Y y{popup_y.raw() + static_cast<float>(i) * dd_option_h.raw()};
-            if (i == es.highlighted) {
-                node.overlay_draws.filled_rect(
-                    delegate_detail::make_rect(X{0}, y, w, dd_option_h),
-                    t.popup_highlight);
-            }
-            node.overlay_draws.text(
-                resolver.label_at(i),
-                delegate_detail::make_point(X{dd_padding.raw()}, y + DY{6.f}), dd_font_size,
-                i == es.highlighted ? t.text_on_primary
-                                    : t.text);
-        }
+        draw_option_list(node.overlay_draws, delegate_detail::make_rect(X{0}, popup_y, w, popup_h), resolver,
+                         es.highlighted, t);
 
         es.popup_rect = delegate_detail::make_rect(X{0}, popup_y, w, popup_h);
     }

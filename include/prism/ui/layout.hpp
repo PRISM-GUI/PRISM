@@ -104,6 +104,7 @@ struct LayoutNode {
     Rect allocated{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
     DrawList draws;
     DrawList overlay_draws;
+    DrawList popup_draws;   // Kind::Table: the list of a choice cell, in the table's coordinates
     std::vector<LayoutNode> children;
     enum class Kind { Leaf, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board } kind = Kind::Leaf;
     std::vector<Rect> layer_rects;   // Kind::Layers: where children after the first lie, in its coordinates
@@ -586,6 +587,14 @@ inline void push_entry(SceneSnapshot& snap, WidgetId id, Rect rect, DrawList dl,
     snap.z_order.push_back(static_cast<uint32_t>(snap.geometry.size() - 1));
 }
 
+// The list of a choice cell goes to the overlay, over what is below the table too.
+inline void flatten_popup_draws(LayoutNode& node, SceneSnapshot& snap) {
+    if (node.popup_draws.empty()) return;
+    layout_detail::translate_draw_list(node.popup_draws, DX{node.allocated.origin.x.raw()}, DY{node.allocated.origin.y.raw()});
+    snap.overlay_geometry.push_back({node.id, node.popup_draws.bounding_box()});
+    for (auto& cmd : node.popup_draws.commands) snap.overlay.commands.push_back(std::move(cmd));
+}
+
 inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {
     auto vp = node.allocated;
     Height item_h = node.vlist_item_height.raw() > 0 ? node.vlist_item_height : Height{24.f};
@@ -642,6 +651,7 @@ inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<R
     push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(body_clip_pop));
 
     scrollbar::emit_thumb(snap, node.id, body_rect, node.scroll_content_h, scroll_dy, *node.theme, clip);
+    flatten_popup_draws(node, snap);
 }
 
 inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {

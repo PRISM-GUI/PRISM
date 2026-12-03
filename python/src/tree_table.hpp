@@ -211,6 +211,23 @@ struct PyTableData {
         if (v.is_none()) return std::nullopt;
         return nb::cast<bool>(v);
     }
+    // cell_choices(row, col): the values an editable cell takes, shown as a drop-down list; None,
+    // or no such method, free text. An exception is reported and leaves the cell free text.
+    std::vector<std::string> cell_choices(size_t r, size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "cell_choices") || o.attr("cell_choices").is_none()) return {};
+        try {
+            auto v = o.attr("cell_choices")(r, c);
+            if (v.is_none()) return {};
+            std::vector<std::string> out;
+            for (auto item : nb::iter(v)) out.push_back(nb::cast<std::string>(nb::str(item)));
+            return out;
+        } catch (...) {
+            report_python_callback_error();
+            return {};
+        }
+    }
     // cell_image(row, col): the path of an icon drawn before the text, or None. A file that
     // cannot be read shows no icon.
     std::shared_ptr<const prism::render::Image> cell_image(size_t r, size_t c) const {

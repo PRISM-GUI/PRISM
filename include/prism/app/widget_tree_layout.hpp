@@ -1,5 +1,6 @@
 #pragma once
 
+#include <prism/app/table_paint.hpp>
 #include <prism/ui/layout.hpp>
 #include <prism/ui/widget_node.hpp>
 #include <prism/ui/table.hpp>
@@ -292,6 +293,9 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
             container.table_column_count = ts->columns();
             container.table_header_h = header_height(*ts);
             container.table_scroll_x = ts->scroll_x;
+            ts->window_y = node.absolute_y;
+            ts->window_h = node.viewport_height;
+            container.popup_draws = choice_list_draws(*ts, *node.theme);
         }
         container.overlay_draws = node.overlay_draws;
         build_children(node, container, keep);

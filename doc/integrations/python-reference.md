@@ -263,6 +263,7 @@ class App(prism.Model):
 | `editable(col)` | Limits editing to some columns. |
 | `cell_check(row, col)` | A checkbox in that cell: `True`, `False`, or `None` for none. |
 | `cell_image(row, col)` | An icon's file path, or `None`. |
+| `cell_choices(row, col)` | The values an editable cell takes, as a list of `str`, or `None` for free text. Editing the cell opens a drop-down of them; picking one calls `set_cell`. |
 
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order
 (`[]`: all); `filter` (a str) reads and sets the filter box's text. `vb.table(h,

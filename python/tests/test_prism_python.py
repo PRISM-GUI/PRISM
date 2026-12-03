@@ -4514,6 +4514,50 @@ def test_a_python_table_with_checkbox_cells():
     assert prism._table_cell_check(t, 0, 0) is True
 
 
+def test_a_python_table_source_with_cell_choices():
+    class Prefs:
+        def column_count(self):
+            return 2
+
+        def row_count(self):
+            return 2
+
+        def cell_text(self, r, c):
+            return "debug"
+
+        def cell_choices(self, r, c):
+            return ["plain", "debug", "release"] if (r, c) == (0, 1) else None
+
+        def set_cell(self, r, c, text):
+            return True
+
+    assert prism._table_cell_choices(Prefs(), 0, 1) == ["plain", "debug", "release"]
+    assert prism._table_cell_choices(Prefs(), 1, 1) == []
+    assert prism._table_cell_choices(Prefs(), 0, 0) == []
+
+
+def test_a_python_table_source_without_cell_choices_has_none():
+    class Plain:
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return 1
+
+        def cell_text(self, r, c):
+            return "x"
+
+    assert prism._table_cell_choices(Plain(), 0, 0) == []
+
+
+def test_a_cell_choices_error_leaves_the_cell_free_text():
+    class Broken:
+        def cell_choices(self, r, c):
+            raise RuntimeError("boom")
+
+    assert prism._table_cell_choices(Broken(), 0, 0) == []
+
+
 def test_a_python_tree_source_with_checkboxes_and_rename():
     class Tasks:
         def __init__(self):

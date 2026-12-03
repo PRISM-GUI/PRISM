@@ -1219,7 +1219,7 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
     // A re-sort moves the rows, whether a header click or the app set it.
     node.connections.push_back(
         ts->sort.on_change().connect([ts, this](const auto&) { ts->shifted_at = next_frame_version(); }));
-    node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value(); };
+    node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value() || ts->choosing.has_value(); };
     // Columns shown or moved, by a header drag or by the app.
     node.connections.push_back(columns_field(*ts).on_change().connect([this, node_id](const auto&) { set_dirty(node_id); }));
     node.connections.push_back(
@@ -1241,6 +1241,7 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     if (ts->row_height.raw() <= 0.f)
         ts->row_height = Height{24.f};
 
+    if (ts->choosing && ts->choosing->row >= ts->row_count()) cancel_choice(*ts);   // its row went away
     refresh_order(*ts);
     auto shown = static_cast<float>(shown_columns(*ts).size());
     ts->auto_column_w = shown > 0 ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;

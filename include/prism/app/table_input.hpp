@@ -136,6 +136,37 @@ inline TableInputResult filter_key(TableState& ts, const KeyPress& kp) {
     return {true, std::nullopt};
 }
 
+// ---- The list of a choice cell ----------------------------------------------
+
+// The option under `local`, if the open list is there.
+inline std::optional<size_t> choice_at(const TableState& ts, Point local) {
+    if (!ts.choosing) return std::nullopt;
+    Rect list = choice_rect(ts);
+    if (!list.contains(local)) return std::nullopt;
+    return static_cast<size_t>((local.y.raw() - list.origin.y.raw()) / choice_option_h);
+}
+
+// A press with the list open: on an option it picks it; anywhere else it only closes the list
+// (and goes on to do what it would have done).
+inline std::optional<TableInputResult> choice_press(TableState& ts, Point local) {
+    if (auto i = choice_at(ts, local)) {
+        pick_choice(ts, *i);
+        return TableInputResult{true, CursorShape::Default};
+    }
+    cancel_choice(ts);
+    return std::nullopt;
+}
+
+// Keys while the list is open: the arrows move, Enter picks, Escape closes.
+inline TableInputResult choice_key(TableState& ts, const KeyPress& kp) {
+    if (kp.key == keys::down) move_choice(ts, +1);
+    else if (kp.key == keys::up) move_choice(ts, -1);
+    else if (kp.key == keys::enter) pick_choice(ts, ts.choosing->highlighted);
+    else if (kp.key == keys::escape) cancel_choice(ts);
+    else return {};
+    return {true, std::nullopt};
+}
+
 inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint8_t clicks) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);   // a click elsewhere ends the edit
     float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
@@ -182,12 +213,19 @@ inline TableInputResult on_button(TableState& ts, const MouseButton& mb) {
         ts.resizing.reset();
         return {was_resizing, hover_cursor(ts, mb.position)};
     }
+    if (ts.choosing)
+        if (auto picked = choice_press(ts, mb.position)) return *picked;
     if (in_filter_box(ts, mb.position)) return filter_press(ts, mb.position);
     ts.filter_edit.reset();   // a press elsewhere leaves the box; its text stays
     return in_header(ts, mb.position) ? header_press(ts, mb.position) : body_press(ts, mb.position, mb.mods, mb.clicks);
 }
 
 inline TableInputResult on_move(TableState& ts, const MouseMove& mm) {
+    if (auto i = choice_at(ts, mm.position)) {   // the list follows the pointer
+        bool moved = ts.choosing->highlighted != *i;
+        ts.choosing->highlighted = *i;
+        return {moved, CursorShape::Default};
+    }
     if (!(mm.buttons & buttons::left)) ts.header_drag.reset();             // release was lost
     if (ts.header_drag) {
         auto& d = *ts.header_drag;
@@ -242,6 +280,7 @@ inline TableInputResult edit_key(TableState& ts, const KeyPress& kp) {
 inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
     if (ts.filter_edit) return filter_key(ts, kp);
     if (ts.editing) return edit_key(ts, kp);
+    if (ts.choosing) return choice_key(ts, kp);
     if (kp.key == keys::f && mods::shortcut(kp.mods) && ts.filter_shown) {
         begin_filter_edit(ts);
         return {true, std::nullopt};
@@ -294,11 +333,13 @@ inline TableInputResult handle_table_input(ui::TableState& ts, const input::Inpu
     if (auto* kp = std::get_if<input::KeyPress>(&ev)) return on_key(ts, *kp);
     auto text = typed_text(ev);
     if (!text) return {};
-    if (ts.filter_edit) {   // typed or pasted text goes into the box, or the cell being edited
+    if (ts.filter_edit) {   // typed or pasted text goes into the box, the cell being edited, or the open list
         set_filter(ts, text_edit::insert(*ts.filter_edit, *text, 0));
     } else if (ts.editing) {
         ts.editing->text = text_edit::insert(ts.editing->text, *text, 0);
         ts.editing->rejected = false;
+    } else if (ts.choosing && !text->empty()) {
+        jump_choice(ts, text->front());
     } else {
         return {};
     }

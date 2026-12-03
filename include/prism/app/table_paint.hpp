@@ -1,5 +1,6 @@
 #pragma once
 
+#include <prism/delegates/dropdown_delegates.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/table_ops.hpp>
 #include <prism/ui/context.hpp>
@@ -22,8 +23,9 @@ inline void paint_cell_editor(DrawList& dl, const CellEdit& e, Size cell, const 
     draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, 14.f, theme);
 }
 
-// A cell's content (clip-relative): its box, or its icon and text.
-inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c, const Theme& theme) {
+// A cell's content (clip-relative, `cw` wide): its box, or its icon and text, and the arrow of a
+// choice cell at its right end.
+inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c, Width cw, const Theme& theme) {
     constexpr float box = 16.f;
     Y mid{(ts.row_height.raw() - box) / 2};
     if (auto on = ts.source.cell_check ? ts.source.cell_check(row, c) : std::nullopt)
@@ -34,6 +36,8 @@ inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c,
         x = x + DX{box + 4.f};
     }
     dl.text(ts.source.cell_text(row, c), Point{x, Y{4.f}}, 14.f, theme.text);
+    if (!cell_choice_values(ts, row, c).empty())
+        dl.text("\xe2\x96\xbe", Point{X{cw.raw() - 16.f}, Y{4.f}}, 14.f, theme.text_muted);
 }
 
 // Paints one row (recycled from the pool when possible): zebra/selection
@@ -71,13 +75,23 @@ inline WidgetNode paint_table_row(TableState& ts, size_t view_pos, const std::ve
         if (ts.editing && ts.editing->row == row && ts.editing->column == c)
             paint_cell_editor(wn.draws, *ts.editing, Size{cw, ts.row_height}, theme);
         else
-            paint_cell(wn.draws, ts, row, c, theme);
+            paint_cell(wn.draws, ts, row, c, cw, theme);
         wn.draws.clip_pop();
         if (pos > 0)
             wn.draws.filled_rect(Rect{Point{cx, Y{0}}, Size{Width{1.f}, ts.row_height}},
                                  theme.table_divider);
     }
     return wn;
+}
+
+// The list open on a choice cell, in the table's coordinates; nothing when none is open.
+inline DrawList choice_list_draws(const TableState& ts, const Theme& theme) {
+    DrawList dl;
+    if (!ts.choosing) return dl;
+    const auto& c = *ts.choosing;
+    dropdown_detail::DropdownLabelResolver labels{[&c](size_t i) { return c.options[i]; }, c.options.size()};
+    dropdown_detail::draw_option_list(dl, choice_rect(ts), labels, c.highlighted, theme);
+    return dl;
 }
 
 inline void draw_sort_arrow(DrawList& dl, X right, bool descending, Color c) {
