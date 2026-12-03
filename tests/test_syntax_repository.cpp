@@ -275,7 +275,7 @@ TEST_CASE("an include cycle terminates") {
     CHECK(highlight(*h, "x").empty());
 }
 
-TEST_CASE("file globs: ?, character classes, ranges, negated classes, and either letter case") {
+TEST_CASE("file globs: ?, character classes, ranges, negated classes, and letter case that counts") {
     TempFolder folder;
     folder.write("a.xml", toy_xml("Q", "?.q", 1, 0, "<item>k</item>"));
     folder.write("b.xml", toy_xml("Cls", "*.[ch]", 1, 0, "<item>k</item>"));
@@ -293,7 +293,8 @@ TEST_CASE("file globs: ?, character classes, ranges, negated classes, and either
     CHECK_FALSE(repo.name_for_file("vx.r").has_value());
     CHECK(repo.name_for_file("f.nz") == "Neg");
     CHECK_FALSE(repo.name_for_file("f.nb").has_value());
-    CHECK(repo.name_for_file("f.u") == "Upper");
+    CHECK(repo.name_for_file("f.U") == "Upper");
+    CHECK_FALSE(repo.name_for_file("f.u").has_value());   // KDE compares globs case-sensitively
 }
 
 TEST_CASE("two files with one name and version: the first file name wins, whatever the directory order") {

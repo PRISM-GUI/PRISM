@@ -88,7 +88,7 @@ std::optional<string_view> char_rest(string_view pattern, char c) {
     return std::nullopt;
 }
 
-// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself. Letters match in either case. Iterative with one
+// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself. Case-sensitive, as KDE's WildcardMatcher is. Iterative with one
 // backtrack point (the last `*`): linear in the pattern times the text, where trying every split of
 // every star is exponential in a hostile pattern.
 bool glob_match(string_view pattern, string_view text) {
@@ -118,8 +118,7 @@ bool glob_match(string_view pattern, string_view text) {
 }
 
 bool matches_any(const std::vector<string>& globs, string_view file_name) {
-    const string name = lowercase(file_name);
-    return std::ranges::any_of(globs, [&](const string& glob) { return glob_match(lowercase(glob), name); });
+    return std::ranges::any_of(globs, [&](const string& glob) { return glob_match(glob, file_name); });
 }
 
 } // namespace
