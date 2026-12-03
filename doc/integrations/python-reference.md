@@ -354,7 +354,7 @@ class Notes(prism.Model):
 KDE syntax definitions, when `prism.has_syntax` is `True` (see [Code and syntax colors](../widgets/text/code.md)):
 `prism.syntax_folder(path)` adds a folder of them, `prism.syntax_for(file_name)` gives the name
 of the definition for a file name (or `None`), and `prism.syntax_names()` lists the loaded ones.
-Call `syntax_folder` before the app starts.
+It can be called from any thread, while an app runs; it returns once the folder is loaded.
 
 Marks, the completer and the hover source belong to the document, not to one editor: every view
 of it shows them, and an editor opened later picks them up. A go-to-definition key needs no new

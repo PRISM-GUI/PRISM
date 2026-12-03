@@ -148,7 +148,7 @@ auto name = text::syntax::repository().name_for_file("main.rs");   // "Rust", or
 In Python, the same three calls:
 
 ```python
-prism.syntax_folder("path/to/syntax")     # once, before the app starts
+prism.syntax_folder("path/to/syntax")     # any thread; returns once loaded
 prism.syntax_for("main.rs")               # "Rust", or None
 prism.syntax_names()                      # every definition loaded
 

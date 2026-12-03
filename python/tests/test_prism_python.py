@@ -5746,6 +5746,35 @@ def test_syntax_folder_definition_colors_a_code_editor(tmp_path):
         assert (0, 2, "keyword") in m.doc.highlighted(0)
 
 
+def test_syntax_folder_from_another_thread_while_an_app_runs(tmp_path):
+    """syntax_folder called off the logic thread, with a headless app running: the folder is
+    there when the call returns, and a code editor built afterwards colors with it."""
+    if not prism.has_syntax:
+        pytest.skip("built without prism-syntax")
+    (tmp_path / "toy.xml").write_text(TOY_SYNTAX_XML)
+
+    class Plain(Model):
+        doc = prism.document("kw other\n")
+
+    with prism.headless(Plain()):
+        worker = threading.Thread(target=prism.syntax_folder, args=(tmp_path,))
+        worker.start()
+        worker.join()
+        assert prism.syntax_for("a.toy") == "Toy"
+
+    class Editor(Model):
+        doc = prism.document("kw other\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "Toy")
+
+    m = Editor()
+    with prism.headless(m) as app:
+        m.doc.set_language("Toy")
+        app.wait_until(lambda: m.doc.language == "Toy")
+        assert (0, 2, "keyword") in m.doc.highlighted(0)
+
+
 def test_document_caret_moves_editors_and_reports_moves():
     """doc.caret / set_caret / observe_caret: every editor showing the document follows a posted
     move and scrolls it into view; observers get the new (block, byte)."""

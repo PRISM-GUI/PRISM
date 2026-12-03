@@ -16,7 +16,6 @@
 #include <prism/text/syntax.hpp>
 #include <prism/ui/text_input_hooks.hpp>
 
-#include <mutex>
 #include <optional>
 #include <vector>
 
@@ -1608,12 +1607,15 @@ static void bind_app(nb::module_& m) {
 }
 
 // KDE syntax definitions (prism-syntax). Without it these raise, as document(markdown=True)
-// does without prism-markdown; has_syntax tells the two apart.
+// does without prism-markdown; has_syntax tells the two apart. The repository belongs to the
+// logic thread, so each call runs there through dispatch_sync_read: directly before the app runs,
+// posted and waited for while it runs.
 static void add_syntax_folder(const std::string& path) {
 #ifdef PRISM_PYTHON_SYNTAX
-    static std::once_flag lookup_installed;
-    std::call_once(lookup_installed, prism::text::syntax::install_repository_lookup);
-    prism::text::syntax::repository().add_folder(path);
+    dispatch_sync_read<bool>([path] {
+        prism::text::syntax::repository().add_folder(path);
+        return true;
+    });
 #else
     throw nb::value_error("syntax_folder: this build has no prism-syntax");
 #endif
@@ -1621,7 +1623,9 @@ static void add_syntax_folder(const std::string& path) {
 
 static std::optional<std::string> syntax_name_for(const std::string& file_name) {
 #ifdef PRISM_PYTHON_SYNTAX
-    return prism::text::syntax::repository().name_for_file(file_name);
+    return dispatch_sync_read<std::optional<std::string>>([file_name] {
+        return prism::text::syntax::repository().name_for_file(file_name);
+    });
 #else
     throw nb::value_error("syntax_for: this build has no prism-syntax");
 #endif
@@ -1629,7 +1633,9 @@ static std::optional<std::string> syntax_name_for(const std::string& file_name) 
 
 static std::vector<std::string> syntax_definition_names() {
 #ifdef PRISM_PYTHON_SYNTAX
-    return prism::text::syntax::repository().names();
+    return dispatch_sync_read<std::vector<std::string>>([] {
+        return prism::text::syntax::repository().names();
+    });
 #else
     throw nb::value_error("syntax_names: this build has no prism-syntax");
 #endif
@@ -1637,6 +1643,8 @@ static std::vector<std::string> syntax_definition_names() {
 
 static void bind_syntax(nb::module_& m) {
 #ifdef PRISM_PYTHON_SYNTAX
+    // At import, before any app runs: the lookup is a plain pointer the logic thread reads.
+    prism::text::syntax::install_repository_lookup();
     m.attr("has_syntax") = true;
 #else
     m.attr("has_syntax") = false;
@@ -1645,7 +1653,7 @@ static void bind_syntax(nb::module_& m) {
         add_syntax_folder(nb::cast<std::string>(nb::module_::import_("os").attr("fspath")(path)));
     }, nb::arg("path"),
          "Adds a folder of KDE syntax definitions (*.xml) to the ones code editors highlight with. "
-         "Call it before the app starts: the repository is read by the logic thread only.");
+         "Any thread: returns once the folder is loaded.");
     m.def("syntax_for", &syntax_name_for, nb::arg("file_name"),
           "The name of the syntax definition for a file name (\"Python\" for \"a.py\"), or None.");
     m.def("syntax_names", &syntax_definition_names, "The names of the syntax definitions loaded.");
