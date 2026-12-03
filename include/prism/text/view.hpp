@@ -166,6 +166,7 @@ private:
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
     core::Connection language_;
+    core::Connection definitions_;   // highlighters_changed: a definition may have arrived for this language
 
     const Highlighter* resolve_highlighter() const;
     void follow_language();

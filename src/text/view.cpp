@@ -72,10 +72,11 @@ View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     if (highlighter_) ends_.assign(doc_.size(), unknown);
     follow_ = doc_.on_change().connect([this](const Change& c) { follow(c); });
     language_ = doc_.on_language_change().connect([this] { follow_language(); });
+    definitions_ = highlighters_changed().connect([this] { follow_language(); });
 }
 
 const Highlighter* View::resolve_highlighter() const {
-    return doc_.language().empty() ? options_.highlighter : &language(doc_.language());
+    return doc_.language().empty() ? options_.highlighter : text::highlighter(doc_.language());
 }
 
 // A new language invalidates every cached layout (its colors are part of them) and every state.

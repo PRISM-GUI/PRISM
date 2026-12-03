@@ -33,6 +33,10 @@ Log*& watching() {
 
 namespace prism::text::highlight_detail {
 HighlighterLookup highlighter_lookup = nullptr;
+core::SenderHub<>& changed_hub() {
+    static core::SenderHub<> hub;
+    return hub;
+}
 } // namespace prism::text::highlight_detail
 
 namespace prism::app {

@@ -270,7 +270,10 @@ const Language& language(std::string_view name) {
 
 namespace highlight_detail {
 extern HighlighterLookup highlighter_lookup;   // defined in src/core/shared_state.cpp
+core::SenderHub<>& changed_hub();              // likewise
 }
+
+core::SenderHub<>& highlighters_changed() { return highlight_detail::changed_hub(); }
 
 void set_highlighter_lookup(HighlighterLookup lookup) { highlight_detail::highlighter_lookup = lookup; }
 

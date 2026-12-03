@@ -56,6 +56,10 @@ struct Language final : Highlighter {
 using HighlighterLookup = const Highlighter* (*)(std::string_view name);
 void set_highlighter_lookup(HighlighterLookup lookup);
 
+// Emitted when what the lookup returns may have changed (a definition folder was added): a view
+// of a document whose language had no definition yet follows it. One per process; logic thread only.
+[[nodiscard]] core::SenderHub<>& highlighters_changed();
+
 // The highlighter a code view uses for `name`: the lookup's when it has one, else the built-in
 // language's (a rule-less one for a name it does not know).
 [[nodiscard]] const Highlighter* highlighter(std::string_view name);
