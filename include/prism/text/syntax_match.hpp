@@ -18,7 +18,7 @@ namespace prism::text::syntax::match_detail {
 struct Match {
     std::size_t length = 0;
     std::vector<std::string> captures;   // a RegExpr's groups 1..n, for dynamic rules further down
-    bool empty = false;                  // a RegExpr matched no text (length is also 0 for a lookAhead)
+    bool empty = false;                  // a RegExpr matched no text (a lookAhead's length is 0 either way)
 };
 
 struct Pattern;
@@ -49,13 +49,18 @@ private:
 // engine splices their contexts in instead.
 [[nodiscard]] std::optional<Match> match_rule(const Rule& rule, const Definition& def, std::string_view line,
                                               std::size_t column, std::span<const std::string> captures,
-                                              const Compiled& compiled);
+                                              const Compiled& compiled, bool utf_checked = false);
 
 // After match_rule found nothing at `column`: the first column where `rule` can match next. `column`
 // itself when unknown, npos when it cannot match anywhere on this line. KDE's "skip offsets": the
 // engine does not retry a keyword inside the word it just rejected, nor a regex before its next hit.
 [[nodiscard]] std::size_t next_candidate(const Rule& rule, const Definition& def, std::string_view line,
                                          std::size_t column, std::span<const std::string> captures,
-                                         const Compiled& compiled);
+                                         const Compiled& compiled, bool utf_checked = false);
+
+// `line` with each byte that is not valid UTF-8 replaced by '?' (same length, so columns stay), or
+// nullopt when it is valid already. A line passed through this may be matched with `utf_checked`
+// true: PCRE2 then skips validating the whole line on every call, which is quadratic on a long one.
+[[nodiscard]] std::optional<std::string> utf8_sanitized(std::string_view line);
 
 } // namespace prism::text::syntax::match_detail

@@ -25,6 +25,8 @@ using std::string_view;
 
 constexpr std::size_t npos = string::npos;
 constexpr int endless_limit = 1024;
+// A definition that pushes without popping would otherwise grow the stack, and the state table, line by line.
+constexpr std::size_t max_stack_depth = 256;
 
 // One context of the stack, and the captures a dynamic rule of it substitutes.
 struct Frame {
@@ -49,6 +51,7 @@ struct FlatContext {
     const Definition* def;
     const ItemData* item;
     std::vector<FlatRule> rules;
+    bool has_dynamic = false;
 };
 
 struct Target {
@@ -208,6 +211,7 @@ struct KdeHighlighter::Impl {
                 out.rules.push_back({&rule, at.def, item_named(*at.def, rule.attribute)});
         }
         open.erase({at.def, at.context});
+        out.has_dynamic = std::ranges::any_of(out.rules, [](const FlatRule& r) { return r.rule->dynamic; });
         return out;
     }
 
@@ -235,6 +239,9 @@ struct KdeHighlighter::Impl {
         if (sw.push.empty()) return survived;
         const auto at = target(scope, sw.push);
         if (!at) return survived;
+        if (stack.size() >= max_stack_depth) return true;
+        std::set<ContextKey> open;
+        if (!flat(*at, open).has_dynamic) captures.clear();
         stack.push_back(Frame{at->def, at->context, std::move(captures)});
         return true;
     }
@@ -246,7 +253,7 @@ struct KdeHighlighter::Impl {
 
     void remember_skip(Scan& s, const FlatRule& fr) {
         if (fr.rule->dynamic) return;
-        const auto next = match_detail::next_candidate(*fr.rule, *fr.def, s.line, s.offset, s.stack.back().captures, compiled);
+        const auto next = match_detail::next_candidate(*fr.rule, *fr.def, s.line, s.offset, s.stack.back().captures, compiled, true);
         if (next == s.offset) return;
         const auto found = std::ranges::find(s.skips, fr.rule, &std::pair<const Rule*, std::size_t>::first);
         if (found == s.skips.end())
@@ -262,7 +269,7 @@ struct KdeHighlighter::Impl {
         for (const FlatRule& fr : flat_of(s.stack.back()).rules) {
             const Rule& rule = *fr.rule;
             if (!usable(rule) || skipped(s, rule)) continue;
-            auto m = match_detail::match_rule(rule, *fr.def, s.line, s.offset, s.stack.back().captures, compiled);
+            auto m = match_detail::match_rule(rule, *fr.def, s.line, s.offset, s.stack.back().captures, compiled, true);
             if (!m) {
                 remember_skip(s, fr);
                 continue;
@@ -330,6 +337,8 @@ struct KdeHighlighter::Impl {
             switch_at_line_boundary(stack, empty_line_switch, true);
             return intern(stack);
         }
+        const auto clean = match_detail::utf8_sanitized(line);
+        if (clean) line = *clean;
         Scan scan{std::move(stack), line, 0, 0, nullptr, false, {}, out};
         scan.current = top_item(scan.stack);
         scan_line(scan);

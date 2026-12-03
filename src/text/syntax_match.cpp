@@ -150,6 +150,9 @@ struct Site {
     string_view line;
     std::size_t column;
     std::span<const string> captures;
+    bool utf_checked = false;   // the caller validated the line: PCRE2 need not scan it on every call
+
+    std::uint32_t match_options() const { return utf_checked ? PCRE2_NO_UTF_CHECK : 0u; }
 
     string_view rest() const { return line.substr(column); }
 };
@@ -409,10 +412,10 @@ std::vector<string> groups_of(string_view line, const PCRE2_SIZE* ov, int count)
 }
 
 // The match of the pattern anchored at column, or nullopt.
-std::optional<Match> run_pattern(const Pattern& pattern, string_view line, std::size_t column) {
+std::optional<Match> run_pattern(const Pattern& pattern, string_view line, std::size_t column, std::uint32_t options) {
     pcre2_match_data* data = pcre2_match_data_create_from_pattern(pattern.code, nullptr);
     const int count = pcre2_match(pattern.code, reinterpret_cast<PCRE2_SPTR>(line.data()), line.size(), column,
-                                  PCRE2_ANCHORED, data, nullptr);
+                                  PCRE2_ANCHORED | options, data, nullptr);
     std::optional<Match> result;
     if (count > 0) {
         const PCRE2_SIZE* ov = pcre2_get_ovector_pointer(data);
@@ -425,7 +428,7 @@ std::optional<Match> run_pattern(const Pattern& pattern, string_view line, std::
 std::optional<Match> regex_match(const Rule& rule, const Site& s) {
     const auto pattern = s.compiled.pattern(rule, s.captures);
     if (!pattern) return std::nullopt;
-    auto match = run_pattern(*pattern, s.line, s.column);
+    auto match = run_pattern(*pattern, s.line, s.column, s.match_options());
     if (match) match->empty = match->length == 0;
     if (match && rule.look_ahead) match->length = 0;
     return match;
@@ -437,7 +440,7 @@ std::size_t regex_next_candidate(const Rule& rule, const Site& s) {
     if (!pattern) return npos;
     pcre2_match_data* data = pcre2_match_data_create_from_pattern(pattern->code, nullptr);
     const int count = pcre2_match(pattern->code, reinterpret_cast<PCRE2_SPTR>(s.line.data()), s.line.size(),
-                                  s.column, 0, data, nullptr);
+                                  s.column, s.match_options(), data, nullptr);
     const std::size_t start = count > 0 ? pcre2_get_ovector_pointer(data)[0] : npos;
     pcre2_match_data_free(data);
     return start;
@@ -480,9 +483,9 @@ const std::set<string, std::less<>>& Compiled::keywords(const Definition& def, c
 }
 
 std::optional<Match> match_rule(const Rule& rule, const Definition& def, string_view line, std::size_t column,
-                                std::span<const string> captures, const Compiled& compiled) {
+                                std::span<const string> captures, const Compiled& compiled, bool utf_checked) {
     if (column > line.size() || !column_allowed(rule, line, column)) return std::nullopt;
-    const Site site{def, compiled, line, column, captures};
+    const Site site{def, compiled, line, column, captures, utf_checked};
     if (rule.kind == RuleKind::RegExpr) return regex_match(rule, site);
     const auto length = match_length(rule, site);
     if (!length) return std::nullopt;
@@ -490,12 +493,43 @@ std::optional<Match> match_rule(const Rule& rule, const Definition& def, string_
 }
 
 std::size_t next_candidate(const Rule& rule, const Definition& def, string_view line, std::size_t column,
-                          std::span<const string> captures, const Compiled& compiled) {
+                          std::span<const string> captures, const Compiled& compiled, bool utf_checked) {
     if (column > line.size() || !column_allowed(rule, line, column)) return column;
-    const Site site{def, compiled, line, column, captures};
+    const Site site{def, compiled, line, column, captures, utf_checked};
     if (rule.kind == RuleKind::RegExpr) return regex_next_candidate(rule, site);
     if (rule.kind == RuleKind::keyword) return word_end(rule, site);
     return column;
+}
+
+// The length of the well-formed UTF-8 sequence at s[i], 0 when there is none (PCRE2's own rules:
+// no overlong forms, no surrogates, nothing above U+10FFFF).
+std::size_t valid_sequence_length(string_view s, std::size_t i) {
+    const auto byte = [&](std::size_t k) { return static_cast<unsigned char>(s[k]); };
+    const unsigned char lead = byte(i);
+    if (lead < 0x80) return 1;
+    const std::size_t len = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC2 ? 2 : 0;
+    if (len == 0 || lead > 0xF4 || i + len > s.size()) return 0;
+    for (std::size_t k = 1; k < len; ++k)
+        if ((byte(i + k) & 0xC0) != 0x80) return 0;
+    const unsigned char second = byte(i + 1);
+    if (lead == 0xE0 && second < 0xA0) return 0;
+    if (lead == 0xED && second > 0x9F) return 0;
+    if (lead == 0xF0 && second < 0x90) return 0;
+    if (lead == 0xF4 && second > 0x8F) return 0;
+    return len;
+}
+
+std::optional<string> utf8_sanitized(string_view line) {
+    std::optional<string> clean;
+    for (std::size_t i = 0; i < line.size();) {
+        if (const auto len = valid_sequence_length(line, i)) {
+            i += len;
+            continue;
+        }
+        if (!clean) clean = string(line);
+        (*clean)[i++] = '?';
+    }
+    return clean;
 }
 
 } // namespace prism::text::syntax::match_detail

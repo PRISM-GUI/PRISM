@@ -5,7 +5,9 @@
 #include <prism/text/syntax.hpp>
 
 #include <chrono>
+#include <cstdio>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -194,14 +196,15 @@ TEST_CASE("an empty line applies lineEmptyContext, which defaults to lineEndCont
 TEST_CASE("stopEmptyLineContextSwitchLoop ends the loop of empty line switches") {
     const auto h = highlighter_of(R"xml(<contexts>
         <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="B" char="{"/></context>
-        <context name="B" attribute="Normal"><DetectChar attribute="Normal" context="C" char="{"/></context>
-        <context name="C" attribute="Normal" lineEmptyContext="#pop" stopEmptyLineContextSwitchLoop="true"/>
+        <context name="B" attribute="Normal" lineEmptyContext="#pop" stopEmptyLineContextSwitchLoop="true">
+          <DetectChar attribute="Normal" context="C" char="{"/></context>
+        <context name="C" attribute="Normal" lineEmptyContext="#pop"/>
         </contexts>)xml");
     std::vector<Span> out;
-    const auto deep = h.highlight("{{", 0, out);
-    const auto after = h.highlight("", deep, out);
-    CHECK(after != deep);
-    CHECK(after != 0);
+    const auto in_b = h.highlight("{", 0, out);
+    const auto in_c = h.highlight("{", in_b, out);
+    CHECK(in_b != 0);
+    CHECK(h.highlight("", in_c, out) == in_b);
 }
 
 TEST_CASE("a fallthroughContext switches without consuming") {
@@ -266,4 +269,53 @@ TEST_CASE("a state from nowhere starts the document") {
 TEST_CASE("non-ASCII text advances a whole character") {
     const Fixture f;
     CHECK(f.spans("héllo if") == std::vector<Span>{Span{7, 9, Style::keyword}});
+}
+
+TEST_CASE("a 100,000-character line with regex rules highlights in under one second") {
+    const auto h = highlighter_of(R"xml(<contexts><context name="A" attribute="Normal">
+        <RegExpr attribute="Keyword" String="[A-Za-z_][A-Za-z0-9_]*"/>
+        <RegExpr attribute="String" String="'[^']*'"/>
+        <RegExpr attribute="Number" String="[0-9]+\.[0-9]+"/>
+        </context></contexts>)xml");
+    std::string mixed;
+    while (mixed.size() < 100000) mixed += "ab = 12 + caf\xC3\xA9; ";
+    std::vector<Span> out;
+    const auto start = std::chrono::steady_clock::now();
+    h.highlight(mixed, 0, out);
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    std::printf("regex perf line: %lld ms\n",
+                static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()));
+    CHECK(elapsed < std::chrono::seconds(1));
+}
+
+TEST_CASE("a line with invalid UTF-8 highlights without crashing and keeps its offsets") {
+    const auto h = highlighter_of(R"xml(<contexts><context name="A" attribute="Normal">
+        <RegExpr attribute="Keyword" String="[a-z]+"/></context></contexts>)xml");
+    std::vector<Span> out;
+    h.highlight(std::string("ab \xFF\xFE cd"), 0, out);
+    CHECK(out == std::vector<Span>{Span{0, 2, Style::keyword}, Span{6, 8, Style::keyword}});
+}
+
+TEST_CASE("the context stack is capped at 256 frames") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="A" char="{"/></context>
+        </contexts>)xml");
+    std::vector<Span> out;
+    std::set<Highlighter::State> seen;
+    Highlighter::State s = 0;
+    for (int i = 0; i < 1000; ++i) {
+        s = h.highlight("{", s, out);
+        seen.insert(s);
+    }
+    CHECK(seen.size() <= 257);
+}
+
+TEST_CASE("captures of a regex do not make states when no dynamic rule can use them") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal">
+          <RegExpr attribute="Normal" context="B" String="&lt;(\w+)&gt;"/></context>
+        <context name="B" attribute="Normal"/>
+        </contexts>)xml");
+    std::vector<Span> out;
+    CHECK(h.highlight("<one>", 0, out) == h.highlight("<two>", 0, out));
 }
