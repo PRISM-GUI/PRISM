@@ -79,6 +79,7 @@ from ._prism_ext import (
     _press_keys,
     _inject_input,
     _drag_text,
+    _click,
     _texts,
     _table_set_cell,
     _table_cell_check,

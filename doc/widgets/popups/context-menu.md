@@ -34,6 +34,26 @@ Items have the same members as a [menu's](menu.md): shortcuts, icons, check mark
 greyed-out items, separators and submenus.
 `ui::on_choice` hears the choices, as for a menu.
 
+## Items that fit where it opens
+
+A right press selects the row under the pointer before the menu opens, and `ui::on_open` runs just
+before the menu shows: what it returns becomes the items, so they can fit that row.
+
+```cpp
+core::Field<ui::ContextMenu> row_menu{{.items = {{"Open"}}}};
+core::Connection fit = ui::on_open(row_menu, [&] {
+    if (is_staged(files.selection.get()))
+        return std::vector<ui::MenuItem>{{"Open"}, {"Unstage"}};
+    return std::vector<ui::MenuItem>{{"Open"}, {"Stage"}};
+});
+```
+
+Returning the current items keeps them. To change them at any other time, set the field with new
+items.
+
+In Python, `handle.items = [...]` replaces them, and `handle.on_open(cb)` runs `cb()` just before
+each open: a list replaces the items, `None` keeps them.
+
 ## Using it
 
 The keys in an open context menu are a menu's: Up, Down, Enter, Escape, Right and Left for

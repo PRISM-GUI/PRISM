@@ -118,6 +118,51 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
        "means the field leaves the key alone. Returns a Connection.");
 }
 
+// Items as prism.context_menu() takes them, converted by the same Python function it uses, so
+// the two cannot drift. The caller holds the GIL.
+static std::vector<MenuItem> context_menu_items(nb::handle items) {
+    nb::object normalized = nb::module_::import_("prism").attr("_menu_items")(items);
+    return py_menu_items(nb::cast<std::vector<nb::dict>>(normalized));
+}
+
+// What only a right-click menu offers: its items can be replaced, and on_open answers what they
+// should be just before each open.
+static void bind_context_menu_extras(nb::class_<BoundContextMenu>& cls) {
+    cls.def_prop_rw("items",
+        [](const BoundContextMenu& h) {
+            std::vector<std::string> out;
+            for (auto& it : h.state().items) if (!it.separator) out.push_back(prism::ui::menu_text(it));
+            return out;
+        },
+        [](BoundContextMenu& h, nb::object items) {
+            auto converted = context_menu_items(items);
+            h.modify([converted = std::move(converted)](ContextMenu& m) { m.items = converted; });
+        },
+        "The items' labels, as shown; separators left out. Assign a list (strings, \"-\", or dicts "
+        "as prism.context_menu takes) to replace them. Any thread; posted.");
+    cls.def("on_open", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<BoundContextMenu&>(self);
+        if (!h.field) throw nb::value_error("on_open(): handle is not bound to a Model");
+        auto* f = h.field;
+        auto conn = prism::ui::on_open(*f, [source = WeakValue(cb), f]() -> std::vector<MenuItem> {
+            if (!Py_IsInitialized()) return f->get().items;
+            nb::gil_scoped_acquire acq;
+            try {
+                nb::object answer = source();
+                if (answer.is_none()) return f->get().items;
+                return context_menu_items(answer);
+            } catch (...) {
+                report_python_callback_error();
+                return f->get().items;
+            }
+        });
+        if (h.owner) conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb() -> list | None on the logic thread just before the menu opens; its items replace the "
+       "current ones, None keeps them. An error keeps them too. Returns a Connection.");
+}
+
 static void bind_runtime(nb::module_& m) {
     prism::core::set_unhandled_error_handler(python_error_hub);
     m.def("_set_error_handler", [](nb::object handler) {
@@ -258,9 +303,10 @@ static void bind_handles(nb::module_& m) {
     bind_menu<BoundMenu>(m, "BoundMenu",
         "Bound handle for a Model's menu: on_choice(cb) runs cb(label) each time the user picks an "
         "item (click, keys or shortcut); .value counts those choices.");
-    bind_menu<BoundContextMenu>(m, "BoundContextMenu",
-        "Bound handle for a Model's right-click menu (place it with vb.context_menu(handle)); as "
-        "BoundMenu.");
+    auto context_cls = bind_menu<BoundContextMenu>(m, "BoundContextMenu",
+        "Bound handle for a Model's right-click menu (place it with vb.context_menu(handle)): as "
+        "BoundMenu, and its items can be replaced and answered per open.");
+    bind_context_menu_extras(context_cls);
 
     bind_widget_value<BoundLabel, std::string>(m, "BoundLabel",
         "Bound handle for a Model's label: .value is its text.")
@@ -1199,6 +1245,29 @@ static void bind_app(nb::module_& m) {
             prism::app::widget_detail::route_event(tree, snap.get(), KeyPress{s->key, s->mods});
         }
     }, nb::arg("model"), nb::arg("keys"));
+    // Test helper: clicks a widget showing `text` at its text (press then release), as a user
+    // would; right=True is a context-menu press, clicks=2 a double click.
+    m.def("_click", [](PyModel& model, std::string text, int clicks, bool right) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_click: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        Point at{};
+        bool found = false;
+        for (std::size_t i = 0; i < snap->draw_lists.size() && !found; ++i)
+            for (auto& c : snap->draw_lists[i]->commands)
+                if (auto* t = std::get_if<prism::render::TextCmd>(&c); t && t->text == text) {
+                    at = Point{t->origin.x + DX{5}, t->origin.y + DY{4}};
+                    found = true;
+                    break;
+                }
+        if (!found) throw nb::value_error(("no widget shows " + text).c_str());
+        const auto button = right ? prism::input::buttons::right : prism::input::buttons::left;
+        const auto count = static_cast<std::uint8_t>(clicks);
+        using prism::app::widget_detail::route_event;
+        route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
+        route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
+    }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
     // Test helper for a RUNNING app: keys and text as the window would deliver them, posted to the
     // logic thread and waited for, so they land in whatever has focus.
     m.def("_inject_input", [](std::vector<std::string> keys, std::string text) {

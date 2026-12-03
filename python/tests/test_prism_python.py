@@ -4178,6 +4178,63 @@ def test_menu_items_can_be_greyed_out_and_read_back():
     assert e.edit.items == ["Copy", "Paste"]
 
 
+def test_context_menu_items_can_be_replaced():
+    e = _editor_with_menu()
+    e.edit.items = ["Stage", "-", {"text": "Discard", "enabled": False}]
+    assert e.edit.items == ["Stage", "Discard"]
+
+
+def test_context_menu_on_open_answers_the_items_it_shows():
+    e = _editor_with_menu()
+    asked = []
+    e.edit.on_open(lambda: asked.append(True) or ["Unstage"])
+    prism._click(e, "text", right=True)
+    assert asked == [True]
+    assert e.edit.items == ["Unstage"]
+
+
+def test_context_menu_on_open_returning_none_keeps_the_items():
+    e = _editor_with_menu()
+    e.edit.on_open(lambda: None)
+    prism._click(e, "text", right=True)
+    assert e.edit.items == ["Copy", "Paste"]
+
+
+def test_a_right_clicked_tree_row_is_selected_when_the_menu_opens():
+    class Flat:
+        def root_count(self):
+            return 3
+
+        def root_at(self, i):
+            return i + 1
+
+        def child_count(self, nid):
+            return 0
+
+        def child_at(self, nid, i):
+            return 0
+
+        def label(self, nid):
+            return f"node {nid}"
+
+        def has_children(self, nid):
+            return False
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(Flat())
+        menu = prism.context_menu(["Open"])
+
+        def view(self, vb):
+            vb.tree(self.nodes)
+            vb.context_menu(self.menu)
+
+    b = Browser()
+    seen = []
+    b.menu.on_open(lambda: seen.append(b.nodes.selected) or ["Open"])
+    prism._click(b, "node 2", right=True)
+    assert seen == [2]
+
+
 def test_a_submenu_item_is_reported_and_greyed_by_its_label():
     class Editor(prism.Model):
         file = prism.menu(

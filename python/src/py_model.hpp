@@ -504,8 +504,8 @@ nb::class_<H> bind_widget_value(nb::module_& m, const char* name, const char* do
 
 // A menu handle: its choices by label (as shown, without the "&"), and its items' state.
 template <typename H>
-void bind_menu(nb::module_& m, const char* name, const char* doc) {
-    bind_widget_value<H, std::int64_t>(m, name, doc)
+nb::class_<H> bind_menu(nb::module_& m, const char* name, const char* doc) {
+    return bind_widget_value<H, std::int64_t>(m, name, doc)
         .def_prop_ro("items", [](const H& h) {
             std::vector<std::string> out;
             for (auto& it : h.state().items) if (!it.separator) out.push_back(prism::ui::menu_text(it));

@@ -551,6 +551,44 @@ private:
     nb::callable strong_;
 };
 
+// A callback that answers with a Python object (WeakCallback cannot return a value): the weak
+// reference keeps a callback the app holds from keeping its owner alive, and the strong_ fallback
+// is the same concession WeakCallback makes for a callable that cannot be weak-referenced.
+class WeakValue {
+public:
+    explicit WeakValue(nb::callable cb) {
+        try {
+            weak_.emplace(cb);
+        } catch (nb::python_error&) {
+            strong_ = std::move(cb);
+        }
+    }
+
+    WeakValue(const WeakValue&) = default;
+    WeakValue& operator=(const WeakValue&) = default;
+    WeakValue(WeakValue&&) = default;
+    WeakValue& operator=(WeakValue&&) = default;
+
+    // None when the caller is gone. Runs the callback on the calling thread; the caller holds
+    // the GIL (item conversion needs it) and catches its exception.
+    nb::object operator()() const {
+        if (!Py_IsInitialized()) return nb::none();
+        nb::gil_scoped_acquire acq;
+        nb::object target = strong_ ? nb::object(strong_) : (*weak_)();
+        if (!target || target.is_none()) return nb::none();
+        return target();
+    }
+
+    ~WeakValue() {
+        if (weak_) release_py_object_guarded(*weak_);
+        release_py_object_guarded(strong_);
+    }
+
+private:
+    std::optional<nb::weakref> weak_;
+    nb::callable strong_;
+};
+
 // Shared one-sentence docstring for every observe*() .def below (see keep_connection()'s
 // rationale comment further down for the full ownership story).
 static constexpr const char* kObserveDoc =

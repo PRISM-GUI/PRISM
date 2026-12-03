@@ -208,6 +208,12 @@ Menu items: a string, `"-"` for a separator, or a dict
 it. A shortcut is modifiers (`Ctrl`, `Shift`, `Alt`; `Cmd` is Ctrl) then one key: a letter, a digit,
 a punctuation character (`"Ctrl+."`), `F1` to `F12` or a named key (`Enter`, `PgDown`, `Left`...).
 
+A context menu replaces and answers its items:
+`handle.items = [...]` replaces them (same format as `prism.context_menu`).
+`handle.on_open(cb)` answers them just before each open: `cb()` returns a list, or `None` to keep
+the current ones; it runs on the logic thread after the row under the pointer has been selected, so
+the items fit what was right-clicked.
+
 Dialog: set `.open = True` to ask. `on_choice(cb)` gets the button's text; `.chosen` is the last
 answer, `None` after Escape.
 
