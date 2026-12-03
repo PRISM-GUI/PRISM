@@ -1649,3 +1649,48 @@ TEST_CASE("a side panel open over a scrolled list hides its scroll bar, and a pr
     CHECK_FALSE(hit_test_scrollbar(*snap, on_track).has_value());
     CHECK(hit_test(*snap, on_track) != std::optional<WidgetId>{list});
 }
+
+namespace {
+// A row of buttons wider than the narrow side panel it is in.
+struct Narrow {
+    Field<Button> status{{"Status"}}, update{{"Update"}}, all{{"Update all"}}, restore{{"Restore"}};
+    Field<Label<>> code{{"code"}};
+    Field<DockLayout> layout{{[] {
+        auto l = auto_hide_panel(DockLayout{dock_split(false, {dock_group({"tools"}), dock_group({"editor"})})},
+                                 "tools", DockSide::Left);
+        l.auto_hidden[0].size = 160.f;
+        return toggle_auto_open(l, "tools");
+    }()}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {
+            {"tools", "Tools", [&](WidgetTree::ViewBuilder& p) { p.hstack(status, update, all, restore); }},
+            {"editor", "Editor", [&](WidgetTree::ViewBuilder& p) { p.widget(code); }},
+        });
+    }
+};
+
+Rect visible_of(const SceneSnapshot& snap, std::string_view text) {
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        for (auto& c : snap.draw_lists[i]->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return hit_area(snap, i);
+    FAIL("not drawn: " << text);
+    return {};
+}
+} // namespace
+
+TEST_CASE("a row too wide for its side panel is cut at the panel's edge, not drawn over the dock") {
+    Narrow model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    auto status = visible_of(*snap, "Status");
+    auto restore = visible_of(*snap, "Restore");
+    auto grip = grip_rect(*snap);   // on the card's inner edge
+    REQUIRE(grip);
+    const float card_right = grip->origin.x.raw();
+    REQUIRE(status.origin.x.raw() < card_right);
+    REQUIRE(restore.origin.x.raw() > status.origin.x.raw());
+    const auto inside = [&](Rect r) { return r.extent.w.raw() <= 0.f || r.origin.x.raw() + r.extent.w.raw() <= card_right; };
+    CHECK(inside(visible_of(*snap, "Update all")));
+    CHECK(inside(restore));
+}

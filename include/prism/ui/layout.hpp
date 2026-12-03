@@ -649,6 +649,33 @@ inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optio
                           node.scroll_offset, *node.theme, clip);
 }
 
+// Whether something under `node` was given room outside `bounds`: a row of buttons wider than
+// the panel it is in. Scroll views, tables and boards clip what they hold themselves.
+inline bool overflows(const LayoutNode& node, Rect bounds) {
+    using K = LayoutNode::Kind;
+    for (const auto& child : node.children) {
+        const Rect r = child.allocated;
+        const bool has_room = r.extent.w.raw() > 0.f && r.extent.h.raw() > 0.f;
+        if (has_room && bounds.intersect(r) != r) return true;
+        const bool clips_own = child.kind == K::Scroll || child.kind == K::VirtualList
+                            || child.kind == K::Table || child.kind == K::Board;
+        if (!clips_own && overflows(child, bounds)) return true;
+    }
+    return false;
+}
+
+// A tab's page, cut to its room when what it holds does not fit. Only then: a clip keeps the
+// widgets under it from reusing their cached draw lists (see flatten_node_draws).
+inline void flatten_page(LayoutNode& page, SceneSnapshot& snap, std::optional<Rect> clip) {
+    if (!overflows(page, page.allocated)) return layout_flatten(page, snap, clip);
+    DrawList open, close;
+    open.clip_push(page.allocated.origin, page.allocated.extent);
+    close.clip_pop();
+    push_entry(snap, 0, Rect{}, std::move(open));
+    layout_flatten(page, snap, narrow(clip, page.allocated));
+    push_entry(snap, 0, Rect{}, std::move(close));
+}
+
 // simplify: a depth-first walk per call; an id-to-rect map built once per flatten if boards
 // with many cards and wires show up in profiles.
 inline std::optional<Rect> find_rect(const LayoutNode& node, WidgetId id) {
@@ -801,9 +828,10 @@ inline void layout_flatten(LayoutNode& node, SceneSnapshot& snap, std::optional<
     switch (node.kind) {
     case LayoutNode::Kind::Spacer:
         return;
-    case LayoutNode::Kind::Tabs:
-        for (auto& child : node.children)
-            layout_flatten(child, snap, clip);
+    case LayoutNode::Kind::Tabs:   // the bar, then the page shown
+        for (std::size_t i = 0; i < node.children.size(); ++i)
+            i == 0 ? layout_flatten(node.children[i], snap, clip)
+                   : layout_detail::flatten_page(node.children[i], snap, clip);
         return;
     case LayoutNode::Kind::Table:
         layout_detail::flatten_table(node, snap, clip);
