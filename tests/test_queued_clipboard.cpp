@@ -19,3 +19,13 @@ TEST_CASE("texts set from any thread are applied in order on drain, with one wak
     cb.drain([&](const std::string& s) { applied.push_back(s); });
     CHECK(applied.size() == 2);   // drained once
 }
+
+TEST_CASE("paste requests made from any thread are drained in order, one wake each") {
+    std::atomic<int> wakes{0};
+    prism::backends::QueuedClipboard cb{[&] { ++wakes; }};
+    std::thread([&] { cb.request_paste(3); cb.request_paste(5); }).join();
+    CHECK(wakes == 2);
+    std::vector<std::uint32_t> asked;
+    cb.drain_paste_requests([&](std::uint32_t w) { asked.push_back(w); });
+    CHECK(asked == std::vector<std::uint32_t>{3, 5});
+}

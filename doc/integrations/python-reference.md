@@ -453,6 +453,8 @@ These need a running app; call them from any thread.
 | `open_window(model, title="PRISM", width=480, height=360)` | Shows another model in a window of its own (desktop only). |
 | `choose_files(on_done, kind="open", title="", filters=[], start="")` | The system's file dialog. `on_done(paths, error)` on the logic thread. `kind`: `"open"`, `"open_many"`, `"save"`, `"folder"`. `filters`: `[("Text", "txt;md")]`. |
 | `show_message(text, title="", kind="info")` | The system's message box: `"info"`, `"warning"` or `"error"`. |
+| `copy_text(text)` | Puts `text` on the clipboard. Does nothing when no app runs or the backend has no clipboard. |
+| `paste()` | Pastes the clipboard into the focused widget of the main window, as Ctrl/Cmd+V does. Does nothing when no app runs. |
 | `on_file_drop(callback)` | `callback(paths, x, y)` for files dropped on the window. Set it before or during `run`. |
 | `settings_dir(org, app)` | The folder for this user's settings (no app needed). Save your own files there. |
 

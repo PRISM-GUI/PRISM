@@ -21,13 +21,24 @@ public:
         if (wake_) wake_();
     }
 
+    void request_paste(ui::WindowId window) const override {
+        pending_pastes_.push(window);
+        if (wake_) wake_();
+    }
+
     template <typename Apply>
     void drain(Apply&& apply) {
         while (auto text = pending_.pop()) apply(*text);
     }
 
+    template <typename Apply>
+    void drain_paste_requests(Apply&& apply) {
+        while (auto window = pending_pastes_.pop()) apply(*window);
+    }
+
 private:
     mutable core::mpsc_queue<std::string> pending_;
+    mutable core::mpsc_queue<ui::WindowId> pending_pastes_;
     std::function<void()> wake_;
 };
 

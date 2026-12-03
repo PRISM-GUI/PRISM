@@ -11,6 +11,7 @@
 #include "py_model.hpp"
 
 #include <prism/app/event_routing.hpp>
+#include <prism/app/headless_clipboard.hpp>
 #include <prism/io/file_watcher.hpp>
 #include <prism/ui/text_input_hooks.hpp>
 
@@ -53,10 +54,12 @@ struct DelayHeadlessBackend final : BackendBase {
     std::deque<HeadlessWindow> more_;   // prism.open_window's (a deque: they never move)
     WindowId next_id_ = 2;
     int delay_ms_ = 100;
+    HeadlessClipboard clipboard_;       // the tests read and fill it (_clipboard_text)
     explicit DelayHeadlessBackend(int d) : delay_ms_(d) {}
     Window& create_window(WindowConfig cfg) override { window_ = HeadlessWindow{1, cfg}; return window_; }
     Window* request_window(WindowConfig cfg) override { return &more_.emplace_back(next_id_++, cfg); }
     void run(std::function<void(const WindowEvent&)> cb) override {
+        clipboard_.attach(cb);
         {
             std::unique_lock<std::mutex> lk(g_headless_cv_mutex);
             g_headless_cv.wait_for(lk, std::chrono::milliseconds(delay_ms_),
@@ -64,10 +67,12 @@ struct DelayHeadlessBackend final : BackendBase {
         }
         final_drain_before_close();
         cb(WindowEvent{window_.id(), WindowClose{}});
+        clipboard_.attach({});
     }
     void submit(WindowId, std::shared_ptr<const SceneSnapshot>) override {}
     void wake() override {}
     void quit() override {}
+    const prism::ui::Clipboard* clipboard() const override { return &clipboard_; }
 };
 
 struct TextKeyBridge {
@@ -161,6 +166,18 @@ static void bind_context_menu_extras(nb::class_<BoundContextMenu>& cls) {
     }, nb::arg("callback"),
        "cb() -> list | None on the logic thread just before the menu opens; its items replace the "
        "current ones, None keeps them. An error keeps them too. Returns a Connection.");
+}
+
+// Test-only: runs `fn` on the headless clipboard of the running app, under the handle lock so the
+// app cannot end meanwhile. Throws when no app runs or it does not use the headless backend.
+template <typename Fn>
+auto with_headless_clipboard(Fn&& fn) {
+    if (!wait_for_app()) throw std::runtime_error("no app is running");
+    std::lock_guard<std::mutex> lk(g_handle_mutex);
+    if (!g_ctx) throw std::runtime_error("no app is running");
+    auto* cb = dynamic_cast<const HeadlessClipboard*>(g_ctx->backend().clipboard());
+    if (!cb) throw std::runtime_error("the running app does not use the headless backend");
+    return fn(*cb);
 }
 
 static void bind_runtime(nb::module_& m) {
@@ -1406,6 +1423,25 @@ static void bind_app(nb::module_& m) {
         g_ctx->show_message(k->second, std::move(title), std::move(text));
     }, nb::arg("text"), nb::arg("title") = "", nb::arg("kind") = "info",
        "Any thread, while an app runs. The platform's message box (ignored where there is none).");
+    m.def("copy_text", [](std::string text) {
+        if (!wait_for_app()) return;
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        if (g_ctx) g_ctx->copy_text(std::move(text));
+    }, nb::arg("text"),
+       "Any thread: puts `text` on the clipboard of the running app. Does nothing when no app runs, "
+       "or when its backend has no clipboard.");
+    m.def("paste", []() {
+        if (!wait_for_app()) return;
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        if (g_ctx) g_ctx->request_paste(g_ctx->window().id());
+    }, "Any thread: pastes the clipboard into the focused widget of the app's main window, as "
+       "Ctrl/Cmd+V does. Does nothing when no app runs.");
+    m.def("_clipboard_text", []() {
+        return with_headless_clipboard([](const HeadlessClipboard& cb) { return cb.text(); });
+    }, "Test-only: the text on the headless clipboard of the running app.");
+    m.def("_set_clipboard_text", [](std::string text) {
+        with_headless_clipboard([&text](const HeadlessClipboard& cb) { cb.set_text(std::move(text)); });
+    }, nb::arg("text"), "Test-only: puts `text` on the headless clipboard of the running app.");
     m.def("set_theme", [](std::string name) {
         if (name != "light" && name != "dark" && name != "system" && name != "classic_dark"
             && name != "classic_light")

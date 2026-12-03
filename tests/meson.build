@@ -95,6 +95,7 @@ headless_tests = {
   'text_metrics' : files('test_text_metrics.cpp'),
   'text_edit' : files('test_text_edit.cpp'),
   'queued_clipboard' : files('test_queued_clipboard.cpp'),
+  'headless_clipboard' : files('test_headless_clipboard.cpp'),
   'frame_cache' : files('test_frame_cache.cpp'),
   'shape_mesh' : files('test_shape_mesh.cpp'),
   'access' : files('test_access.cpp'),

@@ -383,13 +383,13 @@ struct PyHolder {
 };
 
 // Waits through a run's startup (it began, but its setup has not stored the context yet), giving
-// up the GIL meanwhile since startup may need it to build the view. Throws outside a run. Call
+// up the GIL meanwhile since startup may need it to build the view. False outside a run. Call
 // without g_handle_mutex; then check g_ctx again under it (the run may end in between).
-static void wait_for_context(const char* who) {
+static bool wait_for_app() {
     for (int i = 0; i < 1000; ++i) {
         {
             std::lock_guard<std::mutex> lk(g_handle_mutex);
-            if (g_ctx) return;
+            if (g_ctx) return true;
         }
         if (!g_run_guard.load(std::memory_order_acquire)) break;
         if (holds_gil()) {
@@ -399,7 +399,12 @@ static void wait_for_context(const char* who) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
-    throw std::runtime_error(std::string(who) + " needs a running app (prism.run or prism.headless)");
+    return false;
+}
+
+static void wait_for_context(const char* who) {
+    if (!wait_for_app())
+        throw std::runtime_error(std::string(who) + " needs a running app (prism.run or prism.headless)");
 }
 
 static void call_file_drop(const prism::input::FileDrop& drop) {

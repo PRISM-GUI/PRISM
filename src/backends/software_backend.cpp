@@ -249,6 +249,20 @@ void SoftwareBackend::show_platform_requests() {
                     [&](QueuedPlatformServices::MessageRequest& m) { show_message(parent_of(m.parent), m); });
 }
 
+namespace {
+// What Ctrl/Cmd+V and a menu's Paste both do: read the clipboard and give the window its text.
+// Clipboard text comes from other apps: it may hold NULs or invalid UTF-8, so it is sanitized.
+// Must run on the main thread (SDL's clipboard is main-thread only).
+template <typename Deliver>
+void send_clipboard_paste(WindowId window, Deliver&& event_cb) {
+    char* text = SDL_GetClipboardText();
+    if (!text) return;
+    if (auto clean = core::utf8::sanitize(text); !clean.empty())
+        event_cb(WindowEvent{window, Paste{std::move(clean)}});
+    SDL_free(text);
+}
+} // namespace
+
 void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
     prism::profile::name_thread("render");   // this thread renders and presents
     // Every event carries the frame on screen when it was read (WindowEvent::shown), so the
@@ -543,14 +557,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     event_cb(WindowEvent{wid, KeyPress{static_cast<int32_t>(ev.key.key), ev.key.mod}});
                     // The clipboard is read here, on the main thread, and delivered as an event:
                     // widgets on the logic thread never wait for it.
-                    if (mods::shortcut(ev.key.mod) && static_cast<int32_t>(ev.key.key) == keys::v) {
-                        if (char* text = SDL_GetClipboardText()) {
-                            // Clipboard text comes from other apps: may hold NULs or invalid UTF-8.
-                            if (auto clean = core::utf8::sanitize(text); !clean.empty())
-                                event_cb(WindowEvent{wid, Paste{std::move(clean)}});
-                            SDL_free(text);
-                        }
-                    }
+                    if (mods::shortcut(ev.key.mod) && static_cast<int32_t>(ev.key.key) == keys::v)
+                        send_clipboard_paste(wid, event_cb);
                     break;
                 case SDL_EVENT_KEY_UP:
                     event_cb(WindowEvent{wid, KeyRelease{static_cast<int32_t>(ev.key.key), ev.key.mod}});
@@ -575,6 +583,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     drain_window_requests();
                     drain_close_requests();
                     clipboard_.drain([](const std::string& text) { SDL_SetClipboardText(text.c_str()); });
+                    clipboard_.drain_paste_requests([&](WindowId window) { send_clipboard_paste(window, event_cb); });
                     url_opener_.drain([](const std::string& url) { SDL_OpenURL(url.c_str()); });
                     show_platform_requests();
                     break;

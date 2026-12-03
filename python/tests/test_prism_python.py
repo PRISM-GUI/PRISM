@@ -6234,3 +6234,38 @@ def test_an_unstopped_watcher_lets_python_exit(tmp_path):
     result = subprocess.run([sys.executable, "-c", script], timeout=30, capture_output=True,
                             env={**__import__("os").environ})
     assert result.returncode == 0, result.stderr.decode()
+
+
+def _eventually(cond, timeout=2.0):
+    import time
+
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return cond()
+
+
+def test_copy_text_and_paste_use_the_running_apps_clipboard():
+    class Field(prism.Model):
+        name = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.name)
+
+    prism.copy_text("nobody listens")  # no app running: does nothing
+    m = Field()
+    t = threading.Thread(target=lambda: prism._run_headless(m, delay_ms=10000))
+    t.start()
+    try:
+        assert _eventually(prism._is_running)
+        prism.copy_text("abc")
+        assert _eventually(lambda: prism._clipboard_text() == "abc")
+        prism._set_clipboard_text("xyz")
+        prism._inject_input(["Tab"], "")  # focuses the field
+        prism.paste()
+        assert _eventually(lambda: m.name.value == "xyz")
+    finally:
+        prism._request_quit()
+        t.join()

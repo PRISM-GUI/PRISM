@@ -54,6 +54,7 @@ prism_lib_platform_deps = []   # system libraries a hosted backend needs (CoreSe
 prism_lib_parts = []           # C code built apart, without the C++ flags of prism_headers_dep
 prism_lib_sources = [
   'app/backend.cpp',
+  'app/headless_clipboard.cpp',
   'app/model_app.cpp',
   'app/node_board.cpp',
   'app/node_board_drag.cpp',

@@ -146,6 +146,15 @@ public:
     // platform has none.
     void show_message(MessageKind kind, std::string title, std::string text);
 
+    // The app's clipboard (the backend's; ignored when it has none). Any thread: set_text does not
+    // block. request_paste sends `window` the Paste that Ctrl/Cmd+V would.
+    void copy_text(std::string text) const {
+        if (auto* cb = backend_->clipboard()) cb->set_text(std::move(text));
+    }
+    void request_paste(WindowId window) const {
+        if (auto* cb = backend_->clipboard()) cb->request_paste(window);
+    }
+
     // Injectable wrapper for logic-thread work (e.g. GIL acquire for Python callbacks).
     // Keep SDL-free: caller provides the wrapping logic.
     void set_logic_wrapper(std::function<void(std::function<void()>)> w);
