@@ -55,6 +55,8 @@ struct Rule {
     bool insensitive = false, dynamic = false, look_ahead = false, first_non_space = false, minimal = false;
     int column = -1;
     std::string include;                // IncludeRules: the context it includes
+    bool include_attrib = false;        // IncludeRules: matches take the host context's attribute
+    std::string weak_delimiters, additional_delimiters;
     std::vector<Rule> children;         // nested rules, e.g. the suffix rules under Int
 };
 

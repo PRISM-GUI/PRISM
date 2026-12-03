@@ -128,3 +128,94 @@ TEST_CASE("parse_header reads the header and no contexts") {
     CHECK(d->extensions == std::vector<std::string>{"*.toy"});
     CHECK(d->contexts.empty());
 }
+
+TEST_CASE("a context with only fallthroughContext falls through") {
+    const auto d = parse_definition(language(
+        R"(<contexts>
+             <context name="A" attribute="Normal" fallthroughContext="#pop"/>
+             <context name="B" attribute="Normal" fallthroughContext="#stay"/>
+           </contexts>)"));
+    REQUIRE(d.has_value());
+    REQUIRE(d->contexts.size() == 2);
+    CHECK(d->contexts[0].has_fallthrough);
+    CHECK(d->contexts[0].fallthrough == ContextSwitch{1, ""});
+    CHECK_FALSE(d->contexts[1].has_fallthrough);
+}
+
+TEST_CASE("IncludeRules reads includeAttrib") {
+    const auto d = parse_definition(language(
+        R"(<contexts><context name="A" attribute="Normal">
+             <IncludeRules context="##C" includeAttrib="true"/>
+             <IncludeRules context="##D"/>
+           </context></contexts>)"));
+    REQUIRE(d.has_value());
+    const auto& rules = d->contexts[0].rules;
+    REQUIRE(rules.size() == 2);
+    CHECK(rules[0].kind == RuleKind::IncludeRules);
+    CHECK(rules[0].include == "##C");
+    CHECK(rules[0].include_attrib);
+    CHECK_FALSE(rules[1].include_attrib);
+}
+
+TEST_CASE("rules keep their own delimiters") {
+    const auto d = parse_definition(language(
+        R"(<contexts><context name="A" attribute="Normal">
+             <keyword attribute="Keyword" String="kw" weakDeliminator="-" additionalDeliminator="."/>
+             <keyword attribute="Keyword" String="kw"/>
+           </context></contexts>)"));
+    REQUIRE(d.has_value());
+    const auto& rules = d->contexts[0].rules;
+    REQUIRE(rules.size() == 2);
+    CHECK(rules[0].weak_delimiters == "-");
+    CHECK(rules[0].additional_delimiters == ".");
+    CHECK(rules[1].weak_delimiters.empty());
+    CHECK(rules[1].additional_delimiters.empty());
+}
+
+TEST_CASE("an entity's value is not expanded again") {
+    const auto d = parse_definition(
+        R"xml(<!DOCTYPE language [ <!ENTITY a "&b;"> <!ENTITY b "z"> ]>
+           <language name="Toy" extensions="*.toy">
+             <highlighting><contexts>
+               <context name="Normal" attribute="Normal">
+                 <RegExpr attribute="Dec" context="#stay" String="&a;"/>
+               </context>
+             </contexts></highlighting>
+           </language>)xml");
+    REQUIRE(d.has_value());
+    CHECK(d->contexts[0].rules[0].string == "&b;");
+}
+
+TEST_CASE("an expansion past four times the input size fails") {
+    std::string xml = "<!DOCTYPE language [ <!ENTITY big \"" + std::string(1000, 'x') + "\"> ]>"
+                      "<language name=\"Toy\"><highlighting><contexts><context name=\"N\" attribute=\"Normal\">"
+                      "<keyword String=\"";
+    for (int i = 0; i < 200; ++i) xml += "&big;";
+    xml += "\"/></context></contexts></highlighting></language>";
+    std::string error;
+    CHECK_FALSE(parse_definition(xml, &error).has_value());
+    CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("more than 1000 entity declarations fail") {
+    std::string xml = "<!DOCTYPE language [ ";
+    for (int i = 0; i <= 1000; ++i) xml += "<!ENTITY e" + std::to_string(i) + " \"x\"> ";
+    xml += "]><language name=\"Toy\"/>";
+    std::string error;
+    CHECK_FALSE(parse_definition(xml, &error).has_value());
+    CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("rules nest three levels deep, the third level has no children") {
+    const auto d = parse_definition(language(
+        R"(<contexts><context name="A" attribute="Normal">
+             <Int attribute="Dec" context="#stay">
+               <AnyChar String="a"><AnyChar String="b"><AnyChar String="c"/></AnyChar></AnyChar>
+             </Int>
+           </context></contexts>)"));
+    REQUIRE(d.has_value());
+    const auto& top = d->contexts[0].rules[0];
+    REQUIRE(top.children.size() == 1);
+    REQUIRE(top.children[0].children.size() == 1);
+    CHECK(top.children[0].children[0].children.empty());
+}

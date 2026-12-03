@@ -6,7 +6,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstddef>
+#include <functional>
+#include <map>
 #include <ranges>
 #include <string>
 #include <utility>
@@ -155,26 +158,73 @@ std::vector<Entity> entities_in(string_view xml) {
     return out;
 }
 
-void replace_all(string& s, const string& from, const string& to) {
-    for (auto at = s.find(from); at != npos; at = s.find(from, at + to.size())) s.replace(at, from.size(), to);
+// KDE definitions declare few entities; the bounds keep a hostile file from blowing up the text.
+constexpr std::size_t max_entities = 1000;
+constexpr std::size_t max_expansion_factor = 4;
+constexpr std::size_t max_expanded_bytes = 8 * 1024 * 1024;
+
+bool is_name_char(char c) {
+    return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.';
+}
+
+// The name of the entity reference `&name;` that starts at amp, or empty when there is none.
+string_view reference_name(string_view xml, std::size_t amp) {
+    auto end = amp + 1;
+    while (end < xml.size() && is_name_char(xml[end])) ++end;
+    const bool closed = end < xml.size() && xml[end] == ';' && end > amp + 1;
+    return closed ? xml.substr(amp + 1, end - amp - 1) : string_view{};
 }
 
 // pugixml does not expand entities declared in a DOCTYPE, so they are substituted before parsing.
-string expand_entities(string xml) {
-    for (const auto& [name, value] : entities_in(xml)) replace_all(xml, "&" + name + ";", value);
-    return xml;
-}
+// One pass: a value is copied as it is and never scanned again, so entities cannot nest into a
+// blow-up. Nullopt (and `error`) when there are too many entities or the result is larger than four
+// times the input, or 8 MB, whichever is smaller.
+std::optional<string> expand_entities(string_view xml, string& error) {
+    const auto declared = entities_in(xml);
+    if (declared.size() > max_entities) {
+        error = "more than 1000 entity declarations";
+        return std::nullopt;
+    }
+    std::map<string, string, std::less<>> by_name;
+    for (const auto& [name, value] : declared) by_name.emplace(name, value);
+    const std::size_t limit = std::min(max_expansion_factor * xml.size(), max_expanded_bytes);
 
-Rule read_rule(pugi::xml_node n, RuleKind kind);
-
-std::vector<Rule> read_rules(pugi::xml_node parent) {
-    std::vector<Rule> out;
-    for (const auto child : parent.children())
-        if (const auto kind = rule_kind_of(child.name())) out.push_back(read_rule(child, *kind));
+    string out;
+    for (std::size_t pos = 0; pos < xml.size();) {
+        const auto amp = xml.find('&', pos);
+        out.append(xml.substr(pos, amp - pos));
+        if (amp == npos) break;
+        const auto name = reference_name(xml, amp);
+        const auto entity = by_name.find(name);
+        if (entity != by_name.end()) {
+            out += entity->second;
+            pos = amp + name.size() + 2;
+        } else {
+            out += '&';
+            pos = amp + 1;
+        }
+        if (out.size() > limit) {
+            error = "entity expansion is larger than the limit";
+            return std::nullopt;
+        }
+    }
     return out;
 }
 
-Rule read_rule(pugi::xml_node n, RuleKind kind) {
+// KDE nests a rule's children one level deep (Int, then its suffix rules). Deeper rules are dropped,
+// so a hostile file cannot exhaust the stack.
+constexpr int max_rule_depth = 2;
+
+Rule read_rule(pugi::xml_node n, RuleKind kind, int depth);
+
+std::vector<Rule> read_rules(pugi::xml_node parent, int depth) {
+    std::vector<Rule> out;
+    for (const auto child : parent.children())
+        if (const auto kind = rule_kind_of(child.name())) out.push_back(read_rule(child, *kind, depth));
+    return out;
+}
+
+Rule read_rule(pugi::xml_node n, RuleKind kind, int depth) {
     Rule r;
     r.kind = kind;
     r.attribute = n.attribute("attribute").as_string();
@@ -189,7 +239,10 @@ Rule read_rule(pugi::xml_node n, RuleKind kind) {
     r.minimal = is_true(n.attribute("minimal"));
     r.column = n.attribute("column").as_int(-1);
     if (kind == RuleKind::IncludeRules) r.include = n.attribute("context").as_string();
-    r.children = read_rules(n);
+    r.include_attrib = is_true(n.attribute("includeAttrib"));
+    r.weak_delimiters = n.attribute("weakDeliminator").as_string();
+    r.additional_delimiters = n.attribute("additionalDeliminator").as_string();
+    if (depth < max_rule_depth) r.children = read_rules(n, depth + 1);
     return r;
 }
 
@@ -200,8 +253,10 @@ Context read_context(pugi::xml_node n) {
     c.line_end = parse_switch(n.attribute("lineEndContext").as_string());
     c.line_empty = parse_switch(n.attribute("lineEmptyContext").as_string());
     c.fallthrough = parse_switch(n.attribute("fallthroughContext").as_string());
-    c.has_fallthrough = is_true(n.attribute("fallthrough"));
-    c.rules = read_rules(n);
+    // KDE 5.62 made the fallthrough attribute always true: a non-#stay fallthroughContext is the switch.
+    const string_view fallthrough = n.attribute("fallthroughContext").as_string();
+    c.has_fallthrough = !fallthrough.empty() && fallthrough != "#stay";
+    c.rules = read_rules(n, 0);
     return c;
 }
 
@@ -251,9 +306,14 @@ Definition read_definition(pugi::xml_node lang) {
 // Parses the document and hands its <language> element to `read`.
 template <class Read>
 std::optional<Definition> with_language(string_view xml, string* error, Read read) {
+    string why;
+    const auto expanded = expand_entities(xml, why);
+    if (!expanded) {
+        if (error) *error = why;
+        return std::nullopt;
+    }
     pugi::xml_document doc;
-    const string expanded = expand_entities(string(xml));
-    const auto result = doc.load_string(expanded.c_str());
+    const auto result = doc.load_buffer(expanded->data(), expanded->size());
     if (!result) {
         if (error) *error = result.description();
         return std::nullopt;
