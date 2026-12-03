@@ -97,6 +97,23 @@ struct OuterGap {
     }
 };
 
+// Two closed popups between the labels: they take no room, so they get no spacing either.
+struct WithPopups {
+    Field<Label<>> one{Label<>{"one"}};
+    Field<Popup> first{};
+    Field<Popup> second{};
+    Field<Label<>> inside{Label<>{"inside"}};
+    Field<Label<>> two{Label<>{"two"}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.widget(one);
+            vb.popup(first, [&](WidgetTree::ViewBuilder& p) { p.widget(inside); });
+            vb.popup(second, [&](WidgetTree::ViewBuilder& p) { p.widget(inside); });
+            vb.widget(two);
+        });
+    }
+};
+
 template <typename M>
 SceneSnapshot snapshot_of(M& model, const Theme& theme) {
     WidgetTree tree{model};
@@ -147,4 +164,11 @@ TEST_CASE("spacing 0 changes nothing") {
 
     CHECK(origin_y(snap, "two") - bottom_of(snap, "one") == doctest::Approx(0.f));
     CHECK(origin_y(snap, "three") - bottom_of(snap, "two") == doctest::Approx(0.f));
+}
+
+TEST_CASE("a closed popup in a stack adds no spacing") {
+    WithPopups model;
+    const auto snap = snapshot_of(model, spaced_theme());
+
+    CHECK(origin_y(snap, "two") - bottom_of(snap, "one") == doctest::Approx(10.f));
 }

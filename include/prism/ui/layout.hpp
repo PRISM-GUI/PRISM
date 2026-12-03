@@ -161,6 +161,15 @@ inline bool expands_along(const SizeHint& h, LayoutAxis axis) {
     return h.expand_axis == ExpandAxis::Both || h.expand_axis == axis_flag(axis);
 }
 
+// A child with no size on the stack's axis (a closed popup's anchor) gets no spacing around it,
+// or each popup listed in a column would open a gap.
+inline bool takes_room(const LayoutNode& child) { return child.hint.expand || child.hint.preferred > 0.f; }
+
+inline float stack_gaps(const LayoutNode& node) {
+    const auto n = std::ranges::count_if(node.children, takes_room);
+    return n > 1 ? node.spacing * float(n - 1) : 0.f;
+}
+
 inline void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis parent_axis) {
     float sum = 0, max_cross = 0;
     bool has_expander = false;        // some child expands along this container's own axis
@@ -201,7 +210,7 @@ inline void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis par
     }
     // A stack leaves the theme's spacing between its children: room its own axis must report, on
     // top of the children's preferred sizes (an explicit gap is already one of the children).
-    const float gaps = node.children.size() > 1 ? node.spacing * float(node.children.size() - 1) : 0.f;
+    const float gaps = stack_gaps(node);
     bool aligned = (own_axis == parent_axis);
     node.hint.preferred = aligned ? sum + gaps : max_cross;
     node.hint.cross = aligned ? max_cross : sum + gaps;
@@ -449,13 +458,18 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
 
     // The gaps come out of the room before the expanders share what is left, and out of a
     // non-expanding stack's own total, so the children keep their preferred sizes.
-    const float gaps = node.children.size() > 1 ? node.spacing * float(node.children.size() - 1) : 0.f;
+    const float gaps = layout_detail::stack_gaps(node);
     float remaining = (horizontal ? available.extent.w.raw() : available.extent.h.raw()) - total_preferred - gaps;
     float expand_share = (expand_count > 0) ? std::max(0.f, remaining) / expand_count : 0;
 
     float offset = 0;
+    bool placed_one = false;  // a child taking room is already placed: the next one is spaced from it
     for (auto& child : node.children) {
         float main_size = child.hint.expand ? expand_share : child.hint.preferred;
+        if (layout_detail::takes_room(child)) {
+            if (placed_one) offset += node.spacing;
+            placed_one = true;
+        }
         Rect child_rect;
         if (horizontal) {
             child_rect = {Point{X{available.origin.x.raw() + offset}, available.origin.y},
@@ -466,7 +480,6 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
         }
         layout_arrange(child, child_rect);
         offset += main_size;
-        if (&child != &node.children.back()) offset += node.spacing;
     }
 }
 
