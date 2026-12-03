@@ -1,5 +1,6 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
+#include <limits>
 
 #include <prism/core/types.hpp>
 #include <fmt/format.h>
@@ -83,6 +84,19 @@ TEST_CASE("compute_visible_range — basic viewport") {
         ItemCount{100}, Height{30}, DY{0}, Height{100}, ItemCount{2});
     CHECK(start.raw() == 0);
     CHECK(end.raw() == 6);
+}
+
+TEST_CASE("compute_visible_range never ends before it starts: a viewport squeezed below nothing, scrolled past the rows") {
+    // A table in a panel shorter than its header has a negative viewport; its scroll offset, clamped
+    // against that, lies past the last row. The range was [rows + n - overscan, rows): a vector
+    // reserve of a wrapped-around size threw std::length_error and took the app down.
+    for (float viewport : {-300.f, 0.f, std::numeric_limits<float>::quiet_NaN()})
+        for (float scroll : {0.f, 500.f, 5000.f, std::numeric_limits<float>::quiet_NaN()}) {
+            auto [start, end] = prism::compute_visible_range(
+                prism::ItemCount{5}, prism::Height{24.f}, prism::DY{scroll}, prism::Height{viewport}, prism::ItemCount{2});
+            CHECK(start.raw() <= end.raw());
+            CHECK(end.raw() <= 5);
+        }
 }
 
 TEST_CASE("compute_visible_range — scrolled down") {

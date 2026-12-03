@@ -300,14 +300,17 @@ inline std::pair<ItemIndex, ItemIndex> compute_visible_range(
     if (item_count.raw() == 0 || item_height.raw() <= 0.f)
         return {ItemIndex{0}, ItemIndex{0}};
 
-    float h = item_height.raw();
-    size_t first_visible = static_cast<size_t>(std::max(0.f, scroll_offset.raw() / h));
-    size_t last_visible = static_cast<size_t>(
-        std::ceil((scroll_offset.raw() + viewport_h.raw()) / h));
+    // A viewport squeezed below nothing, or a scroll offset past the last row (clamped against
+    // that viewport), must still give start <= end <= count: callers reserve end - start.
+    const auto at_least_0 = [](float v) { return std::isfinite(v) ? std::max(0.f, v) : 0.f; };
+    const float h = item_height.raw();
+    const float scroll = at_least_0(scroll_offset.raw());
+    const float count = static_cast<float>(item_count.raw());
+    const auto first_visible = static_cast<size_t>(std::min(scroll / h, count));
+    const auto last_visible = static_cast<size_t>(std::min(std::ceil((scroll + at_least_0(viewport_h.raw())) / h), count));
 
-    size_t start = (first_visible >= overscan.raw())
-        ? first_visible - overscan.raw() : 0;
     size_t end = std::min(last_visible + overscan.raw(), item_count.raw());
+    size_t start = std::min(first_visible >= overscan.raw() ? first_visible - overscan.raw() : 0, end);
 
     return {ItemIndex{start}, ItemIndex{end}};
 }
