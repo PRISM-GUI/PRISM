@@ -122,6 +122,19 @@ TEST_CASE("keyword respects the definition's case sensitivity") {
     CHECK(length_at(r, "ELSE x", 0, def) == 4);
 }
 
+TEST_CASE("a keyword rule's insensitive attribute overrides the definition's case sensitivity") {
+    Definition def = toy();
+    def.keyword_lists["kw"] = {"else"};
+    Rule r = rule_of(RuleKind::keyword);
+    r.string = "kw";
+    r.has_insensitive = true;
+    r.insensitive = true;
+    CHECK(length_at(r, "ELSE x", 0, def) == 4);
+    def.case_sensitive = false;
+    r.insensitive = false;
+    CHECK_FALSE(length_at(r, "ELSE x", 0, def).has_value());
+}
+
 TEST_CASE("Int matches digits after a boundary and stops at the first non-digit") {
     const Rule r = rule_of(RuleKind::Int);
     CHECK(length_at(r, "123", 0) == 3);

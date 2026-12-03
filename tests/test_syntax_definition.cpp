@@ -96,6 +96,20 @@ TEST_CASE("#pop(N) pops N contexts, one or two digits") {
     CHECK(switch_of("#pop(2)#pop") == ContextSwitch{3, ""});
 }
 
+TEST_CASE("a rule knows whether it states insensitive") {
+    const auto d = parse_definition(language(
+        R"(<contexts><context name="A" attribute="Normal">
+             <keyword String="a"/>
+             <keyword String="a" insensitive="false"/>
+             <keyword String="a" insensitive="true"/>
+           </context></contexts>)"));
+    REQUIRE(d.has_value());
+    const auto& rules = d->contexts[0].rules;
+    CHECK_FALSE(rules[0].has_insensitive);
+    CHECK((rules[1].has_insensitive && !rules[1].insensitive));
+    CHECK((rules[2].has_insensitive && rules[2].insensitive));
+}
+
 TEST_CASE("keyword lists keep their items, trimmed") {
     const auto d = parse_definition(language(
         R"(<list name="kw"><item> if </item><item>else</item></list>)"));

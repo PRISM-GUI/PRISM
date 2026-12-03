@@ -241,13 +241,19 @@ std::optional<std::size_t> word_length(const Rule& rule, const Site& s) {
     return len;
 }
 
+// A keyword rule that states insensitive overrides the definition's case sensitivity.
+bool folds_case(const Rule& rule, const Definition& def) {
+    return rule.has_insensitive ? rule.insensitive : !def.case_sensitive;
+}
+
 // KDE's keyword rule has no left boundary check: the engine skips the columns inside a word.
 std::optional<std::size_t> keyword_length(const Rule& rule, const Site& s) {
     const std::size_t end = word_end(rule, s);
     if (end == s.column) return std::nullopt;
     const string_view word = s.line.substr(s.column, end - s.column);
-    const string folded = s.def.case_sensitive ? string() : lowercase(word);
-    const string_view key = s.def.case_sensitive ? word : string_view(folded);
+    const bool fold_case = folds_case(rule, s.def);
+    const string folded = fold_case ? lowercase(word) : string();
+    const string_view key = fold_case ? string_view(folded) : word;
     const auto& words = s.compiled.keywords(s.def, rule);
     if (words.find(key) == words.end()) return std::nullopt;
     return word.size();
@@ -493,7 +499,7 @@ const std::set<string, std::less<>>& Compiled::keywords(const Definition& def, c
     if (const auto cached = cache.find(&rule); cached != cache.end()) return cached->second;
     Words words;
     Visited visited;
-    collect_words(def, rule.string, !def.case_sensitive, words, visited, lookup_);
+    collect_words(def, rule.string, folds_case(rule, def), words, visited, lookup_);
     return cache.emplace(&rule, std::move(words)).first->second;
 }
 

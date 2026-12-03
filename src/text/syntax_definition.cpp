@@ -273,6 +273,7 @@ Rule read_rule(pugi::xml_node n, RuleKind kind, int depth) {
     r.string = n.attribute("String").as_string();
     r.char0 = first_code_point(n.attribute("char").as_string());
     r.char1 = first_code_point(n.attribute("char1").as_string());
+    r.has_insensitive = static_cast<bool>(n.attribute("insensitive"));
     r.insensitive = is_true(n.attribute("insensitive"));
     r.dynamic = is_true(n.attribute("dynamic"));
     r.look_ahead = is_true(n.attribute("lookAhead"));

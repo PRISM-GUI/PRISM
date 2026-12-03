@@ -57,6 +57,7 @@ struct Rule {
     ContextSwitch context;
     std::string string;                 // String, or a keyword list's name (keyword)
     char32_t char0 = 0, char1 = 0;
+    bool has_insensitive = false;       // the rule says insensitive, true or false: it overrides the definition's case sensitivity
     bool insensitive = false, dynamic = false, look_ahead = false, first_non_space = false, minimal = false;
     int column = -1;
     std::string include;                // IncludeRules: the context it includes
@@ -94,6 +95,7 @@ struct Definition {
 [[nodiscard]] std::optional<Definition> parse_header(std::string_view xml);
 
 // A stretch of a line in one item data (null: the context has no attribute), in bytes of the line.
+// An empty line gives one empty run, in the item data of the context it ends in.
 struct Run {
     std::size_t begin = 0, end = 0;
     const ItemData* item = nullptr;
