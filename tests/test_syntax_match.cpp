@@ -220,6 +220,15 @@ TEST_CASE("DetectIdentifier matches a name that does not start with a digit") {
     CHECK_FALSE(length_at(r, "9ab", 0).has_value());
 }
 
+TEST_CASE("DetectIdentifier takes Unicode letters and numbers, and stops at other symbols") {
+    const Rule r = rule_of(RuleKind::DetectIdentifier);
+    CHECK(length_at(r, "a\xC3\xB1" "b\xC2\xBB\xC2\xBB", 0) == 4);
+    CHECK(length_at(r, "\xCE\xB1\xCF\x89 x", 0) == 4);
+    CHECK(length_at(r, "x\xC3\xA9" "1;", 0) == 4);
+    CHECK_FALSE(length_at(r, "\xC2\xBB" "x", 0).has_value());
+    CHECK_FALSE(length_at(r, "\xE2\x82\xAC" "5", 0).has_value());
+}
+
 TEST_CASE("DetectIdentifier needs no boundary before it") {
     const Rule r = rule_of(RuleKind::DetectIdentifier);
     CHECK(length_at(r, "$HOME", 1) == 4);

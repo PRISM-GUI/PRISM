@@ -84,14 +84,8 @@ bool is_octal(char c) { return c >= '0' && c <= '7'; }
 bool is_hex(char c) { return std::isxdigit(static_cast<unsigned char>(c)) != 0; }
 bool is_space(char c) { return c == ' ' || c == '\t'; }
 
-// simplify: ASCII letters, digits and '_' only; every non-ASCII byte counts as a letter.
-// Upgrade path: Unicode ID_Start / ID_Continue, once a definition names non-ASCII identifiers.
-bool is_identifier_part(char c) {
-    const auto u = static_cast<unsigned char>(c);
-    return std::isalnum(u) || c == '_' || u >= 0x80;
-}
-
-bool is_identifier_start(char c) { return is_identifier_part(c) && !is_digit(c); }
+bool is_ascii_identifier_part(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
+bool is_ascii(char c) { return static_cast<unsigned char>(c) < 0x80; }
 
 // Index of the first byte at or after `from` that fails `pred`.
 template <class Pred>
@@ -357,11 +351,31 @@ std::optional<std::size_t> spaces_length(string_view rest) {
     return n;
 }
 
-// KDE's DetectIdentifier has no left boundary check either.
+std::optional<Match> regex_match(const Rule& rule, const Site& s);
+
+// KDE tests QChar::isLetter and isLetterOrNumber, which are PCRE2's \p{L} and \p{N}.
+const Rule& unicode_identifier_rule() {
+    static const Rule rule = [] {
+        Rule r;
+        r.kind = RuleKind::RegExpr;
+        r.string = "[\\p{L}_][\\p{L}\\p{N}_]*";
+        return r;
+    }();
+    return rule;
+}
+
+// KDE's DetectIdentifier has no left boundary check either. ASCII names are scanned directly,
+// a name with a non-ASCII character goes to PCRE2.
 std::optional<std::size_t> identifier_length(const Site& s) {
     const string_view rest = s.rest();
-    if (rest.empty() || !is_identifier_start(rest[0])) return std::nullopt;
-    return run_end(rest, 1, is_identifier_part);
+    if (rest.empty() || is_digit(rest[0])) return std::nullopt;
+    const std::size_t ascii_end = run_end(rest, 0, is_ascii_identifier_part);
+    const bool stopped_at_non_ascii = ascii_end < rest.size() && !is_ascii(rest[ascii_end]);
+    if (stopped_at_non_ascii) {
+        const auto match = regex_match(unicode_identifier_rule(), s);
+        return match ? std::optional<std::size_t>(match->length) : std::nullopt;
+    }
+    return ascii_end == 0 ? std::nullopt : std::optional<std::size_t>(ascii_end);
 }
 
 // The length of a rule that is not a regular expression, or nullopt.
