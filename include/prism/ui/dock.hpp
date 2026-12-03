@@ -133,6 +133,8 @@ inline DockLayout fitted(DockLayout layout, const std::vector<std::string>& name
         if (keep) seen.push_back(a.name);
         return !keep;
     });
+    for (auto& a : layout.auto_hidden)
+        if (a.side > DockSide::Bottom) a.side = DockSide::Left;   // read from a corrupt file
     if (!std::ranges::contains(layout.auto_hidden, layout.auto_open, &AutoHidden::name)) layout.auto_open.clear();
     std::erase_if(layout.places, [&](const PanelPlace& p) { return !std::ranges::contains(layout.floating, p.name); });
     auto& first = dock_detail::first_group(layout.root);
@@ -276,7 +278,10 @@ inline DockLayout move_panel(DockLayout layout, const std::string& name, std::st
 // tab count or more: after the last), and shown there: a reorder within its own group, a move
 // from another. Groups left empty go, as in move_panel.
 inline DockLayout insert_panel(DockLayout layout, const std::string& name, const std::string& anchor, std::size_t index) {
-    dock_detail::unhide(layout, name, anchor);
+    if (auto* back = dock_detail::unhide(layout, name, anchor); back && index + 1 >= back->panels.size()) {
+        back->active = back->panels.size() - 1;   // put at the end: where it was dropped
+        return layout;
+    }
     auto* from = dock_detail::group_of(layout.root, name);
     auto* to = dock_detail::group_of(layout.root, anchor);
     if (!from || !to) return layout;
@@ -353,7 +358,8 @@ inline DockLayout show_panel(DockLayout layout, const std::string& name) {
     return layout;
 }
 
-// The layout with the documents of `opened` it does not hold yet (not docked, not floating)
+// The layout with the documents of `opened` it does not hold yet (not docked, floating or
+// auto-hidden)
 // placed: into the group holding panel `home` (the document used last, or the start panel), else
 // the first group, each shown as it joins. One kept as closed (a saved layout) opens again.
 inline DockLayout open_documents(DockLayout layout, const std::vector<std::string>& opened,
@@ -361,7 +367,9 @@ inline DockLayout open_documents(DockLayout layout, const std::vector<std::strin
     for (const auto& name : opened) {
         std::vector<std::string> held;
         dock_detail::names_in(layout.root, held);
-        if (std::ranges::contains(held, name) || std::ranges::contains(layout.floating, name)) continue;
+        if (std::ranges::contains(held, name) || std::ranges::contains(layout.floating, name)
+            || std::ranges::contains(layout.auto_hidden, name, &AutoHidden::name))
+            continue;
         std::erase(layout.closed, name);
         auto* group = dock_detail::group_of(layout.root, home);
         auto& into = group ? *group : dock_detail::first_group(layout.root);
@@ -507,6 +515,10 @@ inline DockLayout auto_hide_panel(DockLayout layout, const std::string& name, st
                                   std::size_t index = std::string::npos) {
     AutoHidden entry{.name = name};
     if (auto it = std::ranges::find(layout.auto_hidden, name, &AutoHidden::name); it != layout.auto_hidden.end()) {
+        // `index` counts the bar still holding it: past its own slot, one less once it is out.
+        auto ahead = std::ranges::count(layout.auto_hidden.begin(), it, it->side, &AutoHidden::side);
+        if (side.value_or(it->side) == it->side && index != std::string::npos && static_cast<std::size_t>(ahead) < index)
+            --index;
         entry = std::move(*it);
         layout.auto_hidden.erase(it);
     } else if (auto* from = dock_detail::group_of(layout.root, name)) {

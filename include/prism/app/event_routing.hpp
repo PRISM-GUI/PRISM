@@ -386,6 +386,7 @@ inline void route_tooltip(WidgetTree& tree, const InputEvent& ev) {
     auto* mb = std::get_if<MouseButton>(&ev);
     bool typing = std::holds_alternative<KeyPress>(ev) || std::holds_alternative<TextInput>(ev)
                || std::holds_alternative<Paste>(ev) || std::holds_alternative<Composition>(ev);
+    if (mb && mb->pressed) tree.hover_rest(0, tree.now());   // a click is not also a rest
     if ((mb && mb->pressed) || std::holds_alternative<MouseScroll>(ev) || typing)
         tree.dismiss_tooltip();
 }

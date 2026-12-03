@@ -1475,3 +1475,68 @@ TEST_CASE("a split sized in pixels fits the window, the theme's spacing around i
         CHECK(r.origin.y.raw() + r.extent.h.raw() <= 500.5f);
     }
 }
+
+TEST_CASE("open_documents leaves an auto-hidden document on its side bar") {
+    DockLayout l{dock_group({"a.py", "b.py"})};
+    auto hidden = auto_hide_panel(l, "a.py");
+    auto opened = open_documents(hidden, {"a.py", "b.py", "c.py"}, "b.py");
+    REQUIRE(opened.auto_hidden.size() == 1);
+    CHECK(opened.auto_hidden[0].name == "a.py");
+    auto expect = dock_group({"b.py", "c.py"});
+    expect.active = 1;
+    CHECK(opened.root == expect);
+}
+
+TEST_CASE("a closed auto-hidden panel keeps no focus, and Tab skips it") {
+    Edges model;
+    model.layout.set(auto_hide_panel(model.layout.get(), "search"));
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    press(tree, *snap, *tab_text_center(*snap, "Search"));
+    snap = tree.build_snapshot(900, 400, 2);
+    auto search = drawn(*snap, "query");
+    REQUIRE(search.size() == 1);
+    press(tree, *snap, search[0].second.center());
+    REQUIRE(tree.focused_id() == search[0].first);
+    press(tree, *snap, *tab_text_center(*snap, "Search"));   // its own tab closes it: no outside press
+    REQUIRE(model.layout.get().auto_open.empty());
+    snap = tree.build_snapshot(900, 400, 3);
+    CHECK(tree.focused_id() != search[0].first);   // keys must not reach a field nobody sees
+    auto code = drawn(*snap, "code");
+    REQUIRE(code.size() == 1);
+    press(tree, *snap, code[0].second.center());
+    REQUIRE(tree.focused_id() == code[0].first);
+    for (int i = 0; i < 12; ++i) {   // round the whole ring: never into the hidden field
+        route_event(tree, snap.get(), KeyPress{keys::tab, 0});
+        CHECK(tree.focused_id() != search[0].first);
+    }
+}
+
+TEST_CASE("a side tab dragged along its own bar lands in the slot it was dropped in") {
+    DockLayout l{dock_group({"editor"})};
+    for (auto name : {"a", "b", "c"}) l.closed.push_back(name);
+    for (auto name : {"a", "b", "c"}) l = auto_hide_panel(l, name, DockSide::Left);
+    // The slot before c, counted on the bar that still holds a: 2.
+    auto moved = auto_hide_panel(l, "a", DockSide::Left, 2);
+    CHECK(auto_hidden_on(moved, DockSide::Left) == std::vector<std::string>{"b", "a", "c"});
+    CHECK(auto_hidden_on(auto_hide_panel(l, "a", DockSide::Left, 1), DockSide::Left)
+          == std::vector<std::string>{"a", "b", "c"});   // just after itself: where it was
+}
+
+TEST_CASE("a side tab dropped after a group's last tab joins it, shown") {
+    DockLayout l{dock_group({"x", "y"})};
+    l = auto_hide_panel(l, "y");
+    l.root = dock_group({"x", "w"});
+    auto in = insert_panel(l, "y", "x", 2);
+    CHECK(in.root.panels == std::vector<std::string>{"x", "w", "y"});
+    CHECK(in.root.active == 2);
+}
+
+TEST_CASE("fitted puts a side it does not know (a corrupt file) on the left") {
+    DockLayout l{dock_group({"editor"})};
+    l.auto_hidden.push_back(AutoHidden{.name = "files", .side = static_cast<DockSide>(7)});
+    auto fit = fitted(l, {"editor", "files"});
+    REQUIRE(fit.auto_hidden.size() == 1);
+    CHECK(fit.auto_hidden[0].side == DockSide::Left);
+}

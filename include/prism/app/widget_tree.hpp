@@ -362,6 +362,9 @@ public:
     // What Tab cycles through: the open popup's content if a popup holds widgets (it keeps the
     // focus inside), else every focusable widget.
     [[nodiscard]] std::vector<WidgetId> focus_ring() const;
+    // False for a widget in a layer given no room (laid out nowhere): it neither keeps nor takes
+    // the focus.
+    [[nodiscard]] bool shown(WidgetId id) const;
 
     [[nodiscard]] bool enabled(WidgetId id) const {
         auto it = index_.find(id);

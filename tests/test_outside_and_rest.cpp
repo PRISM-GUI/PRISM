@@ -122,3 +122,20 @@ TEST_CASE("the pointer resting 400 ms on a node runs its on_rest once; leaving b
     tree.tick(now);
     CHECK(m.rested == 1);
 }
+
+TEST_CASE("a press cancels the rest under way: a click is not also a rest") {
+    Panel m;
+    WidgetTree tree{m};
+    auto t0 = TooltipState::clock::time_point{} + 1h;
+    auto now = t0;
+    tree.set_clock([&] { return now; });
+    auto snap = tree.build_snapshot(400, 300, 1);
+    auto tab = centre_of(*snap, "TAB");
+    REQUIRE(tab);
+    route_event(tree, snap.get(), MouseMove{*tab});
+    now = t0 + 100ms;
+    click(tree, *snap, *tab);
+    now = t0 + 600ms;
+    tree.tick(now);
+    CHECK(m.rested == 0);
+}

@@ -401,8 +401,18 @@ void WidgetTree::show_focus(bool on) {
     std::vector<WidgetId> ring;
     const auto tabs_to = [this](WidgetId id) { return index_.at(id)->focus_policy == FocusPolicy::tab_and_click; };
     for (WidgetId id : focus_order_)
-        if ((!p || within(id, p->id)) && enabled(id) && tabs_to(id)) ring.push_back(id);
+        if ((!p || within(id, p->id)) && enabled(id) && tabs_to(id) && shown(id)) ring.push_back(id);
     return ring;
+}
+
+bool WidgetTree::shown(WidgetId id) const {
+    for (WidgetId child = id; auto parent = parent_of(child); child = *parent) {
+        const WidgetNode* p = index_.at(*parent);
+        if (!p->layer_places) continue;
+        auto at = std::ranges::find(p->children, child, &WidgetNode::id) - p->children.begin();
+        if (widget_detail::layer_hidden(p->layer_places(), static_cast<std::size_t>(at))) return false;
+    }
+    return true;
 }
 
 // The first of `order` after `from` (before it when `dir` < 0) that is in `ring`, wrapping
@@ -545,6 +555,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         materialize_all_virtual_lists(root_);
     }
 
+    if (focused_id_ != 0 && !shown(focused_id_)) clear_focus();   // its layer closed under it
     std::optional<PopupLayout> popup;   // the open popup's content, laid out by do_layout
     bool viewport_moved = false;   // a list's viewport, which its rows were materialized for
     std::size_t layout_kept = 0;

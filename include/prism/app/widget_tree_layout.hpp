@@ -175,14 +175,18 @@ inline void build_children(WidgetNode& node, LayoutNode& into, bool keep) {
         build_layout(c, into, keep);
 }
 
-// A layer given no room (an auto-hidden panel not open) stands in as an empty spacer: its widgets
-// are not laid out, so they are neither drawn nor hit, though they are kept, state and all.
+// Whether child `i` of a layers container is a layer given no room (an auto-hidden panel not open);
+// child 0 is the base, never hidden.
+inline bool layer_hidden(const std::vector<Rect>& rects, std::size_t i) {
+    return i > 0 && i - 1 < rects.size() && (rects[i - 1].extent.w.raw() <= 0.f || rects[i - 1].extent.h.raw() <= 0.f);
+}
+
+// A layer given no room stands in as an empty spacer: its widgets are not laid out, so they are
+// neither drawn nor hit, though they are kept, state and all.
 inline void build_layers(WidgetNode& node, LayoutNode& into, bool keep) {
     into.children.reserve(into.children.size() + node.children.size());
     for (std::size_t i = 0; i < node.children.size(); ++i) {
-        const auto& rects = into.layer_rects;
-        bool hidden = i > 0 && i - 1 < rects.size() && (rects[i - 1].extent.w.raw() <= 0.f || rects[i - 1].extent.h.raw() <= 0.f);
-        if (!hidden) {
+        if (!layer_hidden(into.layer_rects, i)) {
             build_layout(node.children[i], into, keep);
             continue;
         }
