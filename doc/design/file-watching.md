@@ -73,7 +73,8 @@ public:
 - Paths in changes are absolute. A rename is a `removed` and a `created`. Folders are reported
   too. A folder created with files in it (moved in, or `mkdir -p` + writes racing the watch)
   reports itself and its files as `created`; a removed folder reports itself only (a caller drops
-  everything under it). `modified` is a content change (`IN_MODIFY`/`IN_CLOSE_WRITE` and their
+  everything under it). A recursive delete removes the files first: a slow one (Windows, a busy
+  macOS) can be seen half done, and then some of its files are reported before the folder. `modified` is a content change (`IN_MODIFY`/`IN_CLOSE_WRITE` and their
   FSEvents and polling equivalents), not a permission or time-stamp change. Every backend follows
   these rules, and the tests check them on each.
 - The root: must be an existing folder (else `std::errc::not_a_directory`); `skip` is never asked

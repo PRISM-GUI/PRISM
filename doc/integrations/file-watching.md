@@ -75,7 +75,7 @@ callback; dropping the last reference stops it too.
 |---|---|
 | `created` | a file or folder appeared; a folder that arrived with files in it (moved in, made at once) reports each of them too |
 | `modified` | a file's content changed (not its permissions or time stamps) |
-| `removed` | a file or folder went away; a removed folder is reported alone, everything under it went with it |
+| `removed` | a file or folder went away; a removed folder is reported alone, everything under it went with it (a slow recursive delete, seen half done, can report some of its files first) |
 | `rescan` | the system dropped events for this folder, or the folder just became skipped: read it again |
 
 - Paths are absolute, under the root as you gave it: watching `~/src` through a symlink

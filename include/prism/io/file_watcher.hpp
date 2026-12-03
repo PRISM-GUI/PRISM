@@ -18,7 +18,8 @@ namespace prism::io {
 enum class FileChangeKind {
     created,
     modified,   // the content, not permissions or times
-    removed,    // a removed folder is reported alone: everything under it is gone too
+    removed,    // a removed folder is reported alone: everything under it is gone too (a slow
+                // recursive delete, seen half done, may report some of its files first)
     rescan,     // this folder's events were lost, or it just became skipped: read it again
 };
 
