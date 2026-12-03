@@ -429,6 +429,9 @@ if prism_syntax_dep.found()
     dependencies : [prism_syntax_dep, doctest_dep]))
   test('syntax_repository', executable('test_syntax_repository', files('test_syntax_repository.cpp'),
     dependencies : [prism_syntax_dep, doctest_dep]))
+  test('syntax_kde_reference', executable('test_syntax_kde_reference', files('test_syntax_kde_reference.cpp'),
+    cpp_args : ['-DPRISM_KDE_DATA="' + meson.current_source_dir() / 'data/kde' + '"'],
+    dependencies : [prism_syntax_dep, doctest_dep]), timeout : 120)
 endif
 
 # crdt::Doc: model fields shared between replicas (doc/design/sync.md).

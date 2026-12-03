@@ -351,3 +351,19 @@ TEST_CASE("#pop(N) leaves N contexts") {
     std::vector<Span> out;
     CHECK(h.highlight("bcd e", 0, out) == 0);
 }
+
+TEST_CASE("an empty line gives one empty run in the item data of the context it ends in") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal" lineEmptyContext="B"/>
+        <context name="B" attribute="Keyword"/>
+    </contexts>)xml");
+    std::vector<Run> runs;
+    h.runs("", 0, runs);
+    REQUIRE(runs.size() == 1);
+    CHECK((runs[0].begin == 0 && runs[0].end == 0));
+    REQUIRE(runs[0].item);
+    CHECK(runs[0].item->name == "Keyword");
+    std::vector<Span> spans;
+    h.highlight("", 0, spans);
+    CHECK(spans.empty());
+}
