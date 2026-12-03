@@ -689,6 +689,10 @@ public:
     WidgetId hstack(std::invocable auto&& fn) { return push_container(LayoutKind::Row, fn).id; }
     void hstack(auto&... args) { push_container(LayoutKind::Row, [&] { (item(args), ...); }); }
     WidgetId vstack(std::invocable auto&& fn) { return push_container(LayoutKind::Column, fn).id; }
+    // A row or column with no spacing between its children: things meant to touch (a card and the
+    // grip on its edge).
+    WidgetId flush_hstack(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Row, fn); n.flush = true; return n.id; }
+    WidgetId flush_vstack(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Column, fn); n.flush = true; return n.id; }
 
     // Children over one another: the first fills the area; each later one lies where `places()`
     // says (in the area's coordinates, kept inside it), drawn over the first and hit before it.

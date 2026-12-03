@@ -310,11 +310,12 @@ inline void place_size_grip(ViewBuilder& vb, std::deque<Field<SizeGrip<O>>>& gri
 inline void with_grip(ViewBuilder& vb, DockState& state, Field<DockLayout>& layout, const AutoHidden& entry, auto&& card) {
     auto grip_across = [&] { place_size_grip(vb, state.grips_across, state.links, layout, entry); };
     auto grip_down = [&] { place_size_grip(vb, state.grips_down, state.links, layout, entry); };
+    // Flush: the grip lies on the card's border, where the pointer looks for it.
     switch (entry.side) {
-    case DockSide::Left: vb.hstack([&] { card(); grip_across(); }); break;
-    case DockSide::Right: vb.hstack([&] { grip_across(); card(); }); break;
-    case DockSide::Top: vb.vstack([&] { card(); grip_down(); }); break;
-    case DockSide::Bottom: vb.vstack([&] { grip_down(); card(); }); break;
+    case DockSide::Left: vb.flush_hstack([&] { card(); grip_across(); }); break;
+    case DockSide::Right: vb.flush_hstack([&] { grip_across(); card(); }); break;
+    case DockSide::Top: vb.flush_vstack([&] { card(); grip_down(); }); break;
+    case DockSide::Bottom: vb.flush_vstack([&] { grip_down(); card(); }); break;
     }
 }
 

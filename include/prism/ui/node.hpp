@@ -142,6 +142,7 @@ struct Node {
     std::optional<std::string> block;   // placed with vb.block(): the block's type name
     LayoutKind layout_kind = LayoutKind::Default;
     float spacer_size = 0.f;   // a Spacer: 0 stretches, more is a fixed gap of that many points
+    bool flush = false;   // a Row/Column: no spacing between its children (a card and the grip on its edge)
     std::vector<Node> children;
 
     // Type-erased WidgetNode builder (leaf nodes only)

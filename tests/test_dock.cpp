@@ -1694,3 +1694,17 @@ TEST_CASE("a row too wide for its side panel is cut at the panel's edge, not dra
     CHECK(inside(visible_of(*snap, "Update all")));
     CHECK(inside(restore));
 }
+
+TEST_CASE("an open side panel's grip lies on the card's edge, with no gap to reach across") {
+    Edges model;
+    model.layout.set(toggle_auto_open(model.layout.get(), "files"));
+    WidgetTree tree{model};   // the default (modern) look: its stacks space their children
+    auto snap = tree.build_snapshot(900, 400, 1);
+    auto grip = grip_rect(*snap);
+    REQUIRE(grip);
+    float card_right = 0.f;   // the right edge of the tall things left of the grip: the card
+    for (auto& [id, r] : snap->geometry)
+        if (r.extent.h.raw() > 100.f && r.origin.x.raw() < grip->origin.x.raw())
+            card_right = std::max(card_right, r.origin.x.raw() + r.extent.w.raw());
+    CHECK(grip->origin.x.raw() <= card_right);   // on the card's border, or under its drawn edge
+}

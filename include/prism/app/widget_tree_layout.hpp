@@ -39,7 +39,7 @@ inline TabsState* get_tabs_state_ptr(WidgetNode& node) {
 // stretchy `vb.spacer()` takes room without choosing a gap, so it does not turn spacing off.
 inline float stack_spacing(const WidgetNode& node, const Theme* theme) {
     using LK = LayoutKind;
-    if (!theme) return 0.f;
+    if (!theme || node.flush) return 0.f;
     const auto is_gap = [](const WidgetNode& child) {
         return child.layout_kind == LK::Spacer && child.spacer_size > 0.f;
     };
