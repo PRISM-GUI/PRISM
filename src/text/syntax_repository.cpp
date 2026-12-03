@@ -1,0 +1,170 @@
+#include <prism/text/syntax.hpp>
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace prism::text::syntax {
+
+namespace {
+
+using std::string;
+using std::string_view;
+namespace fs = std::filesystem;
+
+constexpr std::size_t npos = string::npos;
+
+string lowercase(string_view s) {
+    string out(s);
+    std::ranges::transform(out, out.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::optional<string> read_file(const fs::path& file) {
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return std::nullopt;
+    return string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
+}
+
+std::shared_ptr<const Definition> parse_file(const fs::path& file) {
+    const auto text = read_file(file);
+    auto def = text ? parse_definition(*text) : std::nullopt;
+    return def ? std::make_shared<const Definition>(std::move(*def)) : nullptr;
+}
+
+std::optional<Definition> read_header(const fs::path& file) {
+    const auto text = read_file(file);
+    return text ? parse_header(*text) : std::nullopt;
+}
+
+// The *.xml files directly in `dir`; a folder that cannot be read has none.
+std::vector<fs::path> xml_files(const fs::path& dir) {
+    std::vector<fs::path> files;
+    std::error_code ec;
+    for (fs::directory_iterator it(dir, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code kind_ec;
+        if (it->path().extension() == ".xml" && it->is_regular_file(kind_ec)) files.push_back(it->path());
+    }
+    return files;
+}
+
+void report_skipped(const fs::path& file) {
+    std::fprintf(stderr, "prism: syntax: %s is not a readable KDE definition; it is skipped\n", file.string().c_str());
+}
+
+// A `[...]` class: characters, and ranges `a-z`. `cls` is what lies between the brackets, without `!`.
+bool in_class(string_view cls, char c) {
+    for (std::size_t i = 0; i < cls.size(); ++i) {
+        if (i + 2 < cls.size() && cls[i + 1] == '-') {
+            if (cls[i] <= c && c <= cls[i + 2]) return true;
+            i += 2;
+        } else if (cls[i] == c) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The pattern after the one character, `?` or `[...]` at its front, when that matches `c`.
+std::optional<string_view> char_rest(string_view pattern, char c) {
+    if (pattern.front() == '?') return pattern.substr(1);
+    const auto close = pattern.find(']', 1);
+    if (pattern.front() == '[' && close != npos) {
+        const string_view cls = pattern.substr(1, close - 1);
+        const bool negated = cls.starts_with('!');
+        if (in_class(negated ? cls.substr(1) : cls, c) != negated) return pattern.substr(close + 1);
+        return std::nullopt;
+    }
+    if (pattern.front() == c) return pattern.substr(1);
+    return std::nullopt;
+}
+
+// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself.
+bool glob_match(string_view pattern, string_view text) {
+    if (pattern.empty()) return text.empty();
+    if (pattern.front() == '*')
+        return glob_match(pattern.substr(1), text) || (!text.empty() && glob_match(pattern, text.substr(1)));
+    if (text.empty()) return false;
+    const auto rest = char_rest(pattern, text.front());
+    return rest && glob_match(*rest, text.substr(1));
+}
+
+bool matches_any(const std::vector<string>& globs, string_view file_name) {
+    return std::ranges::any_of(globs, [&](const string& glob) { return glob_match(glob, file_name); });
+}
+
+} // namespace
+
+void Repository::add_folder(const fs::path& dir) {
+    for (const auto& file : xml_files(dir)) {
+        auto header = read_header(file);
+        if (!header) {
+            report_skipped(file);
+            continue;
+        }
+        const string key = lowercase(header->name);
+        const auto found = entries_.find(key);
+        if (found != entries_.end() && header->version <= found->second.header.version) continue;
+        RepositoryEntry entry;
+        entry.header = std::move(*header);
+        entry.file = file;
+        entries_.insert_or_assign(key, std::move(entry));
+    }
+}
+
+std::shared_ptr<const Definition> Repository::definition(string_view name) const {
+    const auto found = entries_.find(lowercase(name));
+    if (found == entries_.end()) return nullptr;
+    const RepositoryEntry& entry = found->second;
+    if (!entry.parsed) {
+        entry.parsed = true;
+        entry.full = parse_file(entry.file);
+    }
+    return entry.full;
+}
+
+const KdeHighlighter* Repository::by_name(string_view name) const {
+    const auto found = entries_.find(lowercase(name));
+    if (found == entries_.end()) return nullptr;
+    const RepositoryEntry& entry = found->second;
+    if (!entry.highlighter) {
+        auto def = definition(name);
+        if (!def) return nullptr;
+        entry.highlighter = std::make_unique<KdeHighlighter>(
+            std::move(def), [this](string_view include) { return definition(include); });
+    }
+    return entry.highlighter.get();
+}
+
+std::optional<string> Repository::name_for_file(string_view file_name) const {
+    const RepositoryEntry* best = nullptr;
+    for (const auto& [key, entry] : entries_) {
+        const bool wins = !best || entry.header.priority > best->header.priority;
+        if (wins && matches_any(entry.header.extensions, file_name)) best = &entry;
+    }
+    if (!best) return std::nullopt;
+    return best->header.name;
+}
+
+std::vector<string> Repository::names() const {
+    std::vector<string> out;
+    for (const auto& [key, entry] : entries_) out.push_back(entry.header.name);
+    return out;
+}
+
+Repository& repository() {
+    static Repository repo;
+    return repo;
+}
+
+void install_repository_lookup() {
+    set_highlighter_lookup([](string_view name) -> const Highlighter* { return repository().by_name(name); });
+}
+
+} // namespace prism::text::syntax

@@ -115,3 +115,18 @@ TEST_CASE("an unknown language highlights nothing") {
     CHECK(language("c++").name == "cpp");     // common aliases
     CHECK(language("py").name == "python");
 }
+
+TEST_CASE("highlighter() falls back to the built-in language without a lookup") {
+    CHECK(highlighter("cpp") == &language("cpp"));
+    CHECK(highlighter("klingon") == &language("klingon"));
+}
+
+TEST_CASE("a lookup's highlighter wins over the built-in one") {
+    static const Language sentinel;
+    set_highlighter_lookup([](std::string_view name) -> const Highlighter* {
+        return name == "cpp" ? &sentinel : nullptr;
+    });
+    CHECK(highlighter("cpp") == &sentinel);
+    CHECK(highlighter("python") == &language("python"));
+    set_highlighter_lookup(nullptr);
+}

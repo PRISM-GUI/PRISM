@@ -155,7 +155,9 @@ struct KdeHighlighter::Impl {
     std::vector<Stack> stacks;
     std::map<Stack, State> ids;
 
-    Impl(std::shared_ptr<const Definition> def, IncludeResolver r) : main(std::move(def)), resolve(std::move(r)) {
+    Impl(std::shared_ptr<const Definition> def, IncludeResolver r)
+        : main(std::move(def)), resolve(std::move(r)),
+          compiled([this](string_view name) { return definition_named(name); }) {
         definitions.emplace(main->name, main);
         intern(Stack{Frame{main.get(), 0, {}}});
     }

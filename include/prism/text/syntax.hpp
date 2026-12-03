@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <memory>
@@ -121,5 +122,45 @@ private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
+
+// One definition of a repository: its header (for names and file globs), its file, and the parsed
+// definition and highlighter, made on first use.
+struct RepositoryEntry {
+    Definition header;
+    std::filesystem::path file;
+    mutable bool parsed = false;
+    mutable std::shared_ptr<const Definition> full;
+    mutable std::unique_ptr<KdeHighlighter> highlighter;
+};
+
+// The KDE definitions of some folders, by name (case-insensitive) and by file name.
+// Logic thread only: the parsed definitions and highlighters are cached in mutable members, with no lock.
+// Holds `this` in each highlighter's resolver, so it cannot move.
+class Repository {
+public:
+    Repository() = default;
+    Repository(Repository&&) = delete;
+    Repository& operator=(Repository&&) = delete;
+
+    // Reads the headers of the *.xml files in `dir`. A file that does not read or parse is skipped.
+    void add_folder(const std::filesystem::path& dir);
+    // The highlighter of the definition with this name, or null.
+    [[nodiscard]] const KdeHighlighter* by_name(std::string_view name) const;
+    // The name of the definition whose file globs match `file_name`; highest priority wins.
+    [[nodiscard]] std::optional<std::string> name_for_file(std::string_view file_name) const;
+    [[nodiscard]] std::vector<std::string> names() const;
+
+private:
+    // The parsed definition with this name, or null (also for an unknown name).
+    [[nodiscard]] std::shared_ptr<const Definition> definition(std::string_view name) const;
+
+    std::map<std::string, RepositoryEntry, std::less<>> entries_;   // keyed by lowercase name
+};
+
+// The process's one repository, read by install_repository_lookup.
+[[nodiscard]] Repository& repository();
+
+// Makes text::highlighter (and so every code view) find the repository's definitions by name.
+void install_repository_lookup();
 
 } // namespace prism::text::syntax

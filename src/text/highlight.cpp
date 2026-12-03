@@ -268,6 +268,18 @@ const Language& language(std::string_view name) {
     return languages[std::size(languages) - 1];
 }
 
+namespace highlight_detail {
+extern HighlighterLookup highlighter_lookup;   // defined in src/core/shared_state.cpp
+}
+
+void set_highlighter_lookup(HighlighterLookup lookup) { highlight_detail::highlighter_lookup = lookup; }
+
+const Highlighter* highlighter(std::string_view name) {
+    if (highlight_detail::highlighter_lookup)
+        if (const Highlighter* found = highlight_detail::highlighter_lookup(name)) return found;
+    return &language(name);
+}
+
 std::vector<Span> highlighted_spans(const Document& doc, std::size_t block) {
     std::vector<Span> spans;
     if (doc.language().empty() || block >= doc.size()) return spans;

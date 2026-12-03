@@ -28,7 +28,7 @@ struct Compiled::Cache {
     std::map<const Rule*, std::set<std::string, std::less<>>> keyword_sets;
 };
 
-Compiled::Compiled() : cache_(std::make_unique<Cache>()) {}
+Compiled::Compiled(DefinitionLookup lookup) : cache_(std::make_unique<Cache>()), lookup_(std::move(lookup)) {}
 Compiled::~Compiled() = default;
 
 namespace {
@@ -446,16 +446,21 @@ std::size_t regex_next_candidate(const Rule& rule, const Site& s) {
     return start;
 }
 
-// simplify: a `##Def` include names another definition's list; it is skipped until include
-// resolution reaches other definitions (Task 4). Upgrade path: resolve it through the registry.
-void collect_words(const Definition& def, const string& list, bool fold_case, std::set<string, std::less<>>& words,
-                   std::set<string, std::less<>>& visited) {
-    if (!visited.insert(list).second) return;
-    if (const auto items = def.keyword_lists.find(list); items != def.keyword_lists.end())
+using Words = std::set<string, std::less<>>;
+using Visited = std::set<std::pair<const Definition*, string>>;
+
+// `list` is "Name" in `def`, or "Name##Other" in the definition Other. Lists it includes are read the same way.
+void collect_words(const Definition& def, const string& list, bool fold_case, Words& words, Visited& visited,
+                   const Compiled::DefinitionLookup& lookup) {
+    const auto hash = list.find("##");
+    const Definition* owner = hash == npos ? &def : (lookup ? lookup(string_view(list).substr(hash + 2)) : nullptr);
+    if (!owner) return;
+    const string name = list.substr(0, hash);
+    if (!visited.insert({owner, name}).second) return;
+    if (const auto items = owner->keyword_lists.find(name); items != owner->keyword_lists.end())
         for (const auto& item : items->second) words.insert(fold_case ? lowercase(item) : item);
-    if (const auto includes = def.list_includes.find(list); includes != def.list_includes.end())
-        for (const auto& name : includes->second)
-            if (name.find("##") == npos) collect_words(def, name, fold_case, words, visited);
+    if (const auto includes = owner->list_includes.find(name); includes != owner->list_includes.end())
+        for (const auto& included : includes->second) collect_words(*owner, included, fold_case, words, visited, lookup);
 }
 
 } // namespace
@@ -477,8 +482,9 @@ std::shared_ptr<const Pattern> Compiled::pattern(const Rule& rule, std::span<con
 const std::set<string, std::less<>>& Compiled::keywords(const Definition& def, const Rule& rule) const {
     auto& cache = cache_->keyword_sets;
     if (const auto cached = cache.find(&rule); cached != cache.end()) return cached->second;
-    std::set<string, std::less<>> words, visited;
-    collect_words(def, rule.string, !def.case_sensitive, words, visited);
+    Words words;
+    Visited visited;
+    collect_words(def, rule.string, !def.case_sensitive, words, visited, lookup_);
     return cache.emplace(&rule, std::move(words)).first->second;
 }
 

@@ -3,6 +3,7 @@
 #include <prism/text/syntax.hpp>
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -27,7 +28,10 @@ struct Pattern;
 // keyword rule, keyed by the rule's address. Keep one per loaded definition, and do not outlive it.
 class Compiled {
 public:
-    Compiled();
+    // Finds the definition a `list##Name` keyword list is in; null when there is none.
+    using DefinitionLookup = std::function<const Definition*(std::string_view name)>;
+
+    explicit Compiled(DefinitionLookup lookup = {});
     ~Compiled();
     Compiled(const Compiled&) = delete;
     Compiled& operator=(const Compiled&) = delete;
@@ -36,13 +40,14 @@ public:
     // compile; each failing pattern text is reported once.
     [[nodiscard]] std::shared_ptr<const Pattern> pattern(const Rule& rule, std::span<const std::string> captures) const;
 
-    // The words of a keyword rule's list and of the lists it includes. Lowercase when the definition
-    // is case-insensitive.
+    // The words of a keyword rule's list and of the lists it includes, also in other definitions
+    // (`list##Name`). Lowercase when the definition is case-insensitive.
     [[nodiscard]] const std::set<std::string, std::less<>>& keywords(const Definition& def, const Rule& rule) const;
 
 private:
     struct Cache;
     std::unique_ptr<Cache> cache_;
+    DefinitionLookup lookup_;
 };
 
 // The match of `rule` starting exactly at `column`, or nullopt. IncludeRules never match here: the

@@ -4,6 +4,7 @@
 #include <prism/core/error_hub.hpp>
 #include <prism/core/logic_thread.hpp>
 #include <prism/core/read_log.hpp>
+#include <prism/text/highlight.hpp>
 
 #include <cstdio>
 #include <cstdlib>
@@ -29,6 +30,10 @@ Log*& watching() {
     return log;
 }
 } // namespace prism::core::read_log_detail
+
+namespace prism::text::highlight_detail {
+HighlighterLookup highlighter_lookup = nullptr;
+} // namespace prism::text::highlight_detail
 
 namespace prism::app {
 bool& detail_is_logic_thread() {

@@ -51,6 +51,15 @@ struct Language final : Highlighter {
 // "json", "toml", "markdown"...); one with no rules for a name it does not know.
 [[nodiscard]] const Language& language(std::string_view name);
 
+// An application's own highlighters by name (prism-syntax's KDE definitions, installed by
+// install_repository_lookup). Set once at startup; logic thread only.
+using HighlighterLookup = const Highlighter* (*)(std::string_view name);
+void set_highlighter_lookup(HighlighterLookup lookup);
+
+// The highlighter a code view uses for `name`: the lookup's when it has one, else the built-in
+// language's (a rule-less one for a name it does not know).
+[[nodiscard]] const Highlighter* highlighter(std::string_view name);
+
 // The spans a document's language gives one block, highlighted from the document's first block.
 // Empty when the document has no language, or the block is past its end.
 // simplify: highlights every block before it; enough for tooling, not for drawing a view.
