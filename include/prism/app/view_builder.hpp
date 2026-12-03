@@ -697,17 +697,22 @@ public:
     // widens every label to the widest one, so the fields start at the same x; a field taller
     // than its label pushes only its row down.
     WidgetId form(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Column, fn); n.form = true; return n.id; }
+    // A form row's label, owning its field: the record and wire lambdas point into it, so the
+    // widget node keeps it alive (edit_state as a keep-alive, not a state).
+    Node form_label(const std::string& label) {
+        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
+        auto leaf = node_leaf(*label_field, tree_.next_id_);
+        leaf.build_widget = [label_field, build = std::move(leaf.build_widget)](WidgetNode& wn) mutable {
+            wn.edit_state = std::shared_ptr<void>(label_field);
+            build(wn);
+        };
+        return leaf;
+    }
     // A form row: the label, then the field beside it. Returns the field's handle, so a focus or
     // a tooltip can be set on it.
     template <typename T>
     LeafHandle form_row(const std::string& label, Field<T>& field) {
-        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
-        auto leaf = node_leaf(*label_field, tree_.next_id_);
-        auto build = std::move(leaf.build_widget);
-        leaf.build_widget = [label_field, build = std::move(build)](WidgetNode& wn) mutable {
-            wn.edit_state = std::shared_ptr<void>(label_field);   // a keep-alive, not a state: the record and wire lambdas point into this
-            build(wn);
-        };
+        auto leaf = form_label(label);
         Node* out = nullptr;
         push_container(LayoutKind::Row, [this, &leaf, &field, &out]() mutable {
             current_parent().children.push_back(std::move(leaf));
@@ -730,13 +735,7 @@ public:
     }
     // The placement is given as a callable (the Python bindings dispatch the handle into it).
     WidgetId form_row(const std::string& label, std::invocable auto&& place) {
-        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
-        auto leaf = node_leaf(*label_field, tree_.next_id_);
-        auto build = std::move(leaf.build_widget);
-        leaf.build_widget = [label_field, build = std::move(build)](WidgetNode& wn) mutable {
-            wn.edit_state = std::shared_ptr<void>(label_field);   // a keep-alive, not a state: the record and wire lambdas point into this
-            build(wn);
-        };
+        auto leaf = form_label(label);
         auto& row = push_container(LayoutKind::Row, [this, &leaf, place = std::move(place)]() mutable {
             current_parent().children.push_back(std::move(leaf));
             place();
