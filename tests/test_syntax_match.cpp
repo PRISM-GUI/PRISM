@@ -272,3 +272,29 @@ TEST_CASE("IncludeRules is never matched by a rule itself") {
     r.include = "Other";
     CHECK_FALSE(length_at(r, "x", 0).has_value());
 }
+
+TEST_CASE("next_candidate: a failed keyword skips the rest of its word") {
+    Definition def = toy();
+    def.keyword_lists["kw"] = {"if"};
+    Rule r = rule_of(RuleKind::keyword);
+    r.string = "kw";
+    const Compiled compiled;
+    CHECK(next_candidate(r, def, "xif y", 0, {}, compiled) == 3);
+}
+
+TEST_CASE("next_candidate: a regex is retried only where it matches, never when it cannot") {
+    Rule r = rule_of(RuleKind::RegExpr);
+    r.string = "[0-9]+";
+    const Compiled compiled;
+    CHECK(next_candidate(r, toy(), "ab 12", 0, {}, compiled) == 3);
+    CHECK(next_candidate(r, toy(), "abc", 0, {}, compiled) == std::string::npos);
+}
+
+TEST_CASE("an empty regex match is flagged, a lookAhead keeps its zero length") {
+    Rule r = rule_of(RuleKind::RegExpr);
+    r.string = "(?=a)";
+    const Compiled compiled;
+    const auto m = match_rule(r, toy(), "ab", 0, {}, compiled);
+    REQUIRE(m.has_value());
+    CHECK(m->empty);
+}

@@ -426,8 +426,21 @@ std::optional<Match> regex_match(const Rule& rule, const Site& s) {
     const auto pattern = s.compiled.pattern(rule, s.captures);
     if (!pattern) return std::nullopt;
     auto match = run_pattern(*pattern, s.line, s.column);
+    if (match) match->empty = match->length == 0;
     if (match && rule.look_ahead) match->length = 0;
     return match;
+}
+
+// The first column from `column` where the pattern matches at all: where an anchored try can succeed next.
+std::size_t regex_next_candidate(const Rule& rule, const Site& s) {
+    const auto pattern = s.compiled.pattern(rule, s.captures);
+    if (!pattern) return npos;
+    pcre2_match_data* data = pcre2_match_data_create_from_pattern(pattern->code, nullptr);
+    const int count = pcre2_match(pattern->code, reinterpret_cast<PCRE2_SPTR>(s.line.data()), s.line.size(),
+                                  s.column, 0, data, nullptr);
+    const std::size_t start = count > 0 ? pcre2_get_ovector_pointer(data)[0] : npos;
+    pcre2_match_data_free(data);
+    return start;
 }
 
 // simplify: a `##Def` include names another definition's list; it is skipped until include
@@ -474,6 +487,15 @@ std::optional<Match> match_rule(const Rule& rule, const Definition& def, string_
     const auto length = match_length(rule, site);
     if (!length) return std::nullopt;
     return Match{*length, {}};
+}
+
+std::size_t next_candidate(const Rule& rule, const Definition& def, string_view line, std::size_t column,
+                          std::span<const string> captures, const Compiled& compiled) {
+    if (column > line.size() || !column_allowed(rule, line, column)) return column;
+    const Site site{def, compiled, line, column, captures};
+    if (rule.kind == RuleKind::RegExpr) return regex_next_candidate(rule, site);
+    if (rule.kind == RuleKind::keyword) return word_end(rule, site);
+    return column;
 }
 
 } // namespace prism::text::syntax::match_detail

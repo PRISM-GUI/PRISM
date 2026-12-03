@@ -425,6 +425,8 @@ if prism_syntax_dep.found()
     dependencies : [prism_syntax_dep, doctest_dep]))
   test('syntax_match', executable('test_syntax_match', files('test_syntax_match.cpp'),
     dependencies : [prism_syntax_dep, doctest_dep]))
+  test('syntax_highlighter', executable('test_syntax_highlighter', files('test_syntax_highlighter.cpp'),
+    dependencies : [prism_syntax_dep, doctest_dep]))
 endif
 
 # crdt::Doc: model fields shared between replicas (doc/design/sync.md).

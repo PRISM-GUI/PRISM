@@ -219,3 +219,14 @@ TEST_CASE("rules nest three levels deep, the third level has no children") {
     REQUIRE(top.children[0].children.size() == 1);
     CHECK(top.children[0].children[0].children.empty());
 }
+
+TEST_CASE("a context reads stopEmptyLineContextSwitchLoop") {
+    const auto d = parse_definition(language(
+        R"(<contexts>
+             <context name="A" attribute="Normal" lineEmptyContext="#pop" stopEmptyLineContextSwitchLoop="true"/>
+             <context name="B" attribute="Normal"/>
+           </contexts>)"));
+    REQUIRE(d.has_value());
+    CHECK(d->contexts[0].stop_empty_line_loop);
+    CHECK_FALSE(d->contexts[1].stop_empty_line_loop);
+}

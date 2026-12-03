@@ -1,16 +1,20 @@
 #pragma once
 
+#include <prism/text/highlight.hpp>
+
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 // KDE syntax definitions (the XML files of KSyntaxHighlighting, syntax-highlighting.org), read into
-// a plain model. Nothing here highlights text yet: the engine that runs these contexts over a
-// document comes after the model. Only the files' own format is read; PRISM's style names stand in
-// for KDE's default styles.
+// a plain model, and KdeHighlighter, the engine that runs their contexts over text. PRISM's style
+// names stand in for KDE's default styles.
 //
 //   auto def = syntax::parse_definition(xml_text);
 //   if (def) use(def->contexts);
@@ -65,6 +69,7 @@ struct Context {
     std::string attribute;
     ContextSwitch line_end, line_empty, fallthrough;
     bool has_fallthrough = false;
+    bool stop_empty_line_loop = false;   // stopEmptyLineContextSwitchLoop
     std::vector<Rule> rules;
 };
 
@@ -86,5 +91,35 @@ struct Definition {
 
 // The header only (name, section, extensions, mimetypes, priority, version, license): no contexts.
 [[nodiscard]] std::optional<Definition> parse_header(std::string_view xml);
+
+// A stretch of a line in one item data (null: the context has no attribute), in bytes of the line.
+struct Run {
+    std::size_t begin = 0, end = 0;
+    const ItemData* item = nullptr;
+};
+
+// The definition a "##Name" include or a context switch names, or null when there is none.
+using IncludeResolver = std::function<std::shared_ptr<const Definition>(std::string_view name)>;
+
+// Highlights with a definition: the state is the stack of contexts the line ends in (and the
+// captures of dynamic rules), interned to a number. Equal stacks give equal numbers.
+// Follows KSyntaxHighlighting's AbstractHighlighter::highlightLine.
+//
+//   text::syntax::KdeHighlighter h(std::make_shared<const Definition>(*def));
+//   auto state = h.highlight(line, 0, spans);
+//
+// Logic thread only: the interning tables and the compiled rules are mutated by const calls.
+class KdeHighlighter final : public Highlighter {
+public:
+    explicit KdeHighlighter(std::shared_ptr<const Definition> def, IncludeResolver resolve = {});
+    ~KdeHighlighter() override;
+
+    State highlight(std::string_view line, State before, std::vector<Span>& out) const override;
+    State runs(std::string_view line, State before, std::vector<Run>& out) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<Impl> impl_;
+};
 
 } // namespace prism::text::syntax

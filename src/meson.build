@@ -379,6 +379,7 @@ if syntax_on
                          default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
   if pugixml_dep.found() and pcre2_dep.found()
     prism_syntax_lib = static_library('prism-syntax', 'text/syntax_definition.cpp', 'text/syntax_match.cpp',
+      'text/syntax_highlighter.cpp',
       dependencies : [prism_core_dep, pugixml_dep, pcre2_dep.as_system('system')],
       install : true,
     )

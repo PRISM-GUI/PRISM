@@ -256,6 +256,7 @@ Context read_context(pugi::xml_node n) {
     // KDE 5.62 made the fallthrough attribute always true: a non-#stay fallthroughContext is the switch.
     const string_view fallthrough = n.attribute("fallthroughContext").as_string();
     c.has_fallthrough = !fallthrough.empty() && fallthrough != "#stay";
+    c.stop_empty_line_loop = is_true(n.attribute("stopEmptyLineContextSwitchLoop"));
     c.rules = read_rules(n, 0);
     return c;
 }
