@@ -162,6 +162,7 @@ std::vector<Entity> entities_in(string_view xml) {
 constexpr std::size_t max_entities = 1000;
 constexpr std::size_t max_expansion_factor = 4;
 constexpr std::size_t max_expanded_bytes = 8 * 1024 * 1024;
+constexpr std::size_t max_entity_depth = 16;
 
 bool is_name_char(char c) {
     return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || c == '-' || c == '.';
@@ -175,40 +176,63 @@ string_view reference_name(string_view xml, std::size_t amp) {
     return closed ? xml.substr(amp + 1, end - amp - 1) : string_view{};
 }
 
+using EntityMap = std::map<string, string, std::less<>>;
+
+// What the expansion has produced so far, and what it may still cost: every reference counts as one byte,
+// so entities that multiply into nothing stop too.
+struct Expansion {
+    const EntityMap& entities;
+    std::size_t limit;
+    string out;
+    std::size_t references = 0;
+
+    bool within_limit() const { return out.size() + references <= limit; }
+};
+
+// A quote in an entity's value must not end the attribute the value lands in: an XML parser
+// substitutes a value after it has found the end of the attribute, this textual pass before.
+void append_escaped(string& out, string_view text) {
+    for (const char c : text) out += c == '"' ? "&quot;" : c == '\'' ? "&apos;" : string(1, c);
+}
+
+// Appends `text` with its entity references replaced, the replacement text in turn.
+// False when the output passes the limit or the entities nest too deeply (they refer to each other).
+bool expand_into(Expansion& x, string_view text, std::size_t depth) {
+    for (std::size_t pos = 0; pos < text.size();) {
+        const auto amp = text.find('&', pos);
+        const auto plain = text.substr(pos, amp - pos);
+        if (depth == 0) x.out.append(plain); else append_escaped(x.out, plain);
+        if (amp == npos) break;
+        const auto name = reference_name(text, amp);
+        const auto entity = x.entities.find(name);
+        if (entity == x.entities.end()) {
+            x.out += '&';
+            pos = amp + 1;
+        } else {
+            ++x.references;
+            if (depth >= max_entity_depth || !expand_into(x, entity->second, depth + 1)) return false;
+            pos = amp + name.size() + 2;
+        }
+        if (!x.within_limit()) return false;
+    }
+    return true;
+}
+
 // pugixml does not expand entities declared in a DOCTYPE, so they are substituted before parsing.
-// One pass: a value is copied as it is and never scanned again, so entities cannot nest into a
-// blow-up. Nullopt (and `error`) when there are too many entities or the result is larger than four
-// times the input, or 8 MB, whichever is smaller.
+// Nullopt (and `error`) when there are too many entities, they nest too deeply, or the result is larger
+// than four times the input, or 8 MB, whichever is smaller.
 std::optional<string> expand_entities(string_view xml, string& error) {
     const auto declared = entities_in(xml);
     if (declared.size() > max_entities) {
         error = "more than 1000 entity declarations";
         return std::nullopt;
     }
-    std::map<string, string, std::less<>> by_name;
+    EntityMap by_name;
     for (const auto& [name, value] : declared) by_name.emplace(name, value);
-    const std::size_t limit = std::min(max_expansion_factor * xml.size(), max_expanded_bytes);
-
-    string out;
-    for (std::size_t pos = 0; pos < xml.size();) {
-        const auto amp = xml.find('&', pos);
-        out.append(xml.substr(pos, amp - pos));
-        if (amp == npos) break;
-        const auto name = reference_name(xml, amp);
-        const auto entity = by_name.find(name);
-        if (entity != by_name.end()) {
-            out += entity->second;
-            pos = amp + name.size() + 2;
-        } else {
-            out += '&';
-            pos = amp + 1;
-        }
-        if (out.size() > limit) {
-            error = "entity expansion is larger than the limit";
-            return std::nullopt;
-        }
-    }
-    return out;
+    Expansion x{by_name, std::min(max_expansion_factor * xml.size(), max_expanded_bytes), {}};
+    if (expand_into(x, xml, 0)) return std::move(x.out);
+    error = "entity expansion is larger than the limit, or the entities refer to each other";
+    return std::nullopt;
 }
 
 // KDE nests a rule's children one level deep (Int, then its suffix rules). Deeper rules are dropped,

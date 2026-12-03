@@ -172,18 +172,40 @@ TEST_CASE("rules keep their own delimiters") {
     CHECK(rules[1].additional_delimiters.empty());
 }
 
-TEST_CASE("an entity's value is not expanded again") {
-    const auto d = parse_definition(
-        R"xml(<!DOCTYPE language [ <!ENTITY a "&b;"> <!ENTITY b "z"> ]>
-           <language name="Toy" extensions="*.toy">
-             <highlighting><contexts>
-               <context name="Normal" attribute="Normal">
-                 <RegExpr attribute="Dec" context="#stay" String="&a;"/>
-               </context>
-             </contexts></highlighting>
-           </language>)xml");
+std::string rule_with_entities(const std::string& declarations, const std::string& string_attribute) {
+    return "<!DOCTYPE language [ " + declarations + " ]>"
+           "<language name=\"Toy\" extensions=\"*.toy\"><highlighting><contexts>"
+           "<context name=\"Normal\" attribute=\"Normal\">"
+           "<RegExpr attribute=\"Dec\" context=\"#stay\" String=\"" + string_attribute + "\"/>"
+           "</context></contexts></highlighting></language>";
+}
+
+TEST_CASE("an entity's value is expanded in turn, as an XML parser does") {
+    const auto d = parse_definition(rule_with_entities("<!ENTITY a \"(&b;)\"> <!ENTITY b \"z\">", "&a;"));
     REQUIRE(d.has_value());
-    CHECK(d->contexts[0].rules[0].string == "&b;");
+    CHECK(d->contexts[0].rules[0].string == "(z)");
+}
+
+TEST_CASE("a quote in an entity's value stays inside the attribute that uses it") {
+    const auto d = parse_definition(rule_with_entities("<!ENTITY q '[^\"&apos;]'>", "a&q;b"));
+    REQUIRE(d.has_value());
+    CHECK(d->contexts[0].rules[0].string == "a[^\"']b");
+}
+
+TEST_CASE("entities that refer to each other fail") {
+    std::string error;
+    CHECK_FALSE(parse_definition(rule_with_entities("<!ENTITY a \"&b;\"> <!ENTITY b \"&a;\">", "&a;"), &error));
+    CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("entities that multiply into nothing fail instead of running for ever") {
+    std::string decls = "<!ENTITY e0 \"\"> ";
+    for (int i = 1; i <= 15; ++i)
+        decls += "<!ENTITY e" + std::to_string(i) + " \"&e" + std::to_string(i - 1) + ";&e" + std::to_string(i - 1) +
+                 ";&e" + std::to_string(i - 1) + ";&e" + std::to_string(i - 1) + ";\"> ";
+    std::string error;
+    CHECK_FALSE(parse_definition(rule_with_entities(decls, "&e15;"), &error));
+    CHECK_FALSE(error.empty());
 }
 
 TEST_CASE("an expansion past four times the input size fails") {
