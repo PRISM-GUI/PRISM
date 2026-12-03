@@ -319,3 +319,13 @@ TEST_CASE("captures of a regex do not make states when no dynamic rule can use t
     std::vector<Span> out;
     CHECK(h.highlight("<one>", 0, out) == h.highlight("<two>", 0, out));
 }
+
+TEST_CASE("a rule that ends inside a multi-byte character leaves the next rule on a boundary") {
+    const auto h = highlighter_of(
+        "<contexts><context name=\"A\" attribute=\"Normal\">"
+        "<StringDetect attribute=\"Keyword\" String=\"\xC3\"/>"
+        "<RegExpr attribute=\"String\" String=\".\"/></context></contexts>");
+    std::vector<Span> out;
+    h.highlight("\xC3\xA9\xE2\x82\xACx", 0, out);
+    CHECK(out == std::vector<Span>{Span{0, 2, Style::keyword}, Span{2, 6, Style::string}});
+}

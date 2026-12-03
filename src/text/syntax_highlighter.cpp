@@ -135,6 +135,12 @@ struct Scan {
     std::vector<Run>& out;
 };
 
+// The first character boundary at or after `at`: a rule that counts bytes may end inside a character.
+std::size_t boundary_from(string_view line, std::size_t at) {
+    while (at < line.size() && (static_cast<unsigned char>(line[at]) & 0xC0) == 0x80) ++at;
+    return at;
+}
+
 struct Step {
     enum class Kind { none, look_ahead, advance } kind = Kind::none;
     std::size_t end = 0;
@@ -279,7 +285,7 @@ struct KdeHighlighter::Impl {
             if (m->empty || (m->length == 0 && !rule.look_ahead)) continue;
             switch_context(s.stack, rule.context, *fr.def, std::move(m->captures));
             if (rule.look_ahead) return {Step::Kind::look_ahead, s.offset, nullptr};
-            const auto end = s.offset + m->length;
+            const auto end = boundary_from(s.line, s.offset + m->length);
             s.continued = end == s.line.size() && rule.kind == RuleKind::LineContinue;
             return {Step::Kind::advance, end, fr.item ? fr.item : top_item(s.stack)};
         }

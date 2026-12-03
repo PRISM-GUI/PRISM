@@ -298,3 +298,21 @@ TEST_CASE("an empty regex match is flagged, a lookAhead keeps its zero length") 
     REQUIRE(m.has_value());
     CHECK(m->empty);
 }
+
+TEST_CASE("a pattern using \\C does not compile, so its rule never matches") {
+    Rule r = rule_of(RuleKind::RegExpr);
+    r.string = "\\C";
+    const Compiled compiled;
+    CHECK_FALSE(match_rule(r, toy(), "abc", 0, {}, compiled).has_value());
+}
+
+TEST_CASE("a regex tried inside a UTF-8 character never matches there, checked or not") {
+    Rule r = rule_of(RuleKind::RegExpr);
+    r.string = ".";
+    const Compiled compiled;
+    const std::string line = "\xC3\xA9x";
+    CHECK_FALSE(match_rule(r, toy(), line, 1, {}, compiled, true).has_value());
+    CHECK_FALSE(match_rule(r, toy(), line, 1, {}, compiled, false).has_value());
+    CHECK(match_rule(r, toy(), line, 2, {}, compiled, true).has_value());
+    CHECK(next_candidate(r, toy(), line, 1, {}, compiled, true) == 1);
+}

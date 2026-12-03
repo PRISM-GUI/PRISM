@@ -152,7 +152,15 @@ struct Site {
     std::span<const string> captures;
     bool utf_checked = false;   // the caller validated the line: PCRE2 need not scan it on every call
 
-    std::uint32_t match_options() const { return utf_checked ? PCRE2_NO_UTF_CHECK : 0u; }
+    // NO_UTF_CHECK is undefined from inside a character: there PCRE2 keeps its own check, which
+    // rejects the start offset, so the rule does not match mid-character.
+    std::uint32_t match_options() const {
+        const bool boundary = column >= line.size() || (static_cast<unsigned char>(line[column]) & 0xC0) != 0x80;
+        return utf_checked && boundary ? PCRE2_NO_UTF_CHECK : 0u;
+    }
+    bool mid_character() const {
+        return column < line.size() && (static_cast<unsigned char>(line[column]) & 0xC0) == 0x80;
+    }
 
     string_view rest() const { return line.substr(column); }
 };
@@ -382,7 +390,7 @@ bool column_allowed(const Rule& rule, string_view line, std::size_t column) {
 
 // Compiles a pattern; on failure `why` holds PCRE2's message.
 std::shared_ptr<const Pattern> compile(string_view text, const Rule& rule, string& why) {
-    const std::uint32_t options = PCRE2_UTF | PCRE2_UCP | (rule.insensitive ? PCRE2_CASELESS : 0u) |
+    const std::uint32_t options = PCRE2_UTF | PCRE2_UCP | PCRE2_NEVER_BACKSLASH_C | (rule.insensitive ? PCRE2_CASELESS : 0u) |
                                   (rule.minimal ? PCRE2_UNGREEDY : 0u);
     int error = 0;
     PCRE2_SIZE offset = 0;
@@ -436,6 +444,7 @@ std::optional<Match> regex_match(const Rule& rule, const Site& s) {
 
 // The first column from `column` where the pattern matches at all: where an anchored try can succeed next.
 std::size_t regex_next_candidate(const Rule& rule, const Site& s) {
+    if (s.mid_character()) return s.column;
     const auto pattern = s.compiled.pattern(rule, s.captures);
     if (!pattern) return npos;
     pcre2_match_data* data = pcre2_match_data_create_from_pattern(pattern->code, nullptr);
