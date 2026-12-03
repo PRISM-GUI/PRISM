@@ -5,12 +5,14 @@
 
 #include <prism/text/syntax.hpp>
 
+#include <algorithm>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace prism::text::syntax;

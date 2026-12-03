@@ -274,3 +274,49 @@ TEST_CASE("an include cycle terminates") {
     REQUIRE(h != nullptr);
     CHECK(highlight(*h, "x").empty());
 }
+
+TEST_CASE("file globs: ?, character classes, ranges, negated classes, and either letter case") {
+    TempFolder folder;
+    folder.write("a.xml", toy_xml("Q", "?.q", 1, 0, "<item>k</item>"));
+    folder.write("b.xml", toy_xml("Cls", "*.[ch]", 1, 0, "<item>k</item>"));
+    folder.write("c.xml", toy_xml("Range", "v[0-9].r", 1, 0, "<item>k</item>"));
+    folder.write("d.xml", toy_xml("Neg", "*.n[!a-c]", 1, 0, "<item>k</item>"));
+    folder.write("e.xml", toy_xml("Upper", "*.U", 1, 0, "<item>k</item>"));
+    Repository repo;
+    repo.add_folder(folder.dir);
+
+    CHECK(repo.name_for_file("x.q") == "Q");
+    CHECK_FALSE(repo.name_for_file("xy.q").has_value());
+    CHECK(repo.name_for_file("main.h") == "Cls");
+    CHECK_FALSE(repo.name_for_file("main.x").has_value());
+    CHECK(repo.name_for_file("v7.r") == "Range");
+    CHECK_FALSE(repo.name_for_file("vx.r").has_value());
+    CHECK(repo.name_for_file("f.nz") == "Neg");
+    CHECK_FALSE(repo.name_for_file("f.nb").has_value());
+    CHECK(repo.name_for_file("f.u") == "Upper");
+}
+
+TEST_CASE("two files with one name and version: the first file name wins, whatever the directory order") {
+    TempFolder folder;
+    folder.write("b.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>beta</item>"));
+    folder.write("a.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>alpha</item>"));
+    Repository repo;
+    repo.add_folder(folder.dir);
+
+    CHECK(keyword_at(highlight(*repo.by_name("toy"), "alpha"), 0, 5));
+}
+
+TEST_CASE("a definition added later reaches a highlighter that was built before it") {
+    TempFolder first, second;
+    first.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<include>words##Shared</include>"));
+    second.write("shared.xml",
+                 "<language name=\"Shared\" section=\"Sources\" extensions=\"*.shared\" version=\"1\">"
+                 "<highlighting>" + items + "<list name=\"words\"><item>shared</item></list>"
+                 "<contexts><context name=\"Normal\" attribute=\"Normal\"/></contexts></highlighting></language>");
+    Repository repo;
+    repo.add_folder(first.dir);
+    CHECK_FALSE(keyword_at(highlight(*repo.by_name("toy"), "shared"), 0, 6));
+
+    repo.add_folder(second.dir);
+    CHECK(keyword_at(highlight(*repo.by_name("toy"), "shared"), 0, 6));
+}

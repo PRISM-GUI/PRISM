@@ -112,6 +112,8 @@ constexpr std::array<std::optional<Style>, 31> style_table = {
     Style::error,           // error
 };
 
+static_assert(style_table.size() == static_cast<std::size_t>(DefaultStyle::error) + 1);
+
 std::optional<Style> style_of(const ItemData* item) {
     return item ? style_table[static_cast<std::size_t>(item->style)] : std::nullopt;
 }
@@ -350,7 +352,7 @@ struct KdeHighlighter::Impl {
             close_run(s, step.item);
             s.offset = step.end;
         }
-        if (s.run_begin < s.offset) s.out.push_back(Run{s.run_begin, s.line.size(), s.current});
+        if (s.run_begin < s.line.size()) s.out.push_back(Run{s.run_begin, s.line.size(), s.current});
     }
 
     template <typename SwitchOf>

@@ -367,3 +367,51 @@ TEST_CASE("an empty line gives one empty run in the item data of the context it 
     h.highlight("", 0, spans);
     CHECK(spans.empty());
 }
+
+TEST_CASE("a line the scan gives up on at its start keeps the style of the context it is stuck in") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Keyword" fallthroughContext="B"/>
+        <context name="B" attribute="Keyword" fallthroughContext="A"/>
+    </contexts>)xml");
+    std::vector<Span> out;
+    h.highlight("abc", 0, out);
+    CHECK(out == std::vector<Span>{Span{0, 3, Style::keyword}});
+}
+
+TEST_CASE("#pop(N) with N above the stack depth stops at the main context") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="B" char="b"/></context>
+        <context name="B" attribute="Keyword"><DetectChar attribute="Normal" context="#pop(9)" char="d"/></context>
+    </contexts>)xml");
+    std::vector<Span> out;
+    CHECK(h.highlight("bd", 0, out) == 0);
+}
+
+TEST_CASE("a name that cannot be found inside A!Missing!C is left out and the others are pushed") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><DetectChar attribute="Normal" context="One!Missing!Two" char="x"/></context>
+        <context name="One" attribute="Keyword"/>
+        <context name="Two" attribute="String" lineEndContext="#pop"/>
+    </contexts>)xml");
+    std::vector<Span> out;
+    CHECK(h.highlight("x ab", 0, out) != 0);
+    CHECK(out == std::vector<Span>{Span{1, 4, Style::string}});
+}
+
+TEST_CASE("a lookAhead rule that switches context hands the text to the new context") {
+    const auto h = highlighter_of(R"xml(<contexts>
+        <context name="A" attribute="Normal"><RegExpr attribute="Normal" context="B" String="x" lookAhead="true"/></context>
+        <context name="B" attribute="Keyword"><DetectChar attribute="String" context="#stay" char="x"/></context>
+    </contexts>)xml");
+    std::vector<Span> out;
+    h.highlight("axb", 0, out);
+    CHECK(out == std::vector<Span>{Span{1, 2, Style::string}, Span{2, 3, Style::keyword}});
+}
+
+TEST_CASE("a Windows line ending is an ordinary character") {
+    const auto h = highlighter_of(R"xml(<contexts><context name="A" attribute="Normal">
+        <RegExpr attribute="Keyword" String="[a-z]+"/></context></contexts>)xml");
+    std::vector<Span> out;
+    CHECK(h.highlight("abc\r", 0, out) == 0);
+    CHECK(out == std::vector<Span>{Span{0, 3, Style::keyword}});
+}

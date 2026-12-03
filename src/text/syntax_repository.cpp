@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 namespace prism::text::syntax {
@@ -32,9 +33,14 @@ std::optional<string> read_file(const fs::path& file) {
     return string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
 }
 
+void report_skipped(const fs::path& file) {
+    std::fprintf(stderr, "prism: syntax: %s is not a readable KDE definition; it is skipped\n", file.string().c_str());
+}
+
 std::shared_ptr<const Definition> parse_file(const fs::path& file) {
     const auto text = read_file(file);
     auto def = text ? parse_definition(*text) : std::nullopt;
+    if (!def) report_skipped(file);
     return def ? std::make_shared<const Definition>(std::move(*def)) : nullptr;
 }
 
@@ -51,11 +57,8 @@ std::vector<fs::path> xml_files(const fs::path& dir) {
         std::error_code kind_ec;
         if (it->path().extension() == ".xml" && it->is_regular_file(kind_ec)) files.push_back(it->path());
     }
+    std::ranges::sort(files);   // directory order is unspecified: with equal versions, the first name wins everywhere
     return files;
-}
-
-void report_skipped(const fs::path& file) {
-    std::fprintf(stderr, "prism: syntax: %s is not a readable KDE definition; it is skipped\n", file.string().c_str());
 }
 
 // A `[...]` class: characters, and ranges `a-z`. `cls` is what lies between the brackets, without `!`.
@@ -85,7 +88,7 @@ std::optional<string_view> char_rest(string_view pattern, char c) {
     return std::nullopt;
 }
 
-// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself. Iterative with one
+// KDE's file globs: `*`, `?`, `[...]`; any other character stands for itself. Letters match in either case. Iterative with one
 // backtrack point (the last `*`): linear in the pattern times the text, where trying every split of
 // every star is exponential in a hostile pattern.
 bool glob_match(string_view pattern, string_view text) {
@@ -115,12 +118,14 @@ bool glob_match(string_view pattern, string_view text) {
 }
 
 bool matches_any(const std::vector<string>& globs, string_view file_name) {
-    return std::ranges::any_of(globs, [&](const string& glob) { return glob_match(glob, file_name); });
+    const string name = lowercase(file_name);
+    return std::ranges::any_of(globs, [&](const string& glob) { return glob_match(lowercase(glob), name); });
 }
 
 } // namespace
 
 void Repository::add_folder(const fs::path& dir) {
+    bool changed = false;
     for (const auto& file : xml_files(dir)) {
         auto header = read_header(file);
         if (!header) {
@@ -133,12 +138,18 @@ void Repository::add_folder(const fs::path& dir) {
         RepositoryEntry entry;
         entry.header = std::move(*header);
         entry.file = file;
-        // simplify: the retired list only grows, one highlighter per replaced definition that had been used;
-        // views keep the old highlighter until they are rebuilt. Upgrade path: drop retired ones once no view holds them.
-        if (found != entries_.end() && found->second.highlighter) retired_.push_back(std::move(found->second.highlighter));
+        if (!std::exchange(changed, true)) retire_highlighters();
         entries_.insert_or_assign(key, std::move(entry));
     }
     text::highlighters_changed().emit();
+}
+
+// A highlighter resolved its includes when it was built: a new or newer definition reaches it only through a new one.
+// simplify: the retired list only grows, one highlighter per definition used before a folder was added;
+// views keep the old highlighter until they follow highlighters_changed. Upgrade path: drop retired ones once no view holds them.
+void Repository::retire_highlighters() {
+    for (auto& [key, entry] : entries_)
+        if (entry.highlighter) retired_.push_back(std::move(entry.highlighter));
 }
 
 std::shared_ptr<const Definition> Repository::definition(string_view name) const {

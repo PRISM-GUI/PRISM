@@ -153,6 +153,7 @@ public:
     [[nodiscard]] std::vector<std::string> names() const;
 
 private:
+    void retire_highlighters();
     // The parsed definition with this name, or null (also for an unknown name).
     [[nodiscard]] std::shared_ptr<const Definition> definition(std::string_view name) const;
 
