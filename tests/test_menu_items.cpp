@@ -196,7 +196,9 @@ TEST_CASE("a shortcut parses from the way people write it, and back") {
     CHECK(parse_shortcut("Alt+1") == Shortcut{'1', mods::alt});
     CHECK(parse_shortcut("Delete") == Shortcut{keys::delete_, 0});
     CHECK(parse_shortcut("Ctrl+PgDown") == Shortcut{keys::page_down, mods::ctrl});
-    for (auto s : {"Ctrl+S", "Ctrl+Shift+Z", "F12", "Alt+Left", "Esc"})
+    CHECK(parse_shortcut("Ctrl+.") == Shortcut{'.', mods::ctrl});   // a punctuation key is itself
+    CHECK(parse_shortcut("Ctrl+/") == Shortcut{'/', mods::ctrl});
+    for (auto s : {"Ctrl+S", "Ctrl+Shift+Z", "F12", "Alt+Left", "Esc", "Ctrl+.", "Ctrl+/"})
         CHECK(shortcut_text(*parse_shortcut(s)) == s);
     CHECK_FALSE(parse_shortcut(""));
     CHECK_FALSE(parse_shortcut("Ctrl+"));

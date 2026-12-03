@@ -205,7 +205,8 @@ m.confirm.on_choice(lambda button: print("answer", button))
 Menu items: a string, `"-"` for a separator, or a dict
 `{"text": "&Save", "shortcut": "Ctrl+S", "enabled": True, "checked": None, "icon": "save.svg",
 "items": [...]}` (`items` opens a submenu). `&` before a letter makes Alt plus that letter open
-it.
+it. A shortcut is modifiers (`Ctrl`, `Shift`, `Alt`; `Cmd` is Ctrl) then one key: a letter, a digit,
+a punctuation character (`"Ctrl+."`), `F1` to `F12` or a named key (`Enter`, `PgDown`, `Left`...).
 
 Dialog: set `.open = True` to ask. `on_choice(cb)` gets the button's text; `.chosen` is the last
 answer, `None` after Escape.

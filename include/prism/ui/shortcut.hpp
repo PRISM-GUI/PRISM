@@ -65,6 +65,7 @@ inline std::optional<std::int32_t> key_from_name(std::string_view name) {
         auto c = static_cast<unsigned char>(name[0]);
         if (std::isalpha(c)) return static_cast<std::int32_t>(std::tolower(c));
         if (std::isdigit(c)) return static_cast<std::int32_t>(c);
+        if (std::ispunct(c)) return static_cast<std::int32_t>(c);   // the key is its character
     }
     if (name.size() >= 2 && (name[0] == 'F' || name[0] == 'f')) {
         int n = 0;
