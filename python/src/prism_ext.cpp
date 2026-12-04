@@ -516,18 +516,19 @@ static void bind_plot(nb::module_& m) {
              "toggle a breakpoint. The press moves no caret and selects nothing. Logic thread, like "
              "set_hover().")
         .def("set_gutter_marks", &BoundDocument::set_gutter_marks, nb::arg("marks"),
-             "Replace the breakpoint dots, as [(block, kind)] with kind \"breakpoint\" (a filled "
+             "Replace the breakpoint dots, as [(block, kind)] or [(block, kind, tag)], tag an int of the app's choosing, with kind \"breakpoint\" (a filled "
              "dot), \"breakpoint-disabled\" (hollow), \"breakpoint-conditional\" (a dot with a mark "
              "inside) or \"logpoint\" (a diamond); another kind raises ValueError. A breakpoint hides a "
-             "diagnostic's dot on its line; an edit above moves the dot with its line. Any thread: posted.")
+             "diagnostic's dot on its line; an edit above moves the dot with its line, and its tag with it (the tag is gone "
+             "only with the dot). Any thread: posted.")
         .def("gutter_marks", &BoundDocument::gutter_marks,
-             "The breakpoint dots now, as [(block, kind)]: after edits moved them, not just what "
-             "set_gutter_marks gave. Waits for the logic thread's answer.")
+             "The breakpoint dots now, as [(block, kind, tag)] (tag None when the app gave none): after "
+             "edits moved them, not just what set_gutter_marks gave. Waits for the logic thread's answer.")
         .def("paused_line", &BoundDocument::paused_line, "The paused line, or None; follows edits.")
         .def("observe_gutter_marks", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_gutter_marks(cb), cb);
         }, nb::arg("callback"),
-             "Call callback([(block, kind)]) on the logic thread after an edit moved or dropped a "
+             "Call callback([(block, kind, tag)]) on the logic thread after an edit moved or dropped a "
              "breakpoint; not for the app's own set_gutter_marks.")
         .def("set_line_notes", &BoundDocument::set_line_notes, nb::arg("notes"),
              "Replace the notes drawn after the end of lines, as [(block, text)]: a debugger's inline "

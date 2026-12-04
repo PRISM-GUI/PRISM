@@ -172,15 +172,21 @@ inline std::string_view gutter_mark_name(prism::text::GutterMarkKind kind) {
     return std::ranges::find(gutter_mark_names, kind, &decltype(gutter_mark_names)::value_type::second)->first;
 }
 
-inline std::vector<prism::text::GutterMark> gutter_marks_from(const std::vector<std::pair<std::size_t, std::string>>& given) {
+inline prism::text::GutterMark gutter_mark_from(const nb::tuple& given) {
+    if (given.size() != 2 && given.size() != 3)
+        throw nb::value_error("a gutter mark is (block, kind) or (block, kind, tag)");
+    const auto name = nb::cast<std::string>(given[1]);
+    const auto known = std::ranges::find(gutter_mark_names, name, &decltype(gutter_mark_names)::value_type::first);
+    if (known == gutter_mark_names.end())
+        throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint, breakpoint-disabled, "
+                               "breakpoint-conditional or logpoint)").c_str());
+    const auto tag = given.size() == 3 && !given[2].is_none() ? std::optional{nb::cast<std::int64_t>(given[2])} : std::nullopt;
+    return {nb::cast<std::size_t>(given[0]), known->second, tag};
+}
+
+inline std::vector<prism::text::GutterMark> gutter_marks_from(const std::vector<nb::tuple>& given) {
     std::vector<prism::text::GutterMark> out;
-    for (const auto& [block, name] : given) {
-        const auto known = std::ranges::find(gutter_mark_names, name, &decltype(gutter_mark_names)::value_type::first);
-        if (known == gutter_mark_names.end())
-            throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint, breakpoint-disabled, "
-                                   "breakpoint-conditional or logpoint)").c_str());
-        out.push_back({block, known->second});
-    }
+    for (const auto& mark : given) out.push_back(gutter_mark_from(mark));
     return out;
 }
 
@@ -413,16 +419,16 @@ struct BoundDocument {
         slot->gutter_click = fn;
         list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_gutter_click(slot)); });
     }
-    void set_gutter_marks(const std::vector<std::pair<std::size_t, std::string>>& marks) {
+    void set_gutter_marks(const std::vector<nb::tuple>& marks) {
         auto* d = &bound();
         auto converted = gutter_marks_from(marks);
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_gutter_marks(converted); });
     }
-    using PyGutterMark = std::pair<std::size_t, std::string>;
+    using PyGutterMark = std::tuple<std::size_t, std::string, std::optional<std::int64_t>>;
     static std::vector<PyGutterMark> py_gutter_marks(const std::vector<prism::text::GutterMark>& marks) {
         std::vector<PyGutterMark> out;
         for (const auto& m : marks)
-            out.emplace_back(m.block, std::string(gutter_mark_name(m.kind)));
+            out.emplace_back(m.block, std::string(gutter_mark_name(m.kind)), m.tag);
         return out;
     }
     std::vector<PyGutterMark> gutter_marks() const {

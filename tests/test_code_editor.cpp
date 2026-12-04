@@ -586,6 +586,27 @@ TEST_CASE("an edit that moves or drops a breakpoint tells the observer; the app'
     CHECK(seen.size() == 1);
 }
 
+TEST_CASE("a breakpoint's tag travels with it through moves, and goes with a deleted line") {
+    Document doc{"one\ntwo\nthree\nfour"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 10}, {3, GutterMarkKind::logpoint, 30}, {2, GutterMarkKind::breakpoint}});
+    doc.insert({0, 0}, "zero\n");
+    CHECK(doc.gutter_marks()[0] == GutterMark{2, GutterMarkKind::breakpoint, 10});
+    CHECK(doc.gutter_marks()[1].tag == 30);
+    CHECK_FALSE(doc.gutter_marks()[2].tag.has_value());
+    doc.erase({{1, 0}, {2, 0}});   // the line "one" goes; the joined line keeps the first's place, so the dot on "two" goes with it
+    REQUIRE(doc.gutter_marks().size() == 2);
+    CHECK(doc.gutter_marks()[0] == GutterMark{3, GutterMarkKind::logpoint, 30});
+}
+
+TEST_CASE("a breakpoint's tag survives a line split and a line join") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{2, GutterMarkKind::breakpoint, 7}});
+    doc.insert({0, 1}, "\n");
+    CHECK(doc.gutter_marks().front() == GutterMark{3, GutterMarkKind::breakpoint, 7});
+    doc.erase({{0, 1}, {1, 0}});
+    CHECK(doc.gutter_marks().front() == GutterMark{2, GutterMarkKind::breakpoint, 7});
+}
+
 TEST_CASE("the paused line has a background across its line, and setting it scrolls it into view") {
     std::string text;
     for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";

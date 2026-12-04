@@ -6118,14 +6118,39 @@ def test_document_gutter_marks_are_read_back_and_edits_are_observed():
     with prism.headless(m) as app:
         m.doc.set_gutter_marks([(2, "breakpoint")])
         m.doc.set_paused_line(1)
-        assert m.doc.gutter_marks() == [(2, "breakpoint")]
+        assert m.doc.gutter_marks() == [(2, "breakpoint", None)]
         assert m.doc.paused_line() == 1
         assert seen == []
         m.doc.replace((0, 0), (0, 0), "zero\n")
         app.wait_until(lambda: seen)
-        assert seen == [[(3, "breakpoint")]]
-        assert m.doc.gutter_marks() == [(3, "breakpoint")]
+        assert seen == [[(3, "breakpoint", None)]]
+        assert m.doc.gutter_marks() == [(3, "breakpoint", None)]
         assert m.doc.paused_line() == 2
+
+
+def test_document_gutter_marks_carry_an_app_tag_through_edits():
+    """(block, kind, tag) marks: gutter_marks() and the observer give triples, tag None when the
+    app gave none; a 2-tuple is still accepted; the tag follows its dot and goes with it."""
+
+    seen = []
+
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree\nfour")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.observe_gutter_marks(seen.append)
+    with prism.headless(m) as app:
+        m.doc.set_gutter_marks([(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint")])
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint", None)]
+        m.doc.replace((0, 0), (0, 0), "zero\n")
+        app.wait_until(lambda: seen)
+        assert seen[-1] == [(2, "breakpoint", 10), (3, "logpoint", 20), (4, "breakpoint", None)]
+        m.doc.replace((1, 0), (2, 0), "")   # "one" goes; the dot on "two" goes with the join
+        app.wait_until(lambda: len(seen) == 2)
+        assert m.doc.gutter_marks() == [(2, "logpoint", 20), (3, "breakpoint", None)]
 
 
 def test_code_editor_read_only_ignores_edits_the_writable_one_takes():
@@ -6197,7 +6222,7 @@ def test_document_gutter_marks_take_conditional_breakpoints_and_logpoints():
     marks = [(0, "breakpoint"), (1, "breakpoint-conditional"), (2, "logpoint")]
     with prism.headless(m):
         m.doc.set_gutter_marks(marks)
-        assert m.doc.gutter_marks() == marks
+        assert m.doc.gutter_marks() == [(*mk, None) for mk in marks]
     with pytest.raises(ValueError):
         m.doc.set_gutter_marks([(0, "nope")])
 

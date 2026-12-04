@@ -117,16 +117,34 @@ doc.set_paused_line(std::nullopt);  // running again
 From Python:
 
 ```python
-def toggle(block):
-    now = {b for b, _ in doc.gutter_marks()}   # read, not remembered: edits move the dots
-    now.symmetric_difference_update({block})
-    doc.set_gutter_marks([(b, "breakpoint") for b in sorted(now)])
+conditions = {}   # tag -> the breakpoint's condition; the tag is the app's own id
 
-doc.observe_gutter_marks(lambda marks: print("breakpoints moved:", marks))
+def toggle(block):
+    now = {b: tag for b, _, tag in doc.gutter_marks()}   # read, not remembered: edits move the dots
+    if block in now:
+        conditions.pop(now[block], None)
+    else:
+        tag = next_tag()
+        conditions[tag] = None
+        now[block] = tag
+    doc.set_gutter_marks([(b, "breakpoint", tag) for b, tag in sorted(now.items())])
+
+def moved(marks):   # after an edit: the dots that survive, each with its own tag
+    alive = {tag for _, _, tag in marks}
+    for tag in set(conditions) - alive:
+        del conditions[tag]
+
+doc.observe_gutter_marks(moved)
 
 doc.set_gutter_click(toggle)
 doc.set_paused_line(12)
 ```
+
+A mark is `(block, kind)` or `(block, kind, tag)`, the tag an int of the app's choosing (for a
+condition or a log message kept per breakpoint). The tag travels with its dot through every edit
+(lines inserted above, a line split or joined) and is gone only with the dot. `gutter_marks()` and
+the observer always give triples: the tag is `None` when the app gave none. In C++ it is
+`GutterMark::tag`, a `std::optional<std::int64_t>`.
 
 Inline values while paused, a read-only editor for a library file, and the other mark kinds:
 

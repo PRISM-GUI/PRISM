@@ -118,7 +118,7 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
                                              std::size_t removed, std::size_t inserted) {
     std::vector<GutterMark> out;
     for (GutterMark m : marks)
-        if (auto b = shifted_block(m.block, first, removed, inserted)) out.push_back({*b, m.kind});
+        if (auto b = shifted_block(m.block, first, removed, inserted)) out.push_back({*b, m.kind, m.tag});
     return out;
 }
 

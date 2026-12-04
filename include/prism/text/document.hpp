@@ -104,6 +104,7 @@ enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled, brea
 struct GutterMark {
     std::size_t block = 0;
     GutterMarkKind kind = GutterMarkKind::breakpoint;
+    std::optional<std::int64_t> tag{};   // the app's own id for the mark; it travels with it through edits
     bool operator==(const GutterMark&) const = default;
 };
 
