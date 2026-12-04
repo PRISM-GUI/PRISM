@@ -125,6 +125,7 @@ struct WidgetNode {
     // An animating widget's next frame (set by its record(); see WidgetTree::next_wake).
     std::optional<std::chrono::steady_clock::time_point> redraw_at;
     WidgetId focus_before_popup = 0;   // given back when the popup closes
+    bool popup_scroll_closes = false;   // a wheel turn anywhere closes the popup and then scrolls as usual (a table's list)
     bool popup_modal = false;   // outside presses are swallowed instead of closing the popup
     bool opens_menu = false;    // a menu title: sibling menus form a bar (arrows, hover switch)
     std::function<std::int32_t()> mnemonic_key;   // a menu title's Alt+key (0: none); read live

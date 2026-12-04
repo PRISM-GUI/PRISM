@@ -1,7 +1,6 @@
 #pragma once
 
 #include <prism/ui/filter_words.hpp>
-#include <prism/ui/popup_place.hpp>
 #include <prism/ui/table.hpp>
 
 #include <algorithm>
@@ -527,21 +526,32 @@ inline void jump_choice(TableState& ts, char letter) {
 // The open list's rows are as tall as the Choice widget's (dropdown_detail::dd_option_h).
 inline constexpr float choice_option_h = 28.f;
 
-// The open list, in the table's coordinates: under its cell, as wide as the column (at least
-// 80 px), or above the cell when there is no room below in the window.
-inline Rect choice_rect(const TableState& ts) {
+// The cell the open list hangs from, in the table's coordinates.
+inline Rect choice_cell_rect(const TableState& ts) {
     const auto& c = *ts.choosing;
     auto edges = column_edges(ts);
     auto pos = screen_position(ts, c.column);
     float left = pos ? edges[*pos] - ts.scroll_x.raw() : 0.f;
-    float width = pos ? std::max(edges[*pos + 1] - edges[*pos], 80.f) : 80.f;
-    float height = static_cast<float>(c.options.size()) * choice_option_h;
+    float width = pos ? edges[*pos + 1] - edges[*pos] : 80.f;
     float top = header_height(ts).raw() + static_cast<float>(view_position(ts, c.row)) * ts.row_height.raw() - ts.scroll_y.raw();
-    float below = top + ts.row_height.raw();
-    float y = ts.window_h.raw() > 0.f
-        ? place_on_axis(height, ts.window_y.raw() + top, ts.window_y.raw() + below, ts.window_h.raw()) - ts.window_y.raw()
-        : below;
-    return Rect{Point{X{left}, Y{y}}, Size{Width{width}, Height{height}}};
+    return Rect{Point{X{left}, Y{top}}, Size{Width{width}, ts.row_height}};
+}
+
+// The open list where it starts, under its cell and as wide as the column (at least 80 px); the
+// tree then moves it inside the window, above the cell if there is no room below.
+inline Rect choice_list_below(const TableState& ts) {
+    Rect cell = choice_cell_rect(ts);
+    float height = static_cast<float>(ts.choosing->options.size()) * choice_option_h;
+    return Rect{Point{cell.origin.x, cell.origin.y + DY{cell.extent.h.raw()}}, Size{Width{std::max(cell.extent.w.raw(), 80.f)}, Height{height}}};
+}
+
+// Whether the cell is an editable choice cell: it shows the arrow. The source is asked once per
+// cell until its data changes.
+inline bool shows_choice_arrow(const TableState& ts, size_t row, size_t column) {
+    if (!ts.source.cell_choices || !column_editable(ts, column) || is_check_cell(ts, row, column)) return false;
+    auto [it, fresh] = ts.choice_cells.try_emplace((static_cast<std::uint64_t>(row) << 32) | column, false);
+    if (fresh) it->second = !cell_choice_values(ts, row, column).empty();
+    return it->second;
 }
 
 // Hands the typed text to the source: true and closed if it took it, false and marked if not.

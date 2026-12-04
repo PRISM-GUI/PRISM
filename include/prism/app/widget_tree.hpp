@@ -215,6 +215,8 @@ public:
 
     // Popups that closed since the last frame leave the top of the stack.
     void drop_closed_popups();
+    // The rows of a table changed: its open list of choices closes.
+    void close_table_choice(WidgetId id);
 
     void adopt_popup_in(WidgetNode& node);
 

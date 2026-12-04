@@ -4536,7 +4536,7 @@ def test_a_python_table_source_with_cell_choices():
     assert prism._table_cell_choices(Prefs(), 0, 0) == []
 
 
-def test_a_python_table_source_without_cell_choices_has_none():
+def test_a_python_table_source_without_cell_choices_has_none(capfd):
     class Plain:
         def column_count(self):
             return 1
@@ -4548,14 +4548,24 @@ def test_a_python_table_source_without_cell_choices_has_none():
             return "x"
 
     assert prism._table_cell_choices(Plain(), 0, 0) == []
+    assert capfd.readouterr().err == ""   # no method: nothing to report
 
 
-def test_a_cell_choices_error_leaves_the_cell_free_text():
+def test_a_cell_choices_returning_a_bare_str_has_none():
+    class Bare:
+        def cell_choices(self, r, c):
+            return "plain"
+
+    assert prism._table_cell_choices(Bare(), 0, 0) == []
+
+
+def test_a_cell_choices_error_leaves_the_cell_free_text(capfd):
     class Broken:
         def cell_choices(self, r, c):
             raise RuntimeError("boom")
 
     assert prism._table_cell_choices(Broken(), 0, 0) == []
+    assert "boom" in capfd.readouterr().err
 
 
 def test_a_python_tree_source_with_checkboxes_and_rename():

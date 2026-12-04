@@ -65,10 +65,11 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
 
-A cell with choices shows a small arrow. Editing it (double-click, Enter or F2) opens a list of its
+A cell with choices shows a small arrow. Editing it (double-click or F2, as for text) opens a list of its
 values under the cell, the current one highlighted, instead of the text editor. The arrows move,
 a letter jumps to the next value starting with it, Enter or a click picks one and hands it to
-`set_cell`, and Escape closes the list without calling anything.
+`set_cell`, and Escape closes the list without calling anything. The list is a popup: a press elsewhere, a
+scroll, or a change of the rows closes it too, and it opens above the cell when there is no room below.
 
 The [gallery's Data tab](https://prism-gui.github.io/PRISM/widget_gallery.html) is such a source:
 10,000 rows computed from the row number, a checkbox column and a note column picked from a list.

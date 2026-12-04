@@ -5,6 +5,7 @@
 #include <prism/input/input_event.hpp>
 #include <prism/ui/cursor.hpp>
 #include <prism/ui/table_ops.hpp>
+#include <prism/ui/widget_node.hpp>
 
 #include <optional>
 
@@ -141,7 +142,7 @@ inline TableInputResult filter_key(TableState& ts, const KeyPress& kp) {
 // The option under `local`, if the open list is there.
 inline std::optional<size_t> choice_at(const TableState& ts, Point local) {
     if (!ts.choosing) return std::nullopt;
-    Rect list = choice_rect(ts);
+    Rect list = ts.choosing->area;
     if (!list.contains(local)) return std::nullopt;
     return static_cast<size_t>((local.y.raw() - list.origin.y.raw()) / choice_option_h);
 }
@@ -157,9 +158,11 @@ inline std::optional<TableInputResult> choice_press(TableState& ts, Point local)
     return std::nullopt;
 }
 
-// Keys while the list is open: the arrows move, Enter picks, Escape closes.
+// Keys while the list is open: the arrows move, a letter jumps, Enter picks, Escape closes.
 inline TableInputResult choice_key(TableState& ts, const KeyPress& kp) {
-    if (kp.key == keys::down) move_choice(ts, +1);
+    bool letter = kp.key >= 'a' && kp.key <= 'z' && !mods::shortcut(kp.mods);
+    if (letter) jump_choice(ts, static_cast<char>(kp.key));
+    else if (kp.key == keys::down) move_choice(ts, +1);
     else if (kp.key == keys::up) move_choice(ts, -1);
     else if (kp.key == keys::enter) pick_choice(ts, ts.choosing->highlighted);
     else if (kp.key == keys::escape) cancel_choice(ts);
@@ -244,6 +247,7 @@ inline TableInputResult on_move(TableState& ts, const MouseMove& mm) {
 // Horizontal only: the vertical wheel goes through WidgetTree::scroll_at, like every
 // scrollable, which also shows the scrollbar and bubbles to the parent at the ends.
 inline TableInputResult on_scroll(TableState& ts, const MouseScroll& ms) {
+    cancel_choice(ts);   // the list hangs from a cell that moves
     DX x{std::clamp(ts.scroll_x.raw() + ms.dx.raw() * 20.f, 0.f, max_scroll_x(ts))};
     bool moved = x != ts.scroll_x;
     ts.scroll_x = x;
@@ -315,6 +319,19 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
 }
 
 } // namespace table_input_detail
+
+// Keeps the table's popup (the open list) in step with its state: opened below the cell when a
+// list opens, dropped when it closes. The tree moves the popup inside the window.
+inline void sync_choice_popup(ui::WidgetNode& node, ui::TableState& ts) {
+    if (ts.choosing && !node.popup_area) {
+        node.popup_area = ui::choice_list_below(ts);
+        node.popup_opened_from = ui::choice_cell_rect(ts);
+        node.popup_scroll_closes = true;
+    } else if (!ts.choosing && node.popup_area) {
+        node.popup_area.reset();
+        node.popup_opened_from.reset();
+    }
+}
 
 inline std::optional<std::string_view> typed_text(const input::InputEvent& ev) {
     if (auto* ti = std::get_if<input::TextInput>(&ev)) return ti->text;

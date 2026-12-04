@@ -219,7 +219,7 @@ struct PyTableData {
         if (!nb::hasattr(o, "cell_choices") || o.attr("cell_choices").is_none()) return {};
         try {
             auto v = o.attr("cell_choices")(r, c);
-            if (v.is_none()) return {};
+            if (v.is_none() || nb::isinstance<nb::str>(v) || nb::isinstance<nb::bytes>(v)) return {};   // a bare str would give its letters
             std::vector<std::string> out;
             for (auto item : nb::iter(v)) out.push_back(nb::cast<std::string>(nb::str(item)));
             return out;

@@ -127,11 +127,26 @@ void WidgetTree::close_popup() {
         n.popup_area.reset();
         n.popup_opened_from.reset();
         n.popup_more.clear();
-        n.overlay_draws.clear();
-        n.edit_state.reset();   // the owner's open/highlight state, as close_overlays does
         n.dirty = true;
+        if (auto* ts = get_table_state(n))   // its overlay is the header and its state the table's own
+            cancel_choice(*ts);
+        else {
+            n.overlay_draws.clear();
+            n.edit_state.reset();   // the owner's open/highlight state, as close_overlays does
+        }
     }
     if (!popup_stack_.empty()) popup_stack_.pop_back();
+}
+
+void WidgetTree::close_table_choice(WidgetId id) {
+    auto it = index_.find(id);
+    auto* ts = it == index_.end() ? nullptr : get_table_state(*it->second);
+    if (!ts || !ts->choosing) return;
+    cancel_choice(*ts);
+    it->second->popup_area.reset();
+    it->second->popup_opened_from.reset();
+    it->second->dirty = true;
+    drop_closed_popups();
 }
 
 [[nodiscard]] std::optional<WidgetId> WidgetTree::menu_neighbour(WidgetId from, int dir) const {
@@ -938,7 +953,9 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
             // every frame must not make every click stale. A table tracking its rows knows
             // which changed (TableState::rows_tracked): only a removal makes it re-sort all.
             auto changed = [this, id, ts = node.table_state.get()](bool removal) {
+                close_table_choice(id);
                 if (ts) {
+                    ts->choice_cells.clear();
                     if (removal || !ts->rows_tracked) ts->order_stale = true;
                     if (removal || ts->sort.get()) ts->shifted_at = next_frame_version();
                 }
@@ -1227,7 +1244,9 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
             auto it = index_.find(node_id);
             if (it == index_.end()) return;
             if (stale_body_press(*ts, ev)) return;
+            if (ts->choosing && it->second->popup_area) ts->choosing->area = *it->second->popup_area;
             auto result = handle_table_input(*ts, ev);
+            sync_choice_popup(*it->second, *ts);
             if (result.cursor) it->second->visual_state.cursor = *result.cursor;
             if (result.repaint) it->second->dirty = true;
         })
@@ -1241,7 +1260,7 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     if (ts->row_height.raw() <= 0.f)
         ts->row_height = Height{24.f};
 
-    if (ts->choosing && ts->choosing->row >= ts->row_count()) cancel_choice(*ts);   // its row went away
+    if (ts->choosing && ts->choosing->row >= ts->row_count()) close_table_choice(node.id);   // its row went away
     refresh_order(*ts);
     auto shown = static_cast<float>(shown_columns(*ts).size());
     ts->auto_column_w = shown > 0 ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;

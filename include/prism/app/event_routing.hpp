@@ -277,7 +277,9 @@ inline void route_mouse_button(WidgetTree& tree, const SceneSnapshot& snap,
 
 inline void route_mouse_scroll(WidgetTree& tree, const SceneSnapshot& snap,
                                const MouseScroll& ms) {
-    if (tree.popup_owner() != 0) {   // inside: the popup; outside: nothing scrolls under it
+    if (tree.popup_owner() != 0 && tree.popup_node()->popup_scroll_closes) {
+        tree.close_popup();   // a table's list hangs from a cell that is about to move
+    } else if (tree.popup_owner() != 0) {   // inside: the popup; outside: nothing scrolls under it
         if (!on_popup(tree, snap, ms.position)) return;
         if (!tree.open_content_popup()) return dispatch_to_popup(tree, snap, ms);
         // a popup holding widgets: its own scroll views scroll, as in the window

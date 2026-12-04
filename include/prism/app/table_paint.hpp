@@ -36,7 +36,7 @@ inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c,
         x = x + DX{box + 4.f};
     }
     dl.text(ts.source.cell_text(row, c), Point{x, Y{4.f}}, 14.f, theme.text);
-    if (!cell_choice_values(ts, row, c).empty())
+    if (shows_choice_arrow(ts, row, c))
         dl.text("\xe2\x96\xbe", Point{X{cw.raw() - 16.f}, Y{4.f}}, 14.f, theme.text_muted);
 }
 
@@ -84,13 +84,15 @@ inline WidgetNode paint_table_row(TableState& ts, size_t view_pos, const std::ve
     return wn;
 }
 
-// The list open on a choice cell, in the table's coordinates; nothing when none is open.
-inline DrawList choice_list_draws(const TableState& ts, const Theme& theme) {
+static_assert(choice_option_h == dropdown_detail::dd_option_h.raw());
+
+// The list open on a choice cell, in `area` (the table's coordinates); nothing when none is open.
+inline DrawList choice_list_draws(const TableState& ts, Rect area, const Theme& theme) {
     DrawList dl;
     if (!ts.choosing) return dl;
     const auto& c = *ts.choosing;
     dropdown_detail::DropdownLabelResolver labels{[&c](size_t i) { return c.options[i]; }, c.options.size()};
-    dropdown_detail::draw_option_list(dl, choice_rect(ts), labels, c.highlighted, theme);
+    dropdown_detail::draw_option_list(dl, area, labels, c.highlighted, theme);
     return dl;
 }
 

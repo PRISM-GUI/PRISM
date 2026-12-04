@@ -18,6 +18,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #if __cpp_impl_reflection
@@ -400,6 +401,7 @@ struct CellChoice {
     size_t column = 0;
     std::vector<std::string> options;
     size_t highlighted = 0;
+    Rect area{};   // the list, in the table's coordinates: the tree places it (WidgetNode::popup_area)
 };
 
 struct ColumnResize {
@@ -457,10 +459,9 @@ struct PRISM_SHARED_TYPE TableState {
 
     std::optional<CellEdit> editing;   // a cell being edited in place (ui::begin_edit)
     std::optional<CellChoice> choosing;   // a cell's list of values open (ui::begin_edit)
-    // Where the table is in the window, as of the last layout: the open list goes above its cell
-    // when there is no room below (ui::choice_rect).
-    Y window_y{0};
-    Height window_h{0};
+    // Which cells show the choice arrow (ui::shows_choice_arrow), asked of the source once: the
+    // data changing clears it.
+    mutable std::unordered_map<std::uint64_t, bool> choice_cells;
 
     // The filter (vb.table(...).filter()): the rows shown are the rows matching its text
     // (ui::matching_rows). `app_filter`: the app's field holds the text instead of `filter`.
