@@ -510,6 +510,12 @@ void Document::set_gutter_marks(std::vector<GutterMark> marks) {
     marks_changed_.emit();
 }
 
+void Document::set_line_notes(std::vector<LineNote> notes) {
+    if (notes == line_notes_) return;
+    line_notes_ = std::move(notes);
+    marks_changed_.emit();
+}
+
 void Document::set_paused_line(std::optional<std::size_t> block) {
     if (block && *block >= size()) block.reset();
     const bool changed = block != paused_line_;

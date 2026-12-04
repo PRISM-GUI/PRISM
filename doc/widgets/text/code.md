@@ -87,15 +87,26 @@ editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
 
 ## Breakpoints and a paused line
 
-A debugger needs three things from the editor: to hear a press on the line numbers, to show
-breakpoint dots, and to show where execution stopped. A press on the gutter calls the document's
-click callback with the line's block and does nothing else (no caret, no selection). Breakpoint dots
-are filled or hollow (disabled) and hide a diagnostic's dot on the same line; an edit above moves
+A debugger needs these from the editor: to hear a press on the line numbers, to show
+breakpoint dots, to show where execution stopped, to show a library file without letting it be
+edited, and to show values beside the lines. A press on the gutter calls the document's
+click callback with the line's block and does nothing else (no caret, no selection). Breakpoint marks
+are a filled dot (`breakpoint`), a hollow one (`breakpoint_disabled`), a dot with a white "="
+inside (`breakpoint_conditional`) or a diamond (`logpoint`), and hide a diagnostic's dot on the same line; an edit above moves
 them with their line, and an app that keeps its own list reads them back with `doc.gutter_marks()`
 or hears of the move through `doc.observe_gutter_marks(fn)` (not called for its own
 `set_gutter_marks`). A press below the last line, and the second press of a double click, are not
 reported. The paused line is shaded across, gets an arrow in the gutter, and scrolls into
 view when set.
+
+`vb.code_editor(doc, language, true)` is a read-only code editor, for a file the debugger stops in
+outside the project: highlighting, gutter marks and the paused line as usual; typing, paste, cut
+and delete do nothing; the caret, selection, copy, find, scrolling and gutter presses work.
+
+`doc.set_line_notes({{block, text}, ...})` draws a muted note two characters after the end of
+each line (after the last row of a wrapped line), clipped at the view's right edge. A note is not
+part of the text: it is not selected or copied and moves nothing. Each call replaces all notes and
+they do not follow edits, so clear them with `set_line_notes({})` when execution resumes.
 
 ```cpp
 doc.set_gutter_click([&](const text::Document&, std::size_t block) { toggle(block); doc.set_gutter_marks(dots()); });
@@ -115,6 +126,16 @@ doc.observe_gutter_marks(lambda marks: print("breakpoints moved:", marks))
 
 doc.set_gutter_click(toggle)
 doc.set_paused_line(12)
+```
+
+Inline values while paused, a read-only editor for a library file, and the other mark kinds:
+
+```python
+doc.set_line_notes([(11, "x = 42"), (12, "items = [1, 2, 3]")])   # on each stop
+doc.set_line_notes([])                                             # on resume
+doc.set_gutter_marks([(3, "breakpoint-conditional"), (7, "logpoint")])
+
+vb.code_editor(library_doc, "python", read_only=True)
 ```
 
 ## Changed lines

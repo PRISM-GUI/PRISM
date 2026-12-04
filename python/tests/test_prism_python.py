@@ -6066,6 +6066,66 @@ def test_document_gutter_marks_are_read_back_and_edits_are_observed():
         assert m.doc.paused_line() == 2
 
 
+def test_code_editor_read_only_ignores_edits_the_writable_one_takes():
+    """code_editor(read_only=True) is a debugger's view of a library file: keys that edit do nothing."""
+
+    class Writable(Model):
+        doc = prism.document("alpha")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    class Library(Model):
+        doc = prism.document("alpha")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python", read_only=True)
+
+    w, r = Writable(), Library()
+    keys = ["Tab", "Tab", "Enter", "Delete"]
+    prism._press_keys(w, keys)
+    prism._press_keys(r, keys)
+    assert w.doc.text != "alpha"
+    assert r.doc.text == "alpha"
+
+
+def test_document_line_notes_are_drawn_and_replaced():
+    """set_line_notes([(block, text)]) shows each note after its line; set_line_notes([]) clears them;
+    the text is not touched."""
+
+    class M(Model):
+        doc = prism.document("alpha\nbeta")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_line_notes([(1, "x = 42")])
+    assert "x = 42" in prism._texts(m)
+    m.doc.set_line_notes([(0, "y = 1")])
+    shown = prism._texts(m)
+    assert "y = 1" in shown and "x = 42" not in shown
+    m.doc.set_line_notes([])
+    assert "y = 1" not in prism._texts(m)
+    assert m.doc.text == "alpha\nbeta"
+
+
+def test_document_gutter_marks_take_conditional_breakpoints_and_logpoints():
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    marks = [(0, "breakpoint"), (1, "breakpoint-conditional"), (2, "logpoint")]
+    with prism.headless(m):
+        m.doc.set_gutter_marks(marks)
+        assert m.doc.gutter_marks() == marks
+    with pytest.raises(ValueError):
+        m.doc.set_gutter_marks([(0, "nope")])
+
+
 def test_derived_follows_label_text_area_and_text_field():
     """derived() must accept the text widgets as deps: label(), text_area() and
     text_field() (and a password) are BoundLabel/BoundTextArea/BoundTextField/

@@ -348,9 +348,10 @@ class Notes(prism.Model):
 | `set_hover(fn)` | `fn(block, byte)` returns a tooltip string (or `None`), asked once the pointer rests on text. Answer at once from a cache; call `refresh_hover()` when the answer arrives. |
 | `set_gutter_hover(fn)` | `fn(block)` returns a tooltip string (or `None`), asked once the pointer rests on a line's number gutter: the line's diagnostics. `markdown=True` as for `set_hover`. `refresh_hover()` asks it again. |
 | `set_gutter_click(fn)` | `fn(block)` when a line's number gutter is pressed; the press moves no caret and selects nothing. A debugger toggles a breakpoint here. |
-| `set_gutter_marks(marks)` | Breakpoint dots, `[(block, kind)]` with kind `"breakpoint"` (filled) or `"breakpoint-disabled"` (hollow). A breakpoint hides a diagnostic's dot on its line; an edit above moves the dot with its line. Posted. |
+| `set_gutter_marks(marks)` | Breakpoint dots, `[(block, kind)]` with kind `"breakpoint"` (filled), `"breakpoint-disabled"` (hollow), `"breakpoint-conditional"` (a dot with a mark inside) or `"logpoint"` (a diamond); any other kind raises `ValueError`. A breakpoint hides a diagnostic's dot on its line; an edit above moves the dot with its line. Posted. |
 | `gutter_marks()` / `paused_line()` | The dots and the paused line now, after edits moved them. A read. |
 | `observe_gutter_marks(fn)` | `fn([(block, kind)])` after an edit moved or dropped a breakpoint (not for your own `set_gutter_marks`). Logic thread. |
+| `set_line_notes(notes)` | Notes after the end of lines, `[(block, text)]`: a debugger's inline values (`"x = 42"`). Muted, after the line's last row (with word wrap too), clipped at the view's right edge; not part of the text, not selected or copied. Each call replaces all of them and they do not follow edits: set them again, or `[]` to clear them (on every resume). Posted. |
 | `set_paused_line(block)` | Shades the whole line and puts an arrow in its gutter; every editor scrolls it into view. `None` clears it. Posted. |
 | `refresh_hover()` | Asks the hover source (text or gutter) again. Posted. |
 | `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
@@ -431,7 +432,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0)` | Edits a document. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
-| `code_editor(h, language="", rows=0, preview=None, preview_shown=True)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. |
+| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work (not with a preview). |
 | `text_view(h, rows=0, follow_editor=False)` | Shows a document, read-only; `follow_editor=True` in a code_editor preview scrolls with the editor. |
 
 ## Running

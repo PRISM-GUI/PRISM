@@ -517,8 +517,9 @@ static void bind_plot(nb::module_& m) {
              "set_hover().")
         .def("set_gutter_marks", &BoundDocument::set_gutter_marks, nb::arg("marks"),
              "Replace the breakpoint dots, as [(block, kind)] with kind \"breakpoint\" (a filled "
-             "dot) or \"breakpoint-disabled\" (hollow). A breakpoint hides a diagnostic's dot on its "
-             "line; an edit above moves the dot with its line. Any thread: posted.")
+             "dot), \"breakpoint-disabled\" (hollow), \"breakpoint-conditional\" (a dot with a mark "
+             "inside) or \"logpoint\" (a diamond); another kind raises ValueError. A breakpoint hides a "
+             "diagnostic's dot on its line; an edit above moves the dot with its line. Any thread: posted.")
         .def("gutter_marks", &BoundDocument::gutter_marks,
              "The breakpoint dots now, as [(block, kind)]: after edits moved them, not just what "
              "set_gutter_marks gave. Waits for the logic thread's answer.")
@@ -528,6 +529,11 @@ static void bind_plot(nb::module_& m) {
         }, nb::arg("callback"),
              "Call callback([(block, kind)]) on the logic thread after an edit moved or dropped a "
              "breakpoint; not for the app's own set_gutter_marks.")
+        .def("set_line_notes", &BoundDocument::set_line_notes, nb::arg("notes"),
+             "Replace the notes drawn after the end of lines, as [(block, text)]: a debugger's inline "
+             "values (\"x = 42\"). Muted, after the line's last row, clipped at the view's right edge; "
+             "not part of the text, not selected or copied. They do NOT follow edits: set them again, "
+             "or [] to clear them (on every resume). Any thread: posted.")
         .def("set_paused_line", &BoundDocument::set_paused_line, nb::arg("block").none(),
              "Shade the whole line `block` and put an arrow in its gutter (the line a debugger is "
              "stopped on); every view scrolls it into view. None clears it. Any thread: posted.")
@@ -803,7 +809,7 @@ static void bind_view(nb::module_& m) {
              "Ctrl+B/I/E style the selection, \"# \" or \"- \" at a line's start makes a heading or a "
              "list item. rows: so many lines tall (inside a scroll area); 0 fills the space.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown) {
+                               nb::object preview_shown, bool read_only) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     // Run on each build of the preview, on the logic thread; PyHolder releases the
@@ -820,16 +826,18 @@ static void bind_view(nb::module_& m) {
                         vb.previewed_editor(doc, language, nb::cast<bool>(preview_shown), build);
                     return;
                 }
-                auto handle = vb.code_editor(doc, language);
+                auto handle = vb.code_editor(doc, language, read_only);
                 if (rows > 0) std::move(handle).rows(rows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
-             nb::arg("preview_shown") = true,
+             nb::arg("preview_shown") = true, nb::arg("read_only") = false,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
              "Markdown rendering, a graph); a Preview button in the editor's corner shows or hides it. "
              "preview_shown: a bool field (prism.field(True)) holding whether it shows, or where it "
-             "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor.")
+             "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor. "
+             "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
+             "scrolling and gutter clicks work. Not with a preview.")
         .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
                 if (rows > 0) std::move(handle).rows(rows);

@@ -257,6 +257,31 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     draw_gutter_marks(dl, i, l, top, theme);
 }
 
+namespace {
+// A dot, hollow, with a white "=" inside, or a diamond: each readable at 1x and unlike the others.
+void draw_breakpoint(render::DrawList& dl, Point dot, float radius, GutterMarkKind kind, const ui::Theme& theme) {
+    const float r = radius * 1.5f, x = dot.x.raw(), y = dot.y.raw();
+    switch (kind) {
+    case GutterMarkKind::breakpoint: dl.circle(dot, r, theme.breakpoint); break;
+    case GutterMarkKind::breakpoint_disabled: dl.circle(dot, radius * 1.4f, theme.breakpoint, 1.5f); break;
+    case GutterMarkKind::breakpoint_conditional: {
+        const float half = 0.55f * r;
+        const render::Color white = render::Color::rgba(255, 255, 255);
+        dl.circle(dot, r, theme.breakpoint);
+        dl.filled_rect(Rect{Point{X{x - half}, Y{y - 1.5f}}, Size{Width{2.f * half}, Height{1.f}}}, white);
+        dl.filled_rect(Rect{Point{X{x - half}, Y{y + 0.5f}}, Size{Width{2.f * half}, Height{1.f}}}, white);
+        break;
+    }
+    case GutterMarkKind::logpoint: {
+        const float h = 1.25f * r;
+        dl.filled_polygon({Point{X{x}, Y{y - h}}, Point{X{x - h}, Y{y}}, Point{X{x + h}, Y{y}}, Point{X{x}, Y{y + h}}},
+                          theme.breakpoint);
+        break;
+    }
+    }
+}
+} // namespace
+
 void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
                              const ui::Theme& theme) const {
     const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
@@ -266,8 +291,7 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
     const Point dot{X{left - 0.5f * digit}, Y{middle}};
     const auto breakpoint = std::ranges::find(doc_.gutter_marks(), i, &GutterMark::block);
     if (breakpoint != doc_.gutter_marks().end()) {
-        const bool hollow = breakpoint->kind == GutterMarkKind::breakpoint_disabled;
-        dl.circle(dot, hollow ? radius * 1.4f : radius * 1.5f, theme.breakpoint, hollow ? 1.5f : 0.f);
+        draw_breakpoint(dl, dot, radius, breakpoint->kind, theme);
     } else {
         for (const Mark& m : doc_.marks())
             if (i >= m.range.begin.block && i <= m.range.end.block) dl.circle(dot, radius, mark_color(theme, m.kind));
@@ -278,6 +302,22 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
         dl.polyline({Point{X{tip - half}, Y{middle - half}}, Point{X{tip}, Y{middle}}, Point{X{tip - half}, Y{middle + half}}},
                     theme.text, 2.f);
     }
+}
+
+void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
+                           const ui::Theme& theme, float dx) const {
+    const auto note = std::ranges::find(doc_.line_notes(), i, &LineNote::block);
+    if (note == doc_.line_notes().end()) return;
+    const Line& last = l.lines.back();
+    const render::FontStyle font{style_.family};
+    const float text_end = last.runs.empty() ? 0.f : last.runs.back().x + last.runs.back().width;
+    const float gap = 2.f * ui::text_width(style_.measurer, "0", style_.size, font);
+    const float column = options_.padding + gutter_ + dx;
+    const float row_h = ui::line_height(style_.measurer, style_.size, font);
+    dl.clip_push(Point{X{column}, Y{top + last.y}}, Size{Width{width}, Height{last.height}});   // origin moves to the clip's
+    dl.text(note->text, Point{X{text_left(l) + dx - column + text_end + gap}, Y{last.height - row_h}}, style_.size,
+            theme.line_note, 0.f, render::TextAnchor::TopLeft, font);
+    dl.clip_pop();
 }
 
 // Changed lines: a bar against the gutter's edge beside an added or modified block, a notch across
@@ -352,6 +392,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
             if (r.look.strike) dl.filled_rect(Rect{Point{x, Y{run_top + 0.5f * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
         }
     }
+    draw_line_notes(dl, i, l, top, width, theme, dx);
 }
 
 // The part of range r on block i, line by line, behind the text. With `with_newline`, a range

@@ -97,13 +97,22 @@ struct LineChange {
     bool operator==(const LineChange&) const = default;
 };
 
-// A debugger's breakpoint dot in the gutter, on a block. It wins over a diagnostic's dot there.
-enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled };
+// A debugger's breakpoint in the gutter, on a block. It wins over a diagnostic's dot there. A
+// conditional breakpoint is a dot with a mark inside; a logpoint is a diamond.
+enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled, breakpoint_conditional, logpoint };
 
 struct GutterMark {
     std::size_t block = 0;
     GutterMarkKind kind = GutterMarkKind::breakpoint;
     bool operator==(const GutterMark&) const = default;
+};
+
+// A short text drawn after the end of a block's line: an inline value while a debugger is paused.
+// Not part of the document.
+struct LineNote {
+    std::size_t block = 0;
+    std::string text;
+    bool operator==(const LineNote&) const = default;
 };
 
 class Document;
@@ -265,6 +274,11 @@ public:
     // Fires when an edit moved or dropped a breakpoint (not for set_gutter_marks), with the marks now.
     core::SenderHub<const std::vector<GutterMark>&>& on_gutter_marks_edited() { return gutter_marks_edited_; }
     core::SenderHub<std::size_t>& on_paused_reveal() { return paused_reveal_; }
+    // Notes drawn after the end of their lines (the last row of a wrapped line), muted, outside
+    // the text: no selection, no copy, no layout. Replaced on each set; they do not follow edits
+    // (the app sets them again, or clears them, when it edits or resumes).
+    void set_line_notes(std::vector<LineNote> notes);
+    [[nodiscard]] const std::vector<LineNote>& line_notes() const { return line_notes_; }
 
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
@@ -301,6 +315,7 @@ private:
     std::vector<LineChange> line_changes_;
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
+    std::vector<LineNote> line_notes_;
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};

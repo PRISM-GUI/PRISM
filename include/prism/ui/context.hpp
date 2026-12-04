@@ -107,6 +107,7 @@ struct Theme {
     Color info            = Color::rgba(90, 160, 235);  // a diagnostic's least kind
     Color breakpoint      = Color::rgba(226, 64, 64);   // a debugger's breakpoint dot in a gutter
     Color paused_line     = Color::rgba(230, 200, 60, 60);    // the line a debugger is stopped on
+    Color line_note       = Color::rgba(130, 145, 170);       // a note after a line's text: an inline value
     Color line_added      = Color::rgba(80, 190, 110);  // a gutter's bar: lines new since the last commit
     Color line_modified   = Color::rgba(90, 160, 235);  // changed since
     Color line_deleted    = Color::rgba(235, 90, 90);   // where lines were removed
@@ -221,6 +222,7 @@ inline Theme classic_light_theme() {
     t.error = c(200, 40, 40);
     t.warning = c(180, 120, 0);            t.info = c(30, 100, 190);
     t.line_added = c(40, 160, 80);         t.line_modified = c(30, 120, 210);     t.line_deleted = c(200, 40, 40);
+    t.line_note = c(95, 110, 135);
     t.popup_highlight = c(30, 100, 190);  t.scrim = c(0, 0, 0, 90);
     t.table_row_even = c(255, 255, 255);  t.table_row_odd = c(246, 247, 250);   t.table_selected = c(205, 222, 250);
     t.table_header = c(232, 234, 240);    t.table_divider = c(225, 227, 233);

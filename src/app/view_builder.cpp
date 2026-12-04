@@ -531,11 +531,11 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
 
 } // namespace
 
-ViewBuilder::TextHandle ViewBuilder::code_editor(text::Document& doc, std::string_view language) {
+ViewBuilder::TextHandle ViewBuilder::code_editor(text::Document& doc, std::string_view language, bool read_only) {
     return text_editor(doc, {.view = {.family = render::FontRole::Mono, .wrap = false,
                                       .highlighter = language.empty() ? nullptr : text::highlighter(language),
                                       .line_numbers = true, .current_line = true, .minimap = true},
-                             .tab_inserts = true, .auto_indent = true, .match_brackets = true,
+                             .read_only = read_only, .tab_inserts = true, .auto_indent = true, .match_brackets = true,
                              .complete = text::document_words(language.empty() ? nullptr : &text::language(language))});
 }
 

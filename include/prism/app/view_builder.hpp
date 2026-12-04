@@ -929,8 +929,9 @@ public:
     // line shaded, `language`'s colors
     // (text::language: "cpp", "python", "sql", "json", "toml", "shell"...), Tab to indent, Enter
     // keeping the indent, brackets matched, and completing the file's words and the language's
-// keywords. text_editor with options for anything else.
-    TextHandle code_editor(text::Document& doc, std::string_view language = {});
+// keywords. text_editor with options for anything else. read_only: the caret, selection, copy,
+    // find and the gutter still work; nothing edits (a library file a debugger stopped in).
+    TextHandle code_editor(text::Document& doc, std::string_view language = {}, bool read_only = false);
 
     // Code shown, not edited: `language`'s colors, selectable and copyable, no gutter or minimap
     // (a snippet in a page). .rows(n) for its height in a scroll area.

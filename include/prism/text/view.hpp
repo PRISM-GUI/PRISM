@@ -193,6 +193,9 @@ private:
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     // The gutter's dot (a breakpoint, else a diagnostic) and the paused line's arrow.
     void draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    // A note after the last row of its line, clipped at the text column's right edge.
+    void draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
+                         const ui::Theme& theme, float dx) const;
     void draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).

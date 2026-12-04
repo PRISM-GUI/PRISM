@@ -891,3 +891,170 @@ TEST_CASE("the caret outlives the editor: the next editor of the document opens 
     Editor next{doc};
     CHECK(next.caret() == Position{1, 1});
 }
+
+// --- A debugger's read-only code, line notes and more breakpoint kinds ---------------------
+
+namespace {
+struct Copied : ui::Clipboard {
+    mutable std::string text;
+    void set_text(std::string utf8) const override { text = std::move(utf8); }
+};
+
+struct LibraryFile {
+    Document doc{"int a;\nint b;"};
+    std::shared_ptr<Editor> shown;
+    void view(app::ViewBuilder& vb) { shown = vb.code_editor(doc, "cpp", true).editor; }
+};
+
+// The innermost clip a text drawn with `text` was under, in the view's coordinates.
+std::optional<core::Rect> clip_of(const render::DrawList& dl, std::string_view text) {
+    std::vector<core::Rect> clips;
+    for (const auto& c : dl.commands) {
+        if (auto* p = std::get_if<render::ClipPush>(&c)) clips.push_back(clips.empty() ? p->rect : clips.back().intersect(p->rect));
+        else if (std::get_if<render::ClipPop>(&c)) clips.pop_back();
+        else if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text && !clips.empty()) return clips.back();
+    }
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("vb.code_editor(read_only): typing, paste, delete and cut do nothing; the caret moves and copy works") {
+    LibraryFile m;
+    app::WidgetTree tree{m};
+    tree.set_text_measurer(&fixed);
+    (void)tree.build_snapshot(400, 100, 1);
+    REQUIRE(m.shown);
+    Copied clip;
+    auto send = [&](const input::InputEvent& ev) { (void)m.shown->handle(ev, &clip); };
+
+    send(input::TextInput{"x"});
+    send(input::Paste{"pasted"});
+    send(input::KeyPress{input::keys::enter, 0});
+    send(input::KeyPress{input::keys::tab, 0});
+    send(input::KeyPress{input::keys::delete_, 0});
+    send(input::KeyPress{input::keys::backspace, 0});
+    CHECK(m.doc.text() == "int a;\nint b;");
+
+    send(input::KeyPress{input::keys::down, 0});
+    send(input::KeyPress{input::keys::right, 0});
+    CHECK(m.shown->caret() == Position{1, 1});
+
+    send(input::KeyPress{input::keys::a, input::mods::ctrl});
+    send(input::KeyPress{input::keys::x, input::mods::ctrl});
+    CHECK(clip.text == "int a;\nint b;");
+    CHECK(m.doc.text() == "int a;\nint b;");
+}
+
+TEST_CASE("a line note is drawn after its line's text, two characters on, in the note colour; clearing removes it") {
+    Document doc{"alpha\nbeta"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_line_notes({{1, "x = 42"}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const render::TextCmd* note = text_cmd(dl, "x = 42");
+    REQUIRE(note);
+    const core::Rect end = view.caret_rect({1, 4});
+    CHECK(note->origin.x.raw() == doctest::Approx(end.origin.x.raw() + 20.f));
+    CHECK(note->origin.y.raw() == doctest::Approx(end.origin.y.raw()));
+    CHECK(note->color == theme.line_note);
+    CHECK(doc.text() == "alpha\nbeta");
+
+    doc.set_line_notes({});
+    render::DrawList cleared;
+    view.draw(cleared, window, theme);
+    CHECK(text_cmd(cleared, "x = 42") == nullptr);
+}
+
+TEST_CASE("a note is not text: it is not selected or copied, and moves no caret and no other line") {
+    Document doc{"alpha\nbeta"};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList before;
+    ed.view.draw(before, window, theme);
+    const core::Rect caret_before = ed.view.caret_rect({1, 2});
+    const core::Rect other_before = ed.view.caret_rect({0, 3});
+
+    doc.set_line_notes({{0, "a = 1"}, {1, "b = 2"}});
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    CHECK(ed.view.caret_rect({1, 2}) == caret_before);
+    CHECK(ed.view.caret_rect({0, 3}) == other_before);
+
+    Copied clip;
+    (void)ed.handle(input::KeyPress{input::keys::a, input::mods::ctrl}, &clip);
+    (void)ed.handle(input::KeyPress{input::keys::c, input::mods::ctrl}, &clip);
+    CHECK(clip.text == "alpha\nbeta");
+}
+
+TEST_CASE("a note too long for the view is clipped at its right edge") {
+    Document doc{"alpha"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const std::string note(100, 'n');
+    doc.set_line_notes({{0, note}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const render::TextCmd* t = text_cmd(dl, note);
+    REQUIRE(t);
+    const auto clip = clip_of(dl, note);
+    REQUIRE(clip);
+    CHECK(t->origin.x.raw() + 10.f * static_cast<float>(note.size()) > clip->origin.x.raw() + clip->extent.w.raw());
+    CHECK(clip->origin.x.raw() + clip->extent.w.raw() <= window.w.raw());
+}
+
+TEST_CASE("with word wrap a note goes after the line's last row") {
+    Document doc{"aaaa bbbb cccc"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const core::Size narrow{core::Width{100}, core::Height{210}};
+    doc.set_line_notes({{0, "n"}});
+    render::DrawList dl;
+    view.draw(dl, narrow, theme);
+
+    const render::TextCmd* t = text_cmd(dl, "n");
+    REQUIRE(t);
+    const core::Rect last_row = view.caret_rect({0, 14});
+    REQUIRE(last_row.origin.y.raw() > view.caret_rect({0, 0}).origin.y.raw());
+    CHECK(t->origin.y.raw() == doctest::Approx(last_row.origin.y.raw()));
+    CHECK(t->origin.x.raw() == doctest::Approx(last_row.origin.x.raw() + 20.f));
+}
+
+namespace {
+// What is drawn in the gutter beside block `block`: every command whose box lies on its row, left of the text.
+std::vector<render::DrawCmd> gutter_beside(View& view, const render::DrawList& dl, std::size_t block) {
+    const core::Rect row = view.caret_rect({block, 0});
+    const float y0 = row.origin.y.raw(), y1 = y0 + row.extent.h.raw(), x1 = row.origin.x.raw();
+    std::vector<render::DrawCmd> out;
+    for (const auto& c : dl.commands) {
+        if (auto* r = std::get_if<render::Circle>(&c); r && r->center.y.raw() > y0 && r->center.y.raw() < y1 && r->center.x.raw() < x1) out.push_back(c);
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->rect.origin.y.raw() > y0 && r->rect.origin.y.raw() < y1 &&
+                                                            r->rect.origin.x.raw() + r->rect.extent.w.raw() < x1 &&
+                                                            r->color == render::Color::rgba(255, 255, 255)) out.push_back(c);
+        if (auto* p = std::get_if<render::FilledPolygon>(&c); p && !p->points.empty() && p->points[0].y.raw() > y0 - 1.f && p->points[0].y.raw() < y1) out.push_back(c);
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("a conditional breakpoint is a red dot with a mark inside; a logpoint is a red diamond; a plain one is a dot") {
+    Document doc{"alpha\nbeta\ngamma"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_gutter_marks({{0, GutterMarkKind::breakpoint}, {1, GutterMarkKind::breakpoint_conditional}, {2, GutterMarkKind::logpoint}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const auto plain = gutter_beside(view, dl, 0);
+    const auto conditional = gutter_beside(view, dl, 1);
+    const auto logpoint = gutter_beside(view, dl, 2);
+    REQUIRE(plain.size() == 1);
+    CHECK(std::holds_alternative<render::Circle>(plain[0]));
+
+    REQUIRE(conditional.size() >= 2);
+    CHECK(std::holds_alternative<render::Circle>(conditional[0]));
+    CHECK(std::holds_alternative<render::FilledRect>(conditional[1]));
+
+    REQUIRE(logpoint.size() == 1);
+    const auto* diamond = std::get_if<render::FilledPolygon>(&logpoint[0]);
+    REQUIRE(diamond);
+    CHECK(diamond->color == theme.breakpoint);
+    CHECK(circles_of(dl, theme.breakpoint).size() == 2);   // the plain dot and the conditional's, not the logpoint's
+}

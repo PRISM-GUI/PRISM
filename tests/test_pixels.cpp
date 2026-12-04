@@ -759,6 +759,42 @@ void check_line_change_bar(float scale) {
 TEST_CASE("an added line shows a green bar in the gutter beside it, at 1x") { check_line_change_bar(1.f); }
 TEST_CASE("an added line shows a green bar in the gutter beside it, at 2x (HiDPI)") { check_line_change_bar(2.f); }
 
+namespace {
+
+// A note on the second line: its ink starts right of that line's last glyph, and on that line only.
+void check_line_note_after_the_text(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const Frame plain = rig.render<ChangedLines>(tree, scale, "note-plain");
+    model.doc.set_line_notes({text::LineNote{1, "x = 42"}});
+    const Frame marked = rig.render<ChangedLines>(tree, scale, "note-shown");
+    const int s = device_scale(marked);
+    const float k = static_cast<float>(s);
+    const core::Rect line = model.shown->caret_rect({1, 0});
+    const core::Rect line_end = model.shown->caret_rect({1, 3});
+
+    int left = marked.w, top = marked.h, bottom = -1, seen = 0;
+    for (int y = 0; y < marked.h; ++y)
+        for (int x = 0; x < marked.w; ++x)
+            if (marked.differs(plain, x, y, 10)) {
+                left = std::min(left, x);
+                top = std::min(top, y);
+                bottom = std::max(bottom, y);
+                ++seen;
+            }
+    INFO("scale " << scale << ": note ink from column " << left << ", rows " << top << ".." << bottom);
+    REQUIRE(seen > 0);
+    CHECK(left > static_cast<int>(line_end.origin.x.raw() * k));
+    CHECK(top >= static_cast<int>(line.origin.y.raw() * k) - s);
+    CHECK(bottom <= static_cast<int>((line.origin.y.raw() + line.extent.h.raw()) * k) + s);
+}
+
+} // namespace
+
+TEST_CASE("a line note starts right of its line's text and stays on that line, at 1x") { check_line_note_after_the_text(1.f); }
+TEST_CASE("a line note starts right of its line's text and stays on that line, at 2x (HiDPI)") { check_line_note_after_the_text(2.f); }
+
 TEST_CASE("a backwards peer selection is tinted the same") {
     Rig rig;
     const text::PeerMark forward = second_word();

@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -160,13 +161,25 @@ inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
     };
 }
 
+inline constexpr std::array<std::pair<std::string_view, prism::text::GutterMarkKind>, 4> gutter_mark_names{{
+    {"breakpoint", prism::text::GutterMarkKind::breakpoint},
+    {"breakpoint-disabled", prism::text::GutterMarkKind::breakpoint_disabled},
+    {"breakpoint-conditional", prism::text::GutterMarkKind::breakpoint_conditional},
+    {"logpoint", prism::text::GutterMarkKind::logpoint},
+}};
+
+inline std::string_view gutter_mark_name(prism::text::GutterMarkKind kind) {
+    return std::ranges::find(gutter_mark_names, kind, &decltype(gutter_mark_names)::value_type::second)->first;
+}
+
 inline std::vector<prism::text::GutterMark> gutter_marks_from(const std::vector<std::pair<std::size_t, std::string>>& given) {
     std::vector<prism::text::GutterMark> out;
     for (const auto& [block, name] : given) {
-        using Kind = prism::text::GutterMarkKind;
-        if (name != "breakpoint" && name != "breakpoint-disabled")
-            throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint or breakpoint-disabled)").c_str());
-        out.push_back({block, name == "breakpoint" ? Kind::breakpoint : Kind::breakpoint_disabled});
+        const auto known = std::ranges::find(gutter_mark_names, name, &decltype(gutter_mark_names)::value_type::first);
+        if (known == gutter_mark_names.end())
+            throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint, breakpoint-disabled, "
+                                   "breakpoint-conditional or logpoint)").c_str());
+        out.push_back({block, known->second});
     }
     return out;
 }
@@ -409,7 +422,7 @@ struct BoundDocument {
     static std::vector<PyGutterMark> py_gutter_marks(const std::vector<prism::text::GutterMark>& marks) {
         std::vector<PyGutterMark> out;
         for (const auto& m : marks)
-            out.emplace_back(m.block, m.kind == prism::text::GutterMarkKind::breakpoint ? "breakpoint" : "breakpoint-disabled");
+            out.emplace_back(m.block, std::string(gutter_mark_name(m.kind)));
         return out;
     }
     std::vector<PyGutterMark> gutter_marks() const {
@@ -425,6 +438,12 @@ struct BoundDocument {
             [w = WeakCallback(cb)](const std::vector<prism::text::GutterMark>& m) { w(py_gutter_marks(m)); });
         if (owner) conn.keep_alive(owner);
         return conn;
+    }
+    void set_line_notes(const std::vector<std::pair<std::size_t, std::string>>& notes) {
+        auto* d = &bound();
+        std::vector<prism::text::LineNote> converted;
+        for (const auto& [block, text] : notes) converted.push_back({block, text});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_line_notes(converted); });
     }
     void set_paused_line(std::optional<std::size_t> block) {
         auto* d = &bound();
