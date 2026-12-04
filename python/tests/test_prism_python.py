@@ -6015,6 +6015,30 @@ def test_markdown_notes_rendering_follows_the_source():
         assert notes.status.value.startswith("4 words")
 
 
+def test_document_gutter_click_marks_and_paused_line():
+    """A press on a code editor's line numbers calls set_gutter_click(fn(block)); breakpoint dots and
+    the paused line are taken (the drawing is covered by the C++ editor tests)."""
+
+    clicked = []
+
+    class M(Model):
+        doc = prism.document("alpha\nbeta\ngamma")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_gutter_click(clicked.append)
+    m.doc.set_gutter_marks([(0, "breakpoint"), (2, "breakpoint-disabled")])
+    m.doc.set_paused_line(1)
+    prism._click(m, "2")
+    assert clicked == [1]
+    with pytest.raises(ValueError):
+        m.doc.set_gutter_marks([(0, "nope")])
+    m.doc.set_gutter_marks([])
+    m.doc.set_paused_line(None)
+
+
 def test_derived_follows_label_text_area_and_text_field():
     """derived() must accept the text widgets as deps: label(), text_area() and
     text_field() (and a password) are BoundLabel/BoundTextArea/BoundTextField/

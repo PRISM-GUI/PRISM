@@ -28,22 +28,26 @@ struct SlotDocument : SlotBase {
     nb::object completer = nb::none();
     nb::object hover = nb::none();
     nb::object gutter_hover = nb::none();
+    nb::object gutter_click = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
         if (PyObject* o = completer.ptr()) visit(o, arg);
         if (PyObject* o = hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
+        if (PyObject* o = gutter_click.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
         hover = nb::none();
         gutter_hover = nb::none();
+        gutter_click = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
         release_py_object_guarded(hover);
         release_py_object_guarded(gutter_hover);
+        release_py_object_guarded(gutter_click);
     }
 };
 
@@ -141,6 +145,30 @@ inline prism::text::GutterHoverSource python_gutter_hover(SlotDocument* slot) {
             return std::string{};
         }
     };
+}
+
+inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
+    return [slot](const prism::text::Document&, std::size_t block) {
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire gil;
+        if (slot->gutter_click.is_none()) return;
+        try {
+            slot->gutter_click(block);
+        } catch (...) {
+            report_python_callback_error();
+        }
+    };
+}
+
+inline std::vector<prism::text::GutterMark> gutter_marks_from(const std::vector<std::pair<std::size_t, std::string>>& given) {
+    std::vector<prism::text::GutterMark> out;
+    for (const auto& [block, name] : given) {
+        using Kind = prism::text::GutterMarkKind;
+        if (name != "breakpoint" && name != "breakpoint-disabled")
+            throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint or breakpoint-disabled)").c_str());
+        out.push_back({block, name == "breakpoint" ? Kind::breakpoint : Kind::breakpoint_disabled});
+    }
+    return out;
 }
 
 inline prism::text::Document document_from(const std::string& text, bool markdown) {
@@ -364,6 +392,22 @@ struct BoundDocument {
             d->set_gutter_hover(python_gutter_hover(slot));
             d->set_gutter_hover_format(format);
         });
+    }
+    void set_gutter_click(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_gutter_click(): document handle is not bound to a Model");
+        slot->gutter_click = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_gutter_click(slot)); });
+    }
+    void set_gutter_marks(const std::vector<std::pair<std::size_t, std::string>>& marks) {
+        auto* d = &bound();
+        auto converted = gutter_marks_from(marks);
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_gutter_marks(converted); });
+    }
+    void set_paused_line(std::optional<std::size_t> block) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block] { d->set_paused_line(block); });
     }
     Connection observe_follow(nb::callable cb) {
         auto conn = bound().on_follow().connect(

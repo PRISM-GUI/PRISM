@@ -71,6 +71,7 @@ View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     highlighter_ = resolve_highlighter();
     if (highlighter_) ends_.assign(doc_.size(), unknown);
     follow_ = doc_.on_change().connect([this](const Change& c) { follow(c); });
+    paused_ = doc_.on_paused_reveal().connect([this](std::size_t block) { reveal({block, 0}); });
     language_ = doc_.on_language_change().connect([this] { follow_language(); });
     definitions_ = highlighters_changed().connect([this] { follow_language(); });
 }
@@ -253,11 +254,29 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     dl.text(number, Point{X{left - 1.75f * digit - w}, Y{top + l.lines.front().y}}, style_.size,
             caret_here ? theme.text : theme.text_muted, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
-    for (const Mark& m : doc_.marks()) {
-        if (i < m.range.begin.block || i > m.range.end.block) continue;
-        const float radius = std::max(2.f, 0.28f * digit);
-        const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
-        dl.circle(Point{X{left - 0.5f * digit}, Y{middle}}, radius, mark_color(theme, m.kind));
+    draw_gutter_marks(dl, i, l, top, theme);
+}
+
+void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
+                             const ui::Theme& theme) const {
+    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
+    const float left = options_.padding + gutter_;
+    const float radius = std::max(2.f, 0.28f * digit);
+    const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
+    const Point dot{X{left - 0.5f * digit}, Y{middle}};
+    const auto breakpoint = std::ranges::find(doc_.gutter_marks(), i, &GutterMark::block);
+    if (breakpoint != doc_.gutter_marks().end()) {
+        const bool hollow = breakpoint->kind == GutterMarkKind::breakpoint_disabled;
+        dl.circle(dot, hollow ? radius * 1.4f : radius * 1.5f, theme.breakpoint, hollow ? 1.5f : 0.f);
+    } else {
+        for (const Mark& m : doc_.marks())
+            if (i >= m.range.begin.block && i <= m.range.end.block) dl.circle(dot, radius, mark_color(theme, m.kind));
+    }
+    if (doc_.paused_line() == i) {
+        const float tip = left - 0.15f * digit, tail = left - 1.0f * digit, half = 0.4f * digit;
+        dl.line(Point{X{tail}, Y{middle}}, Point{X{tip}, Y{middle}}, theme.text, 2.f);
+        dl.polyline({Point{X{tip - half}, Y{middle - half}}, Point{X{tip}, Y{middle}}, Point{X{tip - half}, Y{middle + half}}},
+                    theme.text, 2.f);
     }
 }
 
@@ -293,6 +312,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     const bool caret_here = marks && marks->caret.block == i;
     if (options_.current_line && caret_here)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.current_line);
+    if (doc_.paused_line() == i)
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.paused_line);
     if (l.background) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *l.background);
     if (l.quote_bar) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
     if (l.rule) dl.filled_rect(Rect{Point{X{left}, Y{top + l.height / 2.f}}, Size{Width{width}, Height{1.f}}}, theme.divider);

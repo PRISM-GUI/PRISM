@@ -97,6 +97,15 @@ struct LineChange {
     bool operator==(const LineChange&) const = default;
 };
 
+// A debugger's breakpoint dot in the gutter, on a block. It wins over a diagnostic's dot there.
+enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled };
+
+struct GutterMark {
+    std::size_t block = 0;
+    GutterMarkKind kind = GutterMarkKind::breakpoint;
+    bool operator==(const GutterMark&) const = default;
+};
+
 class Document;
 
 // What could go at the caret: a source lists candidates, the editor matches and shows them. When
@@ -116,6 +125,9 @@ using HoverSource = std::function<std::string(const Document&, Position)>;
 // The text shown when the pointer rests on a block's line-number gutter: its diagnostics. Empty:
 // nothing to show.
 using GutterHoverSource = std::function<std::string(const Document&, std::size_t block)>;
+// A press on a block's line-number gutter (an editor with line numbers): a debugger toggles a
+// breakpoint. The press does not move the caret.
+using GutterClick = std::function<void(const Document&, std::size_t block)>;
 // Turns the hover text into the document the tooltip shows: text::markdown for a language server's
 // Markdown. Without one the text is drawn as it is.
 using HoverFormat = std::function<Document(std::string_view)>;
@@ -242,6 +254,16 @@ public:
     // to its definition). The caret has moved there first.
     core::SenderHub<const Position&>& on_follow() { return follow_; }
 
+    void set_gutter_click(GutterClick fn) { gutter_click_ = std::move(fn); }
+    [[nodiscard]] const GutterClick& gutter_click() const { return gutter_click_; }
+    // Breakpoint dots, moved by edits like the marks; and the line a debugger is paused on: shaded
+    // across, an arrow in the gutter, and every view scrolls it into view when it is set.
+    void set_gutter_marks(std::vector<GutterMark> marks);
+    [[nodiscard]] const std::vector<GutterMark>& gutter_marks() const { return gutter_marks_; }
+    void set_paused_line(std::optional<std::size_t> block);
+    [[nodiscard]] std::optional<std::size_t> paused_line() const { return paused_line_; }
+    core::SenderHub<std::size_t>& on_paused_reveal() { return paused_reveal_; }
+
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
     // Changed lines, drawn as bars in a gutter; views repaint through on_marks_change.
@@ -275,6 +297,10 @@ private:
     core::SenderHub<const Position&> caret_moved_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;
+    std::vector<GutterMark> gutter_marks_;
+    std::optional<std::size_t> paused_line_;
+    core::SenderHub<std::size_t> paused_reveal_;
+    GutterClick gutter_click_{};
     core::SenderHub<> marks_changed_;
     Completer completer_{};
     core::SenderHub<> completion_refresh_;
@@ -294,6 +320,7 @@ private:
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks);
+    void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted);
     void rewrite(std::size_t first, std::vector<Block> blocks);
     std::vector<Block> take(std::size_t first, std::size_t count) const;
     void record(std::size_t first, std::vector<Block> before, std::size_t after);

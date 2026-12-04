@@ -364,6 +364,10 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         dragging_map_ = true;
         return true;
     }
+    if (doc_.gutter_click() && view.in_gutter(b.position)) {   // a debugger's toggle: no caret, no selection
+        doc_.gutter_click()(doc_, view.hit(b.position).block);
+        return true;
+    }
     const Position at = view.hit(b.position);
     if (b.clicks == 2) {
         const Range w = word_at(at);

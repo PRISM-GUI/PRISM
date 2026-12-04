@@ -491,6 +491,83 @@ TEST_CASE("a mark moves with an edit before its line, and clears when an edit to
     CHECK(doc.marks().empty());
 }
 
+TEST_CASE("a press on the gutter reports its line and leaves the caret alone; a press on the text does not") {
+    Document doc{"first\nsecond\nthird"};
+    std::vector<std::size_t> clicked;
+    doc.set_gutter_click([&](const Document&, std::size_t block) { clicked.push_back(block); });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const float y = ed.view.caret_rect({1, 0}).origin.y.raw() + 2.f;
+
+    CHECK(ed.handle(input::MouseButton{core::Point{core::X{5.f}, core::Y{y}}, input::buttons::left, true}, nullptr));
+    CHECK(clicked == std::vector<std::size_t>{1});
+    CHECK(ed.caret() == Position{0, 0});
+    CHECK(ed.selection().empty());
+
+    (void)ed.handle(input::MouseButton{core::Point{core::X{60.f}, core::Y{y}}, input::buttons::left, true}, nullptr);
+    CHECK(clicked.size() == 1);
+    CHECK(ed.caret().block == 1);
+}
+
+TEST_CASE("a breakpoint mark draws a filled dot on its line, a disabled one a hollow dot, and it wins over a diagnostic") {
+    Document doc{"alpha\nbeta\ngamma"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint}, {2, GutterMarkKind::breakpoint_disabled}});
+    doc.set_marks({{{{1, 0}, {1, 2}}, MarkKind::error, "bad"}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const auto dots = circles_of(dl, theme.breakpoint);
+    REQUIRE(dots.size() == 2);
+    const float middle1 = view.caret_rect({1, 0}).origin.y.raw() + 0.5f * view.caret_rect({1, 0}).extent.h.raw();
+    CHECK(dots[0].center.y.raw() == doctest::Approx(middle1));
+    CHECK(dots[0].thickness == 0.f);
+    CHECK(dots[1].thickness > 0.f);
+    CHECK(circles_of(dl, theme.error).empty());   // the diagnostic on line 1 gives way
+}
+
+TEST_CASE("a breakpoint moves with a line inserted above it and survives typing on its line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{2, GutterMarkKind::breakpoint}});
+    doc.insert({0, 0}, "zero\n");
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front().block == 3);
+    doc.insert({3, 0}, "X");
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front().block == 3);
+}
+
+TEST_CASE("the paused line has a background across its line, and setting it scrolls it into view") {
+    std::string text;
+    for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";
+    Document doc{text};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    render::DrawList first;
+    view.draw(first, window, theme);
+    CHECK(rects_of(first, theme.paused_line).empty());
+
+    doc.set_paused_line(1);
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    const auto bands = rects_of(dl, theme.paused_line);
+    REQUIRE(bands.size() == 1);
+    CHECK(bands[0].rect.origin.y.raw() == doctest::Approx(view.caret_rect({1, 0}).origin.y.raw()));
+    CHECK(bands[0].rect.extent.h.raw() == doctest::Approx(view.caret_rect({1, 0}).extent.h.raw()));
+    CHECK(bands[0].rect.extent.w.raw() > 100.f);
+
+    doc.set_paused_line(80);
+    CHECK(view.scroll.raw() > 0.f);
+    render::DrawList far;
+    view.draw(far, window, theme);
+    CHECK(rects_of(far, theme.paused_line).size() == 1);
+
+    doc.set_paused_line(std::nullopt);
+    render::DrawList none;
+    view.draw(none, window, theme);
+    CHECK(rects_of(none, theme.paused_line).empty());
+}
+
 TEST_CASE("a document completer is asked when completion opens, and a refresh re-asks it") {
     Document doc{"pri"};
     int asks = 0;

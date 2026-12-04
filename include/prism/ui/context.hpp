@@ -105,6 +105,8 @@ struct Theme {
     Color error           = Color::rgba(235, 90, 90);   // input that was refused, a diagnostic
     Color warning         = Color::rgba(230, 180, 70);  // a diagnostic's lesser kind
     Color info            = Color::rgba(90, 160, 235);  // a diagnostic's least kind
+    Color breakpoint      = Color::rgba(226, 64, 64);   // a debugger's breakpoint dot in a gutter
+    Color paused_line     = Color::rgba(230, 200, 60, 60);    // the line a debugger is stopped on
     Color line_added      = Color::rgba(80, 190, 110);  // a gutter's bar: lines new since the last commit
     Color line_modified   = Color::rgba(90, 160, 235);  // changed since
     Color line_deleted    = Color::rgba(235, 90, 90);   // where lines were removed

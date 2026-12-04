@@ -105,7 +105,34 @@ std::vector<Mark> shifted_marks(std::vector<Mark> marks, std::size_t first, std:
     return marks;
 }
 
+// Blocks [first, first + removed) replaced by `inserted`: a later block moves with the count, one
+// in the replaced range stays while the edit has a block for it (typing in a line rewrites it).
+std::optional<std::size_t> shifted_block(std::size_t block, std::size_t first, std::size_t removed,
+                                         std::size_t inserted) {
+    if (block < first) return block;
+    if (block < first + removed) return block - first < inserted ? std::optional{block} : std::nullopt;
+    return block - removed + inserted;
+}
+
+std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std::size_t first,
+                                             std::size_t removed, std::size_t inserted) {
+    std::vector<GutterMark> out;
+    for (GutterMark m : marks)
+        if (auto b = shifted_block(m.block, first, removed, inserted)) out.push_back({*b, m.kind});
+    return out;
+}
+
 } // namespace
+
+void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted) {
+    auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted);
+    const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted) : std::nullopt;
+    if (gutter != gutter_marks_ || paused != paused_line_) {
+        gutter_marks_ = std::move(gutter);
+        paused_line_ = paused;
+        marks_changed_.emit();
+    }
+}
 
 Document::Document(std::string_view text) {
     std::vector<Block> blocks;
@@ -350,6 +377,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
+    follow_edit_marks(first, removed, inserted);
     record(first, std::move(before), inserted);
     redo_.clear();
     changed_.emit(Change{first, removed, inserted});
@@ -388,6 +416,7 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
+    follow_edit_marks(step.first, step.after, restored);
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
     to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret});
     grouping_ = false;
@@ -472,6 +501,20 @@ void Document::set_marks(std::vector<Mark> marks) {
     if (marks == marks_) return;
     marks_ = std::move(marks);
     marks_changed_.emit();
+}
+
+void Document::set_gutter_marks(std::vector<GutterMark> marks) {
+    if (marks == gutter_marks_) return;
+    gutter_marks_ = std::move(marks);
+    marks_changed_.emit();
+}
+
+void Document::set_paused_line(std::optional<std::size_t> block) {
+    if (block && *block >= size()) block.reset();
+    if (block == paused_line_) return;
+    paused_line_ = block;
+    marks_changed_.emit();
+    if (block) paused_reveal_.emit(*block);
 }
 
 void Document::set_line_changes(std::vector<LineChange> changes) {

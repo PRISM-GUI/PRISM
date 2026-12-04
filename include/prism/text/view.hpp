@@ -167,6 +167,7 @@ private:
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
     core::Connection language_;
+    core::Connection paused_;
     core::Connection definitions_;   // highlighters_changed: a definition may have arrived for this language
 
     const Highlighter* resolve_highlighter() const;
@@ -189,6 +190,8 @@ private:
     void draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                     const ui::Theme& theme, float dx) const;
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    // The gutter's dot (a breakpoint, else a diagnostic) and the paused line's arrow.
+    void draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).

@@ -85,6 +85,34 @@ editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
 `doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.set_gutter_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
 `doc.set_caret(block, byte)`, `doc.observe_caret(cb)`.
 
+## Breakpoints and a paused line
+
+A debugger needs three things from the editor: to hear a press on the line numbers, to show
+breakpoint dots, and to show where execution stopped. A press on the gutter calls the document's
+click callback with the line's block and does nothing else (no caret, no selection). Breakpoint dots
+are filled or hollow (disabled) and hide a diagnostic's dot on the same line; an edit above moves
+them with their line. The paused line is shaded across, gets an arrow in the gutter, and scrolls into
+view when set.
+
+```cpp
+doc.set_gutter_click([&](const text::Document&, std::size_t block) { toggle(block); doc.set_gutter_marks(dots()); });
+doc.set_paused_line(12);            // execution stopped on line 13
+doc.set_paused_line(std::nullopt);  // running again
+```
+
+From Python:
+
+```python
+breakpoints = set()
+
+def toggle(block):
+    breakpoints.symmetric_difference_update({block})
+    doc.set_gutter_marks([(b, "breakpoint") for b in sorted(breakpoints)])
+
+doc.set_gutter_click(toggle)
+doc.set_paused_line(12)
+```
+
 ## Changed lines
 
 What changed since the last commit goes on the document too, as bars in the line-number gutter:
