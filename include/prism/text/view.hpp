@@ -107,6 +107,7 @@ public:
     // Geometry, in the view's coordinates ((0, 0) is its corner). Each lays out what it needs.
     [[nodiscard]] Position hit(core::Point p);                      // the position nearest a point
     [[nodiscard]] bool in_gutter(core::Point p) const { return gutter_ > 0.f && p.x.raw() < options_.padding + gutter_; }
+    [[nodiscard]] bool below_text(core::Point p) const { return p.y.raw() - options_.padding + scroll.raw() >= content_h.raw(); }
     [[nodiscard]] core::Rect caret_rect(Position p);
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge

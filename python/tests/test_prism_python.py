@@ -6039,6 +6039,33 @@ def test_document_gutter_click_marks_and_paused_line():
     m.doc.set_paused_line(None)
 
 
+def test_document_gutter_marks_are_read_back_and_edits_are_observed():
+    """doc.gutter_marks() reads the dots; an edit that moves one calls observe_gutter_marks(fn),
+    the app's own set_gutter_marks does not."""
+
+    seen = []
+
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.observe_gutter_marks(seen.append)
+    with prism.headless(m) as app:
+        m.doc.set_gutter_marks([(2, "breakpoint")])
+        m.doc.set_paused_line(1)
+        assert m.doc.gutter_marks() == [(2, "breakpoint")]
+        assert m.doc.paused_line() == 1
+        assert seen == []
+        m.doc.replace((0, 0), (0, 0), "zero\n")
+        app.wait_until(lambda: seen)
+        assert seen == [[(3, "breakpoint")]]
+        assert m.doc.gutter_marks() == [(3, "breakpoint")]
+        assert m.doc.paused_line() == 2
+
+
 def test_derived_follows_label_text_area_and_text_field():
     """derived() must accept the text widgets as deps: label(), text_area() and
     text_field() (and a password) are BoundLabel/BoundTextArea/BoundTextField/

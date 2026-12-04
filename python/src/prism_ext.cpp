@@ -519,6 +519,15 @@ static void bind_plot(nb::module_& m) {
              "Replace the breakpoint dots, as [(block, kind)] with kind \"breakpoint\" (a filled "
              "dot) or \"breakpoint-disabled\" (hollow). A breakpoint hides a diagnostic's dot on its "
              "line; an edit above moves the dot with its line. Any thread: posted.")
+        .def("gutter_marks", &BoundDocument::gutter_marks,
+             "The breakpoint dots now, as [(block, kind)]: after edits moved them, not just what "
+             "set_gutter_marks gave. Waits for the logic thread's answer.")
+        .def("paused_line", &BoundDocument::paused_line, "The paused line, or None; follows edits.")
+        .def("observe_gutter_marks", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_gutter_marks(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback([(block, kind)]) on the logic thread after an edit moved or dropped a "
+             "breakpoint; not for the app's own set_gutter_marks.")
         .def("set_paused_line", &BoundDocument::set_paused_line, nb::arg("block").none(),
              "Shade the whole line `block` and put an arrow in its gutter (the line a debugger is "
              "stopped on); every view scrolls it into view. None clears it. Any thread: posted.")

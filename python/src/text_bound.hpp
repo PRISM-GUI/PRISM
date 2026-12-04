@@ -405,6 +405,27 @@ struct BoundDocument {
         auto converted = gutter_marks_from(marks);
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_gutter_marks(converted); });
     }
+    using PyGutterMark = std::pair<std::size_t, std::string>;
+    static std::vector<PyGutterMark> py_gutter_marks(const std::vector<prism::text::GutterMark>& marks) {
+        std::vector<PyGutterMark> out;
+        for (const auto& m : marks)
+            out.emplace_back(m.block, m.kind == prism::text::GutterMarkKind::breakpoint ? "breakpoint" : "breakpoint-disabled");
+        return out;
+    }
+    std::vector<PyGutterMark> gutter_marks() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyGutterMark>>([d] { return py_gutter_marks(d->gutter_marks()); });
+    }
+    std::optional<std::size_t> paused_line() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::optional<std::size_t>>([d] { return d->paused_line(); });
+    }
+    Connection observe_gutter_marks(nb::callable cb) {
+        auto conn = bound().on_gutter_marks_edited().connect(
+            [w = WeakCallback(cb)](const std::vector<prism::text::GutterMark>& m) { w(py_gutter_marks(m)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
+    }
     void set_paused_line(std::optional<std::size_t> block) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, block] { d->set_paused_line(block); });

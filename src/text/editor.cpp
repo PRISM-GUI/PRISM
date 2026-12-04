@@ -365,7 +365,10 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         return true;
     }
     if (doc_.gutter_click() && view.in_gutter(b.position)) {   // a debugger's toggle: no caret, no selection
-        doc_.gutter_click()(doc_, view.hit(b.position).block);
+        if (b.clicks <= 1 && !view.below_text(b.position)) {
+            const GutterClick click = doc_.gutter_click();   // a copy: the callback may replace itself
+            click(doc_, view.hit(b.position).block);
+        }
         return true;
     }
     const Position at = view.hit(b.position);

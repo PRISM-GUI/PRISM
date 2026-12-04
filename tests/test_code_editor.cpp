@@ -510,6 +510,40 @@ TEST_CASE("a press on the gutter reports its line and leaves the caret alone; a 
     CHECK(ed.caret().block == 1);
 }
 
+TEST_CASE("a press on the gutter below the last line, or a double click, is not a toggle") {
+    Document doc{"first\nsecond"};
+    std::vector<std::size_t> clicked;
+    doc.set_gutter_click([&](const Document&, std::size_t block) { clicked.push_back(block); });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+
+    const core::Point below{core::X{5.f}, core::Y{window.h.raw() - 5.f}};
+    CHECK(ed.handle(input::MouseButton{below, input::buttons::left, true}, nullptr));   // swallowed: no caret either
+    CHECK(clicked.empty());
+    CHECK(ed.caret() == Position{0, 0});
+
+    const core::Point on_first{core::X{5.f}, core::Y{2.f}};
+    (void)ed.handle(input::MouseButton{on_first, input::buttons::left, true, 0, 1}, nullptr);
+    (void)ed.handle(input::MouseButton{on_first, input::buttons::left, true, 0, 2}, nullptr);
+    CHECK(clicked == std::vector<std::size_t>{0});
+}
+
+TEST_CASE("setting the paused line again scrolls back to it") {
+    std::string text;
+    for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";
+    Document doc{text};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    doc.set_paused_line(80);
+    const float there = view.scroll.raw();
+    REQUIRE(there > 0.f);
+    view.scroll = core::DY{0};
+    doc.set_paused_line(80);
+    CHECK(view.scroll.raw() == doctest::Approx(there));
+}
+
 TEST_CASE("a breakpoint mark draws a filled dot on its line, a disabled one a hollow dot, and it wins over a diagnostic") {
     Document doc{"alpha\nbeta\ngamma"};
     View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
@@ -536,6 +570,19 @@ TEST_CASE("a breakpoint moves with a line inserted above it and survives typing 
     doc.insert({3, 0}, "X");
     REQUIRE(doc.gutter_marks().size() == 1);
     CHECK(doc.gutter_marks().front().block == 3);
+}
+
+TEST_CASE("an edit that moves or drops a breakpoint tells the observer; the app's own set does not") {
+    Document doc{"one\ntwo\nthree"};
+    std::vector<std::vector<GutterMark>> seen;
+    auto conn = doc.on_gutter_marks_edited().connect([&](const std::vector<GutterMark>& m) { seen.push_back(m); });
+    doc.set_gutter_marks({{2, GutterMarkKind::breakpoint}});
+    CHECK(seen.empty());
+    doc.insert({0, 0}, "zero\n");
+    REQUIRE(seen.size() == 1);
+    CHECK(seen[0] == std::vector<GutterMark>{{3, GutterMarkKind::breakpoint}});
+    doc.insert({3, 0}, "X");   // typing on the line moves nothing
+    CHECK(seen.size() == 1);
 }
 
 TEST_CASE("the paused line has a background across its line, and setting it scrolls it into view") {

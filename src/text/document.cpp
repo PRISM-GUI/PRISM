@@ -127,11 +127,12 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
 void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted) {
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted) : std::nullopt;
-    if (gutter != gutter_marks_ || paused != paused_line_) {
-        gutter_marks_ = std::move(gutter);
-        paused_line_ = paused;
-        marks_changed_.emit();
-    }
+    const bool gutter_moved = gutter != gutter_marks_;
+    if (!gutter_moved && paused == paused_line_) return;
+    gutter_marks_ = std::move(gutter);
+    paused_line_ = paused;
+    marks_changed_.emit();
+    if (gutter_moved) gutter_marks_edited_.emit(gutter_marks_);
 }
 
 Document::Document(std::string_view text) {
@@ -511,9 +512,9 @@ void Document::set_gutter_marks(std::vector<GutterMark> marks) {
 
 void Document::set_paused_line(std::optional<std::size_t> block) {
     if (block && *block >= size()) block.reset();
-    if (block == paused_line_) return;
+    const bool changed = block != paused_line_;
     paused_line_ = block;
-    marks_changed_.emit();
+    if (changed) marks_changed_.emit();
     if (block) paused_reveal_.emit(*block);
 }
 

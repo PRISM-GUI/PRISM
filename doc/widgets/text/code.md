@@ -91,7 +91,10 @@ A debugger needs three things from the editor: to hear a press on the line numbe
 breakpoint dots, and to show where execution stopped. A press on the gutter calls the document's
 click callback with the line's block and does nothing else (no caret, no selection). Breakpoint dots
 are filled or hollow (disabled) and hide a diagnostic's dot on the same line; an edit above moves
-them with their line. The paused line is shaded across, gets an arrow in the gutter, and scrolls into
+them with their line, and an app that keeps its own list reads them back with `doc.gutter_marks()`
+or hears of the move through `doc.observe_gutter_marks(fn)` (not called for its own
+`set_gutter_marks`). A press below the last line, and the second press of a double click, are not
+reported. The paused line is shaded across, gets an arrow in the gutter, and scrolls into
 view when set.
 
 ```cpp
@@ -103,11 +106,12 @@ doc.set_paused_line(std::nullopt);  // running again
 From Python:
 
 ```python
-breakpoints = set()
-
 def toggle(block):
-    breakpoints.symmetric_difference_update({block})
-    doc.set_gutter_marks([(b, "breakpoint") for b in sorted(breakpoints)])
+    now = {b for b, _ in doc.gutter_marks()}   # read, not remembered: edits move the dots
+    now.symmetric_difference_update({block})
+    doc.set_gutter_marks([(b, "breakpoint") for b in sorted(now)])
+
+doc.observe_gutter_marks(lambda marks: print("breakpoints moved:", marks))
 
 doc.set_gutter_click(toggle)
 doc.set_paused_line(12)

@@ -262,6 +262,8 @@ public:
     [[nodiscard]] const std::vector<GutterMark>& gutter_marks() const { return gutter_marks_; }
     void set_paused_line(std::optional<std::size_t> block);
     [[nodiscard]] std::optional<std::size_t> paused_line() const { return paused_line_; }
+    // Fires when an edit moved or dropped a breakpoint (not for set_gutter_marks), with the marks now.
+    core::SenderHub<const std::vector<GutterMark>&>& on_gutter_marks_edited() { return gutter_marks_edited_; }
     core::SenderHub<std::size_t>& on_paused_reveal() { return paused_reveal_; }
 
     void set_marks(std::vector<Mark> marks);
@@ -300,6 +302,7 @@ private:
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
     core::SenderHub<std::size_t> paused_reveal_;
+    core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};
     core::SenderHub<> marks_changed_;
     Completer completer_{};

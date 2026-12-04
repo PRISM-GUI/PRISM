@@ -349,6 +349,8 @@ class Notes(prism.Model):
 | `set_gutter_hover(fn)` | `fn(block)` returns a tooltip string (or `None`), asked once the pointer rests on a line's number gutter: the line's diagnostics. `markdown=True` as for `set_hover`. `refresh_hover()` asks it again. |
 | `set_gutter_click(fn)` | `fn(block)` when a line's number gutter is pressed; the press moves no caret and selects nothing. A debugger toggles a breakpoint here. |
 | `set_gutter_marks(marks)` | Breakpoint dots, `[(block, kind)]` with kind `"breakpoint"` (filled) or `"breakpoint-disabled"` (hollow). A breakpoint hides a diagnostic's dot on its line; an edit above moves the dot with its line. Posted. |
+| `gutter_marks()` / `paused_line()` | The dots and the paused line now, after edits moved them. A read. |
+| `observe_gutter_marks(fn)` | `fn([(block, kind)])` after an edit moved or dropped a breakpoint (not for your own `set_gutter_marks`). Logic thread. |
 | `set_paused_line(block)` | Shades the whole line and puts an arrow in its gutter; every editor scrolls it into view. `None` clears it. Posted. |
 | `refresh_hover()` | Asks the hover source (text or gutter) again. Posted. |
 | `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
