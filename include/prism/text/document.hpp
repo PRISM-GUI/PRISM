@@ -338,8 +338,10 @@ private:
     bool from_peer_ = false;                // a peer's formatting under way: no step is recorded
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
-    void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks);
-    void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted);
+    // `survivor`: when blocks are joined into one, the offset of the block whose gutter mark and
+    // paused line the joined block keeps (the first, unless the erase took the first one's text).
+    void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor = 0);
+    void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor = 0);
     void rewrite(std::size_t first, std::vector<Block> blocks);
     std::vector<Block> take(std::size_t first, std::size_t count) const;
     void record(std::size_t first, std::vector<Block> before, std::size_t after);

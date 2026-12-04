@@ -593,9 +593,36 @@ TEST_CASE("a breakpoint's tag travels with it through moves, and goes with a del
     CHECK(doc.gutter_marks()[0] == GutterMark{2, GutterMarkKind::breakpoint, 10});
     CHECK(doc.gutter_marks()[1].tag == 30);
     CHECK_FALSE(doc.gutter_marks()[2].tag.has_value());
-    doc.erase({{1, 0}, {2, 0}});   // the line "one" goes; the joined line keeps the first's place, so the dot on "two" goes with it
-    REQUIRE(doc.gutter_marks().size() == 2);
-    CHECK(doc.gutter_marks()[0] == GutterMark{3, GutterMarkKind::logpoint, 30});
+    doc.erase({{1, 0}, {2, 0}});   // the unmarked line "one" goes: "two" keeps its dot
+    REQUIRE(doc.gutter_marks().size() == 3);
+    CHECK(doc.gutter_marks()[0] == GutterMark{1, GutterMarkKind::breakpoint, 10});
+    CHECK(doc.gutter_marks()[1] == GutterMark{3, GutterMarkKind::logpoint, 30});
+}
+
+TEST_CASE("deleting a whole marked line takes its mark and tag; the next line keeps its own") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 10}, {2, GutterMarkKind::logpoint, 30}});
+    doc.erase({{1, 0}, {2, 0}});   // "two\n"
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks()[0] == GutterMark{1, GutterMarkKind::logpoint, 30});
+}
+
+TEST_CASE("Backspace at the start of a line keeps the mark of the line above") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{0, GutterMarkKind::breakpoint, 5}, {1, GutterMarkKind::logpoint, 6}});
+    doc.erase({{0, 3}, {1, 0}});
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks()[0] == GutterMark{0, GutterMarkKind::breakpoint, 5});
+}
+
+TEST_CASE("the paused line follows a deleted line the same way") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_paused_line(1);
+    doc.erase({{0, 0}, {1, 0}});   // the unmarked line before it goes
+    CHECK(doc.paused_line() == std::optional<std::size_t>{0});
+    doc.set_paused_line(0);
+    doc.erase({{0, 0}, {1, 0}});   // the paused line itself goes
+    CHECK(doc.paused_line() == std::nullopt);
 }
 
 TEST_CASE("a breakpoint's tag survives a line split and a line join") {

@@ -101,9 +101,9 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
 | `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
 | `refresh()` | | reads the source again, after you changed it; open nodes whose id still exists stay open |
-| `expand(id)` | | opens the node and the nodes above it; a lazy source's `child_count` and `child_at` are called as for a click. An unknown id or a leaf does nothing. It does not scroll |
+| `expand(id)` | | opens the node and the nodes above it; a lazy source's `child_count` and `child_at` are called as for a click. A leaf only gets its ancestors opened (reveal a file). An unknown id does nothing. It does not scroll, and neither does setting `selected` |
 | `collapse(id)` | | closes the node; an unknown id does nothing |
-| `is_expanded(id)` | `bool` | whether the node is open |
+| `is_expanded(id)` | `bool` | whether the node is open (open nodes stay open across `refresh()`; an id that left the source stays marked until it comes back) |
 
 `ui::TreeDrop` is `Before`, `After` or `Inside`.
 
@@ -129,9 +129,14 @@ controller.expand(stopped_thread_id);   // its frames are asked for now, as for 
 controller.selected.set(top_frame_id);
 ```
 
-There is no "expanded" callback: a source that loads children on demand does it in
-`child_count`, which runs when a node opens, by the user or by `expand`. Finding a node's
-ancestors walks the source from the roots until the id turns up.
+There is no "expanded" callback. The source's `child_count` is not one either: the tree calls it
+for every open node on every refresh (a click, a selection change, a filter keystroke), not only
+when a node opens, and it cannot tell a first open from a repaint. A source that loads children on
+demand should keep what it fetched: `child_count` returns the cached count at once and starts the
+fetch the first time it is asked for a node, then calls `refresh()` when the answer arrives.
+
+Finding a node's ancestors walks the source from the roots, visiting each node once, and gives up
+after 4096 nodes (then `expand` does nothing). Pass ids that are in the tree.
 
 ## Using it
 

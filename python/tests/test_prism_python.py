@@ -4939,9 +4939,12 @@ def _check_expand_api(t, src):
     assert not t.is_expanded(2)
     assert [r.label for r in t.rows()] == ["n1", "n2", "n3"]
     t.expand(99)
-    t.expand(3)
     t.collapse(99)
-    assert not t.is_expanded(99) and not t.is_expanded(3)
+    assert not t.is_expanded(99)
+    t.collapse(1)
+    t.expand(3)   # a leaf: its ancestors open (reveal), the leaf itself does not
+    assert t.is_expanded(1) and not t.is_expanded(3)
+    assert [r.label for r in t.rows()] == ["n1", "n2", "n3"]
 
 
 def test_a_tree_handle_expands_and_collapses_from_code():
@@ -6148,9 +6151,12 @@ def test_document_gutter_marks_carry_an_app_tag_through_edits():
         m.doc.replace((0, 0), (0, 0), "zero\n")
         app.wait_until(lambda: seen)
         assert seen[-1] == [(2, "breakpoint", 10), (3, "logpoint", 20), (4, "breakpoint", None)]
-        m.doc.replace((1, 0), (2, 0), "")   # "one" goes; the dot on "two" goes with the join
+        m.doc.replace((1, 0), (2, 0), "")   # the unmarked line "one" goes; "two" keeps its dot
         app.wait_until(lambda: len(seen) == 2)
-        assert m.doc.gutter_marks() == [(2, "logpoint", 20), (3, "breakpoint", None)]
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint", None)]
+        m.doc.replace((1, 0), (2, 0), "")   # now the marked line "two" itself goes
+        app.wait_until(lambda: len(seen) == 3)
+        assert m.doc.gutter_marks() == [(1, "logpoint", 20), (2, "breakpoint", None)]
 
 
 def test_code_editor_read_only_ignores_edits_the_writable_one_takes():

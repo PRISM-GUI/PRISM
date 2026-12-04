@@ -107,26 +107,31 @@ std::vector<Mark> shifted_marks(std::vector<Mark> marks, std::size_t first, std:
 
 // Blocks [first, first + removed) replaced by `inserted`: a later block moves with the count, one
 // in the replaced range stays while the edit has a block for it (typing in a line rewrites it).
+// Several blocks joined into one (`inserted == 1`): the one at offset `survivor` gives the line its
+// mark, the others lose theirs.
 std::optional<std::size_t> shifted_block(std::size_t block, std::size_t first, std::size_t removed,
-                                         std::size_t inserted) {
+                                         std::size_t inserted, std::size_t survivor) {
     if (block < first) return block;
-    if (block < first + removed) return block - first < inserted ? std::optional{block} : std::nullopt;
+    if (block < first + removed) {
+        if (removed > 1 && inserted == 1) return block - first == survivor ? std::optional{first} : std::nullopt;
+        return block - first < inserted ? std::optional{block} : std::nullopt;
+    }
     return block - removed + inserted;
 }
 
 std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std::size_t first,
-                                             std::size_t removed, std::size_t inserted) {
+                                             std::size_t removed, std::size_t inserted, std::size_t survivor) {
     std::vector<GutterMark> out;
     for (GutterMark m : marks)
-        if (auto b = shifted_block(m.block, first, removed, inserted)) out.push_back({*b, m.kind, m.tag});
+        if (auto b = shifted_block(m.block, first, removed, inserted, survivor)) out.push_back({*b, m.kind, m.tag});
     return out;
 }
 
 } // namespace
 
-void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted) {
-    auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted);
-    const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted) : std::nullopt;
+void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor) {
+    auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
+    const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
     const bool gutter_moved = gutter != gutter_marks_;
     if (!gutter_moved && paused == paused_line_) return;
     gutter_marks_ = std::move(gutter);
@@ -206,7 +211,9 @@ void Document::erase(Range r) {
     auto rest = spans_from(last.spans, r.end.byte, r.begin.byte);
     joined.spans.insert(joined.spans.end(), rest.begin(), rest.end());
     normalize(joined.spans);
-    splice(r.begin.block, r.end.block - r.begin.block + 1, {std::move(joined)});
+    const std::size_t blocks = r.end.block - r.begin.block + 1;
+    const bool first_text_gone = r.begin.byte == 0;
+    splice(r.begin.block, blocks, {std::move(joined)}, first_text_gone ? blocks - 1 : 0);
 }
 
 // The new text takes the styles of the text it replaces, where that starts (a word retyped in
@@ -368,7 +375,7 @@ void Document::rewrite(std::size_t first, std::vector<Block> blocks) {
     splice(first, n, std::move(blocks));
 }
 
-void Document::splice(std::size_t first, std::size_t removed, std::vector<Block> blocks) {
+void Document::splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor) {
     auto before = take(first, removed);
     const std::size_t inserted = blocks.size();
     for (auto& b : blocks) b.version = next_version_++;
@@ -378,7 +385,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
-    follow_edit_marks(first, removed, inserted);
+    follow_edit_marks(first, removed, inserted, survivor);
     record(first, std::move(before), inserted);
     redo_.clear();
     changed_.emit(Change{first, removed, inserted});

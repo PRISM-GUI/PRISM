@@ -142,7 +142,7 @@ doc.set_paused_line(12)
 
 A mark is `(block, kind)` or `(block, kind, tag)`, the tag an int of the app's choosing (for a
 condition or a log message kept per breakpoint). The tag travels with its dot through every edit
-(lines inserted above, a line split or joined) and is gone only with the dot. `gutter_marks()` and
+(lines inserted above, a line split or joined) and is gone only with the dot. Give each dot its own tag: two with one tag are kept, and the app cannot tell them apart. When an edit joins lines, the joined line keeps the upper line's mark, unless the edit began at the start of the upper line (a whole line deleted): then it keeps the lower line's, and the paused line follows the same rule. `gutter_marks()` and
 the observer always give triples: the tag is `None` when the app gave none. In C++ it is
 `GutterMark::tag`, a `std::optional<std::int64_t>`.
 

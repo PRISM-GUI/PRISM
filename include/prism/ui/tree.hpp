@@ -402,14 +402,17 @@ public:
         for (auto& r : fresh) rows.push_back(r);
     }
 
-    // Opens `id` and the nodes above it, so its children show, pulled from the source the way a
-    // click pulls them. An unknown id or a leaf does nothing. It does not scroll.
+    // Opens the nodes above `id`, so it shows, and `id` itself when it has children; the children
+    // are pulled from the source the way a click pulls them. A leaf only gets its ancestors opened
+    // (reveal a file). An unknown id does nothing. It does not scroll.
     // simplify: finds the ancestors by walking the source from the roots until `id` turns up,
-    // which on a huge lazy tree pulls every branch visited; add a parent callback to the
-    // source when that costs.
+    // visiting each node once and giving up after expand_search_budget nodes (then it does nothing),
+    // so a cycle or a huge lazy source costs a bounded number of pulls. Add a parent callback to
+    // the source to make it exact and cheap.
     void expand(TreeNodeId id) {
         auto path = path_to(id);
-        if (path.empty() || !source_.has_children(id)) return;
+        if (path.empty()) return;
+        if (!source_.has_children(id)) path.pop_back();
         expanded_.insert(path.begin(), path.end());
         refresh();
     }
@@ -653,18 +656,25 @@ private:
         refresh();
     }
 
-    // `id` and every node above it, root first (empty: `id` is not in the tree).
+    static constexpr size_t expand_search_budget = 4096;
+
+    // `id` and every node above it, root first (empty: not found within the budget).
     std::vector<TreeNodeId> path_to(TreeNodeId id) const {
-        for (size_t i = 0; i < source_.root_count(); ++i)
-            if (auto p = path_below(source_.root_at(i), id); !p.empty()) return p;
+        std::set<TreeNodeId> seen;
+        size_t budget = expand_search_budget;
+        for (size_t i = 0; i < source_.root_count() && budget > 0; ++i)
+            if (auto p = path_below(source_.root_at(i), id, seen, budget); !p.empty()) return p;
         return {};
     }
 
-    std::vector<TreeNodeId> path_below(TreeNodeId node, TreeNodeId id) const {
+    std::vector<TreeNodeId> path_below(TreeNodeId node, TreeNodeId id, std::set<TreeNodeId>& seen,
+                                       size_t& budget) const {
         if (node == id) return {node};
+        if (budget == 0 || !seen.insert(node).second) return {};
+        --budget;
         if (!source_.has_children(node)) return {};
-        for (size_t i = 0; i < source_.child_count(node); ++i)
-            if (auto p = path_below(source_.child_at(node, i), id); !p.empty()) {
+        for (size_t i = 0; i < source_.child_count(node) && budget > 0; ++i)
+            if (auto p = path_below(source_.child_at(node, i), id, seen, budget); !p.empty()) {
                 p.insert(p.begin(), node);
                 return p;
             }

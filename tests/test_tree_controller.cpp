@@ -258,14 +258,52 @@ TEST_CASE("collapse hides the children; the state survives a refresh") {
     CHECK(ctrl.rows.size() == 3);
 }
 
-TEST_CASE("expand of an unknown id or a leaf does nothing") {
+TEST_CASE("expand of an unknown id does nothing") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
     ctrl.expand(99);
-    ctrl.expand(3);
     ctrl.collapse(99);
     CHECK_FALSE(ctrl.is_expanded(99));
-    CHECK_FALSE(ctrl.is_expanded(3));
     CHECK_FALSE(ctrl.is_expanded(1));
     CHECK(ctrl.rows.size() == 1);
+}
+
+TEST_CASE("expand of a leaf opens its ancestors, not the leaf") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.expand(4);
+    CHECK(ctrl.is_expanded(1));
+    CHECK(ctrl.is_expanded(2));
+    CHECK_FALSE(ctrl.is_expanded(4));
+    CHECK(ctrl.rows.size() == 4);
+}
+
+TEST_CASE("expand on a source with a cycle ends instead of overflowing the stack") {
+    prism::TreeSource src;
+    src.root_count = [] { return size_t{1}; };
+    src.root_at = [](size_t) { return prism::TreeNodeId{1}; };
+    src.child_count = [](prism::TreeNodeId) { return size_t{1}; };
+    src.child_at = [](prism::TreeNodeId id, size_t) { return id == 1 ? prism::TreeNodeId{2} : prism::TreeNodeId{1}; };
+    src.label = [](prism::TreeNodeId id) { return std::to_string(id); };
+    src.has_children = [](prism::TreeNodeId) { return true; };
+    prism::TreeController ctrl(std::move(src));
+    ctrl.expand(99);
+    CHECK_FALSE(ctrl.is_expanded(99));
+    CHECK_FALSE(ctrl.is_expanded(1));
+}
+
+TEST_CASE("expand of an unknown id stops pulling a huge source at a budget") {
+    prism::TreeSource src;
+    size_t pulls = 0;
+    src.root_count = [] { return size_t{1}; };
+    src.root_at = [](size_t) { return prism::TreeNodeId{1}; };
+    src.child_count = [](prism::TreeNodeId id) { return id == 1 ? size_t{100000} : size_t{0}; };
+    src.child_at = [&pulls](prism::TreeNodeId, size_t i) { ++pulls; return prism::TreeNodeId{i + 2}; };
+    src.label = [](prism::TreeNodeId id) { return std::to_string(id); };
+    src.has_children = [](prism::TreeNodeId id) { return id == 1; };
+    prism::TreeController ctrl(std::move(src));
+    pulls = 0;
+    ctrl.expand(999999);
+    CHECK(pulls <= 5000);
+    CHECK_FALSE(ctrl.is_expanded(1));
 }
