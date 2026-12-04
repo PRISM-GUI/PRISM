@@ -48,4 +48,8 @@ bool& detail_in_mutation_batch() {
     thread_local bool flag = false;
     return flag;
 }
+bool& detail_building_first_view() {
+    thread_local bool flag = false;
+    return flag;
+}
 } // namespace prism::app

@@ -6654,3 +6654,69 @@ def test_copy_text_and_paste_use_the_running_apps_clipboard():
     finally:
         prism._request_quit()
         t.join()
+
+
+def _time_view_work(work):
+    """Runs a headless app whose view() calls work(model); returns the seconds work took."""
+    import time
+
+    took = []
+
+    class M(Model):
+        x = field(0)
+        y = field(0)
+
+        def view(self, vb):
+            start = time.perf_counter()
+            work(self)
+            took.append(time.perf_counter() - start)
+            vb.widget(self.x)
+
+    prism._run_headless(M(), delay_ms=50)
+    return took[0]
+
+
+def test_a_set_during_the_first_view_build_does_not_wait():
+    def one_set(m):
+        m.x.value = 1
+
+    assert _time_view_work(one_set) < 0.2
+
+
+def test_two_sets_during_the_first_view_build_do_not_wait():
+    def two_sets(m):
+        m.x.value = 1
+        m.y.value = 2
+
+    assert _time_view_work(two_sets) < 0.2
+
+
+def test_a_read_during_the_first_view_build_does_not_wait():
+    doubled = []
+
+    def read(m):
+        doubled.append(m.x.value + m.y.value)
+
+    assert _time_view_work(read) < 0.2
+
+
+def test_another_thread_setting_a_field_during_startup_still_lands():
+    import time
+
+    class M(Model):
+        x = field(0)
+
+        def view(self, vb):
+            time.sleep(0.3)
+            vb.widget(self.x)
+
+    m = M()
+    t = threading.Thread(target=lambda: prism._run_headless(m, delay_ms=600))
+    t.start()
+    for _ in range(500):
+        if prism._is_running():
+            break
+        time.sleep(0.001)
+    m.x.value = 7
+    t.join()
+    assert m.x.value == 7

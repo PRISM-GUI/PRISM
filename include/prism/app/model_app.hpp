@@ -34,6 +34,10 @@ using namespace prism::ui;
 // function, not an extern thread_local: a Windows DLL cannot export a thread_local.
 bool& detail_is_logic_thread();
 bool& detail_in_mutation_batch();
+// True on the thread running model_app()'s initial view build, until it returns. That build runs
+// on the caller's thread, before the logic thread exists and before any post handle can: a
+// wait for the handle made from inside it can only time out.
+bool& detail_building_first_view();
 
 class AppContext {
 public:
@@ -299,11 +303,22 @@ namespace app_run_detail {
 // One run of model_app(): its locals as members, the lambdas they captured as member functions.
 // The member ORDER below is the locals' order -- C++ destroys members in reverse declaration
 // order, exactly as it did the locals -- so keep it when adding one.
+struct FirstViewScope {
+    FirstViewScope() { detail_building_first_view() = true; }
+    ~FirstViewScope() { detail_building_first_view() = false; }
+};
+
+template <typename Model>
+WindowId add_first_window(WindowRegistry& registry, Window& window, Model& model) {
+    FirstViewScope building;
+    return registry.add(window, model);
+}
+
 class AppRun {
 public:
     template <typename Model>
     explicit AppRun(Backend& backend, Window& window, Model& model)
-        : loop_(), sched_(loop_.get_scheduler()), primary_id_(registry_.add(window, model)),
+        : loop_(), sched_(loop_.get_scheduler()), primary_id_(add_first_window(registry_, window, model)),
           window_(window), backend_(backend) {
         // Shared tail for §2 mutation queue: drain all Shared/Channel, publish dirty, tick.
         // Factored from tick path's for_each(drain_shared) + publish_dirty (not the

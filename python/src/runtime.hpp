@@ -106,19 +106,21 @@ static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void
     } while (true);
 }
 
+// True while another thread's start-up is under way (the run began, its handle is not set yet)
+// and this one may wait for it: it holds the GIL, so releasing it lets that start-up finish. The
+// thread building the first view never waits: the handle is set only after that build returns,
+// so the wait would run its full second, then fall through to the direct path anyway.
+// 1000 ms survives slow debug/CI runners.
+static bool should_wait_for_handle() {
+    return g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
+           !prism::app::detail_building_first_view() && Py_IsInitialized() && holds_gil();
+}
+
 static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_logic_thread) {
     if (!allow_logic_thread && prism::app::detail_is_logic_thread()) return PostResult::NoApp;
-    // Startup window: g_run_guard true but g_has_handle not yet set (setup hasn't run).
-    // Don't fall back to direct unsync write — spin briefly for handle to appear.
-    // 1000ms survives slow debug/CI runners; still NoApp/Closed check below handles overflow.
-    // Only spin when this thread actually holds the GIL: that's the case where another
-    // Python thread is mid-setup and releasing the GIL here lets it finish. The initial
-    // view build (registry.add in model_app) calls this without the GIL (it runs under
-    // _run_headless's own gil_scoped_release) — there setup can never complete regardless
-    // of how long we spin, so skip straight to the direct read/dispatch below instead of
-    // burning the full 1000ms.
-    if (g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
-        Py_IsInitialized() && holds_gil()) {
+    // Startup window: see should_wait_for_handle(). Don't fall back to the direct unsynchronized
+    // write while another thread's start-up is still going: wait for the handle to appear.
+    if (should_wait_for_handle()) {
         nb::gil_scoped_release release;
         for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -188,13 +190,8 @@ static std::recursive_mutex g_direct_dispatch_mutex;
 template <typename T>
 T dispatch_sync_read(std::function<T()> reader) {
     if (prism::app::detail_is_logic_thread()) return reader();
-    // Startup window: spin briefly like the write path, and same GIL-holding
-    // condition — see try_post_via_handle_impl. SlotDerived::get() is called from the
-    // initial widget tree build (registry.add in model_app), which runs on the calling
-    // thread under _run_headless's own gil_scoped_release (no GIL held here); skip the
-    // spin there and fall straight through to the direct read below.
-    if (g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
-        Py_IsInitialized() && holds_gil()) {
+    // Startup window: wait for the handle like the write path does.
+    if (should_wait_for_handle()) {
         nb::gil_scoped_release release;
         for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -386,6 +383,7 @@ struct PyHolder {
 // up the GIL meanwhile since startup may need it to build the view. False outside a run. Call
 // without g_handle_mutex; then check g_ctx again under it (the run may end in between).
 static bool wait_for_app() {
+    if (prism::app::detail_building_first_view()) return false;   // the handle comes after this build
     for (int i = 0; i < 1000; ++i) {
         {
             std::lock_guard<std::mutex> lk(g_handle_mutex);
