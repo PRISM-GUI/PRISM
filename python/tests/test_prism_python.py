@@ -4899,6 +4899,68 @@ def test_a_tree_selection_is_readable_and_settable():
     assert b.nodes.selection == []
 
 
+class _Nest:
+    """1 -> (2 -> 4, 3); counts how often node 2's children are asked for."""
+
+    kids = {1: [2, 3], 2: [4]}
+
+    def __init__(self):
+        self.pulls = 0
+
+    def root_count(self):
+        return 1
+
+    def root_at(self, i):
+        return 1
+
+    def child_count(self, nid):
+        if nid == 2:
+            self.pulls += 1
+        return len(self.kids.get(nid, []))
+
+    def child_at(self, nid, i):
+        return self.kids[nid][i]
+
+    def label(self, nid):
+        return f"n{nid}"
+
+    def has_children(self, nid):
+        return nid in self.kids
+
+
+def _check_expand_api(t, src):
+    t.expand(2)
+    assert t.is_expanded(1) and t.is_expanded(2)
+    assert [r.label for r in t.rows()] == ["n1", "n2", "n4", "n3"]
+    assert src.pulls == 1
+    t.refresh()
+    assert t.is_expanded(2) and len(t.rows()) == 4
+    t.collapse(2)
+    assert not t.is_expanded(2)
+    assert [r.label for r in t.rows()] == ["n1", "n2", "n3"]
+    t.expand(99)
+    t.expand(3)
+    t.collapse(99)
+    assert not t.is_expanded(99) and not t.is_expanded(3)
+
+
+def test_a_tree_handle_expands_and_collapses_from_code():
+    src = _Nest()
+    _check_expand_api(prism.TreeHandle(src), src)
+
+
+def test_a_bound_tree_expands_and_collapses_from_code():
+    src = _Nest()
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(src)
+
+        def view(self, vb):
+            vb.tree(self.nodes)
+
+    _check_expand_api(Browser().nodes, src)
+
+
 # --- docking ----------------------------------------------------------------------------
 
 

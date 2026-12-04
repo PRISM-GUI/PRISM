@@ -219,3 +219,53 @@ TEST_CASE("on_key ignores non-KeyPress events") {
     auto idx = ctrl.on_key(prism::MouseMove{});
     CHECK_FALSE(idx.has_value());
 }
+
+TEST_CASE("expand from code shows the children, and opens the ancestors too") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.expand(2);
+    CHECK(ctrl.is_expanded(1));
+    CHECK(ctrl.is_expanded(2));
+    REQUIRE(ctrl.rows.size() == 4); // n1, n2, n4, n3
+    CHECK(ctrl.rows[2].id == 4);
+}
+
+TEST_CASE("expand pulls a lazy node's children once, like a click") {
+    FixtureTree data;
+    auto src = prism::wrap_tree_storage(data);
+    int pulls = 0;
+    auto count = src.child_count;
+    src.child_count = [&, count](prism::TreeNodeId id) {
+        if (id == 2) ++pulls;
+        return count(id);
+    };
+    prism::TreeController ctrl(std::move(src));
+    ctrl.expand(1);
+    CHECK(pulls == 0);
+    ctrl.expand(2);
+    CHECK(pulls == 1);
+    CHECK(ctrl.rows.size() == 4);
+}
+
+TEST_CASE("collapse hides the children; the state survives a refresh") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.expand(2);
+    ctrl.refresh();
+    CHECK(ctrl.rows.size() == 4);
+    ctrl.collapse(2);
+    CHECK_FALSE(ctrl.is_expanded(2));
+    CHECK(ctrl.rows.size() == 3);
+}
+
+TEST_CASE("expand of an unknown id or a leaf does nothing") {
+    FixtureTree data;
+    prism::TreeController ctrl(prism::wrap_tree_storage(data));
+    ctrl.expand(99);
+    ctrl.expand(3);
+    ctrl.collapse(99);
+    CHECK_FALSE(ctrl.is_expanded(99));
+    CHECK_FALSE(ctrl.is_expanded(3));
+    CHECK_FALSE(ctrl.is_expanded(1));
+    CHECK(ctrl.rows.size() == 1);
+}

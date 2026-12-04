@@ -336,6 +336,13 @@ struct BoundTree {
         auto snapshot = dispatch_sync_read<std::vector<prism::ui::TreeRow>>([p](){ return snapshot_tree_rows(p); });
         return tree_rows_to_pylist(snapshot);
     }
+    void expand(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->expand(id); }); } }
+    void collapse(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->collapse(id); }); } }
+    bool is_expanded(prism::ui::TreeNodeId id) const {
+        if (!ctrl) return false;
+        auto* p = ctrl;
+        return dispatch_sync_read<bool>([p, id] { return p->is_expanded(id); });
+    }
     std::string get_filter() const {
         if (!ctrl) return {};
         auto* p = ctrl;

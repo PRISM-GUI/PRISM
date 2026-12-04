@@ -100,7 +100,10 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `on_move` | `std::function<void(node, target, ui::TreeDrop)>` | set: the user drags nodes; you move them in your data |
 | `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
 | `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
-| `refresh()` | | reads the source again, after you changed it |
+| `refresh()` | | reads the source again, after you changed it; open nodes whose id still exists stay open |
+| `expand(id)` | | opens the node and the nodes above it; a lazy source's `child_count` and `child_at` are called as for a click. An unknown id or a leaf does nothing. It does not scroll |
+| `collapse(id)` | | closes the node; an unknown id does nothing |
+| `is_expanded(id)` | `bool` | whether the node is open |
 
 `ui::TreeDrop` is `Before`, `After` or `Inside`.
 
@@ -116,6 +119,19 @@ holds every word typed there, ignoring case, and the nodes holding them, opened.
 node that holds no match shows closed, and opens to all its children. Clearing the box
 brings the rows back as they were. In Python, `vb.tree(self.files, filter=True)`; the
 handle's `filter` holds the text.
+
+## Open the node the app cares about
+
+A debugger opens the stopped thread by itself:
+
+```cpp
+controller.expand(stopped_thread_id);   // its frames are asked for now, as for a click
+controller.selected.set(top_frame_id);
+```
+
+There is no "expanded" callback: a source that loads children on demand does it in
+`child_count`, which runs when a node opens, by the user or by `expand`. Finding a node's
+ancestors walks the source from the roots until the id turns up.
 
 ## Using it
 

@@ -288,9 +288,13 @@ above the header.
 
 Handle: `refresh()`, `selected` (an id or `None`; assignable), `selection` (every selected id),
 `observe_selection(cb)`, `observe_activate(cb)` (`cb(id)` when a row is activated: a double
-click or Enter; a single click only selects), `rows()` (the visible rows as
+click or Enter; a single click only selects), `expand(id)` (opens the node and its ancestors, asking
+the source for the children as a click does; an unknown id or a leaf does nothing; it does not
+scroll), `collapse(id)`, `is_expanded(id)` (open nodes survive `refresh()`; `expand` and `collapse`
+run on any thread, `is_expanded` is a dispatched read), `rows()` (the visible rows as
 `TreeRow(label, depth, has_children, expanded, selected)`). `prism.TreeHandle(source)` is a
-standalone tree, for tests.
+standalone tree, for tests. To open the node the app cares about: `tree.expand(thread_id)`, then
+`tree.selected = frame_id`.
 
 ### Plots
 

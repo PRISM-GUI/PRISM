@@ -636,6 +636,14 @@ static void bind_tree_table(nb::module_& m) {
         }, nb::arg("callback"),
            "cb(node_id) when a row is opened: double-clicked, or Enter on the current row. Any "
            "thread. The subscription lives as long as this handle (or its Model) does.")
+        .def("expand", &BoundTree::expand, nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
+             "children show, pulled from the source as a click pulls them. An unknown id or a leaf "
+             "does nothing (no exception). It does not scroll.")
+        .def("collapse", &BoundTree::collapse, nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Closes the node; an unknown id does nothing.")
+        .def("is_expanded", &BoundTree::is_expanded, nb::arg("node_id"),
+             "Any thread; dispatched read. Whether the node is open (False for an unknown id).")
         .def("rows", &BoundTree::rows,
              "Any thread; dispatched read. Returns the visible rows as a list of TreeRow "
              "namedtuples (label, depth, has_children, expanded, selected).");
@@ -645,6 +653,19 @@ static void bind_tree_table(nb::module_& m) {
         .def(nb::init<nb::object>(), nb::arg("source"))
         .def("refresh", [](TreeHandle& h){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p](){ p->refresh(); }); },
              "Any thread; posted to the logic thread. Re-pulls rows from the tree source.")
+        .def("expand", [](TreeHandle& h, prism::ui::TreeNodeId id){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p, id](){ p->expand(id); }); },
+             nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
+             "children show, pulled from the source as a click pulls them. An unknown id or a leaf "
+             "does nothing (no exception). It does not scroll.")
+        .def("collapse", [](TreeHandle& h, prism::ui::TreeNodeId id){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p, id](){ p->collapse(id); }); },
+             nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Closes the node; an unknown id does nothing.")
+        .def("is_expanded", [](TreeHandle& h, prism::ui::TreeNodeId id){
+            auto* p = h.ctrl.get();
+            return dispatch_sync_read<bool>([p, id](){ return p->is_expanded(id); });
+         }, nb::arg("node_id"),
+             "Any thread; dispatched read. Whether the node is open (False for an unknown id).")
         .def("rows", [](TreeHandle& h){
             auto* p = h.ctrl.get();
             auto snapshot = dispatch_sync_read<std::vector<prism::ui::TreeRow>>([p](){ return snapshot_tree_rows(p); });

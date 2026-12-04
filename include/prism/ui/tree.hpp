@@ -402,6 +402,25 @@ public:
         for (auto& r : fresh) rows.push_back(r);
     }
 
+    // Opens `id` and the nodes above it, so its children show, pulled from the source the way a
+    // click pulls them. An unknown id or a leaf does nothing. It does not scroll.
+    // simplify: finds the ancestors by walking the source from the roots until `id` turns up,
+    // which on a huge lazy tree pulls every branch visited; add a parent callback to the
+    // source when that costs.
+    void expand(TreeNodeId id) {
+        auto path = path_to(id);
+        if (path.empty() || !source_.has_children(id)) return;
+        expanded_.insert(path.begin(), path.end());
+        refresh();
+    }
+
+    // Closes `id` (its descendants keep their own state). An unknown id does nothing.
+    void collapse(TreeNodeId id) {
+        if (expanded_.erase(id) > 0) refresh();
+    }
+
+    [[nodiscard]] bool is_expanded(TreeNodeId id) const { return expanded_.contains(id); }
+
     [[nodiscard]] bool renaming() const { return rename_.has_value(); }
 
     // A click on row `index` at `mb` (row-local), in a row `row_w` wide: on one of the row's
@@ -632,6 +651,24 @@ private:
         selection.set({id});
         populate_detail(id);
         refresh();
+    }
+
+    // `id` and every node above it, root first (empty: `id` is not in the tree).
+    std::vector<TreeNodeId> path_to(TreeNodeId id) const {
+        for (size_t i = 0; i < source_.root_count(); ++i)
+            if (auto p = path_below(source_.root_at(i), id); !p.empty()) return p;
+        return {};
+    }
+
+    std::vector<TreeNodeId> path_below(TreeNodeId node, TreeNodeId id) const {
+        if (node == id) return {node};
+        if (!source_.has_children(node)) return {};
+        for (size_t i = 0; i < source_.child_count(node); ++i)
+            if (auto p = path_below(source_.child_at(node, i), id); !p.empty()) {
+                p.insert(p.begin(), node);
+                return p;
+            }
+        return {};
     }
 
     void set_current(TreeNodeId id) {
