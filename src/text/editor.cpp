@@ -341,7 +341,7 @@ bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
     case keys::home: move(word ? Position{0, 0} : view.visual_line(caret_).begin, shift); return true;
     case keys::end: move(word ? doc_.end() : view.visual_line(caret_).end, shift); return true;
     case keys::backspace:
-        if (options_.rich && leave_block()) return true;
+        if (options_.rich && !options_.read_only && leave_block()) return true;
         if (has_selection) erase(selection());
         else erase({word ? prev_word(caret_) : prev_char(caret_), caret_});
         return true;

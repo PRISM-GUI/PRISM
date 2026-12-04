@@ -535,7 +535,7 @@ ViewBuilder::TextHandle ViewBuilder::code_editor(text::Document& doc, std::strin
     return text_editor(doc, {.view = {.family = render::FontRole::Mono, .wrap = false,
                                       .highlighter = language.empty() ? nullptr : text::highlighter(language),
                                       .line_numbers = true, .current_line = true, .minimap = true},
-                             .read_only = read_only, .tab_inserts = true, .auto_indent = true, .match_brackets = true,
+                             .read_only = read_only, .tab_inserts = !read_only, .auto_indent = true, .match_brackets = true,
                              .complete = text::document_words(language.empty() ? nullptr : &text::language(language))});
 }
 

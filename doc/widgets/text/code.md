@@ -105,7 +105,7 @@ and delete do nothing; the caret, selection, copy, find, scrolling and gutter pr
 
 `doc.set_line_notes({{block, text}, ...})` draws a muted note two characters after the end of
 each line (after the last row of a wrapped line), clipped at the view's right edge. A note is not
-part of the text: it is not selected or copied and moves nothing. Each call replaces all notes and
+part of the text: it is not selected or copied and moves nothing. Notes on the same line are joined, two spaces apart. Each call replaces all notes and
 they do not follow edits, so clear them with `set_line_notes({})` when execution resumes.
 
 ```cpp

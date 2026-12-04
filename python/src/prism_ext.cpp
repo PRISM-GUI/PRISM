@@ -532,7 +532,7 @@ static void bind_plot(nb::module_& m) {
         .def("set_line_notes", &BoundDocument::set_line_notes, nb::arg("notes"),
              "Replace the notes drawn after the end of lines, as [(block, text)]: a debugger's inline "
              "values (\"x = 42\"). Muted, after the line's last row, clipped at the view's right edge; "
-             "not part of the text, not selected or copied. They do NOT follow edits: set them again, "
+             "not part of the text, not selected or copied; several on one line are joined with two spaces. They do NOT follow edits: set them again, "
              "or [] to clear them (on every resume). Any thread: posted.")
         .def("set_paused_line", &BoundDocument::set_paused_line, nb::arg("block").none(),
              "Shade the whole line `block` and put an arrow in its gutter (the line a debugger is "
@@ -812,6 +812,7 @@ static void bind_view(nb::module_& m) {
                                nb::object preview_shown, bool read_only) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
+                    if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
                     // Run on each build of the preview, on the logic thread; PyHolder releases the
                     // callable safely from any thread.
                     auto holder = std::make_shared<PyHolder>(nb::cast<nb::callable>(preview));
@@ -837,7 +838,7 @@ static void bind_view(nb::module_& m) {
              "preview_shown: a bool field (prism.field(True)) holding whether it shows, or where it "
              "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor. "
              "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
-             "scrolling and gutter clicks work. Not with a preview.")
+             "scrolling and gutter clicks work. Not with a preview (ValueError).")
         .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
                 if (rows > 0) std::move(handle).rows(rows);

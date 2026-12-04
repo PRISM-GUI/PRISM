@@ -260,22 +260,25 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
 namespace {
 // A dot, hollow, with a white "=" inside, or a diamond: each readable at 1x and unlike the others.
 void draw_breakpoint(render::DrawList& dl, Point dot, float radius, GutterMarkKind kind, const ui::Theme& theme) {
-    const float r = radius * 1.5f, x = dot.x.raw(), y = dot.y.raw();
+    const float r = radius * 1.5f, x = std::round(dot.x.raw()), y = std::round(dot.y.raw());
     switch (kind) {
     case GutterMarkKind::breakpoint: dl.circle(dot, r, theme.breakpoint); break;
     case GutterMarkKind::breakpoint_disabled: dl.circle(dot, radius * 1.4f, theme.breakpoint, 1.5f); break;
     case GutterMarkKind::breakpoint_conditional: {
-        const float half = 0.55f * r;
+        // Whole pixels: a bar between two rows is a grey smear at 1x. Three rows apart, because the SDL
+        // backend draws a rect one row taller than asked, and the bars must stay two.
+        const float half = std::max(2.f, std::round(0.55f * r));
         const render::Color white = render::Color::rgba(255, 255, 255);
-        dl.circle(dot, r, theme.breakpoint);
-        dl.filled_rect(Rect{Point{X{x - half}, Y{y - 1.5f}}, Size{Width{2.f * half}, Height{1.f}}}, white);
-        dl.filled_rect(Rect{Point{X{x - half}, Y{y + 0.5f}}, Size{Width{2.f * half}, Height{1.f}}}, white);
+        dl.circle(Point{X{x}, Y{y}}, r, theme.breakpoint);
+        dl.filled_rect(Rect{Point{X{x - half}, Y{y - 3.f}}, Size{Width{2.f * half}, Height{1.f}}}, white);
+        dl.filled_rect(Rect{Point{X{x - half}, Y{y}}, Size{Width{2.f * half}, Height{1.f}}}, white);
         break;
     }
     case GutterMarkKind::logpoint: {
         const float h = 1.25f * r;
-        dl.filled_polygon({Point{X{x}, Y{y - h}}, Point{X{x - h}, Y{y}}, Point{X{x + h}, Y{y}}, Point{X{x}, Y{y + h}}},
-                          theme.breakpoint);
+        // Two triangles, not one strip: the software rasterizer fills a polygon's points as an outline.
+        dl.filled_polygon({Point{X{x}, Y{y - h}}, Point{X{x - h}, Y{y}}, Point{X{x + h}, Y{y}}}, theme.breakpoint);
+        dl.filled_polygon({Point{X{x - h}, Y{y}}, Point{X{x + h}, Y{y}}, Point{X{x}, Y{y + h}}}, theme.breakpoint);
         break;
     }
     }
@@ -304,10 +307,22 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
     }
 }
 
+namespace {
+// A block's notes in one, two spaces apart.
+std::string notes_of(const std::vector<LineNote>& notes, std::size_t block) {
+    std::string joined;
+    for (const LineNote& n : notes)
+        if (n.block == block) joined += (joined.empty() ? "" : "  ") + n.text;
+    return joined;
+}
+} // namespace
+
+// simplify: a note does not count in the widest line, so one on the longest line cannot be
+// scrolled into view without wrapping; widen widest_ by notes when an app needs the whole value.
 void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                            const ui::Theme& theme, float dx) const {
-    const auto note = std::ranges::find(doc_.line_notes(), i, &LineNote::block);
-    if (note == doc_.line_notes().end()) return;
+    const std::string note = notes_of(doc_.line_notes(), i);
+    if (note.empty()) return;
     const Line& last = l.lines.back();
     const render::FontStyle font{style_.family};
     const float text_end = last.runs.empty() ? 0.f : last.runs.back().x + last.runs.back().width;
@@ -315,7 +330,7 @@ void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayou
     const float column = options_.padding + gutter_ + dx;
     const float row_h = ui::line_height(style_.measurer, style_.size, font);
     dl.clip_push(Point{X{column}, Y{top + last.y}}, Size{Width{width}, Height{last.height}});   // origin moves to the clip's
-    dl.text(note->text, Point{X{text_left(l) + dx - column + text_end + gap}, Y{last.height - row_h}}, style_.size,
+    dl.text(note, Point{X{text_left(l) + dx - column + text_end + gap}, Y{last.height - row_h}}, style_.size,
             theme.line_note, 0.f, render::TextAnchor::TopLeft, font);
     dl.clip_pop();
 }

@@ -6089,6 +6089,20 @@ def test_code_editor_read_only_ignores_edits_the_writable_one_takes():
     assert r.doc.text == "alpha"
 
 
+def test_code_editor_read_only_with_a_preview_is_refused(capfd):
+    """The preview's editor is built apart and would stay editable, so the pair is an error (reported
+    from the view, like any error raised while it builds)."""
+
+    class M(Model):
+        doc = prism.document("alpha")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "markdown", preview=lambda v: v.text_view(self.doc), read_only=True)
+
+    prism._texts(M())
+    assert "read_only cannot be combined with preview" in capfd.readouterr().err
+
+
 def test_document_line_notes_are_drawn_and_replaced():
     """set_line_notes([(block, text)]) shows each note after its line; set_line_notes([]) clears them;
     the text is not touched."""

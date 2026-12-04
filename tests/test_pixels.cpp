@@ -795,6 +795,72 @@ void check_line_note_after_the_text(float scale) {
 TEST_CASE("a line note starts right of its line's text and stays on that line, at 1x") { check_line_note_after_the_text(1.f); }
 TEST_CASE("a line note starts right of its line's text and stays on that line, at 2x (HiDPI)") { check_line_note_after_the_text(2.f); }
 
+namespace {
+
+bool is_white(const std::uint8_t* p) { return p[0] > 235 && p[1] > 235 && p[2] > 235; }
+bool is_red(const std::uint8_t* p) { return p[0] > 180 && p[1] < 110 && p[2] < 110; }
+
+struct RedBox { int x0 = 1 << 30, x1 = -1, y0 = 1 << 30, y1 = -1; };
+
+// The red ink in the gutter beside the second line.
+RedBox gutter_red(const Frame& f, ChangedLines& model, int s) {
+    const core::Rect line = model.shown->caret_rect({1, 0});
+    RedBox box;
+    for (int y = static_cast<int>(line.origin.y.raw() * s); y < static_cast<int>((line.origin.y.raw() + line.extent.h.raw()) * s); ++y)
+        for (int x = 0; x < static_cast<int>(line.origin.x.raw() * s); ++x)
+            if (is_red(f.at(x, y))) {
+                box.x0 = std::min(box.x0, x); box.x1 = std::max(box.x1, x);
+                box.y0 = std::min(box.y0, y); box.y1 = std::max(box.y1, y);
+            }
+    return box;
+}
+
+// A conditional breakpoint: a red dot with two separate white bars across it.
+void check_conditional_breakpoint(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    (void)rig.render<ChangedLines>(tree, scale, "cond-plain");
+    model.doc.set_gutter_marks({text::GutterMark{1, text::GutterMarkKind::breakpoint_conditional}});
+    const Frame f = rig.render<ChangedLines>(tree, scale, "cond-shown");
+    const int s = device_scale(f);
+    const RedBox dot = gutter_red(f, model, s);
+    REQUIRE(dot.x1 > dot.x0);
+    int runs = 0;
+    bool in_bar = false;
+    for (int y = dot.y0; y <= dot.y1; ++y) {
+        int white = 0;
+        for (int x = dot.x0; x <= dot.x1; ++x) white += is_white(f.at(x, y));
+        const bool bar = white >= 3 * s;
+        if (bar && !in_bar) ++runs;
+        in_bar = bar;
+    }
+    INFO("scale " << scale << ": dot " << dot.x0 << ".." << dot.x1 << " x " << dot.y0 << ".." << dot.y1);
+    CHECK(runs == 2);
+}
+
+// A logpoint: red in all four quarters of its diamond.
+void check_logpoint_diamond(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    model.doc.set_gutter_marks({text::GutterMark{1, text::GutterMarkKind::logpoint}});
+    const Frame f = rig.render<ChangedLines>(tree, scale, "logpoint");
+    const int s = device_scale(f);
+    const RedBox d = gutter_red(f, model, s);
+    REQUIRE(d.x1 > d.x0);
+    const int cx = (d.x0 + d.x1) / 2, cy = (d.y0 + d.y1) / 2, reach = std::max(1, (d.x1 - d.x0) * 3 / 20);
+    for (const auto& [dx, dy] : {std::pair{-1, -1}, {1, -1}, {-1, 1}, {1, 1}})
+        CHECK(is_red(f.at(cx + dx * reach, cy + dy * reach)));
+}
+
+} // namespace
+
+TEST_CASE("a conditional breakpoint shows two separate white bars in its dot, at 1x") { check_conditional_breakpoint(1.f); }
+TEST_CASE("a conditional breakpoint shows two separate white bars in its dot, at 2x (HiDPI)") { check_conditional_breakpoint(2.f); }
+TEST_CASE("a logpoint is a whole red diamond, at 1x") { check_logpoint_diamond(1.f); }
+TEST_CASE("a logpoint is a whole red diamond, at 2x (HiDPI)") { check_logpoint_diamond(2.f); }
+
 TEST_CASE("a backwards peer selection is tinted the same") {
     Rig rig;
     const text::PeerMark forward = second_word();

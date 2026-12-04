@@ -6,6 +6,7 @@
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <prism/text/editor.hpp>
+#include <prism/raster/canvas.hpp>
 #include <prism/text/highlight.hpp>
 
 #include <algorithm>
@@ -930,7 +931,8 @@ TEST_CASE("vb.code_editor(read_only): typing, paste, delete and cut do nothing; 
     send(input::TextInput{"x"});
     send(input::Paste{"pasted"});
     send(input::KeyPress{input::keys::enter, 0});
-    send(input::KeyPress{input::keys::tab, 0});
+    CHECK_FALSE(m.shown->handle(input::KeyPress{input::keys::tab, 0}, &clip));   // not swallowed: focus moves on
+    CHECK_FALSE(m.shown->handle(input::KeyPress{input::keys::tab, input::mods::shift}, &clip));
     send(input::KeyPress{input::keys::delete_, 0});
     send(input::KeyPress{input::keys::backspace, 0});
     CHECK(m.doc.text() == "int a;\nint b;");
@@ -1052,9 +1054,58 @@ TEST_CASE("a conditional breakpoint is a red dot with a mark inside; a logpoint 
     CHECK(std::holds_alternative<render::Circle>(conditional[0]));
     CHECK(std::holds_alternative<render::FilledRect>(conditional[1]));
 
-    REQUIRE(logpoint.size() == 1);
-    const auto* diamond = std::get_if<render::FilledPolygon>(&logpoint[0]);
-    REQUIRE(diamond);
-    CHECK(diamond->color == theme.breakpoint);
+    REQUIRE(logpoint.size() == 2);   // two triangles
+    for (const auto& half : logpoint) {
+        const auto* triangle = std::get_if<render::FilledPolygon>(&half);
+        REQUIRE(triangle);
+        CHECK(triangle->points.size() == 3);
+        CHECK(triangle->color == theme.breakpoint);
+    }
     CHECK(circles_of(dl, theme.breakpoint).size() == 2);   // the plain dot and the conditional's, not the logpoint's
+}
+
+TEST_CASE("a logpoint's diamond fills whole on the software rasterizer, which fills a polygon as an outline") {
+    Document doc{"alpha\nbeta"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_gutter_marks({{1, GutterMarkKind::logpoint}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    constexpr int w = 400, h = 210;
+    std::vector<std::uint32_t> px(w * h);
+    raster::Canvas canvas{px, w, h, w};
+    canvas.clear(core::Color::rgba(0, 0, 0));
+    float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
+    for (const auto& c : dl.commands)
+        if (auto* p = std::get_if<render::FilledPolygon>(&c); p && p->color == theme.breakpoint) {
+            canvas.filled_polygon(p->points, p->color);
+            for (const auto& q : p->points) {
+                x0 = std::min(x0, q.x.raw()); x1 = std::max(x1, q.x.raw());
+                y0 = std::min(y0, q.y.raw()); y1 = std::max(y1, q.y.raw());
+            }
+        }
+    REQUIRE(x1 > x0);
+    const float cx = 0.5f * (x0 + x1), cy = 0.5f * (y0 + y1), reach = 0.3f * (x1 - x0) / 2.f;
+    for (const auto& [dx, dy] : {std::pair{-1.f, -1.f}, {1.f, -1.f}, {-1.f, 1.f}, {1.f, 1.f}}) {
+        INFO("quarter " << dx << ", " << dy);
+        const int x = static_cast<int>(cx + dx * reach), y = static_cast<int>(cy + dy * reach);
+        CHECK(px[static_cast<std::size_t>(y) * w + x] != 0xFF000000u);
+    }
+}
+
+TEST_CASE("a read-only rich editor's Backspace does not turn a heading into a paragraph") {
+    Document doc{"title"};
+    doc.set_kind(0, BlockKind::heading, 1);
+    Editor ed{doc, {.read_only = true, .rich = true}};
+    (void)ed.handle(input::KeyPress{input::keys::backspace, 0}, nullptr);
+    CHECK(doc[0].kind == BlockKind::heading);
+}
+
+TEST_CASE("several notes on one line are joined into one, two spaces apart") {
+    Document doc{"for i in r: x = f(i)"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_line_notes({{0, "i = 3"}, {0, "x = 9"}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    CHECK(text_cmd(dl, "i = 3  x = 9") != nullptr);
 }
