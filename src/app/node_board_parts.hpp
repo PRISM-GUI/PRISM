@@ -9,6 +9,19 @@
 #include <functional>
 #include <optional>
 
+namespace prism::nodes {
+// What the node board may reach in a Diagram: its graph and the callbacks. Diagram's friend.
+struct DiagramBoard {
+    static Graph& graph(Diagram& d) { return d.graph(); }
+    static const std::vector<TidyLink>& links(const Diagram& d) { return d.links(); }
+    static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
+        return d.tidy_places(sizes);
+    }
+    static void pressed(const Diagram& d, CardId id, int clicks) { d.pressed(id, clicks); }
+    static void activate(const Diagram& d, CardId id) { d.activate(id); }
+};
+} // namespace prism::nodes
+
 namespace prism::app::node_board_detail {
 
 constexpr float dot_side = 12.f;

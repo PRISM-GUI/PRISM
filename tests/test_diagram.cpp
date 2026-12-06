@@ -6,6 +6,7 @@
 #include <prism/app/widget_tree.hpp>
 #include <prism/nodes/diagram.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <optional>
 #include <vector>
@@ -164,3 +165,96 @@ TEST_CASE("Delete on a selected card removes nothing") {
     CHECK(f.m.diagram.cards().size() == 4);
     CHECK(f.text_at("main"));
 }
+
+TEST_CASE("a link draws an arrowhead whose tip is the wire's target end, backward links too") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.parse);
+    f.m.diagram.link(f.m.run, f.m.main);
+    f.frame();
+    const auto wires = f.all<Polyline>();
+    const auto heads = f.all<FilledPolygon>();
+    REQUIRE(wires.size() == 2);
+    for (const auto& w : wires) {
+        const Point tip = w.points.back();
+        const bool has_head = std::ranges::any_of(heads, [&](const FilledPolygon& h) {
+            return h.points.size() == 3 && std::ranges::any_of(h.points, [&](Point p) {
+                return p.x.raw() == doctest::Approx(tip.x.raw()) && p.y.raw() == doctest::Approx(tip.y.raw());
+            });
+        });
+        CHECK(has_head);
+    }
+}
+
+TEST_CASE("of two callers the upper card meets the upper slot, whatever the link order") {
+    Fixture f;
+    f.m.diagram.link(f.m.load, f.m.run);    // the lower caller first
+    f.m.diagram.link(f.m.parse, f.m.run);
+    f.frame();
+    const auto wires = f.all<Polyline>();
+    REQUIRE(wires.size() == 2);
+    const auto& from_load = wires[0];
+    const auto& from_parse = wires[1];
+    REQUIRE(from_load.points.front().y.raw() > from_parse.points.front().y.raw());
+    CHECK(from_parse.points.back().y.raw() < from_load.points.back().y.raw());
+}
+
+TEST_CASE("a link to an unknown card changes nothing") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, 999);
+    f.m.diagram.link(999, f.m.main);
+    f.frame();
+    CHECK(f.all<Polyline>().empty());
+    f.m.diagram.link(f.m.main, f.m.parse);
+    f.frame();
+    CHECK(f.all<Polyline>().size() == 1);
+}
+
+TEST_CASE("a card moved by hand stays where it was put until the next tidy") {
+    Fixture f;
+    const Point start = f.m.diagram.position(f.m.parse);
+    const Point grab = f.on_title("parse");
+    route_event(f.tree, f.snap.get(), MouseButton{grab, buttons::left, true});
+    f.frame();
+    route_event(f.tree, f.snap.get(), MouseMove{grab + Offset{DX{40.f}, DY{30.f}}, 1, 1});
+    f.frame();
+    route_event(f.tree, f.snap.get(), MouseButton{grab + Offset{DX{40.f}, DY{30.f}}, buttons::left, false});
+    f.frame();
+    const Point moved = f.m.diagram.position(f.m.parse);
+    CHECK(moved.x.raw() > start.x.raw());
+    f.after(500);
+    CHECK(f.m.diagram.position(f.m.parse).x.raw() == doctest::Approx(moved.x.raw()));
+    f.m.diagram.tidy();
+    f.frame();
+    f.after(100);
+    f.after(300);
+    f.after(1);
+    CHECK(f.m.diagram.position(f.m.parse).x.raw() != doctest::Approx(moved.x.raw()));
+}
+
+TEST_CASE("tidy with no pins on a cycle ends and places both cards apart") {
+    Fixture f;
+    f.m.diagram.link(f.m.parse, f.m.load);
+    f.m.diagram.link(f.m.load, f.m.parse);
+    f.m.diagram.tidy();
+    f.frame();
+    f.after(100);
+    f.after(300);
+    f.after(1);
+    const Point a = f.m.diagram.position(f.m.parse), b = f.m.diagram.position(f.m.load);
+    CHECK((a.x.raw() != doctest::Approx(b.x.raw()) || a.y.raw() != doctest::Approx(b.y.raw())));
+    if (const auto wake = f.tree.next_wake()) f.tree.tick(*wake);
+    f.after(300);
+    CHECK_FALSE(f.tree.next_wake());
+}
+
+// The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
+template <class D> concept ExposesGraph = requires(D& d) { d.graph(); };
+template <class D> concept ExposesLinks = requires(D& d) { d.links(); };
+template <class D> concept ExposesTidyPlaces = requires(D& d) { d.tidy_places({}); };
+template <class D> concept FiresPressed = requires(D& d) { d.pressed(nodes::CardId{}, 1); };
+template <class D> concept FiresActivate = requires(D& d) { d.activate(nodes::CardId{}); };
+static_assert(!ExposesGraph<nodes::Diagram>);
+static_assert(!ExposesLinks<nodes::Diagram>);
+static_assert(!ExposesTidyPlaces<nodes::Diagram>);
+static_assert(!FiresPressed<nodes::Diagram>);
+static_assert(!FiresActivate<nodes::Diagram>);

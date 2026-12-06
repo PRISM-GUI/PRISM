@@ -1,5 +1,6 @@
 #include <prism/nodes/diagram.hpp>
 
+// Graph::emplace builds a card's view hook, which needs the complete ViewBuilder (and so WidgetTree).
 #include <prism/app/widget_tree.hpp>
 #include <prism/ui/delegate.hpp>
 
@@ -39,6 +40,7 @@ CardId Diagram::add(CardOptions opt) {
 }
 
 void Diagram::link(CardId from, CardId to) {
+    if (!cards_.contains(from) || !cards_.contains(to)) return;
     const TidyLink l{from, to};
     const bool known = std::ranges::any_of(links_, [&](const TidyLink& k) { return k.from == from && k.to == to; });
     if (known) return;

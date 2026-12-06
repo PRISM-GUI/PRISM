@@ -180,7 +180,7 @@ bool activates(const input::InputEvent& ev) {
 
 // Enter on a diagram's selected card: the app's on_activate.
 void activate_selected(const NodeBoardParts& parts) {
-    if (parts.diagram && parts.selected.node) parts.diagram->activate(*parts.selected.node);
+    if (parts.diagram && parts.selected.node) nodes::DiagramBoard::activate(*parts.diagram, *parts.selected.node);
 }
 
 bool zooms(const input::InputEvent& ev) {
@@ -265,7 +265,7 @@ void NodeGrip::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
         set_selection(*parts, n, {.wire = {}, .node = id});
         if (parts->glide) parts->glide->legs.erase(id);   // grabbed: it stays where the hand puts it
         tree.set_focused(parts->background_id);   // the board takes Delete
-        if (parts->diagram) parts->diagram->pressed(id, std::get<input::MouseButton>(ev).clicks);
+        if (parts->diagram) nodes::DiagramBoard::pressed(*parts->diagram, id, std::get<input::MouseButton>(ev).clicks);
     }
     if (!press) return drop_guides(*parts);
     const auto d = dragged_by(press, ev, n);
@@ -448,7 +448,7 @@ void forget_removed_nodes(NodeBoardParts& parts) {
 
 WidgetId ViewBuilder::node_board(nodes::Graph& graph) { return board_of(graph, nullptr); }
 
-WidgetId ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(diagram.graph(), &diagram); }
+WidgetId ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(nodes::DiagramBoard::graph(diagram), &diagram); }
 
 WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
     placed_.insert(&graph.structure);

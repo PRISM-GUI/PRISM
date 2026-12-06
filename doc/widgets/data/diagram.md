@@ -19,9 +19,11 @@ namespace nodes = prism::nodes;
 
 ## A call graph
 
-Add the cards, then link them. A link runs from the right edge of the caller to the left edge of
-the callee; when several meet at one card they arrive spread down its edge. A link from a card
-to itself, a recursion, is kept but not drawn.
+Add the cards, then link them. A link runs left to right: from the right edge of the caller to the
+left edge of the callee, with an arrowhead at the callee, so a link back to a card on its left
+still shows which way it points. When several links meet at one card they arrive spread down its
+edge, ordered by the height of the card at their other end. A link from a card to itself, a
+recursion, is kept but not drawn; a link naming an unknown card is ignored.
 
 ```cpp
 struct CallGraph {

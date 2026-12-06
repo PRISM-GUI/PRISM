@@ -121,22 +121,28 @@ const Probe* shown_probe(const NodeBoardParts& parts) {
 
 namespace {
 
-// How far down an edge the link `i` of `kept` meets it, among those of `kept` that `same` says
-// share the card: the k-th of n links is at (k + 1) / (n + 1) of the edge's height.
-float spread(const std::vector<nodes::TidyLink>& kept, std::size_t i, const auto& same) {
-    const auto n = std::ranges::count_if(kept, same);
-    const auto before = std::count_if(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(i), same);
-    return static_cast<float>(before + 1) / static_cast<float>(n + 1);
-}
-
 core::Point on_edge(core::Rect card, bool right, float fraction) {
     return {core::X{card.origin.x.raw() + (right ? card.extent.w.raw() : 0.f)},
             core::Y{card.origin.y.raw() + card.extent.h.raw() * fraction}};
 }
 
-// Where each link of a diagram runs: from its source card's right edge to its target's left edge.
-// A card's links on one side are spread down that edge in link order, so many into one card arrive
-// apart. A link to a card with no rect, or to its own, is left out.
+float centre_y(const core::Rect& r) { return r.origin.y.raw() + r.extent.h.raw() / 2.f; }
+
+// Where link `i` of `kept` meets an edge, as a fraction of its height: the links of that card side
+// (`same` says which) are ordered by the y of the card at their other end (`by`), ties in link
+// order, so wires do not cross needlessly; the k-th of n is at (k + 1) / (n + 1).
+float spread(const std::vector<nodes::TidyLink>& kept, std::size_t i, const auto& same, const auto& by) {
+    const auto n = std::ranges::count_if(kept, same);
+    std::size_t rank = 0;
+    for (std::size_t j = 0; j < kept.size(); ++j)
+        if (same(kept[j]) && (by(kept[j]) < by(kept[i]) || (by(kept[j]) == by(kept[i]) && j < i))) ++rank;
+    return static_cast<float>(rank + 1) / static_cast<float>(n + 1);
+}
+
+// Where each link of a diagram runs: from its source card's right edge to its target's left edge,
+// spread down each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
+// simplify: every link ranks against its card's other links on every paint, O(links * links); a
+// call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
 std::vector<std::pair<core::Point, core::Point>> link_ends(const std::vector<nodes::TidyLink>& links,
                                                            const std::map<nodes::NodeId, core::Rect>& rects) {
     std::vector<nodes::TidyLink> kept;
@@ -148,10 +154,30 @@ std::vector<std::pair<core::Point, core::Point>> link_ends(const std::vector<nod
         const auto& l = kept[i];
         const auto leaves = [&](const nodes::TidyLink& x) { return x.from == l.from; };
         const auto enters = [&](const nodes::TidyLink& x) { return x.to == l.to; };
-        out.emplace_back(on_edge(rects.at(l.from), true, spread(kept, i, leaves)),
-                         on_edge(rects.at(l.to), false, spread(kept, i, enters)));
+        const auto target_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.to)); };
+        const auto source_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.from)); };
+        out.emplace_back(on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
+                         on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)));
     }
     return out;
+}
+
+constexpr float arrow_length = 9.f, arrow_half_width = 4.5f;
+
+// A triangle whose tip is the curve's last point, pointing along its last segment.
+std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float scale) {
+    const core::Point tip = curve.back();
+    const core::Point before = *std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
+        return p.x != tip.x || p.y != tip.y;
+    });
+    const float dx = tip.x.raw() - before.x.raw(), dy = tip.y.raw() - before.y.raw();
+    const float len = std::max(std::hypot(dx, dy), 1e-3f);
+    const float ux = dx / len, uy = dy / len;
+    const auto at = [&](float along, float across) {
+        return core::Point{core::X{tip.x.raw() - ux * along * scale - uy * across * scale},
+                           core::Y{tip.y.raw() - uy * along * scale + ux * across * scale}};
+    };
+    return {tip, at(arrow_length, arrow_half_width), at(arrow_length, -arrow_half_width)};
 }
 
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
@@ -159,8 +185,11 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    for (const auto& [from, to] : link_ends(parts.diagram->links(), rects))
-        dl.polyline(nodes::polyline(nodes::wire_curve(from, to)), t.node_wires[0], zoomed(thin_wire, scale, 1.f));
+    for (const auto& [from, to] : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
+        const auto curve = nodes::polyline(nodes::wire_curve(from, to));
+        dl.polyline(curve, t.node_wires[0], zoomed(thin_wire, scale, 1.f));
+        dl.filled_polygon(arrowhead(curve, scale), t.node_wires[0]);
+    }
 }
 
 } // namespace

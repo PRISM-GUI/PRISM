@@ -112,10 +112,10 @@ NodesTab::NodesTab() {
     for (const auto& [from, to] : wires)
         if (!graph.connect(from, to)) assert(false && "the starting patch wires what it may connect");
 
-    const auto main = calls.add({.title = "main", .subtitle = "app.py", .family = "source", .at = {core::X{20}, core::Y{20}}});
-    const auto parse = calls.add({.title = "parse", .subtitle = "parser.py", .family = "math", .at = {core::X{20}, core::Y{140}}});
-    const auto walk = calls.add({.title = "walk", .subtitle = "tree.py", .family = "math", .at = {core::X{20}, core::Y{260}}});
-    const auto emit = calls.add({.title = "emit", .subtitle = "out.py", .family = "display", .at = {core::X{20}, core::Y{380}}});
+    const auto main = calls.add({.title = "main", .subtitle = "app.py", .family = "source", .at = {core::X{20}, core::Y{60}}});
+    const auto parse = calls.add({.title = "parse", .subtitle = "parser.py", .family = "math", .at = {core::X{260}, core::Y{20}}});
+    const auto walk = calls.add({.title = "walk", .subtitle = "tree.py", .family = "math", .at = {core::X{260}, core::Y{140}}});
+    const auto emit = calls.add({.title = "emit", .subtitle = "out.py", .family = "display", .at = {core::X{500}, core::Y{80}}});
     const std::pair<nodes::CardId, nodes::CardId> links[]{{main, parse}, {main, emit}, {parse, walk}, {walk, walk}, {walk, emit}};
     for (const auto& [from, to] : links) calls.link(from, to);
     calls.tidy();
@@ -138,11 +138,12 @@ void NodesTab::view(app::ViewBuilder& vb) {
                 vb.widget(tidy);
                 vb.widget(actual_size);
                 vb.widget(zoom_label);
+                vb.widget(tidy_calls);
             });
-            vb.node_board(graph);
-            vb.widget(calls_note);
-            vb.widget(tidy_calls);
-            vb.diagram(calls);
+            vb.hstack([&] {
+                vb.node_board(graph);
+                vb.diagram(calls);
+            });
         });
     });
 }

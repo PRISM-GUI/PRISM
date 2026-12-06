@@ -34,12 +34,14 @@ public:
     Diagram& operator=(const Diagram&) = delete;
 
     CardId add(CardOptions);
-    // `from` calls, uses, extends... `to`: the link is drawn from the right edge of one card to the
-    // left edge of the other. Linking the same pair again changes nothing; a self-link is kept
-    // but not drawn; a link to a card that is not there is not drawn.
+    // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
+    // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
+    // direction. Linking the same pair again changes nothing; a self-link is kept but not drawn;
+    // a link with an unknown card is ignored.
     void link(CardId from, CardId to);
     void clear();
     std::vector<CardId> cards() const;
+    // An unknown id (never added, or cleared) throws std::out_of_range, here and in position().
     const CardOptions& card(CardId id) const { return cards_.at(id); }
     // Where the card is now (hand moves and tidy included).
     core::Point position(CardId id) const { return graph_.position(id); }
@@ -51,15 +53,15 @@ public:
 
     std::function<void(CardId)> on_click, on_activate;   // activate: a double click, or Enter on the selected card
 
-    // For the board that draws it.
+private:
+    friend struct DiagramBoard;   // the node board's view of it (src/app/node_board_parts.hpp)
+
     Graph& graph() { return graph_; }
-    const Graph& graph() const { return graph_; }
     const std::vector<TidyLink>& links() const { return links_; }
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void pressed(CardId id, int clicks) const;
     void activate(CardId id) const;
 
-private:
     Graph graph_;
     std::map<CardId, CardOptions> cards_;
     std::vector<TidyLink> links_;

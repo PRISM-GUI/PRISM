@@ -103,11 +103,10 @@ struct NodesTab {
                                              "header to move a block, the empty board to pan; Ctrl+wheel zooms, a "
                                              "middle drag pans too. Drag from a port to another to wire them, drag "
                                              "a wire off an input to unplug it. Click a wire or a card, then "
-                                             "Delete, to remove it. Move a slider: the scopes follow.",
+                                             "Delete, to remove it. Move a slider: the scopes follow. The diagram on the right is "
+                                             "read only: click a card, or Enter, to select it; Tidy calls lays it out.",
                                     .wrap = true}};
     nodes::Graph graph;   // owns the patch's nodes: adding and deleting are the same for all of them
-    core::Field<ui::Label<>> calls_note{{.value = "A read-only diagram: a click on a card, or Enter, reports it; "
-                                                  "Tidy lays it out in columns.", .wrap = true}};
     nodes::Diagram calls;   // a call graph of four functions, one of them recursive
     core::Field<ui::Button> tidy_calls{{.text = "Tidy calls", .primary = false}};
     std::vector<nodes::NodeKind> kinds{
