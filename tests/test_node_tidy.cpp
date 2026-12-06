@@ -248,3 +248,41 @@ TEST_CASE("a right-to-left sweep moves the first column to uncross the wires") {
     CHECK(y_of(laid, a) < y_of(laid, c));
     CHECK(y_of(laid, c) < y_of(laid, b));
 }
+
+namespace {
+
+float x_in(const std::map<NodeId, Point>& laid, NodeId id) { return laid.at(id).x.raw(); }
+
+} // namespace
+
+TEST_CASE("tidy of a cycle terminates and puts a before b") {
+    const TidyInput input{.nodes = {1, 2}, .links = {{1, 2}, {2, 1}}, .sizes = {}, .pinned_column = {}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_in(laid, 1) < x_in(laid, 2));
+}
+
+TEST_CASE("a self-link does not move the node") {
+    TidyInput plain{.nodes = {1, 2}, .links = {{1, 2}}, .sizes = {}, .pinned_column = {}};
+    TidyInput looped = plain;
+    looped.links.push_back({1, 1});
+    CHECK(tidy_layout(looped) == tidy_layout(plain));
+}
+
+TEST_CASE("a pinned centre has its callers left and callees right") {
+    const TidyInput input{.nodes = {1, 2, 3, 4},
+                          .links = {{1, 3}, {2, 3}, {3, 4}},
+                          .sizes = {},
+                          .pinned_column = {{3, 0}}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_in(laid, 1) == x_in(laid, 2));
+    CHECK(x_in(laid, 1) < x_in(laid, 3));
+    CHECK(x_in(laid, 3) < x_in(laid, 4));
+}
+
+TEST_CASE("a mutual pair around a pinned centre stays finite") {
+    const TidyInput input{.nodes = {1, 2}, .links = {{1, 2}, {2, 1}}, .sizes = {},
+                          .pinned_column = {{1, 0}}};
+    const auto laid = tidy_layout(input);
+    CHECK(laid.size() == 2);
+    CHECK(std::isfinite(x_in(laid, 2)));
+}

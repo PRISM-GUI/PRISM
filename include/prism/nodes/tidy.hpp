@@ -4,6 +4,7 @@
 #include <prism/nodes/graph.hpp>
 
 #include <map>
+#include <vector>
 
 namespace prism::nodes {
 
@@ -12,6 +13,23 @@ struct TidySpacing {
     float column_gap = 80.f;
     float row_gap = 40.f;
 };
+
+struct TidyLink {
+    NodeId from, to;
+};
+
+// What tidy lays out: plain wiring, with no ports and no positions.
+struct TidyInput {
+    std::vector<NodeId> nodes;            // the drawing order of unwired nodes follows this
+    std::vector<TidyLink> links;          // any direction; cycles and self-links are allowed
+    std::map<NodeId, core::Size> sizes;   // a node left out of it is a point
+    std::map<NodeId, int> pinned_column;  // column relative to the others: callers land to its left
+};
+
+// Where each node of `input` goes, as `tidy_layout(graph, ...)` below, except that self-links are
+// ignored, a cycle is broken by reversing the back edges of a depth-first search started from
+// `nodes` in order, a pinned node keeps its column, and the result's bounding box starts at (0, 0).
+std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing spacing = {});
 
 // Where each node of `graph` goes, as a layered drawing
 // (https://en.wikipedia.org/wiki/Layered_graph_drawing): a node's column is its longest path from

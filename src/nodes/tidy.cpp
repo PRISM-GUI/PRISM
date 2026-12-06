@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -32,25 +33,49 @@ bool has_wires(const Wiring& wiring, std::size_t node) {
     return !wiring.ins[node].empty() || !wiring.outs[node].empty();
 }
 
-Wiring read(const Graph& graph, const std::vector<NodeId>& ids) {
-    std::map<NodeId, std::size_t> index;
-    for (std::size_t i = 0; i < ids.size(); ++i) index[ids[i]] = i;
-
-    Wiring wiring{Neighbours(ids.size()), Neighbours(ids.size())};
-    for (const EdgeId edge : graph.edges()) {
-        const EdgeInfo& info = *graph.edge(edge);
-        const std::size_t from = index.at(info.from.node);
-        const std::size_t to = index.at(info.to.node);
-        wiring.outs[from].push_back(to);
-        wiring.ins[to].push_back(from);
-    }
-    return wiring;
+Neighbours reversed(const Neighbours& neighbours) {
+    Neighbours out(neighbours.size());
+    for (std::size_t from = 0; from < neighbours.size(); ++from)
+        for (const std::size_t to : neighbours[from]) out[to].push_back(from);
+    return out;
 }
 
-// Kahn's order over the wires: a node's depth is one past its deepest source.
-// simplify: cycles are not broken, so the nodes of one (and all after them) stay at depth 0,
-// stacked in the first column. Graph::connect refuses a cycle, so none arises today; if a graph
-// can ever be loaded with one, drop the DFS back edges before this.
+// Depth-first from the nodes in order; an edge into a node still on the stack closes a cycle, so
+// it is turned around.
+Neighbours without_cycles(const Neighbours& outs) {
+    enum class Mark : char { fresh, open, done };
+    std::vector<Mark> mark(outs.size(), Mark::fresh);
+    Neighbours out(outs.size());
+    const auto visit = [&](auto&& self, std::size_t node) -> void {
+        mark[node] = Mark::open;
+        for (const std::size_t to : outs[node]) {
+            if (mark[to] == Mark::open) {
+                out[to].push_back(node);
+                continue;
+            }
+            out[node].push_back(to);
+            if (mark[to] == Mark::fresh) self(self, to);
+        }
+        mark[node] = Mark::done;
+    };
+    for (std::size_t node = 0; node < outs.size(); ++node)
+        if (mark[node] == Mark::fresh) visit(visit, node);
+    return out;
+}
+
+Wiring read(const TidyInput& input) {
+    std::map<NodeId, std::size_t> index;
+    for (std::size_t i = 0; i < input.nodes.size(); ++i) index[input.nodes[i]] = i;
+
+    Neighbours outs(input.nodes.size());
+    for (const TidyLink& link : input.links)
+        if (link.from != link.to) outs[index.at(link.from)].push_back(index.at(link.to));
+    outs = without_cycles(outs);
+    return Wiring{reversed(outs), outs};
+}
+
+// Kahn's order over the wires: a node's depth is one past its deepest source. The wiring is
+// acyclic by now.
 std::vector<std::size_t> depths(const Wiring& wiring) {
     std::vector<std::size_t> pending(wiring.ins.size());
     for (std::size_t i = 0; i < pending.size(); ++i) pending[i] = wiring.ins[i].size();
@@ -68,6 +93,41 @@ std::vector<std::size_t> depths(const Wiring& wiring) {
         }
     }
     return depth;
+}
+
+// simplify: the first pinned node (in `nodes` order) sets the shift of the whole drawing and the
+// other pinned nodes just take their own column, even where that breaks a wire's direction; solve
+// the pins together if two pinned nodes ever need to constrain each other.
+std::vector<std::size_t> pinned_depths(const TidyInput& input, const Wiring& wiring) {
+    const std::vector<std::size_t> depth = depths(wiring);
+    const auto pin = [&](std::size_t i) {
+        const auto at = input.pinned_column.find(input.nodes[i]);
+        return at == input.pinned_column.end() ? std::nullopt : std::optional{at->second};
+    };
+    std::vector<int> column(depth.size());
+    int shift = 0;
+    bool anchored = false;
+    for (std::size_t i = 0; i < depth.size(); ++i)
+        if (const auto at = pin(i); at && !anchored) {
+            shift = *at - static_cast<int>(depth[i]);
+            anchored = true;
+        }
+    for (std::size_t i = 0; i < depth.size(); ++i)
+        column[i] = pin(i).value_or(static_cast<int>(depth[i]) + shift);
+
+    int first = 0;
+    bool any = false;
+    for (std::size_t i = 0; i < column.size(); ++i)
+        if (has_wires(wiring, i) || pin(i)) {
+            first = any ? std::min(first, column[i]) : column[i];
+            any = true;
+        }
+    std::vector<std::size_t> out(column.size());
+    for (std::size_t i = 0; i < column.size(); ++i)
+        out[i] = static_cast<std::size_t>(std::max(column[i], first) - first);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (!has_wires(wiring, i) && !pin(i)) out[i] = 0;
+    return out;
 }
 
 Columns columns_of(const Wiring& wiring, const std::vector<std::size_t>& depth) {
@@ -172,12 +232,6 @@ core::Point top_left(std::span<const core::Point> points) {
     return out;
 }
 
-core::Point graph_top_left(const Graph& graph, std::span<const NodeId> ids) {
-    std::vector<core::Point> at;
-    for (const NodeId id : ids) at.push_back(graph.position(id));
-    return top_left(at);
-}
-
 // Moves the laid-out cards so their bounding box starts where the cards' did.
 std::vector<core::Point> anchored(std::span<const core::Point> placed, core::Point origin) {
     const core::Point start = top_left(placed);
@@ -190,24 +244,40 @@ std::vector<core::Point> anchored(std::span<const core::Point> placed, core::Poi
 
 } // namespace tidy_detail
 
-std::map<NodeId, core::Point> tidy_layout(const Graph& graph,
-                                          const std::map<NodeId, core::Size>& sizes,
-                                          TidySpacing spacing) {
-    const std::vector<NodeId> ids = graph.nodes();
-    if (ids.empty()) return {};
+std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing spacing) {
+    if (input.nodes.empty()) return {};
 
-    const tidy_detail::Wiring wiring = tidy_detail::read(graph, ids);
+    const tidy_detail::Wiring wiring = tidy_detail::read(input);
     tidy_detail::Columns columns =
-        tidy_detail::columns_of(wiring, tidy_detail::depths(wiring));
+        tidy_detail::columns_of(wiring, tidy_detail::pinned_depths(input, wiring));
     tidy_detail::reduce_crossings(columns, wiring);
 
     std::vector<core::Size> cards;
-    for (const NodeId id : ids) cards.push_back(tidy_detail::size_of(sizes, id));
-    const std::vector<core::Point> placed = tidy_detail::anchored(
-        tidy_detail::places(columns, cards, spacing), tidy_detail::graph_top_left(graph, ids));
+    for (const NodeId id : input.nodes) cards.push_back(tidy_detail::size_of(input.sizes, id));
+    const std::vector<core::Point> placed =
+        tidy_detail::anchored(tidy_detail::places(columns, cards, spacing), core::Point{});
 
     std::map<NodeId, core::Point> out;
-    for (std::size_t i = 0; i < ids.size(); ++i) out[ids[i]] = placed[i];
+    for (std::size_t i = 0; i < input.nodes.size(); ++i) out[input.nodes[i]] = placed[i];
+    return out;
+}
+
+std::map<NodeId, core::Point> tidy_layout(const Graph& graph,
+                                          const std::map<NodeId, core::Size>& sizes,
+                                          TidySpacing spacing) {
+    TidyInput input{.nodes = graph.nodes(), .links = {}, .sizes = sizes, .pinned_column = {}};
+    for (const EdgeId edge : graph.edges()) {
+        const EdgeInfo& info = *graph.edge(edge);
+        input.links.push_back({info.from.node, info.to.node});
+    }
+    std::map<NodeId, core::Point> out = tidy_layout(input, spacing);
+    if (out.empty()) return out;
+
+    std::vector<core::Point> at;
+    for (const NodeId id : input.nodes) at.push_back(graph.position(id));
+    const core::Point origin = tidy_detail::top_left(at);
+    const core::Offset shift{origin.x - core::X{}, origin.y - core::Y{}};
+    for (auto& [id, place] : out) place = place + shift;
     return out;
 }
 
