@@ -6860,3 +6860,18 @@ def test_visible_if_rejects_a_flag_that_is_not_a_bool():
     assert isinstance(caught[0], TypeError)
     assert "visible" in str(caught[0])
 
+
+def test_line_notes_take_a_tone_and_reject_an_unknown_one():
+    class M(Model):
+        doc = prism.document("alpha\nbeta")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.set_line_notes([(0, "plain"), (1, "boom", "error")])
+    assert {"plain", "boom"} <= set(prism._texts(m))
+    with pytest.raises(ValueError):
+        m.doc.set_line_notes([(0, "x", "loud")])
+    with pytest.raises(TypeError):
+        m.doc.set_line_notes([(0,)])

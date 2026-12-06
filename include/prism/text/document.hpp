@@ -3,6 +3,7 @@
 #include <prism/core/connection.hpp>
 #include <prism/core/read_log.hpp>
 #include <prism/core/sum_tree.hpp>
+#include <prism/ui/tone.hpp>
 
 #include <compare>
 #include <cstddef>
@@ -109,10 +110,12 @@ struct GutterMark {
 };
 
 // A short text drawn after the end of a block's line: an inline value while a debugger is paused.
-// Not part of the document.
+// Not part of the document. `muted` is the note colour of the theme; the other tones are the
+// colours of a toned list row.
 struct LineNote {
     std::size_t block = 0;
     std::string text;
+    ui::Tone tone = ui::Tone::muted;
     bool operator==(const LineNote&) const = default;
 };
 

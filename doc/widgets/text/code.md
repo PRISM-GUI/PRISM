@@ -108,6 +108,11 @@ each line (after the last row of a wrapped line), clipped at the view's right ed
 part of the text: it is not selected or copied and moves nothing. Notes on the same line are joined, two spaces apart. Each call replaces all notes and
 they do not follow edits, so clear them with `set_line_notes({})` when execution resumes.
 
+A note can carry a tone, `{block, text, ui::Tone::error}`: `normal`, `error`, `warning` and `info`
+are the colours of a toned list row, and the default, `muted`, is the theme's note colour. A debugger
+shows an exception's text on the line it was raised on in the error colour.
+Notes joined on one line are drawn in the most severe of their tones: error, warning, info, normal, muted.
+
 ```cpp
 doc.set_gutter_click([&](const text::Document&, std::size_t block) { toggle(block); doc.set_gutter_marks(dots()); });
 doc.set_paused_line(12);            // execution stopped on line 13
@@ -149,8 +154,8 @@ the observer always give triples: the tag is `None` when the app gave none. In C
 Inline values while paused, a read-only editor for a library file, and the other mark kinds:
 
 ```python
-doc.set_line_notes([(11, "x = 42"), (12, "items = [1, 2, 3]")])   # on each stop
-doc.set_line_notes([])                                             # on resume
+doc.set_line_notes([(11, "x = 42"), (12, "ValueError: bad", "error")])   # on each stop
+doc.set_line_notes([])                                                       # on resume
 doc.set_gutter_marks([(3, "breakpoint-conditional"), (7, "logpoint")])
 
 vb.code_editor(library_doc, "python", read_only=True)

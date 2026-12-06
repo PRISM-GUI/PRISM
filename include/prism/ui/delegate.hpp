@@ -607,7 +607,6 @@ inline void draw_value_text(DrawList& dl, std::string_view text, WidgetNode& nod
 
 // A line of text with a tone, for a log: List<TonedText> in vb.list shows each row in the colour
 // of its tone (Qt's foreground role). Read-only, like a plain string row.
-enum class Tone : uint8_t { normal, muted, error, warning, info };
 
 struct TonedText {
     std::string text;
@@ -623,20 +622,10 @@ struct Widget<TonedText> {
     static float intrinsic_width(const Field<TonedText>& f, const WidgetNode& n) {
         return 8.f + text_width(node_theme(n).measurer, f.get().text, 14.f);
     }
-    static Color color_of(Tone tone, const Theme& t) {
-        switch (tone) {
-            case Tone::muted: return t.text_muted;
-            case Tone::error: return t.error;
-            case Tone::warning: return t.warning;
-            case Tone::info: return t.info;
-            case Tone::normal: break;
-        }
-        return t.text;
-    }
     static void record(DrawList& dl, const Field<TonedText>& field, WidgetNode& node) {
         auto& t = node_theme(node);
         delegate_detail::fill_idle_bg(dl, node, delegate_detail::widget_h(node));
-        dl.text(field.get().text, delegate_detail::make_point(X{4}, Y{4}), 14, color_of(field.get().tone, t));
+        dl.text(field.get().text, delegate_detail::make_point(X{4}, Y{4}), 14, tone_color(field.get().tone, t));
     }
     static void handle_input(Field<TonedText>&, const InputEvent&, WidgetNode&) {}
 };

@@ -533,9 +533,10 @@ static void bind_plot(nb::module_& m) {
              "Call callback([(block, kind, tag)]) on the logic thread after an edit moved or dropped a "
              "breakpoint; not for the app's own set_gutter_marks.")
         .def("set_line_notes", &BoundDocument::set_line_notes, nb::arg("notes"),
-             "Replace the notes drawn after the end of lines, as [(block, text)]: a debugger's inline "
-             "values (\"x = 42\"). Muted, after the line's last row, clipped at the view's right edge; "
-             "not part of the text, not selected or copied; several on one line are joined with two spaces. They do NOT follow edits: set them again, "
+             "Replace the notes drawn after the end of lines, as [(block, text)] or [(block, text, tone)] "
+             "with tone one of normal, muted (the default), error, warning, info; an unknown tone raises "
+             "ValueError: a debugger's inline values (\"x = 42\"). After the line's last row, clipped at the view's right edge; "
+             "not part of the text, not selected or copied; several on one line are joined with two spaces, in the most severe of their tones. They do NOT follow edits: set them again, "
              "or [] to clear them (on every resume). Any thread: posted.")
         .def("set_paused_line", &BoundDocument::set_paused_line, nb::arg("block").none(),
              "Shade the whole line `block` and put an arrow in its gutter (the line a debugger is "

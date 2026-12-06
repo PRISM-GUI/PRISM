@@ -445,10 +445,16 @@ struct BoundDocument {
         if (owner) conn.keep_alive(owner);
         return conn;
     }
-    void set_line_notes(const std::vector<std::pair<std::size_t, std::string>>& notes) {
+    static prism::text::LineNote line_note_of(const nb::object& item) {
+        const nb::tuple t(item);
+        if (t.size() != 2 && t.size() != 3) throw nb::type_error("a line note is (block, text) or (block, text, tone)");
+        const auto tone = t.size() == 3 ? prism_py::tone_from_name(nb::cast<std::string>(t[2])) : prism::ui::Tone::muted;
+        return {nb::cast<std::size_t>(t[0]), nb::cast<std::string>(t[1]), tone};
+    }
+    void set_line_notes(const std::vector<nb::object>& notes) {
         auto* d = &bound();
         std::vector<prism::text::LineNote> converted;
-        for (const auto& [block, text] : notes) converted.push_back({block, text});
+        for (const auto& item : notes) converted.push_back(line_note_of(item));
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_line_notes(converted); });
     }
     void set_paused_line(std::optional<std::size_t> block) {

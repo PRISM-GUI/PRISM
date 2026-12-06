@@ -1109,6 +1109,39 @@ TEST_CASE("a line note is drawn after its line's text, two characters on, in the
     CHECK(text_cmd(cleared, "x = 42") == nullptr);
 }
 
+TEST_CASE("a line note takes the colour of its tone; muted is the note colour") {
+    Document doc{"alpha\nbeta"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_line_notes({{0, "plain", ui::Tone::muted}, {1, "boom", ui::Tone::error}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    REQUIRE(text_cmd(dl, "plain"));
+    CHECK(text_cmd(dl, "plain")->color == theme.line_note);
+    REQUIRE(text_cmd(dl, "boom"));
+    CHECK(text_cmd(dl, "boom")->color == theme.error);
+}
+
+TEST_CASE("the other tones use the colours of a toned list row") {
+    Document doc{"a\nb\nc"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_line_notes({{0, "w", ui::Tone::warning}, {1, "i", ui::Tone::info}, {2, "n", ui::Tone::normal}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    CHECK(text_cmd(dl, "w")->color == theme.warning);
+    CHECK(text_cmd(dl, "i")->color == theme.info);
+    CHECK(text_cmd(dl, "n")->color == theme.text);
+}
+
+TEST_CASE("notes joined on one line take the most severe tone") {
+    Document doc{"for i in r: x = f(i)"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_line_notes({{0, "i = 3"}, {0, "boom", ui::Tone::error}, {0, "x = 9", ui::Tone::info}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    REQUIRE(text_cmd(dl, "i = 3  boom  x = 9"));
+    CHECK(text_cmd(dl, "i = 3  boom  x = 9")->color == theme.error);
+}
+
 TEST_CASE("a note is not text: it is not selected or copied, and moves no caret and no other line") {
     Document doc{"alpha\nbeta"};
     Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};

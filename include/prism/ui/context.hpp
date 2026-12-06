@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/render/draw_list.hpp>
+#include <prism/ui/tone.hpp>
 
 #include <array>
 #include <cstddef>
@@ -191,6 +192,18 @@ struct Theme {
     const Clipboard* clipboard = nullptr;
     const UrlOpener* url_opener = nullptr;   // links open through it; null: they only count clicks
 };
+
+// The colour a text of `tone` is drawn in.
+inline Color tone_color(Tone tone, const Theme& t) {
+    switch (tone) {
+        case Tone::muted: return t.text_muted;
+        case Tone::error: return t.error;
+        case Tone::warning: return t.warning;
+        case Tone::info: return t.info;
+        case Tone::normal: break;
+    }
+    return t.text;
+}
 
 // The look PRISM shipped before the modern one, still what a plain Theme{} holds: square boxes,
 // boxes behind labels, no page margin, no spacing between a stack's children, and solid fills.

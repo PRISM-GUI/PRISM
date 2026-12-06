@@ -308,12 +308,35 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
 }
 
 namespace {
-// A block's notes in one, two spaces apart.
-std::string notes_of(const std::vector<LineNote>& notes, std::size_t block) {
-    std::string joined;
-    for (const LineNote& n : notes)
-        if (n.block == block) joined += (joined.empty() ? "" : "  ") + n.text;
+// A block's notes in one, two spaces apart, in the most severe of their tones.
+struct JoinedNotes {
+    std::string text;
+    ui::Tone tone = ui::Tone::muted;
+};
+
+int severity(ui::Tone tone) {
+    switch (tone) {
+        case ui::Tone::error: return 4;
+        case ui::Tone::warning: return 3;
+        case ui::Tone::info: return 2;
+        case ui::Tone::normal: return 1;
+        case ui::Tone::muted: break;
+    }
+    return 0;
+}
+
+JoinedNotes notes_of(const std::vector<LineNote>& notes, std::size_t block) {
+    JoinedNotes joined;
+    for (const LineNote& n : notes) {
+        if (n.block != block) continue;
+        joined.text += (joined.text.empty() ? "" : "  ") + n.text;
+        if (severity(n.tone) > severity(joined.tone)) joined.tone = n.tone;
+    }
     return joined;
+}
+
+ui::Color note_color(ui::Tone tone, const ui::Theme& theme) {
+    return tone == ui::Tone::muted ? theme.line_note : ui::tone_color(tone, theme);
 }
 } // namespace
 
@@ -321,7 +344,7 @@ std::string notes_of(const std::vector<LineNote>& notes, std::size_t block) {
 // scrolled into view without wrapping; widen widest_ by notes when an app needs the whole value.
 void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                            const ui::Theme& theme, float dx) const {
-    const std::string note = notes_of(doc_.line_notes(), i);
+    const auto [note, tone] = notes_of(doc_.line_notes(), i);
     if (note.empty()) return;
     const Line& last = l.lines.back();
     const render::FontStyle font{style_.family};
@@ -331,7 +354,7 @@ void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayou
     const float row_h = ui::line_height(style_.measurer, style_.size, font);
     dl.clip_push(Point{X{column}, Y{top + last.y}}, Size{Width{width}, Height{last.height}});   // origin moves to the clip's
     dl.text(note, Point{X{text_left(l) + dx - column + text_end + gap}, Y{last.height - row_h}}, style_.size,
-            theme.line_note, 0.f, render::TextAnchor::TopLeft, font);
+            note_color(tone, theme), 0.f, render::TextAnchor::TopLeft, font);
     dl.clip_pop();
 }
 
