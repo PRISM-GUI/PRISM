@@ -822,6 +822,8 @@ public:
     // ports. A click on a card's header calls the diagram's on_click, a double click or Enter on
     // the selected card its on_activate.
     WidgetId diagram(nodes::Diagram& diagram);
+    // The same, the board sharing ownership: the diagram lives as long as the board does.
+    WidgetId diagram(std::shared_ptr<nodes::Diagram> diagram);
     // The blocks a user can add to a node_board of `graph` (nodes/node_kind.hpp): a row each, with
     // its family's colour and its title. Dragging one onto the board adds it where it is dropped;
     // double-clicking it, or Enter on the focused row, adds it at the board's visible top-left,

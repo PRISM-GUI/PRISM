@@ -450,6 +450,13 @@ WidgetId ViewBuilder::node_board(nodes::Graph& graph) { return board_of(graph, n
 
 WidgetId ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(nodes::DiagramBoard::graph(diagram), &diagram); }
 
+WidgetId ViewBuilder::diagram(std::shared_ptr<nodes::Diagram> diagram) {
+    const auto id = this->diagram(*diagram);
+    auto& board = current_parent().children.back();
+    board.board_places = [keep = std::move(diagram), places = std::move(board.board_places)] { return places(); };
+    return id;
+}
+
 WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
     placed_.insert(&graph.structure);
     placed_.insert(&graph.layout);

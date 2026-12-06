@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 #include "plot_bound.hpp"
 #include "text_bound.hpp"
+#include "diagram_bound.hpp"
 #include "py_view.hpp"
 #include "py_model.hpp"
 
@@ -679,6 +680,44 @@ static void bind_tree_table(nb::module_& m) {
          "namedtuples (label, depth, has_children, expanded, selected).");
 }
 
+static void bind_diagram(nb::module_& m) {
+    nb::class_<PyDiagram>(m, "Diagram", nb::dynamic_attr(), nb::is_weak_referenceable(),
+                          "A read-only board of cards and the links between them (a call graph, a class "
+                          "diagram), shown with vb.diagram(d). Every method works from any thread: writes are "
+                          "posted to the logic thread, reads wait for it. Card ids are ints; an unknown id "
+                          "in link() or tidy() is ignored.")
+        .def(nb::init<>())
+        .def("add", &PyDiagram::add, nb::arg("title") = "", nb::arg("subtitle") = "", nb::arg("family") = "",
+             nb::arg("at") = std::pair{0.f, 0.f},
+             "Adds a card and returns its id. family picks the header colour; at is where it starts.")
+        .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to) {
+                 d.post([from, to](prism::nodes::Diagram& g) { g.link(from, to); });
+             }, nb::arg("from_"), nb::arg("to"),
+             "from_ calls, uses or extends to: a wire from the right of from_ to the left of to. "
+             "Repeating a pair changes nothing; a self-link is kept, not drawn.")
+        .def("clear", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.clear(); }); },
+             "Removes every card and link.")
+        .def("cards", &PyDiagram::cards, "The ids of the cards, in the order they were added.")
+        .def("position", &PyDiagram::position, nb::arg("card"),
+             "(x, y) of the card now, hand moves and tidy included. IndexError for an unknown id.")
+        .def("tidy", [](PyDiagram& d, std::map<prism::nodes::CardId, int> pinned) {
+                 d.post([pinned = std::move(pinned)](prism::nodes::Diagram& g) { g.tidy(pinned); });
+             }, nb::arg("pinned") = std::map<prism::nodes::CardId, int>{},
+             "Glides the cards to a layered drawing. pinned maps a card id to a column: that card "
+             "keeps the column relative to the others, so its callers land to its left.")
+        .def("fit", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.request_fit(); }); },
+             "Zooms and pans to show every card, at the next layout.")
+        .def("on_click", [](nb::object self, nb::callable cb) {
+                 nb::cast<PyDiagram&>(self).set_callback(self, "_on_click", cb);
+             }, nb::arg("callback"),
+             "callback(card_id) when a card is clicked. Called on the logic thread with the GIL; an "
+             "exception goes to prism.on_error. Replaces the earlier callback.")
+        .def("on_activate", [](nb::object self, nb::callable cb) {
+                 nb::cast<PyDiagram&>(self).set_callback(self, "_on_activate", cb);
+             }, nb::arg("callback"),
+             "callback(card_id) when a card is double-clicked or Enter is pressed on the selected card.");
+}
+
 static void bind_view(nb::module_& m) {
     nb::class_<ViewBuilder>(m, "ViewBuilder",
                             "Passed to Model.view(self, vb); each call appends a widget to "
@@ -885,6 +924,12 @@ static void bind_view(nb::module_& m) {
              "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
              "in a code_editor's preview, scroll to the block made from the editor's top line "
              "(by the blocks' source lines, which a Markdown document has).")
+        .def("diagram", [](ViewBuilder& vb, nb::object h) {
+                if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
+                vb.diagram(nb::cast<PyDiagram&>(h).diagram);
+            }, nb::arg("diagram"),
+             "Show a prism.Diagram: cards and links, with pan, zoom and fit. The board keeps the "
+             "diagram alive.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
         .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter){ py_tree_dispatch(vb, h, detail, filter); },
@@ -1300,6 +1345,20 @@ static void bind_app(nb::module_& m) {
         std::vector<bool> out;
         for (WidgetId id : tree.leaf_ids()) out.push_back(prism::input::find_widget_rect(*snap, id).has_value());
         return out;
+    }, nb::arg("model"));
+    // Test helper: runs the model's view for a second of fake time, so a tidy glide ends.
+    m.def("_settle", [](PyModel& model) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_settle: not while an app is running");
+        WidgetTree tree{model};
+        auto now = std::chrono::steady_clock::now();
+        tree.set_clock([&now] { return now; });
+        std::uint64_t version = 1;
+        tree.build_snapshot(800, 600, version);
+        for (int ms : {1, 100, 300, 600}) {
+            now += std::chrono::milliseconds(ms);
+            tree.build_snapshot(800, 600, ++version);
+        }
     }, nb::arg("model"));
     // Test helper: every text the model's view draws (after two frames, so built-on-demand parts
     // such as a dock are there).
@@ -1782,6 +1841,7 @@ NB_MODULE(_prism_ext, m) {
     bind_handles(m);
     bind_plot(m);
     bind_tree_table(m);
+    bind_diagram(m);
     bind_view(m);
     bind_model(m);
     bind_app(m);

@@ -299,6 +299,31 @@ run on any thread, `is_expanded` is a dispatched read), `rows()` (the visible ro
 standalone tree, for tests. To open the node the app cares about: `tree.expand(thread_id)`, then
 `tree.selected = frame_id`.
 
+### Diagrams
+
+A read-only board of cards and links, such as a call graph. `prism.Diagram()` is a standalone
+handle; show it with `vb.diagram(d)`, which keeps it alive.
+
+```python
+d = prism.Diagram()
+main = d.add(title="main", subtitle="app.py:3", family="function")
+parse = d.add(title="parse", subtitle="app.py:12", family="function")
+d.link(main, parse)                 # main calls parse
+d.tidy(pinned={main: 0})            # layers the cards; callers of main land to its left
+d.on_click(lambda card_id: print(card_id))
+d.on_activate(lambda card_id: print("open", card_id))   # double click, or Enter
+
+class Calls(prism.Model):
+    def view(self, vb):
+        vb.diagram(d)
+```
+
+`add(title, subtitle, family, at)` returns an int id; `link(from_, to)`, `clear()`, `cards()`,
+`position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`. A link
+with an unknown id is ignored. Every call works from any thread: writes are posted to the logic
+thread, reads wait for it. Callbacks run on the logic thread with the GIL; an exception goes to
+`prism.on_error`.
+
 ### Plots
 
 ```python
