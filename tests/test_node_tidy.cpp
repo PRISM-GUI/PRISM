@@ -321,3 +321,13 @@ TEST_CASE("the graph overload keeps fractional sizes and positions") {
     CHECK(x_of(laid, b) == Approx(10.25f + 37.3f + 80.f));
     CHECK(y_of(laid, b) == Approx(7.5f));
 }
+
+TEST_CASE("a very long chain tidies without exhausting the stack") {
+    constexpr std::size_t n = 200000;
+    TidyInput input;
+    for (std::size_t i = 0; i < n; ++i) input.nodes.push_back(static_cast<NodeId>(i + 1));
+    for (std::size_t i = 0; i + 1 < n; ++i) input.links.push_back({input.nodes[i], input.nodes[i + 1]});
+    const auto placed = tidy_layout(input);
+    CHECK(placed.size() == n);
+    CHECK(placed.at(input.nodes.back()).x.raw() > placed.at(input.nodes.front()).x.raw());
+}

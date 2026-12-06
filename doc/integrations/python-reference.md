@@ -319,7 +319,10 @@ class Calls(prism.Model):
 ```
 
 `add(title, subtitle, family, at)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
-`position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`. A link
+`position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`.
+A family's colour is set by name with `prism.set_family_color(name, dark, light=None)` (`"#RRGGBB"`;
+`light` defaults to `dark`; `ValueError` if malformed). It is global, like the C++
+`ui::set_family_color`, and a family never set keeps the default grey. A link
 with an unknown id is ignored. Every call works from any thread: writes are posted to the logic
 thread, reads wait for it. Callbacks run on the logic thread with the GIL; an exception goes to
 `prism.on_error`. They live as long as the board does, so `d` may go out of scope after

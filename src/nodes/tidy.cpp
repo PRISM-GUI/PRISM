@@ -41,25 +41,39 @@ Neighbours reversed(const Neighbours& neighbours) {
 }
 
 // Depth-first from the nodes in order; an edge into a node still on the stack closes a cycle, so
-// it is turned around.
+// it is turned around. The stack is explicit: a chain of 100k cards must not run out of C++ frames.
 Neighbours without_cycles(const Neighbours& outs) {
     enum class Mark : char { fresh, open, done };
+    struct Frame {
+        std::size_t node, next;   // next: the index in outs[node] still to look at
+    };
     std::vector<Mark> mark(outs.size(), Mark::fresh);
     Neighbours out(outs.size());
-    const auto visit = [&](auto&& self, std::size_t node) -> void {
+    std::vector<Frame> stack;
+    const auto open = [&](std::size_t node) {
         mark[node] = Mark::open;
-        for (const std::size_t to : outs[node]) {
+        stack.push_back({node, 0});
+    };
+    for (std::size_t root = 0; root < outs.size(); ++root) {
+        if (mark[root] != Mark::fresh) continue;
+        open(root);
+        while (!stack.empty()) {
+            const auto [node, next] = stack.back();
+            if (next == outs[node].size()) {
+                mark[node] = Mark::done;
+                stack.pop_back();
+                continue;
+            }
+            ++stack.back().next;
+            const std::size_t to = outs[node][next];
             if (mark[to] == Mark::open) {
                 out[to].push_back(node);
                 continue;
             }
             out[node].push_back(to);
-            if (mark[to] == Mark::fresh) self(self, to);
+            if (mark[to] == Mark::fresh) open(to);
         }
-        mark[node] = Mark::done;
-    };
-    for (std::size_t node = 0; node < outs.size(); ++node)
-        if (mark[node] == Mark::fresh) visit(visit, node);
+    }
     return out;
 }
 

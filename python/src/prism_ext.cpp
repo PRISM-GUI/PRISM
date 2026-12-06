@@ -717,6 +717,21 @@ static void bind_diagram(nb::module_& m) {
              "callback(card_id) when a card is double-clicked or Enter is pressed on the selected card.");
 }
 
+static void bind_family_color(nb::module_& m) {
+    m.def("set_family_color", [](std::string name, const std::string& dark, std::optional<std::string> light) {
+              const auto parse = [](const std::string& hex) {
+                  const auto c = prism::ui::color_detail::parse_hex(hex);
+                  if (!c) throw nb::value_error("set_family_color: expected \"#RRGGBB\"");
+                  return *c;
+              };
+              const auto on_dark = parse(dark);
+              prism::ui::set_family_color(std::move(name), on_dark, light ? parse(*light) : on_dark);
+          }, nb::arg("name"), nb::arg("dark"), nb::arg("light") = nb::none(),
+          "Colours the cards and node headers of a family, by name: dark and light are \"#RRGGBB\" for "
+          "the dark and the light look (light defaults to dark). Applies to every board, now and later; "
+          "a family never set keeps the default grey. Any thread.");
+}
+
 static void bind_view(nb::module_& m) {
     nb::class_<ViewBuilder>(m, "ViewBuilder",
                             "Passed to Model.view(self, vb); each call appends a widget to "
@@ -1841,6 +1856,7 @@ NB_MODULE(_prism_ext, m) {
     bind_plot(m);
     bind_tree_table(m);
     bind_diagram(m);
+    bind_family_color(m);
     bind_view(m);
     bind_model(m);
     bind_app(m);

@@ -71,5 +71,5 @@ struct CallGraph {
 | `request_fit()` | shows every card at the board's next layout |
 | `on_click`, `on_activate` | a click on a card's header; a double click, or Enter on the selected card |
 
-`family` picks the header's colour, as it does for a node. Delete removes nothing: a diagram has
+`family` picks the header's colour, as it does for a node: `ui::set_family_color(name, dark, light)` registers one (from Python, `prism.set_family_color(name, "#rrggbb")`), and a family with no colour is grey. Delete removes nothing: a diagram has
 no cards the user may remove.

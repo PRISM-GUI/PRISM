@@ -170,3 +170,30 @@ def test_unlinked_cards_share_a_column_so_a_link_to_nowhere_made_none():
 
     prism._settle(Board())
     assert diagram.position(a)[0] == diagram.position(b)[0]
+
+
+def family_label_colour(family):
+    diagram = prism.Diagram()
+    diagram.add(title="card", family=family, at=(20, 20))
+
+    class Board(prism.Model):
+        def view(self, vb):
+            vb.diagram(diagram)
+
+    return dict(prism._text_colors(Board()))[family.upper()]
+
+
+def test_a_registered_family_colours_its_cards_and_others_keep_the_default():
+    before = family_label_colour("zz_plain")
+    prism.set_family_color("zz_red", "#ff0000", "#aa0000")
+    r, g, b, _ = family_label_colour("zz_red")
+    assert r > g + 40 and r > b + 40
+    assert family_label_colour("zz_plain") == before
+
+
+def test_set_family_color_takes_one_colour_for_both_looks_and_rejects_a_malformed_one():
+    prism.set_family_color("zz_blue", "#0000ff")
+    r, g, b, _ = family_label_colour("zz_blue")
+    assert b > r + 40
+    with pytest.raises(ValueError):
+        prism.set_family_color("zz_bad", "red")
