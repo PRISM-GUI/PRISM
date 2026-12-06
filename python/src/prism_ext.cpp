@@ -1185,7 +1185,7 @@ static void bind_model(nb::module_& m) {
                 BoundList<std::string> h; h.selected = &static_cast<SlotList<std::string>&>(*owner).selected; h.owner = std::move(owner); h.list = p; return h;
             }, nb::arg("values") = nb::list())
         .def("_add_list_toned_internal", [](PyModel& self, nb::list py){
-                std::vector<prism::ui::TonedText> vec; vec.reserve(nb::len(py)); for(auto h: py) vec.push_back(nb::cast<prism::ui::TonedText>(h));
+                std::vector<prism::ui::TonedText> vec; vec.reserve(nb::len(py)); for(auto h: py) vec.push_back(prism_py::toned_row(h));
                 auto [owner, p] = self.add_list_toned_slot(std::move(vec));
                 BoundList<prism::ui::TonedText> h; h.selected = &static_cast<SlotList<prism::ui::TonedText>&>(*owner).selected; h.owner = std::move(owner); h.list = p; return h;
             }, nb::arg("values") = nb::list())

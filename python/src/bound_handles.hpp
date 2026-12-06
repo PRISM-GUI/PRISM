@@ -18,7 +18,8 @@ inline prism::ui::Tone tone_from_name(std::string_view name) {
     return it->second;
 }
 inline std::string_view name_of_tone(prism::ui::Tone tone) {
-    return std::ranges::find(tone_names, tone, &decltype(tone_names)::value_type::second)->first;
+    auto it = std::ranges::find(tone_names, tone, &decltype(tone_names)::value_type::second);
+    return it == tone_names.end() ? tone_names.front().first : it->first;
 }
 }
 
@@ -42,6 +43,14 @@ struct type_caster<prism::ui::TonedText> {
 };
 NAMESPACE_END(detail)
 NAMESPACE_END(NB_NAMESPACE)
+
+namespace prism_py {
+inline prism::ui::TonedText toned_row(nb::handle h) {
+    prism::ui::TonedText row;
+    if (!nb::try_cast(h, row)) throw nb::type_error("toned rows are (text, tone) tuples of str");
+    return row;
+}
+}
 
 // --- List dispatch helper (mirrors field_set_dispatch but for arbitrary op) ---
 // `keep` is the owning shared_ptr (standalone handle state, or a Bound* handle's
@@ -884,7 +893,11 @@ struct BoundList {
     void set(size_t i, T v) { if(list) { auto* p=list; list_op_dispatch(owner, [p,i,v=std::move(v)]() mutable { if(i<p->size()) p->set(i,std::move(v)); }); } }
     // A row moved to another place (a tab dragged along its bar calls it too).
     void move(size_t from, size_t to) { if(list) { auto* p=list; list_op_dispatch(owner, [p,from,to](){ if(from<p->size() && to<p->size()) p->move(from,to); }); } }
-    void replace_all(nb::list py) { if(!list) return; std::vector<T> vec; vec.reserve(nb::len(py)); for(auto h:py) vec.push_back(nb::cast<T>(h)); auto* p=list; list_op_dispatch(owner, [p, vec=std::move(vec)]() mutable { p->replace_all(vec); }); }
+    static T row_of(nb::handle h) {
+        if constexpr (std::is_same_v<T, prism::ui::TonedText>) return prism_py::toned_row(h);
+        else return nb::cast<T>(h);
+    }
+    void replace_all(nb::list py) { if(!list) return; std::vector<T> vec; vec.reserve(nb::len(py)); for(auto h:py) vec.push_back(row_of(h)); auto* p=list; list_op_dispatch(owner, [p, vec=std::move(vec)]() mutable { p->replace_all(vec); }); }
     size_t size() const {
         if (!list) return 0;
         List<T>* p = list;

@@ -4796,6 +4796,24 @@ def test_a_toned_list_refuses_an_unknown_tone_and_mixed_rows():
         Mixed().lines
 
 
+@pytest.mark.parametrize("row", [("a",), ["a", "error"], ("a", 3)])
+def test_a_toned_list_refuses_a_wrongly_shaped_row_with_a_type_error(row):
+    class Log(prism.Model):
+        lines = prism.list_field([("a", "normal")])
+
+    with pytest.raises(TypeError):
+        Log().lines.replace_all([row])
+
+    class Bad(prism.Model):
+        lines = prism.list_field([row if isinstance(row, tuple) else ("a", "error"), row])
+
+    with pytest.raises(TypeError):
+        Bad().lines
+
+    with pytest.raises(TypeError):
+        Log()._add_list_toned_internal([row])
+
+
 def test_docking_and_drag_example_drops_a_chip_on_its_zone():
     m = _load_example("15_docking_and_drag").Workspace()
     prism._drag_text(m, "Alpha", "Drop a chip here")
