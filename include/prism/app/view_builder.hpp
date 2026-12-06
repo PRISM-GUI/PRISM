@@ -491,6 +491,13 @@ public:
             };
             return std::move(*this);
         }
+        // Out of the layout (no space, no paint, no input, no focus) while `flag` is false.
+        template <typename Flag>
+        LeafHandle&& visible(Flag& flag) && {
+            placed_ref.insert(&flag);
+            node_ref.visibles.push_back(view_builder_detail::enabler_of(flag));
+            return std::move(*this);
+        }
         // Greyed out and deaf to input while `flag` (a bool Field or Derived) is false.
         template <typename Flag>
         LeafHandle&& enabled(Flag& flag) && {
@@ -532,6 +539,19 @@ public:
         auto e = view_builder_detail::enabler_of(flag);
         for (auto i = first; i < parent.children.size(); ++i)
             view_builder_detail::add_enabler(parent.children[i], e);
+    }
+
+    // What `fn` places is out of the layout while `flag` (a bool Field, Derived or checkbox) is
+    // false: no space, no paint, no input, no focus; true again puts it back as it was. Adds no
+    // container.
+    template <typename Flag>
+    void visible_if(Flag& flag, std::invocable auto&& fn) {
+        auto& parent = current_parent();
+        auto first = parent.children.size();
+        fn();
+        placed_.insert(&flag);
+        auto e = view_builder_detail::enabler_of(flag);
+        for (auto i = first; i < parent.children.size(); ++i) parent.children[i].visibles.push_back(e);
     }
 
     // The current split container (a row or column with handles) starts at the pane sizes in

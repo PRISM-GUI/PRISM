@@ -104,6 +104,7 @@ struct Node {
     bool focus_on_open = false;   // takes the focus when the popup holding it opens; copied too
     std::function<void(Node&)> popup_builder;   // ui::Popup content; copied to WidgetNode
     std::vector<Enabler> enablers;   // all true: enabled (none: always)
+    std::vector<Enabler> visibles;   // all true: laid out (none: always); false: it is not
     DragRole drag;                   // copied to WidgetNode
     std::function<DragRole(std::size_t)> row_drag;   // a list's rows (vb.list(...).reorderable())
     // A container whose content is built while the app runs (a dock): built on the first frame,

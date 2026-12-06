@@ -629,6 +629,7 @@ private:
     // A widget whose condition changed redraws (faded or not); one just disabled lets go of the
     // focus, hover, press and popup it held.
     void connect_enablers(Node& node, WidgetNode& wn);
+    void connect_visibles(Node& node, WidgetNode& wn);
 
     // Lets go of the focus, hover, press and popups held by `w` or anything below it.
     void release_disabled(WidgetNode& w);

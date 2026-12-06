@@ -10,6 +10,7 @@
 #include <any>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace prism::app::widget_detail {
@@ -42,7 +43,7 @@ inline float stack_spacing(const WidgetNode& node, const Theme* theme) {
     using LK = LayoutKind;
     if (!theme || node.flush) return 0.f;
     const auto is_gap = [](const WidgetNode& child) {
-        return child.layout_kind == LK::Spacer && child.spacer_size > 0.f;
+        return child.layout_kind == LK::Spacer && child.spacer_size > 0.f && !is_hidden(child);
     };
     if (std::ranges::any_of(node.children, is_gap)) return 0.f;
     return theme->spacing;
@@ -170,10 +171,32 @@ inline bool link_layout_cache(WidgetNode& node, LayoutCacheCursor& siblings) {
 
 // Appends the layout nodes of node's children to `into`, allocating once: a LayoutNode is
 // large, and growing the vector one child at a time moved every earlier sibling each time.
+// A splitter's handle goes with a hidden pane: not the one right after it, nor one with only
+// hidden panes beyond it, so the shown panes keep exactly one handle between each two.
+inline bool orphan_handle(const std::vector<WidgetNode>& children, std::size_t i) {
+    if (children[i].layout_kind != LayoutKind::Handle) return false;
+    const bool hidden_before = i > 0 && is_hidden(children[i - 1]);
+    const auto after = std::span{children}.subspan(i + 1);
+    const bool none_after = !after.empty() && std::ranges::all_of(after, [](const WidgetNode& c) { return is_hidden(c); });
+    return hidden_before || none_after;
+}
+
+// The sizes of a split's shown panes: `sizes` holds one per pane, hidden ones included.
+inline std::vector<float> shown_pane_sizes(const WidgetNode& node, const std::vector<float>& sizes) {
+    std::vector<float> out;
+    std::size_t pane = 0;
+    for (const auto& c : node.children) {
+        if (c.layout_kind == LayoutKind::Handle) continue;
+        if (!is_hidden(c) && pane < sizes.size()) out.push_back(sizes[pane]);
+        ++pane;
+    }
+    return out;
+}
+
 inline void build_children(WidgetNode& node, LayoutNode& into, bool keep) {
     into.children.reserve(into.children.size() + node.children.size());
-    for (auto& c : node.children)
-        build_layout(c, into, keep);
+    for (std::size_t i = 0; i < node.children.size(); ++i)
+        if (!orphan_handle(node.children, i)) build_layout(node.children[i], into, keep);
 }
 
 // Whether child `i` of a layers container is a layer given no room (an auto-hidden panel not open);
@@ -200,6 +223,8 @@ inline void build_layers(WidgetNode& node, LayoutNode& into, bool keep) {
 
 inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
     using LK = LayoutKind;
+
+    if (is_hidden(node)) return;
 
     if (keep && node.layout_reusable && node.cached_layout) {
         parent.children.push_back(std::move(*node.cached_layout));
@@ -337,7 +362,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.spacing = stack_spacing(node, node.theme);
         container.form = node.form;
         if (auto* ss = node.find_state<SplitState>(); ss && ss->engaged)
-            container.split_sizes = ss->pane_sizes;
+            container.split_sizes = shown_pane_sizes(node, ss->pane_sizes);
         container.frame = node.frame;
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));

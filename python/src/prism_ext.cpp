@@ -12,6 +12,7 @@
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/headless_clipboard.hpp>
+#include <prism/input/hit_test.hpp>
 #include <prism/io/file_watcher.hpp>
 #include <prism/text/syntax.hpp>
 #include <prism/ui/text_input_hooks.hpp>
@@ -697,18 +698,23 @@ static void bind_view(nb::module_& m) {
             }, nb::arg("handle"), nb::arg("content"),
              "A popup holding the widgets content(vb) places; built each time it opens.")
         .def("widget", [](ViewBuilder& vb, nb::object h, nb::object enabled, nb::object drag,
-                          nb::object drop, nb::object accepts) {
+                          nb::object drop, nb::object accepts, nb::object visible) {
                 auto place = [&] {
                     if (drag.is_none() && drop.is_none()) return py_widget_dispatch(vb, h);
                     vb.with_drag(py_drag_role(drag, drop, accepts), [&] { py_widget_dispatch(vb, h); });
                 };
-                if (enabled.is_none()) place();
-                else py_enabled_if(vb, enabled, place);
+                auto place_enabled = [&] {
+                    if (enabled.is_none()) place();
+                    else py_enabled_if(vb, enabled, place);
+                };
+                if (visible.is_none()) place_enabled();
+                else py_visible_if(vb, visible, place_enabled);
             }, nb::arg("handle"), nb::arg("enabled") = nb::none(), nb::arg("drag") = nb::none(),
-             nb::arg("drop") = nb::none(), nb::arg("accepts") = nb::none(),
+             nb::arg("drop") = nb::none(), nb::arg("accepts") = nb::none(), nb::arg("visible") = nb::none(),
              "Add the widget for a bound scalar/shared/derived/slider/checkbox/list handle. "
              "enabled: a bool field, derived bool or checkbox; while false the widget is greyed out "
-             "and takes no input. drag: a callable giving the Python object a drag from this "
+             "and takes no input. visible: the same kinds; while false the widget is out of the layout "
+             "(no space, no input). drag: a callable giving the Python object a drag from this "
              "widget carries (None: nothing to drag). drop: callable(value, x, y) for objects "
              "dropped here, of type accepts (a type or tuple of types; any object if None).")
         .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter) {
@@ -803,6 +809,11 @@ static void bind_view(nb::module_& m) {
             }, nb::arg("flag"), nb::arg("fn"),
              "Everything fn() places is greyed out and takes no input while flag (a bool field, "
              "derived bool or checkbox) is false.")
+        .def("visible_if", [](ViewBuilder& vb, nb::object flag, nb::callable fn) {
+                py_visible_if(vb, flag, [&] { fn(); });
+            }, nb::arg("flag"), nb::arg("fn"),
+             "Everything fn() places is out of the layout while flag (a bool field, derived bool "
+             "or checkbox) is false: no space, no paint, no input, no focus.")
         .def("list", [](ViewBuilder& vb, nb::object h, bool reorderable, bool selectable, bool follow_tail){
                 py_list_dispatch(vb, h, reorderable, selectable, follow_tail);
              },
@@ -1277,6 +1288,16 @@ static void bind_app(nb::module_& m) {
         auto snap = tree.build_snapshot(400, 300, 1);
         std::vector<bool> out;
         for (WidgetId id : tree.leaf_ids()) out.push_back(tree.enabled(id));
+        return out;
+    }, nb::arg("model"));
+    // Test helper: whether each widget of the model's view is laid out (not hidden), in order.
+    m.def("_laid_out", [](PyModel& model) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_laid_out: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        std::vector<bool> out;
+        for (WidgetId id : tree.leaf_ids()) out.push_back(prism::input::find_widget_rect(*snap, id).has_value());
         return out;
     }, nb::arg("model"));
     // Test helper: every text the model's view draws (after two frames, so built-on-demand parts

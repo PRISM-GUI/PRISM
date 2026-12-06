@@ -122,6 +122,33 @@ Leave it empty the first time. Once the user drags, it holds their sizes, and a 
 built from it starts where they left it.
 Call `remember_split` inside the row or column it belongs to.
 
+## Showing a section only when
+
+`vb.visible_if(flag, fn)` leaves what `fn` places out of the layout while `flag` is false,
+like Qt's `setVisible(false)`: it takes no space, so the widgets around it close the gap,
+and it is not painted, takes no click and is skipped by Tab.
+A hidden widget that has the focus loses it.
+The flag is a bool `Field`, a `Derived<bool>` or a checkbox. The widgets stay as they are, so
+what was typed in them is still there when the flag turns true.
+`vb.widget(x).visible(flag)` does the same for one widget.
+
+```cpp
+struct Debugger {
+    core::Field<bool> has_filters{false};
+    core::Field<ui::Button> run{{"Run"}};
+    core::Field<ui::Checkbox> uncaught{{.checked = true, .label = "Uncaught exceptions"}};
+
+    void view(app::ViewBuilder& vb) {
+        vb.widget(run);
+        vb.visible_if(has_filters, [&] { vb.widget(uncaught); });
+    }
+};
+```
+
+In a split, a hidden pane takes its handle with it: a handle shows only between two shown panes.
+Sizes the user dragged are kept by position, so show or hide a pane before the first drag, or
+accept that later drags start from an even split.
+
 ## See also
 
 - [Groups, sections and bars](frames.md): containers with a look of their own.

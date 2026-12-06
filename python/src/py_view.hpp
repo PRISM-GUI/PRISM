@@ -122,15 +122,27 @@ void derived_attach_dep(std::shared_ptr<SlotDerived<T>> slot, nb::object dep) {
     throw nb::type_error("derived: unsupported dependency handle type");
 }
 
-// Places what `place` adds, enabled while `flag` holds: a bool field, a derived bool, or a
-// checkbox (ViewBuilder::enabled_if).
+// Calls `fn` with the flag `flag` stands for: a bool field, a derived bool, or a checkbox; `what`
+// names the argument in the error for anything else.
+template <typename Fn>
+void with_py_flag(std::string_view what, nb::object flag, Fn&& fn) {
+    if (nb::isinstance<BoundField<bool>>(flag)) fn(*nb::cast<BoundField<bool>&>(flag).field);
+    else if (nb::isinstance<FieldHandle<bool>>(flag)) fn(*nb::cast<FieldHandle<bool>&>(flag).field);
+    else if (nb::isinstance<BoundDerived<bool>>(flag)) fn(*nb::cast<BoundDerived<bool>&>(flag).derived);
+    else if (nb::isinstance<BoundCheckboxValue>(flag)) fn(*nb::cast<BoundCheckboxValue&>(flag).field);
+    else throw nb::type_error((std::string(what) + ": the flag must be a bool field, a derived bool or a checkbox").c_str());
+}
+
+// Places what `place` adds, enabled while `flag` holds (ViewBuilder::enabled_if).
 template <typename Place>
 void py_enabled_if(ViewBuilder& vb, nb::object flag, Place&& place) {
-    if (nb::isinstance<BoundField<bool>>(flag)) vb.enabled_if(*nb::cast<BoundField<bool>&>(flag).field, place);
-    else if (nb::isinstance<FieldHandle<bool>>(flag)) vb.enabled_if(*nb::cast<FieldHandle<bool>&>(flag).field, place);
-    else if (nb::isinstance<BoundDerived<bool>>(flag)) vb.enabled_if(*nb::cast<BoundDerived<bool>&>(flag).derived, place);
-    else if (nb::isinstance<BoundCheckboxValue>(flag)) vb.enabled_if(*nb::cast<BoundCheckboxValue&>(flag).field, place);
-    else throw nb::type_error("enabled: the flag must be a bool field, a derived bool or a checkbox");
+    with_py_flag("enabled", flag, [&](auto& f) { vb.enabled_if(f, place); });
+}
+
+// Places what `place` adds, shown while `flag` holds (ViewBuilder::visible_if).
+template <typename Place>
+void py_visible_if(ViewBuilder& vb, nb::object flag, Place&& place) {
+    with_py_flag("visible", flag, [&](auto& f) { vb.visible_if(f, place); });
 }
 
 inline void py_widget_dispatch(ViewBuilder& vb, nb::object h) {

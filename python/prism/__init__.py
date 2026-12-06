@@ -82,6 +82,7 @@ from ._prism_ext import (
     _run_headless as _run_headless_impl,
     _tooltips,
     _enabled,
+    _laid_out,
     _press_keys,
     _inject_input,
     _drag_text,

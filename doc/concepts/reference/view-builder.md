@@ -46,6 +46,7 @@ vb.widget(save).tooltip("Write the file").enabled(has_name);
 |---|---|
 | `.tooltip(text)` | help shown when the pointer rests on it |
 | `.enabled(flag)` | greyed out and deaf to input while `flag` (a bool `Field` or `Derived`) is false |
+| `.visible(flag)` | out of the layout (no space, no paint, no input) while `flag` is false |
 | `.focus_on_open()` | inside a popup or dialog, this widget has the focus when it opens |
 | `.drag_source(make)` | pressing and moving drags the value `make()` returns |
 | `.drop_target(on_drop)` | takes dropped values of the type `on_drop(const T&, DropPlace)` takes |
@@ -84,6 +85,7 @@ A block placed in a toolbar or status bar lays its widgets along the bar.
 | `scroll(policy, fn)` | the same with `ScrollBarPolicy::Auto`, `Always` or `Never` |
 | `scroll(field, fn)` | the position lives in a `Field<ui::ScrollArea>` the app reads and sets |
 | `enabled_if(flag, fn)` | everything `fn` places is greyed out while `flag` is false; adds no container |
+| `visible_if(flag, fn)` | everything `fn` places is out of the layout while `flag` is false; adds no container |
 | `keep_as(key, fn)` | what `fn` places keeps its widget state when rebuilt elsewhere under the same key |
 
 ## Widgets with a call of their own

@@ -163,6 +163,7 @@ the tooltip becomes its name.
 |---|---|---|
 | `.tooltip(text)` | a tooltip | this page |
 | `.enabled(flag)` | greys out while `flag` is false | this page |
+| `.visible(flag)` | out of the layout while `flag` is false | [Rows, columns and splits](layout/stacks.md) |
 | `.focus_on_open()` | the focused widget when its popup opens | this page |
 | `.drag_source(fn)` | the widget can be dragged, carrying what `fn` returns | [Drag and drop](drag-and-drop.md) |
 | `.drop_target(fn)` | the widget takes dropped values of the type `fn` names | [Drag and drop](drag-and-drop.md) |

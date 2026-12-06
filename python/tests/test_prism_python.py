@@ -6806,3 +6806,57 @@ def test_another_thread_setting_a_field_during_startup_still_lands():
     m.x.value = 7
     t.join()
     assert m.x.value == 7
+
+
+# --- hidden widgets -------------------------------------------------------------------
+
+
+def test_a_widget_follows_its_visible_flag():
+    class Form(prism.Model):
+        show_save = prism.field(False)
+        name = prism.field("draft")
+        save = prism.button("Save")
+
+        def view(self, vb):
+            vb.widget(self.name)
+            vb.widget(self.save, visible=self.show_save)
+
+    f = Form()
+    assert prism._laid_out(f) == [True, False]
+    f.show_save.value = True
+    assert prism._laid_out(f) == [True, True]
+
+
+def test_visible_if_hides_a_group_behind_a_checkbox():
+    class Form(prism.Model):
+        advanced = prism.checkbox(False, label="Advanced")
+        level = prism.slider(0.5)
+        copies = prism.spinbox(1, min=1, max=9)
+
+        def view(self, vb):
+            vb.widget(self.advanced)
+            vb.visible_if(self.advanced, lambda: vb.hstack(self.level, self.copies))
+
+    f = Form()
+    assert prism._laid_out(f) == [True, False, False]
+    f.advanced.value = True
+    assert prism._laid_out(f) == [True, True, True]
+
+
+def test_visible_if_rejects_a_flag_that_is_not_a_bool():
+    class Form(prism.Model):
+        name = prism.field("x")
+
+        def view(self, vb):
+            vb.visible_if(self.name, lambda: vb.widget(self.name))
+
+    caught = []
+    try:
+        prism.on_error(lambda exc: caught.append(exc))
+        prism._laid_out(Form())
+    finally:
+        prism.on_error(None)
+    assert len(caught) == 1
+    assert isinstance(caught[0], TypeError)
+    assert "visible" in str(caught[0])
+

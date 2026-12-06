@@ -918,3 +918,44 @@ void check_side_bar_title_turned(float scale) {
 
 TEST_CASE("a left side bar writes its title turned, inside the bar, at 1x") { check_side_bar_title_turned(1.f); }
 TEST_CASE("a left side bar writes its title turned, inside the bar, at 2x") { check_side_bar_title_turned(2.f); }
+
+namespace {
+
+struct WithHiddenButton {
+    Field<bool> shown{false};
+    Field<Button> hidden{{"Hidden"}};
+    Field<Button> kept{{"Kept"}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.widget(hidden).visible(shown);
+            vb.widget(kept);
+        });
+    }
+};
+
+struct WithoutIt {
+    Field<Button> kept{{"Kept"}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.vstack([&] { vb.widget(kept); }); }
+};
+
+void check_hidden_widget_paints_nothing(float scale) {
+    Rig rig;
+    WithHiddenButton with_hidden;
+    WidgetTree tree_with{with_hidden};
+    WithoutIt without;
+    WidgetTree tree_without{without};
+    const Frame a = rig.render<WithHiddenButton>(tree_with, scale, "hidden-widget");
+    const Frame b = rig.render<WithoutIt>(tree_without, scale, "no-widget");
+    REQUIRE(a.w == b.w);
+    REQUIRE(a.h == b.h);
+    int different = 0;
+    for (int y = 0; y < a.h; ++y)
+        for (int x = 0; x < a.w; ++x) different += a.differs(b, x, y, 1) ? 1 : 0;
+    INFO("scale " << scale << ": " << different << " pixels differ from the view without the widget");
+    CHECK(different == 0);
+}
+
+} // namespace
+
+TEST_CASE("a hidden widget paints nothing and leaves the others where they are, at 1x") { check_hidden_widget_paints_nothing(1.f); }
+TEST_CASE("a hidden widget paints nothing and leaves the others where they are, at 2x (HiDPI)") { check_hidden_widget_paints_nothing(2.f); }

@@ -85,6 +85,9 @@ struct WidgetNode {
     // Null: always enabled. Otherwise read live: false greys the widget out and the tree gives
     // it no input, focus, hover or press (see make_disableable).
     std::function<bool()> enabled;
+    // Null: always shown. Otherwise read live: false leaves it, and what is below it, out of the
+    // layout (no space, no paint, no hit, no focus).
+    std::function<bool()> visible;
     std::function<void(std::vector<float>)> split_changed;   // a drag ended (vb.remember_split)
     DragRole drag;   // a drag source and/or drop target (doc/design/drag-and-docking.md)
     std::function<DragRole(std::size_t)> row_drag;   // a virtual list: each bound row's role
@@ -322,6 +325,7 @@ inline const WidgetVisualState& node_vs(const WidgetNode& n) { return n.visual_s
 inline void set_node_cursor(WidgetNode& n, CursorShape c) { n.visual_state.cursor = c; }
 
 inline bool is_enabled(const WidgetNode& n) { return !n.enabled || n.enabled(); }
+inline bool is_hidden(const WidgetNode& n) { return n.visible && !n.visible(); }
 
 inline constexpr float disabled_alpha = 0.4f;
 
@@ -341,6 +345,11 @@ inline void make_disableable(WidgetNode& wn, const std::vector<Enabler>& enabler
     std::vector<std::function<bool()>> gets;
     for (const auto& e : enablers) gets.push_back(e.get);
     make_disableable(wn, [gets = std::move(gets)] { return std::ranges::all_of(gets, [](const auto& g) { return g(); }); });
+}
+inline void make_visible_while(WidgetNode& wn, const std::vector<Enabler>& flags) {
+    std::vector<std::function<bool()>> gets;
+    for (const auto& e : flags) gets.push_back(e.get);
+    wn.visible = [gets = std::move(gets)] { return std::ranges::all_of(gets, [](const auto& g) { return g(); }); };
 }
 inline Size node_allocated(const WidgetNode& n) { return n.canvas_bounds.extent; }
 inline const Theme& node_theme(const WidgetNode& n) { return *n.theme; }

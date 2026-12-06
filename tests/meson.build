@@ -103,6 +103,7 @@ headless_tests = {
   'image' : files('test_image.cpp'),
   'popup' : files('test_popup.cpp'),
   'enabled' : files('test_enabled.cpp'),
+  'visible' : files('test_visible.cpp'),
   'drag' : files('test_drag.cpp'),
   'dock' : files('test_dock.cpp'),
   'outside_and_rest' : files('test_outside_and_rest.cpp'),

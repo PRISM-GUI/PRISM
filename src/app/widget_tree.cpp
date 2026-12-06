@@ -366,6 +366,7 @@ void WidgetTree::update_scrollbar_drag(Y mouse_y) {
 void WidgetTree::begin_split_drag(WidgetId container_id, size_t handle_index, float pos) {
     auto it = index_.find(container_id);
     if (it == index_.end()) return;
+    if (std::ranges::any_of(it->second->children, [](const WidgetNode& c) { return is_hidden(c); })) return;
     auto& ss = engage_split(*it->second);
     if (handle_index + 1 >= ss.pane_sizes.size()) return;
     split_drag_ = SplitDrag{
@@ -421,7 +422,9 @@ void WidgetTree::show_focus(bool on) {
 }
 
 bool WidgetTree::shown(WidgetId id) const {
+    if (auto it = index_.find(id); it != index_.end() && is_hidden(*it->second)) return false;
     for (WidgetId child = id; auto parent = parent_of(child); child = *parent) {
+        if (is_hidden(*index_.at(*parent))) return false;
         const WidgetNode* p = index_.at(*parent);
         if (!p->layer_places) continue;
         auto at = std::ranges::find(p->children, child, &WidgetNode::id) - p->children.begin();
@@ -594,7 +597,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         // branch, or an engaged split on the sole top-level container
         // would silently never apply.
         if (auto* ss = root_.find_state<SplitState>(); ss && ss->engaged)
-            layout.split_sizes = ss->pane_sizes;
+            layout.split_sizes = widget_detail::shown_pane_sizes(root_, ss->pane_sizes);
         layout_kept = 0;   // a later pass builds everything: only the last pass's count holds
         LayoutCacheCursor cursor{keep_layout ? &*last_layout_ : nullptr, 0, &layout_kept};
         keep_layout = false;
@@ -606,8 +609,8 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         layout.children = std::move(spare_layout_children_);   // its capacity, from the last publish
         layout.children.clear();
         layout.children.reserve(root_.children.size());
-        for (auto& c : root_.children)
-            build_layout(c, layout, /*keep=*/true);
+        for (std::size_t i = 0; i < root_.children.size(); ++i)
+            if (!widget_detail::orphan_handle(root_.children, i)) build_layout(root_.children[i], layout, /*keep=*/true);
 
         layout_measure(layout, LayoutAxis::Vertical);
         layout_arrange(layout, {Point{X{0}, Y{0}}, Size{Width{w}, Height{h}}});
@@ -750,6 +753,7 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.block = node.block;
     build_widget_kind(node, wn);
     if (!node.enablers.empty()) make_disableable(wn, node.enablers);
+    if (!node.visibles.empty()) make_visible_while(wn, node.visibles);
     if (node.split_get) restore_split(node, wn);
     return wn;
 }
@@ -909,6 +913,16 @@ void WidgetTree::connect_enablers(Node& node, WidgetNode& wn) {
         }));
 }
 
+void WidgetTree::connect_visibles(Node& node, WidgetNode& wn) {
+    for (auto& e : node.visibles)
+        wn.connections.push_back(e.subscribe([this, id = wn.id] {
+            auto it = index_.find(id);
+            if (it == index_.end()) return;
+            widget_detail::for_each_node(*it->second, [](WidgetNode& n) { n.dirty = true; });
+            if (is_hidden(*it->second)) release_disabled(*it->second);
+        }));
+}
+
 void WidgetTree::release_disabled(WidgetNode& w) {
     widget_detail::for_each_node(w, [this](WidgetNode& n) {
         if (focused_id_ == n.id) clear_focus();
@@ -919,7 +933,7 @@ void WidgetTree::release_disabled(WidgetNode& w) {
 }
 
 bool WidgetTree::trigger_shortcut_in(WidgetNode& n, const KeyPress& kp) {
-    if (!is_enabled(n)) return false;
+    if (!is_enabled(n) || is_hidden(n)) return false;
     if (n.try_shortcut && n.try_shortcut(kp, n)) return true;
     return std::ranges::any_of(n.children, [&](WidgetNode& c) { return trigger_shortcut_in(c, kp); });
 }
@@ -938,6 +952,7 @@ bool WidgetTree::trigger_shortcut_in(WidgetNode& n, const KeyPress& kp) {
 void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
     if (std::exchange(wn.reused, false)) return;   // put back: its subscriptions came with it
     connect_enablers(node, wn);
+    connect_visibles(node, wn);
     if (node.is_leaf) {
         connect_on_change_dirty(node, wn);
         connect_deps_dirty(node, wn);

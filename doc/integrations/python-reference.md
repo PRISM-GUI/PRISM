@@ -423,7 +423,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 
 | Call | What it does |
 |---|---|
-| `widget(h, enabled=None, drag=None, drop=None, accepts=None)` | Places a handle's widget. `enabled`: a bool field or checkbox that greys it out while false. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
+| `widget(h, enabled=None, drag=None, drop=None, accepts=None, visible=None)` | Places a handle's widget. `enabled`: a bool field or checkbox that greys it out while false. `visible`: the same kinds; while false the widget takes no space and no input. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
 | `hstack(h1, h2, ...)` or `hstack(fn)` | Side by side. |
 | `vstack(h1, h2, ...)` or `vstack(fn)` | Stacked. |
 | `form(fn)` | A form: a column of `form_row` rows — every label as wide as the widest, so the fields start at the same x. |
@@ -432,6 +432,7 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
 | `spacer()` | Elastic space: pushes what follows to the row's (or column's) far edge. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
+| `visible_if(flag, fn)` | Takes what `fn` places out of the layout while `flag` is false: `vb.visible_if(self.has_filters, lambda: vb.widget(self.filters))` shows a section only when there is something to show. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text). |
 | `tree(h, detail=True, filter=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text). |
