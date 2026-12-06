@@ -24,8 +24,9 @@ struct TreeShowcase {
     ui::TreeController ctrl{ui::wrap_struct_tree(device)};
 
     TreeShowcase() {
-        ctrl.on_row_clicked(0, ctrl.rows[0]); // expand root
-        ctrl.on_row_clicked(1, ctrl.rows[1]); // expand "sensors"
+        ctrl.expand(ctrl.rows[0].id);
+        ctrl.expand(ctrl.rows[1].id);   // "sensors"
+        ctrl.on_row_clicked(1, ctrl.rows[1]);
     }
 
     void view(app::ViewBuilder& vb) { vb.tree(ctrl); }
@@ -33,6 +34,8 @@ struct TreeShowcase {
 ```
 
 <img src="../../screenshots/tree.svg" alt="A tree of a device struct, its sensors open, with a detail pane" width="360"/>
+
+A click selects a row. The arrow, a double click, or Right/Left and Enter open and close it, as in Qt's `QTreeView`.
 
 ## From your own source
 
@@ -140,9 +143,9 @@ after 4096 nodes (then `expand` does nothing). Pass ids that are in the tree.
 
 ## Using it
 
-- A click selects a node and opens or closes it. Ctrl+click adds to the selection,
-  Shift+click selects a range.
-- A double click activates the node; `TreeController::activated` reports it with the node id
+- A click selects a node. Ctrl+click adds to the selection, Shift+click selects a range. The
+  arrow in front of a row, or a double click on the row, opens or closes it.
+- A double click also activates the node; `TreeController::activated` reports it with the node id
   (a file tree opens the file). A single click only selects.
 - Up and Down move; Shift with them extends the selection. Right opens a node, Left closes it.
 - Space opens or closes the current node, or ticks its checkbox when it has one. Enter

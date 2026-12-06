@@ -21,8 +21,9 @@ struct TreeShowcase {
     ui::TreeController ctrl{ui::wrap_struct_tree(device)};
 
     TreeShowcase() {
-        ctrl.on_row_clicked(0, ctrl.rows[0]); // expand root
-        ctrl.on_row_clicked(1, ctrl.rows[1]); // expand "sensors"
+        ctrl.expand(ctrl.rows[0].id);
+        ctrl.expand(ctrl.rows[1].id);   // "sensors"
+        ctrl.on_row_clicked(1, ctrl.rows[1]);
     }
 
     void view(app::ViewBuilder& vb) { vb.tree(ctrl); }

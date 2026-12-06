@@ -72,7 +72,7 @@ TEST_CASE("a matching folder shows closed and opens to all its children") {
     REQUIRE(labels(c) == Labels{"proj", "docs"});
     CHECK_FALSE(c.rows[1].expanded);
 
-    c.on_row_clicked(1, c.rows[1]);
+    c.expand(c.rows[1].id);
     CHECK(labels(c) == Labels{"proj", "docs", "guide.md"});
 }
 

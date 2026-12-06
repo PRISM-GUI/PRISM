@@ -143,7 +143,11 @@ struct Widget<TreeRow> {
     static constexpr float action_w = 22.f, action_margin = 4.f;   // one action's square slot
 
     // Where a row's checkbox starts, and whether a click at `x` (row-local) lands on it.
-    static float check_x(const TreeRow& row) { return 8.f + static_cast<float>(row.depth) * 16.f + marker_slot; }
+    static float marker_x(const TreeRow& row) { return 8.f + static_cast<float>(row.depth) * 16.f; }
+    static float check_x(const TreeRow& row) { return marker_x(row) + marker_slot; }
+    static bool on_marker(const TreeRow& row, float x) {
+        return row.has_children && x >= marker_x(row) && x < check_x(row);
+    }
     static bool on_check(const TreeRow& row, float x) {
         return row.checked && x >= check_x(row) && x < check_x(row) + box;
     }
@@ -209,7 +213,7 @@ struct Widget<TreeRow> {
         }
     }
 
-    // Selection/expand-toggle/keyboard nav are handled centrally by TreeController via the
+    // Selection/expand/keyboard nav are handled centrally by TreeController via the
     // container's row-click and container-level keyboard wiring (see ViewBuilder::tree(),
     // Task 5/6) -- an individual row has nothing of its own to mutate on input.
     static void handle_input(Field<TreeRow>&, const InputEvent&, WidgetNode&) {}
@@ -427,9 +431,12 @@ public:
     [[nodiscard]] bool renaming() const { return rename_.has_value(); }
 
     // A click on row `index` at `mb` (row-local), in a row `row_w` wide: on one of the row's
-    // actions it runs it, without selecting or activating; on the checkbox it toggles it; a
-    // double-click activates the node (double_click_activates) or renames it when the source
-    // can; anything else selects (on_row_clicked). A click on another row ends a rename first.
+    // actions it runs it, without selecting or activating; on the checkbox it toggles it; on
+    // the arrow of a row with children it selects the row and opens or closes it (the second click
+    // of a double click on the arrow does nothing, so the row toggles once). A double-click
+    // activates the node (double_click_activates) and opens or closes it, or renames it when the
+    // source can; anything else selects (on_row_clicked), like Qt's QTreeView. A click on another
+    // row ends a rename first.
     // simplify: a click inside the editor does not move the caret; it is ignored.
     // A right press on row `index`: selects it, unless it is selected already (one of several),
     // so the tree's context menu acts on the rows the user sees selected.
@@ -450,8 +457,14 @@ public:
             return;
         }
         if (Widget<TreeRow>::on_check(row, mb.position.x.raw())) return toggle_check(row.id);
+        if (Widget<TreeRow>::on_marker(row, mb.position.x.raw())) {
+            if (mb.clicks >= 2) return;
+            flip_open(row);
+            return on_row_clicked(index, row, mb.mods);
+        }
         if (mb.clicks >= 2 && double_click_activates) {
             anchor_ = index;
+            flip_open(row);
             select_row(row.id);
             activate(row.id);
             return;
@@ -462,6 +475,7 @@ public:
             selection.set({row.id});
             return begin_rename(row.id);
         }
+        if (mb.clicks >= 2) flip_open(row);
         on_row_clicked(index, row, mb.mods);
     }
 
@@ -508,7 +522,7 @@ public:
     }
 
     // A click on row `index`: Ctrl toggles it in the selection, Shift selects the range from the
-    // last click, a plain click selects it alone (and opens or closes it).
+    // last click, a plain click selects it alone. It never opens or closes the row.
     void on_row_clicked(size_t index, const TreeRow& row, std::uint16_t m = 0) {
         if (mods::shortcut(m)) {
             toggle(row.id);
@@ -525,12 +539,14 @@ public:
         anchor_ = index;
         set_current(row.id);
         selection.set({row.id});
-        if (row.has_children) {
-            if (expanded_.contains(row.id)) expanded_.erase(row.id);
-            else expanded_.insert(row.id);
-        }
         populate_detail(row.id);
         refresh();
+    }
+
+    // Opens or closes `row` if it has children; the caller refreshes.
+    void flip_open(const TreeRow& row) {
+        if (!row.has_children) return;
+        if (!expanded_.erase(row.id)) expanded_.insert(row.id);
     }
 
     // Returns the index in `rows` that should be scrolled into view, if selection moved or
@@ -616,6 +632,7 @@ public:
                 select_row(snapshot[cur].id);
                 activate(snapshot[cur].id);
             } else {
+                flip_open(snapshot[cur]);
                 on_row_clicked(cur, snapshot[cur]);
             }
             return cur;

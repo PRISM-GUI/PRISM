@@ -118,7 +118,7 @@ TEST_CASE("the tree container is focusable via focus_order") {
     CHECK(tree.focus_order().size() == 1);
 }
 
-TEST_CASE("clicking the root row expands it and updates the row count") {
+TEST_CASE("clicking the root row's arrow expands it and updates the row count") {
     TreeModel model;
     prism::WidgetTree tree(model);
     auto snap = tree.build_snapshot(400, 300, 1);
@@ -140,7 +140,7 @@ TEST_CASE("clicking the root row expands it and updates the row count") {
     auto row_id = snap->geometry[1].first;
 
     tree.set_pressed(row_id, true);   // a click: pressed, then the release lands on it
-    tree.dispatch(row_id, prism::MouseButton{prism::Point{prism::X{1}, prism::Y{1}}, 1, false});
+    tree.dispatch(row_id, prism::MouseButton{prism::Point{prism::X{10}, prism::Y{1}}, 1, false});   // on the arrow
     tree.set_pressed(row_id, false);
 
     CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
@@ -170,7 +170,7 @@ TEST_CASE("clicking a row through the real hit_test/route_mouse_button pipeline 
     // above for how this was verified empirically for this fixture/viewport).
     REQUIRE(snap->geometry.size() > 1);
     auto [row_id, row_rect] = snap->geometry[1];
-    prism::Point click_pos{prism::X{row_rect.origin.x.raw() + 5.f},
+    prism::Point click_pos{prism::X{row_rect.origin.x.raw() + 10.f},   // on the arrow
                             prism::Y{row_rect.origin.y.raw() + 5.f}};
 
     // Confirm hit_test really resolves to the row, not the container -- this is the crux of the

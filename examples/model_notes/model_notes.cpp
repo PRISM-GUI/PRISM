@@ -261,7 +261,7 @@ int main(int argc, char* argv[]) {
         NotesApp app{argc >= 3 ? fs::path(argv[2]) : fs::current_path()};
         if (argc >= 4) app.open(argv[3]);
         app.search.set({.value = "include", .placeholder = "Find in file..."});   // show highlights
-        if (app.files.rows.size() > 0) app.files.on_row_clicked(0, app.files.rows[0]);
+        if (app.files.rows.size() > 0) app.files.expand(app.files.rows[0].id);
         return showcase(argc, argv, app, 1000, 640);
     }
     NotesApp app{argc >= 2 ? fs::path(argv[1]) : fs::current_path()};

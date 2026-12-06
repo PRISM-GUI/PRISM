@@ -374,8 +374,8 @@ struct Explorer {
     std::vector<Move> moves;
     Explorer() {
         files.on_move = [this](TreeNodeId n, TreeNodeId t, TreeDrop w) { moves.push_back({n, t, w}); };
-        files.on_row_clicked(0, files.rows[0]);   // expand the root
-        files.on_row_clicked(1, files.rows[1]);   // expand n2: n1, n2, n4, n3
+        files.expand(files.rows[0].id);
+        files.expand(files.rows[1].id);   // n2: n1, n2, n4, n3
     }
     void view(WidgetTree::ViewBuilder& vb) { vb.tree(files, /*detail=*/false); }
 };
@@ -424,7 +424,7 @@ TEST_CASE("a tree without on_move cannot be dragged") {
         void view(WidgetTree::ViewBuilder& vb) { vb.tree(files, false); }
     };
     TreeController files{wrap_tree_storage(data)};
-    files.on_row_clicked(0, files.rows[0]);
+    files.expand(files.rows[0].id);
     Plain model{files};
     WidgetTree tree{model};
     auto snap = tree.build_snapshot(400, 300, 1);

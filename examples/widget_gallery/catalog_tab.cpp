@@ -17,7 +17,7 @@ Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
         file_pages.emplace(f, prism::ui::Label<>{std::string("The page of ") + f});
     }
     for (std::size_t i = chore_tree.rows.size(); i-- > 0;)   // open the rooms
-        if (chore_tree.rows[i].has_children) chore_tree.on_row_clicked(i, chore_tree.rows[i]);
+        if (chore_tree.rows[i].has_children) chore_tree.expand(chore_tree.rows[i].id);
     chore_tree.selected.set(std::nullopt);
     std::vector<double> xs, ys;
     for (int i = 0; i < 200; ++i) {
@@ -149,7 +149,7 @@ std::vector<Entry> catalog_entries(Samples& s) {
 
 CatalogTab::CatalogTab() : tree{prism::ui::wrap_tree_storage(storage)} {
     for (std::size_t i = 0; i < tree.rows.size(); ++i)   // open every category
-        if (tree.rows[i].has_children) tree.on_row_clicked(i, tree.rows[i]);
+        if (tree.rows[i].has_children) tree.expand(tree.rows[i].id);
     tree.on_row_clicked(1, tree.rows[1]);   // and show the first widget
     wire.on(tree.selected, [this](const auto& id) {
         if (id) page.set({.selected = static_cast<std::size_t>(*id)});
