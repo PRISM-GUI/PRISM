@@ -681,7 +681,7 @@ static void bind_tree_table(nb::module_& m) {
 }
 
 static void bind_diagram(nb::module_& m) {
-    nb::class_<PyDiagram>(m, "Diagram", nb::dynamic_attr(), nb::is_weak_referenceable(),
+    nb::class_<PyDiagram>(m, "Diagram", nb::is_weak_referenceable(), nb::type_slots(py_diagram_type_slots),
                           "A read-only board of cards and the links between them (a call graph, a class "
                           "diagram), shown with vb.diagram(d). Every method works from any thread: writes are "
                           "posted to the logic thread, reads wait for it. Card ids are ints; an unknown id "
@@ -689,7 +689,8 @@ static void bind_diagram(nb::module_& m) {
         .def(nb::init<>())
         .def("add", &PyDiagram::add, nb::arg("title") = "", nb::arg("subtitle") = "", nb::arg("family") = "",
              nb::arg("at") = std::pair{0.f, 0.f},
-             "Adds a card and returns its id. family picks the header colour; at is where it starts.")
+             "Adds a card and returns its id. family picks the header colour; at is where it starts "
+             "(cards stack at (0, 0) until tidy() when it is not given).")
         .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to) {
                  d.post([from, to](prism::nodes::Diagram& g) { g.link(from, to); });
              }, nb::arg("from_"), nb::arg("to"),
@@ -707,14 +708,12 @@ static void bind_diagram(nb::module_& m) {
              "keeps the column relative to the others, so its callers land to its left.")
         .def("fit", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.request_fit(); }); },
              "Zooms and pans to show every card, at the next layout.")
-        .def("on_click", [](nb::object self, nb::callable cb) {
-                 nb::cast<PyDiagram&>(self).set_callback(self, "_on_click", cb);
-             }, nb::arg("callback"),
+        .def("on_click", &PyDiagram::on_click, nb::arg("callback"),
              "callback(card_id) when a card is clicked. Called on the logic thread with the GIL; an "
-             "exception goes to prism.on_error. Replaces the earlier callback.")
-        .def("on_activate", [](nb::object self, nb::callable cb) {
-                 nb::cast<PyDiagram&>(self).set_callback(self, "_on_activate", cb);
-             }, nb::arg("callback"),
+             "exception goes to prism.on_error. Replaces the earlier callback; it lives as long as "
+             "the board showing the diagram does, even when no Python reference to d is left. It "
+             "may rebuild the diagram or set another callback.")
+        .def("on_activate", &PyDiagram::on_activate, nb::arg("callback"),
              "callback(card_id) when a card is double-clicked or Enter is pressed on the selected card.");
 }
 
@@ -926,7 +925,7 @@ static void bind_view(nb::module_& m) {
              "(by the blocks' source lines, which a Markdown document has).")
         .def("diagram", [](ViewBuilder& vb, nb::object h) {
                 if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
-                vb.diagram(nb::cast<PyDiagram&>(h).diagram);
+                vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());
             }, nb::arg("diagram"),
              "Show a prism.Diagram: cards and links, with pan, zoom and fit. The board keeps the "
              "diagram alive.")

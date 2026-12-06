@@ -125,6 +125,38 @@ TEST_CASE("a click on a card calls on_click with its id; a double click calls on
     CHECK(f.m.activated == std::vector{f.m.run});
 }
 
+TEST_CASE("rebuilding the diagram inside on_activate is safe, and a new card then clicks") {
+    Fixture f;
+    nodes::CardId fresh = 0;
+    f.m.diagram.on_activate = [&](nodes::CardId) {
+        f.m.diagram.clear();
+        fresh = f.m.diagram.add({.title = "fresh", .at = P(20, 20)});
+        f.m.diagram.tidy();
+        f.m.diagram.on_activate = [](nodes::CardId) {};
+        f.m.diagram.on_click = [&](nodes::CardId id) { f.m.clicked.push_back(id); };
+    };
+    f.click(f.on_title("run"), 2);
+    f.frame();
+    f.after(400);
+    f.click(f.on_title("fresh"));
+    CHECK(f.m.clicked == std::vector{fresh});
+}
+
+TEST_CASE("clear inside on_click, and Enter with on_activate rebuilding, do not touch a gone card") {
+    Fixture f;
+    f.m.diagram.on_click = [&](nodes::CardId) { f.m.diagram.clear(); f.m.diagram.on_click = nullptr; };
+    f.click(f.on_title("load"));
+    f.after(10);
+    CHECK(f.m.diagram.cards().empty());
+
+    Fixture g;
+    g.m.diagram.on_activate = [&](nodes::CardId) { g.m.diagram.clear(); g.m.diagram.on_activate = nullptr; };
+    g.click(g.on_title("main"));
+    g.key(keys::enter);
+    g.after(10);
+    CHECK(g.m.diagram.cards().empty());
+}
+
 TEST_CASE("Enter activates the selected card") {
     Fixture f;
     f.click(f.on_title("load"));

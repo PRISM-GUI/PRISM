@@ -1,5 +1,8 @@
 """prism.Diagram: the read-only board of cards and links (vb.diagram)."""
 
+import gc
+import weakref
+
 import pytest
 
 import prism
@@ -26,6 +29,7 @@ def test_add_link_cards_round_trip():
     diagram.link(a, b)
     diagram.link(a, b)
     diagram.link(a, 999)
+    diagram.link(999, a)
     assert diagram.cards() == [a, b]
     assert isinstance(a, int) and a != b
     diagram.clear()
@@ -81,3 +85,88 @@ def test_fit_is_accepted():
     diagram = prism.Diagram()
     diagram.add(title="f")
     diagram.fit()
+
+
+def view_that_drops_its_diagram(clicked):
+    class Board(prism.Model):
+        def view(self, vb):
+            d = prism.Diagram()
+            d.add(title="main", at=(20, 20))
+            d.on_click(clicked.append)
+            vb.diagram(d)
+
+    return Board()
+
+
+def test_callbacks_outlive_the_python_handle():
+    clicked = []
+    prism._click(view_that_drops_its_diagram(clicked), "main")
+    assert len(clicked) == 1
+
+
+def test_the_diagram_and_its_callbacks_are_freed_with_the_board():
+    class Board(prism.Model):
+        def view(self, vb):
+            d = prism.Diagram()
+            d.add(title="main", at=(20, 20))
+            d.on_click(self.callback)
+            vb.diagram(d)
+
+    board = Board()
+    board.callback = lambda card_id: None
+    probe = weakref.ref(board.callback)
+    prism._click(board, "main")
+    del board.callback
+    gc.collect()
+    assert probe() is None
+
+
+def test_a_callback_that_refers_to_its_diagram_does_not_leak_it():
+    diagram = prism.Diagram()
+    diagram.add(title="main")
+    diagram.on_click(lambda card_id: diagram.clear())
+    probe = weakref.ref(diagram)
+    del diagram
+    gc.collect()
+    assert probe() is None
+
+
+def test_a_graph_can_be_rebuilt_from_inside_on_activate():
+    diagram = prism.Diagram()
+    diagram.add(title="old", at=(20, 20))
+    clicked = []
+
+    def rebuild(card_id):
+        diagram.clear()
+        fresh = diagram.add(title="fresh", at=(20, 20))
+        diagram.link(fresh, fresh)
+        diagram.tidy()
+        diagram.on_click(clicked.append)
+        diagram.on_activate(lambda c: None)
+
+    diagram.on_activate(rebuild)
+
+    class Board(prism.Model):
+        def view(self, vb):
+            vb.diagram(diagram)
+
+    board = Board()
+    prism._click(board, "old", clicks=2)
+    assert len(diagram.cards()) == 1
+    prism._click(board, "fresh")
+    assert clicked == diagram.cards()
+
+
+def test_unlinked_cards_share_a_column_so_a_link_to_nowhere_made_none():
+    diagram = prism.Diagram()
+    a, b = diagram.add(title="a"), diagram.add(title="b")
+    diagram.link(a, 999)
+    diagram.link(999, b)
+    diagram.tidy()
+
+    class Board(prism.Model):
+        def view(self, vb):
+            vb.diagram(diagram)
+
+    prism._settle(Board())
+    assert diagram.position(a)[0] == diagram.position(b)[0]

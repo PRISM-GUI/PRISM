@@ -265,7 +265,7 @@ void NodeGrip::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
         set_selection(*parts, n, {.wire = {}, .node = id});
         if (parts->glide) parts->glide->legs.erase(id);   // grabbed: it stays where the hand puts it
         tree.set_focused(parts->background_id);   // the board takes Delete
-        if (parts->diagram) nodes::DiagramBoard::pressed(*parts->diagram, id, std::get<input::MouseButton>(ev).clicks);
+        if (parts->diagram) return nodes::DiagramBoard::pressed(*parts->diagram, id, std::get<input::MouseButton>(ev).clicks);   // the callback may rebuild the diagram: `id` may be gone
     }
     if (!press) return drop_guides(*parts);
     const auto d = dragged_by(press, ev, n);

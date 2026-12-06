@@ -318,11 +318,12 @@ class Calls(prism.Model):
         vb.diagram(d)
 ```
 
-`add(title, subtitle, family, at)` returns an int id; `link(from_, to)`, `clear()`, `cards()`,
+`add(title, subtitle, family, at)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
 `position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`. A link
 with an unknown id is ignored. Every call works from any thread: writes are posted to the logic
 thread, reads wait for it. Callbacks run on the logic thread with the GIL; an exception goes to
-`prism.on_error`.
+`prism.on_error`. They live as long as the board does, so `d` may go out of scope after
+`vb.diagram(d)`; a callback may `clear()` and rebuild the diagram, or set another callback.
 
 ### Plots
 

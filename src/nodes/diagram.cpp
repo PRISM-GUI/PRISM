@@ -74,12 +74,14 @@ std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::
 }
 
 void Diagram::pressed(CardId id, int clicks) const {
-    if (clicks >= 2) activate(id);
-    else if (on_click) on_click(id);
+    if (clicks >= 2) return activate(id);
+    const auto call = on_click;   // a copy: the callback may reassign on_click or rebuild the diagram
+    if (call) call(id);
 }
 
 void Diagram::activate(CardId id) const {
-    if (on_activate) on_activate(id);
+    const auto call = on_activate;
+    if (call) call(id);
 }
 
 } // namespace prism::nodes
