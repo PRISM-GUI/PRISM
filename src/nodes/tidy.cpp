@@ -68,8 +68,12 @@ Wiring read(const TidyInput& input) {
     for (std::size_t i = 0; i < input.nodes.size(); ++i) index[input.nodes[i]] = i;
 
     Neighbours outs(input.nodes.size());
-    for (const TidyLink& link : input.links)
-        if (link.from != link.to) outs[index.at(link.from)].push_back(index.at(link.to));
+    for (const TidyLink& link : input.links) {
+        const auto from = index.find(link.from);
+        const auto to = index.find(link.to);
+        if (from != index.end() && to != index.end() && link.from != link.to)
+            outs[from->second].push_back(to->second);
+    }
     outs = without_cycles(outs);
     return Wiring{reversed(outs), outs};
 }

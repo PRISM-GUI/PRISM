@@ -285,4 +285,39 @@ TEST_CASE("a mutual pair around a pinned centre stays finite") {
     const auto laid = tidy_layout(input);
     CHECK(laid.size() == 2);
     CHECK(std::isfinite(x_in(laid, 2)));
+    CHECK(x_in(laid, 1) < x_in(laid, 2));
+}
+
+TEST_CASE("a link to an unknown node lays out like no link") {
+    const TidyInput plain{.nodes = {1, 2}, .links = {{1, 2}}, .sizes = {},
+                          .pinned_column = {}};
+    TidyInput stray = plain;
+    stray.links.push_back({2, 99});
+    stray.links.push_back({98, 1});
+    stray.pinned_column[97] = 4;
+    CHECK(tidy_layout(stray) == tidy_layout(plain));
+}
+
+TEST_CASE("a pin at a non-zero column keeps the wires pointing right") {
+    const TidyInput input{.nodes = {1, 2, 3}, .links = {{1, 2}, {2, 3}}, .sizes = {},
+                          .pinned_column = {{2, 5}}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_in(laid, 1) < x_in(laid, 2));
+    CHECK(x_in(laid, 2) < x_in(laid, 3));
+}
+
+TEST_CASE("the graph overload keeps fractional sizes and positions") {
+    Board board;
+    const auto a = board.node("a", 10.25f, 30.5f);
+    const auto b = board.node("b", 50.75f, 7.5f);
+    board.sizes[a] = card(37.3f, 12.7f);
+    board.sizes[b] = card(37.3f, 12.7f);
+    board.wire(a, b);
+
+    const auto laid = board.tidy();
+
+    CHECK(x_of(laid, a) == Approx(10.25f));
+    CHECK(y_of(laid, a) == Approx(7.5f));
+    CHECK(x_of(laid, b) == Approx(10.25f + 37.3f + 80.f));
+    CHECK(y_of(laid, b) == Approx(7.5f));
 }
