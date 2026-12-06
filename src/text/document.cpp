@@ -108,12 +108,14 @@ std::vector<Mark> shifted_marks(std::vector<Mark> marks, std::size_t first, std:
 // Blocks [first, first + removed) replaced by `inserted`: a later block moves with the count, one
 // in the replaced range stays while the edit has a block for it (typing in a line rewrites it).
 // Several blocks joined into one (`inserted == 1`): the one at offset `survivor` gives the line its
-// mark, the others lose theirs.
+// mark, the others lose theirs. One block split into several (`removed == 1`, `inserted > 1`): the
+// mark goes to the inserted block at offset `survivor`, the one holding the old line's first character.
 std::optional<std::size_t> shifted_block(std::size_t block, std::size_t first, std::size_t removed,
                                          std::size_t inserted, std::size_t survivor) {
     if (block < first) return block;
     if (block < first + removed) {
         if (removed > 1 && inserted == 1) return block - first == survivor ? std::optional{first} : std::nullopt;
+        if (removed == 1 && inserted > 1) return first + survivor;
         return block - first < inserted ? std::optional{block} : std::nullopt;
     }
     return block - removed + inserted;
@@ -190,7 +192,8 @@ Position Document::insert(Position at, std::string_view text) {
     out.push_back(std::move(tail));
     const Position end_at{at.block + lines.size() - 1, lines.back().size()};
     carets(at, end_at);
-    splice(at.block, 1, std::move(out));
+    const bool old_text_follows = at.byte == 0 && !b.text.empty();
+    splice(at.block, 1, std::move(out), old_text_follows ? lines.size() - 1 : 0);
     return end_at;
 }
 
@@ -386,25 +389,26 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
         marks_changed_.emit();
     }
     follow_edit_marks(first, removed, inserted, survivor);
-    record(first, std::move(before), inserted);
+    record(first, std::move(before), inserted, survivor);
     redo_.clear();
     changed_.emit(Change{first, removed, inserted});
 }
 
 // An edit inside the blocks the last step produced joins that step: typing is one undo. With a
 // history delegate the shared document keeps the steps, and the local stack stays empty.
-void Document::record(std::size_t first, std::vector<Block> before, std::size_t after) {
+void Document::record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor) {
     if (history_.undo || from_peer_) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();
         if (first >= last.first && first + removed <= last.first + last.after) {
+            // simplify: the merged step keeps the first edit's survivor; upgrade: track it per edit.
             last.after = last.after - removed + after;
             last.redo_caret = redo_caret_;
             return;
         }
     }
-    undo_.push_back({first, std::move(before), after, undo_caret_, redo_caret_});
+    undo_.push_back({first, std::move(before), after, undo_caret_, redo_caret_, survivor});
     grouping_ = true;
 }
 
@@ -424,9 +428,9 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
-    follow_edit_marks(step.first, step.after, restored);
+    follow_edit_marks(step.first, step.after, restored, step.survivor);
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
-    to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret});
+    to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret, step.survivor});
     grouping_ = false;
     changed_.emit(Change{step.first, step.after, restored});
     return true;

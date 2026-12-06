@@ -634,6 +634,55 @@ TEST_CASE("a breakpoint's tag survives a line split and a line join") {
     CHECK(doc.gutter_marks().front() == GutterMark{2, GutterMarkKind::breakpoint, 7});
 }
 
+TEST_CASE("Enter at the start of a marked line takes the mark and its tag down with the text") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 9}});
+    doc.insert({1, 0}, "\n");
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front() == GutterMark{2, GutterMarkKind::breakpoint, 9});
+}
+
+TEST_CASE("Enter in the middle or at the end of a marked line leaves the mark where it is") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint}});
+    doc.insert({1, 1}, "\n");
+    CHECK(doc.gutter_marks().front().block == 1);
+    doc.insert({1, 1}, "\n");   // now "t" is line 1: its end
+    CHECK(doc.gutter_marks().front().block == 1);
+}
+
+TEST_CASE("pasting whole lines at the start of a marked line moves the mark down by their count") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint}});
+    doc.insert({1, 0}, "a\nb\n");
+    CHECK(doc.gutter_marks().front().block == 3);
+}
+
+TEST_CASE("Enter at the start of an empty marked line keeps its mark") {
+    Document doc{"one\n\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint}});
+    doc.insert({1, 0}, "\n");
+    CHECK(doc.gutter_marks().front().block == 1);
+}
+
+TEST_CASE("the paused line follows a split at the start of the line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_paused_line(1);
+    doc.insert({1, 0}, "\n");
+    CHECK(doc.paused_line() == std::optional<std::size_t>{2});
+}
+
+TEST_CASE("undoing and redoing a split at the start of a line move the mark with it") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 9}});
+    doc.insert({1, 0}, "\n");
+    REQUIRE(doc.undo());
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front() == GutterMark{1, GutterMarkKind::breakpoint, 9});
+    REQUIRE(doc.redo());
+    CHECK(doc.gutter_marks().front() == GutterMark{2, GutterMarkKind::breakpoint, 9});
+}
+
 TEST_CASE("the paused line has a background across its line, and setting it scrolls it into view") {
     std::string text;
     for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";

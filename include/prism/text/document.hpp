@@ -300,6 +300,7 @@ private:
         std::vector<Block> before;
         std::size_t after;
         Position undo_caret{}, redo_caret{};
+        std::size_t survivor = 0;   // splice's: replayed either way, whichever side has several blocks
     };
 
     core::SumTree<Block, std::size_t, Bytes> blocks_;
@@ -338,13 +339,14 @@ private:
     bool from_peer_ = false;                // a peer's formatting under way: no step is recorded
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
-    // `survivor`: when blocks are joined into one, the offset of the block whose gutter mark and
-    // paused line the joined block keeps (the first, unless the erase took the first one's text).
+    // `survivor`: the offset of the block that carries the gutter mark and paused line across a
+    // join (the removed block the joined one keeps them from) or a split (the inserted block that
+    // holds the old line's first character). The first, unless the text of the first one moved.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor = 0);
     void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor = 0);
     void rewrite(std::size_t first, std::vector<Block> blocks);
     std::vector<Block> take(std::size_t first, std::size_t count) const;
-    void record(std::size_t first, std::vector<Block> before, std::size_t after);
+    void record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor);
     bool replay(std::vector<Step>& from, std::vector<Step>& to, bool undoing);
     void carets(Position undo, Position redo) { undo_caret_ = undo; redo_caret_ = redo; }
 };

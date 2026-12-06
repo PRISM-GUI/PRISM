@@ -6206,6 +6206,27 @@ def test_document_line_notes_are_drawn_and_replaced():
         def view(self, vb):
             vb.code_editor(self.doc, "python")
 
+def test_document_enter_at_line_start_takes_the_mark_down_with_the_text():
+    """Enter at column 0 of a marked line moves the dot (and its tag) to the next line, where the
+    old text went; Enter inside the line leaves it."""
+
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m):
+        m.doc.set_gutter_marks([(1, "breakpoint", 7)])
+        m.doc.replace((1, 1), (1, 1), "\n")
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
+        m.doc.replace((2, 0), (2, 0), "\n")
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
+        m.doc.replace((1, 0), (1, 0), "\n")
+        assert m.doc.gutter_marks() == [(2, "breakpoint", 7)]
+
+
     m = M()
     m.doc.set_line_notes([(1, "x = 42")])
     assert "x = 42" in prism._texts(m)
