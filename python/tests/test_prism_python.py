@@ -6875,3 +6875,21 @@ def test_line_notes_take_a_tone_and_reject_an_unknown_one():
         m.doc.set_line_notes([(0, "x", "loud")])
     with pytest.raises(TypeError):
         m.doc.set_line_notes([(0,)])
+
+
+def test_a_line_note_is_drawn_in_the_colour_of_its_tone():
+    """An error note has the colour of an error list row; a plain one does not."""
+
+    class M(Model):
+        doc = prism.document("alpha\nbeta")
+        log = prism.list_field([("row", "error")])
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+            vb.list(self.log)
+
+    m = M()
+    m.doc.set_line_notes([(0, "plain"), (1, "boom", "error")])
+    colours = dict(prism._text_colors(m))
+    assert colours["boom"] == colours["row"]
+    assert colours["plain"] != colours["boom"]

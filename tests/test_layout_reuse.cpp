@@ -266,3 +266,67 @@ TEST_CASE("a column of small widgets is as wide as they say, not the 200 px they
     REQUIRE(last.extent.w.raw() > 0);
     CHECK(last.origin.x.raw() + 100.f < 1000.f);   // the eighth strip fits, with room to spare
 }
+
+namespace {
+struct Group {
+    std::array<Field<Label<>>, 5> names{};
+    Field<bool> shown{false};
+    Field<Label<>> section{Label<>{"hidden section"}};
+    Group() {
+        for (std::size_t i = 0; i < names.size(); ++i) names[i].set(Label<>{"row " + std::to_string(i)});
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.vstack([&] {
+                vb.widget(section).visible(shown);
+                for (auto& n : names) vb.widget(n);
+            });
+        });
+    }
+};
+
+template <typename M>
+std::size_t reused_when_settled(M& m) {
+    WidgetTree tree{m};
+    std::size_t reused = 0;
+    for (std::uint64_t v = 1; v < 5; ++v) {
+        auto s = tree.build_snapshot(400, 300, v);
+        reused = s->layout_nodes_reused;
+        tree.clear_dirty();
+    }
+    return reused;
+}
+
+template <typename M>
+std::unique_ptr<SceneSnapshot> settled(WidgetTree& tree, M&) {
+    std::unique_ptr<SceneSnapshot> s;
+    for (std::uint64_t v = 1; v < 5; ++v) {
+        s = tree.build_snapshot(400, 300, v);
+        tree.clear_dirty();
+    }
+    return s;
+}
+}
+
+TEST_CASE("a container with an always-hidden child reuses its layout like one without") {
+    Group with;
+    Group without;
+    without.shown.set(true);
+    const auto hidden = reused_when_settled(with);
+    const auto shown = reused_when_settled(without);
+    CHECK(hidden >= 6);
+    CHECK(hidden + 1 >= shown);   // the shown one has one more child, itself reused
+}
+
+TEST_CASE("showing a hidden child lays it out, and hiding it again takes it out") {
+    Group m;
+    WidgetTree tree{m};
+    auto snap = settled(tree, m);
+    CHECK_FALSE(rect_showing(*snap, "hidden section").extent.w.raw() > 0.f);
+    m.shown.set(true);
+    snap = settled(tree, m);
+    CHECK(rect_showing(*snap, "hidden section").extent.w.raw() > 0.f);
+    m.shown.set(false);
+    snap = settled(tree, m);
+    CHECK_FALSE(rect_showing(*snap, "hidden section").extent.w.raw() > 0.f);
+}

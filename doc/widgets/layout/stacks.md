@@ -145,9 +145,16 @@ struct Debugger {
 };
 ```
 
-In a split, a hidden pane takes its handle with it: a handle shows only between two shown panes.
-Sizes the user dragged are kept by position, so show or hide a pane before the first drag, or
-accept that later drags start from an even split.
+In a split, a hidden pane takes a handle with it: the shown panes keep exactly one handle between
+each two, and none dangles at an edge. The other panes share the space, also when the user had
+dragged or restored their sizes; the hidden pane keeps its size for when it returns.
+While a pane of a split is hidden, its handles cannot be dragged.
+
+The same holds in a scroll view, a tab page or a dock panel: `visible_if` there hides one widget
+or section of the content. It does not hide a dock panel or a tab itself; use the dock's and the
+tabs' own calls for that. On `vb.layers`, a hidden layer leaves the later ones where they were.
+A hidden widget is also left out of the accessibility tree and its shortcut does nothing; a popup
+opened for it does not show.
 
 ## See also
 

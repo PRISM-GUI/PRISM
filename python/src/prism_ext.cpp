@@ -1353,6 +1353,20 @@ static void bind_app(nb::module_& m) {
         collect(snap->overlay);   // popups and dialogs
         return out;
     }, nb::arg("model"));
+    // Test helper: the colour each text of the model's view is drawn in, as (r, g, b, a).
+    m.def("_text_colors", [](PyModel& model) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_text_colors: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(600, 400, 1);
+        snap = tree.build_snapshot(600, 400, 2);
+        std::vector<std::pair<std::string, std::tuple<int, int, int, int>>> out;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* t = std::get_if<prism::render::TextCmd>(&c))
+                    out.emplace_back(t->text, std::tuple{int(t->color.r), int(t->color.g), int(t->color.b), int(t->color.a)});
+        return out;
+    }, nb::arg("model"));
     // Test helper: drags from the widget showing `from` to the one showing `to` (its centre, or
     // its lower half), as a user would.
     m.def("_drag_text", [](PyModel& model, std::string from, std::string to, bool to_lower_half) {

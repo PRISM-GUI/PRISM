@@ -32,7 +32,7 @@ inline constexpr float popup_min_w = 320.f;
 
 // Never in a subtree whose layout was kept (link_layout_cache).
 inline WidgetNode* find_open_popup(WidgetNode& node) {
-    if (node.layout_reusable) return nullptr;
+    if (node.layout_reusable || is_hidden(node)) return nullptr;
     if (node.popup_builder && !node.children.empty()) return &node;
     for (auto& c : node.children)
         if (auto* p = find_open_popup(c)) return p;

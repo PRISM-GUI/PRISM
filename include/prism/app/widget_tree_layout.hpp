@@ -135,6 +135,12 @@ struct LayoutCacheCursor {
 // be kept as they are. Returns whether all of it can.
 inline bool link_layout_cache(WidgetNode& node, LayoutCacheCursor& siblings) {
     bool kept_last_time = std::exchange(node.layout_reusable, false);
+    // A hidden widget that was not in the last layout either has nothing to keep or rebuild; one
+    // that just turned hidden is dirty, and its parent must not keep the layout it was in.
+    if (is_hidden(node) && !node.dirty && !node.relayout && !siblings.take(node)) {
+        node.cached_layout = nullptr;
+        return true;
+    }
     if (passes_through(node)) {
         node.cached_layout = nullptr;
         bool all = true;
@@ -177,19 +183,27 @@ inline bool orphan_handle(const std::vector<WidgetNode>& children, std::size_t i
     if (children[i].layout_kind != LayoutKind::Handle) return false;
     const bool hidden_before = i > 0 && is_hidden(children[i - 1]);
     const auto after = std::span{children}.subspan(i + 1);
-    const bool none_after = !after.empty() && std::ranges::all_of(after, [](const WidgetNode& c) { return is_hidden(c); });
-    return hidden_before || none_after;
+    const auto is_pane = [](const WidgetNode& c) { return c.layout_kind != LayoutKind::Handle; };
+    const auto is_shown = [](const WidgetNode& c) { return !is_hidden(c); };
+    const bool only_hidden_after = std::ranges::any_of(after, is_pane)
+        && std::ranges::none_of(after, [&](const WidgetNode& c) { return is_pane(c) && is_shown(c); });
+    return hidden_before || only_hidden_after;
+}
+
+// For each pane of a split (handles left out), whether it is laid out.
+inline std::vector<bool> shown_panes(const WidgetNode& node) {
+    std::vector<bool> out;
+    for (const auto& c : node.children)
+        if (c.layout_kind != LayoutKind::Handle) out.push_back(!is_hidden(c));
+    return out;
 }
 
 // The sizes of a split's shown panes: `sizes` holds one per pane, hidden ones included.
 inline std::vector<float> shown_pane_sizes(const WidgetNode& node, const std::vector<float>& sizes) {
+    const auto shown = shown_panes(node);
     std::vector<float> out;
-    std::size_t pane = 0;
-    for (const auto& c : node.children) {
-        if (c.layout_kind == LayoutKind::Handle) continue;
-        if (!is_hidden(c) && pane < sizes.size()) out.push_back(sizes[pane]);
-        ++pane;
-    }
+    for (std::size_t pane = 0; pane < sizes.size() && pane < shown.size(); ++pane)
+        if (shown[pane]) out.push_back(sizes[pane]);
     return out;
 }
 
@@ -221,10 +235,28 @@ inline void build_layers(WidgetNode& node, LayoutNode& into, bool keep) {
     }
 }
 
+// Tabs, layers and boards give each child a role by its place (the bar and the page, a layer's
+// rectangle, a card's point): a hidden child leaves an empty one in its place, so the next
+// child keeps its role.
+inline bool reads_children_by_position(const LayoutNode& n) {
+    using K = LayoutNode::Kind;
+    return n.kind == K::Tabs || n.kind == K::Layers || n.kind == K::Board;
+}
+
+inline LayoutNode empty_stand_in(const WidgetNode& hidden) {
+    LayoutNode none;
+    none.kind = LayoutNode::Kind::Spacer;
+    none.id = hidden.id;
+    return none;
+}
+
 inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
     using LK = LayoutKind;
 
-    if (is_hidden(node)) return;
+    if (is_hidden(node)) {
+        if (reads_children_by_position(parent)) parent.children.push_back(empty_stand_in(node));
+        return;
+    }
 
     if (keep && node.layout_reusable && node.cached_layout) {
         parent.children.push_back(std::move(*node.cached_layout));

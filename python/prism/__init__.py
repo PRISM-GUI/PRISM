@@ -88,6 +88,7 @@ from ._prism_ext import (
     _drag_text,
     _click,
     _texts,
+    _text_colors,
     _table_set_cell,
     _table_cell_check,
     _table_cell_choices,

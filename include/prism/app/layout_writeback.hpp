@@ -125,8 +125,11 @@ inline bool update_split_state(LayoutNode& layout_node) {
                 for (auto& child : layout_node.children)
                     if (child.kind == LayoutNode::Kind::Handle)
                         handle_total += splitter::thickness_px;
+                const auto shown = shown_panes(*layout_node.source);
+                const auto is_shown = [&](std::size_t pane) { return pane >= shown.size() || shown[pane]; };
                 float pane_total = 0.f;
-                for (float sz : ss->pane_sizes) pane_total += sz;
+                for (std::size_t pane = 0; pane < ss->pane_sizes.size(); ++pane)
+                    if (is_shown(pane)) pane_total += ss->pane_sizes[pane];
                 const auto n = layout_node.children.size();
                 const float gaps = n > 1 ? layout_node.spacing * float(n - 1) : 0.f;   // as arrange leaves them
                 float target = available - handle_total - gaps;
@@ -135,7 +138,8 @@ inline bool update_split_state(LayoutNode& layout_node) {
                 // negative sizes that no later pass corrects.
                 if (pane_total > 0.f && target > 0.f && std::abs(target - pane_total) > 0.5f) {
                     float scale = target / pane_total;
-                    for (auto& sz : ss->pane_sizes) sz *= scale;
+                    for (std::size_t pane = 0; pane < ss->pane_sizes.size(); ++pane)
+                        if (is_shown(pane)) ss->pane_sizes[pane] *= scale;
                     rescaled = true;
                 }
             }

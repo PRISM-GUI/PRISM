@@ -398,7 +398,7 @@ void WidgetTree::end_split_drag() {
 }
 
 void WidgetTree::set_focused(WidgetId id) {
-    if (id == focused_id_ || !enabled(id)) return;
+    if (id == focused_id_ || !enabled(id) || !shown(id)) return;
     if (std::find(focus_order_.begin(), focus_order_.end(), id) == focus_order_.end()) return;
     flip_visual_flag(focused_id_, &WidgetVisualState::focused, false);
     flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, false);
@@ -927,6 +927,10 @@ void WidgetTree::release_disabled(WidgetNode& w) {
     widget_detail::for_each_node(w, [this](WidgetNode& n) {
         if (focused_id_ == n.id) clear_focus();
         if (captured_id_ == n.id) captured_id_ = 0;
+        if (tooltip_.target == n.id) dismiss_tooltip();
+        if (drag_ && drag_->source == n.id) end_drag(std::nullopt);
+        if (split_drag_.container_id == n.id) split_drag_ = {};
+        if (scrollbar_drag_.scroll_id == n.id) scrollbar_drag_ = {};
         n.visual_state.hovered = n.visual_state.pressed = false;
         while (std::ranges::find(popup_stack_, n.id) != popup_stack_.end()) close_popup();
     });

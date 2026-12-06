@@ -23,6 +23,7 @@ namespace access_detail {
 // simplify: no bounds yet (a bridge needs them for hit testing) and containers that do mean
 // something (tables, trees, tab panels) are flattened too; add both with the bridge.
 inline void collect(const WidgetNode& node, WidgetId focused, std::vector<AccessNode>& out) {
+    if (is_hidden(node)) return;
     if (node.access) {
         AccessNode a{node.access(), node.id, node.id == focused, {}};
         if (a.info.name.empty()) a.info.name = node.name;
