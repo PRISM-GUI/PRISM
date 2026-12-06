@@ -129,6 +129,24 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
     return out;
 }
 
+// The survivor of a step once an edit (first, removed, inserted, survivor) lands inside it, or none
+// when the carried mark's line is gone, which starts a step of its own. A step names a survivor on
+// its several-block side only: after, when it replaced one block; before, when it left one.
+// simplify: a step with several blocks on both sides (a multi-line replace) has no side to name,
+// so its survivor is 0 and a mark on it stays by position; upgrade: carry one survivor per side.
+std::optional<std::size_t> merged_survivor(std::size_t step_first, std::size_t step_before, std::size_t step_after,
+                                           std::size_t step_survivor, std::size_t first, std::size_t removed,
+                                           std::size_t inserted, std::size_t survivor) {
+    const std::size_t merged_after = step_after - removed + inserted;
+    if (step_before == 1) {
+        const std::size_t carried = step_first + (step_after > 1 ? step_survivor : 0);
+        const auto at = shifted_block(carried, first, removed, inserted, survivor);
+        if (!at) return std::nullopt;
+        return merged_after > 1 ? *at - step_first : 0;
+    }
+    return merged_after == 1 ? step_survivor : 0;
+}
+
 } // namespace
 
 void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor) {
@@ -394,16 +412,18 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     changed_.emit(Change{first, removed, inserted});
 }
 
-// An edit inside the blocks the last step produced joins that step: typing is one undo. With a
-// history delegate the shared document keeps the steps, and the local stack stays empty.
+// An edit inside the blocks the last step produced joins that step: typing is one undo, unless the
+// step could no longer say where a gutter mark goes. With a history delegate the shared document
+// keeps the steps, and the local stack stays empty.
 void Document::record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor) {
     if (history_.undo || from_peer_) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();
-        if (first >= last.first && first + removed <= last.first + last.after) {
-            // simplify: the merged step keeps the first edit's survivor; upgrade: track it per edit.
+        const bool inside = first >= last.first && first + removed <= last.first + last.after;
+        if (const auto merged = inside ? merged_survivor(last.first, last.before.size(), last.after, last.survivor, first, removed, after, survivor) : std::nullopt) {
             last.after = last.after - removed + after;
+            last.survivor = *merged;
             last.redo_caret = redo_caret_;
             return;
         }

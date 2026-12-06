@@ -683,6 +683,50 @@ TEST_CASE("undoing and redoing a split at the start of a line move the mark with
     CHECK(doc.gutter_marks().front() == GutterMark{2, GutterMarkKind::breakpoint, 9});
 }
 
+namespace {
+void check_mark_round_trip(Document& doc, std::size_t from, std::size_t to, std::int64_t tag) {
+    const GutterMark at_from{from, GutterMarkKind::breakpoint, tag}, at_to{to, GutterMarkKind::breakpoint, tag};
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front() == at_to);
+    REQUIRE(doc.undo());
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front() == at_from);
+    REQUIRE(doc.redo());
+    REQUIRE(doc.gutter_marks().size() == 1);
+    CHECK(doc.gutter_marks().front() == at_to);
+}
+}
+
+TEST_CASE("undo and redo keep the mark when a prefix is replaced by Enter at the start of a line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 5}});
+    doc.replace({{1, 0}, {1, 2}}, "\n");
+    check_mark_round_trip(doc, 1, 2, 5);
+}
+
+TEST_CASE("undo and redo keep the mark through two pastes at the start of the same line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 5}});
+    doc.insert({1, 0}, "a\nb\n");
+    doc.insert({3, 0}, "a\nb\n");
+    check_mark_round_trip(doc, 1, 5, 5);
+}
+
+TEST_CASE("undo and redo keep the mark through two Enters at the start of the same line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{1, GutterMarkKind::breakpoint, 5}});
+    doc.insert({1, 0}, "\n");
+    doc.insert({2, 0}, "\n");
+    check_mark_round_trip(doc, 1, 3, 5);
+}
+
+TEST_CASE("undoing an erase from the start of a line puts the mark back on its line") {
+    Document doc{"one\ntwo\nthree"};
+    doc.set_gutter_marks({{2, GutterMarkKind::breakpoint, 5}});
+    doc.erase({{1, 0}, {2, 0}});
+    check_mark_round_trip(doc, 2, 1, 5);
+}
+
 TEST_CASE("the paused line has a background across its line, and setting it scrolls it into view") {
     std::string text;
     for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";
