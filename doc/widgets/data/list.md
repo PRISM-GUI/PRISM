@@ -32,6 +32,27 @@ a `ui::Checkbox` a checkbox.
 | `replace_all(range)` | the list becomes `range`; only the items that differ are updated | each change |
 | `size()`, `operator[]`, `begin()`, `end()` | read it | |
 
+## A log with tones
+
+A `ui::TonedText` row is a line of text with a `ui::Tone`: `normal`, `muted`, `error`, `warning` or
+`info`. The row draws in the theme's `text`, `text_muted`, `error`, `warning` or `info` colour.
+
+```cpp
+struct Console {
+    core::List<ui::TonedText> lines;
+
+    Console() {
+        lines.push_back({"$ make", ui::Tone::muted});
+        lines.push_back({"main.cpp:12: error: expected ';'", ui::Tone::error});
+    }
+
+    void view(app::ViewBuilder& vb) { vb.list(lines).follow_tail(); }
+};
+```
+
+In Python, rows are `(text, tone_name)` tuples: `prism.list_field([("$ make", "muted")])`, or
+`prism.list_field(toned=True)` for an empty log, then `push(("boom", "error"))`.
+
 ## The call and its handle
 
 `vb.list(items, on_click)` places the list. `on_click(index, item)` runs on a click on a row,

@@ -6,6 +6,7 @@
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 
+#include <optional>
 #include <string>
 
 using namespace prism;
@@ -86,4 +87,33 @@ TEST_CASE("a list that does not follow stays at the top") {
         for (auto& c : dl->commands)
             if (auto* t = std::get_if<TextCmd>(&c); t && t->text == "line 0") first = true;
     CHECK(first);
+}
+
+namespace {
+struct Log {
+    List<TonedText> lines;
+    void view(WidgetTree::ViewBuilder& vb) { vb.list(lines).follow_tail(); }
+};
+
+std::optional<Color> color_of(const SceneSnapshot& snap, std::string_view text) {
+    for (auto& dl : snap.draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->color;
+    return std::nullopt;
+}
+}
+
+TEST_CASE("a toned row draws its text in the colour of its tone") {
+    Log m;
+    for (auto [text, tone] : {std::pair{"plain", Tone::normal}, {"quiet", Tone::muted}, {"bad", Tone::error},
+                              {"careful", Tone::warning}, {"fyi", Tone::info}})
+        m.lines.push_back({text, tone});
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(300, 200, 1);
+    const Theme& theme = tree.theme();
+    CHECK(color_of(*snap, "plain") == theme.text);
+    CHECK(color_of(*snap, "quiet") == theme.text_muted);
+    CHECK(color_of(*snap, "bad") == theme.error);
+    CHECK(color_of(*snap, "careful") == theme.warning);
+    CHECK(color_of(*snap, "fyi") == theme.info);
 }

@@ -429,6 +429,7 @@ static void bind_handles(nb::module_& m) {
     bind_list<int>(m, "Int");
     bind_list<double>(m, "Float");
     bind_list<std::string>(m, "Str");
+    bind_list<prism::ui::TonedText>(m, "Toned");
     // List<bool>/BoundList<bool> disabled — vector<bool> proxy incompatible with const T& Signal; use int list for bool data
 }
 
@@ -1182,6 +1183,11 @@ static void bind_model(nb::module_& m) {
                 std::vector<std::string> vec; vec.reserve(nb::len(py)); for(auto h: py) vec.push_back(nb::cast<std::string>(h));
                 auto [owner, p] = self.add_list_str_slot(std::move(vec));
                 BoundList<std::string> h; h.selected = &static_cast<SlotList<std::string>&>(*owner).selected; h.owner = std::move(owner); h.list = p; return h;
+            }, nb::arg("values") = nb::list())
+        .def("_add_list_toned_internal", [](PyModel& self, nb::list py){
+                std::vector<prism::ui::TonedText> vec; vec.reserve(nb::len(py)); for(auto h: py) vec.push_back(nb::cast<prism::ui::TonedText>(h));
+                auto [owner, p] = self.add_list_toned_slot(std::move(vec));
+                BoundList<prism::ui::TonedText> h; h.selected = &static_cast<SlotList<prism::ui::TonedText>&>(*owner).selected; h.owner = std::move(owner); h.list = p; return h;
             }, nb::arg("values") = nb::list())
         .def("_add_document_internal", [](PyModel& self, std::string text, bool markdown) {
                 auto [owner, p] = self.add_document_slot(document_from(text, markdown));

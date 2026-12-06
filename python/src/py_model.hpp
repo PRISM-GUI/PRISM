@@ -221,6 +221,13 @@ struct PyModel {
         slots.push_back(s);
         return {s, p};
     }
+    std::pair<std::shared_ptr<SlotBase>, List<prism::ui::TonedText>*> add_list_toned_slot(std::vector<prism::ui::TonedText> v) {
+        auto s = std::make_shared<SlotList<prism::ui::TonedText>>(std::move(v));
+        auto* p = &s->list;
+        std::lock_guard<std::mutex> lk(slots_mutex);
+        slots.push_back(s);
+        return {s, p};
+    }
     // List<bool> disabled due to vector<bool> proxy issues — Python bool lists map to List<int> via __init__.py
 
     std::pair<std::shared_ptr<SlotBase>, prism::plot::PlotModel*> add_plot_slot() {

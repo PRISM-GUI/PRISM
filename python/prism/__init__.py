@@ -1396,9 +1396,10 @@ def on_change(*deps, immediate=False):
 
 
 class _ListDescriptor(_Descriptor):
-    def __init__(self, default=None):
+    def __init__(self, default=None, toned=False):
         super().__init__()
         self.default = list(default) if default is not None else []
+        self.toned = toned
 
     def _allocate(self, instance):
         cache, h = self._cached(instance)
@@ -1406,7 +1407,11 @@ class _ListDescriptor(_Descriptor):
             return h
         # infer type from first element
         vals = self.default
-        if not vals:
+        if self.toned or any(isinstance(v, tuple) for v in vals):
+            if not all(isinstance(v, tuple) for v in vals):
+                raise TypeError("prism.list_field(): rows are all (text, tone) tuples or none are")
+            h = instance._add_list_toned_internal(vals)
+        elif not vals:
             h = instance._add_list_str_internal([])  # default empty str list
         else:
             kind = _kind_of(vals[0], "list_field")
@@ -1439,7 +1444,7 @@ class _ListDescriptor(_Descriptor):
         return self._allocate(instance).observe_update(callback)
 
 
-def list_field(default=None):
+def list_field(default=None, toned=False):
     """Mutations may be called from any thread (dispatched to the logic thread).
 
     Each of ``push``/``erase``/``set``/``replace_all`` is one posted, atomic
@@ -1453,8 +1458,13 @@ def list_field(default=None):
     (int/float/str; an empty or missing default creates a str list). A
     bool list is stored as an int list (0/1) — C++ ``vector<bool>`` is
     incompatible with the List signal — so values read back as ints.
+
+    Rows given as ``(text, tone)`` tuples make a toned list, a log: tone is
+    "normal", "muted", "error", "warning" or "info" and the row is drawn in
+    that colour; ``get``/``to_list``/observers give the tuples back. All rows
+    are tuples or none are; ``toned=True`` makes an empty one.
     """
-    return _ListDescriptor(default)
+    return _ListDescriptor(default, toned)
 
 
 class _DocumentDescriptor(_Descriptor):

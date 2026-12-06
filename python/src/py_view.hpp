@@ -173,6 +173,7 @@ inline void py_widget_dispatch(ViewBuilder& vb, nb::object h) {
     else if (nb::isinstance<BoundList<int>>(h)) vb.list(*nb::cast<BoundList<int>&>(h).list);
     else if (nb::isinstance<BoundList<double>>(h)) vb.list(*nb::cast<BoundList<double>&>(h).list);
     else if (nb::isinstance<BoundList<std::string>>(h)) vb.list(*nb::cast<BoundList<std::string>&>(h).list);
+    else if (nb::isinstance<BoundList<prism::ui::TonedText>>(h)) vb.list(*nb::cast<BoundList<prism::ui::TonedText>&>(h).list);
      else throw nb::type_error("ViewBuilder.widget: unsupported handle type");
 }
 // Declares `text` as the tooltip of the widget for handle `h`, wherever the view places it.
@@ -226,6 +227,7 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
     if (nb::isinstance<BoundList<int>>(h)) place(nb::cast<BoundList<int>&>(h));
     else if (nb::isinstance<BoundList<double>>(h)) place(nb::cast<BoundList<double>&>(h));
     else if (nb::isinstance<BoundList<std::string>>(h)) place(nb::cast<BoundList<std::string>&>(h));
+    else if (nb::isinstance<BoundList<prism::ui::TonedText>>(h)) place(nb::cast<BoundList<prism::ui::TonedText>&>(h));
     else throw nb::type_error("ViewBuilder.list: unsupported handle type");
 }
 

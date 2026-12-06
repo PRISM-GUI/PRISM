@@ -55,7 +55,7 @@ the observer ends with the `with` block. Otherwise it lives as long as the handl
 | `shared(default, validator=None, *, tooltip=None)` | `Shared<T>` | the latest value | Its text. |
 | `channel(type_hint=0)` | `Channel<T>` | (none: `send(v)`) | Nothing. |
 | `derived(fn, *deps, type_hint=None, tooltip=None)` | `Derived<T>` | the computed value, read-only | Its text. |
-| `list_field(default=None)` | `List<T>` | (see below) | A list, with `vb.list`. |
+| `list_field(default=None, toned=False)` | `List<T>` | (see below) | A list, with `vb.list`. |
 
 ```python
 class Board(prism.Model):
@@ -73,7 +73,9 @@ class Board(prism.Model):
 - `derived`: with no `deps` it follows the fields the function reads. `derived(fn, "a", "b")` or
   `derived(fn, a, b)` lists them instead. `type_hint` gives the type when the first value cannot
   tell (`type_hint=0.0`). Used as `@prism.derived("a")` on a method, the method computes it.
-- `list_field`: elements are all `int`, all `float` or all `str`.
+- `list_field`: elements are all `int`, all `float` or all `str`, or all `(text, tone)` tuples,
+  a log whose rows are drawn in a colour (`toned=True` makes an empty one). The tone is
+  `"normal"`, `"muted"`, `"error"`, `"warning"` or `"info"`; any other name raises `ValueError`.
 
 List handle:
 
@@ -81,7 +83,7 @@ List handle:
 |---|---|
 | `push(v)`, `erase(i)`, `set(i, v)`, `replace_all(values)` | Each is one atomic change, from any thread. |
 | `move(from, to)` | Puts the item at `from` at index `to`, shifting the others; the tab drag calls it. |
-| `size()`, `get(i)`, `to_list()` | Reads. |
+| `size()`, `get(i)`, `to_list()` | Reads. A toned list gives `(text, tone)` tuples, and `push`, `set` and `replace_all` take them. |
 | `observe_insert(cb)` | `cb(index, value)` on each insert. |
 | `observe_remove(cb)` | `cb(index)` on each removal. |
 | `observe_update(cb)` | `cb(index, value)` on each change of a row. |

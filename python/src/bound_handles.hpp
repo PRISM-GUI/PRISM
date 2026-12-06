@@ -6,6 +6,43 @@
 #include <algorithm>
 #include <array>
 
+// A TonedText row crosses as a (text, tone_name) tuple; a name it does not know is a ValueError.
+namespace prism_py {
+inline constexpr std::array<std::pair<std::string_view, prism::ui::Tone>, 5> tone_names{{
+    {"normal", prism::ui::Tone::normal}, {"muted", prism::ui::Tone::muted}, {"error", prism::ui::Tone::error},
+    {"warning", prism::ui::Tone::warning}, {"info", prism::ui::Tone::info}}};
+
+inline prism::ui::Tone tone_from_name(std::string_view name) {
+    auto it = std::ranges::find(tone_names, name, &decltype(tone_names)::value_type::first);
+    if (it == tone_names.end()) throw nb::value_error("tone must be one of: normal, muted, error, warning, info");
+    return it->second;
+}
+inline std::string_view name_of_tone(prism::ui::Tone tone) {
+    return std::ranges::find(tone_names, tone, &decltype(tone_names)::value_type::second)->first;
+}
+}
+
+NAMESPACE_BEGIN(NB_NAMESPACE)
+NAMESPACE_BEGIN(detail)
+template <>
+struct type_caster<prism::ui::TonedText> {
+    NB_TYPE_CASTER(prism::ui::TonedText, const_name("tuple[str, str]"))
+
+    bool from_python(handle src, uint8_t, cleanup_list*) {
+        if (!PyTuple_Check(src.ptr()) || PyTuple_Size(src.ptr()) != 2) return false;
+        nb::tuple t = nb::borrow<nb::tuple>(src);
+        if (!nb::isinstance<nb::str>(t[0]) || !nb::isinstance<nb::str>(t[1])) return false;
+        value = {nb::cast<std::string>(t[0]), prism_py::tone_from_name(nb::cast<std::string>(t[1]))};
+        return true;
+    }
+    static handle from_cpp(const prism::ui::TonedText& v, rv_policy, cleanup_list*) {
+        const auto name = prism_py::name_of_tone(v.tone);
+        return nb::make_tuple(v.text, std::string(name)).release();
+    }
+};
+NAMESPACE_END(detail)
+NAMESPACE_END(NB_NAMESPACE)
+
 // --- List dispatch helper (mirrors field_set_dispatch but for arbitrary op) ---
 // `keep` is the owning shared_ptr (standalone handle state, or a Bound* handle's
 // SlotBase owner) that any posted/buffered copy of `fn` carries along, so the object

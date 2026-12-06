@@ -4749,6 +4749,53 @@ def test_a_list_can_be_reordered_by_dragging():
     assert t.items.to_list() == ["b", "c", "a", "d"]
 
 
+def test_a_toned_list_field_round_trips_and_is_shown():
+    seen = []
+
+    class Log(prism.Model):
+        lines = prism.list_field([("start", "muted"), ("boom", "error")])
+
+        def view(self, vb):
+            vb.list(self.lines, follow_tail=True)
+
+    m = Log()
+    m.lines.observe_insert(lambda i, row: seen.append(row))
+    assert m.lines.to_list() == [("start", "muted"), ("boom", "error")]
+    with prism.headless(m) as app:
+        m.lines.push(("later", "warning"))
+        app.wait_until(lambda: seen)
+        assert seen == [("later", "warning")]
+        assert m.lines.get(2) == ("later", "warning")
+    assert {"start", "boom", "later"} <= set(prism._texts(m))
+
+
+def test_an_empty_toned_list_field_takes_tuples():
+    class Log(prism.Model):
+        lines = prism.list_field(toned=True)
+
+        def view(self, vb):
+            vb.list(self.lines)
+
+    m = Log()
+    m.lines.push(("x", "info"))
+    with prism.headless(m):
+        assert m.lines.to_list() == [("x", "info")]
+
+
+def test_a_toned_list_refuses_an_unknown_tone_and_mixed_rows():
+    class Log(prism.Model):
+        lines = prism.list_field([("a", "normal")])
+
+    with pytest.raises(ValueError, match="normal, muted, error, warning, info"):
+        Log().lines.push(("b", "loud"))
+
+    class Mixed(prism.Model):
+        lines = prism.list_field([("a", "normal"), "b"])
+
+    with pytest.raises(TypeError, match="tuples or none"):
+        Mixed().lines
+
+
 def test_docking_and_drag_example_drops_a_chip_on_its_zone():
     m = _load_example("15_docking_and_drag").Workspace()
     prism._drag_text(m, "Alpha", "Drop a chip here")
@@ -6159,6 +6206,27 @@ def test_document_gutter_marks_carry_an_app_tag_through_edits():
         assert m.doc.gutter_marks() == [(1, "logpoint", 20), (2, "breakpoint", None)]
 
 
+def test_document_enter_at_line_start_takes_the_mark_down_with_the_text():
+    """Enter at column 0 of a marked line moves the dot (and its tag) to the next line, where the
+    old text went; Enter inside the line leaves it."""
+
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    with prism.headless(m):
+        m.doc.set_gutter_marks([(1, "breakpoint", 7)])
+        m.doc.replace((1, 1), (1, 1), "\n")
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
+        m.doc.replace((2, 0), (2, 0), "\n")
+        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
+        m.doc.replace((1, 0), (1, 0), "\n")
+        assert m.doc.gutter_marks() == [(2, "breakpoint", 7)]
+
+
 def test_code_editor_read_only_ignores_edits_the_writable_one_takes():
     """code_editor(read_only=True) is a debugger's view of a library file: keys that edit do nothing."""
 
@@ -6205,27 +6273,6 @@ def test_document_line_notes_are_drawn_and_replaced():
 
         def view(self, vb):
             vb.code_editor(self.doc, "python")
-
-def test_document_enter_at_line_start_takes_the_mark_down_with_the_text():
-    """Enter at column 0 of a marked line moves the dot (and its tag) to the next line, where the
-    old text went; Enter inside the line leaves it."""
-
-    class M(Model):
-        doc = prism.document("one\ntwo\nthree")
-
-        def view(self, vb):
-            vb.code_editor(self.doc, "python")
-
-    m = M()
-    with prism.headless(m):
-        m.doc.set_gutter_marks([(1, "breakpoint", 7)])
-        m.doc.replace((1, 1), (1, 1), "\n")
-        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
-        m.doc.replace((2, 0), (2, 0), "\n")
-        assert m.doc.gutter_marks() == [(1, "breakpoint", 7)]
-        m.doc.replace((1, 0), (1, 0), "\n")
-        assert m.doc.gutter_marks() == [(2, "breakpoint", 7)]
-
 
     m = M()
     m.doc.set_line_notes([(1, "x = 42")])
