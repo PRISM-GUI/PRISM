@@ -4,6 +4,7 @@
 
 #include <prism/core/connection.hpp>
 #include <prism/core/field.hpp>
+#include <prism/nodes/diagram.hpp>
 #include <prism/nodes/graph.hpp>
 #include <prism/nodes/node_kind.hpp>
 #include <prism/nodes/snap.hpp>
@@ -94,6 +95,7 @@ struct Glide {
 // texts the cards show, so they live as long.
 struct NodeBoardParts {
     nodes::Graph* graph = nullptr;
+    nodes::Diagram* diagram = nullptr;   // set on a vb.diagram's board: its links, and no ports
     WidgetTree* tree = nullptr;
     BoardSelection selected;
     std::optional<Probe> probe;

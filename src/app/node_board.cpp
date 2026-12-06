@@ -173,6 +173,16 @@ void remove_selected(NodeBoardParts& parts) {
     if (node_there) graph.remove(*node);
 }
 
+bool activates(const input::InputEvent& ev) {
+    auto* kp = std::get_if<input::KeyPress>(&ev);
+    return kp && kp->key == input::keys::enter;
+}
+
+// Enter on a diagram's selected card: the app's on_activate.
+void activate_selected(const NodeBoardParts& parts) {
+    if (parts.diagram && parts.selected.node) parts.diagram->activate(*parts.selected.node);
+}
+
 bool zooms(const input::InputEvent& ev) {
     auto* ms = std::get_if<input::MouseScroll>(&ev);
     return ms && (ms->mods & input::mods::ctrl);
@@ -209,6 +219,7 @@ std::optional<ui::WidgetId> board_claims(const NodeBoardParts& parts, const inpu
 void BoardBackground::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& n, core::Rect) {
     nodes::Graph& graph = *parts->graph;
     if (removes_selection(ev)) return remove_selected(*parts);
+    if (activates(ev)) return activate_selected(*parts);
     if (const auto* mm = std::get_if<input::MouseMove>(&ev)) probe_pointer(*parts, n, *mm);
     if (zooms(ev)) return zoom_by_wheel(*parts, n, std::get<input::MouseScroll>(ev));
     if (other_button_mid_pan(*this, n, ev)) return;
@@ -254,6 +265,7 @@ void NodeGrip::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
         set_selection(*parts, n, {.wire = {}, .node = id});
         if (parts->glide) parts->glide->legs.erase(id);   // grabbed: it stays where the hand puts it
         tree.set_focused(parts->background_id);   // the board takes Delete
+        if (parts->diagram) parts->diagram->pressed(id, std::get<input::MouseButton>(ev).clicks);
     }
     if (!press) return drop_guides(*parts);
     const auto d = dragged_by(press, ev, n);
@@ -434,7 +446,11 @@ void forget_removed_nodes(NodeBoardParts& parts) {
 
 } // namespace
 
-WidgetId ViewBuilder::node_board(nodes::Graph& graph) {
+WidgetId ViewBuilder::node_board(nodes::Graph& graph) { return board_of(graph, nullptr); }
+
+WidgetId ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(diagram.graph(), &diagram); }
+
+WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
     placed_.insert(&graph.structure);
     placed_.insert(&graph.layout);
     auto parts = std::make_shared<NodeBoardParts>();
@@ -450,6 +466,7 @@ WidgetId ViewBuilder::node_board(nodes::Graph& graph) {
     // once that state matters, rebuild per node: one keyed child per NodeId, built only when new.
     b.content_stale = [&graph, parts] { return parts->built != graph.nodes(); };
     parts->graph = &graph;
+    parts->diagram = diagram;
     parts->tree = &tree_;
     parts->board_id = b.id;
     parts->structure_link = graph.structure.on_change().connect([p = parts.get()](std::uint64_t) {

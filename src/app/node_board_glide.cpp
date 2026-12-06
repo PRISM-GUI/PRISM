@@ -29,7 +29,8 @@ Glide glide_to_tidy(const nodes::Graph& graph, const NodeBoardParts& parts) {
     for (const auto& [id, rect] : card_rects(parts)) sizes.emplace(id, rect.extent);
     const auto start = parts.tree->now();
     Glide glide{.start = start, .next_step = start, .legs = {}};
-    for (const auto& [id, to] : nodes::tidy_layout(graph, sizes))
+    const auto places = parts.diagram ? parts.diagram->tidy_places(sizes) : nodes::tidy_layout(graph, sizes);
+    for (const auto& [id, to] : places)
         if (!being_dragged(parts, id)) glide.legs.emplace(id, std::pair{graph.position(id), to});
     return glide;
 }

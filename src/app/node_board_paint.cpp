@@ -8,6 +8,9 @@
 #include <any>
 #include <cmath>
 #include <cstdint>
+#include <iterator>
+#include <map>
+#include <vector>
 
 namespace prism::app::node_board_detail {
 
@@ -116,8 +119,55 @@ const Probe* shown_probe(const NodeBoardParts& parts) {
     return on_background && parts.probe && parts.graph->edge(parts.probe->edge) ? &*parts.probe : nullptr;
 }
 
+namespace {
+
+// How far down an edge the link `i` of `kept` meets it, among those of `kept` that `same` says
+// share the card: the k-th of n links is at (k + 1) / (n + 1) of the edge's height.
+float spread(const std::vector<nodes::TidyLink>& kept, std::size_t i, const auto& same) {
+    const auto n = std::ranges::count_if(kept, same);
+    const auto before = std::count_if(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(i), same);
+    return static_cast<float>(before + 1) / static_cast<float>(n + 1);
+}
+
+core::Point on_edge(core::Rect card, bool right, float fraction) {
+    return {core::X{card.origin.x.raw() + (right ? card.extent.w.raw() : 0.f)},
+            core::Y{card.origin.y.raw() + card.extent.h.raw() * fraction}};
+}
+
+// Where each link of a diagram runs: from its source card's right edge to its target's left edge.
+// A card's links on one side are spread down that edge in link order, so many into one card arrive
+// apart. A link to a card with no rect, or to its own, is left out.
+std::vector<std::pair<core::Point, core::Point>> link_ends(const std::vector<nodes::TidyLink>& links,
+                                                           const std::map<nodes::NodeId, core::Rect>& rects) {
+    std::vector<nodes::TidyLink> kept;
+    std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::TidyLink& l) {
+        return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
+    });
+    std::vector<std::pair<core::Point, core::Point>> out;
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        const auto& l = kept[i];
+        const auto leaves = [&](const nodes::TidyLink& x) { return x.from == l.from; };
+        const auto enters = [&](const nodes::TidyLink& x) { return x.to == l.to; };
+        out.emplace_back(on_edge(rects.at(l.from), true, spread(kept, i, leaves)),
+                         on_edge(rects.at(l.to), false, spread(kept, i, enters)));
+    }
+    return out;
+}
+
+void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
+                const ui::Theme& t) {
+    std::map<nodes::NodeId, core::Rect> rects;
+    for (const auto& [id, card] : parts.cards)
+        if (const auto r = rect_of(card)) rects.emplace(id, *r);
+    for (const auto& [from, to] : link_ends(parts.diagram->links(), rects))
+        dl.polyline(nodes::polyline(nodes::wire_curve(from, to)), t.node_wires[0], zoomed(thin_wire, scale, 1.f));
+}
+
+} // namespace
+
 void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                 const ui::Theme& t) {
+    if (parts.diagram) return draw_links(dl, parts, rect_of, scale, t);
     const Probe* probe = shown_probe(parts);
     const nodes::Graph& graph = *parts.graph;
     for (const auto id : graph.edges()) {

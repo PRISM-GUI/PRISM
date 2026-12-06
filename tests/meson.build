@@ -75,6 +75,7 @@ headless_tests = {
   'node_board' : files('test_node_board.cpp'),
   'node_snap' : files('test_node_snap.cpp'),
   'node_tidy' : files('test_node_tidy.cpp'),
+  'diagram' : files('test_diagram.cpp'),
   'wire_geometry' : files('test_wire_geometry.cpp'),
   'derived' : files('test_derived.cpp'),
   'derived_sources' : files('test_derived_sources.cpp'),

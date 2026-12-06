@@ -10,6 +10,7 @@
 #include <prism/backends/sdl_font_set.hpp>
 #include <prism/backends/sdl_text_measurer.hpp>
 #include <prism/backends/sdl_window.hpp>
+#include <prism/nodes/diagram.hpp>
 #include <prism/nodes/graph.hpp>
 #include <prism/render/image_ops.hpp>
 #ifdef PRISM_TEST_WEBGPU
@@ -521,6 +522,36 @@ TEST_CASE("the board's grid is a dot every 20 units at zoom 1, and every 10 at z
     CHECK(on_grid(half, grid, bg, 240, 280, sh));
     CHECK(on_grid(half, grid, bg, 250, 280, sh));       // dots 10 px apart reach here too
     CHECK_FALSE(on_grid(half, grid, bg, 245, 280, sh));
+}
+
+namespace {
+// Two cards side by side, linked: the link crosses the bare board between them.
+struct LinkedCards {
+    nodes::Diagram diagram;
+    nodes::CardId a = diagram.add({.title = "caller", .at = Point{X{20}, Y{40}}});
+    nodes::CardId b = diagram.add({.title = "callee", .at = Point{X{340}, Y{40}}});
+    LinkedCards() { diagram.link(a, b); }
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(diagram); }
+};
+
+bool column_has(const Frame& f, Color c, int x, int s) {
+    for (int y = 0; y < f.h; ++y)
+        if (near_color(f.at(x * s, y), c)) return true;
+    return false;
+}
+}
+
+TEST_CASE("a diagram's link is painted in the wire colour between its two cards") {
+    constexpr int width = 480, height = 320;
+    Rig rig;
+    LinkedCards model;
+    WidgetTree tree{model};
+    const Color wire = tree.theme().node_wires[0];
+    Frame f = rig.render<LinkedCards>(tree, 1.f, "diagram-link", width, height);
+    const int s = std::max(1, f.w / width);
+    CHECK(column_has(f, wire, 200, s));
+    CHECK(column_has(f, wire, 250, s));
+    CHECK(column_has(f, wire, 300, s));
 }
 
 namespace {

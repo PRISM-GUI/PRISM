@@ -112,6 +112,15 @@ NodesTab::NodesTab() {
     for (const auto& [from, to] : wires)
         if (!graph.connect(from, to)) assert(false && "the starting patch wires what it may connect");
 
+    const auto main = calls.add({.title = "main", .subtitle = "app.py", .family = "source", .at = {core::X{20}, core::Y{20}}});
+    const auto parse = calls.add({.title = "parse", .subtitle = "parser.py", .family = "math", .at = {core::X{20}, core::Y{140}}});
+    const auto walk = calls.add({.title = "walk", .subtitle = "tree.py", .family = "math", .at = {core::X{20}, core::Y{260}}});
+    const auto emit = calls.add({.title = "emit", .subtitle = "out.py", .family = "display", .at = {core::X{20}, core::Y{380}}});
+    const std::pair<nodes::CardId, nodes::CardId> links[]{{main, parse}, {main, emit}, {parse, walk}, {walk, walk}, {walk, emit}};
+    for (const auto& [from, to] : links) calls.link(from, to);
+    calls.tidy();
+    calls.request_fit();
+    wire.on(tidy_calls, [this](const ui::Button&) { calls.tidy(); calls.request_fit(); });
     wire.on(fit, [this](const ui::Button&) { graph.request_fit(); });
     wire.on(tidy, [this](const ui::Button&) { graph.request_tidy(); });
     wire.on(actual_size, [this](const ui::Button&) { graph.request_zoom(1.f); });
@@ -131,6 +140,9 @@ void NodesTab::view(app::ViewBuilder& vb) {
                 vb.widget(zoom_label);
             });
             vb.node_board(graph);
+            vb.widget(calls_note);
+            vb.widget(tidy_calls);
+            vb.diagram(calls);
         });
     });
 }

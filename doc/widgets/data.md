@@ -10,6 +10,7 @@ million rows scroll as fast as ten.
 | [Table](data/table.md) | rows and columns, sortable and editable | your own source, or a `core::List<Struct>` |
 | [Tree](data/tree.md) | nodes that open and close | your own source, or a struct |
 | [Node board](data/node-board.md) | cards joined by wires, edited in place | a `nodes::Graph` |
+| [Diagram](data/diagram.md) | cards joined by links, read only: a call graph | a `nodes::Diagram` |
 
 A table and a tree read your data where it already is, through a small interface you
 implement, or through reflection over a struct. Nothing is copied into a model class.
@@ -22,4 +23,5 @@ data/list
 data/table
 data/tree
 data/node-board
+data/diagram
 ```

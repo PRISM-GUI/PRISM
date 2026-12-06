@@ -75,6 +75,7 @@ prism_lib_sources = [
   'nodes/port_type.cpp',
   'nodes/snap.cpp',
   'nodes/tidy.cpp',
+  'nodes/diagram.cpp',
   'delegates/color_delegates.cpp',
   'delegates/date_delegates.cpp',
   'delegates/dialog_delegates.cpp',

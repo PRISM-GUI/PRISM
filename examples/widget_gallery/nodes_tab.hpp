@@ -7,6 +7,7 @@
 
 #include "patch.hpp"
 
+#include <prism/nodes/diagram.hpp>
 #include <prism/nodes/graph.hpp>
 #include <prism/nodes/node_kind.hpp>
 #include <prism/prism.hpp>
@@ -105,6 +106,10 @@ struct NodesTab {
                                              "Delete, to remove it. Move a slider: the scopes follow.",
                                     .wrap = true}};
     nodes::Graph graph;   // owns the patch's nodes: adding and deleting are the same for all of them
+    core::Field<ui::Label<>> calls_note{{.value = "A read-only diagram: a click on a card, or Enter, reports it; "
+                                                  "Tidy lays it out in columns.", .wrap = true}};
+    nodes::Diagram calls;   // a call graph of four functions, one of them recursive
+    core::Field<ui::Button> tidy_calls{{.text = "Tidy calls", .primary = false}};
     std::vector<nodes::NodeKind> kinds{
         nodes::kind_of<SineNode>("Sine", "source"),        nodes::kind_of<SquareNode>("Square", "source"),
         nodes::kind_of<NoiseNode>("Noise", "source"),      nodes::kind_of<ConstantNode>("Constant", "source"),

@@ -36,7 +36,7 @@
 #include <type_traits>
 #include <vector>
 
-namespace prism::nodes { class Graph; class Port; struct NodeKind; }
+namespace prism::nodes { class Diagram; class Graph; class Port; struct NodeKind; }
 
 namespace prism::app {
 class WidgetTree;
@@ -296,6 +296,7 @@ class ViewBuilder {
     std::shared_ptr<EditorScroll> previewed_;   // set while a previewed_editor's preview builds
     TabsState* current_tabs_state_ = nullptr;
     NodeBoardParts* board_ = nullptr;   // set while a node_board builds its cards: vb.port records there
+    WidgetId board_of(nodes::Graph& graph, nodes::Diagram* diagram);   // node_board and diagram
 
     Node& current_parent() {
         return stack_.empty() ? target_ : *stack_.back();
@@ -816,6 +817,11 @@ public:
     // title and family, then its view()), the wires drawn between the cards' port rows. Built
     // again when a node comes or goes; moving one or adding a wire rebuilds no widget.
     WidgetId node_board(nodes::Graph& graph);
+    // A read-only board (prism/nodes/diagram.hpp): the same cards, pan, zoom and fit, with a link
+    // drawn from the right edge of one card to the left edge of another instead of wires between
+    // ports. A click on a card's header calls the diagram's on_click, a double click or Enter on
+    // the selected card its on_activate.
+    WidgetId diagram(nodes::Diagram& diagram);
     // The blocks a user can add to a node_board of `graph` (nodes/node_kind.hpp): a row each, with
     // its family's colour and its title. Dragging one onto the board adds it where it is dropped;
     // double-clicking it, or Enter on the focused row, adds it at the board's visible top-left,
