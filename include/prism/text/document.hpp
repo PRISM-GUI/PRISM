@@ -33,7 +33,17 @@ enum class Style : std::uint8_t {
     strong, emphasis, code, strike, link,                              // rich text
     keyword, type, string, number, comment, preprocessor, function,    // code
     match, current_match, error, warning, inserted, deleted,            // decorations
+    ansi_black, ansi_red, ansi_green, ansi_yellow, ansi_blue, ansi_magenta, ansi_cyan, ansi_white,
+    ansi_bright_black, ansi_bright_red, ansi_bright_green, ansi_bright_yellow, ansi_bright_blue,
+    ansi_bright_magenta, ansi_bright_cyan, ansi_bright_white,           // a terminal's SGR colours
+    dim, underline,                                                     // a terminal's other looks
 };
+
+// The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.
+constexpr std::optional<int> terminal_index(Style s) {
+    const int i = static_cast<int>(s) - static_cast<int>(Style::ansi_black);
+    return i >= 0 && i < 16 ? std::optional<int>{i} : std::nullopt;
+}
 
 // Whether text typed right at a span's end joins it: yes for bold (typing on in bold), no for a
 // link (typing after a link is not part of it). The rule of Peritext, the rich-text CRDT.

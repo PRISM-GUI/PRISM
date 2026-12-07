@@ -64,6 +64,14 @@ struct Theme {
     Color text_placeholder= Color::rgba(120, 120, 130);
     Color text_on_primary = Color::rgba(240, 240, 240);
 
+    // A terminal's 16 colors by SGR number: 0-7 normal, 8-15 bright (black red green yellow blue
+    // magenta cyan white). Each reads on `surface`.
+    std::array<Color, 16> terminal = {
+        Color::rgba(128, 128, 140), Color::rgba(240, 100, 100), Color::rgba(110, 210, 120), Color::rgba(230, 200, 90),
+        Color::rgba(110, 150, 250), Color::rgba(210, 120, 230), Color::rgba(90, 210, 220),  Color::rgba(230, 230, 230),
+        Color::rgba(150, 150, 165), Color::rgba(255, 130, 130), Color::rgba(140, 235, 150), Color::rgba(250, 225, 120),
+        Color::rgba(140, 180, 255), Color::rgba(235, 150, 250), Color::rgba(120, 235, 245), Color::rgba(255, 255, 255)};
+
     // Borders & outlines
     Color border          = Color::rgba(90, 90, 105);
     Color border_hover    = Color::rgba(120, 120, 135);
@@ -224,6 +232,10 @@ inline Theme classic_light_theme() {
     t.primary_outline = c(60, 130, 220);
     t.accent = c(47, 111, 222);           t.accent_hover = c(64, 128, 235);     t.accent_active = c(36, 92, 196);
     t.text = c(30, 30, 35);               t.text_muted = c(85, 85, 95);
+    t.terminal = {c(40, 40, 45),    c(190, 30, 30),  c(20, 120, 40),  c(130, 95, 0),
+                  c(30, 70, 200),   c(150, 40, 160), c(0, 110, 130),  c(115, 115, 125),
+                  c(85, 85, 95),    c(210, 50, 50),  c(30, 140, 50),  c(150, 110, 0),
+                  c(50, 90, 220),   c(170, 50, 180), c(0, 125, 145),  c(130, 130, 140)};
     t.text_placeholder = c(140, 140, 150); t.text_on_primary = c(255, 255, 255);
     t.border = c(190, 192, 200);          t.border_hover = c(160, 163, 173);    t.focus_ring = c(40, 120, 220);
     t.track = c(215, 217, 224);           t.track_hover = c(200, 203, 212);

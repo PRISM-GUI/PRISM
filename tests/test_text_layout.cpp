@@ -122,3 +122,22 @@ TEST_CASE("a table row puts its cells in equal columns") {
     CHECK(x_of(row, out.lines[0], 3, prose(300)) == doctest::Approx(100 + 10));   // inside "bb"
     CHECK(byte_at(row, out.lines[0], 205, prose(300)) == 5);                      // start of "ccc"
 }
+
+TEST_CASE("an ansi_red span takes the theme's terminal[1]") {
+    Block b{.text = "boom", .spans = {{0, 4, Style::ansi_red}}};
+    auto out = layout_block(b, {}, prose(500));
+    REQUIRE(out.lines[0].runs.size() == 1);
+    CHECK(out.lines[0].runs[0].look.color == theme.terminal[1]);
+}
+
+TEST_CASE("dim draws in text_muted") {
+    Block b{.text = "quiet", .spans = {{0, 5, Style::dim}}};
+    auto out = layout_block(b, {}, prose(500));
+    CHECK(out.lines[0].runs[0].look.color == theme.text_muted);
+}
+
+TEST_CASE("underline underlines") {
+    Block b{.text = "under", .spans = {{0, 5, Style::underline}}};
+    auto out = layout_block(b, {}, prose(500));
+    CHECK(out.lines[0].runs[0].look.underline);
+}

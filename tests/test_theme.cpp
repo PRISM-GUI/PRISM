@@ -425,3 +425,9 @@ TEST_CASE("switching classic, modern and back relayouts and redraws every widget
     CHECK(gradient_count(*back) == 0);
     CHECK(gap_between(*back, leaves[0], leaves[1]) == 0.f);
 }
+
+TEST_CASE("every terminal colour is readable on the text background, in every theme") {
+    for (const auto& t : {prism::classic_dark_theme(), prism::classic_light_theme(),
+                          prism::modern_dark_theme(), prism::modern_light_theme()})
+        for (const auto& c : t.terminal) CHECK(contrast(c, t.surface) >= 3.0);
+}
