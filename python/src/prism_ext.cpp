@@ -536,6 +536,10 @@ static void bind_plot(nb::module_& m) {
              "name such as \"ansi_red\" (see AnsiDecoder.line). max_lines > 0 drops the oldest lines "
              "to stay within it. ValueError for an unknown style or offsets outside the text. Any "
              "thread: posted.")
+        .def("spans", &BoundDocument::spans, nb::arg("block"),
+             "The spans stored on one block, as (start, end, style) or (start, end, \"link\", target) "
+             "with byte offsets: what append(), Markdown or rich editing put there. IndexError for a "
+             "block past the end.")
         .def("clear", &BoundDocument::clear, "Empty the document, no undo step. Any thread: posted.")
         .def("set_gutter_marks", &BoundDocument::set_gutter_marks, nb::arg("marks"),
              "Replace the breakpoint dots, as [(block, kind)] or [(block, kind, tag)], tag an int of the app's choosing, with kind \"breakpoint\" (a filled "

@@ -1507,7 +1507,7 @@ def document(text="", *, markdown=False):
     code editor showing the document follows, whatever language it was built with.
     ``.append(lines, max_lines=0)`` adds lines at the end, no undo step (a line is a ``str`` or
     ``(text, spans)``, a span ``(start, end, style)`` or ``(start, end, "link", target)``; the
-    oldest lines go beyond *max_lines*), ``.clear()`` empties it, ``.set_link_click(fn)`` calls
+    oldest lines go beyond *max_lines*), ``.clear()`` empties it, ``.spans(block)`` reads the spans stored on a block (same shapes), ``.set_link_click(fn)`` calls
     ``fn(target)`` on a click on a link; ``prism.AnsiDecoder().line(raw)`` turns terminal output
     into such a line, and ``vb.log_view(h)`` shows them.
     ``.highlighted(block)`` gives one block's spans as ``(start, end, style)`` tuples. Any thread:

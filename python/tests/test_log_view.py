@@ -67,3 +67,30 @@ def test_link_click_reaches_python():
     m.doc.append([prism.AnsiDecoder().line("see \x1b]8;;a.c:7\x1b\\a.c:7\x1b]8;;\x1b\\")])
     prism._click(m, "a.c:7")
     assert got == ["a.c:7"]
+
+
+def test_spans_reads_back_what_append_stored():
+    m = make_model()
+    spans = [(0, 3, "ansi_red"), (4, 7, "link", "a.c:1")]
+    m.doc.append([("red abc", spans)])
+    assert m.doc.spans(0) == spans
+    with pytest.raises(IndexError):
+        m.doc.spans(1)
+
+
+def test_non_ascii_spans_are_byte_offsets():
+    line = prism.AnsiDecoder().line("\x1b[31mé\x1b[0m")
+    assert line == ("é", [(0, 2, "ansi_red")])
+    m = make_model()
+    m.doc.append([line])
+    assert m.doc.spans(0) == [(0, 2, "ansi_red")]
+
+
+def test_append_from_another_thread():
+    import threading
+
+    m = make_model()
+    t = threading.Thread(target=lambda: m.doc.append(["from a thread"]))
+    t.start()
+    t.join()
+    assert m.doc.text == "from a thread"

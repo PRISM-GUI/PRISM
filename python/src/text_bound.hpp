@@ -329,6 +329,16 @@ struct BoundDocument {
             return out;
         });
     }
+    // The spans stored on one block (append, Markdown, rich editing), in the shapes append takes.
+    nb::list spans(std::size_t block) const {
+        auto* d = &bound();
+        auto line = dispatch_sync_read<std::optional<prism::text::AnsiLine>>([d, block]() -> std::optional<prism::text::AnsiLine> {
+            if (block >= d->size()) return std::nullopt;
+            return prism::text::AnsiLine{(*d)[block].text, (*d)[block].spans};
+        });
+        if (!line) throw nb::index_error("spans(): block out of range");
+        return nb::borrow<nb::list>(ansi_line_to_python(*line)[1]);
+    }
     // Byte offsets (start, end) of every match, as Python sees the text.
     std::vector<std::pair<std::size_t, std::size_t>> find_all(std::string needle, bool case_sensitive, bool whole_word) const {
         auto* d = &bound();
