@@ -74,11 +74,15 @@ hand the matches of `text::find_all` to `.highlights()` (see [Find and replace](
 ## In Python
 
 ```python
-decoder = prism.AnsiDecoder()
-doc = prism.document()
-doc.set_link_click(lambda target: print("open", target))
-doc.append([decoder.line("\x1b[31merror\x1b[0m in a.c:1")], max_lines=5000)
+class Log(prism.Model):
+    doc = prism.document()
 
-def view(vb):
-    vb.log_view(doc, rows=10)
+    def __init__(self):
+        super().__init__()
+        self.decoder = prism.AnsiDecoder()
+        self.doc.set_link_click(lambda target: print("open", target))
+        self.doc.append([self.decoder.line("\x1b[31merror\x1b[0m in a.c:1")], max_lines=5000)
+
+    def view(self, vb):
+        vb.log_view(self.doc, rows=10)
 ```
