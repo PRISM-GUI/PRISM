@@ -91,6 +91,7 @@ prism_lib_sources = [
   'text/editor.cpp',
   'text/highlight.cpp',
   'text/to_markdown.cpp',
+  'text/ansi.cpp',
   'text/find.cpp',
   'text/complete.cpp',
   'ui/delegate.cpp',

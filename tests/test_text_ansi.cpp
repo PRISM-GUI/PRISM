@@ -1,0 +1,81 @@
+// AnsiDecoder (text/ansi.hpp): terminal output as plain text plus styled spans.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <prism/text/ansi.hpp>
+
+using namespace prism::text;
+
+static_assert(terminal_index(Style::ansi_bright_white) == 15);
+static_assert(terminal_index(Style::ansi_black) == 0);
+
+namespace {
+AnsiLine decode(std::string_view raw) { return AnsiDecoder{}.line(raw); }
+Span span(std::size_t b, std::size_t e, Style s, std::string target = {}) { return {b, e, s, std::move(target)}; }
+}
+
+TEST_CASE("a colour ends at reset") {
+    CHECK(decode("\x1b[31mred\x1b[0m plain") == AnsiLine{"red plain", {span(0, 3, Style::ansi_red)}});
+}
+
+TEST_CASE("bold and a bright colour are two spans over the same bytes") {
+    CHECK(decode("\x1b[1;91merror:\x1b[0m x") ==
+          AnsiLine{"error: x", {span(0, 6, Style::strong), span(0, 6, Style::ansi_bright_red)}});
+}
+
+TEST_CASE("the state carries from one line to the next") {
+    AnsiDecoder d;
+    d.line("\x1b[32mA");
+    CHECK(d.line("B\x1b[0mC") == AnsiLine{"BC", {span(0, 1, Style::ansi_green)}});
+}
+
+TEST_CASE("39 ends the colour only, 22 ends bold and dim") {
+    CHECK(decode("\x1b[1;31ma\x1b[39mb") == AnsiLine{"ab", {span(0, 2, Style::strong), span(0, 1, Style::ansi_red)}});
+    CHECK(decode("\x1b[1;2ma\x1b[22mb") == AnsiLine{"ab", {span(0, 1, Style::strong), span(0, 1, Style::dim)}});
+}
+
+TEST_CASE("italic and underline") {
+    CHECK(decode("\x1b[3ma\x1b[23mb\x1b[4mc") ==
+          AnsiLine{"abc", {span(0, 1, Style::emphasis), span(2, 3, Style::underline)}});
+}
+
+TEST_CASE("256 and true colours map to the 16 terminal colours") {
+    CHECK(decode("\x1b[38;5;196mx").spans == std::vector{span(0, 1, Style::ansi_bright_red)});
+    CHECK(decode("\x1b[38;5;2mx").spans == std::vector{span(0, 1, Style::ansi_green)});
+    CHECK(decode("\x1b[38;5;9mx").spans == std::vector{span(0, 1, Style::ansi_bright_red)});
+    CHECK(decode("\x1b[38;5;232mx").spans == std::vector{span(0, 1, Style::ansi_black)});
+    CHECK(decode("\x1b[38;2;0;0;255mx").spans == std::vector{span(0, 1, Style::ansi_bright_blue)});
+}
+
+TEST_CASE("backgrounds are consumed and styled nothing") {
+    CHECK(decode("\x1b[41ma\x1b[48;5;20mb\x1b[48;2;1;2;3mc") == AnsiLine{"abc", {}});
+}
+
+TEST_CASE("an OSC 8 link, ended by ST or by BEL") {
+    const AnsiLine want{"a.c", {span(0, 3, Style::link, "file:///a.c")}};
+    CHECK(decode("\x1b]8;;file:///a.c\x1b\\a.c\x1b]8;;\x1b\\") == want);
+    CHECK(decode("\x1b]8;;file:///a.c\x07" "a.c\x1b]8;;\x07") == want);
+}
+
+TEST_CASE("other escapes are dropped, the text stays") {
+    CHECK(decode("a\x1b[2Kb\x1b[1Ac").text == "abc");
+    CHECK(decode("a\x1b").text == "a");
+    CHECK(decode("a\x1b[31").text == "a");
+    CHECK(decode("a\x1b]8;;u").text == "a");
+}
+
+TEST_CASE("a carriage return keeps the last segment, styles survive it") {
+    CHECK(decode("10%\r50%\r100%").text == "100%");
+    CHECK(decode("\x1b[31ma\rb") == AnsiLine{"b", {span(0, 1, Style::ansi_red)}});
+}
+
+TEST_CASE("a real gcc diagnostic line") {
+    // gcc 16.2.1 -fdiagnostics-color=always on 'int main(){ int x = 1 }': bold red, plus ESC[K
+    const auto l = decode("\x1b[01m\x1b[Ka.c:1:23:\x1b[m\x1b[K \x1b[01;31m\x1b[Kerror: \x1b[m\x1b[Kexpected "
+                          "\xe2\x80\x98\x1b[01m\x1b[K,\x1b[m\x1b[K\xe2\x80\x99 or");
+    CHECK(l.text == "a.c:1:23: error: expected \xe2\x80\x98,\xe2\x80\x99 or");
+    CHECK(l.spans[0] == span(0, 9, Style::strong));
+    CHECK(l.text.substr(10, 5) == "error");
+    CHECK(l.spans[1] == span(10, 17, Style::strong));
+    CHECK(l.spans.back() == span(10, 17, Style::ansi_red));
+}

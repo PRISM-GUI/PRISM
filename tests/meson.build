@@ -83,6 +83,7 @@ headless_tests = {
   'value' : files('test_value.cpp'),
   'sum_tree' : files('test_sum_tree.cpp'),
   'text_document' : files('test_text_document.cpp'),
+  'text_ansi' : files('test_text_ansi.cpp'),
   'text_layout' : files('test_text_layout.cpp'),
   'text_view' : files('test_text_view.cpp'),
   'preview_editor' : files('test_preview_editor.cpp'),
