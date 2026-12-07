@@ -202,10 +202,8 @@ bool other_button_mid_pan(const BoardBackground& bg, const ui::WidgetNode& n, co
 }
 
 // The board claims every Ctrl+wheel turn and middle press on its cards for its background, which
-// zooms and pans with them.
-// simplify: desktop pinch gestures (SDL pinch events) are not read. In the browser a trackpad
-// pinch arrives as a wheel event with ctrlKey set, which the web backend reports as Ctrl
-// (sdl_platform_web.cpp), so it zooms. Read SDL_EVENT_PINCH_* when desktop users ask.
+// zooms and pans with them. A trackpad pinch arrives as a Ctrl+wheel turn too: the browser sends
+// it so, and the desktop backend converts SDL's pinch (input::pinch_scroll).
 std::optional<ui::WidgetId> board_claims(const NodeBoardParts& parts, const input::InputEvent& ev) {
     auto* mb = std::get_if<input::MouseButton>(&ev);
     const bool claimed = zooms(ev) || (mb && mb->button == input::buttons::middle);

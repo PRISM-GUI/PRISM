@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/core/types.hpp>
+#include <prism/input/input_event.hpp>
 
 #include <span>
 
@@ -15,7 +16,7 @@ struct BoardView {
 
 inline constexpr float min_zoom = 0.25f;
 inline constexpr float max_zoom = 2.f;
-inline constexpr float zoom_per_notch = 1.1f;
+inline constexpr float zoom_per_notch = input::zoom_per_notch;
 
 float clamp_zoom(float z);
 

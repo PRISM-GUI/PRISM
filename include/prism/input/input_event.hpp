@@ -2,6 +2,7 @@
 
 #include <prism/core/types.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <string>
 #include <variant>
@@ -97,6 +98,16 @@ namespace mods {
     // Shortcut modifier: Ctrl, or Cmd on macOS. Not with Alt: AltGr arrives as Ctrl+Alt, and
     // AltGr+X is a character (e.g. Polish 'ź'), not cut.
     inline constexpr bool shortcut(uint16_t m) { return (m & (ctrl | gui)) != 0 && (m & alt) == 0; }
+}
+
+// A Ctrl+wheel notch zooms by this factor (nodes::zoom_per_notch).
+inline constexpr float zoom_per_notch = 1.1f;
+
+// A desktop pinch that zooms by `scale` (> 1 in), as the Ctrl+wheel turn worth that zoom: how a
+// browser reports a trackpad pinch, so every widget that zooms on Ctrl+wheel follows a pinch.
+inline MouseScroll pinch_scroll(Point at, float scale) {
+    const float notches = scale > 0.f ? std::log(scale) / std::log(zoom_per_notch) : 0.f;
+    return MouseScroll{at, DX{0.f}, DY{notches}, mods::ctrl};
 }
 
 namespace buttons {

@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/input/input_event.hpp>
 #include <prism/nodes/board_view.hpp>
 
 #include <vector>
@@ -34,6 +35,15 @@ TEST_CASE("a wheel notch multiplies the zoom by 1.1, within the range") {
     CHECK(wheel_zoom(1.f, 1.f) == Approx(1.1f));
     CHECK(wheel_zoom(1.9f, 3.f) == 2.f);
     CHECK(wheel_zoom(0.3f, -5.f) == 0.25f);
+}
+
+TEST_CASE("a pinch arrives as a Ctrl+wheel turn worth exactly its zoom") {
+    const auto in = prism::input::pinch_scroll(pt(3, 4), 1.5f);
+    CHECK((in.mods & prism::input::mods::ctrl) != 0);
+    CHECK(in.position == pt(3, 4));
+    CHECK(wheel_zoom(1.f, in.dy.raw()) == Approx(1.5f));
+    CHECK(wheel_zoom(1.f, prism::input::pinch_scroll(pt(0, 0), 0.8f).dy.raw()) == Approx(0.8f));
+    CHECK(prism::input::pinch_scroll(pt(0, 0), 0.f).dy.raw() == 0.f);   // no zoom, not -inf
 }
 
 TEST_CASE("zooming about the pointer keeps the board point under it") {

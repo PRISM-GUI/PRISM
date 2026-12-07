@@ -6,7 +6,7 @@ no ports, so any number of links leave and enter a card, and they may form cycle
 added, removed or wired by hand; your code changes the diagram and the board follows.
 
 It borrows the node board's pan, zoom, fit, grid, card look and tidy glide. A drag on the empty
-board pans, Ctrl+wheel zooms, a header drags its card (the move stays until the next tidy).
+board pans, Ctrl+wheel or a trackpad pinch zooms, a header drags its card (the move stays until the next tidy).
 
 ```cpp
 #include <prism/app/model_app.hpp>

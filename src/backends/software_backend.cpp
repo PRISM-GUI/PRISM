@@ -402,6 +402,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     wid = sdl_id_to_prism_id(ev.button.windowID);
                 } else if (ev.type == SDL_EVENT_MOUSE_WHEEL) {
                     wid = sdl_id_to_prism_id(ev.wheel.windowID);
+                } else if (ev.type == SDL_EVENT_PINCH_UPDATE) {
+                    wid = sdl_id_to_prism_id(ev.pinch.windowID);
                 } else if (ev.type == SDL_EVENT_KEY_DOWN || ev.type == SDL_EVENT_KEY_UP) {
                     wid = sdl_id_to_prism_id(ev.key.windowID);
                 } else if (ev.type == SDL_EVENT_TEXT_INPUT) {
@@ -551,6 +553,13 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     event_cb(WindowEvent{wid, MouseScroll{
                         Point{X{ev.wheel.mouse_x}, Y{client_y(wid, ev.wheel.mouse_y)}},
                         DX{ev.wheel.x}, DY{ev.wheel.y}, static_cast<uint16_t>(platform_wheel_mods())}});
+                    break;
+                }
+                case SDL_EVENT_PINCH_UPDATE: {   // a pinch carries no position: zoom about the pointer
+                    float x = 0.f, y = 0.f;
+                    SDL_GetMouseState(&x, &y);
+                    std::lock_guard<std::mutex> lk(windows_mutex_);
+                    event_cb(WindowEvent{wid, pinch_scroll(Point{X{x}, Y{client_y(wid, y)}}, ev.pinch.scale)});
                     break;
                 }
                 case SDL_EVENT_KEY_DOWN:
