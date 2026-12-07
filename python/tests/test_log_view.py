@@ -14,6 +14,10 @@ def test_decoder_returns_link_spans_with_target():
     assert spans == [(0, 3, "link", "file:///a.c")]
 
 
+def test_an_escape_before_a_multibyte_character_leaves_valid_text():
+    assert prism.AnsiDecoder().line("a\x1b\ufffdb") == ("ab", [])
+
+
 def make_model():
     class M(Model):
         doc = prism.document()

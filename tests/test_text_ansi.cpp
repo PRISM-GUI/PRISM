@@ -103,6 +103,20 @@ TEST_CASE("two-byte escapes consume their final byte") {
     CHECK(decode("a\x1b)0b").text == "ab");
 }
 
+TEST_CASE("an ESC before a multi-byte character drops the whole character") {
+    CHECK(decode("\x1b\xc3\xa9x").text == "x");
+    CHECK(decode("\x1b\xef\xbf\xbdx").text == "x");
+    CHECK(decode("\x1b(\xc3\xa9x").text == "x");
+    CHECK(decode("\x1b]8;;u\x1b\xc3\xa9x").text == "x");
+    CHECK(decode("\x1b[31\x1b\xf0\x9f\x98\x80x").text == "x");
+    CHECK(decode("\x1b\xc3").text.empty());
+}
+
+TEST_CASE("an ESC inside an escape starts a new one") {
+    CHECK(decode("\x1b\x1b[1mX") == AnsiLine{"X", {span(0, 1, Style::strong)}});
+    CHECK(decode("\x1b]8;;u\x1b\x1b[1mX") == AnsiLine{"X", {span(0, 1, Style::strong)}});
+}
+
 TEST_CASE("an oversized OSC body is ignored") {
     const AnsiLine l = decode("\x1b]8;;" + std::string(10000, 'u') + "\x1b\\a");
     CHECK(l.text == "a");

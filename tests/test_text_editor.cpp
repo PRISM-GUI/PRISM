@@ -455,6 +455,16 @@ TEST_CASE("a drag starting on a link selects and calls nothing") {
     CHECK(r.ed.selection() == Range{{0, 5}, {0, 12}});
 }
 
+TEST_CASE("a press on a link whose release was lost does not steer the next drag") {
+    LinkRig r;
+    r.mouse(60, 10, true);
+    r.mouse(10, 10, true);
+    r.move(25, 10);
+    r.mouse(25, 10, false);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.selection() == Range{{0, 1}, {0, 2}});
+}
+
 TEST_CASE("without link_click a link click places the caret") {
     LinkRig r{false};
     r.click(60, 10);

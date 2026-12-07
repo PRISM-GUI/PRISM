@@ -152,6 +152,13 @@ std::vector<Span> all_spans(const std::vector<Segment>& segs, std::size_t end) {
 
 enum class Mode { text, esc, skip_one, csi, osc, osc_esc };
 
+bool is_continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
+
+std::size_t utf8_tail_of(char lead) {
+    const auto b = static_cast<unsigned char>(lead);
+    return b >= 0xF0 ? 3 : b >= 0xE0 ? 2 : b >= 0xC0 ? 1 : 0;
+}
+
 constexpr std::size_t max_osc_body = 4096;
 
 }
@@ -161,6 +168,7 @@ AnsiLine AnsiDecoder::line(std::string_view raw) {
     std::vector<Segment> segs{{0, look_}};
     Mode mode = Mode::text;
     bool overlong = false, cr_pending = false;
+    std::size_t utf8_tail = 0;
 
     const auto set_look = [&](Look l) {
         look_ = std::move(l);
@@ -174,7 +182,8 @@ AnsiLine AnsiDecoder::line(std::string_view raw) {
     const auto after_esc = [&](char c) {
         body.clear();
         overlong = false;
-        mode = c == '[' ? Mode::csi : c == ']' ? Mode::osc : (c >= 0x20 && c <= 0x2f) ? Mode::skip_one : Mode::text;
+        utf8_tail = utf8_tail_of(c);
+        mode = c == 0x1b ? Mode::esc : c == '[' ? Mode::csi : c == ']' ? Mode::osc : (c >= 0x20 && c <= 0x2f) ? Mode::skip_one : Mode::text;
     };
     const auto add_visible = [&](char c) {
         if (std::exchange(cr_pending, false)) { text.clear(); segs = {{0, look_}}; }
@@ -186,6 +195,8 @@ AnsiLine AnsiDecoder::line(std::string_view raw) {
     };
 
     for (const char c : raw) {
+        if (utf8_tail > 0 && is_continuation(c)) { --utf8_tail; continue; }
+        utf8_tail = 0;
         switch (mode) {
             case Mode::text:
                 if (c == '\x1b') mode = Mode::esc;
@@ -196,6 +207,7 @@ AnsiLine AnsiDecoder::line(std::string_view raw) {
                 after_esc(c);
                 break;
             case Mode::skip_one:
+                utf8_tail = utf8_tail_of(c);
                 mode = Mode::text;
                 break;
             case Mode::csi:

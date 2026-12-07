@@ -397,6 +397,7 @@ bool Editor::drag_link(core::Point at) {
 bool Editor::mouse_button(const input::MouseButton& b) {
     if (b.button != input::buttons::left) return false;
     if (!b.pressed) { dragging_ = dragging_map_ = false; return release_link(b.position); }
+    link_press_.reset();
     if (view.in_minimap(b.position)) {   // the minimap scrolls; the caret stays where it is
         view.minimap_press(b.position);
         dragging_map_ = true;
