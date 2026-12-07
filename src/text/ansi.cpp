@@ -31,22 +31,33 @@ int nearest_terminal_colour(const Rgb& c) {
 
 int cube_level(int v) { return v == 0 ? 0 : 55 + 40 * v; }
 
-int colour_256(int n) {
+constexpr int ignored = -1;
+
+bool is_byte(int v) { return v >= 0 && v <= 255; }
+
+std::optional<int> colour_256(int n) {
+    if (!is_byte(n)) return std::nullopt;
     if (n < 16) return n;
     if (n >= 232) return nearest_terminal_colour({8 + 10 * (n - 232), 8 + 10 * (n - 232), 8 + 10 * (n - 232)});
     const int c = n - 16;
     return nearest_terminal_colour({cube_level(c / 36), cube_level(c / 6 % 6), cube_level(c % 6)});
 }
 
+// A parameter with colon sub-parameters, or too large for an int, becomes `ignored`.
+// simplify: colon sub-parameters (4:3, 38:2::r:g:b) are skipped; parse them when a tool needs them.
+int sgr_number(std::string_view part) {
+    if (part.find(':') != part.npos) return ignored;
+    int v = 0;
+    const auto r = std::from_chars(part.data(), part.data() + part.size(), v);
+    return r.ec == std::errc{} || part.empty() ? v : ignored;
+}
+
 std::vector<int> sgr_numbers(std::string_view params) {
     std::vector<int> out;
     std::size_t at = 0;
     while (at <= params.size()) {
-        const auto end = params.find_first_of(";:", at);
-        const auto part = params.substr(at, end == params.npos ? params.npos : end - at);
-        int v = 0;
-        std::from_chars(part.data(), part.data() + part.size(), v);
-        out.push_back(v);
+        const auto end = params.find(';', at);
+        out.push_back(sgr_number(params.substr(at, end == params.npos ? params.npos : end - at)));
         if (end == params.npos) break;
         at = end + 1;
     }
@@ -57,7 +68,11 @@ std::vector<int> sgr_numbers(std::string_view params) {
 std::pair<std::optional<int>, std::size_t> extended_colour(const std::vector<int>& nums, std::size_t i) {
     const auto at = [&](std::size_t k) { return k < nums.size() ? nums[k] : 0; };
     if (at(i + 1) == 5 && i + 2 < nums.size()) return {colour_256(at(i + 2)), 3};
-    if (at(i + 1) == 2 && i + 4 < nums.size()) return {nearest_terminal_colour({at(i + 2), at(i + 3), at(i + 4)}), 5};
+    if (at(i + 1) == 2 && i + 4 < nums.size()) {
+        const Rgb c{at(i + 2), at(i + 3), at(i + 4)};
+        const bool valid = is_byte(c[0]) && is_byte(c[1]) && is_byte(c[2]);
+        return {valid ? std::optional{nearest_terminal_colour(c)} : std::nullopt, 5};
+    }
     return {std::nullopt, nums.size() - i};
 }
 
@@ -78,10 +93,10 @@ Look apply_sgr(Look look, std::string_view params) {
         else if (n == 39) look.colour.reset();
         else if (n == 38 || n == 48) {
             const auto [c, used] = extended_colour(nums, i);
+            // simplify: no background colour; add when a log needs it.
             if (n == 38 && c) look.colour = terminal_style(*c);
             i += used - 1;
         }
-        // simplify: no background colour; add when a log needs it.
     }
     return look;
 }
@@ -135,7 +150,9 @@ std::vector<Span> all_spans(const std::vector<Segment>& segs, std::size_t end) {
     return out;
 }
 
-enum class Mode { text, esc, csi, osc, osc_esc };
+enum class Mode { text, esc, skip_one, csi, osc, osc_esc };
+
+constexpr std::size_t max_osc_body = 4096;
 
 }
 
@@ -143,38 +160,59 @@ AnsiLine AnsiDecoder::line(std::string_view raw) {
     std::string text, body;
     std::vector<Segment> segs{{0, look_}};
     Mode mode = Mode::text;
+    bool overlong = false, cr_pending = false;
 
     const auto set_look = [&](Look l) {
         look_ = std::move(l);
         if (segs.back().begin == text.size()) segs.back().look = look_;
         else segs.push_back({text.size(), look_});
     };
-    const auto finish_osc = [&] { set_look(apply_osc(look_, body)); mode = Mode::text; };
+    const auto finish_osc = [&] {
+        if (!overlong) set_look(apply_osc(look_, body));
+        mode = Mode::text;
+    };
+    const auto after_esc = [&](char c) {
+        body.clear();
+        overlong = false;
+        mode = c == '[' ? Mode::csi : c == ']' ? Mode::osc : (c >= 0x20 && c <= 0x2f) ? Mode::skip_one : Mode::text;
+    };
+    const auto add_visible = [&](char c) {
+        if (std::exchange(cr_pending, false)) { text.clear(); segs = {{0, look_}}; }
+        text += c;
+    };
+    const auto add_body = [&](char c) {
+        if (body.size() < max_osc_body) body += c;
+        else overlong = true;
+    };
 
     for (const char c : raw) {
         switch (mode) {
             case Mode::text:
                 if (c == '\x1b') mode = Mode::esc;
-                else if (c == '\r') { text.clear(); segs = {{0, look_}}; }
-                else text += c;
+                else if (c == '\r') cr_pending = true;
+                else add_visible(c);
                 break;
             case Mode::esc:
-                body.clear();
-                mode = c == '[' ? Mode::csi : c == ']' ? Mode::osc : Mode::text;
+                after_esc(c);
+                break;
+            case Mode::skip_one:
+                mode = Mode::text;
                 break;
             case Mode::csi:
-                if (c >= 0x40 && c <= 0x7e) {
-                    if (c == 'm') set_look(apply_sgr(look_, body));
+                if (c == '\x1b') mode = Mode::esc;
+                else if (c >= 0x40 && c <= 0x7e) {
+                    if (c == 'm' && !overlong) set_look(apply_sgr(look_, body));
                     mode = Mode::text;
-                } else if (c >= 0x30 && c <= 0x3f) body += c;
+                } else if (c >= 0x30 && c <= 0x3f) add_body(c);
                 break;
             case Mode::osc:
                 if (c == '\x07') finish_osc();
                 else if (c == '\x1b') mode = Mode::osc_esc;
-                else body += c;
+                else add_body(c);
                 break;
             case Mode::osc_esc:
-                finish_osc();
+                if (c == '\\') finish_osc();
+                else after_esc(c);
                 break;
         }
     }

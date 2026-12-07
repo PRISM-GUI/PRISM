@@ -79,3 +79,38 @@ TEST_CASE("a real gcc diagnostic line") {
     CHECK(l.spans[1] == span(10, 17, Style::strong));
     CHECK(l.spans.back() == span(10, 17, Style::ansi_red));
 }
+
+TEST_CASE("hostile numbers give no colour and no crash") {
+    CHECK(decode("\x1b[38;5;99999999999mx") == AnsiLine{"x", {}});
+    CHECK(decode("\x1b[38;5;2147483647mx") == AnsiLine{"x", {}});
+    CHECK(decode("\x1b[38;2;999999;0;0mx") == AnsiLine{"x", {}});
+    CHECK(decode("\x1b[38;2;2000000000;0;0mx") == AnsiLine{"x", {}});
+}
+
+TEST_CASE("a trailing carriage return keeps the text") {
+    CHECK(decode("abc\r").text == "abc");
+    CHECK(decode("abc\r\x1b[31m").text == "abc");
+    CHECK(decode("10%\r50%").text == "50%");
+}
+
+TEST_CASE("an ESC aborts the sequence it interrupts") {
+    CHECK(decode("\x1b[31\x1b[1mX") == AnsiLine{"X", {span(0, 1, Style::strong)}});
+    CHECK(decode("\x1b]8;;u\x1b[1mX") == AnsiLine{"X", {span(0, 1, Style::strong)}});
+}
+
+TEST_CASE("two-byte escapes consume their final byte") {
+    CHECK(decode("a\x1b(Bb").text == "ab");
+    CHECK(decode("a\x1b)0b").text == "ab");
+}
+
+TEST_CASE("an oversized OSC body is ignored") {
+    const AnsiLine l = decode("\x1b]8;;" + std::string(10000, 'u') + "\x1b\\a");
+    CHECK(l.text == "a");
+    CHECK(l.spans.empty());
+}
+
+TEST_CASE("colon sub-parameters leave no stray styles") {
+    CHECK(decode("\x1b[4:3mx") == AnsiLine{"x", {}});
+    CHECK(decode("\x1b[38:2::1:2:3mx") == AnsiLine{"x", {}});
+    CHECK(decode("\x1b[38:2::1:2:3;1mx") == AnsiLine{"x", {span(0, 1, Style::strong)}});
+}
