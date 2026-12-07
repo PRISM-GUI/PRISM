@@ -57,6 +57,8 @@ Editor::~Editor() { doc_.remove_caret_host(this); }
 // simplify: a caret inside a changed line keeps its byte; upgrade: ycpp sticky positions, which
 // move with the text itself.
 Position Editor::clamp_after(Position p, const Change& c) const {
+    const bool dropped = c.inserted == 0 && p.block >= c.first && p.block < c.first + c.removed;
+    if (dropped) return clamp({c.first, 0});
     if (p.block >= c.first + c.removed) {
         if (c.inserted >= c.removed) p.block += c.inserted - c.removed;
         else p.block -= c.removed - c.inserted;

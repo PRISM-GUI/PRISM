@@ -9,12 +9,6 @@
 
 namespace prism::text {
 
-struct AnsiLine {
-    std::string text;
-    std::vector<Span> spans;   // byte offsets of text
-    bool operator==(const AnsiLine&) const = default;
-};
-
 // One per stream: the SGR state carries from line to line.
 class AnsiDecoder {
 public:

@@ -66,6 +66,13 @@ struct Span {
     bool operator==(const Span&) const = default;
 };
 
+// A line of decoded terminal output (text/ansi.hpp): its text and the spans over it.
+struct AnsiLine {
+    std::string text;
+    std::vector<Span> spans;   // byte offsets of text
+    bool operator==(const AnsiLine&) const = default;
+};
+
 struct Block {
     std::string text{};
     std::vector<Span> spans{};
@@ -220,6 +227,15 @@ public:
     // The same, with no undo back to what was there: a file opened, not an edit.
     void reset(Document other);
 
+    // One block per line, with its spans, added at the end: what a console shows. The single empty
+    // block of a new document is replaced by the first line. With max_lines > 0 the oldest blocks
+    // go until size() <= max_lines. No undo step is recorded. The history is kept, unless blocks
+    // were dropped from the top: its steps hold block indexes that moved, so a local one is
+    // dropped (a delegated one is not ours to touch). Two Changes: the append, then the drop.
+    void append(std::vector<AnsiLine> lines, std::size_t max_lines = 0);
+    // One empty block left, no undo step; the local history is dropped like append's drop.
+    void clear();
+
     // Edits between two breaks undo as one step: an editor breaks on a pause, a caret jump, a
     // new word. Undo and redo restore text, spans and kinds alike.
     void break_undo_group();
@@ -350,6 +366,8 @@ private:
     std::uint64_t next_version_ = 1;
     History history_{};                     // where undo goes when someone else keeps it
     bool from_peer_ = false;                // a peer's formatting under way: no step is recorded
+    void drop_local_history() { if (!history_.undo) { undo_.clear(); redo_.clear(); } }
+    void splice_untracked(std::size_t first, std::size_t removed, std::vector<Block> blocks);
 
     // The one edit every other is made of: blocks [first, first + removed) become `blocks`.
     // `survivor`: the offset of the block that carries the gutter mark and paused line across a

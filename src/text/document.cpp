@@ -383,6 +383,31 @@ void Document::assign(Document other) {
     break_undo_group();
 }
 
+void Document::splice_untracked(std::size_t first, std::size_t removed, std::vector<Block> blocks) {
+    from_peer_ = true;
+    splice(first, removed, std::move(blocks));
+    from_peer_ = false;
+}
+
+void Document::append(std::vector<AnsiLine> lines, std::size_t max_lines) {
+    if (lines.empty()) return;
+    if (max_lines > 0 && lines.size() > max_lines) lines.erase(lines.begin(), lines.end() - static_cast<std::ptrdiff_t>(max_lines));
+    std::vector<Block> blocks;
+    blocks.reserve(lines.size());
+    for (auto& l : lines) blocks.push_back(Block{.text = std::move(l.text), .spans = std::move(l.spans)});
+    const bool was_empty = size() == 1 && blocks_[0].text.empty();
+    const std::size_t fresh = was_empty ? 0 : size();
+    splice_untracked(fresh, was_empty ? 1 : 0, std::move(blocks));
+    if (max_lines == 0 || size() <= max_lines) return;
+    drop_local_history();
+    splice_untracked(0, size() - max_lines, {});
+}
+
+void Document::clear() {
+    drop_local_history();
+    splice_untracked(0, size(), {Block{}});
+}
+
 std::vector<Block> Document::take(std::size_t first, std::size_t count) const {
     std::vector<Block> out;
     out.reserve(count);
@@ -408,7 +433,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     }
     follow_edit_marks(first, removed, inserted, survivor);
     record(first, std::move(before), inserted, survivor);
-    redo_.clear();
+    if (!from_peer_) redo_.clear();
     changed_.emit(Change{first, removed, inserted});
 }
 

@@ -407,3 +407,13 @@ TEST_CASE("Ctrl+Z in an editor bound to a Doc undoes this peer's edit, and leave
     CHECK(r.text_b.text() == "ab");
 }
 #endif
+
+TEST_CASE("a caret in dropped lines moves to the first line; one below shifts up") {
+    Rig r{"0000\n1111\n2222\n3333\n4444\n5555\n6666\n7777\n8888\n9999\n1010\n1111"};
+    r.ed.set_caret({10, 3});
+    r.ed.set_caret({3, 2}, true);   // anchor on block 10, caret on block 3
+    r.doc.append({{"new", {}}}, 8);   // 13 blocks: five drop from the top
+    REQUIRE(r.doc.size() == 8);
+    CHECK(r.ed.caret() == Position{0, 0});
+    CHECK(r.ed.anchor() == Position{5, 3});
+}

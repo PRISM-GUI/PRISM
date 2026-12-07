@@ -340,3 +340,60 @@ TEST_CASE("a history delegate keeps the local stack empty, and a peer's edit lea
     CHECK(doc.undo());
     CHECK(doc.text() == "PEER!");
 }
+
+namespace {
+std::vector<AnsiLine> numbered(int from, int to) {
+    std::vector<AnsiLine> out;
+    for (int i = from; i < to; ++i) out.push_back({std::to_string(i), {}});
+    return out;
+}
+} // namespace
+
+TEST_CASE("append adds blocks with their spans and no undo step") {
+    Document doc{"typed"};
+    doc.insert({0, 5}, "!");
+    doc.append({{"red", {Span{0, 3, Style::ansi_red}}}, {"plain", {}}});
+    REQUIRE(doc.size() == 3);
+    CHECK(doc[1].text == "red");
+    CHECK(doc[1].spans == std::vector<Span>{Span{0, 3, Style::ansi_red}});
+    CHECK(doc.undo());   // the typed "!" is still undoable, the append is not a step
+    CHECK(doc.text() == "typed\nred\nplain");
+    CHECK_FALSE(doc.can_undo());
+}
+
+TEST_CASE("append into an empty document replaces its empty block") {
+    Document doc;
+    doc.append(numbered(0, 2));
+    CHECK(doc.size() == 2);
+    CHECK(doc.text() == "0\n1");
+    doc.undo();
+    CHECK(doc.text() == "0\n1");
+}
+
+TEST_CASE("append drops from the top past max_lines") {
+    Document doc;
+    for (int i = 0; i < 20000; i += 100) doc.append(numbered(i, i + 100), 5000);
+    CHECK(doc.size() == 5000);
+    CHECK(doc[0].text == "15000");
+    CHECK(doc[4999].text == "19999");
+    doc.append(numbered(0, 9000), 5000);   // a batch bigger than the cap keeps its last lines
+    CHECK(doc.size() == 5000);
+    CHECK(doc[0].text == "4000");
+}
+
+TEST_CASE("append reports the append and then the drop") {
+    Document doc{"a\nb"};
+    std::vector<Change> seen;
+    auto c = doc.on_change().connect([&](const Change& ch) { seen.push_back(ch); });
+    doc.append(numbered(0, 3), 4);
+    CHECK(seen == std::vector<Change>{{2, 0, 3}, {0, 1, 0}});
+}
+
+TEST_CASE("clear empties without undo") {
+    Document doc{"a\nb"};
+    doc.append(numbered(0, 3));
+    doc.clear();
+    CHECK(doc.size() == 1);
+    CHECK(doc.text().empty());
+    CHECK_FALSE(doc.can_undo());
+}
