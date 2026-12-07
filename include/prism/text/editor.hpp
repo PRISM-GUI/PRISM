@@ -6,6 +6,7 @@
 #include <prism/text/document.hpp>
 #include <prism/text/view.hpp>
 #include <prism/ui/clipboard.hpp>
+#include <prism/ui/cursor.hpp>
 
 #include <chrono>
 #include <memory>
@@ -81,6 +82,10 @@ public:
     void draw_completions(render::DrawList& dl, const ui::Theme& theme);
     [[nodiscard]] float completion_row_height() const { return 1.5f * options_.view.size; }
 
+    // The pointer's shape at the last mouse move: a hand over a link the document's link_click
+    // would follow, the text beam elsewhere.
+    [[nodiscard]] ui::CursorShape cursor() const { return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text; }
+
     // What the pointer rests on: the document's hover source, asked once the pointer has stayed
     // still for a moment. Empty: nothing to show.
     [[nodiscard]] const std::string& hover_text() const { return hover_text_; }
@@ -98,6 +103,13 @@ private:
     Position caret_{}, anchor_{};
     float column_x_ = -1.f;    // where up and down aim; -1: the caret's own x
     bool dragging_ = false;
+    bool over_link_ = false;
+    // A press on a link, kept until its release (a click) or a drag past the slop (a selection).
+    struct LinkPress {
+        core::Point at;
+        std::string target;
+    };
+    std::optional<LinkPress> link_press_;
     bool dragging_map_ = false;    // a press in the minimap: moving scrolls, not selects
     std::string preedit_;          // an input method's composition, shown at the caret
     std::size_t preedit_caret_ = 0;
@@ -125,6 +137,9 @@ private:
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
+    std::optional<std::string> link_at(core::Point p);   // the target of the link under p, if link_click is set
+    bool release_link(core::Point at);                   // a click if it stayed within the slop
+    bool drag_link(core::Point at);                      // past the slop the press becomes a selection
     void type(std::string_view text);
     void erase(Range r);
     void enter();

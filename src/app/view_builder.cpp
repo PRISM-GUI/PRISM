@@ -523,6 +523,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             node.connections.push_back(node.on_input.connect([editor, &node](const InputEvent& ev) {
                 if (editor->handle(on_completions(ev, node, *editor), node.theme ? node.theme->clipboard : nullptr))
                     node.dirty = true;
+                node.visual_state.cursor = editor->cursor();
             }));
         };
     };
@@ -537,6 +538,12 @@ ViewBuilder::TextHandle ViewBuilder::code_editor(text::Document& doc, std::strin
                                       .line_numbers = true, .current_line = true, .minimap = true},
                              .read_only = read_only, .tab_inserts = !read_only, .auto_indent = true, .match_brackets = true,
                              .complete = text::document_words(language.empty() ? nullptr : &text::language(language))});
+}
+
+ViewBuilder::TextHandle ViewBuilder::log_view(text::Document& doc) {
+    return text_editor(doc, {.view = {.family = render::FontRole::Mono, .wrap = false, .line_numbers = false,
+                                      .follow_tail = true},
+                             .read_only = true});
 }
 
 ViewBuilder::TextHandle ViewBuilder::code_view(text::Document& doc, std::string_view language) {

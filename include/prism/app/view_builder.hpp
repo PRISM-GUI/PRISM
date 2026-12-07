@@ -965,6 +965,13 @@ public:
     // (a snippet in a page). .rows(n) for its height in a scroll area.
     TextHandle code_view(text::Document& doc, std::string_view language = {});
 
+    // A log or a terminal's output: a read-only mono view that does not wrap, with no line numbers,
+    // that follows the end while it is scrolled to it (a view scrolled up stays where it is).
+    // Fill it with Document::append (text/ansi.hpp turns escape codes into styles) and set a
+    // Document::set_link_click to follow the links. Selectable and copyable; as in a read-only
+    // code_editor, find is the app's (text::find_all and .highlights()).
+    TextHandle log_view(text::Document& doc);
+
     // A code editor with a preview of its text beside it, in a split: what `preview` builds while
     // `shown` is true (a Markdown rendering, a graph). A "Preview" button in the editor's top
     // right corner shows or hides it. In `preview`, text_view(...).follow_editor() scrolls along

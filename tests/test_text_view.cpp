@@ -197,3 +197,82 @@ TEST_CASE("preview_line without source lines: the same line") {
     Document plain{numbered_lines(10)};
     CHECK(preview_line(plain, 3.25) == doctest::Approx(3.25));
 }
+
+namespace {
+struct Tail {
+    Document doc{numbered_lines(100)};
+    View view;
+    explicit Tail(bool follow = true)
+        : view{doc, {.family = render::FontRole::Mono, .padding = 0, .follow_tail = follow}} { draw(); }
+    void draw() {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+    }
+    float bottom() const { return view.content_h.raw() - view.viewport_h.raw(); }
+    static std::vector<AnsiLine> lines(int n) {
+        std::vector<AnsiLine> out;
+        for (int i = 0; i < n; ++i) out.push_back({"new " + std::to_string(i), {}});
+        return out;
+    }
+};
+} // namespace
+
+TEST_CASE("follow_tail keeps a bottom-scrolled view at the bottom") {
+    Tail t;
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    t.doc.append(Tail::lines(5));
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(t.bottom()));
+    CHECK(t.view.scroll.raw() == doctest::Approx(21.f * 105 - t.view.viewport_h.raw()));
+}
+
+TEST_CASE("without follow_tail an append leaves a bottom-scrolled view where it was") {
+    Tail t{false};
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    const float before = t.view.scroll.raw();
+    t.doc.append(Tail::lines(5));
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(before));
+}
+
+TEST_CASE("a view scrolled up stays put") {
+    Tail t;
+    t.view.scroll = core::DY{21.f * 40};
+    t.draw();
+    t.doc.append(Tail::lines(5));
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(21.f * 40));
+}
+
+TEST_CASE("a view scrolled up stays put when an append drops lines from the top") {
+    Tail t;
+    t.view.scroll = core::DY{21.f * 40};
+    t.draw();
+    t.doc.append(Tail::lines(10), 100);   // ten dropped: "line 40" is block 30 now
+    t.draw();
+    REQUIRE(t.doc.size() == 100);
+    CHECK(t.view.scroll.raw() == doctest::Approx(21.f * 30));
+    render::DrawList dl;
+    t.view.draw(dl, window, theme);
+    CHECK(draws_text(dl, "line 40"));
+}
+
+TEST_CASE("a view scrolled up past what was dropped goes to the top") {
+    Tail t;
+    t.view.scroll = core::DY{21.f * 3};
+    t.draw();
+    t.doc.append(Tail::lines(10), 100);
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(0.f));
+}
+
+TEST_CASE("a bottom-scrolled view stays at the bottom through a dropping append") {
+    Tail t;
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    t.doc.append(Tail::lines(10), 100);
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(t.bottom()));
+}

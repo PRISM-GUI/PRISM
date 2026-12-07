@@ -158,6 +158,9 @@ using GutterHoverSource = std::function<std::string(const Document&, std::size_t
 // A press on a block's line-number gutter (an editor with line numbers): a debugger toggles a
 // breakpoint. The press does not move the caret.
 using GutterClick = std::function<void(const Document&, std::size_t block)>;
+// A click on a link span (Style::link) of an editor with this set: the app follows the target, say
+// by opening a file at a line. The click does not move the caret; a drag over a link selects.
+using LinkClick = std::function<void(const Document&, const std::string& target)>;
 // Turns the hover text into the document the tooltip shows: text::markdown for a language server's
 // Markdown. Without one the text is drawn as it is.
 using HoverFormat = std::function<Document(std::string_view)>;
@@ -295,6 +298,8 @@ public:
 
     void set_gutter_click(GutterClick fn) { gutter_click_ = std::move(fn); }
     [[nodiscard]] const GutterClick& gutter_click() const { return gutter_click_; }
+    void set_link_click(LinkClick fn) { link_click_ = std::move(fn); }
+    [[nodiscard]] const LinkClick& link_click() const { return link_click_; }
     // Breakpoint dots, moved by edits like the marks; and the line a debugger is paused on: shaded
     // across, an arrow in the gutter, and every view scrolls it into view when it is set.
     void set_gutter_marks(std::vector<GutterMark> marks);
@@ -350,6 +355,7 @@ private:
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};
+    LinkClick link_click_{};
     core::SenderHub<> marks_changed_;
     Completer completer_{};
     core::SenderHub<> completion_refresh_;

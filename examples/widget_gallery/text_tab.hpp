@@ -24,10 +24,22 @@ inline constexpr const char* sample_prose =
     // A Hebrew paragraph: right-aligned, and its wrapped lines keep its direction.
     "שלום עולם! זוהי פסקה בעברית שנקראת מימין לשמאל, והמילה PRISM שבתוכה נשארת משמאל לימין.";
 
+// What a build tool prints: colors as escape codes, and a link (OSC 8) on the file and line.
+inline constexpr const char* sample_log[] = {
+    "\x1b[2m$ ninja\x1b[0m",
+    "[1/2] Compiling \x1b[36msrc/main.cpp\x1b[0m",
+    "\x1b]8;;src/main.cpp:12\x1b\\src/main.cpp:12:5\x1b]8;;\x1b\\: \x1b[1;31merror\x1b[0m: expected ';'",
+    "\x1b[33mwarning\x1b[0m: 1 unused variable",
+    "\x1b[32mbuild finished\x1b[0m",
+};
+
 struct TextTab {
     prism::core::Field<prism::ui::Label<>> title{{.value = "Text", .heading = true}};
     prism::core::Field<prism::ui::Label<>> code_label{{"Code: vb.code_editor(doc, \"cpp\"): colors, line numbers, matching brackets, Tab indents"}};
     prism::text::Document code{sample_code};
+    prism::core::Field<prism::ui::Label<>> log_label{{"Log: vb.log_view(doc): terminal colors, clickable links, follows the end"}};
+    prism::text::Document log;
+    prism::core::Field<prism::ui::Label<>> clicked{{"Click the link in the log"}};
     prism::core::Field<prism::ui::Label<>> prose_label{{"Prose (Noto Sans): graphemes, line breaks, right-to-left runs"}};
     prism::core::Field<prism::ui::TextArea<>> prose{{.value = sample_prose, .rows = 9,
                                                      .font = prism::render::FontRole::Ui}};
@@ -37,7 +49,8 @@ struct TextTab {
         .value = "Read-only: select and copy this text, but you cannot change it.",
         .rows = 1, .read_only = true, .font = prism::render::FontRole::Ui}};
 
-    void view(prism::app::ViewBuilder& vb);   // text_tab.cpp
+    TextTab();                                // text_tab.cpp; captures `this`: the tab never moves
+    void view(prism::app::ViewBuilder& vb);
 };
 
 } // namespace gallery

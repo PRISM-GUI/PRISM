@@ -32,6 +32,7 @@ int main() {
 | [The document](text/document.md) | `text::Document`: blocks, positions, edits, undo, watching changes |
 | [Views and editors](text/views-and-editors.md) | `text_view`, `text_editor`, `code_view`, `code_editor`; their options and keys |
 | [Code and syntax colors](text/code.md) | the built-in languages, and plugging in your own highlighter |
+| [Log view](text/log_view.md) | `log_view`: coloured output, clickable links, following the end |
 | [Find and replace](text/find.md) | `find_all`, `replace_all`, highlighting what was found |
 | [Completion](text/completion.md) | a list of suggestions under the caret |
 | [Markdown and rich text](documents.md) | headings, lists and bold text; reading and writing Markdown |
@@ -46,6 +47,7 @@ it opens a 100,000-line file on request.
 text/document
 text/views-and-editors
 text/code
+text/log_view
 text/find
 text/completion
 ```

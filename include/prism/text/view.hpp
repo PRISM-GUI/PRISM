@@ -33,6 +33,7 @@ struct ViewOptions {
     bool current_line = false;                  // the caret's line shaded
     bool minimap = false;                       // the whole document shrunk in a column on the right
     std::string placeholder{};                  // shown, muted, while the document is empty
+    bool follow_tail = false;                   // a log: lines appended while at the bottom keep it there
 };
 
 // Another peer's caret and selection in a shared text (crdt::Presence fills these).
@@ -177,6 +178,11 @@ private:
     float estimate(const Block& b) const;
     void reset_heights();
     void follow(const Change& c);
+    struct Removed {
+        std::size_t count;
+        float top, bottom;   // the removed blocks' extent, in content coordinates
+    };
+    float tail_scroll(const Removed& r, float inserted_h, bool at_end) const;
     const BlockLayout& layout(std::size_t i);
     Highlighter::State state_before(std::size_t i);
     void follow_states(const Change& c);

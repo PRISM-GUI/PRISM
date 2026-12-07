@@ -358,9 +358,45 @@ bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
     }
 }
 
+// simplify: a fixed slop in logical pixels, not the platform's own setting; add that when a
+// backend reports it.
+constexpr float link_click_slop = 4.f;
+
+namespace {
+bool within_slop(core::Point a, core::Point b) {
+    return std::abs(a.x.raw() - b.x.raw()) <= link_click_slop && std::abs(a.y.raw() - b.y.raw()) <= link_click_slop;
+}
+} // namespace
+
+std::optional<std::string> Editor::link_at(core::Point p) {
+    if (!doc_.link_click() || view.in_gutter(p) || view.below_text(p)) return std::nullopt;
+    const Position at = view.hit(p);
+    for (const Span& s : doc_[at.block].spans)
+        if (s.style == Style::link && s.begin <= at.byte && at.byte < s.end) return s.target;
+    return std::nullopt;
+}
+
+bool Editor::release_link(core::Point at) {
+    if (!link_press_) return false;
+    const auto press = std::exchange(link_press_, std::nullopt);
+    if (!within_slop(press->at, at)) return false;
+    const LinkClick click = doc_.link_click();   // a copy: the callback may replace itself
+    if (click) click(doc_, press->target);
+    return true;
+}
+
+bool Editor::drag_link(core::Point at) {
+    if (!link_press_) return false;
+    if (within_slop(link_press_->at, at)) return true;
+    move(view.hit(link_press_->at), false);
+    link_press_.reset();
+    dragging_ = true;
+    return false;
+}
+
 bool Editor::mouse_button(const input::MouseButton& b) {
     if (b.button != input::buttons::left) return false;
-    if (!b.pressed) { dragging_ = dragging_map_ = false; return false; }
+    if (!b.pressed) { dragging_ = dragging_map_ = false; return release_link(b.position); }
     if (view.in_minimap(b.position)) {   // the minimap scrolls; the caret stays where it is
         view.minimap_press(b.position);
         dragging_map_ = true;
@@ -373,6 +409,11 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         }
         return true;
     }
+    if (b.clicks <= 1)
+        if (auto target = link_at(b.position)) {   // a click follows it; a drag selects (drag_link)
+            link_press_ = LinkPress{b.position, std::move(*target)};
+            return true;
+        }
     const Position at = view.hit(b.position);
     if (b.clicks == 2) {
         const Range w = word_at(at);
@@ -436,6 +477,10 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !options_.view.wrap) {
         view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
         return true;
+    }
+    if (auto* m = std::get_if<input::MouseMove>(&ev)) over_link_ = link_at(m->position).has_value();
+    if (auto* m = std::get_if<input::MouseMove>(&ev); m && (m->buttons & input::buttons::left_mask) && link_press_) {
+        if (drag_link(m->position)) return false;
     }
     if (auto* m = std::get_if<input::MouseMove>(&ev); m && dragging_map_ && (m->buttons & input::buttons::left_mask)) {
         view.minimap_drag(m->position);

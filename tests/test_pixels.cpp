@@ -792,6 +792,57 @@ TEST_CASE("an added line shows a green bar in the gutter beside it, at 2x (HiDPI
 
 namespace {
 
+// A log_view: a red span on the first line, a link on the second.
+struct LogLines {
+    text::Document doc{"error: red text\nopen a.c:1 now"};
+    std::shared_ptr<text::View> shown;
+    LogLines() {
+        doc.style({{0, 0}, {0, 5}}, text::Style::ansi_red);
+        doc.style({{1, 5}, {1, 10}}, text::Style::link, "a.c:1");
+    }
+    void view(WidgetTree::ViewBuilder& vb) { shown = vb.log_view(doc).view; }
+};
+
+int pixels_near(const Frame& f, Color c, int x0, int x1, int y0, int y1, int tolerance) {
+    int n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x) {
+            const auto* p = f.at(x, y);
+            n += std::abs(p[0] - c.r) + std::abs(p[1] - c.g) + std::abs(p[2] - c.b) < tolerance;
+        }
+    return n;
+}
+
+void check_log_view_colours_and_underline(float scale) {
+    Rig rig;
+    LogLines model;
+    WidgetTree tree{model};
+    const Frame f = rig.render<LogLines>(tree, scale, "log-view");
+    const int s = device_scale(f);
+    const Theme theme = classic_dark_theme();
+    auto& v = *model.shown;
+    const auto px = [&](float v_) { return static_cast<int>(v_ * static_cast<float>(s)); };
+    const auto row0 = v.caret_rect({0, 0}), row1 = v.caret_rect({1, 5});
+
+    const int red = pixels_near(f, theme.terminal[1], px(row0.origin.x.raw()), px(v.caret_rect({0, 5}).origin.x.raw()),
+                                px(row0.origin.y.raw()), px(row0.origin.y.raw() + row0.extent.h.raw()), 40);
+    INFO("scale " << scale << ": " << red << " red pixels");
+    CHECK(red > 10);
+
+    const int x0 = px(row1.origin.x.raw()), x1 = px(v.caret_rect({1, 10}).origin.x.raw());
+    int underline_rows = 0;
+    for (int y = px(row1.origin.y.raw()); y < px(row1.origin.y.raw() + row1.extent.h.raw()); ++y)
+        underline_rows += pixels_near(f, theme.link, x0, x1, y, y + 1, 12) >= (x1 - x0) * 9 / 10;
+    CHECK(underline_rows >= 1);
+}
+
+} // namespace
+
+TEST_CASE("a log_view draws an ansi_red span in terminal red and underlines a link, at 1x") { check_log_view_colours_and_underline(1.f); }
+TEST_CASE("a log_view draws an ansi_red span in terminal red and underlines a link, at 2x (HiDPI)") { check_log_view_colours_and_underline(2.f); }
+
+namespace {
+
 // A note on the second line: its ink starts right of that line's last glyph, and on that line only.
 void check_line_note_after_the_text(float scale) {
     Rig rig;

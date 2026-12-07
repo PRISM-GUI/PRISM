@@ -417,3 +417,57 @@ TEST_CASE("a caret in dropped lines moves to the first line; one below shifts up
     CHECK(r.ed.caret() == Position{0, 0});
     CHECK(r.ed.anchor() == Position{5, 3});
 }
+
+namespace {
+// "see a.c:1 now": a link over "a.c:1" (bytes 4 to 9, so x 40 to 90 on the first row).
+struct LinkRig : Rig {
+    std::vector<std::string> clicked;
+    LinkRig(bool with_slot = true) : Rig{"see a.c:1 now", {.view = {.family = render::FontRole::Mono, .padding = 0}, .read_only = true}} {
+        doc.style({{0, 4}, {0, 9}}, Style::link, "a.c:1");
+        if (with_slot) doc.set_link_click([this](const Document&, const std::string& t) { clicked.push_back(t); });
+        draw();
+    }
+    void mouse(float x, float y, bool pressed) {
+        ed.handle(input::MouseButton{{core::X{x}, core::Y{y}}, input::buttons::left, pressed}, &clip);
+    }
+    void move(float x, float y) {
+        ed.handle(input::MouseMove{{core::X{x}, core::Y{y}}, input::buttons::left_mask}, &clip);
+    }
+};
+} // namespace
+
+TEST_CASE("a click on a link calls link_click with its target") {
+    LinkRig r;
+    r.click(60, 10);
+    REQUIRE(r.clicked.size() == 1);
+    CHECK(r.clicked[0] == "a.c:1");
+    CHECK(r.ed.caret() == Position{0, 0});
+    r.click(10, 10);   // plain text is not a link
+    CHECK(r.clicked.size() == 1);
+}
+
+TEST_CASE("a drag starting on a link selects and calls nothing") {
+    LinkRig r;
+    r.mouse(50, 10, true);
+    r.move(120, 10);
+    r.mouse(120, 10, false);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.selection() == Range{{0, 5}, {0, 12}});
+}
+
+TEST_CASE("without link_click a link click places the caret") {
+    LinkRig r{false};
+    r.click(60, 10);
+    CHECK(r.ed.caret() == Position{0, 6});
+}
+
+TEST_CASE("the pointer is a hand over a link, and only with link_click set") {
+    LinkRig r;
+    r.ed.handle(input::MouseMove{{core::X{60}, core::Y{10}}}, &r.clip);
+    CHECK(r.ed.cursor() == ui::CursorShape::Pointer);
+    r.ed.handle(input::MouseMove{{core::X{10}, core::Y{10}}}, &r.clip);
+    CHECK(r.ed.cursor() == ui::CursorShape::Text);
+    LinkRig plain{false};
+    plain.ed.handle(input::MouseMove{{core::X{60}, core::Y{10}}}, &plain.clip);
+    CHECK(plain.ed.cursor() == ui::CursorShape::Text);
+}

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -112,11 +113,26 @@ void View::reset_heights() {
     heights_.insert(0, all.begin(), all.end());
 }
 
+// Where a log's scroll goes after a change: down with the end when it was at the end; for blocks
+// removed above its top, up by what they took (and down by what replaced them) so the same text
+// stays in sight, or to where they began when the text in sight was among them.
+float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
+    if (at_end) return heights_.total().height;
+    if (r.count == 0 || r.top >= scroll.raw()) return scroll.raw();
+    if (r.bottom > scroll.raw()) return r.top;
+    return std::max(0.f, scroll.raw() - (r.bottom - r.top) + inserted_h);
+}
+
 void View::follow(const Change& c) {
+    const float old_total = heights_.total().height;
+    const Removed removed{c.removed, block_top(c.first), block_top(c.first + c.removed)};
+    const bool at_end = viewport_h.raw() <= 0.f || scroll.raw() >= old_total - viewport_h.raw() - 0.5f;
     heights_.erase(c.first, c.first + c.removed);
     std::vector<float> fresh;
     for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(estimate(doc_[i]));
     heights_.insert(c.first, fresh.begin(), fresh.end());
+    if (options_.follow_tail)
+        scroll = DY{tail_scroll(removed, std::accumulate(fresh.begin(), fresh.end(), 0.f), at_end)};
     if (highlighter_) follow_states(c);
 }
 

@@ -9,6 +9,7 @@ the text looks.
 | `vb.text_editor(doc, options)` | yes | prose, unless the options say otherwise |
 | `vb.code_view(doc, language)` | no, but selectable | code: mono, colors, long lines scroll sideways |
 | `vb.code_editor(doc, language)` | yes | code: colors, line numbers, the caret's line shaded, a minimap, brackets matched, Tab indents, completion |
+| `vb.log_view(doc)` | no | a log: mono, no wrap, coloured lines, clickable links, follows the end; see [Log view](log_view.md) |
 
 ```cpp
 struct Editor {
@@ -49,6 +50,7 @@ to fill, give it a height with `.rows(n)`.
 | `line_numbers` | `bool` | `false` | a gutter numbering the blocks |
 | `current_line` | `bool` | `false` | the caret's line shaded |
 | `minimap` | `bool` | `false` | the whole document, shrunk, in a column on the right |
+| `follow_tail` | `bool` | `false` | lines appended while the view is at the bottom keep it there; see [Log view](log_view.md) |
 
 ## `text::EditorOptions`
 
