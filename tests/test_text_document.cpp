@@ -361,12 +361,31 @@ TEST_CASE("append adds blocks with their spans and no undo step") {
     CHECK_FALSE(doc.can_undo());
 }
 
-TEST_CASE("append into an empty document replaces its empty block") {
+namespace {
+Document emptied_with_history() {   // one empty block, both stacks holding steps on block 0
     Document doc;
+    doc.insert({0, 0}, "x");
+    doc.break_undo_group();
+    doc.erase({{0, 0}, {0, 1}});
+    doc.break_undo_group();
+    doc.insert({0, 0}, "abc");
+    doc.break_undo_group();
+    doc.undo();
+    return doc;
+}
+} // namespace
+
+TEST_CASE("append into an empty document replaces its empty block and drops the stale history") {
+    Document doc = emptied_with_history();
+    REQUIRE(doc.can_undo());
+    REQUIRE(doc.can_redo());
     doc.append(numbered(0, 2));
     CHECK(doc.size() == 2);
     CHECK(doc.text() == "0\n1");
+    CHECK_FALSE(doc.can_undo());
+    CHECK_FALSE(doc.can_redo());
     doc.undo();
+    doc.redo();
     CHECK(doc.text() == "0\n1");
 }
 
@@ -389,11 +408,43 @@ TEST_CASE("append reports the append and then the drop") {
     CHECK(seen == std::vector<Change>{{2, 0, 3}, {0, 1, 0}});
 }
 
-TEST_CASE("clear empties without undo") {
+TEST_CASE("clear empties, and drops the local history") {
     Document doc{"a\nb"};
-    doc.append(numbered(0, 3));
+    doc.insert({0, 1}, "x");
+    doc.break_undo_group();
+    doc.insert({0, 2}, "y");
+    doc.undo();
+    REQUIRE(doc.can_undo());
+    REQUIRE(doc.can_redo());
     doc.clear();
     CHECK(doc.size() == 1);
     CHECK(doc.text().empty());
     CHECK_FALSE(doc.can_undo());
+    CHECK_FALSE(doc.can_redo());
+}
+
+TEST_CASE("a dropping append clears the local undo and redo") {
+    Document doc{"a"};
+    doc.insert({0, 1}, "x");
+    doc.break_undo_group();
+    doc.insert({0, 2}, "y");
+    doc.undo();
+    REQUIRE(doc.can_undo());
+    REQUIRE(doc.can_redo());
+    doc.append(numbered(0, 5), 3);
+    CHECK_FALSE(doc.can_undo());
+    CHECK_FALSE(doc.can_redo());
+}
+
+TEST_CASE("a dropping append leaves a delegated history alone") {
+    Document doc{"a"};
+    doc.set_history(History{
+        .undo = [] { return true; }, .redo = [] { return true; },
+        .can_undo = [] { return true; }, .can_redo = [] { return true; },
+        .break_group = [] {},
+    });
+    doc.append(numbered(0, 5), 3);
+    CHECK(doc.size() == 3);
+    CHECK(doc.can_undo());
+    CHECK(doc.can_redo());
 }

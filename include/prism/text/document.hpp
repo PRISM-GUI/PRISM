@@ -365,7 +365,7 @@ private:
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
     History history_{};                     // where undo goes when someone else keeps it
-    bool from_peer_ = false;                // a peer's formatting under way: no step is recorded
+    bool untracked_ = false;                // an edit under way that records no step and keeps the redo stack
     void drop_local_history() { if (!history_.undo) { undo_.clear(); redo_.clear(); } }
     void splice_untracked(std::size_t first, std::size_t removed, std::vector<Block> blocks);
 

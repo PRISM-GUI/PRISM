@@ -297,9 +297,9 @@ void Document::format_from_peer(std::size_t block, std::vector<Span> spans, Bloc
     next.info = std::move(info);
     if (same_format(next, blocks_[block])) return;
     break_undo_group();
-    from_peer_ = true;
+    untracked_ = true;
     rewrite(block, {std::move(next)});
-    from_peer_ = false;
+    untracked_ = false;
 }
 
 void Document::replace_each(const std::vector<Range>& ranges, std::string_view with) {
@@ -384,9 +384,9 @@ void Document::assign(Document other) {
 }
 
 void Document::splice_untracked(std::size_t first, std::size_t removed, std::vector<Block> blocks) {
-    from_peer_ = true;
+    untracked_ = true;
     splice(first, removed, std::move(blocks));
-    from_peer_ = false;
+    untracked_ = false;
 }
 
 void Document::append(std::vector<AnsiLine> lines, std::size_t max_lines) {
@@ -397,6 +397,7 @@ void Document::append(std::vector<AnsiLine> lines, std::size_t max_lines) {
     for (auto& l : lines) blocks.push_back(Block{.text = std::move(l.text), .spans = std::move(l.spans)});
     const bool was_empty = size() == 1 && blocks_[0].text.empty();
     const std::size_t fresh = was_empty ? 0 : size();
+    if (was_empty) drop_local_history();
     splice_untracked(fresh, was_empty ? 1 : 0, std::move(blocks));
     if (max_lines == 0 || size() <= max_lines) return;
     drop_local_history();
@@ -433,7 +434,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     }
     follow_edit_marks(first, removed, inserted, survivor);
     record(first, std::move(before), inserted, survivor);
-    if (!from_peer_) redo_.clear();
+    if (!untracked_) redo_.clear();
     changed_.emit(Change{first, removed, inserted});
 }
 
@@ -441,7 +442,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
 // step could no longer say where a gutter mark goes. With a history delegate the shared document
 // keeps the steps, and the local stack stays empty.
 void Document::record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor) {
-    if (history_.undo || from_peer_) return;
+    if (history_.undo || untracked_) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();
