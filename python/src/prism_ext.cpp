@@ -436,6 +436,14 @@ static void bind_handles(nb::module_& m) {
 }
 
 static void bind_plot(nb::module_& m) {
+    nb::class_<prism::text::AnsiDecoder>(m, "AnsiDecoder",
+                                         "Terminal output as text and spans: SGR colours and looks, OSC 8 links; "
+                                         "everything else is dropped. One per stream: a colour carries from line to line.")
+        .def(nb::init<>())
+        .def("line", [](prism::text::AnsiDecoder& d, const std::string& raw) { return ansi_line_to_python(d.line(raw)); },
+             nb::arg("raw"),
+             "One line of output as (text, spans); spans are (start, end, style) with byte offsets, "
+             "or (start, end, \"link\", target). Feed it to document.append().");
     nb::class_<BoundDocument>(m, "BoundDocument", nb::dynamic_attr(), nb::is_weak_referenceable(),
                               "Bound handle for a Model's document field (prism.document()). Any "
                               "thread: reads block until the logic thread answers, edits are posted.")
@@ -518,6 +526,17 @@ static void bind_plot(nb::module_& m) {
              "Call fn(block) when a line's number gutter is pressed (code_editor with line numbers): "
              "toggle a breakpoint. The press moves no caret and selects nothing. Logic thread, like "
              "set_hover().")
+        .def("set_link_click", &BoundDocument::set_link_click, nb::arg("fn"),
+             "Call fn(target) when a link in the text is clicked (a log_view's links, or any "
+             "document with link spans): a press and release without moving. The click moves no "
+             "caret. Logic thread, like set_gutter_click().")
+        .def("append", &BoundDocument::append, nb::arg("lines"), nb::arg("max_lines") = 0,
+             "Add lines at the end, no undo step. Each line is a str or (text, spans), a span "
+             "(start, end, style) with byte offsets, or (start, end, \"link\", target); style is a "
+             "name such as \"ansi_red\" (see AnsiDecoder.line). max_lines > 0 drops the oldest lines "
+             "to stay within it. ValueError for an unknown style or offsets outside the text. Any "
+             "thread: posted.")
+        .def("clear", &BoundDocument::clear, "Empty the document, no undo step. Any thread: posted.")
         .def("set_gutter_marks", &BoundDocument::set_gutter_marks, nb::arg("marks"),
              "Replace the breakpoint dots, as [(block, kind)] or [(block, kind, tag)], tag an int of the app's choosing, with kind \"breakpoint\" (a filled "
              "dot), \"breakpoint-disabled\" (hollow), \"breakpoint-conditional\" (a dot with a mark "
@@ -938,6 +957,12 @@ static void bind_view(nb::module_& m) {
              "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
              "in a code_editor's preview, scroll to the block made from the editor's top line "
              "(by the blocks' source lines, which a Markdown document has).")
+        .def("log_view", [](ViewBuilder& vb, nb::object h, int rows) {
+                auto handle = vb.log_view(as_document(h, "ViewBuilder.log_view").bound());
+                if (rows > 0) std::move(handle).rows(rows);
+            }, nb::arg("handle"), nb::arg("rows") = 0,
+             "Show a document as a log: read-only, mono, one line per row, no wrapping, following "
+             "the end while you look at the end. Feed it with append(); links call set_link_click().")
         .def("diagram", [](ViewBuilder& vb, nb::object h) {
                 if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
                 vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());

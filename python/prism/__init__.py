@@ -52,6 +52,7 @@ from ._prism_ext import (
     ListStr,
     BoundPlot,
     BoundDocument,
+    AnsiDecoder,
     has_markdown,
     has_syntax,
     syntax_folder,
@@ -177,6 +178,7 @@ class TableSource(Protocol):
 
 __all__ = [
     "Model",
+    "AnsiDecoder",
     "field",
     "slider",
     "checkbox",
@@ -1503,6 +1505,11 @@ def document(text="", *, markdown=False):
     undo step), ``.observe(callback)`` (called with no argument after each change).
     ``.set_language(name)`` / ``.language`` change what the syntax highlighter colors with; every
     code editor showing the document follows, whatever language it was built with.
+    ``.append(lines, max_lines=0)`` adds lines at the end, no undo step (a line is a ``str`` or
+    ``(text, spans)``, a span ``(start, end, style)`` or ``(start, end, "link", target)``; the
+    oldest lines go beyond *max_lines*), ``.clear()`` empties it, ``.set_link_click(fn)`` calls
+    ``fn(target)`` on a click on a link; ``prism.AnsiDecoder().line(raw)`` turns terminal output
+    into such a line, and ``vb.log_view(h)`` shows them.
     ``.highlighted(block)`` gives one block's spans as ``(start, end, style)`` tuples. Any thread:
     reads wait for the logic thread, edits and set_language are posted to it.
 

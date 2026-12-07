@@ -1,0 +1,69 @@
+import pytest
+
+import prism
+from prism import Model
+
+
+def test_decoder_returns_text_and_named_spans():
+    assert prism.AnsiDecoder().line("\x1b[31mred\x1b[0m") == ("red", [(0, 3, "ansi_red")])
+
+
+def test_decoder_returns_link_spans_with_target():
+    text, spans = prism.AnsiDecoder().line("\x1b]8;;file:///a.c\x1b\\a.c\x1b]8;;\x1b\\")
+    assert text == "a.c"
+    assert spans == [(0, 3, "link", "file:///a.c")]
+
+
+def make_model():
+    class M(Model):
+        doc = prism.document()
+
+        def view(self, vb):
+            vb.log_view(self.doc, rows=5)
+
+    return M()
+
+
+def test_append_then_text():
+    m = make_model()
+    m.doc.append(["a", ("b", [(0, 1, "ansi_green")])])
+    assert m.doc.text == "a\nb"
+
+
+def test_append_rejects_unknown_style():
+    m = make_model()
+    with pytest.raises(ValueError, match="nope"):
+        m.doc.append([("a", [(0, 1, "nope")])])
+    assert m.doc.text == ""
+
+
+def test_append_rejects_bad_offsets():
+    m = make_model()
+    with pytest.raises(ValueError):
+        m.doc.append([("ab", [(0, 3, "ansi_red")])])
+    with pytest.raises(ValueError):
+        m.doc.append([("ab", [(2, 1, "ansi_red")])])
+    with pytest.raises(ValueError):
+        m.doc.append([("ab", [(0, 1, "link")])])
+
+
+def test_append_caps():
+    m = make_model()
+    m.doc.append([str(i) for i in range(10)], max_lines=3)
+    assert m.doc.text == "7\n8\n9"
+
+
+def test_clear():
+    m = make_model()
+    m.doc.append(["a", "b"])
+    m.doc.clear()
+    assert m.doc.text == ""
+
+
+def test_link_click_reaches_python():
+    got = []
+    m = make_model()
+    m.doc.set_link_click(got.append)
+    m.doc.append([prism.AnsiDecoder().line("see \x1b]8;;a.c:7\x1b\\a.c:7\x1b]8;;\x1b\\")])
+    prism._click(m, "a.c:7")
+    assert got == ["a.c:7"]

@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 
 #include <prism/core/enum_names.hpp>
+#include <prism/text/ansi.hpp>
 #include <prism/text/document.hpp>
 #include <prism/text/find.hpp>
 #include <prism/text/highlight.hpp>
@@ -30,6 +31,7 @@ struct SlotDocument : SlotBase {
     nb::object hover = nb::none();
     nb::object gutter_hover = nb::none();
     nb::object gutter_click = nb::none();
+    nb::object link_click = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
@@ -37,18 +39,21 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_click.ptr()) visit(o, arg);
+        if (PyObject* o = link_click.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
         hover = nb::none();
         gutter_hover = nb::none();
         gutter_click = nb::none();
+        link_click = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
         release_py_object_guarded(hover);
         release_py_object_guarded(gutter_hover);
         release_py_object_guarded(gutter_click);
+        release_py_object_guarded(link_click);
     }
 };
 
@@ -159,6 +164,61 @@ inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
             report_python_callback_error();
         }
     };
+}
+
+inline prism::text::LinkClick python_link_click(SlotDocument* slot) {
+    return [slot](const prism::text::Document&, const std::string& target) {
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire gil;
+        if (slot->link_click.is_none()) return;
+        try {
+            slot->link_click(target);
+        } catch (...) {
+            report_python_callback_error();
+        }
+    };
+}
+
+inline prism::text::Style style_from(const std::string& name) {
+    for (std::size_t i = 0; i < prism::core::enum_count<prism::text::Style>(); ++i)
+        if (name == prism::core::enum_label<prism::text::Style>(i)) return static_cast<prism::text::Style>(i);
+    throw nb::value_error(("unknown style \"" + name + "\"").c_str());
+}
+
+inline std::string style_name(prism::text::Style style) {
+    return prism::core::enum_label<prism::text::Style>(prism::core::enum_index(style));
+}
+
+// A span as (start, end, style) or, for a link, (start, end, "link", target).
+inline prism::text::Span span_from(const nb::tuple& t, std::size_t text_size) {
+    if (t.size() < 3) throw nb::value_error("a span is (start, end, style) or (start, end, \"link\", target)");
+    prism::text::Span s{nb::cast<std::size_t>(t[0]), nb::cast<std::size_t>(t[1]), style_from(nb::cast<std::string>(t[2]))};
+    if (s.begin > s.end || s.end > text_size)
+        throw nb::value_error("span offsets must satisfy start <= end <= len(text in bytes)");
+    if (s.style == prism::text::Style::link) {
+        if (t.size() < 4) throw nb::value_error("a link span needs a target: (start, end, \"link\", target)");
+        s.target = nb::cast<std::string>(t[3]);
+    }
+    return s;
+}
+
+inline prism::text::AnsiLine ansi_line_from(const nb::object& given) {
+    if (nb::isinstance<nb::str>(given)) return {nb::cast<std::string>(given), {}};
+    auto pair = nb::cast<nb::tuple>(given);
+    if (pair.size() != 2) throw nb::value_error("a line is a str or (text, spans)");
+    prism::text::AnsiLine line{nb::cast<std::string>(pair[0]), {}};
+    for (nb::handle h : nb::cast<nb::list>(pair[1])) line.spans.push_back(span_from(nb::cast<nb::tuple>(h), line.text.size()));
+    return line;
+}
+
+inline nb::tuple ansi_line_to_python(const prism::text::AnsiLine& line) {
+    nb::list spans;
+    for (const auto& s : line.spans) {
+        auto name = style_name(s.style);
+        spans.append(s.style == prism::text::Style::link ? nb::make_tuple(s.begin, s.end, name, s.target)
+                                                         : nb::make_tuple(s.begin, s.end, name));
+    }
+    return nb::make_tuple(line.text, spans);
 }
 
 inline constexpr std::array<std::pair<std::string_view, prism::text::GutterMarkKind>, 4> gutter_mark_names{{
@@ -418,6 +478,23 @@ struct BoundDocument {
         if (!slot) throw nb::value_error("set_gutter_click(): document handle is not bound to a Model");
         slot->gutter_click = fn;
         list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_gutter_click(slot)); });
+    }
+    void set_link_click(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_link_click(): document handle is not bound to a Model");
+        slot->link_click = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_link_click(python_link_click(slot)); });
+    }
+    void append(const std::vector<nb::object>& given, std::size_t max_lines) {
+        auto* d = &bound();
+        std::vector<prism::text::AnsiLine> lines;
+        for (const auto& l : given) lines.push_back(ansi_line_from(l));
+        list_op_dispatch(owner, [d, lines = std::move(lines), max_lines]() mutable { d->append(std::move(lines), max_lines); });
+    }
+    void clear() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->clear(); });
     }
     void set_gutter_marks(const std::vector<nb::tuple>& marks) {
         auto* d = &bound();
