@@ -189,36 +189,60 @@ inline std::string style_name(prism::text::Style style) {
     return prism::core::enum_label<prism::text::Style>(prism::core::enum_index(style));
 }
 
-// A span as (start, end, style) or, for a link, (start, end, "link", target).
-inline prism::text::Span span_from(const nb::tuple& t, std::size_t text_size) {
-    if (t.size() < 3) throw nb::value_error("a span is (start, end, style) or (start, end, \"link\", target)");
-    prism::text::Span s{nb::cast<std::size_t>(t[0]), nb::cast<std::size_t>(t[1]), style_from(nb::cast<std::string>(t[2]))};
-    if (s.begin > s.end || s.end > text_size)
-        throw nb::value_error("span offsets must satisfy start <= end <= len(text in bytes)");
-    if (s.style == prism::text::Style::link) {
-        if (t.size() < 4) throw nb::value_error("a link span needs a target: (start, end, \"link\", target)");
-        s.target = nb::cast<std::string>(t[3]);
+// One element of a span, or a ValueError saying which span of which line and what was expected.
+template <class T>
+T span_field(nb::handle h, const std::string& where, const char* expected) {
+    try {
+        return nb::cast<T>(h);
+    } catch (const nb::cast_error&) {
+        throw nb::value_error((where + ": " + expected).c_str());
     }
+}
+
+// A span as (start, end, style) or, for a link, (start, end, "link", target). `where` names it in errors.
+inline prism::text::Span span_from(nb::handle given, std::size_t text_size, const std::string& where) {
+    const std::string shape = where + ": a span is (start, end, style) or (start, end, \"link\", target)";
+    if (!nb::isinstance<nb::tuple>(given)) throw nb::value_error(shape.c_str());
+    const auto t = nb::borrow<nb::tuple>(given);
+    if (t.size() < 3 || t.size() > 4) throw nb::value_error(shape.c_str());
+    prism::text::Span s{span_field<std::size_t>(t[0], where, "start must be a non-negative int"),
+                        span_field<std::size_t>(t[1], where, "end must be a non-negative int"),
+                        style_from(span_field<std::string>(t[2], where, "style must be a str"))};
+    if (s.begin > s.end || s.end > text_size)
+        throw nb::value_error((where + ": span offsets must satisfy start <= end <= len(text in bytes)").c_str());
+    const bool is_link = s.style == prism::text::Style::link;
+    if (is_link && t.size() < 4) throw nb::value_error((where + ": a link span needs a target: (start, end, \"link\", target)").c_str());
+    if (!is_link && t.size() > 3) throw nb::value_error((where + ": only a link span has a fourth element, its target").c_str());
+    if (is_link) s.target = span_field<std::string>(t[3], where, "a link target must be a str");
     return s;
 }
 
-inline prism::text::AnsiLine ansi_line_from(const nb::object& given) {
+inline prism::text::AnsiLine ansi_line_from(const nb::object& given, std::size_t index) {
+    const std::string line_name = "line " + std::to_string(index);
     if (nb::isinstance<nb::str>(given)) return {nb::cast<std::string>(given), {}};
-    auto pair = nb::cast<nb::tuple>(given);
-    if (pair.size() != 2) throw nb::value_error("a line is a str or (text, spans)");
-    prism::text::AnsiLine line{nb::cast<std::string>(pair[0]), {}};
-    for (nb::handle h : nb::cast<nb::list>(pair[1])) line.spans.push_back(span_from(nb::cast<nb::tuple>(h), line.text.size()));
+    if (!nb::isinstance<nb::tuple>(given)) throw nb::value_error((line_name + ": a line is a str or (text, spans)").c_str());
+    const auto pair = nb::borrow<nb::tuple>(given);
+    if (pair.size() != 2) throw nb::value_error((line_name + ": a line is a str or (text, spans)").c_str());
+    prism::text::AnsiLine line{span_field<std::string>(pair[0], line_name, "the text must be a str"), {}};
+    if (!nb::isinstance<nb::list>(pair[1])) throw nb::value_error((line_name + ": spans must be a list").c_str());
+    std::size_t k = 0;
+    for (nb::handle h : nb::borrow<nb::list>(pair[1]))
+        line.spans.push_back(span_from(h, line.text.size(), line_name + ", span " + std::to_string(k++)));
     return line;
 }
 
-inline nb::tuple ansi_line_to_python(const prism::text::AnsiLine& line) {
-    nb::list spans;
-    for (const auto& s : line.spans) {
+inline nb::list spans_to_python(const std::vector<prism::text::Span>& spans) {
+    nb::list out;
+    for (const auto& s : spans) {
         auto name = style_name(s.style);
-        spans.append(s.style == prism::text::Style::link ? nb::make_tuple(s.begin, s.end, name, s.target)
-                                                         : nb::make_tuple(s.begin, s.end, name));
+        out.append(s.style == prism::text::Style::link ? nb::make_tuple(s.begin, s.end, name, s.target)
+                                                       : nb::make_tuple(s.begin, s.end, name));
     }
-    return nb::make_tuple(line.text, spans);
+    return out;
+}
+
+inline nb::tuple ansi_line_to_python(const prism::text::AnsiLine& line) {
+    return nb::make_tuple(line.text, spans_to_python(line.spans));
 }
 
 inline constexpr std::array<std::pair<std::string_view, prism::text::GutterMarkKind>, 4> gutter_mark_names{{
@@ -329,7 +353,7 @@ struct BoundDocument {
             return out;
         });
     }
-    // The spans stored on one block (append, Markdown, rich editing), in the shapes append takes.
+    // The spans stored on one block (append, Markdown, rich editing), shaped as append takes them.
     nb::list spans(std::size_t block) const {
         auto* d = &bound();
         auto line = dispatch_sync_read<std::optional<prism::text::AnsiLine>>([d, block]() -> std::optional<prism::text::AnsiLine> {
@@ -337,7 +361,7 @@ struct BoundDocument {
             return prism::text::AnsiLine{(*d)[block].text, (*d)[block].spans};
         });
         if (!line) throw nb::index_error("spans(): block out of range");
-        return nb::borrow<nb::list>(ansi_line_to_python(*line)[1]);
+        return spans_to_python(line->spans);
     }
     // Byte offsets (start, end) of every match, as Python sees the text.
     std::vector<std::pair<std::size_t, std::size_t>> find_all(std::string needle, bool case_sensitive, bool whole_word) const {
@@ -499,7 +523,7 @@ struct BoundDocument {
     void append(const std::vector<nb::object>& given, std::size_t max_lines) {
         auto* d = &bound();
         std::vector<prism::text::AnsiLine> lines;
-        for (const auto& l : given) lines.push_back(ansi_line_from(l));
+        for (const auto& l : given) lines.push_back(ansi_line_from(l, lines.size()));
         list_op_dispatch(owner, [d, lines = std::move(lines), max_lines]() mutable { d->append(std::move(lines), max_lines); });
     }
     void clear() {

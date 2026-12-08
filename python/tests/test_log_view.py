@@ -98,3 +98,33 @@ def test_append_from_another_thread():
     t.start()
     t.join()
     assert m.doc.text == "from a thread"
+
+
+def test_a_wrongly_typed_span_names_its_line_and_span():
+    m = make_model()
+    with pytest.raises(ValueError, match=r"line 1, span 0.*start"):
+        m.doc.append(["ok", ("ab", [("x", 1, "ansi_red")])])
+    with pytest.raises(ValueError, match=r"line 0, span 1.*style"):
+        m.doc.append([("ab", [(0, 1, "ansi_red"), (0, 1, 7)])])
+    assert m.doc.text == ""
+
+
+def test_a_fourth_element_on_a_plain_span_is_an_error():
+    m = make_model()
+    with pytest.raises(ValueError, match=r"line 0, span 0.*fourth"):
+        m.doc.append([("ab", [(0, 1, "ansi_red", "target")])])
+
+
+def test_a_link_callback_may_clear_the_document():
+    got = []
+    m = make_model()
+
+    def on_link(target):
+        got.append(target)
+        m.doc.clear()
+
+    m.doc.set_link_click(on_link)
+    m.doc.append([prism.AnsiDecoder().line("see \x1b]8;;a.c:7\x1b\\a.c:7\x1b]8;;\x1b\\")])
+    prism._click(m, "a.c:7")
+    assert got == ["a.c:7"]
+    assert m.doc.text == ""
