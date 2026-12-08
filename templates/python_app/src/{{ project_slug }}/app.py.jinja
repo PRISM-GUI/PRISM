@@ -1,10 +1,9 @@
-{% set model_class = project_slug | replace('_', ' ') | title | replace(' ', '') ~ 'Model' %}
 import sys
 
 import prism
 
 
-class {{ model_class }}(prism.Model):
+class {{ project_class }}Model(prism.Model):
     name = prism.field("PRISM")
     volume = prism.field(0.6)
     mute = prism.field(False)
@@ -21,7 +20,7 @@ class {{ model_class }}(prism.Model):
 
 def main():
     headless_seconds = 0.5 if "--headless" in sys.argv else None
-    prism.run({{ model_class }}(), title="{{ project_name }}", headless_seconds=headless_seconds)
+    prism.run({{ project_class }}Model(), title="{{ project_name }}", headless_seconds=headless_seconds)
 
 
 if __name__ == "__main__":

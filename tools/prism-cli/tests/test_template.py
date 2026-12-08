@@ -184,3 +184,25 @@ def test_python_app_test_passes(tmp_path: Path) -> None:
         text=True,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_python_app_pyproject_is_valid_toml_for_awkward_text(tmp_path: Path) -> None:
+    import tomllib
+
+    author = 'Jane "JD" O\'Brien'
+    description = "a \\ tool"
+    out = render(tmp_path / "py", kind="python_app", author=author, description=description)
+
+    project = tomllib.loads((out / "pyproject.toml").read_text())["project"]
+    assert project["authors"] == [{"name": author}]
+    assert project["description"] == description
+
+
+def test_python_app_requires_python_matches_prism(tmp_path: Path) -> None:
+    import tomllib
+
+    prism_floor = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["requires-python"]
+    out = render(tmp_path / "py", kind="python_app")
+
+    project = tomllib.loads((out / "pyproject.toml").read_text())["project"]
+    assert project["requires-python"] == prism_floor

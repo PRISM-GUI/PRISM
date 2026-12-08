@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "{{ project_slug }}"
 version = "0.1.0"
-description = "{{ description }}"
+description = {{ description | tojson }}
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.12"
 {% if license == 'MIT' %}
 license = "MIT"
 {% endif %}
-authors = [{name = "{{ author }}"}]
+authors = [{name = {{ author | tojson }}}]
 dependencies = [{% if prism_ref.startswith('v') %}"prism-gui>={{ prism_ref[1:] }}"{% else %}"prism-gui"{% endif %}]
 
 [project.optional-dependencies]
