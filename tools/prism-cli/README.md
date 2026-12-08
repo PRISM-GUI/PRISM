@@ -44,7 +44,7 @@ Subprocesses and Copier are injected (`run=`, `which=`, `copy=`, `update=`), so 
 need a compiler, a linker map from a real build, or a network. Fixtures live in `tests/data/`.
 
 The template the `new` and `update` commands use is not in this directory: it is
-[`copier.yml`](../../copier.yml) and [`templates/app/`](../../templates/app/) at the repository
+[`copier.yml`](../../copier.yml) and [`templates/cpp_app/`](../../templates/cpp_app/) at the repository
 root, because Copier reads them from the root of the repository it copies.
 
 ## Size families
@@ -77,7 +77,7 @@ repository, changes the template, and checks that `update` carries the change.
 - `prism fault` needs the toolchain's `addr2line` on `PATH`: `arm-none-eabi-addr2line` for STM32,
   `riscv32-esp-elf-addr2line` for ESP32.
 - `prism size` reads the map, not the ELF, so it cannot see what the linker garbage-collected.
-- The template has no STM32 target yet; `templates/app/boards/` holds `korvo1/` only.
+- The template has no STM32 target yet; `templates/cpp_app/boards/` holds `korvo1/` only.
 - Generating from a template checkout that has uncommitted changes records a synthetic `_commit`
   in the answers file (Copier prints `DirtyLocalWarning`). The next `update` then fails with
   `ValueError: Unknown revision`. Commit the template before rendering a project from it.

@@ -50,6 +50,7 @@ def test_new_passes_name_and_targets(tmp_path: Path) -> None:
     assert Path(target) == dest
     assert kwargs["data"]["project_name"] == "myapp"
     assert kwargs["data"]["targets"] == ["desktop"]
+    assert kwargs["data"]["kind"] == "cpp_app"
     assert kwargs["defaults"] is True
 
 
@@ -208,7 +209,7 @@ def test_new_then_update_brings_a_template_change(tmp_path: Path) -> None:
     )
     assert _git(project_dir, "status", "--porcelain").stdout.strip() == ""
 
-    (template / "templates/app/README.md.jinja").write_text("# from the update\n")
+    (template / "templates/cpp_app/README.md.jinja").write_text("# from the update\n")
     _git(template, "add", "-A")
     _git(template, "commit", "-m", "change the readme")
 

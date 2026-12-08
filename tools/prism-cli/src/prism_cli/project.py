@@ -84,7 +84,7 @@ def _git(path: Path, run: Callable[..., Any], *args: str) -> Any:
 def _answers(
     targets: list[str], data: dict[str, Any], run: Callable[..., Any]
 ) -> dict[str, Any]:
-    answers = {**data, "targets": list(targets)}
+    answers = {"kind": "cpp_app", **data, "targets": list(targets)}
     author = _git_author(run)
     if author:
         answers.setdefault("author", author)

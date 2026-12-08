@@ -80,7 +80,7 @@ jobs:
           name: meson-testlog-gcc16-reflection
           path: builddir/meson-logs/testlog.txt
 
-  # A project made from PRISM's template (copier.yml, templates/app) builds and passes its
+  # A project made from PRISM's template (copier.yml, templates/cpp_app) builds and passes its
   # tests against this commit: a change that breaks a fresh project fails here.
   template:
     runs-on: ubuntu-24.04
@@ -104,7 +104,7 @@ jobs:
       - name: Render, build and test (reflection, then a hand-written view)
         run: |
           for mode in auto manual; do
-            copier copy --trust --defaults --vcs-ref HEAD --data project_name=Demo \
+            copier copy --trust --defaults --vcs-ref HEAD --data kind=cpp_app --data project_name=Demo \
               --data reflection=$mode "$GITHUB_WORKSPACE" /tmp/demo-$mode
             ln -s "$GITHUB_WORKSPACE" /tmp/demo-$mode/subprojects/prism
             meson setup /tmp/demo-$mode/build /tmp/demo-$mode

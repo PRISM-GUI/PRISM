@@ -116,3 +116,25 @@ def test_desktop_only_has_no_board(tmp_path: Path) -> None:
     assert not (out / "boards").exists()
     assert not (out / ".gitmodules").exists()
     assert not (out / "scripts").exists()
+
+
+def test_cpp_app_renders_from_kind(tmp_path: Path) -> None:
+    out = render(tmp_path / "demo", kind="cpp_app", project_name="Demo")
+
+    assert (out / "meson.build").is_file()
+    assert (out / "src/main.cpp").is_file()
+
+
+def test_prism_ref_pins_the_wrap(tmp_path: Path) -> None:
+    out = render(tmp_path / "demo", kind="cpp_app", prism_ref="v0.1.9")
+
+    assert "revision = v0.1.9" in (out / "subprojects/prism.wrap").read_text()
+
+
+def test_cpp_questions_hidden_for_python() -> None:
+    import yaml
+
+    questions = yaml.safe_load((ROOT / "copier.yml").read_text())
+
+    assert "cpp_app" in questions["targets"]["when"]
+    assert "cpp_app" in questions["reflection"]["when"]

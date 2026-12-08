@@ -1,8 +1,21 @@
-_subdirectory: templates/app
+_subdirectory: templates/{{ kind }}
 _answers_file: .copier-answers.yml
 _envops:
   trim_blocks: true
   lstrip_blocks: true
+
+kind:
+  type: str
+  help: What kind of project
+  choices:
+    C++ app: cpp_app
+    Python app: python_app
+  default: cpp_app
+
+prism_ref:
+  type: str
+  when: false
+  default: "{{ _copier_conf.vcs_ref_hash or 'main' }}"
 
 project_name:
   type: str
@@ -38,6 +51,7 @@ author:
 
 targets:
   type: str
+  when: "{{ kind == 'cpp_app' }}"
   multiselect: true
   help: Where your project runs
   choices:
@@ -48,6 +62,7 @@ targets:
 
 reflection:
   type: str
+  when: "{{ kind == 'cpp_app' }}"
   help: Automatic builds the window from the struct; manual writes view() by hand (GCC before 16)
   choices:
     Automatic: auto
