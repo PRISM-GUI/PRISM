@@ -139,6 +139,7 @@ private:
     bool mouse_button(const input::MouseButton& b);
     std::optional<std::string> link_at(core::Point p);   // the target of the link under p, if link_click is set
     bool release_link(core::Point at);                   // a click if it stayed within the slop
+    bool mouse_move(const input::MouseMove& m);
     bool drag_link(core::Point at);                      // past the slop the press becomes a selection
     void type(std::string_view text);
     void erase(Range r);

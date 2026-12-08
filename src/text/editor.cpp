@@ -362,6 +362,8 @@ bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
 // backend reports it.
 constexpr float link_click_slop = 4.f;
 
+constexpr std::uint16_t modifier_keys = input::mods::shift | input::mods::ctrl | input::mods::alt | input::mods::gui;
+
 namespace {
 bool within_slop(core::Point a, core::Point b) {
     return std::abs(a.x.raw() - b.x.raw()) <= link_click_slop && std::abs(a.y.raw() - b.y.raw()) <= link_click_slop;
@@ -379,7 +381,12 @@ std::optional<std::string> Editor::link_at(core::Point p) {
 bool Editor::release_link(core::Point at) {
     if (!link_press_) return false;
     const auto press = std::exchange(link_press_, std::nullopt);
-    if (!within_slop(press->at, at)) return false;
+    if (!within_slop(press->at, at)) {
+        move(view.hit(press->at), false);
+        caret_ = view.hit(at);
+        show();
+        return true;
+    }
     const LinkClick click = doc_.link_click();   // a copy: the callback may replace itself
     if (click) click(doc_, press->target);
     return true;
@@ -410,7 +417,7 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         }
         return true;
     }
-    if (b.clicks <= 1)
+    if (b.clicks <= 1 && !(b.mods & modifier_keys))
         if (auto target = link_at(b.position)) {   // a click follows it; a drag selects (drag_link)
             link_press_ = LinkPress{b.position, std::move(*target)};
             return true;
@@ -479,21 +486,24 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
         return true;
     }
-    if (auto* m = std::get_if<input::MouseMove>(&ev)) over_link_ = link_at(m->position).has_value();
-    if (auto* m = std::get_if<input::MouseMove>(&ev); m && (m->buttons & input::buttons::left_mask) && link_press_) {
-        if (drag_link(m->position)) return false;
-    }
-    if (auto* m = std::get_if<input::MouseMove>(&ev); m && dragging_map_ && (m->buttons & input::buttons::left_mask)) {
-        view.minimap_drag(m->position);
+    if (auto* m = std::get_if<input::MouseMove>(&ev)) return mouse_move(*m);
+    return false;
+}
+
+bool Editor::mouse_move(const input::MouseMove& m) {
+    over_link_ = link_at(m.position).has_value();
+    const bool held = (m.buttons & input::buttons::left_mask) != 0;
+    if (held && link_press_ && drag_link(m.position)) return false;
+    if (held && dragging_map_) {
+        view.minimap_drag(m.position);
         return true;
     }
-    if (auto* m = std::get_if<input::MouseMove>(&ev); m && dragging_ && (m->buttons & input::buttons::left_mask)) {
-        caret_ = view.hit(m->position);
+    if (held && dragging_) {
+        caret_ = view.hit(m.position);
         show();
         return true;
     }
-    if (auto* m = std::get_if<input::MouseMove>(&ev)) return hover_moved(m->position);
-    return false;
+    return hover_moved(m.position);
 }
 
 // The pointer rests on a new position: its old hover goes, and the source is asked once it stays

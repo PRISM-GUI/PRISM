@@ -465,6 +465,49 @@ TEST_CASE("a press on a link whose release was lost does not steer the next drag
     CHECK(r.ed.selection() == Range{{0, 1}, {0, 2}});
 }
 
+TEST_CASE("a shift click on a link extends the selection and calls nothing") {
+    LinkRig r;
+    r.click(10, 10);
+    r.click(60, 10, 1, mods::shift);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.selection() == Range{{0, 1}, {0, 6}});
+}
+
+TEST_CASE("a ctrl click on a link calls nothing") {
+    LinkRig r;
+    r.click(60, 10, 1, mods::ctrl);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.caret() == Position{0, 6});
+}
+
+TEST_CASE("a press on a link released far away selects and calls nothing") {
+    LinkRig r;
+    r.mouse(50, 10, true);
+    r.mouse(120, 10, false);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.selection() == Range{{0, 5}, {0, 12}});
+}
+
+TEST_CASE("a double click on a link selects the word and calls nothing") {
+    LinkRig r;
+    r.click(60, 10, 2);
+    CHECK(r.clicked.empty());
+    CHECK(r.ed.selected_text() == "c");
+}
+
+TEST_CASE("a link callback may clear the document") {
+    LinkRig r{false};
+    r.doc.set_link_click([&r](const Document&, const std::string& t) {
+        r.clicked.push_back(t);
+        r.doc.clear();
+    });
+    r.click(60, 10);
+    CHECK(r.clicked.size() == 1);
+    CHECK(r.doc.text().empty());
+    r.click(10, 10);
+    CHECK(r.clicked.size() == 1);
+}
+
 TEST_CASE("without link_click a link click places the caret") {
     LinkRig r{false};
     r.click(60, 10);
