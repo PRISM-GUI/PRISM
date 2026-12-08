@@ -30,8 +30,8 @@ inline bool keep_at_tail(VirtualListState& vls) {
     return true;
 }
 
-// Returns whether a virtual list's or table's viewport changed height, or a following list
-// moved: its rows were materialized for the old one.
+// Returns whether a virtual list's viewport changed height, a table's changed size, or a following
+// list moved: its rows were materialized for the old one.
 inline bool update_scroll_state_of(LayoutNode& layout_node, WidgetNode& node) {
     WidgetNode* wn = &node;
     bool viewport_moved = false;
@@ -49,12 +49,12 @@ inline bool update_scroll_state_of(LayoutNode& layout_node, WidgetNode& node) {
         }
     if (layout_node.kind == LayoutNode::Kind::Table) {
         if (auto* ts = get_table_state(*wn)) {
-            bool was_zero = ts->viewport_w.raw() == 0.f;
+            const bool width_changed = ts->viewport_w != layout_node.allocated.extent.w;
             Height h{layout_node.allocated.extent.h.raw() - header_height(*ts).raw()};
-            viewport_moved = ts->viewport_h != h;
+            viewport_moved = ts->viewport_h != h || width_changed;   // column widths and the filter box follow the width
             ts->viewport_h = h;
             ts->viewport_w = layout_node.allocated.extent.w;
-            if (was_zero && ts->viewport_w.raw() > 0.f) wn->dirty = true;
+            if (width_changed) wn->dirty = true;
         }
     }
     if (auto sv = get_scroll_view(*wn)) {

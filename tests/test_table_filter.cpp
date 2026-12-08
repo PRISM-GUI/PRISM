@@ -483,3 +483,16 @@ TEST_CASE("the app's fuzzy field drives the filter") {
     m.fuzzy.set(true);
     CHECK(shown(ts) == std::vector<size_t>{0, 1});
 }
+
+TEST_CASE("a table narrowed after its first frame stops drawing the Fuzzy button") {
+    FuzzyBoxed m;
+    WidgetTree tree{m};
+    const auto draws_fuzzy = [](const render::SceneSnapshot& s) {
+        for (auto& dl : s.draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* t = std::get_if<TextCmd>(&c); t && t->text == "Fuzzy") return true;
+        return false;
+    };
+    CHECK(draws_fuzzy(*tree.build_snapshot(400, 300, 1)));
+    CHECK_FALSE(draws_fuzzy(*tree.build_snapshot(60, 300, 2)));
+}
