@@ -64,16 +64,24 @@ std::vector<int> sgr_numbers(std::string_view params) {
     return out;
 }
 
-// Reads the arguments of 38/48 at nums[i] (the code itself); returns the colour, if any, and how many numbers it used.
-std::pair<std::optional<int>, std::size_t> extended_colour(const std::vector<int>& nums, std::size_t i) {
+// Reads the arguments of 38/48 at nums[i] (the code itself), sets a foreground colour found there,
+// and returns how many numbers it used. It sets the colour itself rather than returning an
+// optional in a pair: GCC 16 at -O3 warns that such an optional "may be used uninitialized".
+// simplify: no background colour (48 reads its arguments and drops them); add when a log needs it.
+std::size_t apply_extended_colour(Look& look, const std::vector<int>& nums, std::size_t i) {
     const auto at = [&](std::size_t k) { return k < nums.size() ? nums[k] : 0; };
-    if (at(i + 1) == 5 && i + 2 < nums.size()) return {colour_256(at(i + 2)), 3};
+    const bool foreground = nums[i] == 38;
+    if (at(i + 1) == 5 && i + 2 < nums.size()) {
+        if (const auto c = colour_256(at(i + 2)); foreground && c) look.colour = terminal_style(*c);
+        return 3;
+    }
     if (at(i + 1) == 2 && i + 4 < nums.size()) {
         const Rgb c{at(i + 2), at(i + 3), at(i + 4)};
-        const bool valid = is_byte(c[0]) && is_byte(c[1]) && is_byte(c[2]);
-        return {valid ? std::optional{nearest_terminal_colour(c)} : std::nullopt, 5};
+        if (foreground && is_byte(c[0]) && is_byte(c[1]) && is_byte(c[2]))
+            look.colour = terminal_style(nearest_terminal_colour(c));
+        return 5;
     }
-    return {std::nullopt, nums.size() - i};
+    return nums.size() - i;
 }
 
 Look apply_sgr(Look look, std::string_view params) {
@@ -91,12 +99,7 @@ Look apply_sgr(Look look, std::string_view params) {
         else if (n >= 30 && n <= 37) look.colour = terminal_style(n - 30);
         else if (n >= 90 && n <= 97) look.colour = terminal_style(n - 90 + 8);
         else if (n == 39) look.colour.reset();
-        else if (n == 38 || n == 48) {
-            const auto [c, used] = extended_colour(nums, i);
-            // simplify: no background colour; add when a log needs it.
-            if (n == 38 && c) look.colour = terminal_style(*c);
-            i += used - 1;
-        }
+        else if (n == 38 || n == 48) i += apply_extended_colour(look, nums, i) - 1;
     }
     return look;
 }
