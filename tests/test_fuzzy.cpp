@@ -52,6 +52,9 @@ TEST_CASE("fuzzy_match: no match and empty") {
 
 TEST_CASE("fuzzy_match: separators start words") {
     CHECK(is_word_start("a/b", 2));
+    CHECK(is_word_start("\xE2\x80\x9Chello", 3));   // after a curly quote
+    CHECK_FALSE(is_word_start("caf\xC3\xA9x", 4));   // not inside a character
+    CHECK_FALSE(is_word_start("caf\xC3\xA9x", 5));   // after an accented letter
     CHECK(is_word_start("a-b", 2));
     CHECK(is_word_start("a.b", 2));
     CHECK(is_word_start("a b", 2));

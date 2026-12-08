@@ -1,5 +1,6 @@
 #include <prism/text/complete.hpp>
 #include <prism/text/fuzzy.hpp>
+#include <prism/core/utf8.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -21,9 +22,9 @@ void add_words(const Document& doc, Position at, std::unordered_set<std::string_
     for (std::size_t b = first; b < last; ++b) {
         const std::string_view t = doc[b].text;
         for (std::size_t i = 0; i < t.size();) {
-            if (!is_word_byte(t[i])) { ++i; continue; }
+            if (!is_word_at(t, i)) { i = core::utf8::next(t, i); continue; }
             std::size_t z = i;
-            while (z < t.size() && is_word_byte(t[z])) ++z;
+            while (z < t.size() && is_word_at(t, z)) z = core::utf8::next(t, z);
             const bool typing = b == at.block && i <= at.byte && at.byte <= z;   // the word at the caret
             const auto word = t.substr(i, z - i);
             if (!typing && !std::isdigit(static_cast<unsigned char>(word[0])) && seen.insert(word).second)

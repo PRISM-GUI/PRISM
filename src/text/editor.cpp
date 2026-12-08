@@ -30,6 +30,16 @@ bool is_blank(std::string_view s) {
 std::string_view leading_space(std::string_view s) {
     return s.substr(0, s.find_first_not_of(" \t") == std::string_view::npos ? s.size() : s.find_first_not_of(" \t"));
 }
+// Where the run of word characters (or of the others) starting at byte i ends, going on.
+std::size_t skip_forward(std::string_view t, std::size_t i, bool word) {
+    while (i < t.size() && is_word_at(t, i) == word) i = core::utf8::next(t, i);
+    return i;
+}
+// The same going back from byte i.
+std::size_t skip_back(std::string_view t, std::size_t i, bool word) {
+    while (i > 0 && is_word_before(t, i) == word) i = core::utf8::prev(t, i);
+    return i;
+}
 // How long the pointer stays still before the hover source is asked.
 constexpr auto hover_delay = std::chrono::milliseconds(500);
 
@@ -111,28 +121,19 @@ Position Editor::prev_char(Position p) const {
 Position Editor::next_word(Position p) const {
     const auto& t = doc_[p.block].text;
     if (p.byte >= t.size()) return next_char(p);
-    std::size_t i = p.byte;
-    while (i < t.size() && !is_word_byte(t[i])) ++i;
-    while (i < t.size() && is_word_byte(t[i])) ++i;
-    return {p.block, i};
+    return {p.block, skip_forward(t, skip_forward(t, p.byte, false), true)};
 }
 
 // The start of the previous word: spaces skipped back, then the word.
 Position Editor::prev_word(Position p) const {
     if (p.byte == 0) return prev_char(p);
     const auto& t = doc_[p.block].text;
-    std::size_t i = p.byte;
-    while (i > 0 && !is_word_byte(t[i - 1])) --i;
-    while (i > 0 && is_word_byte(t[i - 1])) --i;
-    return {p.block, i};
+    return {p.block, skip_back(t, skip_back(t, p.byte, false), true)};
 }
 
 Range Editor::word_at(Position p) const {
     const auto& t = doc_[p.block].text;
-    std::size_t a = p.byte, z = p.byte;
-    while (a > 0 && is_word_byte(t[a - 1])) --a;
-    while (z < t.size() && is_word_byte(t[z])) ++z;
-    return {{p.block, a}, {p.block, z}};
+    return {{p.block, skip_back(t, p.byte, true)}, {p.block, skip_forward(t, p.byte, true)}};
 }
 
 View::Marks Editor::marks() const {
@@ -495,7 +496,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     if (auto* t = std::get_if<input::TextInput>(&ev)) {
         preedit_.clear();
         type(t->text);
-        if (!t->text.empty() && is_word_byte(t->text.back())) complete(false);
+        if (!t->text.empty() && is_word_before(t->text, t->text.size())) complete(false);
         show();
         return !options_.read_only;
     }
@@ -763,10 +764,7 @@ void Editor::hover_rest(core::Point pointer) {
 }
 
 Position Editor::word_start() const {
-    const auto& t = doc_[caret_.block].text;
-    std::size_t a = caret_.byte;
-    while (a > 0 && is_word_byte(t[a - 1])) --a;
-    return {caret_.block, a};
+    return {caret_.block, skip_back(doc_[caret_.block].text, caret_.byte, true)};
 }
 
 void Editor::complete(bool asked) {

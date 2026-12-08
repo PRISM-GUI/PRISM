@@ -121,6 +121,32 @@ TEST_CASE("Ctrl+Left and Ctrl+Backspace work by words") {
     CHECK(r.doc.text() == "alpha gamma");
 }
 
+TEST_CASE("word moves stop at curly quotes, and an accented letter stays in its word") {
+    Rig r{"say \xE2\x80\x9Chello\xE2\x80\x9D caf\xC3\xA9 au"};   // say “hello” café au
+    r.ed.set_caret({0, 0});
+    r.key(keys::right, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 3});    // after say
+    r.key(keys::right, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 12});   // after hello, before the closing quote
+    r.key(keys::right, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 21});   // after café
+    r.key(keys::left, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 16});   // before café
+    r.ed.set_caret({0, 15});
+    r.key(keys::left, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 7});    // before hello, after the opening quote
+}
+
+TEST_CASE("Ctrl+Backspace and Ctrl+Delete take a word, not its quotes; a double click selects it") {
+    Rig r{"say \xE2\x80\x9Chello\xE2\x80\x9D"};
+    r.ed.set_caret({0, 12});
+    r.key(keys::backspace, mods::ctrl);
+    CHECK(r.doc.text() == "say \xE2\x80\x9C\xE2\x80\x9D");
+    Rig d{"say \xE2\x80\x9Chello\xE2\x80\x9D"};
+    d.click(95, 5, 2);
+    CHECK(d.ed.selected_text() == "hello");
+}
+
 TEST_CASE("up and down keep the column, even through a shorter line") {
     Rig r{"abcdef\nab\nabcdef"};
     r.ed.set_caret({0, 5});

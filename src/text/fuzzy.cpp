@@ -1,4 +1,6 @@
 #include <prism/text/fuzzy.hpp>
+#include <prism/core/utf8.hpp>
+#include <prism/ui/text_segmentation.hpp>
 
 #include <algorithm>
 #include <limits>
@@ -142,8 +144,15 @@ bool is_subsequence(std::string_view typed, std::string_view label) {
 }
 } // namespace
 
+bool is_word_at_non_ascii(std::string_view s, std::size_t i) {
+    return ui::is_word_character(s.substr(i, core::utf8::next(s, i) - i));
+}
+
+bool is_word_before(std::string_view s, std::size_t i) { return is_word_at(s, core::utf8::prev(s, i)); }
+
 bool is_word_start(std::string_view s, std::size_t j) {
-    return j > 0 && (!is_word_byte(s[j - 1]) || s[j - 1] == '_' || (is_lower(s[j - 1]) && is_upper(s[j])));
+    return j > 0 && !core::utf8::is_continuation(s[j]) &&
+           (!is_word_before(s, j) || s[j - 1] == '_' || (is_lower(s[j - 1]) && is_upper(s[j])));
 }
 
 namespace {
