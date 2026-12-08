@@ -83,6 +83,24 @@ TEST_CASE("fuzzy find tolerates typos: one error from 4 letters, two from 8") {
     CHECK(words_found(doc, "fucntio").empty());   // seven letters allow one error, a swap is two
 }
 
+TEST_CASE("fuzzy find: a match is found whichever part of the query holds the errors") {
+    Document doc{"int function = 0;\nFUNCTION again\nno such word here\nonly on and fun"};
+    const std::vector<std::string> both{"function", "FUNCTION"};
+    CHECK(words_found(doc, "xunction") == both);      // first third wrong
+    CHECK(words_found(doc, "funxtion") == both);      // middle wrong
+    CHECK(words_found(doc, "functixn") == both);      // last wrong
+    CHECK(words_found(doc, "xunctiox") == both);      // two errors, only the middle third intact
+    CHECK(words_found(doc, "fxnctxon") == both);      // two errors, only the last third intact
+    CHECK(words_found(doc, "fucntion") == both);      // a swap spans two thirds
+}
+
+TEST_CASE("fuzzy find: a line holding no part of the query has no match, one holding a part may not") {
+    Document doc{"nothing alike\nonly on and fun\nfunction"};
+    CHECK(words_found(doc, "xyzabcdq").empty());
+    CHECK(words_found(doc, "funxtion") == std::vector<std::string>{"function"});
+    CHECK(words_found(doc, "ftnxtiqn") .empty());
+}
+
 TEST_CASE("fuzzy find: short queries are exact") {
     Document doc{"find abc"};
     CHECK(words_found(doc, "fnd").empty());

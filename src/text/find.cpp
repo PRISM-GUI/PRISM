@@ -158,16 +158,56 @@ void decode_line(std::string_view text, std::vector<Glyph>& line) {
     }
 }
 
+// The pigeonhole filter: split the pattern into k + 1 pieces; a line holding a match with at most k
+// errors holds one of the pieces exactly (an edit damages one piece at most). A line holding none is
+// skipped without running Bitap. Navarro, "A guided tour to approximate string matching", ACM
+// Computing Surveys 33(1), 2001, section 8; Wu & Manber (1992) partition the pattern the same way.
+class Pieces {
+public:
+    Pieces(std::string_view needle, std::size_t k) {
+        const auto chars = characters(needle).size();
+        std::size_t from = 0;
+        for (std::size_t i = 0; i <= k; ++i) {
+            const std::size_t take = chars / (k + 1) + (i < chars % (k + 1) ? 1 : 0);
+            std::size_t to = from;
+            for (std::size_t c = 0; c < take; ++c) to += decode(needle, to).size;
+            pieces_.emplace_back(needle.substr(from, to - from));
+            for (auto& b : pieces_.back()) b = fold(b);
+            starts_[static_cast<unsigned char>(pieces_.back().front())] = true;
+            starts_[static_cast<unsigned char>(upper(pieces_.back().front()))] = true;
+            from = to;
+        }
+    }
+    bool in(std::string_view text) const {
+        for (std::size_t i = 0; i < text.size(); ++i)
+            if (starts_[static_cast<unsigned char>(text[i])] && any_at(text, i)) return true;
+        return false;
+    }
+
+private:
+    static char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - ('a' - 'A')) : c; }
+    bool any_at(std::string_view text, std::size_t i) const {
+        return std::ranges::any_of(pieces_, [&](const std::string& p) {
+            return i + p.size() <= text.size() &&
+                   std::ranges::equal(p, text.substr(i, p.size()), {}, {}, [](char c) { return fold(c); });
+        });
+    }
+    std::vector<std::string> pieces_;
+    std::array<bool, 256> starts_{};
+};
+
 struct FuzzyQuery {
     std::vector<std::uint32_t> pattern;
     Masks masks;
     std::size_t k;
+    Pieces pieces;
 };
 
 // Matches in one line, non-overlapping: of the candidates that overlap, the best one is kept. `line`
 // is scratch, decoded only when the line has a match.
 void fuzzy_matches_in(std::string_view text, std::size_t block, const FuzzyQuery& q, std::size_t limit,
                       std::vector<Glyph>& line, std::vector<Range>& out) {
+    if (!q.pieces.in(text)) return;
     std::optional<Candidate> pending;
     const auto flush = [&] {
         if (pending) out.push_back({{block, pending->begin}, {block, pending->end}});
@@ -191,7 +231,7 @@ void fuzzy_matches_in(std::string_view text, std::size_t block, const FuzzyQuery
 std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle, std::size_t k, std::size_t limit) {
     std::vector<Range> out;
     auto pattern = characters(needle);
-    const FuzzyQuery q{pattern, Masks{pattern}, k};
+    const FuzzyQuery q{pattern, Masks{pattern}, k, Pieces{needle, k}};
     std::vector<Glyph> line;
     for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i) fuzzy_matches_in(doc[i].text, i, q, limit, line, out);
     return out;
