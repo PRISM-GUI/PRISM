@@ -178,6 +178,7 @@ struct CaretHost {
     virtual void set_caret(Position at, bool extend) = 0;
     virtual void open_find(std::optional<std::string> query, bool replace) = 0;   // its find bar
     virtual void step_find(int direction) = 0;
+    virtual void close_find() = 0;
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -284,6 +285,10 @@ public:
     // goes to the next (+1) or previous (-1) match. Nothing without a view.
     void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
     void step_find(int direction);
+    // The application is done with this document's views (it closed the file): the bars close, and
+    // a view shown later starts without one. The query and toggles stay for the next open_find. A
+    // view built again while the document stays shown (a dock move) keeps its bar: it is not this.
+    void close_find();
     // Fires after open_find or step_find reached a view, with the editor that holds the bar: its node
     // draws again and takes the keyboard, so typing goes to the bar.
     core::SenderHub<const CaretHost*>& on_find_request() { return find_requested_; }

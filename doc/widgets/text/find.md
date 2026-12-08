@@ -41,6 +41,9 @@ This is not the letters-in-order matching of lists and filters (see [Fuzzy match
 `Document::open_find(query, replace)` and `Document::step_find(direction)` drive the bar from code,
 on the editor last typed or clicked in (else the first one showing the document), and that editor draws the bar and takes the keyboard.
 Stepping with a closed bar opens it and lands on the first match at or after the caret.
+A view built again while the document stays shown (a dock move) keeps its bar open. When the app closes the
+file, `Document::close_find()` closes the bars and a view shown later starts without one; the query and toggles
+are remembered for the next Ctrl+F.
 
 ## From code
 

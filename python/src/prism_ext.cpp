@@ -473,6 +473,10 @@ static void bind_plot(nb::module_& m) {
              "Go to the next (1) or previous (-1) match of the bar of the editor showing this "
              "document that was last used. A closed bar opens first, on the selection when it is within one "
              "line, else the last query. Nothing happens when no editor shows the document. Any thread: posted.")
+        .def("close_find", &BoundDocument::close_find,
+             "Close the find bars of every editor showing this document, and make a view shown later "
+             "start without one (the query and toggles are remembered): for an app that closes the file. "
+             "A view rebuilt while the document stays shown keeps its bar. Any thread: posted.")
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
              nb::arg("case_sensitive") = true, nb::arg("whole_word") = false,
              "Replace every match, as one undo step. Returns how many.")

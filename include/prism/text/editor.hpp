@@ -98,7 +98,7 @@ public:
     void step_find(int direction) override;   // opens the bar when closed
     // The toggles the bar starts with (and has now, when open).
     void set_find_options(FindOptions options);
-    void close_find();
+    void close_find() override;
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
     void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open
 

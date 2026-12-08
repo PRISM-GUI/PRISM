@@ -1380,3 +1380,35 @@ TEST_CASE("step_find on a closed bar draws the bar too") {
     snap = tree.build_snapshot(800, 300, 2);
     CHECK(shows_text(*snap, "2 of 2"));
 }
+
+TEST_CASE("close_find on the document: a view shown later starts with the bar closed, the query remembered") {
+    Document doc{"alpha\nbeta alpha"};
+    {
+        Editor gone{doc};
+        gone.open_find("alpha");
+    }
+    doc.close_find();
+    Editor again{doc};
+    CHECK_FALSE(again.find_bar().has_value());
+    again.open_find();
+    REQUIRE(again.find_bar().has_value());
+    CHECK(again.find_bar()->query.text == "alpha");
+}
+
+TEST_CASE("close_find on the document closes the bar of a view that is still there") {
+    Document doc{"alpha"};
+    Editor shown{doc};
+    shown.open_find("alpha");
+    doc.close_find();
+    CHECK_FALSE(shown.find_bar().has_value());
+}
+
+TEST_CASE("without close_find a view built again keeps the bar open") {
+    Document doc{"alpha"};
+    {
+        Editor gone{doc};
+        gone.open_find("alpha");
+    }
+    Editor again{doc};
+    CHECK(again.find_bar().has_value());
+}

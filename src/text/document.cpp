@@ -563,6 +563,11 @@ void Document::step_find(int direction) {
     find_requested_.emit(host);
 }
 
+void Document::close_find() {
+    find_memory_.open = false;
+    for (auto* host : caret_hosts_) host->close_find();
+}
+
 void Document::set_completer(Completer source) { completer_ = std::move(source); }
 
 void Document::refresh_completion() {

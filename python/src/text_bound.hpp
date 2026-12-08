@@ -455,6 +455,10 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, direction] { d->step_find(direction); });
     }
+    void close_find() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->close_find(); });
+    }
     Connection observe_caret(nb::callable cb) {
         auto conn = bound().on_caret().connect(
             [w = WeakCallback(cb)](const prism::text::Position& p) { w(std::make_pair(p.block, p.byte)); });

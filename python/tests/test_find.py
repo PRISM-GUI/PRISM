@@ -141,3 +141,19 @@ def test_fuzzy_with_a_preview_is_refused(capfd):
 
     prism._texts(M())
     assert "fuzzy cannot be combined with preview" in capfd.readouterr().err
+
+
+def test_close_find_closes_the_bar_of_a_shown_editor():
+    class M(Model):
+        doc = prism.document("x y\ny y")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, rows=5)
+
+    m = M()
+    with prism.headless(m) as app:
+        m.doc.open_find("y")
+        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+        m.doc.close_find()
+        prism._inject_input([], "z")   # a bar still open would take the letter as its query
+        app.wait_until(lambda: m.doc.text == "x z\ny y", timeout=5)
