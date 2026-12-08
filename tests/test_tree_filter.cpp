@@ -154,3 +154,47 @@ TEST_CASE("vb.tree with a filter shows the ~ button") {
     auto snap = tree.build_snapshot(400, 300, 2);
     CHECK(shows(*snap, "~"));
 }
+
+namespace {
+WidgetNode* find_filter_box(WidgetNode& node) {
+    if (node.access && node.access().role == Role::TextInput) return &node;
+    for (auto& c : node.children)
+        if (auto* f = find_filter_box(c)) return f;
+    return nullptr;
+}
+std::vector<Color> fills(const SceneSnapshot& s) {
+    std::vector<Color> out;
+    for (auto& dl : s.draw_lists)
+        for (auto& c : dl->commands) {
+            if (auto* f = std::get_if<FilledRect>(&c)) out.push_back(f->color);
+            if (auto* r = std::get_if<RoundedRect>(&c)) out.push_back(r->color);
+        }
+    return out;
+}
+} // namespace
+
+TEST_CASE("Alt+Z in the tree's filter box flips the fuzzy filter") {
+    Filtered model;
+    WidgetTree tree{model};
+    static_cast<void>(tree.build_snapshot(400, 300, 1));
+    auto* box = find_filter_box(tree.root());
+    REQUIRE(box);
+    type_filter(model.ctrl, "mcpp");
+    CHECK(model.ctrl.rows.size() == 0);
+    tree.dispatch(box->id, input::KeyPress{input::keys::z, input::mods::alt});
+    CHECK(model.ctrl.filter_fuzzy.get());
+    CHECK(labels(model.ctrl) == Labels{"proj", "src", "main.cpp"});
+    tree.dispatch(box->id, input::KeyPress{input::keys::z, input::mods::alt});
+    CHECK_FALSE(model.ctrl.filter_fuzzy.get());
+}
+
+TEST_CASE("the tree's ~ button is drawn differently while fuzzy is on") {
+    Filtered model;
+    WidgetTree tree{model};
+    static_cast<void>(tree.build_snapshot(400, 300, 1));
+    tree.clear_dirty();
+    const auto off = fills(*tree.build_snapshot(400, 300, 2));
+    model.ctrl.filter_fuzzy.set(true);
+    const auto on = fills(*tree.build_snapshot(400, 300, 3));
+    CHECK(on != off);
+}

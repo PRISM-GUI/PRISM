@@ -38,6 +38,9 @@ inline std::vector<std::string> filter_words(std::string_view text) {
 
 // Whether `text` holds `word` (lower-cased), ignoring ASCII case: as a substring, or with
 // `fuzzy` as letters in order (text::fuzzy_match).
+// simplify: fuzzy_score aligns the word against every cell of every row on each text change, so
+// perf_lab's 100k rows are slow with it on; score only the rows still shown when the text grows
+// (the note on matching_rows).
 inline bool holds_word(std::string_view text, const std::string& word, bool fuzzy) {
     if (fuzzy) return text::fuzzy_score(word, text).has_value();
     return lower_ascii(text).find(word) != std::string::npos;

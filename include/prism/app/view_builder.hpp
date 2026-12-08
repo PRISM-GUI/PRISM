@@ -383,6 +383,8 @@ public:
             return *this;
         }
         // The same box, its text kept in the app's `text`: setting `text` filters the rows.
+        // `fuzzy` seeds the table's own flag; a field given to .fuzzy() replaces it, whichever
+        // call comes first.
         TableBuilder& filter(Field<std::string>& text, bool fuzzy = false) {
             placed_ref.insert(&text);
             node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(text));

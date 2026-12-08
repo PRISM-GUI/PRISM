@@ -261,11 +261,23 @@ void ViewBuilder::handle() {
     current_parent().children.push_back(std::move(h));
 }
 
+// Alt+Z while the filter box has the keys flips the tree's fuzzy filter, as in the table's box.
+static void toggle_fuzzy_on_alt_z(Node& box, TreeController& ctrl) {
+    box.build_widget = [build = std::move(box.build_widget), &ctrl](WidgetNode& wn) {
+        build(wn);
+        wn.connections.push_back(wn.on_input.connect([&ctrl](const InputEvent& ev) {
+            auto* kp = std::get_if<KeyPress>(&ev);
+            if (kp && kp->key == keys::z && (kp->mods & mods::alt) && !(kp->mods & mods::ctrl))
+                ctrl.filter_fuzzy.set(!ctrl.filter_fuzzy.get());
+        }));
+    };
+}
+
 void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
     if (!filter) return tree_rows(ctrl, detail);
     vstack([&] {
         hstack([&] {
-            widget(ctrl.filter);
+            toggle_fuzzy_on_alt_z(widget(ctrl.filter).node_ref, ctrl);
             widget(ctrl.fuzzy_button);
         });
         tree_rows(ctrl, detail);
