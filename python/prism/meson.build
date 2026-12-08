@@ -64,7 +64,7 @@ if python3.found()
     custom_target('project_templates',
       output : 'project_templates',
       command : [python3, '-c',
-        'import shutil, sys; shutil.copytree(sys.argv[1], sys.argv[3] + "/templates", dirs_exist_ok=True); shutil.copy(sys.argv[2], sys.argv[3])',
+        'import shutil, sys; shutil.rmtree(sys.argv[3], ignore_errors=True); shutil.copytree(sys.argv[1], sys.argv[3] + "/templates", dirs_exist_ok=True); shutil.copy(sys.argv[2], sys.argv[3])',
         prism_templates_root / 'templates', prism_templates_root / 'copier.yml',
         meson.current_build_dir() / 'project_templates'],
       build_by_default : true,
