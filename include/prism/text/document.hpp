@@ -172,6 +172,8 @@ struct CaretHost {
     [[nodiscard]] virtual Position caret() const = 0;
     [[nodiscard]] virtual Position anchor() const = 0;   // the selection's other end
     virtual void set_caret(Position at, bool extend) = 0;
+    virtual void open_find(std::optional<std::string> query, bool replace) = 0;   // its find bar
+    virtual void step_find(int direction) = 0;
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -273,6 +275,13 @@ public:
     void set_caret(Position at, bool extend = false);
     core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
 
+    // The find bar of the view showing this document that was last used (typed in, clicked), else
+    // the first. open_find as Editor::open_find; step_find opens the bar when it is closed, then
+    // goes to the next (+1) or previous (-1) match. Nothing without a view.
+    void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
+    void step_find(int direction);
+    void note_active(CaretHost* host) { active_host_ = host; }
+
     // What an editor of this document offers and shows: the completions at a position, the hover
     // text there, and the marks every view draws. Document state, like the language. The refresh
     // signals ask an open list or the hover again, for a source answering from a cache.
@@ -342,6 +351,8 @@ private:
     std::string language_{};
     core::SenderHub<> language_changed_;
     std::vector<CaretHost*> caret_hosts_;
+    CaretHost* active_host_ = nullptr;
+    [[nodiscard]] CaretHost* find_host() const;
     struct WaitingCaret {
         Position anchor, caret;
     };

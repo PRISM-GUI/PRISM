@@ -515,6 +515,7 @@ void Document::add_caret_host(CaretHost* host) {
 }
 
 void Document::remove_caret_host(CaretHost* host) {
+    if (active_host_ == host) active_host_ = nullptr;
     if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) {
         waiting_caret_ = WaitingCaret{host->anchor(), host->caret()};
     }
@@ -541,6 +542,19 @@ void Document::set_caret(Position at, bool extend) {
     }
     auto hosts = caret_hosts_;   // a host may leave, or join, while it moves
     for (CaretHost* host : hosts) host->set_caret(at, extend);
+}
+
+CaretHost* Document::find_host() const {
+    if (active_host_) return active_host_;
+    return caret_hosts_.empty() ? nullptr : caret_hosts_.front();
+}
+
+void Document::open_find(std::optional<std::string> query, bool replace) {
+    if (auto* host = find_host()) host->open_find(std::move(query), replace);
+}
+
+void Document::step_find(int direction) {
+    if (auto* host = find_host()) host->step_find(direction);
 }
 
 void Document::set_completer(Completer source) { completer_ = std::move(source); }

@@ -900,3 +900,37 @@ TEST_CASE("pressing in the bar closes the completion list") {
     r.click_at(r.ed.find_part_rect(Editor::FindPart::next));
     CHECK_FALSE(r.ed.completing().has_value());
 }
+
+TEST_CASE("the document opens and steps the find bar of the editor last used, else the first") {
+    Document doc{"a b\nb c b"};
+    Editor first{doc}, second{doc};
+    doc.open_find("b");
+    CHECK(first.find_bar().has_value());
+    CHECK_FALSE(second.find_bar().has_value());
+    second.handle(KeyPress{keys::right, 0}, nullptr);
+    doc.open_find("c");
+    CHECK(second.find_bar().has_value());
+    CHECK(second.find_bar()->query.text == "c");
+}
+
+TEST_CASE("step_find opens a closed bar with the last query and walks the matches") {
+    Document doc{"a b\nb c b"};
+    Editor ed{doc};
+    ed.open_find("b");
+    ed.close_find();
+    doc.step_find(1);
+    REQUIRE(ed.find_bar().has_value());
+    CHECK(ed.find_bar()->query.text == "b");
+    CHECK(ed.selection().begin == Position{1, 0});
+    doc.step_find(-1);
+    CHECK(ed.selection().begin == Position{0, 2});
+}
+
+TEST_CASE("set_find_options sets the toggles a closed bar opens with") {
+    Document doc{"get_widget"};
+    Editor ed{doc};
+    ed.set_find_options({.case_sensitive = false, .fuzzy = true});
+    ed.open_find("gw");
+    CHECK(ed.find_bar()->options.fuzzy);
+    CHECK(ed.find_bar()->matches.size() == 1);
+}

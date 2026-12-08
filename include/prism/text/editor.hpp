@@ -92,7 +92,10 @@ public:
 
     // The find bar, open or not (empty: closed). No query: the selection when within one line, else
     // the last query. The toggles and the replacement come back as they were; the replace row only with `replace`. `replace` is ignored in a read-only editor.
-    void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
+    void open_find(std::optional<std::string> query = std::nullopt, bool replace = false) override;
+    void step_find(int direction) override;   // opens the bar when closed
+    // The toggles the bar starts with (and has now, when open).
+    void set_find_options(FindOptions options);
     void close_find();
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
     void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open

@@ -447,6 +447,9 @@ bool Editor::mouse_button(const input::MouseButton& b) {
 }
 
 bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard) {
+    if (std::holds_alternative<input::KeyPress>(ev) || std::holds_alternative<input::TextInput>(ev)
+        || std::holds_alternative<input::MouseButton>(ev))
+        doc_.note_active(this);
     if (auto* k = std::get_if<input::KeyPress>(&ev)) {
         if (find_text_key(*k)) return true;
         if (find_ && find_->focus != FindBar::Focus::text) return find_key(*k);
@@ -539,6 +542,16 @@ void Editor::open_find(std::optional<std::string> query, bool replace) {
     if (!query) query = one_line(selection()) ? doc_.text(selection()) : bar.query.text;
     bar.query = {*query, query->size(), 0};
     find_search();
+}
+
+void Editor::step_find(int direction) {
+    if (!find_) open_find();
+    find_step(direction);
+}
+
+void Editor::set_find_options(FindOptions options) {
+    closed_find_.options = options;
+    if (find_) find_->options = options;
 }
 
 void Editor::close_find() {

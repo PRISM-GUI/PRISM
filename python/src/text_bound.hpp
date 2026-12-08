@@ -311,6 +311,9 @@ inline const char* shape_refusal(const std::vector<prism::text::Range>& ranges) 
     return nullptr;
 }
 
+// The find bar's toggles when a view starts with fuzzy on (the ~ button, Alt+Z).
+inline prism::text::FindOptions fuzzy_find_options() { return {.case_sensitive = false, .fuzzy = true}; }
+
 struct BoundDocument {
     std::shared_ptr<SlotBase> owner;
     prism::text::Document* doc = nullptr;
@@ -364,11 +367,12 @@ struct BoundDocument {
         return spans_to_python(line->spans);
     }
     // Byte offsets (start, end) of every match, as Python sees the text.
-    std::vector<std::pair<std::size_t, std::size_t>> find_all(std::string needle, bool case_sensitive, bool whole_word) const {
+    std::vector<std::pair<std::size_t, std::size_t>> find_all(std::string needle, bool case_sensitive, bool whole_word,
+                                                              bool fuzzy) const {
         auto* d = &bound();
-        return dispatch_sync_read<std::vector<std::pair<std::size_t, std::size_t>>>([d, needle, case_sensitive, whole_word] {
+        return dispatch_sync_read<std::vector<std::pair<std::size_t, std::size_t>>>([d, needle, case_sensitive, whole_word, fuzzy] {
             std::vector<std::pair<std::size_t, std::size_t>> out;
-            for (const auto& r : prism::text::find_all(*d, needle, {case_sensitive, whole_word}))
+            for (const auto& r : prism::text::find_all(*d, needle, {case_sensitive, whole_word, fuzzy}))
                 out.emplace_back(d->offset_of(r.begin), d->offset_of(r.end));
             return out;
         });
@@ -442,6 +446,14 @@ struct BoundDocument {
     void set_caret(std::size_t block, std::size_t byte, bool extend) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, block, byte, extend] { d->set_caret({block, byte}, extend); });
+    }
+    void open_find(std::optional<std::string> query, bool replace) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, query = std::move(query), replace] { d->open_find(query, replace); });
+    }
+    void find_step(int direction) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, direction] { d->step_find(direction); });
     }
     Connection observe_caret(nb::callable cb) {
         auto conn = bound().on_caret().connect(

@@ -53,6 +53,7 @@ from ._prism_ext import (
     BoundPlot,
     BoundDocument,
     AnsiDecoder,
+    fuzzy_rank,
     has_markdown,
     has_syntax,
     syntax_folder,
@@ -179,6 +180,7 @@ class TableSource(Protocol):
 __all__ = [
     "Model",
     "AnsiDecoder",
+    "fuzzy_rank",
     "field",
     "slider",
     "checkbox",

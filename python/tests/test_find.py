@@ -1,0 +1,94 @@
+import pytest
+
+import prism
+from prism import Model
+
+
+def test_fuzzy_rank_puts_the_word_start_match_first():
+    ranked = prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")
+    assert ranked[0] == ("get_widget", [0, 4])
+    assert [c for c, _ in ranked] == ["get_widget", "glow"]
+
+
+def test_fuzzy_rank_positions_are_code_points():
+    assert prism.fuzzy_rank(["é_w"], "w") == [("é_w", [2])]
+
+
+def test_fuzzy_rank_key_and_limit():
+    class Item:
+        def __init__(self, name):
+            self.name = name
+
+    items = [Item("alpha"), Item("beta"), Item("alphabet")]
+    ranked = prism.fuzzy_rank(items, "alp", key=lambda i: i.name)
+    assert [i.name for i, _ in ranked] == ["alpha", "alphabet"]
+    assert len(prism.fuzzy_rank(items, "a", key=lambda i: i.name, limit=2)) == 2
+
+
+def test_fuzzy_rank_empty_query_keeps_the_order():
+    assert prism.fuzzy_rank(["b", "a"], "") == [("b", []), ("a", [])]
+
+
+def test_fuzzy_rank_ties_prefer_shorter_then_given_order():
+    ranked = prism.fuzzy_rank(["abcd", "abc", "abc"], "ab")
+    assert [c for c, _ in ranked] == ["abc", "abc", "abcd"]
+
+
+def make_model(**kw):
+    class M(Model):
+        doc = prism.document()
+
+        def view(self, vb):
+            vb.log_view(self.doc, rows=5, **kw)
+
+    return M()
+
+
+def selected(m):
+    return m.doc.selection
+
+
+def test_find_all_fuzzy_matches_whole_words():
+    m = make_model()
+    m.doc.append(["get_widget here", "nothing"])
+    assert m.doc.find_all("gw", fuzzy=True) == [(0, 10)]
+
+
+def test_open_find_selects_the_first_match_and_find_step_walks():
+    m = make_model()
+    m.doc.append(["a b", "b c b"])
+    with prism.headless(m) as app:
+        m.doc.open_find("b")
+        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+        m.doc.find_step(1)
+        app.wait_until(lambda: m.doc.selection == ((1, 0), (1, 1)), timeout=5)
+        m.doc.find_step(-1)
+        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+
+
+def test_find_step_opens_the_bar_with_the_last_query():
+    m = make_model()
+    m.doc.append(["x y", "y"])
+    with prism.headless(m) as app:
+        m.doc.open_find("y")
+        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+        m.doc.find_step(1)
+        app.wait_until(lambda: m.doc.selection == ((1, 0), (1, 1)), timeout=5)
+
+
+def test_log_view_fuzzy_starts_the_toggle_on():
+    m = make_model(fuzzy=True)
+    m.doc.append(["get_widget"])
+    with prism.headless(m) as app:
+        m.doc.open_find("gw")
+        app.wait_until(lambda: m.doc.selection == ((0, 0), (0, 10)), timeout=5)
+
+
+def test_log_view_without_fuzzy_finds_nothing_for_gw():
+    m = make_model()
+    m.doc.append(["get_widget"])
+    with prism.headless(m) as app:
+        m.doc.open_find("gw")
+        m.doc.find_step(1)
+        with pytest.raises(TimeoutError):
+            app.wait_until(lambda: m.doc.selection != ((0, 0), (0, 0)), timeout=0.3)

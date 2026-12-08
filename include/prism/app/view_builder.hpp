@@ -451,6 +451,12 @@ public:
             view->peers = &marks;
             return std::move(*this);
         }
+        // The find bar's toggles as it opens (an editor's only): fuzzy on, say, for a list of names.
+        TextHandle&& find(text::FindOptions options) && {
+            assert(editor && ".find() is for an editor, not a text_view");
+            if (editor) editor->set_find_options(options);
+            return std::move(*this);
+        }
         TextHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
         // In a previewed_editor's preview: scrolls to the block made from the editor's top line
         // (text::preview_line, by the blocks' source_line) as the editor scrolls. Scrolled by the
@@ -983,7 +989,7 @@ public:
     // that follows the end while it is scrolled to it (a view scrolled up stays where it is).
     // Fill it with Document::append (text/ansi.hpp turns escape codes into styles) and set a
     // Document::set_link_click to follow the links. Selectable and copyable; as in a read-only
-    // code_editor, find is the app's (text::find_all and .highlights()).
+    // code_editor, Ctrl+F opens a find bar over it (no replace row).
     TextHandle log_view(text::Document& doc);
 
     // A code editor with a preview of its text beside it, in a split: what `preview` builds while

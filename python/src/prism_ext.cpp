@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 #include "plot_bound.hpp"
 #include "text_bound.hpp"
+#include "fuzzy_bound.hpp"
 #include "diagram_bound.hpp"
 #include "py_view.hpp"
 #include "py_model.hpp"
@@ -461,7 +462,16 @@ static void bind_plot(nb::module_& m) {
              "One block's spans as (start, end, style), byte offsets in the block's text; style "
              "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
         .def("find_all", &BoundDocument::find_all, nb::arg("needle"), nb::arg("case_sensitive") = true,
-             nb::arg("whole_word") = false, "Byte offsets (start, end) of every match, in order.")
+             nb::arg("whole_word") = false, nb::arg("fuzzy") = false,
+             "Byte offsets (start, end) of every match, in order. fuzzy: whole words the needle's "
+             "letters spell in order (\"gw\" finds get_widget); the other two flags are ignored.")
+        .def("open_find", &BoundDocument::open_find, nb::arg("query") = nb::none(), nb::arg("replace") = false,
+             "Open the find bar of the editor showing this document that was last used (else the "
+             "first), searching for *query* (default: the selection, else the last query). "
+             "replace: with the replace row (not in a read-only editor). Any thread: posted.")
+        .def("find_step", &BoundDocument::find_step, nb::arg("direction"),
+             "Go to the next (1) or previous (-1) match of the bar of the editor showing this "
+             "document that was last used, opening it with the last query when closed. Any thread: posted.")
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
              nb::arg("case_sensitive") = true, nb::arg("whole_word") = false,
              "Replace every match, as one undo step. Returns how many.")
@@ -919,16 +929,19 @@ static void bind_view(nb::module_& m) {
              "the shown item. closable: each tab has a close button (and a middle click) that "
              "removes its item from the list; reorderable: a tab dragged along the bar moves its "
              "item there. Items added or removed show or hide a tab; the selection stays on its item.")
-        .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows) {
+        .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows, bool fuzzy) {
                 auto handle = vb.text_editor(as_document(h, "ViewBuilder.text_editor").bound(),
                                              {.read_only = read_only, .rich = rich});
+                if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 if (rows > 0) std::move(handle).rows(rows);
             }, nb::arg("handle"), nb::arg("rich") = false, nb::arg("read_only") = false, nb::arg("rows") = 0,
+             nb::arg("fuzzy") = false,
              "Edit a document field (prism.document()): a caret, selection, undo, the mouse. rich: "
              "Ctrl+B/I/E style the selection, \"# \" or \"- \" at a line's start makes a heading or a "
-             "list item. rows: so many lines tall (inside a scroll area); 0 fills the space.")
+             "list item. rows: so many lines tall (inside a scroll area); 0 fills the space. Ctrl+F "
+             "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown, bool read_only) {
+                               nb::object preview_shown, bool read_only, bool fuzzy) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
@@ -947,9 +960,10 @@ static void bind_view(nb::module_& m) {
                     return;
                 }
                 auto handle = vb.code_editor(doc, language, read_only);
+                if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 if (rows > 0) std::move(handle).rows(rows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
-             nb::arg("preview_shown") = true, nb::arg("read_only") = false,
+             nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
@@ -957,7 +971,9 @@ static void bind_view(nb::module_& m) {
              "preview_shown: a bool field (prism.field(True)) holding whether it shows, or where it "
              "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor. "
              "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
-             "scrolling and gutter clicks work. Not with a preview (ValueError).")
+             "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
+             "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
+             "fuzzy=True starts its fuzzy toggle on (not with a preview).")
         .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
                 if (rows > 0) std::move(handle).rows(rows);
@@ -969,12 +985,15 @@ static void bind_view(nb::module_& m) {
              "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
              "in a code_editor's preview, scroll to the block made from the editor's top line "
              "(by the blocks' source lines, which a Markdown document has).")
-        .def("log_view", [](ViewBuilder& vb, nb::object h, int rows) {
+        .def("log_view", [](ViewBuilder& vb, nb::object h, int rows, bool fuzzy) {
                 auto handle = vb.log_view(as_document(h, "ViewBuilder.log_view").bound());
+                if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 if (rows > 0) std::move(handle).rows(rows);
-            }, nb::arg("handle"), nb::arg("rows") = 0,
+            }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("fuzzy") = false,
              "Show a document as a log: read-only, mono, one line per row, no wrapping, following "
-             "the end while you look at the end. Feed it with append(); links call set_link_click().")
+             "the end while you look at the end. Ctrl+F opens a find bar (matches, F3, Alt+C case, "
+             "Alt+W whole word, Alt+Z fuzzy); fuzzy=True starts its fuzzy toggle on. Feed it with "
+             "append(); links call set_link_click().")
         .def("diagram", [](ViewBuilder& vb, nb::object h) {
                 if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
                 vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());
@@ -1449,6 +1468,14 @@ static void bind_app(nb::module_& m) {
         nb::gil_scoped_release rel;
         return d.editable(c);
     });
+    m.def("fuzzy_rank", &fuzzy_rank, nb::arg("candidates"), nb::arg("query"), nb::arg("limit") = nb::none(),
+          nb::arg("key") = nb::none(),
+          "Candidates whose letters spell *query* in order (ASCII case ignored), best first, as "
+          "[(candidate, positions)]; positions are indices into the candidate's text. A letter at "
+          "the text's start scores most, then one at a word's start (get_widget, getWidget), then "
+          "letters in a run; ties go to the shorter text, then the given order. An empty query "
+          "keeps every candidate in order with no positions. key(candidate) gives the text, as "
+          "for sorted(); limit keeps the best few. Matching runs without the GIL.");
     m.def("_texts", [](PyModel& model) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_texts: not while an app is running");

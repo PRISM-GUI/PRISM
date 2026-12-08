@@ -1,15 +1,15 @@
 #include <prism/text/fuzzy.hpp>
 
-#include <cctype>
 #include <limits>
 
 namespace prism::text {
 
 namespace {
-bool is_word_byte(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || (c & 0x80); }
-char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-bool is_upper(char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; }
-bool is_lower(char c) { return std::islower(static_cast<unsigned char>(c)) != 0; }
+// ASCII by hand: std::tolower and friends go through the locale, which dominates a rank over thousands of labels.
+bool is_upper(char c) { return c >= 'A' && c <= 'Z'; }
+bool is_lower(char c) { return c >= 'a' && c <= 'z'; }
+bool is_word_byte(char c) { return is_upper(c) || is_lower(c) || (c >= '0' && c <= '9') || c == '_' || (c & 0x80); }
+char fold(char c) { return is_upper(c) ? static_cast<char>(c + ('a' - 'A')) : c; }
 
 // A letter right after the last one outweighs one at a word start: "st" is std before size_t.
 constexpr int matched = 1, at_start = 8, at_word_start = 6, consecutive = 8, same_case = 1;
@@ -39,12 +39,25 @@ std::optional<FuzzyMatch> greedy(std::string_view typed, std::string_view label)
 }
 
 // best[i][j]: the best score with typed[i] on label[j], and from[i][j]: where typed[i-1] was.
+// The buffers are reused between calls (a rank over 30k paths would allocate 60k vectors), so a
+// Table is valid until the next one is made on the same thread. `from` is only filled when
+// `with_path`: a score alone needs no backtracking.
 struct Table {
     std::size_t cols;
-    std::vector<int> best, from;
-    Table(std::size_t rows, std::size_t cols) : cols(cols), best(rows * cols, none), from(rows * cols, -1) {}
+    std::vector<int>& best;
+    std::vector<int>& from;
+    bool with_path;
+    Table(std::size_t rows, std::size_t cols, bool with_path)
+        : cols(cols), best(buffer(0)), from(buffer(1)), with_path(with_path) {
+        best.assign(rows * cols, none);
+        if (with_path) from.assign(rows * cols, -1);
+    }
     int& score(std::size_t i, std::size_t j) { return best[i * cols + j]; }
     int& prev(std::size_t i, std::size_t j) { return from[i * cols + j]; }
+    static std::vector<int>& buffer(int which) {
+        thread_local std::vector<int> buffers[2];
+        return buffers[which];
+    }
 };
 
 void fill_row(Table& t, std::string_view typed, std::string_view label, std::size_t i) {
@@ -58,7 +71,7 @@ void fill_row(Table& t, std::string_view typed, std::string_view label, std::siz
         if (diagonal == none && far_best == none) continue;
         const bool take_diagonal = diagonal >= far_best;
         t.score(i, j) = base + (take_diagonal ? diagonal : far_best);
-        t.prev(i, j) = take_diagonal ? static_cast<int>(j - 1) : far_at;
+        if (t.with_path) t.prev(i, j) = take_diagonal ? static_cast<int>(j - 1) : far_at;
     }
 }
 
@@ -72,13 +85,33 @@ std::vector<std::size_t> backtrack(Table& t, std::size_t rows, std::size_t end) 
     return positions;
 }
 
-FuzzyMatch best_alignment(std::string_view typed, std::string_view label) {
-    Table t(typed.size(), label.size());
-    for (std::size_t i = 0; i < typed.size(); ++i) fill_row(t, typed, label, i);
+std::size_t best_end(Table& t, std::size_t rows, std::size_t label_size) {
     std::size_t end = 0;
-    for (std::size_t j = 0; j < label.size(); ++j)
-        if (t.score(typed.size() - 1, j) > t.score(typed.size() - 1, end)) end = j;
+    for (std::size_t j = 0; j < label_size; ++j)
+        if (t.score(rows - 1, j) > t.score(rows - 1, end)) end = j;
+    return end;
+}
+
+FuzzyMatch best_alignment(std::string_view typed, std::string_view label) {
+    Table t(typed.size(), label.size(), true);
+    for (std::size_t i = 0; i < typed.size(); ++i) fill_row(t, typed, label, i);
+    const auto end = best_end(t, typed.size(), label.size());
     return {t.score(typed.size() - 1, end), backtrack(t, typed.size(), end)};
+}
+
+int best_score(std::string_view typed, std::string_view label) {
+    Table t(typed.size(), label.size(), false);
+    for (std::size_t i = 0; i < typed.size(); ++i) fill_row(t, typed, label, i);
+    return t.score(typed.size() - 1, best_end(t, typed.size(), label.size()));
+}
+
+bool is_subsequence(std::string_view typed, std::string_view label) {
+    std::size_t j = 0;
+    for (const char c : typed) {
+        while (j < label.size() && fold(label[j]) != fold(c)) ++j;
+        if (j++ == label.size()) return false;
+    }
+    return true;
 }
 } // namespace
 
@@ -93,8 +126,12 @@ std::optional<FuzzyMatch> fuzzy_match(std::string_view typed, std::string_view l
 }
 
 std::optional<int> fuzzy_score(std::string_view typed, std::string_view label) {
-    const auto m = fuzzy_match(typed, label);
-    return m ? std::optional<int>(m->score) : std::nullopt;
+    if (!is_subsequence(typed, label)) return std::nullopt;
+    if (typed.empty() || label.size() > dp_limit) {
+        const auto m = greedy(typed, label);
+        return m ? std::optional<int>(m->score) : std::nullopt;
+    }
+    return best_score(typed, label);
 }
 
 } // namespace prism::text
