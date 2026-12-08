@@ -141,3 +141,25 @@ TEST_CASE("non-ASCII matches are byte ranges on character boundaries") {
     CHECK(bar.matches[0] == Range{{0, 3}, {0, 5}});
     CHECK(bar.matches[1] == Range{{0, 6}, {0, 8}});
 }
+
+TEST_CASE("step past a capped list whose document changed does not divide by zero") {
+    Document doc{repeat_lines("a", find_limit + 5)};
+    auto bar = bar_for("a");
+    refresh(bar, doc, {0, 0});
+    bar.current = find_limit - 1;
+    doc.replace({{0, 0}, doc.end()}, "zzz");
+    step(bar, doc, 1);
+    CHECK(bar.matches.empty());
+    CHECK_FALSE(bar.current.has_value());
+}
+
+TEST_CASE("step keeps current inside a list that got shorter") {
+    Document doc{repeat_lines("a", find_limit + 5)};
+    auto bar = bar_for("a");
+    refresh(bar, doc, {0, 0});
+    bar.current = find_limit - 1;
+    doc.replace({{0, 0}, doc.end()}, "a\na");
+    step(bar, doc, 1);
+    REQUIRE(bar.matches.size() == 2);
+    CHECK(bar.current.value() < 2);
+}

@@ -492,9 +492,11 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
         };
         // Tab indents code; with the completions open, every key is theirs first (Tab takes one).
         wn.keeps_keys = [editor](const KeyPress& k) {
-            const bool find_key = k.key == keys::tab || k.key == keys::enter || k.key == keys::escape
-                                  || k.key == keys::f1 + 2;
-            return editor->completing() || (editor->find_bar() && find_key) || (k.key == keys::tab && editor->options().tab_inserts)
+            const auto* bar = editor->find_bar() ? &*editor->find_bar() : nullptr;
+            const bool in_box = bar && bar->focus != text::FindBar::Focus::text;
+            const bool find_key = k.key == keys::enter || k.key == keys::escape || k.key == keys::f3
+                                  || (in_box && k.key == keys::tab);
+            return editor->completing() || (bar && find_key) || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.record = [editor](WidgetNode& node) {

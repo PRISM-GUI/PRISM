@@ -36,6 +36,8 @@ void step(FindBar& bar, const Document& doc, int direction) {
     if (direction > 0 && capped(bar) && *bar.current + 1 == bar.matches.size())
         bar.matches = find_all(doc, bar.query.text, bar.options);
     const auto n = bar.matches.size();
+    if (n == 0) { bar.current.reset(); return; }
+    if (*bar.current >= n) bar.current = n - 1;
     bar.current = direction > 0 ? (*bar.current + 1) % n : (*bar.current + n - 1) % n;
 }
 

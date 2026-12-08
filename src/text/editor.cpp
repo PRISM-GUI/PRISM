@@ -474,7 +474,9 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         return !options_.read_only;
     }
     if (auto* c = std::get_if<input::Composition>(&ev)) {
-        if (options_.read_only) return false;
+        // simplify: a composition in a find box is dropped, only the committed text shows; show it
+        // in the box when the bar is drawn with an input method in mind.
+        if (options_.read_only || (find_ && find_->focus != FindBar::Focus::text)) return false;
         // The input method's caret, used only when it lands between characters (platforms count
         // it in characters or in bytes); else after the composition, as TextArea does.
         preedit_ = core::utf8::sanitize(c->text);
@@ -516,10 +518,15 @@ bool alt_only(const input::KeyPress& k) { return (k.mods & mods::alt) && !(k.mod
 
 void Editor::open_find(std::optional<std::string> query, bool replace) {
     completing_.reset();
+    preedit_.clear();
     const bool was_open = find_.has_value();
-    if (!was_open) find_.emplace();
+    if (!was_open) {
+        find_ = closed_find_;
+        find_->replacing = replace && !options_.read_only;
+    } else {
+        find_->replacing = find_->replacing || (replace && !options_.read_only);
+    }
     auto& bar = *find_;
-    bar.replacing = bar.replacing || (replace && !options_.read_only);
     bar.focus = FindBar::Focus::query;
     if (!query && was_open) {
         bar.query.anchor = 0;
@@ -527,14 +534,16 @@ void Editor::open_find(std::optional<std::string> query, bool replace) {
         show();
         return;
     }
-    if (!query) query = one_line(selection()) ? doc_.text(selection()) : last_query_;
+    if (!query) query = one_line(selection()) ? doc_.text(selection()) : bar.query.text;
     bar.query = {*query, query->size(), 0};
     find_search();
 }
 
 void Editor::close_find() {
     if (!find_) return;
-    if (!find_->query.text.empty()) last_query_ = find_->query.text;
+    closed_find_ = std::move(*find_);
+    closed_find_.matches.clear();
+    closed_find_.current.reset();
     find_.reset();
     show();
 }
@@ -575,13 +584,12 @@ void Editor::find_type(std::string_view text) {
 }
 
 bool Editor::find_text_key(const input::KeyPress& k) {
-    const auto f3 = keys::f1 + 2;
     if (mods::shortcut(k.mods) && (k.key == keys::f || k.key == keys::h)) {
         open_find(std::nullopt, k.key == keys::h);
         return true;
     }
     if (!find_) return false;
-    if (k.key == f3) { find_step((k.mods & mods::shift) ? -1 : 1); return true; }
+    if (k.key == keys::f3) { find_step((k.mods & mods::shift) ? -1 : 1); return true; }
     if (k.key == keys::escape && find_->focus == FindBar::Focus::text) { close_find(); return true; }
     return false;
 }

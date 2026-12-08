@@ -60,6 +60,7 @@ namespace keys {
     inline constexpr int32_t page_down = 0x4000'004E;  // matches SDLK_PAGEDOWN
     inline constexpr int32_t f1        = 0x4000'003A;  // matches SDLK_F1; F2..F12 follow
     inline constexpr int32_t f2        = f1 + 1;
+    inline constexpr int32_t f3        = f1 + 2;
     inline constexpr int32_t f5        = f1 + 4;
     inline constexpr int32_t f12       = f1 + 11;
     inline constexpr int32_t a         = 0x61;         // matches SDLK_A

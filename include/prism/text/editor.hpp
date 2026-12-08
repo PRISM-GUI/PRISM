@@ -89,7 +89,7 @@ public:
     [[nodiscard]] float completion_row_height() const { return 1.5f * options_.view.size; }
 
     // The find bar, open or not (empty: closed). No query: the selection when within one line, else
-    // the last query. `replace` is ignored in a read-only editor.
+    // the last query. The toggles and the replacement come back as they were; the replace row only with `replace`. `replace` is ignored in a read-only editor.
     void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
     void close_find();
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
@@ -133,7 +133,7 @@ private:
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
     std::optional<FindBar> find_;
-    std::string last_query_;   // what the bar was last closed with
+    FindBar closed_find_;   // the bar as it was last closed (no matches): reopening restores it
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
     std::optional<Position> hover_at_;       // the position the pointer rests on

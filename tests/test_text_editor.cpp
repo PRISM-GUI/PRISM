@@ -529,7 +529,6 @@ TEST_CASE("the pointer is a hand over a link, and only with link_click set") {
 
 namespace {
 constexpr uint16_t alt = mods::alt;
-constexpr int32_t f3 = keys::f1 + 2;
 EditorOptions log_options() {
     return {.view = {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}, .read_only = true};
 }
@@ -664,9 +663,9 @@ TEST_CASE("Alt+C and Alt+W toggle case and whole word; F3 steps from the text") 
     CHECK(r.ed.find_bar()->matches.size() == 1);
     r.key(keys::c, alt);
     r.ed.focus_find(FindBar::Focus::text);
-    r.key(f3);
+    r.key(keys::f3);
     CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
-    r.key(f3, mods::shift);
+    r.key(keys::f3, mods::shift);
     CHECK(r.ed.selection() == Range{{0, 3}, {0, 5}});
 }
 
@@ -677,4 +676,37 @@ TEST_CASE("the query box edits like a line: Backspace and arrows") {
     r.key(keys::backspace);
     CHECK(r.ed.find_bar()->query.text == "ab");
     CHECK(r.ed.find_bar()->matches.size() == 1);
+}
+
+TEST_CASE("the toggles, the replacement and the replace row persist when the bar is reopened") {
+    Rig r{"Ab ab"};
+    r.key(keys::h, mods::ctrl);
+    r.type("ab");
+    r.key(keys::tab);
+    r.type("Z");
+    r.key(keys::w, alt);
+    r.key(keys::c, alt);
+    r.key(keys::escape);
+    r.key(keys::f, mods::ctrl);
+    const auto& bar = *r.ed.find_bar();
+    CHECK(bar.options.whole_word);
+    CHECK(bar.options.case_sensitive);
+    CHECK(bar.replacement.text == "Z");
+    CHECK(bar.query.text == "ab");
+    CHECK_FALSE(bar.replacing);
+    r.key(keys::escape);
+    r.key(keys::h, mods::ctrl);
+    CHECK(r.ed.find_bar()->replacing);
+}
+
+TEST_CASE("a composition with a box focused stays out of the document") {
+    Rig r{"caf\xC3\xA9 x"};
+    r.key(keys::f, mods::ctrl);
+    r.ed.handle(input::Composition{"e", 1, 0}, &r.clip);
+    r.type("\xC3\xA9");
+    CHECK(r.ed.find_bar()->query.text == "\xC3\xA9");
+    CHECK(r.doc.text() == "caf\xC3\xA9 x");
+    CHECK(r.ed.view.marks->preedit.empty());
+    CHECK(r.ed.find_bar()->matches.size() == 1);
+    CHECK(r.ed.selection() == Range{{0, 3}, {0, 5}});
 }
