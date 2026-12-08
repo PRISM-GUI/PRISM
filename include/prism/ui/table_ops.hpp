@@ -95,16 +95,16 @@ using filter_match::lower_ascii;
 
 // Whether `word` is a substring of the row's text in any of `columns`.
 inline bool word_in_row(const TableSource& src, size_t row, std::span<const size_t> columns,
-                        const std::string& word) {
+                        const std::string& word, bool fuzzy) {
     return std::ranges::any_of(columns, [&](size_t c) {
-        return lower_ascii(src.cell_text(row, c)).find(word) != std::string::npos;
+        return filter_match::holds_word(src.cell_text(row, c), word, fuzzy);
     });
 }
 
 // Whether every word is a substring of the cell_text of at least one of `columns` in `row`.
 inline bool row_matches(const TableSource& src, size_t row, std::span<const size_t> columns,
-                        std::span<const std::string> words) {
-    return std::ranges::all_of(words, [&](const std::string& w) { return word_in_row(src, row, columns, w); });
+                        std::span<const std::string> words, bool fuzzy) {
+    return std::ranges::all_of(words, [&](const std::string& w) { return word_in_row(src, row, columns, w, fuzzy); });
 }
 } // namespace table_detail
 
@@ -112,7 +112,7 @@ inline bool row_matches(const TableSource& src, size_t row, std::span<const size
 // simplify: a full pass per text change; scan only the rows still shown when the text grows,
 // when perf_lab's 100k rows need it.
 inline std::vector<size_t> matching_rows(const TableSource& src, std::span<const size_t> columns,
-                                         std::string_view text) {
+                                         std::string_view text, bool fuzzy = false) {
     auto words = table_detail::filter_words(text);
     std::vector<size_t> rows;
     if (words.empty()) {
@@ -121,7 +121,7 @@ inline std::vector<size_t> matching_rows(const TableSource& src, std::span<const
         return rows;
     }
     for (size_t r = 0; r < src.row_count(); ++r)
-        if (table_detail::row_matches(src, r, columns, words)) rows.push_back(r);
+        if (table_detail::row_matches(src, r, columns, words, fuzzy)) rows.push_back(r);
     return rows;
 }
 
@@ -192,6 +192,11 @@ inline Field<std::string>& filter_field(TableState& ts) { return ts.app_filter ?
 inline const std::string& filter_text(const TableState& ts) {
     return ts.app_filter ? ts.app_filter->get() : ts.filter.get();
 }
+// Whether the filter matches letters in order: the app's field when it gave one.
+inline Field<bool>& fuzzy_field(TableState& ts) { return ts.app_fuzzy ? *ts.app_fuzzy : ts.filter_fuzzy; }
+inline bool filter_is_fuzzy(const TableState& ts) {
+    return ts.app_fuzzy ? ts.app_fuzzy->get() : ts.filter_fuzzy.get();
+}
 
 // The rank of a row the filter hides.
 inline constexpr size_t hidden_row = static_cast<size_t>(-1);
@@ -204,7 +209,7 @@ inline void rank_order(TableState& ts, size_t hidden) {
 
 // The matching rows, in sort order when sorted: the view of a filtered table.
 inline void filter_order(TableState& ts, std::optional<SortSpec> spec) {
-    ts.order = matching_rows(ts.source, shown_columns(ts), filter_text(ts));
+    ts.order = matching_rows(ts.source, shown_columns(ts), filter_text(ts), filter_is_fuzzy(ts));
     if (spec) {
         ts.keys = sort_keys(ts.source, spec->column);
         std::ranges::stable_sort(ts.order, row_less(ts.keys, spec->descending));
@@ -229,11 +234,13 @@ inline void refresh_order(TableState& ts) {
     if (spec && spec->column >= ts.columns()) spec.reset();
     if (!table_detail::filter_words(filter_text(ts)).empty()) {
         if (ts.filtered && !ts.order_stale && ts.order_spec == spec && ts.order_filter == filter_text(ts)
+            && ts.order_fuzzy == filter_is_fuzzy(ts)
             && ts.changed_rows.empty() && ts.rank.size() == ts.row_count())
             return;
         table_detail::filter_order(ts, spec);
         ts.order_spec = spec;
         ts.order_filter = filter_text(ts);
+        ts.order_fuzzy = filter_is_fuzzy(ts);
         ts.order_stale = false;
         table_detail::keep_current_shown(ts);
         return;

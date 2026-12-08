@@ -5382,6 +5382,78 @@ def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders()
     assert [r.label for r in b.files.rows()] == ["src", "main.cpp"]
 
 
+def test_a_table_fuzzy_filter_matches_letters_in_order():
+    class Board(prism.Model):
+        readings = prism.table_field(_Readings())
+
+        def view(self, vb):
+            vb.table(self.readings, filter=True, fuzzy=True)
+
+    b = Board()
+    prism._texts(b)  # builds the view, which applies fuzzy=True
+    assert b.readings.filter_fuzzy is True
+    b.readings.filter = "cu"
+    b.readings.filter = "cp"
+    assert "cpu" in prism._texts(b) and "mem" not in prism._texts(b)
+    b.readings.filter = "cu"
+    assert "cpu" in prism._texts(b)
+    b.readings.filter_fuzzy = False
+    assert b.readings.filter_fuzzy is False
+    assert "cpu" not in prism._texts(b)
+
+
+def test_a_table_filter_is_not_fuzzy_unless_asked():
+    class Board(prism.Model):
+        readings = prism.table_field(_Readings())
+
+        def view(self, vb):
+            vb.table(self.readings, filter=True)
+
+    b = Board()
+    assert b.readings.filter_fuzzy is False
+    b.readings.filter_fuzzy = True
+    b.readings.filter = "cu"
+    assert "cpu" in prism._texts(b)
+
+
+def test_a_tree_fuzzy_filter_keeps_the_ancestors_of_a_match():
+    class Src(prism.TreeSource):
+        names = {1: "src", 2: "main.cpp", 3: "util.py"}
+
+        def root_count(self):
+            return 1
+
+        def root_at(self, i):
+            return 1
+
+        def child_count(self, nid):
+            return 2 if nid == 1 else 0
+
+        def child_at(self, nid, i):
+            return 2 + i
+
+        def label(self, nid):
+            return self.names[nid]
+
+        def has_children(self, nid):
+            return nid == 1
+
+    class Browser(prism.Model):
+        files = prism.tree_field(Src())
+
+        def view(self, vb):
+            vb.tree(self.files, detail=False, filter=True, fuzzy=True)
+
+    b = Browser()
+    prism._texts(b)  # builds the view, which applies fuzzy=True
+    assert b.files.filter_fuzzy is True
+    b.files.filter = "mcpp"
+    assert [r.label for r in b.files.rows()] == ["src", "main.cpp"]
+    b.files.filter_fuzzy = False
+    assert b.files.filter_fuzzy is False
+    assert [r.label for r in b.files.rows()] == []
+
+
 def test_a_code_editor_with_a_preview_shows_it_beside_and_its_button_hides_it():
     class Page(prism.Model):
         source = prism.document("# Title\n\nSome text")

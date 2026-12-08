@@ -264,7 +264,10 @@ void ViewBuilder::handle() {
 void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
     if (!filter) return tree_rows(ctrl, detail);
     vstack([&] {
-        widget(ctrl.filter);
+        hstack([&] {
+            widget(ctrl.filter);
+            widget(ctrl.fuzzy_button);
+        });
         tree_rows(ctrl, detail);
     });
 }

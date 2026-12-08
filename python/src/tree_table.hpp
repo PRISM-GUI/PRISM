@@ -261,6 +261,8 @@ struct SlotTable : SlotBase {
     Field<std::int64_t> revision{0};   // refresh() bumps it: the table re-reads the source
     Field<std::vector<std::size_t>> columns{};   // the columns shown, in order; empty: all
     Field<std::string> filter{};   // the filter box's text, when the view shows one
+    Field<bool> filter_fuzzy{};    // its ~ button
+    bool fuzzy_seeded = false;     // vb.table(fuzzy=True) runs on every view build: seed it once
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
     void build(ViewBuilder& vb) override { vb.table(data).depends_on(revision).columns(columns); }
@@ -293,6 +295,16 @@ struct BoundTable {
         if (!slot) return;
         auto* s = slot;
         list_op_dispatch(owner, [s, text = std::move(text)] { s->filter.set(text); });
+    }
+    bool get_filter_fuzzy() const {
+        if (!slot) return false;
+        auto* s = slot;
+        return dispatch_sync_read<bool>([s] { return s->filter_fuzzy.get(); });
+    }
+    void set_filter_fuzzy(bool on) {
+        if (!slot) return;
+        auto* s = slot;
+        list_op_dispatch(owner, [s, on] { s->filter_fuzzy.set(on); });
     }
     void set_columns(std::vector<std::size_t> shown) {
         if (!slot) return;
@@ -329,6 +341,7 @@ static nb::list tree_rows_to_pylist(const std::vector<prism::ui::TreeRow>& rows)
 struct BoundTree {
     std::shared_ptr<SlotBase> owner;
     prism::ui::TreeController* ctrl = nullptr;
+    bool fuzzy_seeded = false;   // vb.tree(fuzzy=True) runs on every view build: seed it once
     void refresh(){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p](){ p->refresh(); }); } }
     nb::list rows(){
         if(!ctrl) return nb::list();
@@ -356,6 +369,16 @@ struct BoundTree {
             box.value = text;
             p->filter.set(box);
         });
+    }
+    bool get_filter_fuzzy() const {
+        if (!ctrl) return false;
+        auto* p = ctrl;
+        return dispatch_sync_read<bool>([p] { return p->filter_fuzzy.get(); });
+    }
+    void set_filter_fuzzy(bool on) {
+        if (!ctrl) return;
+        auto* p = ctrl;
+        list_op_dispatch(owner, [p, on] { p->filter_fuzzy.set(on); });
     }
     // The current node and every selected one (Ctrl/Shift-click, Shift+arrows), in row order.
     std::optional<prism::ui::TreeNodeId> get_selected() const {

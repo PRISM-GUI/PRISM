@@ -289,21 +289,21 @@ inline void flatten_node(const TreeSource& source, TreeNodeId id, int depth,
 // simplify: walks the whole tree on each filter change; a source of ~100k nodes wants an index.
 inline bool flatten_matching(const TreeSource& source, TreeNodeId id, int depth,
                              std::span<const std::string> words, const std::set<TreeNodeId>& expanded,
-                             const std::set<TreeNodeId>& selected, std::vector<TreeRow>& out) {
+                             const std::set<TreeNodeId>& selected, bool fuzzy, std::vector<TreeRow>& out) {
     const size_t at = out.size();
     out.push_back(make_row(source, id, depth, expanded, selected));
     bool holds = false;
     if (out[at].has_children) {
         size_t n = source.child_count(id);
         for (size_t i = 0; i < n; ++i)
-            holds = flatten_matching(source, source.child_at(id, i), depth + 1, words, expanded, selected, out) || holds;
+            holds = flatten_matching(source, source.child_at(id, i), depth + 1, words, expanded, selected, fuzzy, out) || holds;
     }
     if (holds) {
         out[at].expanded = true;
         return true;
     }
     out.resize(at + 1);
-    if (!filter_match::holds_words(out[at].label, words)) {
+    if (!filter_match::holds_words(out[at].label, words, fuzzy)) {
         out.pop_back();
         return false;
     }
@@ -329,18 +329,20 @@ inline std::vector<TreeRow> visible_rows(const TreeSource& source,
 // The rows a filter leaves: every row when it has no words.
 inline std::vector<TreeRow> filtered_rows(const TreeSource& source, std::string_view filter,
                                           const std::set<TreeNodeId>& expanded,
-                                          const std::set<TreeNodeId>& selected = {}) {
+                                          const std::set<TreeNodeId>& selected = {}, bool fuzzy = false) {
     const auto words = filter_match::filter_words(filter);
     if (words.empty()) return visible_rows(source, expanded, selected);
     std::vector<TreeRow> rows;
     size_t n = source.root_count();
     for (size_t i = 0; i < n; ++i)
-        tree_detail::flatten_matching(source, source.root_at(i), 0, words, expanded, selected, rows);
+        tree_detail::flatten_matching(source, source.root_at(i), 0, words, expanded, selected, fuzzy, rows);
     return rows;
 }
 
 // Where a dragged tree node goes, relative to the node it is dropped on.
 enum class TreeDrop { Before, After, Inside };
+
+inline Button fuzzy_toggle(bool on) { return Button{.text = "~", .primary = false, .checked = on}; }
 
 class TreeController {
 public:
@@ -353,6 +355,13 @@ public:
             refresh();
         });
         follow_filter_ = filter.on_change().connect([this](const TextField<>&) { refresh(); });
+        follow_fuzzy_ = filter_fuzzy.on_change().connect([this](bool on) {
+            if (fuzzy_button.get().checked != std::optional{on}) fuzzy_button.set(fuzzy_toggle(on));
+            refresh();
+        });
+        follow_fuzzy_button_ = fuzzy_button.on_change().connect([this](const Button& b) {
+            if (b.checked && *b.checked != filter_fuzzy.get()) filter_fuzzy.set(*b.checked);
+        });
         refresh();
     }
 
@@ -363,6 +372,10 @@ public:
     // The filter box's text (vb.tree(ctrl, detail, true) shows it): the rows shown are the nodes
     // whose label holds every word, in any case, and the nodes holding them.
     Field<TextField<>> filter{TextField<>{.placeholder = "Filter"}};
+    // With filter_fuzzy the words match as letters in order ("mcpp": main.cpp) instead of as
+    // substrings; fuzzy_button is the ~ toggle beside the box, kept in step with it.
+    Field<bool> filter_fuzzy{};
+    Field<Button> fuzzy_button{fuzzy_toggle(false)};
     // A double click or Enter on a row: open it (as opposed to selecting it).
     core::SenderHub<TreeNodeId> activated;
     // What a double click and Enter do: activate the row (a file tree opening files), or, by
@@ -398,7 +411,8 @@ public:
 
     void refresh() {
         auto sel = selection.get();
-        auto fresh = filtered_rows(source_, filter.get().value, expanded_, std::set<TreeNodeId>(sel.begin(), sel.end()));
+        auto fresh = filtered_rows(source_, filter.get().value, expanded_, std::set<TreeNodeId>(sel.begin(), sel.end()),
+                                  filter_fuzzy.get());
         if (rename_)
             for (auto& r : fresh)
                 if (r.id == rename_->first) r.rename = rename_->second;
@@ -748,6 +762,8 @@ private:
     bool setting_current_ = false;
     Connection follow_;
     Connection follow_filter_;
+    Connection follow_fuzzy_;
+    Connection follow_fuzzy_button_;
 };
 
 #if __cpp_impl_reflection

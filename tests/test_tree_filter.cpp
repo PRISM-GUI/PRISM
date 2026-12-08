@@ -118,3 +118,39 @@ TEST_CASE("vb.tree with a filter shows the box above the rows") {
     CHECK(shows(*snap, "Filter"));
     CHECK(shows(*snap, "proj"));
 }
+
+TEST_CASE("a fuzzy filter keeps the rows holding the letters in order, and their folders") {
+    Files files;
+    TreeController c(wrap_tree_storage(files));
+    type_filter(c, "mcpp");
+    CHECK(c.rows.size() == 0);
+
+    c.filter_fuzzy.set(true);
+    CHECK(labels(c) == Labels{"proj", "src", "main.cpp"});
+    CHECK(c.rows[1].expanded);
+
+    c.filter_fuzzy.set(false);
+    CHECK(c.rows.size() == 0);
+}
+
+TEST_CASE("the tree's ~ button flips the fuzzy filter") {
+    Files files;
+    TreeController c(wrap_tree_storage(files));
+    type_filter(c, "mcpp");
+    auto button = c.fuzzy_button.get();
+    CHECK(button.checked == std::optional<bool>{false});
+    Widget<Button>::press(c.fuzzy_button);
+    CHECK(c.filter_fuzzy.get());
+    CHECK(labels(c) == Labels{"proj", "src", "main.cpp"});
+    c.filter_fuzzy.set(false);
+    CHECK(c.fuzzy_button.get().checked == std::optional<bool>{false});
+}
+
+TEST_CASE("vb.tree with a filter shows the ~ button") {
+    Filtered model;
+    WidgetTree tree{model};
+    static_cast<void>(tree.build_snapshot(400, 300, 1));
+    tree.clear_dirty();
+    auto snap = tree.build_snapshot(400, 300, 2);
+    CHECK(shows(*snap, "~"));
+}

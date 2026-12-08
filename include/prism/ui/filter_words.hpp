@@ -10,6 +10,8 @@
 #include <string_view>
 #include <vector>
 
+#include <prism/text/fuzzy.hpp>
+
 namespace prism::ui::filter_match {
 
 // ASCII case fold; every other byte unchanged.
@@ -34,10 +36,16 @@ inline std::vector<std::string> filter_words(std::string_view text) {
     return words;
 }
 
-// Whether every one of `words` (lower-cased) is in `text`, ignoring ASCII case.
-inline bool holds_words(std::string_view text, std::span<const std::string> words) {
-    const auto lower = lower_ascii(text);
-    return std::ranges::all_of(words, [&](const std::string& w) { return lower.find(w) != std::string::npos; });
+// Whether `text` holds `word` (lower-cased), ignoring ASCII case: as a substring, or with
+// `fuzzy` as letters in order (text::fuzzy_match).
+inline bool holds_word(std::string_view text, const std::string& word, bool fuzzy) {
+    if (fuzzy) return text::fuzzy_score(word, text).has_value();
+    return lower_ascii(text).find(word) != std::string::npos;
+}
+
+// Whether every one of `words` (lower-cased) is in `text`.
+inline bool holds_words(std::string_view text, std::span<const std::string> words, bool fuzzy = false) {
+    return std::ranges::all_of(words, [&](const std::string& w) { return holds_word(text, w, fuzzy); });
 }
 
 } // namespace prism::ui::filter_match

@@ -88,6 +88,14 @@ inline bool on_clear_button(const TableState& ts, Point local) {
     return !filter_text(ts).empty() && local.x.raw() >= ts.viewport_w.raw() - ts.row_height.raw();
 }
 
+// The ~ button: the one row left of the clear button.
+inline bool on_fuzzy_button(const TableState& ts, Point local) {
+    const float h = ts.row_height.raw(), x = local.x.raw(), w = ts.viewport_w.raw();
+    return x >= w - 2.f * h && x < w - h;
+}
+
+inline void toggle_fuzzy(TableState& ts) { fuzzy_field(ts).set(!filter_is_fuzzy(ts)); }
+
 inline void begin_filter_edit(TableState& ts) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);
     const auto& text = filter_text(ts);
@@ -100,6 +108,10 @@ inline void set_filter(TableState& ts, TextEdit edit) {
 }
 
 inline TableInputResult filter_press(TableState& ts, Point local) {
+    if (on_fuzzy_button(ts, local)) {
+        toggle_fuzzy(ts);
+        return {true, CursorShape::Default};
+    }
     if (on_clear_button(ts, local)) {
         filter_field(ts).set("");
         if (ts.filter_edit) ts.filter_edit = TextEdit{};
@@ -125,6 +137,8 @@ inline TableInputResult filter_key(TableState& ts, const KeyPress& kp) {
     if (kp.key == keys::escape) {
         if (e.text.empty()) ts.filter_edit.reset();
         else set_filter(ts, TextEdit{});
+    } else if (kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl)) {
+        toggle_fuzzy(ts);
     } else if (kp.key == keys::down || kp.key == keys::enter) {
         leave_filter_for_rows(ts);
     } else if (kp.key == keys::home || kp.key == keys::end) {

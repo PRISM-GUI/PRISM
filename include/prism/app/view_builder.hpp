@@ -374,18 +374,30 @@ public:
         }
         // A filter box above the header: the rows shown are those holding every word typed, in
         // some shown column (case-insensitive). Ctrl+F in the table goes to it.
-        TableBuilder& filter() {
-            if (node_ref.table_state) node_ref.table_state->filter_shown = true;
+        // `fuzzy`: the ~ button starts on (words match as letters in order, "gw": get_widget).
+        TableBuilder& filter(bool fuzzy = false) {
+            if (auto ts = node_ref.table_state) {
+                ts->filter_shown = true;
+                ts->filter_fuzzy.set(fuzzy);
+            }
             return *this;
         }
         // The same box, its text kept in the app's `text`: setting `text` filters the rows.
-        TableBuilder& filter(Field<std::string>& text) {
+        TableBuilder& filter(Field<std::string>& text, bool fuzzy = false) {
             placed_ref.insert(&text);
             node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(text));
             if (auto ts = node_ref.table_state) {
                 ts->filter_shown = true;
                 ts->app_filter = &text;
+                ts->filter_fuzzy.set(fuzzy);
             }
+            return *this;
+        }
+        // The ~ button's state kept in the app's `on`: setting it switches the filter.
+        TableBuilder& fuzzy(Field<bool>& on) {
+            placed_ref.insert(&on);
+            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(on));
+            if (auto ts = node_ref.table_state) ts->app_fuzzy = &on;
             return *this;
         }
         // Initial sort; the user changes it by clicking a header.

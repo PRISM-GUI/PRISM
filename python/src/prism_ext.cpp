@@ -640,7 +640,10 @@ static void bind_tree_table(nb::module_& m) {
                      "header rewrites it; setting it hides or reorders columns. Any thread.")
         .def_prop_rw("filter", &BoundTable::get_filter, &BoundTable::set_filter,
                      "The filter box's text (vb.table(..., filter=True)): the rows shown hold every "
-                     "word of it, in some shown column, ignoring case. Setting it filters. Any thread.");
+                     "word of it, in some shown column, ignoring case. Setting it filters. Any thread.")
+        .def_prop_rw("filter_fuzzy", &BoundTable::get_filter_fuzzy, &BoundTable::set_filter_fuzzy,
+                     "Whether the filter matches letters in order (\"gw\": get_widget) instead of "
+                     "substrings: the ~ button's state. Any thread.");
 
     nb::class_<BoundTree>(m, "BoundTree", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's tree field. refresh() may be called "
@@ -652,6 +655,9 @@ static void bind_tree_table(nb::module_& m) {
                      "The filter box's text (vb.tree(..., filter=True)): the rows shown are the nodes "
                      "whose label holds every word of it, ignoring case, and the nodes holding them. "
                      "Setting it filters. Any thread.")
+        .def_prop_rw("filter_fuzzy", &BoundTree::get_filter_fuzzy, &BoundTree::set_filter_fuzzy,
+                     "Whether the filter matches letters in order (\"mcpp\": main.cpp) instead of "
+                     "substrings: the ~ button's state. Any thread.")
         .def_prop_rw("selected", &BoundTree::get_selected, &BoundTree::set_selected,
                      "The current node's id (None: none). Setting it selects that node alone. Any thread.")
         .def_prop_ro("selection", &BoundTree::selection,
@@ -794,7 +800,7 @@ static void bind_view(nb::module_& m) {
              "(no space, no input). drag: a callable giving the Python object a drag from this "
              "widget carries (None: nothing to drag). drop: callable(value, x, y) for objects "
              "dropped here, of type accepts (a type or tuple of types; any object if None).")
-        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter) {
+        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter, bool fuzzy) {
                 if (!nb::isinstance<BoundTable>(h)) throw nb::type_error("ViewBuilder.table: needs a prism.table_field() handle");
                 auto* s = nb::cast<BoundTable&>(h).slot;
                 if (!s) throw nb::value_error("ViewBuilder.table: handle is not bound to a Model");
@@ -802,12 +808,14 @@ static void bind_view(nb::module_& m) {
                 std::move(t).depends_on(s->revision);
                 std::move(t).columns(s->columns);
                 if (!sort_column.is_none()) std::move(t).sort(nb::cast<std::size_t>(sort_column), descending);
-                if (filter) std::move(t).filter(s->filter);
+                if (fuzzy && !std::exchange(s->fuzzy_seeded, true)) s->filter_fuzzy.set(true);
+                if (filter) std::move(t).filter(s->filter).fuzzy(s->filter_fuzzy);
             }, nb::arg("handle"), nb::arg("sort_column") = nb::none(), nb::arg("descending") = false,
-             nb::arg("filter") = false,
+             nb::arg("filter") = false, nb::arg("fuzzy") = false,
              "A table over the handle's Python source; sorted by sort_column if given (the user can "
              "click a header to sort too). filter: a box above the header; the rows shown hold every "
-             "word typed there (the handle's filter holds the text).")
+             "word typed there (the handle's filter holds the text). fuzzy: the filter's ~ button "
+             "starts on (letters in order instead of substrings; the handle's filter_fuzzy).")
         .def("tabs", [](ViewBuilder& vb, nb::object h, nb::list pages) {
                 if (!nb::isinstance<BoundTabs>(h)) throw nb::type_error("ViewBuilder.tabs: needs a prism.tabs() handle");
                 std::vector<std::pair<std::string, std::shared_ptr<PyHolder>>> built;
@@ -975,12 +983,13 @@ static void bind_view(nb::module_& m) {
              "diagram alive.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
-        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter){ py_tree_dispatch(vb, h, detail, filter); },
-             nb::arg("handle"), nb::arg("detail") = true, nb::arg("filter") = false,
+        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy){ py_tree_dispatch(vb, h, detail, filter, fuzzy); },
+             nb::arg("handle"), nb::arg("detail") = true, nb::arg("filter") = false, nb::arg("fuzzy") = false,
              "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "
              "only, without the panel describing the selected row. ``filter=True``: a box above the "
              "rows; they show the nodes whose label holds every word typed there, and the nodes "
-             "holding them (the handle's filter holds the text).")
+             "holding them (the handle's filter holds the text). ``fuzzy=True``: the ~ button starts on "
+             "(letters in order instead of substrings).")
         .def("hstack", [](ViewBuilder& vb, nb::args args){
             // hstack(handle1, handle2, ...) -> Row container with those widgets
             // single callable arg -> container with callable body (for lambda capturing vb)

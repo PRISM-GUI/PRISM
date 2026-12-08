@@ -7,6 +7,7 @@
 #include <prism/app/table_input.hpp>
 #include <prism/app/widget_tree.hpp>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -331,4 +332,126 @@ TEST_CASE("narrowing a scrolled table brings the scroll back into range") {
     doc.text.set("b");
     (void)tree.build_snapshot(400, 300, 1);
     CHECK(ts.scroll_y.raw() == 0.f);   // two rows fit: nothing to scroll
+}
+
+namespace {
+struct Idents {
+    std::vector<std::string> name = {"get_widget", "glow", "button"};
+    size_t column_count() const { return 1; }
+    size_t row_count() const { return name.size(); }
+    std::string_view header(size_t) const { return "Name"; }
+    std::string cell_text(size_t r, size_t) const { return name[r]; }
+};
+TableState idents_state(Idents& data) {
+    TableState ts;
+    ts.source = wrap_column_storage(data);
+    ts.column_count = data.column_count();
+    ts.filter_shown = true;
+    ts.row_height = Height{24.f};
+    ts.viewport_w = Width{300.f};
+    ts.viewport_h = Height{152.f};
+    refresh_order(ts);
+    return ts;
+}
+} // namespace
+
+TEST_CASE("a fuzzy filter keeps the rows holding the letters in order") {
+    Idents data;
+    auto ts = idents_state(data);
+    filter_field(ts).set("gw");
+    CHECK(shown(ts).empty());
+    ts.filter_fuzzy.set(true);
+    CHECK(shown(ts) == std::vector<size_t>{0, 1});
+}
+
+TEST_CASE("every word of a fuzzy filter must match") {
+    Idents data;
+    auto ts = idents_state(data);
+    ts.filter_fuzzy.set(true);
+    filter_field(ts).set("gw btn");
+    CHECK(shown(ts).empty());
+    filter_field(ts).set("gw wdgt");
+    CHECK(shown(ts) == std::vector<size_t>{0});
+}
+
+TEST_CASE("Alt+Z in the box flips the fuzzy filter") {
+    Idents data;
+    auto ts = idents_state(data);
+    click(ts, 50, 10);
+    type(ts, "gw");
+    CHECK(shown(ts).empty());
+    press(ts, keys::z, mods::alt);
+    CHECK(ts.filter_fuzzy.get());
+    CHECK(shown(ts) == std::vector<size_t>{0, 1});
+    press(ts, keys::z, mods::alt);
+    CHECK_FALSE(ts.filter_fuzzy.get());
+    CHECK(shown(ts).empty());
+}
+
+TEST_CASE("a click on the ~ button flips the fuzzy filter and keeps the box's text") {
+    Idents data;
+    auto ts = idents_state(data);
+    filter_field(ts).set("gw");
+    click(ts, 300 - 24 - 12, 10);
+    CHECK(ts.filter_fuzzy.get());
+    CHECK(filter_text(ts) == "gw");
+    CHECK(shown(ts) == std::vector<size_t>{0, 1});
+}
+
+TEST_CASE("the ~ button is drawn, filled with the accent while fuzzy is on") {
+    Idents data;
+    auto ts = idents_state(data);
+    const auto painted = [&] {
+        DrawList dl;
+        app::paint_filter_box(dl, ts, Theme{});
+        return dl;
+    };
+    const auto has_accent = [](const DrawList& dl) {
+        return std::ranges::any_of(dl.commands, [](const auto& c) {
+            auto* f = std::get_if<render::FilledRect>(&c);
+            auto* r = std::get_if<render::RoundedRect>(&c);
+            return (f && f->color == Theme{}.accent) || (r && r->color == Theme{}.accent);
+        });
+    };
+    const auto has_tilde = [](const DrawList& dl) {
+        return std::ranges::any_of(dl.commands, [](const auto& c) {
+            auto* t = std::get_if<TextCmd>(&c);
+            return t && t->text == "~";
+        });
+    };
+    CHECK(has_tilde(painted()));
+    CHECK_FALSE(has_accent(painted()));
+    ts.filter_fuzzy.set(true);
+    CHECK(has_accent(painted()));
+}
+
+namespace {
+struct FuzzyBoxed {
+    Idents data;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).filter(true); }
+};
+struct FuzzyOwned {
+    Idents data;
+    Field<std::string> text;
+    Field<bool> fuzzy;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).filter(text).fuzzy(fuzzy); }
+};
+} // namespace
+
+TEST_CASE("filter(true) starts with the fuzzy filter on") {
+    FuzzyBoxed m;
+    WidgetTree tree{m};
+    (void)tree.build_snapshot(400, 300, 1);
+    CHECK(table_of(tree).filter_fuzzy.get());
+}
+
+TEST_CASE("the app's fuzzy field drives the filter") {
+    FuzzyOwned m;
+    WidgetTree tree{m};
+    (void)tree.build_snapshot(400, 300, 1);
+    auto& ts = table_of(tree);
+    m.text.set("gw");
+    CHECK(shown(ts).empty());
+    m.fuzzy.set(true);
+    CHECK(shown(ts) == std::vector<size_t>{0, 1});
 }
