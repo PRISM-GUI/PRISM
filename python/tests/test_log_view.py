@@ -128,3 +128,26 @@ def test_a_link_callback_may_clear_the_document():
     prism._click(m, "a.c:7")
     assert got == ["a.c:7"]
     assert m.doc.text == ""
+
+
+def test_link_click_reaches_python_from_a_docked_panel():
+    class Ide(prism.Model):
+        files = prism.field("FILES")
+        doc = prism.document()
+        layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"), prism.dock_group("log")))
+
+        def view(self, vb):
+            vb.dock(
+                self.layout,
+                [
+                    ("files", "Files", lambda p: p.widget(self.files)),
+                    ("log", "Log", lambda p: p.log_view(self.doc)),
+                ],
+            )
+
+    got = []
+    m = Ide()
+    m.doc.set_link_click(got.append)
+    m.doc.append([prism.AnsiDecoder().line("see \x1b]8;;a.c:7\x1b\\a.c:7\x1b]8;;\x1b\\")])
+    prism._click(m, "a.c:7")
+    assert got == ["a.c:7"]
