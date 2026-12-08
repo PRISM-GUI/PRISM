@@ -20,7 +20,13 @@ namespace prism::text {
 struct FindOptions {
     bool case_sensitive = true;
     bool whole_word = false;   // not inside a longer word (letters, digits, _)
+    bool fuzzy = false;        // whole words the needle's letters spell in order (text/fuzzy.hpp); the
+                               // two flags above are ignored, and replace_all replaces nothing
 };
+
+// find_all stops here.
+// simplify: the find bar shows "10000+"; counting further belongs to an incremental search.
+inline constexpr std::size_t find_limit = 10000;
 
 [[nodiscard]] std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options = {});
 

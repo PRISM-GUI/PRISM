@@ -5,6 +5,8 @@
 #include <prism/text/find.hpp>
 
 #include <string>
+#include <string_view>
+#include <vector>
 
 using namespace prism::text;
 
@@ -51,4 +53,62 @@ TEST_CASE("matches do not overlap: the next search starts after a match") {
     auto hits = find_all(doc, "aa");
     REQUIRE(hits.size() == 2);
     CHECK(hits[1] == Range{{0, 2}, {0, 4}});
+}
+
+namespace {
+std::vector<std::string> words_found(const Document& doc, std::string_view needle) {
+    std::vector<std::string> out;
+    for (const auto& r : find_all(doc, needle, {.fuzzy = true}))
+        out.push_back(doc[r.begin.block].text.substr(r.begin.byte, r.end.byte - r.begin.byte));
+    return out;
+}
+} // namespace
+
+TEST_CASE("fuzzy find matches whole words, in order") {
+    Document doc{"int get_widget = gridWidth + glow;"};
+    CHECK(words_found(doc, "gw") == std::vector<std::string>{"get_widget", "gridWidth"});   // not glow: w is mid-word
+    CHECK(find_all(doc, "gw", {.fuzzy = true}).front() == Range{{0, 4}, {0, 14}});
+}
+
+TEST_CASE("fuzzy find ignores case_sensitive and whole_word") {
+    Document doc{"getWidget"};
+    CHECK(find_all(doc, "GW", {.case_sensitive = true, .whole_word = true, .fuzzy = true}).size() == 1);
+}
+
+TEST_CASE("fuzzy find on real code") {
+    Document doc{
+        "Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc) {\n"
+        "    follow_ = doc_.on_change().connect([this](const Change& c) {\n"
+        "        caret_ = clamp_after(caret_, c);\n"
+        "        anchor_ = clamp_after(anchor_, c);\n"
+        "        completing_.reset();\n"
+        "        view.marks = marks();\n"
+        "    });\n"
+        "    completion_refresh_ = doc_.on_completion_refresh().connect([this] {\n"
+        "        if (completing_) complete(true);\n"
+        "    });\n"
+        "void Editor::set_caret(Position p, bool extend) {\n"
+        "    const bool dropped = c.inserted == 0 && p.block >= c.first;\n"
+        "}\n"};
+    CHECK(words_found(doc, "setcar") == std::vector<std::string>{"set_caret"});
+    CHECK(words_found(doc, "cmpl") == std::vector<std::string>{"completing_", "completion_refresh_", "on_completion_refresh",
+                                                                  "completing_", "complete"});
+    CHECK(words_found(doc, "clmp") == std::vector<std::string>{"clamp_after", "clamp_after"});
+    CHECK(words_found(doc, "dd").empty());     // d ... d far apart in "dropped" is not a match
+    CHECK(words_found(doc, "ow").empty());     // o in "options", w nowhere near
+    CHECK(words_found(doc, "ce").empty());     // c ... e scattered across "const", "extend" words
+}
+
+TEST_CASE("replace_all refuses fuzzy") {
+    Document doc{"get_widget gridWidth"};
+    CHECK(replace_all(doc, "gw", "x", {.fuzzy = true}) == 0);
+    CHECK(doc.text() == "get_widget gridWidth");
+}
+
+TEST_CASE("find_all stops at find_limit") {
+    std::string text;
+    for (std::size_t i = 0; i < find_limit + 5; ++i) text += i ? "\na" : "a";
+    Document doc{text};
+    CHECK(find_all(doc, "a").size() == find_limit);
+    CHECK(find_all(doc, "a", {.fuzzy = true}).size() == find_limit);
 }
