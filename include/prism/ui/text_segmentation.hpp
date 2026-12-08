@@ -22,30 +22,6 @@ namespace prism::ui {
 
 namespace segmentation_detail {
 
-#if defined(PRISM_SIMPLE_SEGMENTATION)
-// ---- the table-free segmentation (meson option line_breaking=simple) ----
-//
-// A character is one UTF-8 code point: combining marks and emoji sequences are not joined, so the
-// caret steps once per code point. A line may start after a space or a hyphen, before and after a
-// CJK ideograph, at a newline and at the end — the rules of UAX #14 that the tables add to these
-// (numbers, punctuation, kinsoku, …) are not applied. Sized for a small board, not for a word
-// processor: ~100 KiB of tables less than the Unicode path.
-inline constexpr char kBreak = 1;
-inline constexpr char kNoBreak = 0;
-
-inline bool utf8_continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0U) == 0x80U; }
-
-inline void init() {}
-
-// One mark per byte, at the last byte of each character (the same shape libunibreak's marks have).
-inline std::vector<char> grapheme_marks(std::string_view s) {
-    std::vector<char> marks(s.size(), kNoBreak);
-    for (std::size_t i = 0; i + 1 < s.size(); ++i)
-        if (!utf8_continuation(s[i + 1])) marks[i] = kBreak;
-    if (!s.empty()) marks[s.size() - 1] = kBreak;
-    return marks;
-}
-
 inline std::uint32_t codepoint_at(std::string_view s, std::size_t at, std::size_t *length) {
     const auto b0 = static_cast<unsigned char>(s[at]);
     if (b0 < 0x80U) {
@@ -76,6 +52,35 @@ inline std::uint32_t codepoint_at(std::string_view s, std::size_t at, std::size_
 inline bool is_ideograph(std::uint32_t cp) {
     return (cp >= 0x2E80U && cp <= 0x9FFFU) || (cp >= 0xF900U && cp <= 0xFAFFU) || (cp >= 0x20000U && cp <= 0x3FFFFU);
 }
+
+// A CJK ideograph or kana: a letter, though UAX #29 makes each one its own word (Word_Break
+// Other). CJK Symbols and Punctuation (。、「」) are not letters.
+inline bool is_cjk_letter(std::uint32_t cp) { return is_ideograph(cp) && !(cp >= 0x3000U && cp <= 0x303FU); }
+
+#if defined(PRISM_SIMPLE_SEGMENTATION)
+// ---- the table-free segmentation (meson option line_breaking=simple) ----
+//
+// A character is one UTF-8 code point: combining marks and emoji sequences are not joined, so the
+// caret steps once per code point. A line may start after a space or a hyphen, before and after a
+// CJK ideograph, at a newline and at the end — the rules of UAX #14 that the tables add to these
+// (numbers, punctuation, kinsoku, …) are not applied. Sized for a small board, not for a word
+// processor: ~100 KiB of tables less than the Unicode path.
+inline constexpr char kBreak = 1;
+inline constexpr char kNoBreak = 0;
+
+inline bool utf8_continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0U) == 0x80U; }
+
+inline void init() {}
+
+// One mark per byte, at the last byte of each character (the same shape libunibreak's marks have).
+inline std::vector<char> grapheme_marks(std::string_view s) {
+    std::vector<char> marks(s.size(), kNoBreak);
+    for (std::size_t i = 0; i + 1 < s.size(); ++i)
+        if (!utf8_continuation(s[i + 1])) marks[i] = kBreak;
+    if (!s.empty()) marks[s.size() - 1] = kBreak;
+    return marks;
+}
+
 #else
 // ---- libunibreak (the default) ----
 inline constexpr char kBreak = GRAPHEMEBREAK_BREAK;
@@ -161,8 +166,8 @@ inline std::vector<bool> line_break_opportunities(std::string_view s) {
 }
 
 // Whether one UTF-8 character `ch` belongs to a word: a letter, a digit, a combining mark or a
-// connector such as `_` (not punctuation, a symbol or a space). Asked of UAX #29: no word boundary
-// falls between "a" and the character.
+// connector such as `_`, a CJK ideograph or kana (not punctuation, a symbol or a space). Asked of
+// UAX #29: no word boundary falls between "a" and the character, or it is a CJK letter.
 // simplify: with line_breaking=simple every non-ASCII character counts as a letter (no tables).
 inline bool is_word_character(std::string_view ch) {
     const auto c = ch.empty() ? '\0' : ch[0];
@@ -177,7 +182,8 @@ inline bool is_word_character(std::string_view ch) {
     std::copy_n(ch.begin(), n, s.begin() + 1);
     std::array<char, 8> marks{};
     set_wordbreaks_utf8(reinterpret_cast<const utf8_t*>(s.data()), n + 1, nullptr, marks.data());
-    return marks[0] == WORDBREAK_NOBREAK;
+    std::size_t length = 1;
+    return marks[0] == WORDBREAK_NOBREAK || segmentation_detail::is_cjk_letter(segmentation_detail::codepoint_at(ch, 0, &length));
 #endif
 }
 

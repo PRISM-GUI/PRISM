@@ -147,6 +147,18 @@ TEST_CASE("Ctrl+Backspace and Ctrl+Delete take a word, not its quotes; a double 
     CHECK(d.ed.selected_text() == "hello");
 }
 
+#if !defined(PRISM_SIMPLE_SEGMENTATION)
+TEST_CASE("a run of Chinese or kana is one word; CJK punctuation ends it") {
+    Rig r{"\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82\xE3\x81\x82\xE3\x81\x84"};   // 日本語。あい
+    r.ed.set_caret({0, 0});
+    r.key(keys::right, mods::ctrl);
+    CHECK(r.ed.caret() == Position{0, 9});    // after 日本語, before 。
+    r.ed.set_caret({0, 18});
+    r.key(keys::backspace, mods::ctrl);
+    CHECK(r.doc.text() == "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x80\x82");
+}
+#endif
+
 TEST_CASE("up and down keep the column, even through a shorter line") {
     Rig r{"abcdef\nab\nabcdef"};
     r.ed.set_caret({0, 5});
