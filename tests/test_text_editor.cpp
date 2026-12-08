@@ -50,7 +50,9 @@ struct Rig {
     void draw() {
         render::DrawList dl;
         ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+        ed.draw_find_bar(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
     }
+    void click_at(core::Rect r) { click(r.origin.x.raw() + r.extent.w.raw() / 2.f, r.origin.y.raw() + r.extent.h.raw() / 2.f); }
     void key(int32_t k, uint16_t m = 0) { ed.handle(KeyPress{k, m}, &clip); draw(); }
     void type(std::string_view s) { ed.handle(input::TextInput{std::string(s)}, &clip); draw(); }
     void click(float x, float y, uint8_t clicks = 1, uint16_t m = 0) {
@@ -709,4 +711,114 @@ TEST_CASE("a composition with a box focused stays out of the document") {
     CHECK(r.ed.view.marks->preedit.empty());
     CHECK(r.ed.find_bar()->matches.size() == 1);
     CHECK(r.ed.selection() == Range{{0, 3}, {0, 5}});
+}
+
+// ---- Drawing the bar and its clicks ----
+
+TEST_CASE("the bar sits 8 px from the top right corner, one row tall; two with the replace row") {
+    Rig r{"ab"};
+    r.key(keys::f, mods::ctrl);
+    const core::Rect one = r.ed.find_bar_rect();
+    CHECK(one.origin.y.raw() == 8.f);
+    CHECK(one.origin.x.raw() + one.extent.w.raw() == 400.f - 8.f);
+    CHECK(one.extent.h.raw() > r.ed.completion_row_height());
+    r.key(keys::h, mods::ctrl);
+    CHECK(r.ed.find_bar_rect().extent.h.raw() > one.extent.h.raw() + r.ed.completion_row_height());
+    r.key(keys::escape);
+    CHECK(r.ed.find_bar_rect().extent.w.raw() == 0.f);
+}
+
+TEST_CASE("with a minimap the bar stays left of it") {
+    Rig r{"ab", {.view = {.family = render::FontRole::Mono, .padding = 0, .minimap = true}}};
+    r.key(keys::f, mods::ctrl);
+    const core::Rect bar = r.ed.find_bar_rect();
+    CHECK(bar.origin.x.raw() + bar.extent.w.raw() <= r.ed.view.minimap_left() - 8.f + 0.01f);
+}
+
+TEST_CASE("clicking a toggle flips it and finds the matches again") {
+    Rig r{"Ab ab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    CHECK(r.ed.find_bar()->matches.size() == 2);
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::case_sensitive));
+    CHECK(r.ed.find_bar()->options.case_sensitive);
+    CHECK(r.ed.find_bar()->matches.size() == 1);
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::whole_word));
+    CHECK(r.ed.find_bar()->options.whole_word);
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::fuzzy));
+    CHECK(r.ed.find_bar()->options.fuzzy);
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::fuzzy));
+    CHECK_FALSE(r.ed.find_bar()->options.fuzzy);
+}
+
+TEST_CASE("clicking the arrows steps; the cross closes") {
+    Rig r{"ab\nab\nab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::next));
+    CHECK(r.ed.selection() == Range{{1, 0}, {1, 2}});
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::previous));
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::close));
+    CHECK_FALSE(r.ed.find_bar().has_value());
+}
+
+TEST_CASE("a click in a box focuses it with the caret at the click; a click in the text keeps the bar open") {
+    Rig r{"ab\nab"};
+    r.key(keys::h, mods::ctrl);
+    r.type("abc");
+    const core::Rect box = r.ed.find_part_rect(Editor::FindPart::replacement);
+    r.click(box.origin.x.raw() + 4.f + 10.f, box.origin.y.raw() + 5.f);
+    CHECK(r.ed.find_bar()->focus == FindBar::Focus::replacement);
+    r.type("Z");
+    CHECK(r.ed.find_bar()->replacement.text == "Z");
+    const core::Rect q = r.ed.find_part_rect(Editor::FindPart::query);
+    r.click(q.origin.x.raw() + 4.f + 20.f, q.origin.y.raw() + 5.f);
+    CHECK(r.ed.find_bar()->focus == FindBar::Focus::query);
+    CHECK(r.ed.find_bar()->query.cursor == 2);
+    r.click(30.f, 80.f);
+    CHECK(r.ed.find_bar().has_value());
+    CHECK(r.ed.find_bar()->focus == FindBar::Focus::text);
+}
+
+TEST_CASE("a press in the bar never reaches the text") {
+    Rig r{"ab\nab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    const auto before = r.ed.selection();
+    const core::Rect bar = r.ed.find_bar_rect();
+    r.click(bar.origin.x.raw() + 1.f, bar.origin.y.raw() + 1.f);
+    CHECK(r.ed.selection() == before);
+    CHECK(r.ed.find_bar().has_value());
+}
+
+TEST_CASE("the replace buttons replace one and all; they do nothing while fuzzy") {
+    Rig r{"ab ab"};
+    r.key(keys::h, mods::ctrl);
+    r.type("ab");
+    r.key(keys::tab);
+    r.type("X");
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::replace_one));
+    CHECK(r.doc.text() == "X ab");
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::replace_all));
+    CHECK(r.doc.text() == "X X");
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::fuzzy));
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::replace_all));
+    CHECK(r.doc.text() == "X X");
+}
+
+TEST_CASE("the bar's boxes show the query and the replacement; the count says where the match is") {
+    Rig r{"ab ab"};
+    r.key(keys::h, mods::ctrl);
+    r.type("ab");
+    render::DrawList dl;
+    r.ed.draw_find_bar(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    bool query = false, count = false;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c)) {
+            query = query || t->text == "ab";
+            count = count || t->text == "1 of 2";
+        }
+    CHECK(query);
+    CHECK(count);
 }

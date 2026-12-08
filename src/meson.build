@@ -89,6 +89,7 @@ prism_lib_sources = [
   'text/layout.cpp',
   'text/view.cpp',
   'text/editor.cpp',
+  'text/editor_find_bar.cpp',
   'text/highlight.cpp',
   'text/to_markdown.cpp',
   'text/ansi.cpp',

@@ -495,7 +495,9 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     if (auto* b = std::get_if<input::MouseButton>(&ev)) {
         hover_clear();   // a click is not a rest
         if (completion_click(*b)) return true;
+        if (find_click(*b)) return true;
         completing_.reset();
+        if (find_ && b->pressed) find_->focus = FindBar::Focus::text;
         return mouse_button(*b);
     }
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !options_.view.wrap) {
@@ -613,13 +615,16 @@ bool Editor::find_replace_key(const input::KeyPress& k) {
     const bool all = k.key == keys::enter && (k.mods & mods::ctrl) && (k.mods & mods::alt);
     const bool one = k.key == '1' && mods::shortcut(k.mods) && (k.mods & mods::shift);
     if (!all && !one) return false;
-    if (!find_->replacing) return true;
+    if (find_->replacing) find_replace(all);
+    return true;
+}
+
+void Editor::find_replace(bool all) {
     doc_.break_undo_group();
     if (all) replace_every(*find_, doc_);
     else replace_current(*find_, doc_);
     doc_.break_undo_group();
     select_match();
-    return true;
 }
 
 bool Editor::find_box_key(const input::KeyPress& k) {

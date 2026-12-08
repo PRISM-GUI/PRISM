@@ -377,22 +377,34 @@ namespace {
 void publish_inner_scroll(WidgetNode& node, const text::View& view);
 void highlight_in_idle_time(WidgetNode& node, text::View& view);
 
-// The completion list is drawn in the editor's own coordinates; as everything that pops up, it
-// shows at natural size from where its corner is drawn in a zoomed card (in_popup).
-void place_completions(WidgetNode& node, const text::Editor& editor) {
-    const Point corner = editor.completion_rect().origin;
-    const Offset by = in_popup(node, corner) - corner;
-    layout_detail::translate_draw_list(node.overlay_draws, by.dx, by.dy);
+// What pops up over the editor (the completion list, the find bar) is drawn in the editor's own
+// coordinates; as everything that pops up, it shows at natural size from where its corner is
+// drawn in a zoomed card (in_popup).
+Offset popup_shift(const WidgetNode& node, Point corner) { return in_popup(node, corner) - corner; }
+
+void append_placed(WidgetNode& node, render::DrawList piece, Point corner) {
+    const Offset by = popup_shift(node, corner);
+    layout_detail::translate_draw_list(piece, by.dx, by.dy);
+    auto& out = node.overlay_draws.commands;
+    out.insert(out.end(), std::make_move_iterator(piece.commands.begin()), std::make_move_iterator(piece.commands.end()));
 }
 
-// A press on the list, in the coordinates the editor drew the list in.
-InputEvent on_completions(const InputEvent& ev, const WidgetNode& node, const text::Editor& editor) {
+// A press on a pop-up part, in the coordinates the editor drew it in; nothing when it misses it.
+std::optional<InputEvent> on_popup_part(const InputEvent& ev, const WidgetNode& node, Rect part) {
     const auto* b = std::get_if<MouseButton>(&ev);
-    if (!b || !editor.completing()) return ev;
-    const Point corner = editor.completion_rect().origin;
+    if (!b) return std::nullopt;
     MouseButton at = *b;
-    at.position = corner + (in_popup(node, b->position) - in_popup(node, corner));
-    return editor.completion_rect().contains(at.position) ? InputEvent{at} : ev;
+    at.position = part.origin + (in_popup(node, b->position) - in_popup(node, part.origin));
+    if (!part.contains(at.position)) return std::nullopt;
+    return at;
+}
+
+InputEvent on_popups(const InputEvent& ev, const WidgetNode& node, const text::Editor& editor) {
+    if (editor.find_bar())
+        if (auto at = on_popup_part(ev, node, editor.find_bar_rect())) return *at;
+    if (editor.completing())
+        if (auto at = on_popup_part(ev, node, editor.completion_rect())) return *at;
+    return ev;
 }
 
 // A text node redraws on an edit, a language change, new marks, a refreshed completion or hover,
@@ -509,9 +521,15 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             editor->view.draw(node.draws, node.canvas_bounds.extent, theme);
             editor->view.marks = marks;
             node.overlay_draws.clear();
+            if (editor->find_bar()) {
+                render::DrawList bar;
+                editor->draw_find_bar(bar, node.canvas_bounds.extent, theme);
+                append_placed(node, std::move(bar), editor->find_bar_rect().origin);
+            }
             if (node.visual_state.focused) {
-                editor->draw_completions(node.overlay_draws, theme);
-                place_completions(node, *editor);
+                render::DrawList list;
+                editor->draw_completions(list, theme);
+                append_placed(node, std::move(list), editor->completion_rect().origin);
             } else {
                 editor->close_completion();
             }
@@ -525,7 +543,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
         wn.record(wn);
         wn.wire = [editor](WidgetNode& node) {
             node.connections.push_back(node.on_input.connect([editor, &node](const InputEvent& ev) {
-                if (editor->handle(on_completions(ev, node, *editor), node.theme ? node.theme->clipboard : nullptr))
+                if (editor->handle(on_popups(ev, node, *editor), node.theme ? node.theme->clipboard : nullptr))
                     node.dirty = true;
                 node.visual_state.cursor = editor->cursor();
             }));

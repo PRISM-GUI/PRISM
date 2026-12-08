@@ -8,12 +8,14 @@
 #include <prism/text/view.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/cursor.hpp>
+#include <prism/ui/text_metrics.hpp>
 
 #include <chrono>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // A document edited: a caret and a selection, moved and changed by keys, typed text, pastes and
@@ -95,6 +97,16 @@ public:
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
     void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open
 
+    // The bar's parts, as drawn last by draw_find_bar (view coordinates). A press on a box focuses
+    // it, a press on a button does what the button says; a press anywhere in the bar stays in it.
+    enum class FindPart { query, replacement, case_sensitive, whole_word, fuzzy, count, previous, next, close,
+                          replace_one, replace_all };
+    // Top right of the view, 8 px from the top and the right edge (left of the minimap): one row,
+    // two with the replace row. Nothing while the bar is closed.
+    void draw_find_bar(render::DrawList& dl, core::Size view_size, const ui::Theme& theme);
+    [[nodiscard]] core::Rect find_bar_rect() const { return find_ ? find_rect_ : core::Rect{}; }
+    [[nodiscard]] core::Rect find_part_rect(FindPart part) const;   // empty when not shown
+
     // The pointer's shape at the last mouse move: a hand over a link the document's link_click
     // would follow, the text beam elsewhere.
     [[nodiscard]] ui::CursorShape cursor() const { return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text; }
@@ -133,6 +145,9 @@ private:
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
     std::optional<FindBar> find_;
+    core::Rect find_rect_{};
+    std::vector<std::pair<FindPart, core::Rect>> find_parts_;
+    const ui::TextMeasurer* find_measurer_ = nullptr;   // what drew the bar: a click in a box lands by it
     FindBar closed_find_;   // the bar as it was last closed (no matches): reopening restores it
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
@@ -185,6 +200,9 @@ private:
     bool completion_key(const input::KeyPress& k);
     void take(std::size_t item);
     bool completion_click(const input::MouseButton& b);
+    bool find_click(const input::MouseButton& b);
+    void find_press(FindPart part, core::Point at);
+    void find_replace(bool all);
     bool find_text_key(const input::KeyPress& k);   // the find shortcuts from the text
     bool find_key(const input::KeyPress& k);        // a key while a box of the bar has the focus
     bool find_option_key(const input::KeyPress& k);

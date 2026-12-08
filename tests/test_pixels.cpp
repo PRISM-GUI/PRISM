@@ -1041,3 +1041,69 @@ void check_hidden_widget_paints_nothing(float scale) {
 
 TEST_CASE("a hidden widget paints nothing and leaves the others where they are, at 1x") { check_hidden_widget_paints_nothing(1.f); }
 TEST_CASE("a hidden widget paints nothing and leaves the others where they are, at 2x (HiDPI)") { check_hidden_widget_paints_nothing(2.f); }
+
+namespace {
+
+// Three matches on the third line, clear of the bar that opens at the top right.
+struct FindModel {
+    text::Document doc{"x\nx\nab ab ab"};
+    std::shared_ptr<text::Editor> editor;
+    void view(WidgetTree::ViewBuilder& vb) {
+        editor = vb.text_editor(doc, {.view = {.family = FontRole::Mono, .padding = 0}}).editor;
+    }
+};
+
+bool close_to(const std::uint8_t* p, Color c) {
+    return std::abs(p[0] - c.r) + std::abs(p[1] - c.g) + std::abs(p[2] - c.b) <= 12;
+}
+
+Color over(Color under, Color c) {
+    const auto mix = [&](int u, int v) { return static_cast<std::uint8_t>((u * (255 - c.a) + v * c.a) / 255); };
+    return Color::rgba(mix(under.r, c.r), mix(under.g, c.g), mix(under.b, c.b));
+}
+
+void check_find_bar_and_matches(float scale) {
+    constexpr int width = 480, height = 100;
+    Rig rig;
+    FindModel model;
+    WidgetTree tree{model};
+    rig.render<FindModel>(tree, scale, "find-before", width, height);
+    auto snap = tree.build_snapshot(width, height, 1000);
+    const auto route = [&](const InputEvent& ev) { widget_detail::route_event(tree, snap.get(), ev); };
+    const Point in_third_line{X{2}, Y{50}};
+    route(MouseButton{in_third_line, buttons::left, true});
+    route(MouseButton{in_third_line, buttons::left, false});
+    route(KeyPress{keys::f, mods::ctrl});
+    for (const char c : std::string("ab")) route(TextInput{std::string(1, c)});
+    REQUIRE(model.editor->find_bar().has_value());
+
+    const Frame f = rig.render<FindModel>(tree, scale, "find-bar", width, height);
+    const int s = std::max(1, f.w / width);
+    const Theme theme = classic_dark_theme();
+    auto& view = model.editor->view;
+    const auto row = view.caret_rect({2, 0});
+    const int y = static_cast<int>((row.origin.y.raw() + row.extent.h.raw()) * static_cast<float>(s)) - 2;
+    const auto* background = f.at(f.w - 4, y);
+    const Color bg = Color::rgba(background[0], background[1], background[2]);
+    const auto middle = [&](int column) {
+        return static_cast<int>(view.caret_x({2, static_cast<std::size_t>(column)}) * static_cast<float>(s)) + s;
+    };
+    INFO("scale " << scale);
+    CHECK(close_to(f.at(middle(0), y), over(over(bg, theme.text_match), theme.text_selection)));
+    CHECK(close_to(f.at(middle(3), y), over(bg, theme.text_match)));
+    CHECK(close_to(f.at(middle(6), y), over(bg, theme.text_match)));
+
+    const Rect bar = model.editor->find_bar_rect();
+    REQUIRE(bar.extent.w.raw() > 0.f);
+    const auto* inside = f.at(static_cast<int>(bar.origin.x.raw()) * s + s, static_cast<int>(bar.origin.y.raw()) * s + s);
+    CHECK(close_to(inside, theme.popup_bg));
+}
+
+} // namespace
+
+TEST_CASE("the find bar is drawn, the current match shows the selection and the others the match colour, at 1x") {
+    check_find_bar_and_matches(1.f);
+}
+TEST_CASE("the find bar is drawn, the current match shows the selection and the others the match colour, at 2x (HiDPI)") {
+    check_find_bar_and_matches(2.f);
+}

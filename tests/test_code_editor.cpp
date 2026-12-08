@@ -1296,3 +1296,38 @@ TEST_CASE("several notes on one line are joined into one, two spaces apart") {
     view.draw(dl, window, theme);
     CHECK(text_cmd(dl, "i = 3  x = 9") != nullptr);
 }
+
+namespace {
+struct TwoLogs {
+    Document first{"ab\nab"}, second{"cd"};
+    std::shared_ptr<Editor> editor;
+    void view(app::ViewBuilder& vb) {
+        editor = vb.log_view(first).editor;
+        vb.log_view(second);
+    }
+};
+} // namespace
+
+TEST_CASE("Tab leaves a log_view with the find bar open and the text focused, and stays in a focused box") {
+    TwoLogs model;
+    app::WidgetTree tree{model};
+    tree.set_text_measurer(&fixed);
+    std::uint64_t version = 0;
+    auto snap = tree.build_snapshot(400, 300, ++version);
+    tree.clear_dirty();
+    const auto route = [&](const input::InputEvent& ev) { app::widget_detail::route_event(tree, snap.get(), ev); };
+    const core::Point in_text{core::X{20}, core::Y{10}};
+    route(input::MouseButton{in_text, input::buttons::left, true});
+    route(input::MouseButton{in_text, input::buttons::left, false});
+    const auto log_id = tree.focused_id();
+    REQUIRE(log_id != 0);
+
+    route(input::KeyPress{input::keys::f, input::mods::ctrl});
+    REQUIRE(model.editor->find_bar().has_value());
+    route(input::KeyPress{input::keys::tab, 0});
+    CHECK(tree.focused_id() == log_id);   // a box has the focus: Tab stays in the bar
+
+    model.editor->focus_find(FindBar::Focus::text);
+    route(input::KeyPress{input::keys::tab, 0});
+    CHECK(tree.focused_id() != log_id);
+}
