@@ -88,7 +88,8 @@ std::size_t absorb_dense_run(const SpanData& data, std::size_t i, std::size_t la
 // The lanes [first, last) the y range shows.
 std::pair<int, int> visible_lanes(const PlotMapping& map, int lane_count)
 {
-    const double lo = map.y_range.min, hi = map.y_range.max;
+    const double a = lane_space(map.y_range.min, map.lane_order), b = lane_space(map.y_range.max, map.lane_order);
+    const double lo = std::min(a, b), hi = std::max(a, b);
     if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return {0, 0};
     const double n = lane_count;
     return {static_cast<int>(std::clamp(std::floor(lo), 0.0, n)), static_cast<int>(std::clamp(std::ceil(hi), 0.0, n))};
@@ -136,9 +137,11 @@ LaneRows lane_rows(const PlotMapping& map, int lane)
     const auto to_pixel = [&](double v) {
         return Y{static_cast<float>(std::clamp(top + (1.0 - (v - y_min) / y_span) * h, top - 1.0, top + h + 1.0))};
     };
-    LaneRows rows{to_pixel(lane + 1.0), to_pixel(static_cast<double>(lane))};
-    constexpr float gap_from = 6.f;
-    if (rows.height().raw() >= gap_from) rows.top += DY{1.f};
+    const double a = lane_space(static_cast<double>(lane), map.lane_order);
+    const double b = lane_space(lane + 1.0, map.lane_order);
+    LaneRows rows{to_pixel(std::max(a, b)), to_pixel(std::min(a, b))};
+    const float lane_h = rows.height().raw();
+    rows.top += DY{lane_h >= 8.f ? 2.f : lane_h >= 4.f ? 1.f : 0.f};
     return rows;
 }
 
@@ -369,17 +372,16 @@ std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
     if (!xs.usable()) return std::nullopt;
     const auto [x, y] = map.to_data(p);
     const double slop = 1.0 / xs.px_per_unit;
-    auto h = hit_span(data, x, y, slop);
+    auto h = hit_span(data, x, lane_space(y, map.lane_order), slop);
     if (h) h->merged = spans_near(data, *h, xs, x, slop);
     return h;
 }
 
-std::string SpanKind::describe(const SpanHit& h, const DurationFormat& fallback) const
+std::string SpanKind::describe(const SpanHit& h) const
 {
     if (h.merged > 1) return fmt::format("{} spans", h.merged);
     const double duration = h.span.end - h.span.start;
-    const DurationFormat& format = style.duration_format ? style.duration_format : fallback;
-    std::string text = format ? format(duration) : si_duration(duration);
+    std::string text = style.duration_format ? style.duration_format(duration) : si_duration(duration);
     if (h.span.label.empty()) return text;
     return fmt::format("{} — {}", h.span.label, text);
 }
@@ -390,11 +392,13 @@ BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b)
             AxisRange{std::min(a.y.min, b.y.min), std::max(a.y.max, b.y.max), true}};
 }
 
-BothAxisFit fit_kinds(std::span<const GraphKind> kinds)
+BothAxisFit fit_kinds(std::span<const GraphKind> kinds, LaneOrder order)
 {
     if (kinds.empty()) return {};
     BothAxisFit fit = kinds.front().fit();
     for (const GraphKind& k : kinds.subspan(1)) fit = fit_union(fit, k.fit());
+    const double a = lane_space(fit.y.min, order), b = lane_space(fit.y.max, order);
+    fit.y = AxisRange{std::min(a, b), std::max(a, b), true};
     return fit;
 }
 

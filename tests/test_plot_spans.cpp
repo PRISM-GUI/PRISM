@@ -467,6 +467,7 @@ struct PlotRig {
     {
         node.theme = &theme;
         node.canvas_bounds = bounds;
+        node.visual_state.hovered = true;   // the pointer is on the plot
     }
     template <typename P> void send(P& plot, InputEvent ev) { plot.handle_canvas_input(ev, node, bounds); }
     template <typename P> DrawList draw(P& plot)
@@ -537,8 +538,13 @@ TEST_CASE("PlotModel: the fit takes the spans' x extent and lanes 0 .. lane_coun
     const auto map = plot.mapping(rig.bounds);
     CHECK(map.x_range.min == doctest::Approx(0.0));
     CHECK(map.x_range.max == doctest::Approx(0.010));
-    CHECK(map.y_range.min == doctest::Approx(0.0));
-    CHECK(map.y_range.max == doctest::Approx(3.0));
+    // Lanes run top-down by default: lane L covers data y from -(L + 1) to -L.
+    CHECK(map.y_range.min == doctest::Approx(-3.0));
+    CHECK(map.y_range.max == doctest::Approx(0.0));
+    plot.lane_order = LaneOrder::BottomUp;
+    const auto up = plot.mapping(rig.bounds);
+    CHECK(up.y_range.min == doctest::Approx(0.0));
+    CHECK(up.y_range.max == doctest::Approx(3.0));
 }
 
 TEST_CASE("PlotModel: line series and spans fit together")
@@ -563,7 +569,7 @@ TEST_CASE("PlotModel: adding spans after a first fit refits at once")
     plot.add_spans(SpanData{std::vector<Span>{{0.0, 5.0, 3, "b"}}});
     const auto map = plot.mapping(rig.bounds);
     CHECK(map.x_range.max == doctest::Approx(5.0));
-    CHECK(map.y_range.max == doctest::Approx(4.0));
+    CHECK(map.y_range.min == doctest::Approx(-4.0));
 }
 
 TEST_CASE("PlotModel: lane names on the y axis, lane numbers when there are none")
@@ -628,7 +634,7 @@ TEST_CASE("PlotModel: hovering a span describes it; empty space clears it")
     CHECK_FALSE(has_text(rig.draw(plot), "parse — 4 ms"));
 }
 
-TEST_CASE("PlotModel: the tooltip formats the duration with the plot's x format, unless the spans have their own")
+TEST_CASE("PlotModel: the tooltip formats the duration with the spans' own format, else SI; never the x tick format")
 {
     PlotRig rig;
     PlotModel plot;
@@ -636,7 +642,7 @@ TEST_CASE("PlotModel: the tooltip formats the duration with the plot's x format,
     plot.add_spans(SpanData{three_lanes()});
     const auto map = plot.mapping(rig.bounds);
     rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
-    CHECK(has_text(rig.draw(plot), "parse — 4 w"));
+    CHECK(has_text(rig.draw(plot), "parse — 4 ms"));
 
     plot.clear_spans();
     plot.add_spans(SpanData{three_lanes()}, SpanStyle{.duration_format = [](double) { return std::string{"own"}; }});
@@ -652,7 +658,7 @@ TEST_CASE("PlotModel: hovering a merged block says how many spans it holds")
     for (int i = 0; i < 500; ++i) spans.push_back({500.0 + i * 1e-4, 500.0 + i * 1e-4 + 1e-5, 0, "tiny"});
     plot.add_spans(SpanData{std::move(spans)});
     const auto map = plot.mapping(rig.bounds);
-    const Point at = map.to_pixel(500.025, 0.5);
+    const Point at = map.to_pixel(500.025, lane_space(0.5, map.lane_order));
     rig.send(plot, MouseMove{at});
     REQUIRE(plot.hovered.get().has_value());
     CHECK(plot.hovered.get()->merged == 500);
@@ -801,4 +807,155 @@ TEST_CASE("PlotGroup: a span panel shares x zoom, pan and cursor with a line pan
     rig.click(spans, centre_of(spans.mapping(rig.bounds), three_lanes()[1]));
     REQUIRE(spans.selected.get().has_value());
     CHECK(spans.selected.get()->span.label == "render");
+}
+
+// ---- Fix round 1 ----
+
+TEST_CASE("Lanes run top-down by default, bottom-up as an option: drawing, hit test and labels agree")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    plot.lane_labels.set({"main", "worker", "io"});
+    auto check_order = [&](bool top_down) {
+        const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+        const LaneRows l0 = lane_rows(map, 0), l1 = lane_rows(map, 1);
+        CHECK((l0.top < l1.top) == top_down);
+        rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
+        REQUIRE(plot.hovered.get().has_value());
+        CHECK(plot.hovered.get()->span.label == "parse");
+        float main_y = 0.f, worker_y = 0.f;
+        for (auto* t : texts_of(rig.draw(plot))) {
+            if (t->text == "main") main_y = t->origin.y.raw();
+            if (t->text == "worker") worker_y = t->origin.y.raw();
+        }
+        CHECK((main_y < worker_y) == top_down);
+        CHECK(main_y > l0.top.raw() - 2.f);
+        CHECK(main_y < l0.bottom.raw());
+    };
+    check_order(true);
+    plot.lane_order = LaneOrder::BottomUp;
+    check_order(false);
+}
+
+TEST_CASE("Adjacent lanes keep a visible gap")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    const LaneRows l0 = lane_rows(map, 0), l1 = lane_rows(map, 1);
+    CHECK((l1.top - l0.bottom).raw() >= 2.f - 1e-3f);
+}
+
+TEST_CASE("PlotGroup: only the hovered panel shows a tooltip")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& a = group.add_plot("A");
+    auto& b = group.add_plot("B");
+    a.add_spans(SpanData{three_lanes()});
+    b.add_spans(SpanData{three_lanes()});
+    WidgetNode node_a, node_b;
+    for (WidgetNode* n : {&node_a, &node_b}) {
+        n->theme = &rig.theme;
+        n->canvas_bounds = rig.bounds;
+    }
+    node_a.visual_state.hovered = true;
+
+    a.handle_canvas_input(MouseMove{centre_of(a.mapping(rig.bounds), three_lanes()[0])}, node_a, rig.bounds);
+    auto draw = [&](PlotPanel& p, WidgetNode& n) {
+        DrawList dl;
+        p.canvas(dl, rig.bounds, n);
+        return dl;
+    };
+    CHECK(has_text(draw(a, node_a), "parse — 4 ms"));
+
+    node_a.visual_state.hovered = false;   // the pointer moves on to B
+    node_b.visual_state.hovered = true;
+    b.handle_canvas_input(MouseMove{centre_of(b.mapping(rig.bounds), three_lanes()[1])}, node_b, rig.bounds);
+    CHECK_FALSE(has_text(draw(a, node_a), "parse — 4 ms"));
+    CHECK(has_text(draw(b, node_b), "render — 6 ms"));
+}
+
+TEST_CASE("PlotModel: the cursor line is not drawn once the pointer has left the plot")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
+    PlotModel no_cursor;
+    no_cursor.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
+    plot.cursor.set(CursorState{0.5, 0.5, true});
+    CHECK(rig.draw(plot).commands != rig.draw(no_cursor).commands);
+    rig.node.visual_state.hovered = false;
+    CHECK(rig.draw(plot).commands == rig.draw(no_cursor).commands);
+}
+
+TEST_CASE("PlotGroup: the span click hook can zoom the group's x axis")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& spans = group.add_plot("S");
+    spans.add_spans(SpanData{three_lanes()});
+    spans.on_span_click = [&](const SpanHit& h) {
+        group.x_range.set(AxisRange{h.span.start, h.span.end, false});
+        group.x_view.set(ViewTransform{});
+    };
+    rig.send(spans, MouseScroll{spans.mapping(rig.bounds).plot_area.center(), DX{0}, DY{2}});
+    REQUIRE(group.x_view.get().scale_x > 1.0);
+    rig.click(spans, centre_of(spans.mapping(rig.bounds), three_lanes()[1]));
+    REQUIRE(spans.selected.get().has_value());
+    CHECK(group.x_view.get() == ViewTransform{});
+    CHECK(group.x_range.get() == AxisRange{0.004, 0.010, false});
+}
+
+TEST_CASE("A click that selects a span leaves x auto-fitting: spans added later are in view")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    rig.click(plot, centre_of(plot.mapping(rig.bounds), three_lanes()[1]));
+    REQUIRE(plot.selected.get().has_value());
+    CHECK(plot.x_range.get().auto_fit);
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 0.050, 0, "later"}}});
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(0.050));
+}
+
+TEST_CASE("PlotGroup: panels share one x fit and one left edge before any pan")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& signal = group.add_plot("signal");
+    signal.add_series(XYData{{-0.002, 0.020}, {0.0, 1.0}}, SeriesStyle{});
+    auto& timeline = group.add_plot("");
+    timeline.add_spans(SpanData{three_lanes()});
+    timeline.lane_labels.set({"the main thread of the app", "worker", "io"});
+    const auto ms = signal.mapping(rig.bounds, rig.theme.measurer);
+    const auto mt = timeline.mapping(rig.bounds, rig.theme.measurer);
+    CHECK(ms.x_range == mt.x_range);
+    CHECK(ms.x_range.min < -0.002);   // the series' padded fit holds the spans too
+    CHECK(ms.plot_area.origin.x == mt.plot_area.origin.x);
+    CHECK(ms.plot_area.extent.w == mt.plot_area.extent.w);
+
+    // The panels draw what their mappings say: the plot background starts at that edge.
+    auto background_left = [&](PlotPanel& p) {
+        DrawList dl;
+        p.canvas(dl, rig.bounds, rig.node);
+        return rects_of(dl).front()->rect.origin.x;
+    };
+    CHECK(background_left(signal) == background_left(timeline));
+    CHECK(background_left(signal) == ms.plot_area.origin.x);
+}
+
+TEST_CASE("PlotGroup of line panels: one left edge, wide enough for every panel's ticks")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& small = group.add_plot("a");
+    small.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
+    auto& big = group.add_plot("b");
+    big.add_series(XYData{{0.0, 1.0}, {0.0, 123456.0}}, SeriesStyle{});
+    const auto m1 = small.mapping(rig.bounds, rig.theme.measurer);
+    const auto m2 = big.mapping(rig.bounds, rig.theme.measurer);
+    CHECK(m1.plot_area.origin.x == m2.plot_area.origin.x);
 }

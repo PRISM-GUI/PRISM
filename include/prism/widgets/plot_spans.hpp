@@ -148,7 +148,8 @@ Color text_color_on(Color fill);
 // A duration in seconds with an SI prefix: "4 ms", "2.5 µs", "12 ns", "1.5 s".
 std::string si_duration(double seconds);
 
-// The pixel rows of a lane, clamped to a pixel outside the plot; a 1 px gap above it when tall enough.
+// The pixel rows of a lane (placed by map.lane_order), clamped to a pixel outside the plot; a gap
+// above it, 2 px on lanes at least 8 px tall, 1 px on lanes at least 4 px tall.
 struct LaneRows {
     Y top{};
     Y bottom{};
@@ -174,7 +175,7 @@ struct SpanHit {
     bool operator==(const SpanHit&) const = default;
 };
 
-// The span of lane floor(y) containing x, or failing that the one within `x_slop` of x; among
+// `y` is a lane coordinate (lane L from L to L + 1, see lane_space). The span of lane floor(y) containing x, or failing that the one within `x_slop` of x; among
 // overlapping spans the last-starting one (drawn on top).
 std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double x_slop);
 
@@ -191,10 +192,6 @@ struct SpanStyle {
     std::function<std::string(double)> duration_format{};
 };
 
-// Formats a duration for a tooltip: the plot passes its x tick format, used when a kind has none
-// of its own; empty: si_duration.
-using DurationFormat = std::function<std::string(double)>;
-
 // The span graph kind.
 struct SpanKind {
     SpanData data;
@@ -204,17 +201,17 @@ struct SpanKind {
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const;
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
     // "label — duration", or "N spans" on a merged block. The duration is formatted by
-    // style.duration_format, else `fallback`, else si_duration.
-    std::string describe(const SpanHit& h, const DurationFormat& fallback = {}) const;
+    // style.duration_format, else si_duration.
+    std::string describe(const SpanHit& h) const;
 };
 
 template <typename K>
 concept GraphKindModel = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
-                                  KindDrawCache& cache, Point p, const SpanHit& h, const DurationFormat& f) {
+                                  KindDrawCache& cache, Point p, const SpanHit& h) {
     { k.fit() } -> std::same_as<BothAxisFit>;
     k.draw(dl, map, t, cache);
     { k.hit(map, p) } -> std::same_as<std::optional<SpanHit>>;
-    { k.describe(h, f) } -> std::convertible_to<std::string>;
+    { k.describe(h) } -> std::convertible_to<std::string>;
 };
 
 // A graph kind behind one interface, as plot::Series is for line series: its data range (fit,
@@ -233,10 +230,7 @@ class GraphKind {
         model_->draw(dl, map, t, cache);
     }
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
-    std::string describe(const SpanHit& h, const DurationFormat& fallback = {}) const
-    {
-        return model_->describe(h, fallback);
-    }
+    std::string describe(const SpanHit& h) const { return model_->describe(h); }
 
   private:
     struct Concept {
@@ -244,7 +238,7 @@ class GraphKind {
         virtual BothAxisFit fit() const = 0;
         virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindDrawCache&) const = 0;
         virtual std::optional<SpanHit> hit(const PlotMapping&, Point) const = 0;
-        virtual std::string describe(const SpanHit&, const DurationFormat&) const = 0;
+        virtual std::string describe(const SpanHit&) const = 0;
     };
 
     template <typename K>
@@ -257,14 +251,15 @@ class GraphKind {
             kind.draw(dl, map, t, cache);
         }
         std::optional<SpanHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
-        std::string describe(const SpanHit& h, const DurationFormat& f) const override { return kind.describe(h, f); }
+        std::string describe(const SpanHit& h) const override { return kind.describe(h); }
     };
 
     std::shared_ptr<const Concept> model_;
 };
 
-// The union of the kinds' data ranges; {0, 1} on both axes when there are none.
-BothAxisFit fit_kinds(std::span<const GraphKind> kinds);
+// The union of the kinds' data ranges, y turned into data y for `order`; {0, 1} on both axes
+// when there are none.
+BothAxisFit fit_kinds(std::span<const GraphKind> kinds, LaneOrder order);
 // The smallest ranges holding both.
 BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b);
 

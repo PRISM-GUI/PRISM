@@ -1076,9 +1076,8 @@ TEST_CASE("PlotGroup cursor syncs data_x across panels")
     Rect bounds{Point{X{0}, Y{0}}, Size{Width{400}, Height{300}}};
     node.canvas_bounds = bounds;
 
-    // Panel "A" has a y title: the mapping makes room for it, as the panel does.
-    auto map = compute_mapping(bounds, group.x_range, p1.y_range, group.x_view,
-                               std::span<const Series>{}, true, nullptr, AxisTitles{.y = true});
+    // The panel's own mapping: the group's panels share one left edge, the widest any needs.
+    auto map = p1.mapping(bounds);
     Point center = map.plot_area.center();
     InputEvent ev = MouseMove{center};
     p1.handle_canvas_input(ev, node, bounds);

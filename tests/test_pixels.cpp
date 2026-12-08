@@ -1259,7 +1259,8 @@ TEST_CASE("a bar button's tooltip is drawn after the pointer rests on it") {
 
 namespace {
 
-// A reference span over the whole x range on the top lane, and "alpha" over 2..6 on the bottom one.
+// Lanes run top-down: "alpha" over 2..6 on lane 0 (the top one), and a reference span over the
+// whole x range on lane 2 (the bottom one).
 struct SpanPlot {
     plot::PlotModel plot;
     SpanPlot()
@@ -1290,17 +1291,24 @@ void check_span_covers_its_range_and_lane(float scale) {
     REQUIRE(ref);
     REQUIRE(alpha);
     const float plot_w = ref->extent.w.raw();
-    const float ref_top = ref->origin.y.raw();
-    const float alpha_bottom = alpha->origin.y.raw() + alpha->extent.h.raw();
-    const float lane_h = (alpha_bottom - (ref_top - 1.f)) / 3.f;   // 1 px gap above each lane
+    const float ref_top = ref->origin.y.raw(), ref_bottom = ref_top + ref->extent.h.raw();
+    const float alpha_top = alpha->origin.y.raw();
+    const float alpha_bottom = alpha_top + alpha->extent.h.raw();
+    // Lane L's rows are [top + L * lane_h + gap, top + (L + 1) * lane_h]: lane 2 sits two lanes below lane 0.
+    const float lane_h = (ref_top - alpha_top) / 2.f;
+    const float gap = 3.f * lane_h - (ref_bottom - alpha_top);
     INFO("scale " << scale << ": ref x " << ref->origin.x.raw() << " w " << plot_w << " y " << ref_top
                   << " h " << ref->extent.h.raw() << "; alpha x " << alpha->origin.x.raw() << " w "
                   << alpha->extent.w.raw() << " y " << alpha->origin.y.raw() << " h " << alpha->extent.h.raw());
     CHECK(plot_w > 300.f);
     CHECK(std::abs(alpha->origin.x.raw() - (ref->origin.x.raw() + 0.2f * plot_w)) <= 1.5f);
     CHECK(std::abs(alpha->extent.w.raw() - 0.4f * plot_w) <= 1.5f);
-    CHECK(std::abs(alpha->origin.y.raw() - (ref_top + 2.f * lane_h)) <= 1.5f);
+    INFO("lane height " << lane_h << ", gap " << gap);
+    CHECK(lane_h > 20.f);
+    CHECK(std::abs((ref_bottom - alpha_bottom) - 2.f * lane_h) <= 1.5f);
     CHECK(std::abs(alpha->extent.h.raw() - ref->extent.h.raw()) <= 1.5f);
+    CHECK(gap >= 1.f);
+    CHECK(gap <= 3.f);
 
     // Label ink: nearer the label colour than the span's fill or the plot's background (glyph
     // edges are blends); counted from the plot's left edge, past the y axis' own labels.

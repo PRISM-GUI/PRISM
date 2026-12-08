@@ -26,10 +26,19 @@ struct AxisRange {
     bool operator==(const AxisRange&) const = default;
 };
 
+// How a plot's lanes (graph kinds' rows) sit on its y axis: lane 0 at the top, the next ones
+// below it (timelines, icicle graphs), or lane 0 at the bottom (flame graphs).
+enum class LaneOrder { TopDown, BottomUp };
+
+// A lane coordinate (lane L runs from L to L + 1) to data y, and back: top-down lanes sit on
+// negative y, so lane 0 is at the top of a y axis pointing up. Its own inverse.
+inline double lane_space(double y, LaneOrder order) { return order == LaneOrder::TopDown ? -y : y; }
+
 struct PlotMapping {
     AxisRange x_range;
     AxisRange y_range;
     Rect plot_area;
+    LaneOrder lane_order = LaneOrder::BottomUp;   // for graph kinds' lanes; see compute_mapping
     bool operator==(const PlotMapping&) const = default;
 
     Point to_pixel(double data_x, double data_y) const;
@@ -242,41 +251,47 @@ inline TickList y_ticks_for(const AxisRange& y) { return nice_ticks(y.min, y.max
 // The y axis of a plot holding graph kinds: one label in the middle of each lane, its name, or
 // the lane number when there are no names. Lanes past the names get no label.
 struct LaneAxis {
-    std::span<const std::string> names;
+    std::span<const std::string> names;   // already cut to lane_label_max_width
+    LaneOrder order = LaneOrder::TopDown;
+    Width widest{};                         // the widest label of any lane: the axis' width
 };
-
-// The text of the y tick at `tick` (a lane's middle, lane + 0.5), a long name cut to
-// lane_label_max_width.
-std::string lane_tick_text(const LaneAxis& lanes, double tick, const TextMeasurer* m);
 constexpr Width lane_label_max_width{160.f};
-// The middles of the lanes `y` shows, every n-th lane when lanes are thinner than a label.
-TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m);
 
-inline std::string y_tick_label(double v, const LaneAxis* lanes, const TextMeasurer* m)
+// The text of the y tick at `tick` (a lane's middle, in data y).
+std::string lane_tick_text(const LaneAxis& lanes, double tick);
+// The middles of the lanes `y` shows (data y), every n-th lane when lanes are thinner than a label.
+TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order);
+
+inline std::string y_tick_label(double v, const LaneAxis* lanes)
 {
-    return lanes ? lane_tick_text(*lanes, v, m) : y_tick_text(v);
+    return lanes ? lane_tick_text(*lanes, v) : y_tick_text(v);
 }
 
-inline Width widest_y_tick_label(const TickList& y_ticks, const TextMeasurer* m, const LaneAxis* lanes = nullptr)
+inline Width widest_y_tick_label(const TickList& y_ticks, const TextMeasurer* m)
 {
     float widest = 0.f;
     for (double v : y_ticks)
-        widest = std::max(widest, text_width(m, y_tick_label(v, lanes, m), tick_font_size));
+        widest = std::max(widest, text_width(m, y_tick_text(v), tick_font_size));
     return Width{widest};
 }
 
 // Room left of and under the plot: what its tick labels and titles need, so a small plot
 // (a 240 px panel on a microcontroller's screen) is not mostly margin.
-inline Width left_margin(const TickList& y_ticks, const TextMeasurer* m, AxisTitles titles,
-                         const LaneAxis* lanes = nullptr)
+inline Width left_margin(Width widest_label, const TextMeasurer* m, AxisTitles titles)
 {
     const float title = titles.y ? line_height(m, label_font_size) : 0.f;
-    return Width{margin_edge + title + widest_y_tick_label(y_ticks, m, lanes).raw() + tick_gap};
+    return Width{margin_edge + title + widest_label.raw() + tick_gap};
 }
 
 inline Width left_margin(const AxisRange& y, const TextMeasurer* m, AxisTitles titles)
 {
-    return left_margin(y_ticks_for(y), m, titles);
+    return left_margin(widest_y_tick_label(y_ticks_for(y), m), m, titles);
+}
+
+// The left margin of a plot showing `y` (after its view), with a lane axis or numbers.
+inline Width plot_left_margin(const AxisRange& y, const TextMeasurer* m, AxisTitles titles, const LaneAxis* lanes)
+{
+    return lanes ? left_margin(lanes->widest, m, titles) : left_margin(y, m, titles);
 }
 
 inline Height bottom_margin(const TextMeasurer* m, AxisTitles titles, bool draw_x_axis)
@@ -333,7 +348,7 @@ inline TickArrays compute_ticks(const PlotMapping& map, const TextMeasurer* m = 
                                 const LaneAxis* lanes = nullptr)
 {
     TickList x = nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
-    if (lanes) return {x, lane_ticks(map.y_range, map.plot_area.extent.h, m), lanes};
+    if (lanes) return {x, lane_ticks(map.y_range, map.plot_area.extent.h, m, lanes->order), lanes};
     return {x, y_ticks_for(map.y_range)};
 }
 
@@ -382,7 +397,7 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
         if (y < map.top() || y > map.bottom()) continue;
         dl.line(Point{map.left() - DX{tick_len}, y},
                 Point{map.left(), y}, t.border, 1.f);
-        auto label = y_tick_label(ty, ticks.lanes, t.measurer);
+        auto label = y_tick_label(ty, ticks.lanes);
         Width label_w = label_width(label);
         dl.text(std::move(label),
                 Point{map.left() - DX{tick_gap + label_w.raw()}, y - DY{6.f}},
@@ -680,7 +695,7 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
 
     if (!y_label.empty()) {
         const float title_h = line_height(t.measurer, label_font_size);
-        X lx = map.left() - DX{tick_gap + widest_y_tick_label(ticks.y, t.measurer, ticks.lanes).raw() + title_h / 2.f};
+        X lx = map.left() - DX{tick_gap + (ticks.lanes ? ticks.lanes->widest : widest_y_tick_label(ticks.y, t.measurer)).raw() + title_h / 2.f};
         Y cy = map.top() + (map.bottom() - map.top()) / 2.f;
         dl.text(y_label, Point{lx, cy}, label_font_size, t.text, 90.f, TextAnchor::Center);
     }

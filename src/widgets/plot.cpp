@@ -1,12 +1,13 @@
 #include <prism/widgets/plot.hpp>
 #include <prism/ui/text_metrics.hpp>
+#include <fmt/format.h>
+#include <algorithm>
 #include <cmath>
 
 namespace prism::plot {
 
 namespace {
 
-constexpr float click_slop = 3.f;   // px a press may move and still be a click, not a drag
 constexpr float tooltip_pad = 4.f;
 constexpr float tooltip_offset = 12.f;   // from the pointer, so the box does not sit under it
 constexpr float selection_thickness = 2.f;
@@ -18,8 +19,24 @@ bool is_click(Point press, Point release)
 
 bool span_in_view(const PlotMapping& map, const Span& s)
 {
-    return s.end >= map.x_range.min && s.start <= map.x_range.max && s.lane + 1.0 >= map.y_range.min
-           && s.lane <= map.y_range.max;
+    const double a = lane_space(map.y_range.min, map.lane_order), b = lane_space(map.y_range.max, map.lane_order);
+    return s.end >= map.x_range.min && s.start <= map.x_range.max && s.lane + 1.0 >= std::min(a, b)
+           && s.lane <= std::max(a, b);
+}
+
+std::vector<std::string> cut_lane_names(std::span<const std::string> names, const TextMeasurer* m)
+{
+    std::vector<std::string> out;
+    out.reserve(names.size());
+    for (const std::string& n : names) out.push_back(fit_label(m, n, lane_label_max_width, tick_font_size));
+    return out;
+}
+
+Width widest_text(std::span<const std::string> texts, const TextMeasurer* m)
+{
+    float widest = 0.f;
+    for (const std::string& t : texts) widest = std::max(widest, text_width(m, t, tick_font_size));
+    return Width{widest};
 }
 
 // Under the hovered span, or above it when there is no room below, inside the plot.
@@ -76,10 +93,21 @@ void KindLayer::forget_pointer_state()
     selected.set(std::nullopt);
 }
 
-std::optional<LaneAxis> KindLayer::lane_axis() const
+std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
 {
     if (kinds_.empty()) return std::nullopt;
-    return LaneAxis{lane_labels.get()};
+    const auto& names = lane_labels.get();
+    if (!cut_valid_ || cut_with_ != m || cut_from_ != names) {
+        cut_names_ = cut_lane_names(names, m);
+        cut_widest_ = widest_text(cut_names_, m);
+        cut_from_ = names;
+        cut_with_ = m;
+        cut_valid_ = true;
+    }
+    if (!cut_names_.empty()) return LaneAxis{cut_names_, lane_order, cut_widest_};
+    const double lanes = fit_kinds(kinds_, LaneOrder::BottomUp).y.max;
+    const std::string highest = fmt::format("{}", static_cast<long long>(std::max(lanes - 1.0, 0.0)));
+    return LaneAxis{{}, lane_order, Width{text_width(m, highest, tick_font_size)}};
 }
 
 bool KindLayer::locks_y(bool has_series) const
@@ -94,12 +122,12 @@ void KindLayer::draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t)
 }
 
 void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
-                                  const DurationFormat& x_format) const
+                                  bool pointer_here) const
 {
     if (const auto& s = selected.get(); s && s->kind < kinds_.size() && span_in_view(map, s->span))
         dl.rect_outline(span_rect(map, s->span), t.text, selection_thickness);
-    if (const auto& h = hovered.get(); h && h->kind < kinds_.size())
-        draw_tooltip(dl, map, kinds_[h->kind].describe(*h, x_format), span_rect(map, h->span),
+    if (const auto& h = hovered.get(); pointer_here && h && h->kind < kinds_.size())
+        draw_tooltip(dl, map, kinds_[h->kind].describe(*h), span_rect(map, h->span),
                      map.to_pixel(pointer_x, 0.0).x, t);
 }
 
