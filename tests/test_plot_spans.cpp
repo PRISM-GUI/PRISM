@@ -2,7 +2,7 @@
 #include <doctest.h>
 #include <prism/widgets/plot_spans.hpp>
 #include <prism/core/utf8.hpp>
-#include <chrono>
+#include <climits>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -188,19 +188,38 @@ TEST_CASE("merge_lane: a span 1e6 px wide is clamped to the plot, no float overf
     CHECK(out[0].right.raw() <= 1001.f);
 }
 
-TEST_CASE("merge_lane: 1M spans in one pixel become one block, quickly")
+TEST_CASE("merge_lane: 1M spans in one pixel become one block in a few steps")
 {
     std::vector<Span> v;
     v.reserve(1'000'000);
     for (int i = 0; i < 1'000'000; ++i) v.push_back(Span{500.0 + i * 1e-7, 500.0 + i * 1e-7 + 5e-8, 0, {}});
     SpanData d{std::move(v)};
     std::vector<SpanBlock> out;
-    const auto t0 = std::chrono::steady_clock::now();
-    merge_lane(d, visible_spans(d, 0, 0.0, 1000.0), SpanXScale{mapping()}, out);
-    const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+    const std::size_t steps = merge_lane(d, visible_spans(d, 0, 0.0, 1000.0), SpanXScale{mapping()}, out);
     REQUIRE(out.size() == 1);
     CHECK(out[0].count == 1'000'000);
-    CHECK(ms < 50.0);   // a linear walk at -O0 takes longer; the dense-run skip is logarithmic
+    CHECK(steps <= 2);   // the dense-run skip absorbs the run in one binary search
+}
+
+TEST_CASE("merge_lane: overlapping spans in one lane")
+{
+    std::vector<Span> v{{0.0, 1000.0, 0, "long"}, {600.0, 700.0, 0, "wide inside"}};
+    for (int i = 0; i < 100; ++i) v.push_back(Span{500.0 + i * 0.001, 500.0 + i * 0.001 + 0.0005, 0, ""});
+    SpanData d{std::move(v)};
+    std::vector<SpanBlock> out;
+    merge_lane(d, visible_spans(d, 0, 0.0, 1000.0), SpanXScale{mapping()}, out);
+    REQUIRE(out.size() == 3);
+    CHECK(d.span(out[0].first).label == "long");
+    CHECK(out[0].count == 1);
+    CHECK(out[1].count == 100);
+    CHECK(out[1].left.raw() == doctest::Approx(500.0));
+    CHECK(d.span(out[2].first).label == "wide inside");
+    CHECK(out[2].count == 1);
+
+    out.clear();
+    merge_lane(d, visible_spans(d, 0, 800.0, 900.0), SpanXScale{mapping(800.0, 900.0)}, out);
+    REQUIRE(out.size() == 1);   // the hidden short spans and the wide one end before the view
+    CHECK(d.span(out[0].first).label == "long");
 }
 
 TEST_CASE("fit_label: whole, ellipsized, too narrow, empty")
@@ -274,7 +293,7 @@ TEST_CASE("hit_span: lane from y, then the span containing x")
     CHECK(h->index == 1);
 }
 
-TEST_CASE("si_duration: SI prefixes")
+TEST_CASE("si_duration: SI prefixes, unit chosen after rounding")
 {
     CHECK(si_duration(0.0) == "0 s");
     CHECK(si_duration(1.5) == "1.5 s");
@@ -282,6 +301,15 @@ TEST_CASE("si_duration: SI prefixes")
     CHECK(si_duration(2.5e-6) == "2.5 µs");
     CHECK(si_duration(12e-9) == "12 ns");
     CHECK(si_duration(120.0) == "120 s");
+    CHECK(si_duration(0.9999996) == "1 s");
+    CHECK(si_duration(0.9994) == "999 ms");
+    CHECK(si_duration(0.0009999996) == "1 ms");
+    CHECK(si_duration(9.999996e-7) == "1 µs");
+    CHECK(si_duration(999.96e-9) == "1 µs");
+    CHECK(si_duration(999.6) == "1000 s");
+    CHECK(si_duration(12345.0) == "12345 s");
+    CHECK(si_duration(1e300) == "1e+300 s");
+    CHECK(si_duration(-0.004) == "-4 ms");
 }
 
 TEST_CASE("GraphKind over spans: fit, describe")
@@ -292,8 +320,8 @@ TEST_CASE("GraphKind over spans: fit, describe")
     CHECK(fit.x.max == 6.0);
     CHECK(fit.y.min == 0.0);
     CHECK(fit.y.max == 3.0);
-    CHECK(kind.describe(SpanHit{0, Span{0.0, 0.004, 0, "parse"}}) == "parse — 4 ms");
-    CHECK(kind.describe(SpanHit{0, Span{0.0, 0.004, 0, ""}}) == "4 ms");
+    CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, "parse"}}) == "parse — 4 ms");
+    CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, ""}}) == "4 ms");
 
     GraphKind empty{SpanKind{}};
     CHECK(empty.fit().x.min == 0.0);
@@ -354,4 +382,72 @@ TEST_CASE("GraphKind over spans: a degenerate mapping draws nothing")
     kind.draw(dl, mapping(5.0, 5.0), Theme{}, cache);
     kind.draw(dl, mapping(nan_v, 5.0), Theme{}, cache);
     CHECK(dl.commands.empty());
+}
+
+TEST_CASE("SpanData: each span keeps its index in the caller's input")
+{
+    SpanData d{std::vector<Span>{
+        {5.0, 6.0, 1, "b"},
+        {nan_v, 2.0, 0, "bad"},
+        {1.0, 2.0, 0, "a"},
+        {1.0, 2.0, 0, "a"},
+    }};
+    REQUIRE(d.size() == 3);
+    CHECK(d.source_index(0) == 2);
+    CHECK(d.source_index(1) == 3);
+    CHECK(d.source_index(2) == 0);
+    auto h = hit_span(d, 5.5, 1.5, 0.0);
+    REQUIRE(h.has_value());
+    CHECK(h->source_index == 0);
+    CHECK(h->index == 2);
+    CHECK(h->kind == 0);   // the owner of the kind fills it in
+    CHECK(hit_span(d, 1.5, 0.5, 0.0)->source_index == 3);   // equal spans: the later one is on top
+}
+
+TEST_CASE("SpanData: lanes are capped; a lane far above the others costs nothing extra")
+{
+    SpanData d{std::vector<Span>{
+        {0.0, 1.0, INT_MAX, "int max"},
+        {0.0, 1.0, max_lane + 1, "over the cap"},
+        {0.0, 1.0, max_lane, "at the cap"},
+        {0.0, 1.0, 50'000, "thread id"},
+        {0.0, 1.0, 0, "zero"},
+    }};
+    REQUIRE(d.size() == 3);
+    CHECK(d.lane_count() == max_lane + 1);
+    CHECK(d.next_lane(0) == 0);
+    CHECK(d.next_lane(1) == 50'000);
+    CHECK(d.next_lane(50'001) == max_lane);
+    CHECK_FALSE(d.next_lane(max_lane + 1).has_value());
+    CHECK_FALSE(SpanData{}.next_lane(0).has_value());
+}
+
+TEST_CASE("draw visits only the lanes that hold spans")
+{
+    GraphKind kind{SpanKind{SpanData{std::vector<Span>{{0.0, 500.0, 0, "a"}, {0.0, 500.0, 50'000, "b"}}}, {}}};
+    DrawList dl;
+    KindDrawCache cache;
+    kind.draw(dl, mapping(0.0, 1000.0, 0.0, 50'001.0), Theme{}, cache);
+    CHECK(cache.lanes_visited == 2);
+}
+
+TEST_CASE("hit_span: overlap and slop")
+{
+    SpanData d{std::vector<Span>{{0.0, 1000.0, 0, "long"}, {500.3, 500.3, 0, "marker"}, {600.0, 700.0, 0, "inner"}}};
+    CHECK(hit_span(d, 650.0, 0.5, 1.0)->span.label == "inner");
+    CHECK(hit_span(d, 500.0, 0.5, 1.0)->span.label == "long");   // inside long beats near the marker
+    CHECK(hit_span(d, 800.0, 0.5, 1.0)->span.label == "long");
+}
+
+TEST_CASE("span_rect: the rectangle a span is drawn in, at least a pixel wide")
+{
+    const auto map = mapping();
+    const Rect r = span_rect(map, Span{100.0, 200.0, 1, ""});
+    CHECK(r.origin.x.raw() == doctest::Approx(100.0));
+    CHECK(r.extent.w.raw() == doctest::Approx(100.0));
+    CHECK(r.origin.y.raw() >= 0.f);
+    CHECK(r.origin.y.raw() + r.extent.h.raw() == doctest::Approx(50.0));
+    CHECK(span_rect(map, Span{300.0, 300.0, 0, ""}).extent.w.raw() == doctest::Approx(1.0));
+    const LaneRows rows = lane_rows(map, 0);
+    CHECK(rows.bottom.raw() == doctest::Approx(100.0));
 }

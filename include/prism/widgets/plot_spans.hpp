@@ -25,6 +25,10 @@ struct Span {
     bool operator==(const Span&) const = default;
 };
 
+// Lanes run from 0 to max_lane: a span on a higher (or negative) lane is dropped, so a lane taken
+// from untrusted input (a thread id, a parsed number) cannot make lane arithmetic overflow.
+inline constexpr int max_lane = (1 << 20) - 1;
+
 // A plot reads size() once, then span(i) for every index below it, when the spans are added:
 // the kind keeps its own sorted copy, so the source may change afterwards.
 template <typename T>
@@ -43,8 +47,8 @@ struct IndexRange {
 };
 
 // Spans sorted by (lane, start), with what drawing and hit testing search on. Bad spans
-// (a non-finite time, end before start, a negative lane) are dropped when it is built;
-// zero-length ones are kept. Immutable once built.
+// (a non-finite time, end before start, a lane outside 0..max_lane) are dropped when it is
+// built; zero-length ones are kept. Immutable once built.
 class SpanData {
   public:
     SpanData() = default;
@@ -61,9 +65,13 @@ class SpanData {
     // The largest end among the spans of i's lane up to and including i.
     double max_end(std::size_t i) const { return max_end_[i]; }
     std::uint32_t label_hash(std::size_t i) const { return label_hash_[i]; }
+    // Where span i was in the caller's input, before sorting and dropping bad spans.
+    std::size_t source_index(std::size_t i) const { return source_index_[i]; }
     // One past the highest lane; 0 when empty.
     int lane_count() const { return spans_.empty() ? 0 : spans_.back().lane + 1; }
     IndexRange lane_range(int lane) const;
+    // The lowest lane >= `from` that holds a span: lanes may be sparse (a thread id as lane).
+    std::optional<int> next_lane(int from) const;
     // Smallest start and largest end; {0, 1} when empty.
     std::pair<double, double> x_extent() const { return x_extent_; }
 
@@ -81,6 +89,7 @@ class SpanData {
     std::vector<Span> spans_;
     std::vector<double> max_end_;
     std::vector<std::uint32_t> label_hash_;
+    std::vector<std::size_t> source_index_;
     std::pair<double, double> x_extent_{0.0, 1.0};
 };
 
@@ -88,7 +97,10 @@ class SpanData {
 // prefix max of end, so a long span that starts before x0 and ends inside the view is included.
 // simplify: in a lane whose spans overlap, the range also holds short spans hidden under an
 // earlier long one (they end before x0); callers skip those. Exact for lanes without overlap
-// (timelines and flame graphs). Upgrade: an interval tree per lane if overlapping lanes get slow.
+// (timelines and flame graphs). The same cut costs elsewhere when one long span overlaps many
+// short ones in a lane: merge_lane steps over the hidden ones one by one, its dense-run skip
+// gives up (linear merging), and hit_span walks back to the long span on every hover: O(spans in
+// the lane before x) per frame or hover. Upgrade: an interval tree per lane if that gets slow.
 IndexRange visible_spans(const SpanData& data, int lane, double x0, double x1);
 
 // Data x to pixel x for one draw, clamped to one pixel outside the plot so a span a million
@@ -118,8 +130,9 @@ struct SpanBlock {
 // across frames). A span at least a pixel wide is its own block; consecutive narrower spans less
 // than a pixel apart merge into one, and every block is at least a pixel wide. A run of spans
 // that all start and end within the pixel after the current block is absorbed in one binary
-// search, so a million spans in one pixel cost a few dozen steps, not a million.
-void merge_lane(const SpanData& data, IndexRange visible, const SpanXScale& xs, std::vector<SpanBlock>& out);
+// search, so a million spans in one pixel cost a few steps, not a million. Returns how many
+// spans it looked at one by one (the cost, for tests and profiling).
+std::size_t merge_lane(const SpanData& data, IndexRange visible, const SpanXScale& xs, std::vector<SpanBlock>& out);
 
 // `label` if it fits in `max_width`, else its longest prefix (cut between code points) plus an
 // ellipsis that fits, or nothing when fewer than two code points would be left.
@@ -134,11 +147,25 @@ Color text_color_on(Color fill);
 // A duration in seconds with an SI prefix: "4 ms", "2.5 µs", "12 ns", "1.5 s".
 std::string si_duration(double seconds);
 
-// What a hit test found: the span's index in its kind's SpanData and a copy of it.
+// The pixel rows of a lane, clamped to a pixel outside the plot; a 1 px gap above it when tall enough.
+struct LaneRows {
+    Y top{};
+    Y bottom{};
+    Height height() const { return Height{(bottom - top).raw()}; }
+};
+LaneRows lane_rows(const PlotMapping& map, int lane);
+// The rectangle a span is drawn in (at least a pixel wide): for outlining a selected span.
+Rect span_rect(const PlotMapping& map, const Span& span);
+
+// What a hit test found: the span's index in its kind's SpanData (`index`), its index in the
+// caller's input (`source_index`), a copy of it, and which kind of the plot it belongs to
+// (`kind`: 0 from a kind's own hit(); the plot owning several kinds sets it to the kind's slot).
 // simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
 // a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
 struct SpanHit {
     std::size_t index = 0;
+    std::size_t source_index = 0;
+    std::size_t kind = 0;
     Span span;
     bool operator==(const SpanHit&) const = default;
 };
@@ -150,6 +177,7 @@ std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double
 // Buffers a kind reuses from frame to frame, one per kind in a plot.
 struct KindDrawCache {
     std::vector<SpanBlock> blocks;
+    std::size_t lanes_visited = 0;   // in the last draw
 };
 
 struct SpanStyle {
