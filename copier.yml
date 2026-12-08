@@ -26,7 +26,7 @@ project_name:
 
 project_slug:
   type: str
-  help: The identifier Meson and C++ use for your project
+  help: The identifier your code uses for the project (package, target and folder name)
   default: >-
     {%- set base = project_name | trim | lower | replace(' ', '_') | replace('-', '_') -%}
     {%- if base and base[0].isdigit() -%}app_{{ base }}{%- else -%}{{ base }}{%- endif -%}
@@ -71,6 +71,7 @@ reflection:
 
 license:
   type: str
+  help: The license of your project
   choices:
     MIT: MIT
     None: none
