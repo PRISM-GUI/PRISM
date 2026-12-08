@@ -1,5 +1,6 @@
 #include <prism/text/fuzzy.hpp>
 
+#include <algorithm>
 #include <limits>
 
 namespace prism::text {
@@ -105,6 +106,10 @@ int best_score(std::string_view typed, std::string_view label) {
     return t.score(typed.size() - 1, best_end(t, typed.size(), label.size()));
 }
 
+bool has_non_ascii(std::string_view s) {
+    return std::any_of(s.begin(), s.end(), [](char c) { return (c & 0x80) != 0; });
+}
+
 bool is_subsequence(std::string_view typed, std::string_view label) {
     std::size_t j = 0;
     for (const char c : typed) {
@@ -119,14 +124,32 @@ bool is_word_start(std::string_view s, std::size_t j) {
     return j > 0 && (!is_word_byte(s[j - 1]) || s[j - 1] == '_' || (is_lower(s[j - 1]) && is_upper(s[j])));
 }
 
+namespace {
+bool is_continuation(char c) { return (static_cast<unsigned char>(c) & 0xC0) == 0x80; }
+
+// A multi-byte letter of `typed` must land on the bytes of one letter of the label, in a run.
+// simplify: a label past dp_limit takes the greedy alignment, so it can be refused here although
+// a whole-letter alignment exists; upgrade with the banded DP.
+bool letters_whole(std::string_view typed, const std::vector<std::size_t>& positions) {
+    for (std::size_t i = 1; i < typed.size(); ++i)
+        if (is_continuation(typed[i]) && positions[i] != positions[i - 1] + 1) return false;
+    return true;
+}
+} // namespace
+
 std::optional<FuzzyMatch> fuzzy_match(std::string_view typed, std::string_view label) {
-    auto first = greedy(typed, label);
-    if (!first || typed.empty() || label.size() > dp_limit) return first;
-    return best_alignment(typed, label);
+    auto found = greedy(typed, label);
+    if (found && !typed.empty() && label.size() <= dp_limit) found = best_alignment(typed, label);
+    if (found && has_non_ascii(typed) && !letters_whole(typed, found->positions)) return std::nullopt;
+    return found;
 }
 
 std::optional<int> fuzzy_score(std::string_view typed, std::string_view label) {
     if (!is_subsequence(typed, label)) return std::nullopt;
+    if (has_non_ascii(typed)) {
+        const auto m = fuzzy_match(typed, label);
+        return m ? std::optional<int>(m->score) : std::nullopt;
+    }
     if (typed.empty() || label.size() > dp_limit) {
         const auto m = greedy(typed, label);
         return m ? std::optional<int>(m->score) : std::nullopt;

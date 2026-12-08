@@ -104,7 +104,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")
 `prism.fuzzy_rank(candidates, query, limit=None, key=None)` returns `(candidate, positions)` pairs,
 best first; the positions index the Python string. `key(candidate)` gives the text, as for `sorted`.
 An empty query returns every candidate in order with no positions.
-It converts the strings once and ranks without the GIL: 30,000 paths take a few milliseconds.
+It converts the strings once and ranks without the GIL: about 2-4 ms for 30,000 paths in an -O2 build (the matching alone; converting the strings comes on top).
 
 ## Highlights
 

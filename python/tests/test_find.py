@@ -14,6 +14,11 @@ def test_fuzzy_rank_positions_are_code_points():
     assert prism.fuzzy_rank(["é_w"], "w") == [("é_w", [2])]
 
 
+def test_fuzzy_rank_non_ascii_query_gives_one_position_per_letter():
+    assert prism.fuzzy_rank(["é_w"], "é") == [("é_w", [0])]
+    assert prism.fuzzy_rank(["é_w"], "éw") == [("é_w", [0, 2])]
+
+
 def test_fuzzy_rank_key_and_limit():
     class Item:
         def __init__(self, name):
@@ -72,6 +77,9 @@ def test_find_step_opens_the_bar_with_the_last_query():
     with prism.headless(m) as app:
         m.doc.open_find("y")
         app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+        prism._inject_input(["Escape"], "")
+        m.doc.set_caret(1, 1, False)
+        app.wait_until(lambda: m.doc.selection == ((1, 1), (1, 1)), timeout=5)
         m.doc.find_step(1)
         app.wait_until(lambda: m.doc.selection == ((1, 0), (1, 1)), timeout=5)
 
@@ -92,3 +100,14 @@ def test_log_view_without_fuzzy_finds_nothing_for_gw():
         m.doc.find_step(1)
         with pytest.raises(TimeoutError):
             app.wait_until(lambda: m.doc.selection != ((0, 0), (0, 0)), timeout=0.3)
+
+
+def test_fuzzy_with_a_preview_is_refused(capfd):
+    class M(Model):
+        doc = prism.document()
+
+        def view(self, vb):
+            vb.code_editor(self.doc, preview=lambda p: None, fuzzy=True)
+
+    prism._texts(M())
+    assert "fuzzy cannot be combined with preview" in capfd.readouterr().err

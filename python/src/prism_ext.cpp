@@ -471,7 +471,8 @@ static void bind_plot(nb::module_& m) {
              "replace: with the replace row (not in a read-only editor). Any thread: posted.")
         .def("find_step", &BoundDocument::find_step, nb::arg("direction"),
              "Go to the next (1) or previous (-1) match of the bar of the editor showing this "
-             "document that was last used, opening it with the last query when closed. Any thread: posted.")
+             "document that was last used. A closed bar opens first, on the selection when it is within one "
+             "line, else the last query. Nothing happens when no editor shows the document. Any thread: posted.")
         .def("replace_all", &BoundDocument::replace_all, nb::arg("needle"), nb::arg("with_"),
              nb::arg("case_sensitive") = true, nb::arg("whole_word") = false,
              "Replace every match, as one undo step. Returns how many.")
@@ -945,6 +946,7 @@ static void bind_view(nb::module_& m) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
+                    if (fuzzy) throw nb::value_error("code_editor(): fuzzy cannot be combined with preview");
                     // Run on each build of the preview, on the logic thread; PyHolder releases the
                     // callable safely from any thread.
                     auto holder = std::make_shared<PyHolder>(nb::cast<nb::callable>(preview));
@@ -973,7 +975,7 @@ static void bind_view(nb::module_& m) {
              "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
              "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
-             "fuzzy=True starts its fuzzy toggle on (not with a preview).")
+             "fuzzy=True starts its fuzzy toggle on (ValueError with a preview).")
         .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
                 if (rows > 0) std::move(handle).rows(rows);

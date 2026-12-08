@@ -20,10 +20,10 @@ struct Scored {
     int score;
 };
 
-// A UTF-8 byte offset as a code point index: continuation bytes (10xxxxxx) are not counted.
+// The index of the code point holding a UTF-8 byte: lead bytes up to and including it, minus one.
 inline std::size_t code_point_index(const std::string& s, std::size_t byte) {
-    return static_cast<std::size_t>(std::count_if(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(byte),
-                                                  [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+    return static_cast<std::size_t>(std::count_if(s.begin(), s.begin() + static_cast<std::ptrdiff_t>(byte) + 1,
+                                                  [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; })) - 1;
 }
 
 inline std::vector<Scored> best_first(const std::vector<std::string>& labels, const std::string& query, std::size_t limit) {
@@ -51,7 +51,10 @@ inline std::vector<std::size_t> positions_of(const std::string& query, const std
     const auto match = prism::text::fuzzy_match(query, label);
     std::vector<std::size_t> out;
     if (match)
-        for (auto byte : match->positions) out.push_back(code_point_index(label, byte));
+        for (auto byte : match->positions) {
+            const auto index = code_point_index(label, byte);
+            if (out.empty() || out.back() != index) out.push_back(index);
+        }
     return out;
 }
 

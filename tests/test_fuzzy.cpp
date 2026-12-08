@@ -62,3 +62,30 @@ TEST_CASE("fuzzy_match: a label past the DP limit still matches, greedily") {
     const std::string long_label = std::string(2000, 'x') + "ab";
     CHECK(fuzzy_match("ab", long_label)->positions == std::vector<std::size_t>{2000, 2001});
 }
+
+TEST_CASE("fuzzy_match: a multi-byte letter matches as a whole, in a run") {
+    CHECK(fuzzy_match("é", "é_w")->positions == std::vector<std::size_t>{0, 1});
+    CHECK(fuzzy_match("éw", "é_w")->positions == std::vector<std::size_t>{0, 1, 3});
+}
+
+TEST_CASE("fuzzy_match: the two bytes of a letter never come from two different letters") {
+    CHECK_FALSE(fuzzy_match("é", "à_"));   // C3 from à, A9 from nowhere: no é
+    CHECK_FALSE(fuzzy_match("é", "à_\xC3"));
+    CHECK_FALSE(fuzzy_match("é", "\xA9_\xC3\xA0"));
+    CHECK(fuzzy_match("é", "à é")->positions == std::vector<std::size_t>{3, 4});
+    CHECK_FALSE(fuzzy_score("é", "à_"));
+}
+
+TEST_CASE("fuzzy_score is fuzzy_match's score") {
+    const std::string past_limit = std::string(2000, 'x') + "ab";
+    const std::vector<std::pair<std::string, std::string>> cases = {
+        {"gw", "get_widget"}, {"", "x"}, {"ab", past_limit}, {"é", "é_w"}, {"dw", "get_widget"},
+        {"Sz", "std::size_t"}, {"mfc", "src/module_3/sub_4/file_5.cpp"}};
+    for (const auto& [typed, label] : cases) {
+        INFO(typed << " in " << label.substr(0, 20));
+        const auto m = fuzzy_match(typed, label);
+        const auto s = fuzzy_score(typed, label);
+        CHECK(m.has_value() == s.has_value());
+        if (m && s) CHECK(m->score == *s);
+    }
+}
