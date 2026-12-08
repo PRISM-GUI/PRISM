@@ -92,7 +92,8 @@ public:
     struct Marks {
         Position caret;
         Position anchor;
-        std::vector<Range> highlights{};   // drawn behind the text: matching brackets, search hits
+        std::vector<Range> highlights{};   // drawn behind the text: matching brackets, search hits; sorted by
+                                           // where they begin, each within one block (Editor keeps them so)
         std::string preedit{};             // an input method's composition, not yet text
         std::size_t preedit_caret = 0;     // the input method's caret in it, in bytes
     };

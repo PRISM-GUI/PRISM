@@ -1,4 +1,5 @@
 #include <prism/text/complete.hpp>
+#include <prism/text/fuzzy.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -7,7 +8,6 @@
 namespace prism::text {
 
 namespace {
-bool is_word_byte(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || (c & 0x80); }
 
 // The document's blocks scanned for words, around the caret.
 // simplify: a fixed window, so a keystroke in a huge file stays cheap; an index of the

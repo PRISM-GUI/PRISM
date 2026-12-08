@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numeric>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -24,6 +25,16 @@ using core::Y;
 // simplify: the cache is dropped whole when it holds this many layouts (a long scroll), not
 // trimmed least-recently-used first. Upgrade when scrolling back shows the cost.
 constexpr std::size_t cache_cap = 4096;
+
+// The highlights lying on block i, found by bisection: they are sorted by where they begin and each
+// lies within one block (brackets, search hits), so a frame costs O(log n + hits on the line)
+// rather than a pass over every hit in the document.
+std::span<const Range> highlights_on(const std::vector<Range>& sorted, std::size_t i) {
+    const auto block = [](const Range& r) { return r.begin.block; };
+    const auto first = std::ranges::lower_bound(sorted, i, {}, block);
+    const auto last = std::ranges::upper_bound(first, sorted.end(), i, {}, block);
+    return {first, last};
+}
 
 constexpr float minimap_width = 84.f;   // the column, its left margin included
 constexpr float minimap_margin = 4.f;
@@ -436,7 +447,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
             if (!selection.empty()) draw_range(dl, i, l, top, selection, peer_tint(mark.color), true, dx);
         }
     if (marks) {
-        for (const Range& h : marks->highlights) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
+        for (const Range& h : highlights_on(marks->highlights, i)) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
         draw_range(dl, i, l, top, {std::min(marks->caret, marks->anchor), std::max(marks->caret, marks->anchor)},
                    theme.text_selection, true, dx);
     }

@@ -21,11 +21,13 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1191,3 +1193,65 @@ TEST_CASE("a long query is clipped to its box and scrolled to its caret, at 1x")
 TEST_CASE("a long query is clipped to its box and scrolled to its caret, at 2x (HiDPI)") { check_long_query_stays_in_its_box(2.f); }
 TEST_CASE("the bar fits a 200 px wide view, at 1x") { check_narrow_view_keeps_the_bar_in(1.f); }
 TEST_CASE("the bar fits a 200 px wide view, at 2x (HiDPI)") { check_narrow_view_keeps_the_bar_in(2.f); }
+
+namespace {
+
+void check_replace_buttons_look_disabled_in_fuzzy(float scale) {
+    constexpr int width = 480, height = 100;
+    Rig rig;
+    FindModel model;
+    WidgetTree tree{model};
+    rig.render<FindModel>(tree, scale, "find-replace-before", width, height);
+    auto snap = tree.build_snapshot(width, height, 3000);
+    const auto route = [&](const InputEvent& ev) { widget_detail::route_event(tree, snap.get(), ev); };
+    route(MouseButton{Point{X{2}, Y{50}}, buttons::left, true});
+    route(MouseButton{Point{X{2}, Y{50}}, buttons::left, false});
+    route(KeyPress{keys::h, mods::ctrl});
+    for (const char c : std::string("ab")) route(TextInput{std::string(1, c)});
+    const Frame live = rig.render<FindModel>(tree, scale, "find-replace-live", width, height);
+    const int s = std::max(1, live.w / width);
+    const Theme theme = classic_dark_theme();
+    const auto corner_of_replace = [&](const Frame& f) {
+        const Rect r = model.editor->find_part_rect(text::Editor::FindPart::replace_one);
+        return f.at(static_cast<int>((r.origin.x.raw() + 2.f) * static_cast<float>(s)), static_cast<int>((r.origin.y.raw() + 3.f) * static_cast<float>(s)));
+    };
+    INFO("scale " << scale);
+    CHECK(close_to(corner_of_replace(live), theme.surface_hover));
+
+    const Rect fuzzy = model.editor->find_part_rect(text::Editor::FindPart::fuzzy);
+    const Point at{fuzzy.origin.x + DX{fuzzy.extent.w.raw() / 2.f}, fuzzy.origin.y + DY{fuzzy.extent.h.raw() / 2.f}};
+    snap = tree.build_snapshot(width, height, 3001);
+    route(MouseButton{at, buttons::left, true});
+    route(MouseButton{at, buttons::left, false});
+    REQUIRE(model.editor->find_bar()->options.fuzzy);
+    const Frame inert = rig.render<FindModel>(tree, scale, "find-replace-fuzzy", width, height);
+    CHECK(close_to(corner_of_replace(inert), theme.popup_bg));
+}
+
+} // namespace
+
+TEST_CASE("Replace and Replace all have no button fill while fuzzy is on, at 1x") { check_replace_buttons_look_disabled_in_fuzzy(1.f); }
+TEST_CASE("Replace and Replace all have no button fill while fuzzy is on, at 2x (HiDPI)") { check_replace_buttons_look_disabled_in_fuzzy(2.f); }
+
+TEST_CASE("a bar button's tooltip is drawn after the pointer rests on it") {
+    constexpr int width = 480, height = 100;
+    Rig rig;
+    FindModel model;
+    WidgetTree tree{model};
+    rig.render<FindModel>(tree, 1.f, "find-tip-before", width, height);
+    auto snap = tree.build_snapshot(width, height, 4000);
+    const auto route = [&](const InputEvent& ev) { widget_detail::route_event(tree, snap.get(), ev); };
+    route(MouseButton{Point{X{2}, Y{50}}, buttons::left, true});
+    route(MouseButton{Point{X{2}, Y{50}}, buttons::left, false});
+    route(KeyPress{keys::f, mods::ctrl});
+    for (const char c : std::string("ab")) route(TextInput{std::string(1, c)});
+    const Frame before = rig.render<FindModel>(tree, 1.f, "find-tip-open", width, height);
+    const Rect toggle = model.editor->find_part_rect(text::Editor::FindPart::case_sensitive);
+    const Point at{toggle.origin.x + DX{toggle.extent.w.raw() / 2.f}, toggle.origin.y + DY{toggle.extent.h.raw() / 2.f}};
+    snap = tree.build_snapshot(width, height, 4001);
+    widget_detail::route_event(tree, snap.get(), MouseMove{at});
+    std::this_thread::sleep_for(std::chrono::milliseconds(700));
+    const Frame resting = rig.render<FindModel>(tree, 1.f, "find-tip", width, height);
+    CHECK(model.editor->hover_text() == "Match case (Alt+C)");
+    CHECK(resting.rgba != before.rgba);   // the tooltip is on the frame
+}

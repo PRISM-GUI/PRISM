@@ -15,7 +15,7 @@ using Part = Editor::FindPart;
 using Placed = std::vector<std::pair<Part, core::Rect>>;
 
 constexpr float margin = 8.f, pad = 4.f, gap = 4.f;
-constexpr float toggle_w = 26.f, arrow_w = 24.f, count_w = 64.f;
+constexpr float toggle_w = 26.f, arrow_w = 24.f;
 constexpr float box_max = 220.f, box_min = 60.f;
 constexpr float box_text = 14.f, button_text = 13.f, count_text = 12.f;
 
@@ -65,10 +65,10 @@ Placed shifted(Placed parts, core::Point by) {
 
 constexpr float min_bar = 100.f;   // narrower than this beside a minimap: the bar covers the minimap instead
 
-std::vector<Item> first_row(bool toggles, bool count, float box) {
+std::vector<Item> first_row(bool toggles, float count_w, float box) {
     std::vector<Item> row{{Part::query, box}};
     if (toggles) row.insert(row.end(), {{Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w}, {Part::fuzzy, toggle_w}});
-    if (count) row.push_back({Part::count, count_w});
+    if (count_w > 0.f) row.push_back({Part::count, count_w});
     row.insert(row.end(), {{Part::previous, arrow_w}, {Part::next, arrow_w}, {Part::close, arrow_w}});
     return row;
 }
@@ -82,15 +82,17 @@ float width_of(const std::vector<Item>& items) { return right_edge(place_row(ite
 
 // What the first row keeps as the room shrinks: the count goes first, then the toggles; the arrows
 // and the cross stay, and the query box takes what is left (it may shrink to nothing).
-std::vector<Item> fit_first_row(float avail) {
+std::vector<Item> fit_first_row(float avail, float count_w) {
     constexpr std::array<std::pair<bool, bool>, 2> richer{{{true, true}, {true, false}}};
-    for (auto [toggles, count] : richer)
-        if (width_of(first_row(toggles, count, box_min)) <= avail) {
-            const float rest = width_of(first_row(toggles, count, 0.f));
-            return first_row(toggles, count, std::min(box_max, avail - rest));
+    for (auto [toggles, count] : richer) {
+        const float counted = count ? count_w : 0.f;
+        if (width_of(first_row(toggles, counted, box_min)) <= avail) {
+            const float rest = width_of(first_row(toggles, counted, 0.f));
+            return first_row(toggles, counted, std::min(box_max, avail - rest));
         }
-    const float rest = width_of(first_row(false, false, 0.f));
-    return first_row(false, false, std::clamp(avail - rest, 0.f, box_max));
+    }
+    const float rest = width_of(first_row(false, 0.f, 0.f));
+    return first_row(false, 0.f, std::clamp(avail - rest, 0.f, box_max));
 }
 
 struct Layout {
@@ -100,8 +102,8 @@ struct Layout {
 };
 
 // The bar's parts from its own top left corner, no wider than `avail` unless even the arrows do not fit.
-Layout find_layout(bool replacing, float avail, float row, const ui::TextMeasurer* m) {
-    const auto first = fit_first_row(avail);
+Layout find_layout(bool replacing, float avail, float row, float count_w, const ui::TextMeasurer* m) {
+    const auto first = fit_first_row(avail, count_w);
     Layout out{place_row(first, pad, row), width_of(first), false};
     if (!replacing) return out;
     const float box = first.front().width;
@@ -133,17 +135,26 @@ bool is_inert(const FindBar& bar, Part part) {
     return bar.options.fuzzy && (part == Part::replace_one || part == Part::replace_all);
 }
 
+// The count's label with the most digits it will have for these matches, so stepping does not move the bar;
+// never narrower than "No results", so typing a query does not either.
+float count_box_width(const ui::TextMeasurer* m, const FindBar& bar) {
+    const auto n = std::to_string(bar.matches.size());
+    const std::string widest = bar.matches.empty() || bar.more ? count_label(bar) : n + " of " + n;
+    const float text = std::max(ui::text_width(m, widest, count_text), ui::text_width(m, "No results", count_text));
+    return text + 2.f * pad;
+}
+
 float centered(const ui::Theme& t, core::Rect r, float size) {
     return r.origin.y.raw() + (r.extent.h.raw() - ui::line_height(t.measurer, size)) / 2.f;
 }
 
 void draw_button(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, bool short_form, const ui::Theme& t) {
     const bool on = is_on(bar, part), inert = is_inert(bar, part);
-    fill_box(dl, r, on ? t.accent : t.surface_hover, t.corner_radius);
+    if (!inert) fill_box(dl, r, on ? t.accent : t.surface_hover, t.corner_radius);
     const auto text = label(part, short_form);
     const float x = r.origin.x.raw() + (r.extent.w.raw() - ui::text_width(t.measurer, text, button_text)) / 2.f;
     dl.text(std::string(text), core::Point{core::X{x}, core::Y{centered(t, r, button_text)}}, button_text,
-            on ? t.text_on_primary : inert ? t.text_muted : t.text);
+            on ? t.text_on_primary : inert ? t.text_placeholder : t.text);
 }
 
 void draw_box(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, const ui::Theme& t) {
@@ -155,7 +166,7 @@ void draw_box(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r,
     const bool empty = edit.text.empty();
     dl.clip_push(r.origin, r.extent);
     dl.text(empty ? std::string(query ? "Find" : "Replace") : edit.text,
-            core::Point{core::X{pad}, core::Y{(r.extent.h.raw() - ui::line_height(t.measurer, box_text)) / 2.f}}, box_text,
+            core::Point{core::X{ui::line_editor_pad}, core::Y{ui::line_editor_text_y(r.extent.h.raw(), box_text)}}, box_text,
             empty ? t.text_placeholder : t.text);
     dl.clip_pop();
     outline_box(dl, r, t.border, 1.f, t.corner_radius);
@@ -189,7 +200,7 @@ void Editor::draw_find_bar(render::DrawList& dl, core::Size view_size, const ui:
     const float right = left_of_minimap ? beside_minimap : view_size.w.raw() - margin;
     find_measurer_ = t.measurer;
 
-    auto layout = find_layout(bar.replacing, std::max(0.f, right - margin), row, t.measurer);
+    auto layout = find_layout(bar.replacing, std::max(0.f, right - margin), row, count_box_width(t.measurer, bar), t.measurer);
     const core::Point origin{core::X{std::max(0.f, right - layout.width)}, core::Y{margin}};
     const float height = (bar.replacing ? 2.f * row + gap : row) + 2.f * pad;
     find_rect_ = core::Rect{origin, core::Size{core::Width{layout.width}, core::Height{height}}};
@@ -205,8 +216,37 @@ void Editor::draw_find_bar(render::DrawList& dl, core::Size view_size, const ui:
 bool Editor::find_click(const input::MouseButton& b) {
     if (!find_ || !find_rect_.contains(b.position)) return false;
     if (!b.pressed || b.button != input::buttons::left) return true;
-    const auto hit = std::ranges::find_if(find_parts_, [&](const auto& p) { return p.second.contains(b.position); });
-    if (hit != find_parts_.end()) find_press(hit->first, b.position);
+    if (const auto hit = find_part_at(b.position)) find_press(*hit, b.position);
+    return true;
+}
+
+std::optional<Part> Editor::find_part_at(core::Point at) const {
+    const auto hit = std::ranges::find_if(find_parts_, [&](const auto& p) { return p.second.contains(at); });
+    return hit == find_parts_.end() ? std::nullopt : std::optional{hit->first};
+}
+
+std::string_view Editor::find_tip(FindPart part) {
+    switch (part) {
+        case Part::case_sensitive: return "Match case (Alt+C)";
+        case Part::whole_word: return "Whole word (Alt+W)";
+        case Part::fuzzy: return "Fuzzy (Alt+Z)";
+        case Part::previous: return "Previous match (Shift+Enter)";
+        case Part::next: return "Next match (Enter)";
+        case Part::close: return "Close (Escape)";
+        case Part::replace_one: return "Replace (Ctrl+Shift+1)";
+        case Part::replace_all: return "Replace all (Ctrl+Alt+Enter)";
+        default: return {};
+    }
+}
+
+bool Editor::find_hover(core::Point at) {
+    over_link_ = false;
+    const auto part = find_part_at(at);
+    const auto tipped = part && !find_tip(*part).empty() ? part : std::nullopt;
+    if (tipped == hover_part_ && !hover_at_) return false;
+    hover_clear();
+    hover_part_ = tipped;
+    if (tipped) hover_rest(at);
     return true;
 }
 
@@ -217,7 +257,10 @@ void Editor::find_press(FindPart part, core::Point at) {
         case Part::replacement: {
             const bool query = part == Part::query;
             auto& edit = query ? bar.query : bar.replacement;
-            const float inside = at.x.raw() - find_part_rect(part).origin.x.raw() - pad;
+            const core::Rect box = find_part_rect(part);
+            const bool drawn_scrolled = bar.focus == (query ? FindBar::Focus::query : FindBar::Focus::replacement);
+            const float scroll = drawn_scrolled ? ui::line_editor_scroll(find_measurer_, edit, box.extent.w.raw(), box_text) : 0.f;
+            const float inside = at.x.raw() - box.origin.x.raw() - ui::line_editor_pad + scroll;
             edit.cursor = edit.anchor = ui::logical_index_at(find_measurer_, edit.text, box_text, inside);
             bar.focus = query ? FindBar::Focus::query : FindBar::Focus::replacement;
             break;

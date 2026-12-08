@@ -2,6 +2,7 @@
 
 #include <prism/core/utf8.hpp>
 #include <prism/delegates/text_delegates.hpp>
+#include <prism/text/fuzzy.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
 #include <prism/ui/text_segmentation.hpp>
@@ -10,6 +11,8 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <iterator>
+#include <span>
 #include <string>
 #include <variant>
 
@@ -21,7 +24,6 @@ namespace mods = input::mods;
 constexpr float sideways_step = 40.f;   // px per wheel step sideways
 
 namespace {
-bool is_word_byte(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || (c & 0x80); }
 bool is_blank(std::string_view s) {
     return std::ranges::all_of(s, [](char c) { return c == ' ' || c == '\t' || c == '\n'; });
 }
@@ -30,6 +32,12 @@ std::string_view leading_space(std::string_view s) {
 }
 // How long the pointer stays still before the hover source is asked.
 constexpr auto hover_delay = std::chrono::milliseconds(500);
+
+std::optional<std::string_view> typed_or_pasted(const input::InputEvent& ev) {
+    if (const auto* t = std::get_if<input::TextInput>(&ev)) return t->text;
+    if (const auto* p = std::get_if<input::Paste>(&ev)) return p->text;
+    return std::nullopt;
+}
 } // namespace
 
 Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc), options_(std::move(options)) {
@@ -50,11 +58,26 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         hover_asked_.reset();
         hover_due_ = std::chrono::steady_clock::now();
     });
+    auto kept = doc_.take_find();
+    if (kept.bar) closed_find_ = *kept.bar;
+    if (kept.bar && kept.open) find_ = closed_find_;
     show();
     doc_.add_caret_host(this);   // last: a caret waiting for this editor moves a finished one
+    if (find_) {
+        refresh(*find_, doc_, selection().begin);
+        view.marks = marks();
+    }
 }
 
-Editor::~Editor() { doc_.remove_caret_host(this); }
+Editor::~Editor() {
+    const bool open = find_.has_value();
+    FindBar kept = open ? std::move(*find_) : closed_find_;
+    kept.matches.clear();
+    kept.more = false;
+    kept.current.reset();
+    doc_.keep_find({std::make_shared<FindBar>(std::move(kept)), open});
+    doc_.remove_caret_host(this);
+}
 
 // simplify: a caret inside a changed line keeps its byte; upgrade: ycpp sticky positions, which
 // move with the text itself.
@@ -113,8 +136,12 @@ Range Editor::word_at(Position p) const {
 }
 
 View::Marks Editor::marks() const {
-    auto highlights = options_.match_brackets ? bracket_pair() : std::vector<Range>{};
-    if (find_) highlights.insert(highlights.end(), find_->matches.begin(), find_->matches.end());
+    auto brackets = options_.match_brackets ? bracket_pair() : std::vector<Range>{};
+    std::ranges::sort(brackets, {}, &Range::begin);
+    const std::span<const Range> hits = find_ ? std::span<const Range>{find_->matches} : std::span<const Range>{};
+    std::vector<Range> highlights;
+    highlights.reserve(brackets.size() + hits.size());
+    std::ranges::merge(brackets, hits, std::back_inserter(highlights), {}, &Range::begin, &Range::begin);
     return {caret_, anchor_, std::move(highlights), preedit_, preedit_caret_};
 }
 
@@ -452,7 +479,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         doc_.note_active(this);
     if (auto* k = std::get_if<input::KeyPress>(&ev)) {
         if (find_text_key(*k)) return true;
-        if (find_ && find_->focus != FindBar::Focus::text) return find_key(*k);
+        if (in_find_box()) return find_key(*k, clipboard);
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
@@ -461,12 +488,8 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         if (narrowing) complete(false);
         return changed || narrowing;
     }
-    if (auto* t = std::get_if<input::TextInput>(&ev); t && find_ && find_->focus != FindBar::Focus::text) {
-        find_type(t->text);
-        return true;
-    }
-    if (auto* p = std::get_if<input::Paste>(&ev); p && find_ && find_->focus != FindBar::Focus::text) {
-        find_type(p->text);
+    if (const auto text = typed_or_pasted(ev); text && in_find_box()) {
+        find_type(*text);
         return true;
     }
     if (auto* t = std::get_if<input::TextInput>(&ev)) {
@@ -479,7 +502,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     if (auto* c = std::get_if<input::Composition>(&ev)) {
         // simplify: a composition in a find box is dropped, only the committed text shows; show it
         // in the box when the bar is drawn with an input method in mind.
-        if (options_.read_only || (find_ && find_->focus != FindBar::Focus::text)) return false;
+        if (options_.read_only || in_find_box()) return false;
         // The input method's caret, used only when it lands between characters (platforms count
         // it in characters or in bytes); else after the composition, as TextArea does.
         preedit_ = core::utf8::sanitize(c->text);
@@ -519,6 +542,13 @@ std::optional<Range> one_line(Range r) {
 }
 std::string_view first_line(std::string_view s) { return s.substr(0, s.find('\n')); }
 bool alt_only(const input::KeyPress& k) { return (k.mods & mods::alt) && !(k.mods & mods::ctrl); }
+
+std::optional<ui::TextEdit> box_edit(const ui::TextEdit& box, const input::KeyPress& k, const ui::Clipboard* clipboard) {
+    if (k.key == keys::home || k.key == keys::end)
+        return ui::text_edit::move_to(box, k.key == keys::home ? 0 : box.text.size(), (k.mods & mods::shift) != 0);
+    if (auto copied_or_cut = ui::text_detail::clipboard_key(box, k, clipboard, true)) return copied_or_cut;
+    return ui::text_detail::common_edit_key(box, k);
+}
 } // namespace
 
 void Editor::open_find(std::optional<std::string> query, bool replace) {
@@ -561,6 +591,7 @@ void Editor::close_find() {
     if (!find_) return;
     closed_find_ = std::move(*find_);
     closed_find_.matches.clear();
+    closed_find_.more = false;
     closed_find_.current.reset();
     find_.reset();
     show();
@@ -610,7 +641,7 @@ bool Editor::uncover_match() {
 }
 
 void Editor::find_step(int direction) {
-    step(*find_, doc_, direction);
+    step_from(*find_, doc_, selection(), direction);
     select_match();
 }
 
@@ -627,12 +658,12 @@ bool Editor::find_text_key(const input::KeyPress& k) {
     }
     if (!find_) return false;
     if (k.key == keys::f3) { find_step((k.mods & mods::shift) ? -1 : 1); return true; }
-    if (k.key == keys::escape && find_->focus == FindBar::Focus::text) { close_find(); return true; }
+    if (k.key == keys::escape && find_->focus == FindBar::Focus::text && !completing_) { close_find(); return true; }
     return false;
 }
 
-bool Editor::find_key(const input::KeyPress& k) {
-    return find_option_key(k) || find_replace_key(k) || find_box_key(k);
+bool Editor::find_key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
+    return find_option_key(k) || find_replace_key(k) || find_box_key(k, clipboard);
 }
 
 bool Editor::runs_find_command(const input::KeyPress& k) const {
@@ -667,7 +698,7 @@ void Editor::find_replace(bool all) {
     select_match();
 }
 
-bool Editor::find_box_key(const input::KeyPress& k) {
+bool Editor::find_box_key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
     auto& bar = *find_;
     const bool shift = (k.mods & mods::shift) != 0;
     if (k.key == keys::enter) { find_step(shift ? -1 : 1); return true; }
@@ -682,9 +713,7 @@ bool Editor::find_box_key(const input::KeyPress& k) {
         return true;
     }
     auto& box = *find_box();
-    const auto after = k.key == keys::home || k.key == keys::end
-        ? std::optional{ui::text_edit::move_to(box, k.key == keys::home ? 0 : box.text.size(), shift)}
-        : ui::text_detail::common_edit_key(box, k);
+    const auto after = box_edit(box, k, clipboard);
     if (!after) return false;
     const bool edited = after->text != box.text;
     box = *after;
@@ -693,8 +722,11 @@ bool Editor::find_box_key(const input::KeyPress& k) {
 }
 
 bool Editor::mouse_move(const input::MouseMove& m) {
-    over_link_ = link_at(m.position).has_value();
     const bool held = (m.buttons & input::buttons::left_mask) != 0;
+    const bool dragging = held && (dragging_ || dragging_map_ || link_press_);   // a drag goes on under the bar
+    over_bar_ = find_ && !dragging && find_rect_.contains(m.position);
+    if (over_bar_) return find_hover(m.position);
+    over_link_ = link_at(m.position).has_value();
     if (held && link_press_ && drag_link(m.position)) return false;
     if (held && dragging_map_) {
         view.minimap_drag(m.position);
@@ -717,12 +749,17 @@ bool Editor::hover_moved(core::Point pointer) {
     if (hover_at_ == at && hover_gutter_ == gutter) return false;
     hover_at_ = at;
     hover_gutter_ = gutter;
+    hover_part_.reset();
+    hover_rest(pointer);
+    return true;
+}
+
+void Editor::hover_rest(core::Point pointer) {
     hover_pointer_ = pointer;
     hover_asked_.reset();
     hover_text_.clear();
     hover_card_.reset();
     hover_due_ = std::chrono::steady_clock::now() + hover_delay;
-    return true;
 }
 
 Position Editor::word_start() const {
@@ -758,6 +795,10 @@ std::string Editor::ask_gutter_hover() const {
 }
 
 void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
+    if (hover_part_) {
+        if (hover_text_.empty() && now >= hover_due_) hover_text_ = find_tip(*hover_part_);
+        return;
+    }
     if (!hover_at_ || hover_asked_ == hover_at_ || now < hover_due_) return;
     hover_asked_ = hover_at_;
     hover_text_ = hover_gutter_ ? ask_gutter_hover() : ask_text_hover();
@@ -810,12 +851,14 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
 }
 
 std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {
+    if (hover_part_) return hover_text_.empty() ? std::optional{hover_due_} : std::nullopt;
     if (!hover_at_ || hover_asked_ == hover_at_) return std::nullopt;
     return hover_due_;
 }
 
 void Editor::hover_clear() {
     hover_at_.reset();
+    hover_part_.reset();
     hover_asked_.reset();
     hover_text_.clear();
     hover_card_.reset();

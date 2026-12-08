@@ -5,6 +5,8 @@
 
 #include <prism/text/editor.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 
 namespace doctest {
@@ -981,4 +983,235 @@ TEST_CASE("the bar does not cover the match a step reveals") {
     r.type("zz");
     const core::Rect bar = r.ed.find_bar_rect();
     CHECK(r.ed.view.caret_rect(r.ed.caret()).origin.y.raw() >= bar.origin.y.raw() + bar.extent.h.raw() - 0.01f);
+}
+
+// ---- The find bar's deferred minors ----
+
+namespace {
+bool paints_box(const render::DrawList& dl, core::Rect r) {
+    return std::ranges::any_of(dl.commands, [&](const render::DrawCmd& c) {
+        const auto* f = std::get_if<render::FilledRect>(&c);
+        const auto* o = std::get_if<render::RoundedRect>(&c);
+        return (f && f->rect == r) || (o && o->rect == r && o->thickness == 0.f);
+    });
+}
+
+const render::TextCmd* text_cmd(const render::DrawList& dl, std::string_view text) {
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text) return t;
+    return nullptr;
+}
+
+const render::TextCmd* text_cmd_in(const render::DrawList& dl, std::string_view text, core::Rect r) {
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text && r.contains(t->origin)) return t;
+    return nullptr;
+}
+
+render::DrawList bar_drawn(Editor& ed) {
+    render::DrawList dl;
+    ed.draw_find_bar(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    return dl;
+}
+} // namespace
+
+TEST_CASE("Escape with the bar and a completion list open closes the list first") {
+    Rig r{"abcdef ab", {.view = {.family = render::FontRole::Mono, .padding = 0}, .complete = from_list({"abcdef"})}};
+    r.ed.set_caret({0, 9});
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    r.ed.focus_find(FindBar::Focus::text);
+    r.ed.set_caret({0, 9});
+    r.key(keys::space, mods::ctrl);
+    REQUIRE(r.ed.completing().has_value());
+    r.key(keys::escape);
+    CHECK_FALSE(r.ed.completing().has_value());
+    CHECK(r.ed.find_bar().has_value());
+    r.key(keys::escape);
+    CHECK_FALSE(r.ed.find_bar().has_value());
+}
+
+TEST_CASE("a click in a query scrolled to keep its caret in sight lands where the text is drawn") {
+    Rig r{"x"};
+    r.key(keys::f, mods::ctrl);
+    r.type(std::string(40, 'a'));
+    const core::Rect q = r.ed.find_part_rect(Part::query);
+    const float scrolled = 10.f * 40.f - (q.extent.w.raw() - 8.f);   // 10 px a byte; the box's room is its width less both pads
+    const float aimed = 10.f * 36.f - scrolled;                      // where the drawn text has its 36th byte's edge
+    r.click(q.origin.x.raw() + 4.f + aimed, q.origin.y.raw() + 5.f);
+    CHECK(r.ed.find_bar()->query.cursor == 36);
+}
+
+TEST_CASE("Ctrl+C and Ctrl+X in a box of the bar copy and cut its selection") {
+    Rig r{"x"};
+    r.key(keys::f, mods::ctrl);
+    r.type("abc");
+    r.key(keys::a, mods::ctrl);
+    r.key(keys::c, mods::ctrl);
+    CHECK(r.clip.text == "abc");
+    CHECK(r.ed.find_bar()->query.text == "abc");
+    r.clip.text.clear();
+    r.key(keys::x, mods::ctrl);
+    CHECK(r.clip.text == "abc");
+    CHECK(r.ed.find_bar()->query.text.empty());
+}
+
+TEST_CASE("F3 steps from the caret when it left the current match") {
+    Rig r{"ab\nab\nab\nab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    REQUIRE(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.click(11.f, 2.f * 21.f + 5.f);   // line 2, after its first letter
+    REQUIRE(r.ed.caret() == Position{2, 1});
+    r.key(keys::f3);
+    CHECK(r.ed.selection() == Range{{3, 0}, {3, 2}});
+    r.click(11.f, 2.f * 21.f + 5.f);
+    r.key(keys::f3, mods::shift);
+    CHECK(r.ed.selection() == Range{{2, 0}, {2, 2}});
+}
+
+TEST_CASE("the count's box is as wide as its label, and stays so while stepping") {
+    std::string text;
+    for (int i = 0; i < 12; ++i) text += "a\n";
+    Rig r{text};
+    r.key(keys::f, mods::ctrl);
+    r.type("a");
+    const float first = r.ed.find_part_rect(Part::count).extent.w.raw();
+    CHECK(first >= 10.f * static_cast<float>(count_label(*r.ed.find_bar()).size()) + 8.f);
+    for (int i = 0; i < 11; ++i) r.key(keys::enter);
+    REQUIRE(count_label(*r.ed.find_bar()) == "12 of 12");
+    CHECK(r.ed.find_part_rect(Part::count).extent.w.raw() == first);
+}
+
+namespace {
+struct HoverOverBar : Rig {
+    core::Point over_box_and_link;   // the pointer on the query box, where a link also lies, on line 1
+    explicit HoverOverBar() : Rig{"first\n" + std::string(50, 'x')} {
+        doc.set_link_click([](const Document&, const std::string&) {});
+        doc.set_hover([](const Document&, Position) { return std::string("tip"); });
+        ed.open_find("zzz");
+        draw();
+        const core::Rect box = ed.find_part_rect(Part::query);
+        over_box_and_link = {box.origin.x + core::DX{box.extent.w.raw() / 2.f}, core::Y{30}};
+        const auto at = static_cast<std::size_t>(over_box_and_link.x.raw() / 10.f);
+        doc.style({{1, at - 1}, {1, at + 2}}, Style::link, "a.c:1");
+        draw();
+    }
+    void move_to(core::Point p) { ed.handle(input::MouseMove{p}, &clip); }
+};
+} // namespace
+
+TEST_CASE("the pointer over the bar reaches no text: no link hand, no hover request") {
+    HoverOverBar r;
+    REQUIRE(r.ed.find_bar_rect().contains(r.over_box_and_link));
+    r.move_to(r.over_box_and_link);
+    CHECK(r.ed.cursor() == ui::CursorShape::Default);
+    CHECK_FALSE(r.ed.hover_wake().has_value());
+    r.move_to({core::X{5}, core::Y{30}});
+    CHECK(r.ed.hover_wake().has_value());
+    CHECK(r.ed.cursor() == ui::CursorShape::Text);
+    r.ed.close_find();
+    r.move_to(r.over_box_and_link);
+    CHECK(r.ed.cursor() == ui::CursorShape::Pointer);   // the link was there all along
+}
+
+TEST_CASE("hovering a bar button shows its name and key") {
+    constexpr std::pair<Part, std::string_view> tips[] = {
+        {Part::case_sensitive, "Match case (Alt+C)"}, {Part::whole_word, "Whole word (Alt+W)"},
+        {Part::fuzzy, "Fuzzy (Alt+Z)"}, {Part::previous, "Previous match (Shift+Enter)"},
+        {Part::next, "Next match (Enter)"}, {Part::close, "Close (Escape)"},
+        {Part::replace_one, "Replace (Ctrl+Shift+1)"}, {Part::replace_all, "Replace all (Ctrl+Alt+Enter)"}};
+    Rig r{"ab ab"};
+    r.ed.open_find("ab", true);
+    r.draw();
+    for (const auto& [part, tip] : tips) {
+        const core::Rect rect = r.ed.find_part_rect(part);
+        r.ed.handle(input::MouseMove{{rect.origin.x + core::DX{rect.extent.w.raw() / 2.f}, rect.origin.y + core::DY{5.f}}}, &r.clip);
+        r.ed.hover_tick(std::chrono::steady_clock::now() + std::chrono::seconds(2));
+        INFO(tip);
+        CHECK(r.ed.hover_text() == tip);
+        render::DrawList dl;
+        r.ed.draw_hover(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+        CHECK(text_cmd(dl, tip));
+    }
+    r.ed.handle(input::MouseMove{{core::X{5}, core::Y{90}}}, &r.clip);
+    CHECK(r.ed.hover_text().empty());
+}
+
+TEST_CASE("Replace and Replace all look disabled while fuzzy is on: muted text, no button fill") {
+    Rig r{"ab ab"};
+    r.ed.set_find_options({.case_sensitive = false, .fuzzy = true});
+    r.ed.open_find("ab", true);
+    r.draw();
+    const auto dl = bar_drawn(r.ed);
+    for (auto part : {Part::replace_one, Part::replace_all}) CHECK_FALSE(paints_box(dl, r.ed.find_part_rect(part)));
+    CHECK(text_cmd_in(dl, "Replace", r.ed.find_part_rect(Part::replace_one))->color == theme.text_placeholder);
+    CHECK(text_cmd_in(dl, "Replace all", r.ed.find_part_rect(Part::replace_all))->color == theme.text_placeholder);
+    r.ed.set_find_options({.case_sensitive = false, .fuzzy = false});
+    const auto live = bar_drawn(r.ed);
+    CHECK(paints_box(live, r.ed.find_part_rect(Part::replace_one)));
+    CHECK(text_cmd_in(live, "Replace", r.ed.find_part_rect(Part::replace_one))->color == theme.text);
+}
+
+TEST_CASE("the query's text sits at the same spot focused and idle") {
+    Rig r{"ab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    const auto focused_dl = bar_drawn(r.ed);
+    const auto focused = text_cmd(focused_dl, "ab");
+    REQUIRE(focused);
+    const core::Point where = focused->origin;
+    r.ed.focus_find(FindBar::Focus::text);
+    const auto idle_dl = bar_drawn(r.ed);
+    const auto idle = text_cmd(idle_dl, "ab");
+    REQUIRE(idle);
+    CHECK(idle->origin.y.raw() == where.y.raw());
+    CHECK(idle->origin.x.raw() == where.x.raw());
+}
+
+TEST_CASE("every match in sight is shaded, however many the document holds") {
+    std::string text;
+    for (int i = 0; i < 3000; ++i) text += "ab\n";
+    Rig r{text};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    r.ed.view.scroll = core::DY{21.f * 2000.f};
+    render::DrawList dl;
+    r.ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    std::size_t shaded = 0, lines = 0;
+    for (const auto& c : dl.commands) {
+        if (const auto* f = std::get_if<render::FilledRect>(&c); f && f->color == theme.text_match) ++shaded;
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "ab") ++lines;
+    }
+    CHECK(lines >= 5);
+    CHECK(shaded == lines);
+}
+
+TEST_CASE("an editor made again on the same document finds its find bar as it was") {
+    Document doc{"ab ab"};
+    {
+        Editor first{doc};
+        first.open_find("ab", false);
+        first.set_find_options({.case_sensitive = true, .whole_word = true});
+    }
+    Editor second{doc};
+    REQUIRE(second.find_bar().has_value());
+    CHECK(second.find_bar()->query.text == "ab");
+    CHECK(second.find_bar()->options.case_sensitive);
+    CHECK(second.find_bar()->matches.size() == 2);
+}
+
+TEST_CASE("a closed bar's query and toggles also survive the editor being made again") {
+    Document doc{"get_widget"};
+    {
+        Editor first{doc};
+        first.open_find("gw");
+        first.set_find_options({.case_sensitive = false, .fuzzy = true});
+        first.close_find();
+    }
+    Editor second{doc};
+    CHECK_FALSE(second.find_bar().has_value());
+    second.open_find();
+    CHECK(second.find_bar()->query.text == "gw");
+    CHECK(second.find_bar()->options.fuzzy);
 }

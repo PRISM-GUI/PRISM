@@ -163,3 +163,39 @@ TEST_CASE("step keeps current inside a list that got shorter") {
     REQUIRE(bar.matches.size() == 2);
     CHECK(bar.current.value() < 2);
 }
+
+TEST_CASE("step_from steps from the selection when the current match is not it") {
+    Document doc{"ab\nab\nab\nab"};
+    auto bar = bar_for("ab");
+    refresh(bar, doc, {0, 0});
+    REQUIRE(bar.current == 0);
+    step_from(bar, doc, Range{{2, 1}, {2, 1}}, +1);
+    CHECK(bar.current == 3);
+    step_from(bar, doc, Range{{2, 1}, {2, 1}}, -1);
+    CHECK(bar.current == 2);
+    step_from(bar, doc, Range{{3, 2}, {3, 2}}, +1);   // after the last: wraps
+    CHECK(bar.current == 0);
+    step_from(bar, doc, bar.matches[1], +1);   // on the current match, or any: the next one
+    CHECK(bar.current == 2);
+}
+
+TEST_CASE("step_from on a capped list, with the selection past its end, finds the rest") {
+    Document doc{repeat_lines("a", find_limit + 5)};
+    auto bar = bar_for("a");
+    refresh(bar, doc, {0, 0});
+    step_from(bar, doc, Range{{find_limit + 1, 0}, {find_limit + 1, 0}}, +1);
+    REQUIRE(bar.matches.size() == find_limit + 5);
+    CHECK(bar.current == find_limit + 1);
+}
+
+TEST_CASE("exactly find_limit matches are all there is: no plus") {
+    FindBar bar = bar_for("a");
+    Document exact{repeat_lines("a", find_limit)};
+    refresh(bar, exact, {0, 0});
+    CHECK(bar.matches.size() == find_limit);
+    CHECK(count_label(bar) == "1 of 10000");
+    Document more{repeat_lines("a", find_limit + 1)};
+    refresh(bar, more, {0, 0});
+    CHECK(bar.matches.size() == find_limit);
+    CHECK(count_label(bar) == "10000+");
+}

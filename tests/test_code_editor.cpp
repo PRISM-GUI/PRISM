@@ -148,8 +148,8 @@ TEST_CASE("review: a bracket before the caret is matched even when the one at th
     ed.set_caret({0, 3});   // after ")", before the unmatched "("
     REQUIRE(ed.view.marks);
     REQUIRE(ed.view.marks->highlights.size() == 2);
-    CHECK(ed.view.marks->highlights[0].begin == Position{0, 2});
-    CHECK(ed.view.marks->highlights[1].begin == Position{0, 0});
+    CHECK(ed.view.marks->highlights[0].begin == Position{0, 0});   // in document order: the view finds a line's by bisection
+    CHECK(ed.view.marks->highlights[1].begin == Position{0, 2});
 }
 
 TEST_CASE("review: a composition stays shown when the document changes meanwhile") {

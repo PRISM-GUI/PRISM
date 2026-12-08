@@ -19,6 +19,7 @@ struct FindBar {
     bool replacing = false;   // the second row shown
     Focus focus = Focus::query;
     std::vector<Range> matches{};   // at most find_limit, until step walks past the end
+    bool more = false;              // matches holds only the first find_limit of more
     std::optional<std::size_t> current{};
 };
 
@@ -30,8 +31,8 @@ void refresh_keep(FindBar& bar, const Document& doc);
 
 // The same after `change`, which moved the text: the current match stays on its text (the one whose
 // range moved with the change), or becomes the first after where it was when that text is gone.
-// simplify: runs the whole search per change, as a log that appends fast pays on every append;
-// upgrade: search only the changed blocks and shift the other matches.
+// simplify: runs the whole search per change: a fast log with a rare query scans everything on
+// every append; upgrade: search only the appended blocks and shift the matches for dropped ones.
 void refresh_keep(FindBar& bar, const Document& doc, const Change& change);
 
 // Next (+1) or previous (-1), wrapping. No-op with no matches. Past the end of a capped list it
@@ -40,7 +41,12 @@ void refresh_keep(FindBar& bar, const Document& doc, const Change& change);
 // the true last match needs a full search.
 void step(FindBar& bar, const Document& doc, int direction);
 
-// "3 of 12", "No results", "10000+" when capped, "" for an empty query.
+// step, but from `from` (the editor's selection) when that is not the current match: the user moved
+// the caret since the last step, so the next match is the first after it (the last before it, going
+// back). On a capped list with `from` past its end, finds the rest of the matches first.
+void step_from(FindBar& bar, const Document& doc, Range from, int direction);
+
+// "3 of 12", "No results", "10000+" when more were found, "" for an empty query.
 [[nodiscard]] std::string count_label(const FindBar& bar);
 
 // Replace the current match, then current = the next match after it. False when fuzzy or none.

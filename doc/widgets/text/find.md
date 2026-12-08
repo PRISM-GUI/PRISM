@@ -8,25 +8,28 @@ Below it, `text::find_all` and `text::replace_all` do the same work from code.
 Ctrl+F (Cmd+F on macOS) opens a bar at the top right of the editor.
 With one line selected, the bar starts with that text; otherwise with the last query.
 The first match at or after the caret is selected, every match is highlighted,
-and the bar counts them: "3 of 12", "No results", "10000+" when there are more than it lists.
+and the bar counts them: "3 of 12", "No results", "10000+" when there are more than it lists (exactly 10000 reads "1 of 10000").
 
 | Key | Does |
 |---|---|
 | Ctrl+F | open the bar, or select its query when open |
 | Ctrl+H | open the bar with the replace row (a read-only editor: same as Ctrl+F) |
-| Enter, F3 | next match (wraps) |
+| Enter, F3 | next match (wraps); from the caret when you clicked elsewhere since the last step |
 | Shift+Enter, Shift+F3 | previous match |
 | Tab, Shift+Tab | switch between the find and replace boxes |
 | Alt+C | match case (the Aa button) |
 | Alt+W | whole word (the ab button) |
 | Alt+Z | fuzzy (the ~ button) |
-| Ctrl+Shift+1 | replace the current match |
+| Ctrl+Shift+1 | replace the current match (the digit key, also on an AZERTY keyboard, where Shift types the digit) |
 | Ctrl+Alt+Enter | replace every match, as one undo step |
 | Escape | close the bar, keeping the current match selected |
 
 The bar keeps its query, replacement and toggles when closed, and brings them back on reopening.
-Clicks on its buttons work too. In a narrow view the bar shrinks: the toggles go first, then the count.
+Clicks on its buttons work too, and resting the pointer on one shows its name and key ("Match case (Alt+C)").
+Replace and Replace all are greyed while fuzzy is on. The pointer over the bar reaches no text under it.
+Ctrl+C and Ctrl+X copy and cut in its boxes. In a narrow view the bar shrinks: the toggles go first, then the count.
 A read-only editor (`read_only`, `log_view`) has no replace row.
+When a view is built again (tabs over a list, a section opened again) the new editor of the document gets the bar back as it was.
 When a match would sit under the bar, the view scrolls to put it just below. In a log that drops its oldest lines (`max_lines`), the current match stays on its text.
 
 In a **fuzzy** search the query's letters match a whole word that holds them in order:
@@ -78,7 +81,7 @@ Include `<prism/text/find.hpp>`.
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `case_sensitive` | `bool` | `true` | `false`: "One" finds "one" |
-| `whole_word` | `bool` | `false` | not inside a longer word (letters, digits and `_`) |
+| `whole_word` | `bool` | `false` | not inside a longer word (letters, digits and `_`; a non-ASCII letter is part of a word) |
 | `fuzzy` | `bool` | `false` | whole words the needle's letters spell in order; the two flags above are ignored and `replace_all` replaces nothing |
 
 `find_all(doc, needle, options, limit)` stops at `limit` matches (`text::find_limit`, 10000, is what the bar passes).

@@ -9,9 +9,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // A text document: blocks (a paragraph, a line of code, a heading, a list item...) holding text
@@ -165,6 +167,8 @@ using LinkClick = std::function<void(const Document&, const std::string& target)
 // Markdown. Without one the text is drawn as it is.
 using HoverFormat = std::function<Document(std::string_view)>;
 
+struct FindBar;   // text/find_bar.hpp
+
 // A view that holds a caret: an editor. Registered with its document, so an application can move
 // the caret (go to a definition) and follow it without knowing which widget shows the document.
 struct CaretHost {
@@ -284,6 +288,16 @@ public:
     // draws again and takes the keyboard, so typing goes to the bar.
     core::SenderHub<const CaretHost*>& on_find_request() { return find_requested_; }
     void note_active(CaretHost* host) { active_host_ = host; }
+    // The find bar an editor had when it went, kept when no other editor shows the document: a view
+    // built again (the tabs of a list, a section opened again) makes a new editor, which takes it.
+    struct FindMemory {
+        std::shared_ptr<FindBar> bar;
+        bool open = false;
+    };
+    void keep_find(FindMemory memory) {
+        if (caret_hosts_.size() <= 1) find_memory_ = std::move(memory);
+    }
+    [[nodiscard]] FindMemory take_find() { return std::exchange(find_memory_, {}); }
 
     // What an editor of this document offers and shows: the completions at a position, the hover
     // text there, and the marks every view draws. Document state, like the language. The refresh
@@ -362,6 +376,7 @@ private:
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
     core::SenderHub<const CaretHost*> find_requested_;
+    FindMemory find_memory_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;
     std::vector<GutterMark> gutter_marks_;

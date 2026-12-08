@@ -20,7 +20,7 @@ namespace prism::text {
 
 struct FindOptions {
     bool case_sensitive = true;
-    bool whole_word = false;   // not inside a longer word (letters, digits, _)
+    bool whole_word = false;   // not inside a longer word (letters, digits, _; a non-ASCII letter counts)
     bool fuzzy = false;        // whole words the needle's letters spell in order (text/fuzzy.hpp); the
                                // two flags above are ignored, and replace_all replaces nothing
 };

@@ -29,7 +29,8 @@
 // click (a line). With a completer: typing a word, or Ctrl+Space, opens a list of completions
 // under the caret (text/complete.hpp); Up/Down pick, Enter or Tab take, Escape closes it.
 // Find: Ctrl+F opens a find bar (Ctrl+H adds the replace row, editable only), F3 / Shift+F3 step,
-// Escape closes it. While it has the focus, typing goes to its boxes: Enter / Shift+Enter step,
+// Escape closes it (an open completion list first). A document with no other editor keeps the bar
+// of the one that goes, for the next one: a view built again does not lose it. While it has the focus, typing goes to its boxes: Enter / Shift+Enter step,
 // Tab switches box, Alt+C / Alt+W / Alt+Z toggle case, whole word and fuzzy, Ctrl+Alt+Enter
 // replaces all, Ctrl+Shift+1 replaces one. The current match is the selection; every match is
 // highlighted. The editor keeps the bar's state; drawing it is the node's job.
@@ -116,8 +117,11 @@ public:
     [[nodiscard]] bool take_view_moved() { return std::exchange(view_moved_, false); }
 
     // The pointer's shape at the last mouse move: a hand over a link the document's link_click
-    // would follow, the text beam elsewhere.
-    [[nodiscard]] ui::CursorShape cursor() const { return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text; }
+    // would follow, the text beam elsewhere, the arrow over the find bar (which no text lies under).
+    [[nodiscard]] ui::CursorShape cursor() const {
+        if (over_bar_ && find_) return ui::CursorShape::Default;
+        return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text;
+    }
 
     // What the pointer rests on: the document's hover source, asked once the pointer has stayed
     // still for a moment. Empty: nothing to show.
@@ -137,6 +141,7 @@ private:
     float column_x_ = -1.f;    // where up and down aim; -1: the caret's own x
     bool dragging_ = false;
     bool over_link_ = false;
+    bool over_bar_ = false;   // the pointer is over the find bar
     // A press on a link, kept until its release (a click) or a drag past the slop (a selection).
     struct LinkPress {
         core::Point at;
@@ -165,6 +170,7 @@ private:
     std::optional<Position> hover_at_;       // the position the pointer rests on
     bool hover_gutter_ = false;              // ... in the gutter: hover_at_ is then the line's start
     core::Point hover_pointer_{};            // where the pointer is, for the tooltip
+    std::optional<FindPart> hover_part_;     // the bar's button the pointer rests on: its tip shows once the rest ends
     std::optional<Position> hover_asked_;    // the position last asked about
     std::string hover_text_{};               // what the source answered
     std::chrono::steady_clock::time_point hover_due_{};   // when the rest ends and the source is asked
@@ -205,6 +211,7 @@ private:
     std::string ask_text_hover() const;
     std::string ask_gutter_hover() const;
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
+    void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
     View::Marks marks() const;
     Position word_start() const;          // where the word ending at the caret starts
     void complete(bool asked);            // the list for the word at the caret (asked: even for none)
@@ -212,13 +219,17 @@ private:
     void take(std::size_t item);
     bool completion_click(const input::MouseButton& b);
     bool find_click(const input::MouseButton& b);
+    [[nodiscard]] std::optional<FindPart> find_part_at(core::Point at) const;
+    bool find_hover(core::Point at);   // the pointer moved over the bar; whether what is shown changed
+    [[nodiscard]] static std::string_view find_tip(FindPart part);   // a button's name and key; empty for a box or the count
+    [[nodiscard]] bool in_find_box() const { return find_ && find_->focus != FindBar::Focus::text; }
     void find_press(FindPart part, core::Point at);
     void find_replace(bool all);
     bool find_text_key(const input::KeyPress& k);   // the find shortcuts from the text
-    bool find_key(const input::KeyPress& k);        // a key while a box of the bar has the focus
+    bool find_key(const input::KeyPress& k, const ui::Clipboard* clipboard);   // a key while a box of the bar has the focus
     bool find_option_key(const input::KeyPress& k);
     bool find_replace_key(const input::KeyPress& k);
-    bool find_box_key(const input::KeyPress& k);
+    bool find_box_key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     void find_type(std::string_view text);
     void find_step(int direction);
     void find_search();       // matches found again for the query, the first from the selection on

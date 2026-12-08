@@ -175,3 +175,38 @@ TEST_CASE("an item inserted before the shown tab keeps the same item shown") {
     model.open.insert(0, "new.cpp");
     CHECK(model.names()[model.current.get().selected] == shown);
 }
+
+namespace list_tabs_test {
+struct LogTabs {
+    List<std::string> open;
+    Field<TabBar<>> current;
+    std::map<std::string, text::Document> logs;
+    std::map<std::string, std::weak_ptr<text::Editor>> editors;
+    LogTabs() {
+        for (auto name : {"a.log", "b.log", "c.log"}) logs.try_emplace(name, "alpha beta\nalpha gamma");
+        open.push_back("a.log");
+        open.push_back("b.log");
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.tabs(current, open, [](const std::string& f) { return f; },
+                [this](WidgetTree::ViewBuilder& p, const std::string& f) { editors[f] = p.log_view(logs.at(f)).editor; });
+    }
+};
+} // namespace list_tabs_test
+
+TEST_CASE("a find bar left open on a log survives the tabs being rebuilt") {
+    list_tabs_test::LogTabs model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(600, 400, 1);
+    auto editor = model.editors.at("a.log").lock();
+    REQUIRE(editor);
+    editor->open_find("alpha");
+    editor.reset();
+    model.open.push_back("c.log");   // any change to the list builds every tab's page again
+    snap = tree.build_snapshot(600, 400, 2);
+    editor = model.editors.at("a.log").lock();
+    REQUIRE(editor);
+    REQUIRE(editor->find_bar().has_value());
+    CHECK(editor->find_bar()->query.text == "alpha");
+    CHECK(editor->find_bar()->matches.size() == 2);
+}

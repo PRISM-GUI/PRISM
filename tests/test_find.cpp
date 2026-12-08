@@ -133,3 +133,11 @@ TEST_CASE("fuzzy find keeps non-ASCII words whole, on character boundaries") {
     REQUIRE(hits.size() == 1);
     CHECK(hits[0] == Range{{0, 3}, {0, 13}});   // "café_noir" is 10 bytes, the é is two
 }
+
+TEST_CASE("whole word: a non-ASCII letter belongs to the word, as in fuzzy words") {
+    Document doc{"caf\xC3\xA9 caf d\xC3\xA9j\xC3\xA0"};
+    const auto hits = find_all(doc, "caf", {.whole_word = true});
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Range{{0, 6}, {0, 9}});
+    CHECK(find_all(doc, "d", {.whole_word = true}).empty());
+}

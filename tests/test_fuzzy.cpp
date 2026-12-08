@@ -63,6 +63,22 @@ TEST_CASE("fuzzy_match: a label past the DP limit still matches, greedily") {
     CHECK(fuzzy_match("ab", long_label)->positions == std::vector<std::size_t>{2000, 2001});
 }
 
+TEST_CASE("fuzzy_match: past the DP limit the greedy alignment is the one taken") {
+    const std::string pad(1100, 'x');
+    const std::string short_label = "axb ab";
+    CHECK(fuzzy_match("ab", short_label)->positions == std::vector<std::size_t>{4, 5});   // the DP prefers the run at a word start
+    const std::string long_label = "axb" + pad + " ab";
+    CHECK(fuzzy_match("ab", long_label)->positions == std::vector<std::size_t>{0, 2});    // greedy: the first a, the first b after it
+}
+
+TEST_CASE("fuzzy_match: greedy matches whole letters, whatever lead byte another letter shares") {
+    const std::string label = "\xC3\xA0" + std::string(1100, 'x') + "\xC3\xA9";   // à, then é, past the DP limit
+    const auto m = fuzzy_match("\xC3\xA9", label);
+    REQUIRE(m);
+    CHECK(m->positions == std::vector<std::size_t>{1102, 1103});
+    CHECK(fuzzy_score("\xC3\xA9", label));
+}
+
 TEST_CASE("fuzzy_match: a multi-byte letter matches as a whole, in a run") {
     CHECK(fuzzy_match("é", "é_w")->positions == std::vector<std::size_t>{0, 1});
     CHECK(fuzzy_match("éw", "é_w")->positions == std::vector<std::size_t>{0, 1, 3});
