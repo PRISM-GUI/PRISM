@@ -425,6 +425,34 @@ TEST_CASE("the Fuzzy button is drawn, filled with the accent while fuzzy is on")
     CHECK(has_accent(painted()));
 }
 
+TEST_CASE("a table too narrow for the Fuzzy button draws none, and a click there lands in the box") {
+    Idents data;
+    auto ts = idents_state(data);
+    ts.viewport_w = Width{60.f};
+    DrawList dl;
+    app::paint_filter_box(dl, ts, Theme{});
+    CHECK(std::ranges::none_of(dl.commands, [](const auto& c) {
+        auto* t = std::get_if<TextCmd>(&c);
+        return t && t->text == "Fuzzy";
+    }));
+    click(ts, 20, 10);
+    CHECK_FALSE(ts.filter_fuzzy.get());
+    CHECK(ts.filter_edit.has_value());
+}
+
+TEST_CASE("the Fuzzy button is as wide as its label") {
+    struct Wide final : TextMeasurer {
+        float width(std::string_view utf8, float size, FontStyle) const override { return size * static_cast<float>(utf8.size()); }
+    } wide;
+    CHECK(fuzzy_button_width(nullptr) == filter_fuzzy_button_w);
+    CHECK(fuzzy_button_width(&wide) > fuzzy_button_width(nullptr));
+    Idents data;
+    auto ts = idents_state(data);
+    ts.fuzzy_button_w = Width{fuzzy_button_width(&wide)};
+    click(ts, 300 - 24 - 70, 10);
+    CHECK(ts.filter_fuzzy.get());
+}
+
 namespace {
 struct FuzzyBoxed {
     Idents data;

@@ -1311,6 +1311,7 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     ts->visible_start = new_start;
     ts->visible_end = new_end;
 
+    ts->fuzzy_button_w = Width{fuzzy_button_width(theme_.measurer)};
     render_table_header(node, *ts, edges, theme_);
     wire_table_input(node, ts);
 }

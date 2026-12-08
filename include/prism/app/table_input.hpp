@@ -90,8 +90,8 @@ inline bool on_clear_button(const TableState& ts, Point local) {
 
 // The Fuzzy button: left of the clear button.
 inline bool on_fuzzy_button(const TableState& ts, Point local) {
-    const float h = ts.row_height.raw(), x = local.x.raw(), w = ts.viewport_w.raw();
-    return x >= w - h - filter_fuzzy_button_w && x < w - h;
+    const auto left = fuzzy_button_left(ts);
+    return left && local.x.raw() >= *left && local.x.raw() < ts.viewport_w.raw() - ts.row_height.raw();
 }
 
 inline void toggle_fuzzy(TableState& ts) { fuzzy_field(ts).set(!filter_is_fuzzy(ts)); }

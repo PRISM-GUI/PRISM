@@ -2,6 +2,7 @@
 
 #include <prism/ui/filter_words.hpp>
 #include <prism/ui/table.hpp>
+#include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
 #include <cctype>
@@ -192,10 +193,18 @@ inline Field<std::string>& filter_field(TableState& ts) { return ts.app_filter ?
 inline const std::string& filter_text(const TableState& ts) {
     return ts.app_filter ? ts.app_filter->get() : ts.filter.get();
 }
-// The "Fuzzy" toggle beside the filter box is this wide (the text, 12 px, with room to spare in a
-// headless 0.6 em font); the clear button is one row wide, right of it.
-// simplify: fixed, as the table's input has no text measurer; measure it if a theme's font grows wider.
-inline constexpr float filter_fuzzy_button_w = 46.f;
+// The Fuzzy toggle's width: its label, measured, and padding; the clear button, one row wide, is right of it.
+inline constexpr float filter_fuzzy_label_size = 12.f;
+inline float fuzzy_button_width(const TextMeasurer* measurer) {
+    return text_width(measurer, "Fuzzy", filter_fuzzy_label_size) + 10.f;
+}
+// The box keeps at least this much room for typing; a table without it shows no Fuzzy button.
+inline constexpr float filter_box_min_w = 40.f;
+// Where the Fuzzy button starts, or nothing when the table is too narrow for it.
+inline std::optional<float> fuzzy_button_left(const TableState& ts) {
+    const float left = ts.viewport_w.raw() - ts.row_height.raw() - ts.fuzzy_button_w.raw();
+    return left >= filter_box_min_w ? std::optional{left} : std::nullopt;
+}
 // Whether the filter matches letters in order: the app's field when it gave one.
 inline Field<bool>& fuzzy_field(TableState& ts) { return ts.app_fuzzy ? *ts.app_fuzzy : ts.filter_fuzzy; }
 inline bool filter_is_fuzzy(const TableState& ts) {

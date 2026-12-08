@@ -417,6 +417,10 @@ struct HeaderDrag {
     bool moving = false;
 };
 
+// The Fuzzy toggle beside the filter box is this wide until a measurer says otherwise: the label
+// at 12 px plus its padding, in the headless 0.6 em font.
+inline constexpr float filter_fuzzy_button_w = 46.f;
+
 struct PRISM_SHARED_TYPE TableState {
     PRISM_SHARED_TYPE_TAG
     size_t column_count = 0;
@@ -436,6 +440,7 @@ struct PRISM_SHARED_TYPE TableState {
 
     DX scroll_x{0};
     Width viewport_w{0};
+    Width fuzzy_button_w{filter_fuzzy_button_w};   // set from the label's measured width when the table is painted
     Width total_columns_w{0};
 
     // Selection is in data rows (source indices), so it survives re-sorting.

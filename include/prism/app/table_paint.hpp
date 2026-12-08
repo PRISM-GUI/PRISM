@@ -118,16 +118,17 @@ inline void draw_drop_marker(DrawList& dl, const TableState& ts, const std::vect
 // The "Fuzzy" button at the box's right end, left of the clear button: lit while the filter is
 // fuzzy. As tall as the row less an inset at the top and the bottom.
 inline void paint_fuzzy_button(DrawList& dl, const TableState& ts, const Theme& theme) {
-    constexpr float margin = 2.f, inset_top = 4.f, text_size = 12.f;
-    const float h = ts.row_height.raw();
+    const auto left = fuzzy_button_left(ts);
+    if (!left) return;
+    constexpr float margin = 2.f, inset_top = 4.f;
     const bool on = filter_is_fuzzy(ts);
-    Rect button{Point{X{ts.viewport_w.raw() - h - filter_fuzzy_button_w + margin}, Y{inset_top}},
-                Size{Width{filter_fuzzy_button_w - 2.f * margin}, Height{h - 2.f * inset_top}}};
+    Rect button{Point{X{*left + margin}, Y{inset_top}},
+                Size{Width{ts.fuzzy_button_w.raw() - 2.f * margin}, Height{ts.row_height.raw() - 2.f * inset_top}}};
     delegate_detail::fill_box(dl, button, on ? theme.accent : theme.surface_hover, theme.corner_radius);
-    const float text_w = text_width(theme.measurer, "Fuzzy", text_size);
-    const float text_h = line_height(theme.measurer, text_size);
+    const float text_w = text_width(theme.measurer, "Fuzzy", filter_fuzzy_label_size);
+    const float text_h = line_height(theme.measurer, filter_fuzzy_label_size);
     dl.text("Fuzzy", Point{X{button.origin.x.raw() + (button.extent.w.raw() - text_w) / 2.f},
-                           Y{button.origin.y.raw() + (button.extent.h.raw() - text_h) / 2.f}}, text_size,
+                           Y{button.origin.y.raw() + (button.extent.h.raw() - text_h) / 2.f}}, filter_fuzzy_label_size,
             on ? theme.text_on_primary : theme.text);
 }
 
@@ -135,7 +136,8 @@ inline void paint_fuzzy_button(DrawList& dl, const TableState& ts, const Theme& 
 // button, and an x at the right end that clears it (table_input_detail::on_clear_button).
 inline void paint_filter_box(DrawList& dl, const TableState& ts, const Theme& theme) {
     float h = ts.row_height.raw();
-    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, ts.viewport_w.raw() - h - filter_fuzzy_button_w - 4.f)}, Height{h - 4.f}}};
+    const float right = fuzzy_button_left(ts).value_or(ts.viewport_w.raw() - h);
+    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, right - 4.f)}, Height{h - 4.f}}};
     const auto& text = filter_text(ts);
     if (ts.filter_edit) {
         draw_line_editor(dl, *ts.filter_edit, false, box, 14.f, theme);
