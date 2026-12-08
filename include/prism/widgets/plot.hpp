@@ -462,7 +462,7 @@ struct PlotModel {
 
     // Canvas interface
     // The fields vb.canvas(plot) repaints on, so placing a plot needs no depends_on.
-    auto watched_fields() { return std::tie(x_range, y_range, view, cursor, revision); }
+    auto watched_fields() { return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision); }
 
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
     {
@@ -530,8 +530,8 @@ class PlotPanel {
 
     // The fields vb.canvas(panel) repaints on: its own and its group's shared x-state.
     // Defined after PlotGroup (incomplete type here).
-    std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<AxisRange>&,
-               Field<ViewTransform>&, Field<uint32_t>&>
+    std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
+               Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&>
     watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
@@ -611,11 +611,12 @@ class PlotGroup {
     std::vector<std::unique_ptr<PlotPanel>> panels_;
 };
 
-inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<AxisRange>&,
-                  Field<ViewTransform>&, Field<uint32_t>&>
+inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
+                  Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&>
 PlotPanel::watched_fields()
 {
-    return std::tie(group_->x_range, group_->x_view, group_->cursor, y_range, y_view, revision);
+    return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
+                    revision);
 }
 
 inline ViewTransform PlotPanel::merged_transform() const

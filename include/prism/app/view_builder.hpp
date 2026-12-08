@@ -1006,17 +1006,21 @@ public:
         previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); });
     }
 
+    // A model with watched_fields() (a std::tie of its Fields) is repainted on each of them
+    // without a depends_on chain; depends_on stays for any further field.
     template <typename T>
         requires requires(T& t, DrawList& dl, Rect r, const WidgetNode& n) {
             t.canvas(dl, r, n);
         }
-    // A model with watched_fields() (a tuple of references to its Fields) is repainted on each of
-    // them without a depends_on chain; depends_on stays for any further field.
     auto canvas(T& model) {
         current_parent().children.push_back(node_canvas(model, tree_.next_id_));
         CanvasHandle handle{current_parent().children.back(), placed_};
-        if constexpr (requires { std::apply([](auto&...) {}, model.watched_fields()); })
+        if constexpr (requires { model.watched_fields(); }) {
+            using Watched = std::remove_cvref_t<decltype(model.watched_fields())>;
+            static_assert(requires { std::tuple_size<Watched>::value; },
+                          "watched_fields() must return a tuple of Field references: return std::tie(a, b, ...);");
             std::apply([&](auto&... fields) { handle.depends_on(fields...); }, model.watched_fields());
+        }
         return handle;
     }
 

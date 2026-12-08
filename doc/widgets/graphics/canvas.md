@@ -73,6 +73,23 @@ A canvas redraws when its size changes, and when one of the fields given to
 | `.depends_on(a, b...)` | redraws when any of these change |
 | `.min_size(core::Height{h})`, `.min_size(core::Width{w})` | at least this tall or wide |
 
+A model can list those fields once, in a `watched_fields()` member that returns them with
+`std::tie`. Then `vb.canvas(model)` alone redraws on each of them, wherever it is placed:
+
+```cpp
+struct Meter {
+    Field<float> level{0.f};
+    Field<bool> muted{false};
+
+    auto watched_fields() { return std::tie(level, muted); }
+    void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode& node);
+    void view(app::ViewBuilder& vb) { vb.canvas(*this); }
+};
+```
+
+`depends_on` still adds a field the list does not have. A `watched_fields()` that does not
+return a tuple of fields is a compile error.
+
 ## Mouse and keys
 
 Add a `handle_canvas_input` method and the canvas takes the focus and the input:

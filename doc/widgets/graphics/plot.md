@@ -110,7 +110,8 @@ live data.
 
 ## Placing a plot
 
-`vb.canvas(plot)` is the whole call. The plot repaints when its ranges, view, cursor or data change;
+`vb.canvas(plot)` is the whole call. The plot repaints when its ranges, labels, view, cursor or data change (the plot lists them in
+`watched_fields()`, see [Canvas](canvas.md));
 `depends_on` is only for a further field you also want to repaint on.
 
 ## See also

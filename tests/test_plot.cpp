@@ -1840,13 +1840,15 @@ bool poke_dirties(M& m, Poke poke)
 } }
 using namespace prism;
 
-TEST_CASE("vb.canvas(plot) alone repaints on every plot field")
+TEST_CASE("vb.canvas(plot) alone repaints on the ranges, view, cursor, labels and revision")
 {
     CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.x_range.set(AxisRange{0, 1, false}); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.y_range.set(AxisRange{0, 1, false}); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { auto v = m.plot.view.get(); v.offset_x = 2; m.plot.view.set(v); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.cursor.set(CursorState{1, 1, true}); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.notify(); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.x_label.set("t"); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.y_label.set("v"); }));
 }
 
 TEST_CASE("the old depends_on chain after vb.canvas(plot) still compiles and repaints")
@@ -1861,4 +1863,7 @@ TEST_CASE("a plot group and a lone panel repaint without depends_on")
     CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.group.x_range.set(AxisRange{0, 1, false}); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.panel->y_range.set(AxisRange{0, 1, false}); }));
     CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.panel->notify(); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.group.x_label.set("t"); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.panel->y_label.set("v"); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallGroup>(), [](auto& m) { m.group.x_label.set("t"); }));
 }
