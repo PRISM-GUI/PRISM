@@ -4,6 +4,7 @@
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
+#include <prism/text/editor.hpp>
 
 using namespace prism;
 using namespace prism::core;
@@ -239,4 +240,46 @@ TEST_CASE("a button's shortcut presses it from anywhere, and the button shows it
     snap = tree.build_snapshot(500, 300, 2);
     route_event(tree, snap.get(), KeyPress{keys::f5, 0});
     CHECK(m.run.get().click_count == 1);   // greyed out: the shortcut does nothing
+}
+
+namespace {
+struct FindApp {
+    Field<Menu> edit{{.title = "Edit", .items = {{.text = "Find", .shortcut = {keys::f, mods::ctrl}},
+                                                 {.text = "Replace", .shortcut = {keys::h, mods::ctrl}}}}};
+    Field<Button> ok{{"OK"}};
+    text::Document doc{"ab\nab"};
+    std::shared_ptr<text::Editor> editor;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.widget(edit);
+            vb.widget(ok);
+            editor = vb.log_view(doc).editor;
+        });
+    }
+};
+}
+
+TEST_CASE("a focused log keeps Ctrl+F and Ctrl+H from the menu; elsewhere the menu gets them") {
+    FindApp model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(500, 400, 1);
+    const auto ids = tree.leaf_ids();   // edit, ok, log
+    const auto key = [&](int32_t k) { route_event(tree, snap.get(), KeyPress{k, mods::ctrl}); };
+
+    tree.set_focused(ids[2]);
+    key(keys::f);
+    CHECK(model.editor->find_bar().has_value());
+    CHECK(model.edit.get().activations == 0);
+    model.editor->close_find();
+    key(keys::h);
+    CHECK(model.editor->find_bar().has_value());
+    CHECK(model.editor->find_bar()->replacing == false);   // a log is read-only
+    CHECK(model.edit.get().activations == 0);
+    model.editor->close_find();
+
+    tree.set_focused(ids[1]);   // the button
+    key(keys::f);
+    CHECK(model.edit.get().chosen == std::optional<std::size_t>{0});
+    CHECK(model.edit.get().activations == 1);
+    CHECK_FALSE(model.editor->find_bar().has_value());
 }
