@@ -13,14 +13,15 @@ char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned c
 bool word_char(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; }
 bool word_byte(char c) { return word_char(c) || (c & 0x80); }
 
-// A word matches when each typed letter sits on a word start or right after the previous one,
-// which scores at least matched + at_word_start (1 + 6) per letter. "gw" finds get_widget and
-// gridWidth, not glow (w mid-word); a letter mid-word on its own never carries a match.
+// A word matches when its score is at least matched + at_word_start (1 + 6) per typed letter: on
+// average each letter is on a word start or in a run, but a good letter can pay for a scattered one
+// ("cmpl" finds complete: c at the start, m alone, then a run). "gw" finds get_widget and gridWidth,
+// not glow (w mid-word, nothing to pay for it).
 constexpr int fuzzy_per_letter = 7;
 int fuzzy_threshold(std::string_view typed) { return static_cast<int>(typed.size()) * fuzzy_per_letter; }
 
-void fuzzy_words_in(std::string_view text, std::size_t block, std::string_view typed, std::vector<Range>& out) {
-    for (std::size_t i = 0; i < text.size() && out.size() < find_limit;) {
+void fuzzy_words_in(std::string_view text, std::size_t block, std::string_view typed, std::size_t limit, std::vector<Range>& out) {
+    for (std::size_t i = 0; i < text.size() && out.size() < limit;) {
         if (!word_byte(text[i])) { ++i; continue; }
         std::size_t end = i;
         while (end < text.size() && word_byte(text[end])) ++end;
@@ -30,9 +31,9 @@ void fuzzy_words_in(std::string_view text, std::size_t block, std::string_view t
     }
 }
 
-std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle) {
+std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle, std::size_t limit) {
     std::vector<Range> out;
-    for (std::size_t i = 0; i < doc.size() && out.size() < find_limit; ++i) fuzzy_words_in(doc[i].text, i, needle, out);
+    for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i) fuzzy_words_in(doc[i].text, i, needle, limit, out);
     return out;
 }
 
@@ -43,27 +44,27 @@ bool whole_word_at(std::string_view text, std::size_t at, std::size_t n) {
 // Where `needle` occurs in `text`, with a searcher built once for the needle.
 template <typename Searcher>
 void matches_in(std::string_view text, std::size_t block, std::size_t n, const Searcher& searcher, bool whole_word,
-                std::vector<Range>& out) {
+                std::size_t limit, std::vector<Range>& out) {
     for (auto it = text.begin(); it != text.end();) {
         const auto [from, to] = searcher(it, text.end());
         if (from == text.end()) break;
         const auto at = static_cast<std::size_t>(from - text.begin());
         if (whole_word && !whole_word_at(text, at, n)) { it = from + 1; continue; }
         out.push_back({{block, at}, {block, at + n}});
-        if (out.size() >= find_limit) return;
+        if (out.size() >= limit) return;
         it = to;   // after the match: matches never overlap, so each can be replaced
     }
 }
 
 } // namespace
 
-std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options) {
+std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options, std::size_t limit) {
     std::vector<Range> out;
     if (needle.empty() || needle.find('\n') != std::string_view::npos) return out;
-    if (options.fuzzy) return fuzzy_find_all(doc, needle);
+    if (options.fuzzy) return fuzzy_find_all(doc, needle, limit);
     const auto each_block = [&](const auto& searcher) {
-        for (std::size_t i = 0; i < doc.size() && out.size() < find_limit; ++i)
-            matches_in(doc[i].text, i, needle.size(), searcher, options.whole_word, out);
+        for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i)
+            matches_in(doc[i].text, i, needle.size(), searcher, options.whole_word, limit, out);
     };
     if (options.case_sensitive) {
         each_block(std::boyer_moore_horspool_searcher(needle.begin(), needle.end()));

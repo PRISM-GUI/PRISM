@@ -3,6 +3,7 @@
 #include <prism/text/document.hpp>
 
 #include <cstddef>
+#include <limits>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -24,11 +25,14 @@ struct FindOptions {
                                // two flags above are ignored, and replace_all replaces nothing
 };
 
-// find_all stops here.
-// simplify: the find bar shows "10000+"; counting further belongs to an incremental search.
+// What a caller that only needs a cheap count passes to find_all (the find bar shows "10000+").
+// simplify: counting further belongs to an incremental search. find_next and replace_all never cap.
 inline constexpr std::size_t find_limit = 10000;
+inline constexpr std::size_t no_limit = std::numeric_limits<std::size_t>::max();
 
-[[nodiscard]] std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options = {});
+// At most `limit` matches, in document order.
+[[nodiscard]] std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options = {},
+                                          std::size_t limit = no_limit);
 
 // The first match starting at or after `from`, else the first from the top (it wraps around).
 [[nodiscard]] std::optional<Range> find_next(const Document& doc, std::string_view needle, Position from,

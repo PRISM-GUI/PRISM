@@ -105,10 +105,31 @@ TEST_CASE("replace_all refuses fuzzy") {
     CHECK(doc.text() == "get_widget gridWidth");
 }
 
-TEST_CASE("find_all stops at find_limit") {
+namespace {
+Document many_lines() {
     std::string text;
     for (std::size_t i = 0; i < find_limit + 5; ++i) text += i ? "\na" : "a";
-    Document doc{text};
-    CHECK(find_all(doc, "a").size() == find_limit);
-    CHECK(find_all(doc, "a", {.fuzzy = true}).size() == find_limit);
+    return Document{text};
+}
+} // namespace
+
+TEST_CASE("find_all stops at the limit it is given") {
+    Document doc = many_lines();
+    CHECK(find_all(doc, "a", {}, find_limit).size() == find_limit);
+    CHECK(find_all(doc, "a", {.fuzzy = true}, find_limit).size() == find_limit);
+    CHECK(find_all(doc, "a").size() == find_limit + 5);
+}
+
+TEST_CASE("replace_all and find_next see every match, past find_limit") {
+    Document doc = many_lines();
+    CHECK(find_next(doc, "a", {find_limit, 1}) == Range{{find_limit + 1, 0}, {find_limit + 1, 1}});
+    CHECK(replace_all(doc, "a", "b") == find_limit + 5);
+    CHECK(find_all(doc, "a").empty());
+}
+
+TEST_CASE("fuzzy find keeps non-ASCII words whole, on character boundaries") {
+    Document doc{"un caf\xC3\xA9_noir ici"};
+    const auto hits = find_all(doc, "cn", {.fuzzy = true});
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Range{{0, 3}, {0, 13}});   // "café_noir" is 10 bytes, the é is two
 }
