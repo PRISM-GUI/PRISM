@@ -246,6 +246,7 @@ __all__ = [
     "settings_dir",
     "on_file_drop",
     "run",
+    "project_template_dir",
     "headless",
     "App",
     "on_error",
@@ -1878,6 +1879,21 @@ def transaction():
     the block.
     """
     return _TransactionCtx()
+
+
+def project_template_dir():
+    """The folder holding PRISM's project templates: ``copier.yml`` and ``templates/<kind>``.
+
+    The wheel carries a copy, so a project can be generated offline with
+    ``copier.run_copy(str(prism.project_template_dir()), destination, data={"kind": "python_app"})``.
+    Raises FileNotFoundError when this install has none.
+    """
+    import pathlib
+
+    folder = pathlib.Path(__file__).parent / "project_templates"
+    if not (folder / "copier.yml").is_file():
+        raise FileNotFoundError(f"PRISM's project templates are not installed (looked in {folder})")
+    return folder
 
 
 def _bundled_fonts(package_dir=None):

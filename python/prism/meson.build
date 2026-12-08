@@ -57,6 +57,24 @@ if python3.found()
     install_data(bundled_font_files, install_dir : python3.get_install_dir() / 'prism' / 'fonts',
                  install_tag : 'python-runtime')
 
+    # Project templates as package data (prism.project_template_dir()): copier.yml and templates/,
+    # file names with their Jinja intact. Copied by hand into builddir/python/prism, as __init__.py
+    # is, so PYTHONPATH=builddir/python finds them; install_subdir puts the same tree in the wheel.
+    prism_templates_root = meson.project_source_root()
+    custom_target('project_templates',
+      output : 'project_templates',
+      command : [python3, '-c',
+        'import shutil, sys; shutil.copytree(sys.argv[1], sys.argv[3] + "/templates", dirs_exist_ok=True); shutil.copy(sys.argv[2], sys.argv[3])',
+        prism_templates_root / 'templates', prism_templates_root / 'copier.yml',
+        meson.current_build_dir() / 'project_templates'],
+      build_by_default : true,
+      build_always_stale : true,
+    )
+    install_subdir('../../templates', install_dir : python3.get_install_dir() / 'prism' / 'project_templates',
+                   install_tag : 'python-runtime')
+    install_data('../../copier.yml', install_dir : python3.get_install_dir() / 'prism' / 'project_templates',
+                 install_tag : 'python-runtime')
+
     # Python binding tests — part of `meson test` so WTF doesn't happen again.
     # Runs pytest against the source test file with PYTHONPATH pointing at
     # the just-built extension in builddir/python.

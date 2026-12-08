@@ -135,6 +135,11 @@ The board target adds `boards/korvo1/`, `scripts/build.sh`, `scripts/flash.sh` a
 `.gitmodules` entry for the ESP32 port. [Embedded boards](../project/embedded.md) covers that
 side.
 
+The template repository holds two kinds of project, chosen by the `kind` question: `cpp_app` (a C++
+app, the default) and `python_app` (a Python app built on the `prism` package). The wheel carries a
+copy of the templates; `prism.project_template_dir()` returns its folder, which `copier.run_copy`
+accepts as a source, so a project can be generated without a network.
+
 `--from` copies a different template; the default is `gh:PRISM-GUI/PRISM`. Use it to try a local
 checkout:
 
