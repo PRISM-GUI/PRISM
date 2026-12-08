@@ -192,6 +192,10 @@ inline Field<std::string>& filter_field(TableState& ts) { return ts.app_filter ?
 inline const std::string& filter_text(const TableState& ts) {
     return ts.app_filter ? ts.app_filter->get() : ts.filter.get();
 }
+// The "Fuzzy" toggle beside the filter box is this wide (the text, 12 px, with room to spare in a
+// headless 0.6 em font); the clear button is one row wide, right of it.
+// simplify: fixed, as the table's input has no text measurer; measure it if a theme's font grows wider.
+inline constexpr float filter_fuzzy_button_w = 46.f;
 // Whether the filter matches letters in order: the app's field when it gave one.
 inline Field<bool>& fuzzy_field(TableState& ts) { return ts.app_fuzzy ? *ts.app_fuzzy : ts.filter_fuzzy; }
 inline bool filter_is_fuzzy(const TableState& ts) {

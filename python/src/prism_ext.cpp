@@ -463,8 +463,8 @@ static void bind_plot(nb::module_& m) {
              "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
         .def("find_all", &BoundDocument::find_all, nb::arg("needle"), nb::arg("case_sensitive") = true,
              nb::arg("whole_word") = false, nb::arg("fuzzy") = false,
-             "Byte offsets (start, end) of every match, in order. fuzzy: whole words the needle's "
-             "letters spell in order (\"gw\" finds get_widget); the other two flags are ignored.")
+             "Byte offsets (start, end) of every match, in order. fuzzy: typo-tolerant "
+             "(Bitap, up to 2 errors for 8 letters or more: \"funcion\" finds function); the other two flags are ignored.")
         .def("open_find", &BoundDocument::open_find, nb::arg("query") = nb::none(), nb::arg("replace") = false,
              "Open the find bar of the editor showing this document that was last used (else the "
              "first), searching for *query* (default: the selection, else the last query). "
@@ -654,7 +654,7 @@ static void bind_tree_table(nb::module_& m) {
                      "word of it, in some shown column, ignoring case. Setting it filters. Any thread.")
         .def_prop_rw("filter_fuzzy", &BoundTable::get_filter_fuzzy, &BoundTable::set_filter_fuzzy,
                      "Whether the filter matches letters in order (\"gw\": get_widget) instead of "
-                     "substrings: the ~ button's state. Any thread.");
+                     "substrings: the Fuzzy button's state. Any thread.");
 
     nb::class_<BoundTree>(m, "BoundTree", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's tree field. refresh() may be called "
@@ -668,7 +668,7 @@ static void bind_tree_table(nb::module_& m) {
                      "Setting it filters. Any thread.")
         .def_prop_rw("filter_fuzzy", &BoundTree::get_filter_fuzzy, &BoundTree::set_filter_fuzzy,
                      "Whether the filter matches letters in order (\"mcpp\": main.cpp) instead of "
-                     "substrings: the ~ button's state. Any thread.")
+                     "substrings: the Fuzzy button's state. Any thread.")
         .def_prop_rw("selected", &BoundTree::get_selected, &BoundTree::set_selected,
                      "The current node's id (None: none). Setting it selects that node alone. Any thread.")
         .def_prop_ro("selection", &BoundTree::selection,
@@ -825,7 +825,7 @@ static void bind_view(nb::module_& m) {
              nb::arg("filter") = false, nb::arg("fuzzy") = false,
              "A table over the handle's Python source; sorted by sort_column if given (the user can "
              "click a header to sort too). filter: a box above the header; the rows shown hold every "
-             "word typed there (the handle's filter holds the text). fuzzy: the filter's ~ button "
+             "word typed there (the handle's filter holds the text). fuzzy: the filter's Fuzzy button "
              "starts on (letters in order instead of substrings; the handle's filter_fuzzy).")
         .def("tabs", [](ViewBuilder& vb, nb::object h, nb::list pages) {
                 if (!nb::isinstance<BoundTabs>(h)) throw nb::type_error("ViewBuilder.tabs: needs a prism.tabs() handle");
@@ -1009,7 +1009,7 @@ static void bind_view(nb::module_& m) {
              "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "
              "only, without the panel describing the selected row. ``filter=True``: a box above the "
              "rows; they show the nodes whose label holds every word typed there, and the nodes "
-             "holding them (the handle's filter holds the text). ``fuzzy=True``: the ~ button starts on "
+             "holding them (the handle's filter holds the text). ``fuzzy=True``: the Fuzzy button starts on "
              "(letters in order instead of substrings).")
         .def("hstack", [](ViewBuilder& vb, nb::args args){
             // hstack(handle1, handle2, ...) -> Row container with those widgets

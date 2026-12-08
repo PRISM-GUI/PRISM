@@ -167,7 +167,7 @@ def view(self, vb):
 self.table.filter = "cpu"
 ```
 
-A `~` button at the box's right (Alt+Z in the box) switches the filter to fuzzy: a word then matches
+A Fuzzy button at the box's right (Alt+Z in the box) switches the filter to fuzzy: a word then matches
 a cell that holds its letters in order, so "gw" keeps `get_widget` (see
 [Fuzzy matching](../text/find.md#fuzzy-matching)). `.filter(fuzzy = true)` starts with it on;
 `.fuzzy(Field<bool>&)` hands the flag to the app. In Python, `vb.table(h, filter=True, fuzzy=True)`,

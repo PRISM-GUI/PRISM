@@ -42,17 +42,18 @@ struct Copied : ui::Clipboard {
     void set_text(std::string utf8) const override { text = std::move(utf8); }
 };
 
-// An editor drawn once in a 400 x 105 view (five lines), so its geometry is known.
+// An editor drawn once in a 400 x 105 view (width is a member, for a test that needs the whole bar) (five lines), so its geometry is known.
 struct Rig {
     Document doc;
     Editor ed;
     Copied clip;
+    float width = 400.f;
     explicit Rig(std::string_view text, EditorOptions o = {.view = {.family = render::FontRole::Mono, .padding = 0}})
         : doc{text}, ed{doc, o} { draw(); }
     void draw() {
         render::DrawList dl;
-        ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
-        ed.draw_find_bar(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+        ed.view.draw(dl, core::Size{core::Width{width}, core::Height{105}}, theme);
+        ed.draw_find_bar(dl, core::Size{core::Width{width}, core::Height{105}}, theme);
     }
     void click_at(core::Rect r) { click(r.origin.x.raw() + r.extent.w.raw() / 2.f, r.origin.y.raw() + r.extent.h.raw() / 2.f); }
     void key(int32_t k, uint16_t m = 0) { ed.handle(KeyPress{k, m}, &clip); draw(); }
@@ -644,6 +645,14 @@ TEST_CASE("Alt+Z turns fuzzy on, and Ctrl+Alt+Enter then replaces nothing") {
     CHECK(r.doc.text() == "abc abc");
 }
 
+TEST_CASE("Ctrl+F, Alt+Z and a typo: the bar counts the matches of the word meant") {
+    Rig r{"function a() {}\nint x = function_b();\nreturn 0;"};
+    r.key(keys::f, mods::ctrl);
+    r.key(keys::z, alt);
+    r.type("funcion");
+    CHECK(r.ed.find_bar()->matches.size() == 2);
+}
+
 TEST_CASE("replace one and replace all, from the keyboard") {
     Rig r{"ab ab ab"};
     r.key(keys::h, mods::ctrl);
@@ -814,7 +823,7 @@ TEST_CASE("the bar's boxes show the query and the replacement; the count says wh
     r.key(keys::h, mods::ctrl);
     r.type("ab");
     render::DrawList dl;
-    r.ed.draw_find_bar(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    r.ed.draw_find_bar(dl, core::Size{core::Width{480}, core::Height{105}}, theme);
     bool query = false, count = false;
     for (const auto& c : dl.commands)
         if (auto* t = std::get_if<render::TextCmd>(&c)) {
@@ -932,7 +941,7 @@ TEST_CASE("set_find_options sets the toggles a closed bar opens with") {
     Document doc{"get_widget"};
     Editor ed{doc};
     ed.set_find_options({.case_sensitive = false, .fuzzy = true});
-    ed.open_find("gw");
+    ed.open_find("widgat");
     CHECK(ed.find_bar()->options.fuzzy);
     CHECK(ed.find_bar()->matches.size() == 1);
 }
@@ -1074,6 +1083,7 @@ TEST_CASE("the count's box is as wide as its label, and stays so while stepping"
     std::string text;
     for (int i = 0; i < 12; ++i) text += "a\n";
     Rig r{text};
+    r.width = 480.f;
     r.key(keys::f, mods::ctrl);
     r.type("a");
     const float first = r.ed.find_part_rect(Part::count).extent.w.raw();
@@ -1205,13 +1215,13 @@ TEST_CASE("a closed bar's query and toggles also survive the editor being made a
     Document doc{"get_widget"};
     {
         Editor first{doc};
-        first.open_find("gw");
+        first.open_find("widgat");
         first.set_find_options({.case_sensitive = false, .fuzzy = true});
         first.close_find();
     }
     Editor second{doc};
     CHECK_FALSE(second.find_bar().has_value());
     second.open_find();
-    CHECK(second.find_bar()->query.text == "gw");
+    CHECK(second.find_bar()->query.text == "widgat");
     CHECK(second.find_bar()->options.fuzzy);
 }

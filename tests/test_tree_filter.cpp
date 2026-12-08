@@ -134,7 +134,7 @@ TEST_CASE("a fuzzy filter keeps the rows holding the letters in order, and their
     CHECK(c.rows.size() == 0);
 }
 
-TEST_CASE("the tree's ~ button flips the fuzzy filter") {
+TEST_CASE("the tree's Fuzzy button flips the fuzzy filter") {
     Files files;
     TreeController c(wrap_tree_storage(files));
     type_filter(c, "mcpp");
@@ -147,13 +147,13 @@ TEST_CASE("the tree's ~ button flips the fuzzy filter") {
     CHECK(c.fuzzy_button.get().checked == std::optional<bool>{false});
 }
 
-TEST_CASE("vb.tree with a filter shows the ~ button") {
+TEST_CASE("vb.tree with a filter shows the Fuzzy button") {
     Filtered model;
     WidgetTree tree{model};
     static_cast<void>(tree.build_snapshot(400, 300, 1));
     tree.clear_dirty();
     auto snap = tree.build_snapshot(400, 300, 2);
-    CHECK(shows(*snap, "~"));
+    CHECK(shows(*snap, "Fuzzy"));
 }
 
 namespace {
@@ -203,7 +203,7 @@ TEST_CASE("the character Option+Z types on a Mac is dropped after the toggle kee
     CHECK(model.ctrl.filter.get().value == "main");
 }
 
-TEST_CASE("the tree's ~ button is drawn differently while fuzzy is on") {
+TEST_CASE("the tree's Fuzzy button is drawn differently while fuzzy is on") {
     Filtered model;
     WidgetTree tree{model};
     static_cast<void>(tree.build_snapshot(400, 300, 1));

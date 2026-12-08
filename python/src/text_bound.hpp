@@ -311,7 +311,7 @@ inline const char* shape_refusal(const std::vector<prism::text::Range>& ranges) 
     return nullptr;
 }
 
-// The find bar's toggles when a view starts with fuzzy on (the ~ button, Alt+Z).
+// The find bar's toggles when a view starts with fuzzy on (the Fuzzy button, Alt+Z).
 inline prism::text::FindOptions fuzzy_find_options() { return {.case_sensitive = false, .fuzzy = true}; }
 
 struct BoundDocument {

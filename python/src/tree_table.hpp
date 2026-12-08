@@ -261,7 +261,7 @@ struct SlotTable : SlotBase {
     Field<std::int64_t> revision{0};   // refresh() bumps it: the table re-reads the source
     Field<std::vector<std::size_t>> columns{};   // the columns shown, in order; empty: all
     Field<std::string> filter{};   // the filter box's text, when the view shows one
-    Field<bool> filter_fuzzy{};    // its ~ button
+    Field<bool> filter_fuzzy{};    // its Fuzzy button
     bool fuzzy_seeded = false;     // vb.table(fuzzy=True) runs on every view build: seed it once
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}

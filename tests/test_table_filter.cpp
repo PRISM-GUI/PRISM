@@ -388,7 +388,7 @@ TEST_CASE("Alt+Z in the box flips the fuzzy filter") {
     CHECK(shown(ts).empty());
 }
 
-TEST_CASE("a click on the ~ button flips the fuzzy filter and keeps the box's text") {
+TEST_CASE("a click on the Fuzzy button flips the fuzzy filter and keeps the box's text") {
     Idents data;
     auto ts = idents_state(data);
     filter_field(ts).set("gw");
@@ -398,7 +398,7 @@ TEST_CASE("a click on the ~ button flips the fuzzy filter and keeps the box's te
     CHECK(shown(ts) == std::vector<size_t>{0, 1});
 }
 
-TEST_CASE("the ~ button is drawn, filled with the accent while fuzzy is on") {
+TEST_CASE("the Fuzzy button is drawn, filled with the accent while fuzzy is on") {
     Idents data;
     auto ts = idents_state(data);
     const auto painted = [&] {
@@ -413,13 +413,13 @@ TEST_CASE("the ~ button is drawn, filled with the accent while fuzzy is on") {
             return (f && f->color == Theme{}.accent) || (r && r->color == Theme{}.accent);
         });
     };
-    const auto has_tilde = [](const DrawList& dl) {
+    const auto has_label = [](const DrawList& dl) {
         return std::ranges::any_of(dl.commands, [](const auto& c) {
             auto* t = std::get_if<TextCmd>(&c);
-            return t && t->text == "~";
+            return t && t->text == "Fuzzy";
         });
     };
-    CHECK(has_tilde(painted()));
+    CHECK(has_label(painted()));
     CHECK_FALSE(has_accent(painted()));
     ts.filter_fuzzy.set(true);
     CHECK(has_accent(painted()));

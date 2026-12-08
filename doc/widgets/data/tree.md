@@ -123,7 +123,7 @@ node that holds no match shows closed, and opens to all its children. Clearing t
 brings the rows back as they were. In Python, `vb.tree(self.files, filter=True)`; the
 handle's `filter` holds the text.
 
-A `~` toggle button right of the box (Alt+Z in the box) makes the words match fuzzily: letters in
+A Fuzzy toggle button right of the box (Alt+Z in the box) makes the words match fuzzily: letters in
 order, so "gw" finds `get_widget` (see [Fuzzy matching](../text/find.md#fuzzy-matching)).
 `controller.filter_fuzzy` holds it; in Python `vb.tree(h, filter=True, fuzzy=True)` starts it on
 and the handle's `filter_fuzzy` reads and sets it.

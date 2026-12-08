@@ -115,24 +115,27 @@ inline void draw_drop_marker(DrawList& dl, const TableState& ts, const std::vect
     dl.filled_rect(Rect{Point{X{x - 1.5f}, Y{filter_band_height(ts).raw()}}, Size{Width{3.f}, ts.row_height}}, theme.accent);
 }
 
-// The ~ button at the box's right end, left of the clear button: lit while the filter is fuzzy. One row
-// wide less a margin on each side, and as tall as the row less an inset at the top and the bottom.
+// The "Fuzzy" button at the box's right end, left of the clear button: lit while the filter is
+// fuzzy. As tall as the row less an inset at the top and the bottom.
 inline void paint_fuzzy_button(DrawList& dl, const TableState& ts, const Theme& theme) {
-    constexpr float margin = 2.f, inset_top = 4.f, tilde_width = 8.f;
+    constexpr float margin = 2.f, inset_top = 4.f, text_size = 12.f;
     const float h = ts.row_height.raw();
-    const float side = h - 2.f * margin;
     const bool on = filter_is_fuzzy(ts);
-    Rect button{Point{X{ts.viewport_w.raw() - 2.f * h + margin}, Y{inset_top}}, Size{Width{side}, Height{h - 2.f * inset_top}}};
+    Rect button{Point{X{ts.viewport_w.raw() - h - filter_fuzzy_button_w + margin}, Y{inset_top}},
+                Size{Width{filter_fuzzy_button_w - 2.f * margin}, Height{h - 2.f * inset_top}}};
     delegate_detail::fill_box(dl, button, on ? theme.accent : theme.surface_hover, theme.corner_radius);
-    dl.text("~", Point{X{button.origin.x.raw() + (side - tilde_width) / 2.f}, Y{inset_top}}, 14.f,
+    const float text_w = text_width(theme.measurer, "Fuzzy", text_size);
+    const float text_h = line_height(theme.measurer, text_size);
+    dl.text("Fuzzy", Point{X{button.origin.x.raw() + (button.extent.w.raw() - text_w) / 2.f},
+                           Y{button.origin.y.raw() + (button.extent.h.raw() - text_h) / 2.f}}, text_size,
             on ? theme.text_on_primary : theme.text);
 }
 
-// The filter box in its band: the editor while typing, else the text or a muted "Filter"; the ~
+// The filter box in its band: the editor while typing, else the text or a muted "Filter"; the Fuzzy
 // button, and an x at the right end that clears it (table_input_detail::on_clear_button).
 inline void paint_filter_box(DrawList& dl, const TableState& ts, const Theme& theme) {
     float h = ts.row_height.raw();
-    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, ts.viewport_w.raw() - 2.f * h - 4.f)}, Height{h - 4.f}}};
+    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, ts.viewport_w.raw() - h - filter_fuzzy_button_w - 4.f)}, Height{h - 4.f}}};
     const auto& text = filter_text(ts);
     if (ts.filter_edit) {
         draw_line_editor(dl, *ts.filter_edit, false, box, 14.f, theme);

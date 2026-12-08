@@ -64,44 +64,85 @@ std::vector<std::string> words_found(const Document& doc, std::string_view needl
 }
 } // namespace
 
-TEST_CASE("fuzzy find matches whole words, in order") {
-    Document doc{"int get_widget = gridWidth + glow;"};
-    CHECK(words_found(doc, "gw") == std::vector<std::string>{"get_widget", "gridWidth"});   // not glow: w is mid-word
-    CHECK(find_all(doc, "gw", {.fuzzy = true}).front() == Range{{0, 4}, {0, 14}});
+TEST_CASE("fuzzy_errors by query length in characters") {
+    CHECK(fuzzy_errors(1) == 0);
+    CHECK(fuzzy_errors(3) == 0);
+    CHECK(fuzzy_errors(4) == 1);
+    CHECK(fuzzy_errors(7) == 1);
+    CHECK(fuzzy_errors(8) == 2);
+    CHECK(fuzzy_errors(30) == 2);
+}
+
+TEST_CASE("fuzzy find tolerates typos: one error from 4 letters, two from 8") {
+    Document doc{"int width = 0; function f();"};
+    CHECK(words_found(doc, "widh") == std::vector<std::string>{"width"});     // a letter missing
+    CHECK(words_found(doc, "wzdth") == std::vector<std::string>{"width"});    // a letter wrong
+    CHECK(words_found(doc, "funcion") == std::vector<std::string>{"function"});
+    CHECK(words_found(doc, "fucntion") == std::vector<std::string>{"function"});   // swapped letters: two errors
+    CHECK(words_found(doc, "funcxtiom") == std::vector<std::string>{"function"});   // one extra, one wrong
+    CHECK(words_found(doc, "fucntio").empty());   // seven letters allow one error, a swap is two
+}
+
+TEST_CASE("fuzzy find: short queries are exact") {
+    Document doc{"find abc"};
+    CHECK(words_found(doc, "fnd").empty());
+    CHECK(words_found(doc, "abc") == std::vector<std::string>{"abc"});
 }
 
 TEST_CASE("fuzzy find ignores case_sensitive and whole_word") {
     Document doc{"getWidget"};
-    CHECK(find_all(doc, "GW", {.case_sensitive = true, .whole_word = true, .fuzzy = true}).size() == 1);
+    CHECK(find_all(doc, "GETWIDGET", {.case_sensitive = true, .whole_word = true, .fuzzy = true}).size() == 1);
 }
 
-TEST_CASE("fuzzy find on real code") {
-    Document doc{
-        "Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), doc_(doc) {\n"
-        "    follow_ = doc_.on_change().connect([this](const Change& c) {\n"
-        "        caret_ = clamp_after(caret_, c);\n"
-        "        anchor_ = clamp_after(anchor_, c);\n"
-        "        completing_.reset();\n"
-        "        view.marks = marks();\n"
-        "    });\n"
-        "    completion_refresh_ = doc_.on_completion_refresh().connect([this] {\n"
-        "        if (completing_) complete(true);\n"
-        "    });\n"
-        "void Editor::set_caret(Position p, bool extend) {\n"
-        "    const bool dropped = c.inserted == 0 && p.block >= c.first;\n"
-        "}\n"};
-    CHECK(words_found(doc, "setcar") == std::vector<std::string>{"set_caret"});
-    CHECK(words_found(doc, "cmpl") == std::vector<std::string>{"completing_", "completion_refresh_", "on_completion_refresh",
-                                                                  "completing_", "complete"});
-    CHECK(words_found(doc, "clmp") == std::vector<std::string>{"clamp_after", "clamp_after"});
-    CHECK(words_found(doc, "dd").empty());     // d ... d far apart in "dropped" is not a match
-    CHECK(words_found(doc, "ow").empty());     // o in "options", w nowhere near
-    CHECK(words_found(doc, "ce").empty());     // c ... e scattered across "const", "extend" words
+TEST_CASE("fuzzy find: matches stay inside a line, in document order, without overlap") {
+    Document doc{"wid\nth width\nwidth width"};
+    const auto hits = find_all(doc, "width", {.fuzzy = true});
+    REQUIRE(hits.size() == 3);
+    CHECK(hits[0] == Range{{1, 3}, {1, 8}});
+    CHECK(hits[1] == Range{{2, 0}, {2, 5}});
+    CHECK(hits[2] == Range{{2, 6}, {2, 11}});
+}
+
+TEST_CASE("fuzzy find: among overlapping matches the fewest errors wins") {
+    Document doc{"xwidthx"};
+    const auto hits = find_all(doc, "width", {.fuzzy = true});
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Range{{0, 1}, {0, 6}});
+}
+
+TEST_CASE("fuzzy find: on equal errors the longest match wins") {
+    Document doc{"a widh b"};   // "widh" is one error from "width"; no longer cut is
+    const auto hits = find_all(doc, "width", {.fuzzy = true});
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Range{{0, 2}, {0, 6}});
+    Document longer{"int width;"};
+    CHECK(find_all(longer, "widh", {.fuzzy = true}).front() == Range{{0, 4}, {0, 9}});
+}
+
+TEST_CASE("fuzzy find: cafe finds caf\xC3\xA9 whole, on character boundaries") {
+    Document doc{"un caf\xC3\xA9 ici"};
+    const auto hits = find_all(doc, "cafe", {.fuzzy = true});
+    REQUIRE(hits.size() == 1);
+    CHECK(hits[0] == Range{{0, 3}, {0, 8}});   // the e-acute is two bytes
+}
+
+TEST_CASE("fuzzy find: a query over 63 bytes is searched exactly") {
+    const std::string needle(70, 'a');
+    Document doc{needle + "\n" + std::string(69, 'a') + "b\n" + needle};
+    const auto hits = find_all(doc, needle, {.fuzzy = true});
+    REQUIRE(hits.size() == 2);
+    CHECK(hits[0].begin.block == 0);
+    CHECK(hits[1].begin.block == 2);
+}
+
+TEST_CASE("fuzzy find stops at the limit it is given") {
+    Document doc{"width\nwidth\nwidth\nwidth"};
+    CHECK(find_all(doc, "width", {.fuzzy = true}, 2).size() == 2);
 }
 
 TEST_CASE("replace_all refuses fuzzy") {
     Document doc{"get_widget gridWidth"};
-    CHECK(replace_all(doc, "gw", "x", {.fuzzy = true}) == 0);
+    CHECK(replace_all(doc, "widht", "x", {.fuzzy = true}) == 0);
     CHECK(doc.text() == "get_widget gridWidth");
 }
 
@@ -127,14 +168,7 @@ TEST_CASE("replace_all and find_next see every match, past find_limit") {
     CHECK(find_all(doc, "a").empty());
 }
 
-TEST_CASE("fuzzy find keeps non-ASCII words whole, on character boundaries") {
-    Document doc{"un caf\xC3\xA9_noir ici"};
-    const auto hits = find_all(doc, "cn", {.fuzzy = true});
-    REQUIRE(hits.size() == 1);
-    CHECK(hits[0] == Range{{0, 3}, {0, 13}});   // "café_noir" is 10 bytes, the é is two
-}
-
-TEST_CASE("whole word: a non-ASCII letter belongs to the word, as in fuzzy words") {
+TEST_CASE("whole word: a non-ASCII letter belongs to the word, as in word searches") {
     Document doc{"caf\xC3\xA9 caf d\xC3\xA9j\xC3\xA0"};
     const auto hits = find_all(doc, "caf", {.whole_word = true});
     REQUIRE(hits.size() == 1);

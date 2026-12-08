@@ -367,7 +367,7 @@ class Notes(prism.Model):
 | `text` | The whole text. |
 | `set_text(text, markdown=False)` | Loads new text (no undo back). |
 | `to_markdown()` | The document as Markdown. |
-| `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: whole words holding the needle's letters in order; the other two flags are ignored. |
+| `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query), draws it and gives that editor the keyboard. Any thread: posted. |
 | `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; a closed bar opens first, on the selection when it is within one line, else the last query, and lands on the first match at or after the caret (the next one when a match is selected). Nothing happens when no editor shows the document. Any thread: posted. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. A `with_` holding a line break raises `ValueError`. |
@@ -478,7 +478,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `visible_if(flag, fn)` | Takes what `fn` places out of the layout while `flag` is false: `vb.visible_if(self.has_filters, lambda: vb.widget(self.filters))` shows a section only when there is something to show. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False, fuzzy=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts the box's ~ toggle on (the handle's `filter_fuzzy`). |
-| `tree(h, detail=True, filter=False, fuzzy=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its ~ toggle on (the handle's `filter_fuzzy`). |
+| `tree(h, detail=True, filter=False, fuzzy=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its Fuzzy toggle on (the handle's `filter_fuzzy`). |
 | `log_view(h, rows=0, fuzzy=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |

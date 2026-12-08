@@ -53,10 +53,11 @@ def selected(m):
     return m.doc.selection
 
 
-def test_find_all_fuzzy_matches_whole_words():
+def test_find_all_fuzzy_forgives_a_typo():
     m = make_model()
-    m.doc.append(["get_widget here", "nothing"])
-    assert m.doc.find_all("gw", fuzzy=True) == [(0, 10)]
+    m.doc.append(["call function here", "nothing"])
+    assert m.doc.find_all("funcion", fuzzy=True) == [(5, 13)]
+    assert m.doc.find_all("funcion") == []
 
 
 def test_open_find_selects_the_first_match_and_find_step_walks():
@@ -106,15 +107,15 @@ def test_log_view_fuzzy_starts_the_toggle_on():
     m = make_model(fuzzy=True)
     m.doc.append(["get_widget"])
     with prism.headless(m) as app:
-        m.doc.open_find("gw")
-        app.wait_until(lambda: m.doc.selection == ((0, 0), (0, 10)), timeout=5)
+        m.doc.open_find("widgat")
+        app.wait_until(lambda: m.doc.selection == ((0, 4), (0, 10)), timeout=5)
 
 
-def test_log_view_without_fuzzy_finds_nothing_for_gw():
+def test_log_view_without_fuzzy_finds_nothing_for_a_typo():
     m = make_model()
     m.doc.append(["get_widget"])
     with prism.headless(m) as app:
-        m.doc.open_find("gw")
+        m.doc.open_find("widgat")
         m.doc.find_step(1)
         with pytest.raises(TimeoutError):
             app.wait_until(lambda: m.doc.selection != ((0, 0), (0, 0)), timeout=0.3)

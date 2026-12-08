@@ -342,7 +342,7 @@ inline std::vector<TreeRow> filtered_rows(const TreeSource& source, std::string_
 // Where a dragged tree node goes, relative to the node it is dropped on.
 enum class TreeDrop { Before, After, Inside };
 
-inline Button fuzzy_toggle(bool on) { return Button{.text = "~", .primary = false, .checked = on}; }
+inline Button fuzzy_toggle(bool on) { return Button{.text = "Fuzzy", .primary = false, .checked = on}; }
 
 class TreeController {
 public:
@@ -373,7 +373,7 @@ public:
     // whose label holds every word, in any case, and the nodes holding them.
     Field<TextField<>> filter{TextField<>{.placeholder = "Filter"}};
     // With filter_fuzzy the words match as letters in order ("mcpp": main.cpp) instead of as
-    // substrings; fuzzy_button is the ~ toggle beside the box, kept in step with it.
+    // substrings; fuzzy_button is the Fuzzy toggle beside the box, kept in step with it.
     Field<bool> filter_fuzzy{};
     Field<Button> fuzzy_button{fuzzy_toggle(false)};
     // A double click or Enter on a row: open it (as opposed to selecting it).

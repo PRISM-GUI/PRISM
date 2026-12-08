@@ -28,7 +28,7 @@ std::string_view label(Part part, bool short_form = false) {
     switch (part) {
         case Part::case_sensitive: return "Aa";
         case Part::whole_word: return "ab";
-        case Part::fuzzy: return "~";
+        case Part::fuzzy: return "Fuzzy";
         case Part::previous: return "\xe2\x86\x91";
         case Part::next: return "\xe2\x86\x93";
         case Part::close: return "\xc3\x97";
@@ -65,9 +65,10 @@ Placed shifted(Placed parts, core::Point by) {
 
 constexpr float min_bar = 100.f;   // narrower than this beside a minimap: the bar covers the minimap instead
 
-std::vector<Item> first_row(bool toggles, float count_w, float box) {
+std::vector<Item> first_row(const ui::TextMeasurer* m, bool toggles, float count_w, float box) {
     std::vector<Item> row{{Part::query, box}};
-    if (toggles) row.insert(row.end(), {{Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w}, {Part::fuzzy, toggle_w}});
+    if (toggles)
+        row.insert(row.end(), {{Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w}, {Part::fuzzy, button_width(m, Part::fuzzy, false)}});
     if (count_w > 0.f) row.push_back({Part::count, count_w});
     row.insert(row.end(), {{Part::previous, arrow_w}, {Part::next, arrow_w}, {Part::close, arrow_w}});
     return row;
@@ -82,17 +83,17 @@ float width_of(const std::vector<Item>& items) { return right_edge(place_row(ite
 
 // What the first row keeps as the room shrinks: the count goes first, then the toggles; the arrows
 // and the cross stay, and the query box takes what is left (it may shrink to nothing).
-std::vector<Item> fit_first_row(float avail, float count_w) {
+std::vector<Item> fit_first_row(const ui::TextMeasurer* m, float avail, float count_w) {
     constexpr std::array<std::pair<bool, bool>, 2> richer{{{true, true}, {true, false}}};
     for (auto [toggles, count] : richer) {
         const float counted = count ? count_w : 0.f;
-        if (width_of(first_row(toggles, counted, box_min)) <= avail) {
-            const float rest = width_of(first_row(toggles, counted, 0.f));
-            return first_row(toggles, counted, std::min(box_max, avail - rest));
+        if (width_of(first_row(m, toggles, counted, box_min)) <= avail) {
+            const float rest = width_of(first_row(m, toggles, counted, 0.f));
+            return first_row(m, toggles, counted, std::min(box_max, avail - rest));
         }
     }
-    const float rest = width_of(first_row(false, 0.f, 0.f));
-    return first_row(false, 0.f, std::clamp(avail - rest, 0.f, box_max));
+    const float rest = width_of(first_row(m, false, 0.f, 0.f));
+    return first_row(m, false, 0.f, std::clamp(avail - rest, 0.f, box_max));
 }
 
 struct Layout {
@@ -103,7 +104,7 @@ struct Layout {
 
 // The bar's parts from its own top left corner, no wider than `avail` unless even the arrows do not fit.
 Layout find_layout(bool replacing, float avail, float row, float count_w, const ui::TextMeasurer* m) {
-    const auto first = fit_first_row(avail, count_w);
+    const auto first = fit_first_row(m, avail, count_w);
     Layout out{place_row(first, pad, row), width_of(first), false};
     if (!replacing) return out;
     const float box = first.front().width;

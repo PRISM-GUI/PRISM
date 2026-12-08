@@ -374,7 +374,7 @@ public:
         }
         // A filter box above the header: the rows shown are those holding every word typed, in
         // some shown column (case-insensitive). Ctrl+F in the table goes to it.
-        // `fuzzy`: the ~ button starts on (words match as letters in order, "gw": get_widget).
+        // `fuzzy`: the Fuzzy button starts on (words match as letters in order, "gw": get_widget).
         TableBuilder& filter(bool fuzzy = false) {
             if (auto ts = node_ref.table_state) {
                 ts->filter_shown = true;
@@ -395,7 +395,7 @@ public:
             }
             return *this;
         }
-        // The ~ button's state kept in the app's `on`: setting it switches the filter.
+        // The Fuzzy button's state kept in the app's `on`: setting it switches the filter.
         TableBuilder& fuzzy(Field<bool>& on) {
             placed_ref.insert(&on);
             node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(on));

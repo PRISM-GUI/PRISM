@@ -14,6 +14,10 @@
 //   matches.set(text::find_all(doc, query));          // shown with .highlights(matches)
 //   text::replace_all(doc, "old", "new");             // one undo step
 //
+// Fuzzy mode is the Bitap algorithm (agrep, fuse.js) with Levenshtein distance: "funcion" finds
+// "function". It is for text; lists and filters rank by letters in order instead (text/fuzzy.hpp).
+// A needle over 63 bytes is searched exactly.
+//
 // simplify: ignoring case folds ASCII letters only, and a needle holding a newline finds nothing.
 // Unicode case folding and multi-line needles when a search needs them.
 namespace prism::text {
@@ -21,9 +25,15 @@ namespace prism::text {
 struct FindOptions {
     bool case_sensitive = true;
     bool whole_word = false;   // not inside a longer word (letters, digits, _; a non-ASCII letter counts)
-    bool fuzzy = false;        // whole words the needle's letters spell in order (text/fuzzy.hpp); the
-                               // two flags above are ignored, and replace_all replaces nothing
+    bool fuzzy = false;        // typo-tolerant: a match may differ from the needle by a few letters
+                               // (fuzzy_errors); the two flags above are ignored, and replace_all
+                               // replaces nothing
 };
+
+// How many letters a typo-tolerant match may get wrong, by the needle's length in characters:
+// none up to 3, one up to 7, two from 8. Each substituted, missing or extra letter counts one.
+// simplify: a fixed table; tune it if real searches find too much or too little.
+[[nodiscard]] std::size_t fuzzy_errors(std::size_t query_chars);
 
 // What a caller that only needs a cheap count passes to find_all (the find bar shows "10000+").
 // simplify: counting further belongs to an incremental search. find_next and replace_all never cap.

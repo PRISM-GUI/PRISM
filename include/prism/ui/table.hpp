@@ -468,7 +468,7 @@ struct PRISM_SHARED_TYPE TableState {
     // `filtered` and `order_filter`: what `order` was built with (ui::refresh_order).
     Field<std::string> filter{};
     Field<std::string>* app_filter = nullptr;
-    Field<bool> filter_fuzzy{};           // letters in order instead of substrings (the box's ~ button)
+    Field<bool> filter_fuzzy{};           // letters in order instead of substrings (the box's Fuzzy button)
     Field<bool>* app_fuzzy = nullptr;     // the app's field holds it instead
     bool filter_shown = false;            // the box above the header
     std::optional<TextEdit> filter_edit;  // the box has the keyboard

@@ -19,7 +19,7 @@ and the bar counts them: "3 of 12", "No results", "10000+" when there are more t
 | Tab, Shift+Tab | switch between the find and replace boxes |
 | Alt+C | match case (the Aa button) |
 | Alt+W | whole word (the ab button) |
-| Alt+Z | fuzzy (the ~ button) |
+| Alt+Z | fuzzy (the Fuzzy button) |
 | Ctrl+Shift+1 | replace the current match (the digit key, also on an AZERTY keyboard, where Shift types the digit) |
 | Ctrl+Alt+Enter | replace every match, as one undo step |
 | Escape | close the bar, keeping the current match selected |
@@ -32,9 +32,10 @@ A read-only editor (`read_only`, `log_view`) has no replace row.
 When a view is built again (tabs over a list, a section opened again) the new editor of the document gets the bar back as it was.
 When a match would sit under the bar, the view scrolls to put it just below. In a log that drops its oldest lines (`max_lines`), the current match stays on its text.
 
-In a **fuzzy** search the query's letters match a whole word that holds them in order:
-"gw" finds `get_widget`. Case and whole word do not apply, and Replace is off
-(see [Fuzzy matching](#fuzzy-matching)).
+A **fuzzy** search forgives typos: "funcion" finds `function`. A query of 4 to 7 letters may be wrong by one
+letter (a wrong, missing or extra one), 8 or more by two, and 1 to 3 letters match exactly.
+Case and whole word do not apply, and Replace is off (see [Typo-tolerant search](#typo-tolerant-search)).
+This is not the letters-in-order matching of lists and filters (see [Fuzzy matching](#fuzzy-matching)).
 
 `vb.code_editor(doc).find({.case_sensitive = false, .fuzzy = true})` starts the bar with those toggles.
 `Document::open_find(query, replace)` and `Document::step_find(direction)` drive the bar from code,
@@ -82,17 +83,31 @@ Include `<prism/text/find.hpp>`.
 |---|---|---|---|
 | `case_sensitive` | `bool` | `true` | `false`: "One" finds "one" |
 | `whole_word` | `bool` | `false` | not inside a longer word (letters, digits and `_`; a non-ASCII letter is part of a word) |
-| `fuzzy` | `bool` | `false` | whole words the needle's letters spell in order; the two flags above are ignored and `replace_all` replaces nothing |
+| `fuzzy` | `bool` | `false` | typo-tolerant ([Typo-tolerant search](#typo-tolerant-search)); the two flags above are ignored and `replace_all` replaces nothing |
 
 `find_all(doc, needle, options, limit)` stops at `limit` matches (`text::find_limit`, 10000, is what the bar passes).
 
+## Typo-tolerant search
+
+The find bar's fuzzy mode and `FindOptions::fuzzy` use approximate string matching, as agrep and fuse.js do:
+the Bitap algorithm in Wu and Manber's form (bit-parallel, Levenshtein distance), so a match may differ from the
+needle by a few substituted, missing or extra letters.
+`text::fuzzy_errors(n)` is how many, by the needle's length in characters: 0 up to 3, 1 up to 7, 2 from 8.
+
+- Case is ignored (ASCII); a match stays inside one line.
+- Where matches overlap, the one with the fewest errors is kept, and on a tie the longest.
+- A swap of two letters is two errors, so "fucntion" (8 letters) finds `function` but a 7-letter swap does not.
+- A needle over 63 bytes is searched exactly, ignoring case.
+
 ## Fuzzy matching
 
+Lists, completion and the table and tree filters match differently: the typed letters in order.
 `text::fuzzy_match(typed, label)` returns the best alignment of `typed` in `label`, or nothing:
 `FuzzyMatch{score, positions}`, the positions being byte offsets into the label.
 `text::fuzzy_score` gives only the score.
-It is the matcher behind completion, the find bar's ~ toggle, the table and tree filters' ~ toggle
-and Python's `prism.fuzzy_rank`.
+It is the matcher behind completion, the table and tree filters' Fuzzy toggle
+and Python's `prism.fuzzy_rank`. The find bar's Fuzzy toggle is different: see
+[Typo-tolerant search](#typo-tolerant-search).
 
 - Every typed letter must appear in the label, in order, ignoring ASCII case.
 - The match is the best alignment, as in fzf, not the first one found.

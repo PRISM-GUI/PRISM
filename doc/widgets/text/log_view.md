@@ -70,7 +70,7 @@ and `ViewOptions::follow_tail = true`.
 
 Like a read-only `code_editor`, a log view has the find bar: Ctrl+F, F3, and the case, whole word and
 fuzzy toggles, without the replace row (see [Find and replace](find.md)).
-`vb.log_view(doc, fuzzy=True)` starts with the fuzzy toggle on.
+`vb.log_view(doc, fuzzy=True)` starts with the fuzzy (typo-tolerant) toggle on.
 
 ## In Python
 
