@@ -565,7 +565,8 @@ void Document::step_find(int direction) {
 
 void Document::close_find() {
     find_memory_.open = false;
-    for (auto* host : caret_hosts_) host->close_find();
+    auto hosts = caret_hosts_;   // a host may leave as its bar closes
+    for (CaretHost* host : hosts) host->close_find();
 }
 
 void Document::set_completer(Completer source) { completer_ = std::move(source); }
