@@ -524,3 +524,157 @@ TEST_CASE("the pointer is a hand over a link, and only with link_click set") {
     plain.ed.handle(input::MouseMove{{core::X{60}, core::Y{10}}}, &plain.clip);
     CHECK(plain.ed.cursor() == ui::CursorShape::Text);
 }
+
+// ---- The find bar ----
+
+namespace {
+constexpr uint16_t alt = mods::alt;
+constexpr int32_t f3 = keys::f1 + 2;
+EditorOptions log_options() {
+    return {.view = {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}, .read_only = true};
+}
+} // namespace
+
+TEST_CASE("Ctrl+F then typing finds the matches and selects the first one after the caret") {
+    Rig r{"ab x\nab ab\nzz"};
+    r.ed.set_caret({0, 1});
+    r.key(keys::f, mods::ctrl);
+    REQUIRE(r.ed.find_bar().has_value());
+    r.type("ab");
+    CHECK(r.ed.find_bar()->matches.size() == 3);
+    CHECK(r.ed.selection() == Range{{1, 0}, {1, 2}});
+    CHECK(r.doc.text() == "ab x\nab ab\nzz");
+    CHECK(r.ed.view.marks->highlights.size() == 3);
+}
+
+TEST_CASE("Enter and Shift+Enter step through the matches and wrap") {
+    Rig r{"ab\nab\nab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.key(keys::enter);
+    CHECK(r.ed.selection() == Range{{1, 0}, {1, 2}});
+    r.key(keys::enter);
+    r.key(keys::enter);
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.key(keys::enter, mods::shift);
+    CHECK(r.ed.selection() == Range{{2, 0}, {2, 2}});
+}
+
+TEST_CASE("Escape closes the bar, keeps the match selected, and typing goes to the document") {
+    Rig r{"xx ab"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    r.key(keys::escape);
+    CHECK_FALSE(r.ed.find_bar().has_value());
+    CHECK(r.ed.selection() == Range{{0, 3}, {0, 5}});
+    r.type("Q");
+    CHECK(r.doc.text() == "xx Q");
+}
+
+TEST_CASE("Ctrl+H shows the replace row, except in a read-only editor") {
+    Rig r{"ab"};
+    r.key(keys::h, mods::ctrl);
+    CHECK(r.ed.find_bar()->replacing);
+    Rig ro{"ab", {.view = {.family = render::FontRole::Mono, .padding = 0}, .read_only = true}};
+    ro.key(keys::h, mods::ctrl);
+    REQUIRE(ro.ed.find_bar().has_value());
+    CHECK_FALSE(ro.ed.find_bar()->replacing);
+}
+
+TEST_CASE("a one-line selection becomes the query; else the last query comes back") {
+    Rig r{"foo bar foo"};
+    r.ed.set_caret({0, 0});
+    r.ed.set_caret({0, 3}, true);
+    r.key(keys::f, mods::ctrl);
+    CHECK(r.ed.find_bar()->query.text == "foo");
+    CHECK(r.ed.find_bar()->matches.size() == 2);
+    r.key(keys::escape);
+    r.ed.set_caret({0, 5});
+    r.key(keys::f, mods::ctrl);
+    CHECK(r.ed.find_bar()->query.text == "foo");
+}
+
+TEST_CASE("Ctrl+Z from the text undoes while the bar is open") {
+    Rig r{"ab"};
+    r.ed.set_caret({0, 2});
+    r.type("c");
+    r.key(keys::f, mods::ctrl);
+    r.ed.focus_find(FindBar::Focus::text);
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "ab");
+    CHECK(r.ed.find_bar().has_value());
+}
+
+TEST_CASE("a log with the bar open: appended lines add matches, the current one stays") {
+    Rig r{"ab\nzz", log_options()};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    REQUIRE(r.ed.find_bar()->current == 0);
+    r.doc.append({AnsiLine{"ab", {}}, AnsiLine{"ab", {}}});
+    CHECK(r.ed.find_bar()->matches.size() == 3);
+    CHECK(r.ed.find_bar()->current == 0);
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.doc.clear();
+    CHECK(r.ed.find_bar()->matches.empty());
+    CHECK_FALSE(r.ed.find_bar()->current.has_value());
+}
+
+TEST_CASE("an empty query: Enter does nothing") {
+    Rig r{"ab"};
+    r.ed.set_caret({0, 1});
+    r.key(keys::f, mods::ctrl);
+    r.key(keys::enter);
+    CHECK(r.ed.caret() == Position{0, 1});
+    CHECK(r.ed.find_bar()->matches.empty());
+}
+
+TEST_CASE("Alt+Z turns fuzzy on, and Ctrl+Alt+Enter then replaces nothing") {
+    Rig r{"abc abc"};
+    r.key(keys::h, mods::ctrl);
+    r.type("ac");
+    r.key(keys::tab);
+    r.type("X");
+    r.key(keys::z, alt);
+    CHECK(r.ed.find_bar()->options.fuzzy);
+    r.key(keys::enter, mods::ctrl | alt);
+    CHECK(r.doc.text() == "abc abc");
+}
+
+TEST_CASE("replace one and replace all, from the keyboard") {
+    Rig r{"ab ab ab"};
+    r.key(keys::h, mods::ctrl);
+    r.type("ab");
+    r.key(keys::tab);
+    r.type("Z");
+    r.key('1', mods::ctrl | mods::shift);
+    CHECK(r.doc.text() == "Z ab ab");
+    r.key(keys::enter, mods::ctrl | alt);
+    CHECK(r.doc.text() == "Z Z Z");
+}
+
+TEST_CASE("Alt+C and Alt+W toggle case and whole word; F3 steps from the text") {
+    Rig r{"Ab ab abc"};
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    CHECK(r.ed.find_bar()->matches.size() == 3);
+    r.key(keys::w, alt);
+    CHECK(r.ed.find_bar()->matches.size() == 2);
+    r.key(keys::c, alt);
+    CHECK(r.ed.find_bar()->matches.size() == 1);
+    r.key(keys::c, alt);
+    r.ed.focus_find(FindBar::Focus::text);
+    r.key(f3);
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 2}});
+    r.key(f3, mods::shift);
+    CHECK(r.ed.selection() == Range{{0, 3}, {0, 5}});
+}
+
+TEST_CASE("the query box edits like a line: Backspace and arrows") {
+    Rig r{"abc"};
+    r.key(keys::f, mods::ctrl);
+    r.type("abx");
+    r.key(keys::backspace);
+    CHECK(r.ed.find_bar()->query.text == "ab");
+    CHECK(r.ed.find_bar()->matches.size() == 1);
+}

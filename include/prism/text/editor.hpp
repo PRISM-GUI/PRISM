@@ -4,6 +4,7 @@
 #include <prism/input/input_event.hpp>
 #include <prism/text/complete.hpp>
 #include <prism/text/document.hpp>
+#include <prism/text/find_bar.hpp>
 #include <prism/text/view.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/cursor.hpp>
@@ -24,6 +25,11 @@
 // Shift+Tab indent when tab_inserts. Mouse: click, Shift+click, drag, double click (a word), triple
 // click (a line). With a completer: typing a word, or Ctrl+Space, opens a list of completions
 // under the caret (text/complete.hpp); Up/Down pick, Enter or Tab take, Escape closes it.
+// Find: Ctrl+F opens a find bar (Ctrl+H adds the replace row, editable only), F3 / Shift+F3 step,
+// Escape closes it. While it has the focus, typing goes to its boxes: Enter / Shift+Enter step,
+// Tab switches box, Alt+C / Alt+W / Alt+Z toggle case, whole word and fuzzy, Ctrl+Alt+Enter
+// replaces all, Ctrl+Shift+1 replaces one. The current match is the selection; every match is
+// highlighted. The editor keeps the bar's state; drawing it is the node's job.
 // simplify: a bracket inside a string or a comment still counts; add when a language's rules
 // track them.
 namespace prism::text {
@@ -82,6 +88,13 @@ public:
     void draw_completions(render::DrawList& dl, const ui::Theme& theme);
     [[nodiscard]] float completion_row_height() const { return 1.5f * options_.view.size; }
 
+    // The find bar, open or not (empty: closed). No query: the selection when within one line, else
+    // the last query. `replace` is ignored in a read-only editor.
+    void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
+    void close_find();
+    [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
+    void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open
+
     // The pointer's shape at the last mouse move: a hand over a link the document's link_click
     // would follow, the text beam elsewhere.
     [[nodiscard]] ui::CursorShape cursor() const { return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text; }
@@ -119,6 +132,8 @@ private:
     core::Connection hover_refresh_;        // the document's source has the hover text
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
+    std::optional<FindBar> find_;
+    std::string last_query_;   // what the bar was last closed with
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
     std::optional<Position> hover_at_;       // the position the pointer rests on
@@ -170,6 +185,16 @@ private:
     bool completion_key(const input::KeyPress& k);
     void take(std::size_t item);
     bool completion_click(const input::MouseButton& b);
+    bool find_text_key(const input::KeyPress& k);   // the find shortcuts from the text
+    bool find_key(const input::KeyPress& k);        // a key while a box of the bar has the focus
+    bool find_option_key(const input::KeyPress& k);
+    bool find_replace_key(const input::KeyPress& k);
+    bool find_box_key(const input::KeyPress& k);
+    void find_type(std::string_view text);
+    void find_step(int direction);
+    void find_search();       // matches found again for the query, the first from the selection on
+    void select_match();      // the current match becomes the selection
+    ui::TextEdit* find_box();
 };
 
 } // namespace prism::text

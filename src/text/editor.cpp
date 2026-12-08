@@ -1,6 +1,7 @@
 #include <prism/text/editor.hpp>
 
 #include <prism/core/utf8.hpp>
+#include <prism/delegates/text_delegates.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
 #include <prism/ui/text_segmentation.hpp>
@@ -38,6 +39,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         caret_ = clamp_after(caret_, c);
         anchor_ = clamp_after(anchor_, c);
         completing_.reset();   // the editor's own typing opens it again, for the new word
+        if (find_) refresh_keep(*find_, doc_);
         view.marks = marks();
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
@@ -111,7 +113,9 @@ Range Editor::word_at(Position p) const {
 }
 
 View::Marks Editor::marks() const {
-    return {caret_, anchor_, options_.match_brackets ? bracket_pair() : std::vector<Range>{}, preedit_, preedit_caret_};
+    auto highlights = options_.match_brackets ? bracket_pair() : std::vector<Range>{};
+    if (find_) highlights.insert(highlights.end(), find_->matches.begin(), find_->matches.end());
+    return {caret_, anchor_, std::move(highlights), preedit_, preedit_caret_};
 }
 
 void Editor::show() {
@@ -444,6 +448,8 @@ bool Editor::mouse_button(const input::MouseButton& b) {
 
 bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard) {
     if (auto* k = std::get_if<input::KeyPress>(&ev)) {
+        if (find_text_key(*k)) return true;
+        if (find_ && find_->focus != FindBar::Focus::text) return find_key(*k);
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
@@ -451,6 +457,14 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         const bool changed = key(*k, clipboard);
         if (narrowing) complete(false);
         return changed || narrowing;
+    }
+    if (auto* t = std::get_if<input::TextInput>(&ev); t && find_ && find_->focus != FindBar::Focus::text) {
+        find_type(t->text);
+        return true;
+    }
+    if (auto* p = std::get_if<input::Paste>(&ev); p && find_ && find_->focus != FindBar::Focus::text) {
+        find_type(p->text);
+        return true;
     }
     if (auto* t = std::get_if<input::TextInput>(&ev)) {
         preedit_.clear();
@@ -488,6 +502,141 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     }
     if (auto* m = std::get_if<input::MouseMove>(&ev)) return mouse_move(*m);
     return false;
+}
+
+// ---- The find bar ----
+
+namespace {
+std::optional<Range> one_line(Range r) {
+    return r.begin != r.end && r.begin.block == r.end.block ? std::optional{r} : std::nullopt;
+}
+std::string_view first_line(std::string_view s) { return s.substr(0, s.find('\n')); }
+bool alt_only(const input::KeyPress& k) { return (k.mods & mods::alt) && !(k.mods & mods::ctrl); }
+} // namespace
+
+void Editor::open_find(std::optional<std::string> query, bool replace) {
+    completing_.reset();
+    const bool was_open = find_.has_value();
+    if (!was_open) find_.emplace();
+    auto& bar = *find_;
+    bar.replacing = bar.replacing || (replace && !options_.read_only);
+    bar.focus = FindBar::Focus::query;
+    if (!query && was_open) {
+        bar.query.anchor = 0;
+        bar.query.cursor = bar.query.text.size();
+        show();
+        return;
+    }
+    if (!query) query = one_line(selection()) ? doc_.text(selection()) : last_query_;
+    bar.query = {*query, query->size(), 0};
+    find_search();
+}
+
+void Editor::close_find() {
+    if (!find_) return;
+    if (!find_->query.text.empty()) last_query_ = find_->query.text;
+    find_.reset();
+    show();
+}
+
+void Editor::focus_find(FindBar::Focus focus) {
+    if (find_) find_->focus = focus;
+}
+
+ui::TextEdit* Editor::find_box() {
+    return find_->focus == FindBar::Focus::replacement ? &find_->replacement : &find_->query;
+}
+
+void Editor::find_search() {
+    refresh(*find_, doc_, selection().begin);
+    select_match();
+}
+
+void Editor::select_match() {
+    if (find_->current) {
+        const Range m = find_->matches[*find_->current];
+        anchor_ = m.begin;
+        caret_ = m.end;
+        column_x_ = -1.f;
+        doc_.break_undo_group();
+    }
+    show();
+}
+
+void Editor::find_step(int direction) {
+    step(*find_, doc_, direction);
+    select_match();
+}
+
+void Editor::find_type(std::string_view text) {
+    auto* box = find_box();
+    *box = ui::text_edit::insert(*box, first_line(text), 0);
+    if (find_->focus == FindBar::Focus::query) find_search();
+}
+
+bool Editor::find_text_key(const input::KeyPress& k) {
+    const auto f3 = keys::f1 + 2;
+    if (mods::shortcut(k.mods) && (k.key == keys::f || k.key == keys::h)) {
+        open_find(std::nullopt, k.key == keys::h);
+        return true;
+    }
+    if (!find_) return false;
+    if (k.key == f3) { find_step((k.mods & mods::shift) ? -1 : 1); return true; }
+    if (k.key == keys::escape && find_->focus == FindBar::Focus::text) { close_find(); return true; }
+    return false;
+}
+
+bool Editor::find_key(const input::KeyPress& k) {
+    return find_option_key(k) || find_replace_key(k) || find_box_key(k);
+}
+
+bool Editor::find_option_key(const input::KeyPress& k) {
+    auto& o = find_->options;
+    if (!alt_only(k)) return false;
+    if (k.key == keys::c) o.case_sensitive = !o.case_sensitive;
+    else if (k.key == keys::w) o.whole_word = !o.whole_word;
+    else if (k.key == keys::z) o.fuzzy = !o.fuzzy;
+    else return false;
+    find_search();
+    return true;
+}
+
+bool Editor::find_replace_key(const input::KeyPress& k) {
+    const bool all = k.key == keys::enter && (k.mods & mods::ctrl) && (k.mods & mods::alt);
+    const bool one = k.key == '1' && mods::shortcut(k.mods) && (k.mods & mods::shift);
+    if (!all && !one) return false;
+    if (!find_->replacing) return true;
+    doc_.break_undo_group();
+    if (all) replace_every(*find_, doc_);
+    else replace_current(*find_, doc_);
+    doc_.break_undo_group();
+    select_match();
+    return true;
+}
+
+bool Editor::find_box_key(const input::KeyPress& k) {
+    auto& bar = *find_;
+    const bool shift = (k.mods & mods::shift) != 0;
+    if (k.key == keys::enter) { find_step(shift ? -1 : 1); return true; }
+    if (k.key == keys::tab) {
+        if (!bar.replacing) return false;
+        bar.focus = bar.focus == FindBar::Focus::query ? FindBar::Focus::replacement : FindBar::Focus::query;
+        return true;
+    }
+    if (k.key == keys::escape) {
+        select_match();
+        close_find();
+        return true;
+    }
+    auto& box = *find_box();
+    const auto after = k.key == keys::home || k.key == keys::end
+        ? std::optional{ui::text_edit::move_to(box, k.key == keys::home ? 0 : box.text.size(), shift)}
+        : ui::text_detail::common_edit_key(box, k);
+    if (!after) return false;
+    const bool edited = after->text != box.text;
+    box = *after;
+    if (edited && bar.focus == FindBar::Focus::query) find_search();
+    return true;
 }
 
 bool Editor::mouse_move(const input::MouseMove& m) {
