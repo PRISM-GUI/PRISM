@@ -198,3 +198,13 @@ TEST_CASE("whole word: a non-ASCII letter belongs to the word, as in word search
     CHECK(hits[0] == Range{{0, 6}, {0, 9}});
     CHECK(find_all(doc, "d", {.whole_word = true}).empty());
 }
+
+#if !defined(PRISM_SIMPLE_SEGMENTATION)
+TEST_CASE("whole word: non-ASCII punctuation and symbols end a word") {
+    Document doc{"say \xE2\x80\x9Chello\xE2\x80\x9D foo\xE2\x86\x92" "bar a\xC2\xA0x"};   // “hello” foo→bar a<nbsp>x
+    CHECK(find_all(doc, "hello", {.whole_word = true}).size() == 1);
+    CHECK(find_all(doc, "foo", {.whole_word = true}).size() == 1);
+    CHECK(find_all(doc, "bar", {.whole_word = true}).size() == 1);
+    CHECK(find_all(doc, "x", {.whole_word = true}).size() == 1);
+}
+#endif

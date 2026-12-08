@@ -1,6 +1,7 @@
 #include <prism/text/find.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/text/fuzzy.hpp>
+#include <prism/ui/text_segmentation.hpp>
 
 #include <algorithm>
 #include <array>
@@ -196,8 +197,13 @@ std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle, 
     return out;
 }
 
+bool word_character_at(std::string_view text, std::size_t i) {
+    return ui::is_word_character(text.substr(i, core::utf8::next(text, i) - i));
+}
+
 bool whole_word_at(std::string_view text, std::size_t at, std::size_t n) {
-    return (at == 0 || !is_word_byte(text[at - 1])) && (at + n >= text.size() || !is_word_byte(text[at + n]));
+    return (at == 0 || !word_character_at(text, core::utf8::prev(text, at))) &&
+           (at + n >= text.size() || !word_character_at(text, at + n));
 }
 
 // Where `needle` occurs in `text`, with a searcher built once for the needle.

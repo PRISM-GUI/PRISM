@@ -3,9 +3,12 @@
 #if !defined(PRISM_SIMPLE_SEGMENTATION)
 #include <graphemebreak.h>
 #include <linebreak.h>
+#include <wordbreak.h>
 #endif
 
 #include <cstddef>
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <string_view>
 #include <vector>
@@ -78,7 +81,7 @@ inline bool is_ideograph(std::uint32_t cp) {
 inline constexpr char kBreak = GRAPHEMEBREAK_BREAK;
 
 inline void init() {
-    static const bool done = (init_graphemebreak(), init_linebreak(), true);   // thread-safe once
+    static const bool done = (init_graphemebreak(), init_linebreak(), init_wordbreak(), true);   // thread-safe once
     (void)done;
 }
 
@@ -154,6 +157,27 @@ inline std::vector<bool> line_break_opportunities(std::string_view s) {
         ok[i + 1] = marks[i] == LINEBREAK_ALLOWBREAK || marks[i] == LINEBREAK_MUSTBREAK;
     if (!s.empty()) ok[s.size()] = true;
     return ok;
+#endif
+}
+
+// Whether one UTF-8 character `ch` belongs to a word: a letter, a digit, a combining mark or a
+// connector such as `_` (not punctuation, a symbol or a space). Asked of UAX #29: no word boundary
+// falls between "a" and the character.
+// simplify: with line_breaking=simple every non-ASCII character counts as a letter (no tables).
+inline bool is_word_character(std::string_view ch) {
+    const auto c = ch.empty() ? '\0' : ch[0];
+    if (!(static_cast<unsigned char>(c) & 0x80U))
+        return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+#if defined(PRISM_SIMPLE_SEGMENTATION)
+    return true;
+#else
+    segmentation_detail::init();
+    std::array<char, 8> s{'a'};
+    const auto n = std::min(ch.size(), s.size() - 1);
+    std::copy_n(ch.begin(), n, s.begin() + 1);
+    std::array<char, 8> marks{};
+    set_wordbreaks_utf8(reinterpret_cast<const utf8_t*>(s.data()), n + 1, nullptr, marks.data());
+    return marks[0] == WORDBREAK_NOBREAK;
 #endif
 }
 
