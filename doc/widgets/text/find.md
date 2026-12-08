@@ -1,5 +1,43 @@
 # Find and replace
 
+Every `text_editor`, `code_editor` and `log_view` has a find bar built in.
+Below it, `text::find_all` and `text::replace_all` do the same work from code.
+
+## The find bar
+
+Ctrl+F (Cmd+F on macOS) opens a bar at the top right of the editor.
+With one line selected, the bar starts with that text; otherwise with the last query.
+The first match at or after the caret is selected, every match is highlighted,
+and the bar counts them: "3 of 12", "No results", "10000+" when there are more than it lists.
+
+| Key | Does |
+|---|---|
+| Ctrl+F | open the bar, or select its query when open |
+| Ctrl+H | open the bar with the replace row (a read-only editor: same as Ctrl+F) |
+| Enter, F3 | next match (wraps) |
+| Shift+Enter, Shift+F3 | previous match |
+| Tab, Shift+Tab | switch between the find and replace boxes |
+| Alt+C | match case (the Aa button) |
+| Alt+W | whole word (the ab button) |
+| Alt+Z | fuzzy (the ~ button) |
+| Ctrl+Shift+1 | replace the current match |
+| Ctrl+Alt+Enter | replace every match, as one undo step |
+| Escape | close the bar, keeping the current match selected |
+
+The bar keeps its query, replacement and toggles when closed, and brings them back on reopening.
+Clicks on its buttons work too. In a narrow view the bar shrinks: the toggles go first, then the count.
+A read-only editor (`read_only`, `log_view`) has no replace row.
+
+In a **fuzzy** search the query's letters match a whole word that holds them in order:
+"gw" finds `get_widget`. Case and whole word do not apply, and Replace is off
+(see [Fuzzy matching](#fuzzy-matching)).
+
+`vb.code_editor(doc).find({.case_sensitive = false, .fuzzy = true})` starts the bar with those toggles.
+`Document::open_find(query, replace)` and `Document::step_find(direction)` drive the bar from code,
+on the editor last typed or clicked in (else the first one showing the document).
+
+## From code
+
 `text::find_all` finds every match of a string in a document.
 `text::replace_all` replaces them all, as one undo step.
 Show the matches by handing them to the editor's `.highlights()`.
@@ -39,6 +77,34 @@ Include `<prism/text/find.hpp>`.
 |---|---|---|---|
 | `case_sensitive` | `bool` | `true` | `false`: "One" finds "one" |
 | `whole_word` | `bool` | `false` | not inside a longer word (letters, digits and `_`) |
+| `fuzzy` | `bool` | `false` | whole words the needle's letters spell in order; the two flags above are ignored and `replace_all` replaces nothing |
+
+`find_all(doc, needle, options, limit)` stops at `limit` matches (`text::find_limit`, 10000, is what the bar passes).
+
+## Fuzzy matching
+
+`text::fuzzy_match(typed, label)` returns the best alignment of `typed` in `label`, or nothing:
+`FuzzyMatch{score, positions}`, the positions being byte offsets into the label.
+`text::fuzzy_score` gives only the score.
+It is the matcher behind completion, the find bar's ~ toggle, the table and tree filters' ~ toggle
+and Python's `prism.fuzzy_rank`.
+
+- Every typed letter must appear in the label, in order, ignoring ASCII case.
+- The match is the best alignment, as in fzf, not the first one found.
+- A letter at the start of the label scores most, then one at a word's start (after `_`, `/`, `.`,
+  `-`, a space, or a capital after a small letter), then one inside a word.
+  A letter right after the previous one, and the same case, count more.
+- Better scores rank first; ties go to the shorter label.
+
+```python
+prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")
+# [("get_widget", [0, 4]), ("glow", [0, 3])]
+```
+
+`prism.fuzzy_rank(candidates, query, limit=None, key=None)` returns `(candidate, positions)` pairs,
+best first; the positions index the Python string. `key(candidate)` gives the text, as for `sorted`.
+An empty query returns every candidate in order with no positions.
+It converts the strings once and ranks without the GIL: 30,000 paths take a few milliseconds.
 
 ## Highlights
 

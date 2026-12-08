@@ -68,8 +68,9 @@ and `ViewOptions::follow_tail = true`.
 
 ## Find
 
-Like a read-only `code_editor`, a log view leaves find to the app:
-hand the matches of `text::find_all` to `.highlights()` (see [Find and replace](find.md)).
+Like a read-only `code_editor`, a log view has the find bar: Ctrl+F, F3, and the case, whole word and
+fuzzy toggles, without the replace row (see [Find and replace](find.md)).
+`vb.log_view(doc, fuzzy=True)` starts with the fuzzy toggle on.
 
 ## In Python
 

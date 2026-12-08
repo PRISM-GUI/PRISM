@@ -367,7 +367,9 @@ class Notes(prism.Model):
 | `text` | The whole text. |
 | `set_text(text, markdown=False)` | Loads new text (no undo back). |
 | `to_markdown()` | The document as Markdown. |
-| `find_all(needle, case_sensitive=True, whole_word=False)` | Every match, as `(start, end)` byte offsets. |
+| `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: whole words holding the needle's letters in order; the other two flags are ignored. |
+| `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query). Any thread: posted. |
+| `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; opens it with the last query when closed. Any thread: posted. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. A `with_` holding a line break raises `ValueError`. |
 | `replace(start, end, with_)` | Replaces the range `(block, byte)` to `(block, byte)` by `with_`, which may hold newlines, as one undo step: a formatter's edits, or any edit list, made into one change. A range outside the document or ending before it begins raises `ValueError`. |
 | `undo()` / `redo()` | Takes back the last edit, or makes the last undone one again, as Ctrl+Z and Ctrl+Shift+Z do in the editor: for an Edit menu. Returns `False` when there is nothing to take back or make again. |
@@ -446,6 +448,18 @@ item (`files.move(from, to)`); the selection stays on its file, moving to the ne
 shown file closes. Closing a tab does not destroy its document: it stays alive as long as the
 model holds the handle, and `files.observe_remove(cb)` tells the app that the tab is gone.
 
+### Fuzzy ranking
+
+`prism.fuzzy_rank(candidates, query, limit=None, key=None)` ranks strings against typed letters
+(a quick-open box, a command palette): the candidates holding the query's letters in order, best
+first, as `(candidate, positions)` with the positions indexing the string.
+`key(candidate)` gives the text, as for `sorted`; an empty query keeps the order. It ranks without
+the GIL (see [Fuzzy matching](../widgets/text/find.md#fuzzy-matching)).
+
+```python
+prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [0, 4])
+```
+
 ## The ViewBuilder
 
 `view(self, vb)` receives it. Container functions take either handles or one function:
@@ -463,13 +477,14 @@ model holds the handle, and `files.observe_remove(cb)` tells the app that the ta
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
 | `visible_if(flag, fn)` | Takes what `fn` places out of the layout while `flag` is false: `vb.visible_if(self.has_filters, lambda: vb.widget(self.filters))` shows a section only when there is something to show. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
-| `table(h, sort_column=None, descending=False, filter=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text). |
-| `tree(h, detail=True, filter=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text). |
+| `table(h, sort_column=None, descending=False, filter=False, fuzzy=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts the box's ~ toggle on (the handle's `filter_fuzzy`). |
+| `tree(h, detail=True, filter=False, fuzzy=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its ~ toggle on (the handle's `filter_fuzzy`). |
+| `log_view(h, rows=0, fuzzy=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
-| `text_editor(h, rich=False, read_only=False, rows=0)` | Edits a document. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
-| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
+| `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
+| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
 | `text_view(h, rows=0, follow_editor=False)` | Shows a document, read-only; `follow_editor=True` in a code_editor preview scrolls with the editor. |
 
 ## Running
