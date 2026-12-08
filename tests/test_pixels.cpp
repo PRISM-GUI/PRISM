@@ -13,6 +13,7 @@
 #include <prism/nodes/diagram.hpp>
 #include <prism/nodes/graph.hpp>
 #include <prism/render/image_ops.hpp>
+#include <prism/widgets/plot.hpp>
 #ifdef PRISM_TEST_WEBGPU
 #include <prism/backends/wgpu_renderer.hpp>
 #endif
@@ -1255,3 +1256,72 @@ TEST_CASE("a bar button's tooltip is drawn after the pointer rests on it") {
     CHECK(model.editor->hover_text() == "Match case (Alt+C)");
     CHECK(resting.rgba != before.rgba);   // the tooltip is on the frame
 }
+
+namespace {
+
+// A reference span over the whole x range on the top lane, and "alpha" over 2..6 on the bottom one.
+struct SpanPlot {
+    plot::PlotModel plot;
+    SpanPlot()
+    {
+        plot.add_spans(plot::SpanData{std::vector<plot::Span>{{0.0, 10.0, 2, "ref"}, {2.0, 6.0, 0, "alpha"}}});
+    }
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
+};
+
+int colour_gap(const std::uint8_t* p, Color c) {
+    return std::abs(p[0] - c.r) + std::abs(p[1] - c.g) + std::abs(p[2] - c.b);
+}
+
+void check_span_covers_its_range_and_lane(float scale) {
+    constexpr int width = 480, height = 240;
+    Rig rig;
+    SpanPlot model;
+    WidgetTree tree{model};
+    const Theme theme = prism::classic_dark_theme();
+    const Color ref_fill = plot::span_color(theme, plot::label_hash("ref"));
+    const Color alpha_fill = plot::span_color(theme, plot::label_hash("alpha"));
+    REQUIRE(std::abs(ref_fill.r - alpha_fill.r) + std::abs(ref_fill.g - alpha_fill.g) + std::abs(ref_fill.b - alpha_fill.b) > 40);
+    Frame f = rig.render<SpanPlot>(tree, scale, scale == 1.f ? "span-plot-1x" : "span-plot-2x", width, height);
+    const int s = std::max(1, f.w / width);
+
+    const auto ref = pixels_of(f, ref_fill, s);
+    const auto alpha = pixels_of(f, alpha_fill, s);
+    REQUIRE(ref);
+    REQUIRE(alpha);
+    const float plot_w = ref->extent.w.raw();
+    const float ref_top = ref->origin.y.raw();
+    const float alpha_bottom = alpha->origin.y.raw() + alpha->extent.h.raw();
+    const float lane_h = (alpha_bottom - (ref_top - 1.f)) / 3.f;   // 1 px gap above each lane
+    INFO("scale " << scale << ": ref x " << ref->origin.x.raw() << " w " << plot_w << " y " << ref_top
+                  << " h " << ref->extent.h.raw() << "; alpha x " << alpha->origin.x.raw() << " w "
+                  << alpha->extent.w.raw() << " y " << alpha->origin.y.raw() << " h " << alpha->extent.h.raw());
+    CHECK(plot_w > 300.f);
+    CHECK(std::abs(alpha->origin.x.raw() - (ref->origin.x.raw() + 0.2f * plot_w)) <= 1.5f);
+    CHECK(std::abs(alpha->extent.w.raw() - 0.4f * plot_w) <= 1.5f);
+    CHECK(std::abs(alpha->origin.y.raw() - (ref_top + 2.f * lane_h)) <= 1.5f);
+    CHECK(std::abs(alpha->extent.h.raw() - ref->extent.h.raw()) <= 1.5f);
+
+    // Label ink: nearer the label colour than the span's fill or the plot's background (glyph
+    // edges are blends); counted from the plot's left edge, past the y axis' own labels.
+    const Color ink = plot::text_color_on(alpha_fill);
+    const auto is_ink = [&](const std::uint8_t* p) {
+        return colour_gap(p, ink) < colour_gap(p, alpha_fill) && colour_gap(p, ink) < colour_gap(p, theme.canvas_bg);
+    };
+    const int plot_left = static_cast<int>(ref->origin.x.raw() * s);
+    const int row0 = static_cast<int>(alpha->origin.y.raw() * s), row1 = static_cast<int>(alpha_bottom * s);
+    const int col0 = static_cast<int>(alpha->origin.x.raw() * s);
+    const int col1 = static_cast<int>((alpha->origin.x.raw() + alpha->extent.w.raw()) * s);
+    int inside = 0, outside = 0;
+    for (int y = row0; y < row1; ++y)
+        for (int x = plot_left; x < f.w; ++x)
+            if (is_ink(f.at(x, y))) (x >= col0 && x < col1 ? inside : outside) += 1;
+    INFO("label ink: " << inside << " pixels inside the span, " << outside << " outside");
+    CHECK(inside > 10);
+    CHECK(outside == 0);
+}
+
+} // namespace
+
+TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 1x") { check_span_covers_its_range_and_lane(1.f); }
+TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 2x (HiDPI)") { check_span_covers_its_range_and_lane(2.f); }

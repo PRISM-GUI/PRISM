@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -160,6 +161,8 @@ Rect span_rect(const PlotMapping& map, const Span& span);
 // What a hit test found: the span's index in its kind's SpanData (`index`), its index in the
 // caller's input (`source_index`), a copy of it, and which kind of the plot it belongs to
 // (`kind`: 0 from a kind's own hit(); the plot owning several kinds sets it to the kind's slot).
+// `merged` counts the spans within a pixel of the hit when the hit span is under a pixel wide: more
+// than one means the pointer is on a block of merged spans, and `span` is only one of them.
 // simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
 // a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
 struct SpanHit {
@@ -167,6 +170,7 @@ struct SpanHit {
     std::size_t source_index = 0;
     std::size_t kind = 0;
     Span span;
+    std::size_t merged = 1;
     bool operator==(const SpanHit&) const = default;
 };
 
@@ -184,8 +188,12 @@ struct SpanStyle {
     bool labels = true;
     float font_size = tick_font_size;
     // Formats a span's duration (end - start) for describe(); empty: si_duration.
-    std::function<std::string(double)> duration_format;
+    std::function<std::string(double)> duration_format{};
 };
+
+// Formats a duration for a tooltip: the plot passes its x tick format, used when a kind has none
+// of its own; empty: si_duration.
+using DurationFormat = std::function<std::string(double)>;
 
 // The span graph kind.
 struct SpanKind {
@@ -195,16 +203,18 @@ struct SpanKind {
     BothAxisFit fit() const;
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const;
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
-    std::string describe(const SpanHit& h) const;
+    // "label — duration", or "N spans" on a merged block. The duration is formatted by
+    // style.duration_format, else `fallback`, else si_duration.
+    std::string describe(const SpanHit& h, const DurationFormat& fallback = {}) const;
 };
 
 template <typename K>
 concept GraphKindModel = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
-                                  KindDrawCache& cache, Point p, const SpanHit& h) {
+                                  KindDrawCache& cache, Point p, const SpanHit& h, const DurationFormat& f) {
     { k.fit() } -> std::same_as<BothAxisFit>;
     k.draw(dl, map, t, cache);
     { k.hit(map, p) } -> std::same_as<std::optional<SpanHit>>;
-    { k.describe(h) } -> std::convertible_to<std::string>;
+    { k.describe(h, f) } -> std::convertible_to<std::string>;
 };
 
 // A graph kind behind one interface, as plot::Series is for line series: its data range (fit,
@@ -223,7 +233,10 @@ class GraphKind {
         model_->draw(dl, map, t, cache);
     }
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
-    std::string describe(const SpanHit& h) const { return model_->describe(h); }
+    std::string describe(const SpanHit& h, const DurationFormat& fallback = {}) const
+    {
+        return model_->describe(h, fallback);
+    }
 
   private:
     struct Concept {
@@ -231,7 +244,7 @@ class GraphKind {
         virtual BothAxisFit fit() const = 0;
         virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindDrawCache&) const = 0;
         virtual std::optional<SpanHit> hit(const PlotMapping&, Point) const = 0;
-        virtual std::string describe(const SpanHit&) const = 0;
+        virtual std::string describe(const SpanHit&, const DurationFormat&) const = 0;
     };
 
     template <typename K>
@@ -244,10 +257,15 @@ class GraphKind {
             kind.draw(dl, map, t, cache);
         }
         std::optional<SpanHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
-        std::string describe(const SpanHit& h) const override { return kind.describe(h); }
+        std::string describe(const SpanHit& h, const DurationFormat& f) const override { return kind.describe(h, f); }
     };
 
     std::shared_ptr<const Concept> model_;
 };
+
+// The union of the kinds' data ranges; {0, 1} on both axes when there are none.
+BothAxisFit fit_kinds(std::span<const GraphKind> kinds);
+// The smallest ranges holding both.
+BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b);
 
 } // namespace prism::plot

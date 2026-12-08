@@ -349,20 +349,53 @@ void SpanKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDr
     }
 }
 
+namespace {
+
+// simplify: counts the spans whose range reaches within a pixel of x, not the drawn block's own
+// count: a block wider than a pixel holds more, and a sub-pixel span beside a wide one counts it
+// too. Exact enough to say "this is a merged block"; keep the drawn blocks per lane if a tooltip
+// must name the block's own count.
+std::size_t spans_near(const SpanData& data, const SpanHit& h, const SpanXScale& xs, double x, double slop)
+{
+    if (at_least_a_pixel_wide(xs.to_pixel(h.span.start), xs.to_pixel(h.span.end))) return 1;
+    return std::max<std::size_t>(1, visible_spans(data, h.span.lane, x - slop, x + slop).size());
+}
+
+} // namespace
+
 std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
 {
     const SpanXScale xs{map};
     if (!xs.usable()) return std::nullopt;
     const auto [x, y] = map.to_data(p);
-    return hit_span(data, x, y, 1.0 / xs.px_per_unit);
+    const double slop = 1.0 / xs.px_per_unit;
+    auto h = hit_span(data, x, y, slop);
+    if (h) h->merged = spans_near(data, *h, xs, x, slop);
+    return h;
 }
 
-std::string SpanKind::describe(const SpanHit& h) const
+std::string SpanKind::describe(const SpanHit& h, const DurationFormat& fallback) const
 {
+    if (h.merged > 1) return fmt::format("{} spans", h.merged);
     const double duration = h.span.end - h.span.start;
-    std::string text = style.duration_format ? style.duration_format(duration) : si_duration(duration);
+    const DurationFormat& format = style.duration_format ? style.duration_format : fallback;
+    std::string text = format ? format(duration) : si_duration(duration);
     if (h.span.label.empty()) return text;
     return fmt::format("{} — {}", h.span.label, text);
+}
+
+BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b)
+{
+    return {AxisRange{std::min(a.x.min, b.x.min), std::max(a.x.max, b.x.max), true},
+            AxisRange{std::min(a.y.min, b.y.min), std::max(a.y.max, b.y.max), true}};
+}
+
+BothAxisFit fit_kinds(std::span<const GraphKind> kinds)
+{
+    if (kinds.empty()) return {};
+    BothAxisFit fit = kinds.front().fit();
+    for (const GraphKind& k : kinds.subspan(1)) fit = fit_union(fit, k.fit());
+    return fit;
 }
 
 } // namespace prism::plot

@@ -4,9 +4,13 @@
 #include <prism/input/input_event.hpp>
 #include <prism/ui/widget_node.hpp>
 #include <prism/widgets/plot_render.hpp>
+#include <prism/widgets/plot_spans.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/app/widget_tree.hpp>
+#include <algorithm>
 #include <functional>
+#include <optional>
+#include <string>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -136,6 +140,16 @@ size_t auto_fit_data_key(const SeriesRange& series)
     return key;
 }
 
+// The data ranges of a plot's line series and graph kinds together. Without kinds, exactly the
+// series' fit (padded 5%); kinds fit exactly (a lane axis starts at lane 0, not 5% below).
+template <typename SeriesRange>
+BothAxisFit fit_plot_content(const SeriesRange& series, std::span<const GraphKind> kinds)
+{
+    if (kinds.empty()) return auto_fit_ranges(series);
+    const bool any_samples = std::ranges::any_of(series, [](const auto& s) { return s.size() > 0; });
+    return any_samples ? fit_union(fit_kinds(kinds), auto_fit_ranges(series)) : fit_kinds(kinds);
+}
+
 struct ResolvedRanges {
     AxisRange x;
     AxisRange y;
@@ -145,9 +159,12 @@ struct ResolvedRanges {
 // cached fit while the data is unchanged, or a fresh full rescan (updating the
 // cache) when the data grew or the throttle expired. Returned ranges always have
 // auto_fit == false, so compute_mapping applies the view without rescanning.
+// A kind's data never changes once added (adding or removing one invalidates the cache), so the
+// key needs only the series.
 template <typename SeriesRange>
 ResolvedRanges resolve_auto_fit_ranges(const Field<AxisRange>& xr, const Field<AxisRange>& yr,
-                                       const SeriesRange& series, AutoFitCache& cache)
+                                       const SeriesRange& series, AutoFitCache& cache,
+                                       std::span<const GraphKind> kinds = {})
 {
     AxisRange ex = xr.get();
     AxisRange ey = yr.get();
@@ -160,7 +177,7 @@ ResolvedRanges resolve_auto_fit_ranges(const Field<AxisRange>& xr, const Field<A
         return {ex.auto_fit ? cache.x : ex, ey.auto_fit ? cache.y : ey};
     }
 
-    BothAxisFit fitted = auto_fit_ranges(series);
+    BothAxisFit fitted = fit_plot_content(series, kinds);
     cache.x = fitted.x;
     cache.y = fitted.y;
     cache.x.auto_fit = false;
@@ -180,7 +197,8 @@ inline PlotMapping compute_mapping(Rect bounds,
                                    std::span<const Series> series,
                                    bool draw_x_axis = true,
                                    const TextMeasurer* measurer = nullptr,
-                                   AxisTitles titles = {})
+                                   AxisTitles titles = {},
+                                   const LaneAxis* lanes = nullptr)
 {
     AxisRange eff_x = xr;
     AxisRange eff_y = yr;
@@ -198,17 +216,74 @@ inline PlotMapping compute_mapping(Rect bounds,
     // With no x-axis to label (a stacked panel that isn't the group's bottom one),
     // the tick-label-sized bottom margin would otherwise sit empty -- collapse it
     // to match the top margin instead, so the plot's own box fills the canvas.
-    const Width left = left_margin(eff_y, measurer, titles);
     const Height bottom = bottom_margin(measurer, titles, draw_x_axis);
+    const Height plot_h = bounds.extent.h - margin_top - bottom;
+    const Width left = lanes ? left_margin(lane_ticks(eff_y, plot_h, measurer), measurer, titles, lanes)
+                             : left_margin(eff_y, measurer, titles);
     Rect plot_area{
         Point{bounds.origin.x + DX{left.raw()},
               bounds.origin.y + DY{margin_top.raw()}},
-        Size{bounds.extent.w - left - margin_right,
-             bounds.extent.h - margin_top - bottom},
+        Size{bounds.extent.w - left - margin_right, plot_h},
     };
 
     return PlotMapping{eff_x, eff_y, plot_area};
 }
+
+// Whether wheel zoom and drag pan move y too. Auto: not in a plot of spans and no line series,
+// whose y axis is lanes.
+enum class ZoomAxes { Auto, Both, XOnly };
+
+// The graph kinds of a plot (a PlotModel, each PlotPanel) and the pointer's state over them: the
+// hovered span gets a tooltip, a click selects a span (outlined) or clears the selection.
+class KindLayer {
+  public:
+    Field<std::vector<std::string>> lane_labels{};   // y axis names by lane; empty: lane numbers
+    Field<std::optional<SpanHit>> hovered{};
+    Field<std::optional<SpanHit>> selected{};
+    ZoomAxes zoom_axes = ZoomAxes::Auto;
+    // Called on every click on a span, the selected one included (selected does not change then).
+    std::function<void(const SpanHit&)> on_span_click;
+    // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
+    AutoFitCache autofit_cache{};
+
+    // Each returns the spans' slot, the SpanHit::kind of their hits.
+    std::size_t add_spans(SpanData data, SpanStyle style = {});
+    std::size_t add_spans(std::vector<Span> spans, SpanStyle style = {})
+    {
+        return add_spans(SpanData{std::move(spans)}, std::move(style));
+    }
+    template <SpanSource S>
+        requires(!std::same_as<std::remove_cvref_t<S>, SpanData>)
+    std::size_t add_spans(const S& source, SpanStyle style = {})
+    {
+        return add_spans(SpanData{source}, std::move(style));
+    }
+    // Removing or clearing renumbers the slots, so it clears hovered and selected.
+    void remove_spans(std::size_t index);
+    void clear_spans();
+    std::size_t spans_count() const { return kinds_.size(); }
+
+    std::span<const GraphKind> kinds() const { return kinds_; }
+    // The lane y axis; nullopt without kinds (the numeric y axis).
+    std::optional<LaneAxis> lane_axis() const;
+    bool locks_y(bool has_series) const;
+
+    // Spans, drawn under the line series inside the plot's clip (local mapping).
+    void draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t);
+    // The selected span's outline and the hovered one's tooltip, over everything else.
+    void draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
+                           const DurationFormat& x_format) const;
+    // Hover and click, after the plot's own input (pan, zoom), with the mapping that input used.
+    // `press_was_here`: the left button went down on this plot (at `press_at`).
+    void route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
+
+  private:
+    std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
+    void forget_pointer_state();
+
+    std::vector<GraphKind> kinds_;
+    std::vector<KindDrawCache> caches_;   // slot-aligned with kinds_
+};
 
 template <PlotCursor C>
 void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
@@ -219,15 +294,18 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
                        bool draw_x_axis,
                        const std::function<std::string(double)>& x_tick_format = {},
                        uint32_t data_revision = 0,
-                       std::span<SeriesDrawCache> draw_caches = {})
+                       std::span<SeriesDrawCache> draw_caches = {},
+                       KindLayer* kinds = nullptr)
 {
     PRISM_PROFILE_SCOPE("plot");
     auto& t = *node.theme;
+    const std::optional<LaneAxis> lane_axis = kinds ? kinds->lane_axis() : std::nullopt;
+    const LaneAxis* lanes = lane_axis ? &*lane_axis : nullptr;
     const auto [map, ticks] = [&] {
         PRISM_PROFILE_SCOPE("plot mapping and ticks");
         auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
-                                 AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()});
-        auto tk = compute_ticks(m, t.measurer);
+                                 AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()}, lanes);
+        auto tk = compute_ticks(m, t.measurer, lanes);
         return std::pair{m, tk};
     }();
     draw_background(dl, map.plot_area, t);
@@ -238,12 +316,18 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
 
     dl.clip_push(map.plot_area.origin, map.plot_area.extent);
     draw_grid_lines(dl, local_map, ticks, t);
+    if (lanes) {
+        PRISM_PROFILE_SCOPE("plot kinds");
+        kinds->draw_kinds(dl, local_map, t);
+    }
     {
         PRISM_PROFILE_SCOPE("plot series");
         draw_series(dl, local_map, series, data_revision, draw_caches);
     }
     if constexpr (requires (C c) { c.data_y; }) {
-        draw_cursor(dl, local_map, cursor.get(), t);
+        // A lane's y value means nothing to read: a plot with lanes shows the x line only.
+        if (lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
+        else draw_cursor(dl, local_map, cursor.get(), t);
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own
@@ -254,14 +338,16 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         if (c.visible)
             draw_series_values_at_cursor(dl, local_map, series, c.data_x, t);
     }
+    if (lanes) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, x_tick_format);
     dl.clip_pop();
     PRISM_PROFILE_SCOPE("plot labels");
     draw_tick_labels(dl, map, ticks, t, draw_x_axis, x_tick_format);
     draw_axes_labels(dl, map, ticks, x_label, y_label, t, draw_x_axis);
 }
 
+// Returns the mapping the event was read with (before any pan or zoom it made).
 template <PlotCursor C>
-void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
+PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
                       Field<AxisRange>& x_range, Field<AxisRange>& y_range,
                       Field<ViewTransform>& view, Field<C>& cursor,
                       DragMode& drag_mode, Point& drag_start_pixel,
@@ -270,17 +356,18 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
                        bool draw_x_axis = true,
                        const std::function<void()>& on_reset_view = {},
                        AutoFitCache* fit_cache = nullptr,
-                       AxisTitles titles = {})
+                       AxisTitles titles = {},
+                       std::span<const GraphKind> kinds = {},
+                       const LaneAxis* lanes = nullptr,
+                       bool lock_y = false)
 {
     // The same margins the plot was drawn with, so a pixel means the same data point.
     const TextMeasurer* measurer = nd.theme ? nd.theme->measurer : nullptr;
-    auto map = [&] {
-        if (!fit_cache)
-            return compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis,
-                                   measurer, titles);
-        auto resolved = resolve_auto_fit_ranges(x_range, y_range, series, *fit_cache);
+    const auto map = [&] {
+        AutoFitCache one_off;
+        auto resolved = resolve_auto_fit_ranges(x_range, y_range, series, fit_cache ? *fit_cache : one_off, kinds);
         return compute_mapping(bounds, resolved.x, resolved.y, view, series, draw_x_axis,
-                               measurer, titles);
+                               measurer, titles, lanes);
     }();
 
     // A PlotPanel needs to reset every sibling panel in its PlotGroup (shared x-axis,
@@ -297,14 +384,14 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
     auto freeze_auto_fit = [&] {
         auto xr = x_range.get();
         auto yr = y_range.get();
-        if (xr.auto_fit || yr.auto_fit) {
-            BothAxisFit fitted = auto_fit_ranges(series);
+        if (xr.auto_fit || (yr.auto_fit && !lock_y)) {
+            BothAxisFit fitted = fit_plot_content(series, kinds);
             if (xr.auto_fit) {
                 xr = fitted.x;
                 xr.auto_fit = false;
                 x_range.set(xr);
             }
-            if (yr.auto_fit) {
+            if (yr.auto_fit && !lock_y) {
                 yr = fitted.y;
                 yr.auto_fit = false;
                 y_range.set(yr);
@@ -319,8 +406,9 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
 
             double data_dx = dx_px / map.plot_area.extent.w.raw()
                              * (map.x_range.max - map.x_range.min);
-            double data_dy = -(dy_px / map.plot_area.extent.h.raw()
-                               * (map.y_range.max - map.y_range.min));
+            double data_dy = lock_y ? 0.0
+                                    : -(dy_px / map.plot_area.extent.h.raw()
+                                        * (map.y_range.max - map.y_range.min));
 
             auto v = drag_start_view;
             v.offset_x -= data_dx;
@@ -374,7 +462,7 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
         bool in_y_axis = (py >= map.top() && py <= map.bottom()
                           && px >= bounds.origin.x && px < map.left());
 
-        if (!in_plot && !in_x_axis && !in_y_axis) return;
+        if (!in_plot && !in_x_axis && !in_y_axis) return map;
 
         freeze_auto_fit();
 
@@ -395,7 +483,7 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
         auto v = view.get();
         if (in_plot || in_x_axis)
             zoom_axis(v.scale_x, v.offset_x, data_x, x_range.get());
-        if (in_plot || in_y_axis)
+        if ((in_plot || in_y_axis) && !lock_y)
             zoom_axis(v.scale_y, v.offset_y, data_y, y_range.get());
 
         view.set(v);
@@ -403,9 +491,11 @@ void route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
     } else if (auto* kp = std::get_if<KeyPress>(&ev)) {
         if (kp->key == keys::m) reset_view();
     }
+    return map;
 }
 
-struct PlotModel {
+// A plot of line series (add_series) and spans (add_spans, see KindLayer).
+struct PlotModel : KindLayer {
     // Reactive state
     Field<AxisRange> x_range{};
     Field<AxisRange> y_range{};
@@ -420,8 +510,6 @@ struct PlotModel {
     DragMode drag_mode = DragMode::None;
     Point drag_start_pixel{};
     ViewTransform drag_start_view{};
-    // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
-    AutoFitCache autofit_cache{};
 
     // Series management
     template <PlotSource S>
@@ -462,25 +550,41 @@ struct PlotModel {
 
     // Canvas interface
     // The fields vb.canvas(plot) repaints on, so placing a plot needs no depends_on.
-    auto watched_fields() { return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision); }
+    auto watched_fields()
+    {
+        return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected);
+    }
 
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
     {
         auto resolved = [&] {
             PRISM_PROFILE_SCOPE("plot auto-fit");
             return resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_),
-                                           autofit_cache);
+                                           autofit_cache, kinds());
         }();
         if (draw_caches_.size() != series_.size())
             draw_caches_.assign(series_.size(), SeriesDrawCache{});
         render_plot_panel(dl, bounds, node, resolved.x, resolved.y, view.get(), cursor,
                           std::span<const Series>(series_), x_label.get(), y_label.get(), true,
-                          x_tick_format, revision.get(), std::span<SeriesDrawCache>(draw_caches_));
+                          x_tick_format, revision.get(), std::span<SeriesDrawCache>(draw_caches_), this);
     }
 
     void handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds);
 
+    // The mapping the plot is drawn with in `bounds`: data to canvas pixels, e.g. to place a
+    // synthetic event or read where a span is.
+    PlotMapping mapping(Rect bounds, const TextMeasurer* m = nullptr)
+    {
+        auto resolved = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_),
+                                                autofit_cache, kinds());
+        const auto lanes = lane_axis();
+        return compute_mapping(bounds, resolved.x, resolved.y, view.get(), std::span<const Series>(series_), true, m,
+                               titles(), lanes ? &*lanes : nullptr);
+    }
+
   private:
+    AxisTitles titles() const { return AxisTitles{.x = !x_label.get().empty(), .y = !y_label.get().empty()}; }
+
     std::vector<Series> series_;
     // Per-series memoized polylines, slot-aligned with series_ (cleared on any
     // series add/remove; keyed on revision + map inside draw_series).
@@ -489,15 +593,19 @@ struct PlotModel {
 
 inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds)
 {
-    route_plot_input(ev, nd, bounds, x_range, y_range, view, cursor,
-                     drag_mode, drag_start_pixel, drag_start_view,
-                     std::span<const Series>(series_), true, {}, &autofit_cache,
-                     AxisTitles{.x = !x_label.get().empty(), .y = !y_label.get().empty()});
+    const bool press_was_here = drag_mode == DragMode::Pan;
+    const auto lanes = lane_axis();
+    const PlotMapping map = route_plot_input(ev, nd, bounds, x_range, y_range, view, cursor,
+                                             drag_mode, drag_start_pixel, drag_start_view,
+                                             std::span<const Series>(series_), true, {}, &autofit_cache, titles(),
+                                             kinds(), lanes ? &*lanes : nullptr, locks_y(!series_.empty()));
+    route_kind_input(ev, map, press_was_here, drag_start_pixel);
 }
 
 class PlotGroup;
 
-class PlotPanel {
+// One panel of a PlotGroup: line series and spans (see KindLayer) over the group's shared x axis.
+class PlotPanel : public KindLayer {
   public:
     Field<AxisRange> y_range{};
     Field<ViewTransform> y_view{};   // this panel's own y pan/zoom (offset_y/scale_y only --
@@ -508,8 +616,6 @@ class PlotPanel {
     DragMode drag_mode = DragMode::None;
     Point drag_start_pixel{};
     ViewTransform drag_start_view{};
-    // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
-    AutoFitCache autofit_cache{};
 
     explicit PlotPanel(std::string label) : y_label(std::move(label)) {}
 
@@ -531,7 +637,8 @@ class PlotPanel {
     // The fields vb.canvas(panel) repaints on: its own and its group's shared x-state.
     // Defined after PlotGroup (incomplete type here).
     std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
-               Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&>
+               Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
+               Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&>
     watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
@@ -540,6 +647,8 @@ class PlotPanel {
     // `group_` back-pointer set by PlotGroup::add_plot() instead.
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node);
     void handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds);
+    // The mapping the panel is drawn with in `bounds` (see PlotModel::mapping).
+    PlotMapping mapping(Rect bounds, const TextMeasurer* m = nullptr);
 
   private:
     friend class PlotGroup;
@@ -552,6 +661,7 @@ class PlotPanel {
     // The group's shared x pan/zoom with this panel's own y pan/zoom merged in.
     // Defined after PlotGroup (incomplete type here).
     ViewTransform merged_transform() const;
+    AxisTitles titles() const;
 };
 
 class PlotGroup {
@@ -612,11 +722,26 @@ class PlotGroup {
 };
 
 inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
-                  Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&>
+                  Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
+                  Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&>
 PlotPanel::watched_fields()
 {
     return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
-                    revision);
+                    revision, lane_labels, hovered, selected);
+}
+
+inline AxisTitles PlotPanel::titles() const
+{
+    return AxisTitles{.x = !group_->x_label.get().empty(), .y = !y_label.get().empty()};
+}
+
+inline PlotMapping PlotPanel::mapping(Rect bounds, const TextMeasurer* m)
+{
+    auto resolved = resolve_auto_fit_ranges(group_->x_range, y_range, std::span<const Series>(series_),
+                                            autofit_cache, kinds());
+    const auto lanes = lane_axis();
+    return compute_mapping(bounds, resolved.x, resolved.y, merged_transform(), std::span<const Series>(series_),
+                           draw_x_axis_, m, titles(), lanes ? &*lanes : nullptr);
 }
 
 inline ViewTransform PlotPanel::merged_transform() const
@@ -633,14 +758,14 @@ inline void PlotPanel::canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
     const ViewTransform merged_view = merged_transform();
 
     auto resolved = resolve_auto_fit_ranges(group_->x_range, y_range,
-                                            std::span<const Series>(series_), autofit_cache);
+                                            std::span<const Series>(series_), autofit_cache, kinds());
     if (draw_caches_.size() != series_.size())
         draw_caches_.assign(series_.size(), SeriesDrawCache{});
     render_plot_panel(dl, bounds, node, resolved.x, resolved.y, merged_view,
                       group_->cursor, std::span<const Series>(series_),
                       group_->x_label.get(), y_label.get(), draw_x_axis_,
                       group_->x_tick_format, revision.get(),
-                      std::span<SeriesDrawCache>(draw_caches_));
+                      std::span<SeriesDrawCache>(draw_caches_), this);
 }
 
 inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds)
@@ -657,11 +782,14 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
         merged_view.set(ViewTransform{});
     };
 
-    route_plot_input(ev, nd, bounds, group_->x_range, y_range, merged_view,
-                     group_->cursor, drag_mode, drag_start_pixel, drag_start_view,
-                     std::span<const Series>(series_), draw_x_axis_, reset_whole_group,
-                     &autofit_cache,
-                     AxisTitles{.x = !group_->x_label.get().empty(), .y = !y_label.get().empty()});
+    const bool press_was_here = drag_mode == DragMode::Pan;
+    const auto lanes = lane_axis();
+    const PlotMapping map = route_plot_input(ev, nd, bounds, group_->x_range, y_range, merged_view,
+                                             group_->cursor, drag_mode, drag_start_pixel, drag_start_view,
+                                             std::span<const Series>(series_), draw_x_axis_, reset_whole_group,
+                                             &autofit_cache, titles(), kinds(), lanes ? &*lanes : nullptr,
+                                             locks_y(!series_.empty()));
+    route_kind_input(ev, map, press_was_here, drag_start_pixel);
 
     auto result = merged_view.get();
 

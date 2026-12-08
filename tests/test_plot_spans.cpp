@@ -1,6 +1,9 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 #include <prism/widgets/plot_spans.hpp>
+#include <prism/widgets/plot.hpp>
+#include <fmt/format.h>
+#include <memory>
 #include <prism/core/utf8.hpp>
 #include <climits>
 #include <cmath>
@@ -450,4 +453,352 @@ TEST_CASE("span_rect: the rectangle a span is drawn in, at least a pixel wide")
     CHECK(span_rect(map, Span{300.0, 300.0, 0, ""}).extent.w.raw() == doctest::Approx(1.0));
     const LaneRows rows = lane_rows(map, 0);
     CHECK(rows.bottom.raw() == doctest::Approx(100.0));
+}
+
+// ---- Spans in PlotModel and PlotPanel ----
+
+namespace {
+
+struct PlotRig {
+    Theme theme = classic_dark_theme();
+    WidgetNode node;
+    Rect bounds{Point{X{0}, Y{0}}, Size{Width{400}, Height{300}}};
+    PlotRig()
+    {
+        node.theme = &theme;
+        node.canvas_bounds = bounds;
+    }
+    template <typename P> void send(P& plot, InputEvent ev) { plot.handle_canvas_input(ev, node, bounds); }
+    template <typename P> DrawList draw(P& plot)
+    {
+        DrawList dl;
+        plot.canvas(dl, bounds, node);
+        return dl;
+    }
+    template <typename P> void click(P& plot, Point p)
+    {
+        send(plot, MouseButton{p, buttons::left, true});
+        send(plot, MouseButton{p, buttons::left, false});
+    }
+};
+
+// The middle of a span's rectangle in canvas pixels.
+Point centre_of(const PlotMapping& map, const Span& s)
+{
+    const Rect r = span_rect(map, s);
+    return Point{r.origin.x + DX{r.extent.w.raw() / 2.f}, r.origin.y + DY{r.extent.h.raw() / 2.f}};
+}
+
+std::vector<Span> three_lanes()
+{
+    return {{0.0, 0.004, 0, "parse"}, {0.004, 0.010, 1, "render"}, {0.002, 0.003, 2, "lex"}};
+}
+
+bool has_text(const DrawList& dl, std::string_view text)
+{
+    for (auto* t : texts_of(dl))
+        if (t->text == text) return true;
+    return false;
+}
+
+const RectOutline* outline_of(const DrawList& dl, Rect r)
+{
+    for (const auto& c : dl.commands)
+        if (auto* o = std::get_if<RectOutline>(&c))
+            if (std::abs(o->rect.origin.x.raw() - r.origin.x.raw()) < 1.5f
+                && std::abs(o->rect.extent.w.raw() - r.extent.w.raw()) < 3.f
+                && std::abs(o->rect.origin.y.raw() - r.origin.y.raw()) < 1.5f)
+                return o;
+    return nullptr;
+}
+
+} // namespace
+
+TEST_CASE("PlotModel: spans are added, counted, removed and cleared")
+{
+    PlotModel plot;
+    CHECK(plot.spans_count() == 0);
+    plot.add_spans(SpanData{three_lanes()});
+    plot.add_spans(std::vector<Span>{{0.0, 1.0, 0, "x"}}, SpanStyle{.labels = false});
+    CHECK(plot.spans_count() == 2);
+    plot.remove_spans(5);
+    CHECK(plot.spans_count() == 2);
+    plot.remove_spans(0);
+    CHECK(plot.spans_count() == 1);
+    plot.clear_spans();
+    CHECK(plot.spans_count() == 0);
+}
+
+TEST_CASE("PlotModel: the fit takes the spans' x extent and lanes 0 .. lane_count, unpadded")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.x_range.min == doctest::Approx(0.0));
+    CHECK(map.x_range.max == doctest::Approx(0.010));
+    CHECK(map.y_range.min == doctest::Approx(0.0));
+    CHECK(map.y_range.max == doctest::Approx(3.0));
+}
+
+TEST_CASE("PlotModel: line series and spans fit together")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 10.0, 0, "a"}}});
+    plot.add_series(XYData{{-10.0, 0.0}, {0.0, 5.0}}, SeriesStyle{});
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.x_range.min < -10.0);   // the series' padded range
+    CHECK(map.x_range.max >= 10.0);
+    CHECK(map.y_range.max > 5.0);
+    CHECK(map.y_range.min <= 0.0);
+}
+
+TEST_CASE("PlotModel: adding spans after a first fit refits at once")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 1.0, 0, "a"}}});
+    (void)rig.draw(plot);
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 5.0, 3, "b"}}});
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.x_range.max == doctest::Approx(5.0));
+    CHECK(map.y_range.max == doctest::Approx(4.0));
+}
+
+TEST_CASE("PlotModel: lane names on the y axis, lane numbers when there are none")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    auto y_axis_texts = [&](const DrawList& dl) {
+        const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+        std::vector<std::string> out;
+        for (auto* t : texts_of(dl))
+            if (t->origin.x < map.left() && t->origin.y < map.bottom()) out.push_back(t->text);
+        return out;
+    };
+    const auto numbers = y_axis_texts(rig.draw(plot));
+    CHECK(numbers == std::vector<std::string>{"0", "1", "2"});
+
+    plot.lane_labels.set({"main", "worker", "io"});
+    const auto names = y_axis_texts(rig.draw(plot));
+    CHECK(names == std::vector<std::string>{"main", "worker", "io"});
+    // Each name is centred on its lane.
+    for (auto* t : texts_of(rig.draw(plot)))
+        if (t->text == "worker") {
+            const LaneRows rows = lane_rows(plot.mapping(rig.bounds, rig.theme.measurer), 1);
+            CHECK(t->origin.y > rows.top - DY{2.f});
+            CHECK(t->origin.y < rows.bottom);
+        }
+}
+
+TEST_CASE("PlotModel: many thin lanes keep their labels apart")
+{
+    PlotRig rig;
+    PlotModel plot;
+    std::vector<Span> spans;
+    for (int lane = 0; lane < 1000; ++lane) spans.push_back({0.0, 1.0, lane, ""});
+    plot.add_spans(SpanData{std::move(spans)});
+    const DrawList dl = rig.draw(plot);
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    std::vector<float> ys;
+    for (auto* t : texts_of(dl))
+        if (t->origin.x < map.left() && t->origin.y < map.bottom()) ys.push_back(t->origin.y.raw());
+    REQUIRE(ys.size() >= 2);
+    std::ranges::sort(ys);
+    for (size_t i = 1; i < ys.size(); ++i) CHECK(ys[i] - ys[i - 1] >= line_height(nullptr, tick_font_size));
+}
+
+TEST_CASE("PlotModel: hovering a span describes it; empty space clears it")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 1.0, 0, "x"}}});
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
+    REQUIRE(plot.hovered.get().has_value());
+    CHECK(plot.hovered.get()->span.label == "parse");
+    CHECK(plot.hovered.get()->kind == 1);
+    CHECK(has_text(rig.draw(plot), "parse — 4 ms"));
+
+    rig.send(plot, MouseMove{centre_of(map, Span{0.008, 0.009, 2, ""})});
+    CHECK_FALSE(plot.hovered.get().has_value());
+    CHECK_FALSE(has_text(rig.draw(plot), "parse — 4 ms"));
+}
+
+TEST_CASE("PlotModel: the tooltip formats the duration with the plot's x format, unless the spans have their own")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.x_tick_format = [](double v) { return fmt::format("{:g} w", v * 1000.0); };
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
+    CHECK(has_text(rig.draw(plot), "parse — 4 w"));
+
+    plot.clear_spans();
+    plot.add_spans(SpanData{three_lanes()}, SpanStyle{.duration_format = [](double) { return std::string{"own"}; }});
+    rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
+    CHECK(has_text(rig.draw(plot), "parse — own"));
+}
+
+TEST_CASE("PlotModel: hovering a merged block says how many spans it holds")
+{
+    PlotRig rig;
+    PlotModel plot;
+    std::vector<Span> spans{{0.0, 1000.0, 1, "wide"}};
+    for (int i = 0; i < 500; ++i) spans.push_back({500.0 + i * 1e-4, 500.0 + i * 1e-4 + 1e-5, 0, "tiny"});
+    plot.add_spans(SpanData{std::move(spans)});
+    const auto map = plot.mapping(rig.bounds);
+    const Point at = map.to_pixel(500.025, 0.5);
+    rig.send(plot, MouseMove{at});
+    REQUIRE(plot.hovered.get().has_value());
+    CHECK(plot.hovered.get()->merged == 500);
+    CHECK(has_text(rig.draw(plot), "500 spans"));
+}
+
+TEST_CASE("PlotModel: a click selects the span under it and outlines it; a click on empty space clears")
+{
+    PlotRig rig;
+    PlotModel plot;
+    std::vector<SpanHit> clicked;
+    plot.on_span_click = [&](const SpanHit& h) { clicked.push_back(h); };
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    rig.click(plot, centre_of(map, three_lanes()[1]));
+    REQUIRE(plot.selected.get().has_value());
+    CHECK(plot.selected.get()->span.label == "render");
+    CHECK(plot.selected.get()->source_index == 1);
+    REQUIRE(clicked.size() == 1);
+    CHECK(clicked[0] == *plot.selected.get());
+
+    const DrawList dl = rig.draw(plot);
+    // The draw list is in canvas coordinates; span_rect over the canvas mapping is too.
+    CHECK(outline_of(dl, span_rect(map, three_lanes()[1])) != nullptr);
+
+    rig.click(plot, centre_of(map, Span{0.008, 0.009, 2, ""}));
+    CHECK_FALSE(plot.selected.get().has_value());
+    CHECK(clicked.size() == 1);
+}
+
+TEST_CASE("PlotModel: a drag pans and does not select")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    const Point p = centre_of(map, three_lanes()[1]);
+    rig.send(plot, MouseButton{p, buttons::left, true});
+    rig.send(plot, MouseMove{Point{p.x + DX{60.f}, p.y}});
+    rig.send(plot, MouseButton{Point{p.x + DX{60.f}, p.y}, buttons::left, false});
+    CHECK_FALSE(plot.selected.get().has_value());
+    CHECK(plot.view.get().offset_x != 0.0);
+}
+
+TEST_CASE("PlotModel: a plot of spans only zooms and pans along x; with series both axes move")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    const Point c = map.plot_area.center();
+    rig.send(plot, MouseScroll{c, DX{0}, DY{3}});
+    CHECK(plot.view.get().scale_x > 1.0);
+    CHECK(plot.view.get().scale_y == 1.0);
+    rig.send(plot, MouseButton{c, buttons::left, true});
+    rig.send(plot, MouseMove{Point{c.x + DX{30.f}, c.y + DY{40.f}}});
+    rig.send(plot, MouseButton{Point{c.x + DX{30.f}, c.y + DY{40.f}}, buttons::left, false});
+    CHECK(plot.view.get().offset_x != 0.0);
+    CHECK(plot.view.get().offset_y == 0.0);
+    CHECK(plot.y_range.get().auto_fit);   // y keeps following the lanes
+
+    plot.reset_view();
+    plot.zoom_axes = ZoomAxes::Both;
+    rig.send(plot, MouseScroll{c, DX{0}, DY{3}});
+    CHECK(plot.view.get().scale_y > 1.0);
+
+    PlotModel mixed;
+    mixed.add_spans(SpanData{three_lanes()});
+    mixed.add_series(XYData{{0.0, 0.01}, {0.0, 3.0}}, SeriesStyle{});
+    rig.send(mixed, MouseScroll{c, DX{0}, DY{3}});
+    CHECK(mixed.view.get().scale_y > 1.0);
+}
+
+namespace {
+struct SpanPlotApp {
+    PlotModel plot;
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
+};
+struct SpanPanelApp {
+    PlotGroup group;
+    PlotPanel* panel = &group.add_plot("a");
+    void view(WidgetTree::ViewBuilder& vb) { group.view(vb); }
+};
+template <typename M, typename Poke>
+bool poke_dirties(Poke poke)
+{
+    auto m = std::make_unique<M>();
+    WidgetTree tree(*m);
+    tree.clear_dirty();
+    poke(*m);
+    return tree.any_dirty();
+}
+} // namespace
+
+TEST_CASE("vb.canvas(plot) repaints on the span state: selection, hover, lane names")
+{
+    CHECK(poke_dirties<SpanPlotApp>([](auto& m) { m.plot.selected.set(SpanHit{}); }));
+    CHECK(poke_dirties<SpanPlotApp>([](auto& m) { m.plot.hovered.set(SpanHit{}); }));
+    CHECK(poke_dirties<SpanPlotApp>([](auto& m) { m.plot.lane_labels.set({"a"}); }));
+    CHECK(poke_dirties<SpanPanelApp>([](auto& m) { m.panel->selected.set(SpanHit{}); }));
+    CHECK(poke_dirties<SpanPanelApp>([](auto& m) { m.panel->hovered.set(SpanHit{}); }));
+    CHECK(poke_dirties<SpanPanelApp>([](auto& m) { m.panel->lane_labels.set({"a"}); }));
+}
+
+TEST_CASE("PlotModel: a plot without spans draws exactly what it drew before spans were added and cleared")
+{
+    PlotRig rig;
+    PlotModel plain;
+    plain.add_series(XYData{{0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}}, SeriesStyle{});
+    PlotModel cleared;
+    cleared.add_series(XYData{{0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}}, SeriesStyle{});
+    cleared.add_spans(SpanData{three_lanes()});
+    cleared.clear_spans();
+    CHECK(rig.draw(plain).commands == rig.draw(cleared).commands);
+}
+
+TEST_CASE("PlotGroup: a span panel shares x zoom, pan and cursor with a line panel, whose drawing is unchanged")
+{
+    PlotRig rig;
+    PlotGroup lines_only;
+    auto& a1 = lines_only.add_plot("A");
+    a1.add_series(XYData{{0.0, 0.005, 0.010}, {0.0, 1.0, 0.0}}, SeriesStyle{});
+    auto& a2 = lines_only.add_plot("B");
+    a2.add_series(XYData{{0.0, 0.010}, {0.0, 1.0}}, SeriesStyle{});
+
+    PlotGroup with_spans;
+    auto& b1 = with_spans.add_plot("A");
+    b1.add_series(XYData{{0.0, 0.005, 0.010}, {0.0, 1.0, 0.0}}, SeriesStyle{});
+    auto& spans = with_spans.add_plot("B");
+    spans.add_spans(SpanData{three_lanes()});
+
+    CHECK(rig.draw(a1).commands == rig.draw(b1).commands);
+
+    const auto map = spans.mapping(rig.bounds);
+    const Point c = map.plot_area.center();
+    rig.send(spans, MouseScroll{c, DX{0}, DY{3}});
+    CHECK(with_spans.x_view.get().scale_x > 1.0);
+    CHECK(spans.y_view.get().scale_y == 1.0);
+    CHECK(b1.mapping(rig.bounds).x_range == spans.mapping(rig.bounds).x_range);
+
+    rig.send(spans, MouseMove{centre_of(spans.mapping(rig.bounds), three_lanes()[1])});
+    CHECK(with_spans.cursor.get().visible);
+    REQUIRE(spans.hovered.get().has_value());
+    CHECK(spans.hovered.get()->span.label == "render");
+
+    rig.click(spans, centre_of(spans.mapping(rig.bounds), three_lanes()[1]));
+    REQUIRE(spans.selected.get().has_value());
+    CHECK(spans.selected.get()->span.label == "render");
 }
