@@ -11,6 +11,7 @@
 #include <prism/ui/text_metrics.hpp>
 
 #include <chrono>
+#include <utility>
 #include <memory>
 #include <optional>
 #include <string>
@@ -109,6 +110,10 @@ public:
     void draw_find_bar(render::DrawList& dl, core::Size view_size, const ui::Theme& theme);
     [[nodiscard]] core::Rect find_bar_rect() const { return find_ ? find_rect_ : core::Rect{}; }
     [[nodiscard]] core::Rect find_part_rect(FindPart part) const;   // empty when not shown
+    // Alt+C, Alt+W, Alt+Z in a box of the bar: the option toggles, though a Mac types a character too.
+    [[nodiscard]] bool runs_find_command(const input::KeyPress& k) const;
+    // True once after the bar's drawing scrolled the view to uncover the match: draw again.
+    [[nodiscard]] bool take_view_moved() { return std::exchange(view_moved_, false); }
 
     // The pointer's shape at the last mouse move: a hand over a link the document's link_click
     // would follow, the text beam elsewhere.
@@ -149,6 +154,8 @@ private:
     std::optional<Completing> completing_;
     std::optional<FindBar> find_;
     core::Rect find_rect_{};
+    bool uncover_match_ = false;   // a match was selected and the bar's place may not be known yet
+    bool view_moved_ = false;
     std::vector<std::pair<FindPart, core::Rect>> find_parts_;
     bool find_short_ = false;   // "All" for "Replace all": a narrow view
     const ui::TextMeasurer* find_measurer_ = nullptr;   // what drew the bar: a click in a box lands by it
@@ -215,7 +222,8 @@ private:
     void find_type(std::string_view text);
     void find_step(int direction);
     void find_search();       // matches found again for the query, the first from the selection on
-    void select_match();      // the current match becomes the selection
+    void select_match();      // the current match becomes the selection, in sight and clear of the bar
+    bool uncover_match();     // scrolls the view when the bar is over the caret's line; whether it did
     ui::TextEdit* find_box();
 };
 

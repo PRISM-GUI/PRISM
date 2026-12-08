@@ -81,7 +81,25 @@ def test_find_step_opens_the_bar_with_the_last_query():
         m.doc.set_caret(1, 1, False)
         app.wait_until(lambda: m.doc.selection == ((1, 1), (1, 1)), timeout=5)
         m.doc.find_step(1)
-        app.wait_until(lambda: m.doc.selection == ((1, 0), (1, 1)), timeout=5)
+        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+
+
+def test_open_find_gives_the_editor_the_keyboard():
+    class M(Model):
+        other = prism.document()
+        doc = prism.document()
+
+        def view(self, vb):
+            vb.log_view(self.other, rows=3)
+            vb.log_view(self.doc, rows=3)
+
+    m = M()
+    m.doc.append(["ab", "b"])
+    with prism.headless(m) as app:
+        m.doc.open_find("a")
+        app.wait_until(lambda: m.doc.selection == ((0, 0), (0, 1)), timeout=5)
+        prism._inject_input([], "b")   # replaces the selected query
+        app.wait_until(lambda: m.doc.selection == ((0, 1), (0, 2)), timeout=5)
 
 
 def test_log_view_fuzzy_starts_the_toggle_on():

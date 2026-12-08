@@ -934,3 +934,51 @@ TEST_CASE("set_find_options sets the toggles a closed bar opens with") {
     CHECK(ed.find_bar()->options.fuzzy);
     CHECK(ed.find_bar()->matches.size() == 1);
 }
+
+// ---- The final review's fixes ----
+
+TEST_CASE("step_find on a closed bar lands on the first match at or after the caret, not the next") {
+    Document doc{"foo x\nfoo y\nfoo z"};
+    Editor ed{doc};
+    ed.open_find("foo");
+    ed.close_find();
+    ed.set_caret({0, 0});
+    ed.step_find(1);
+    CHECK(ed.selection() == Range{{0, 0}, {0, 3}});
+}
+
+TEST_CASE("step_find on a closed bar with a match selected steps to the next one") {
+    Document doc{"foo x\nfoo y\nfoo z"};
+    Editor ed{doc};
+    ed.open_find("foo");
+    ed.close_find();
+    ed.step_find(1);
+    CHECK(ed.selection() == Range{{1, 0}, {1, 3}});
+}
+
+TEST_CASE("a capped log that drops lines from the top keeps the current match on its text") {
+    using Lines = std::vector<AnsiLine>;
+    Document doc;
+    Editor ed{doc, log_options()};
+    doc.append(Lines{{"a", {}}, {"foo 1", {}}, {"b", {}}, {"foo 2", {}}, {"foo 3", {}}}, 5);
+    ed.open_find("foo");
+    ed.step_find(1);
+    REQUIRE(ed.selection().begin == Position{3, 0});
+    doc.append(Lines{{"c", {}}, {"d", {}}}, 5);
+    REQUIRE(ed.selection().begin == Position{1, 0});
+    const auto& bar = *ed.find_bar();
+    REQUIRE(bar.current.has_value());
+    CHECK(bar.matches[*bar.current].begin == Position{1, 0});
+    CHECK(count_label(bar) == "1 of 2");
+}
+
+TEST_CASE("the bar does not cover the match a step reveals") {
+    std::string text;
+    for (int i = 0; i < 30; ++i) text += (i == 10 ? std::string(30, '.') + "zz" : std::string(5, '.')) + "\n";
+    Rig r{text};
+    r.key(keys::f, mods::ctrl);
+    r.ed.view.scroll = core::DY{210.f};   // line 10 is the first in sight
+    r.type("zz");
+    const core::Rect bar = r.ed.find_bar_rect();
+    CHECK(r.ed.view.caret_rect(r.ed.caret()).origin.y.raw() >= bar.origin.y.raw() + bar.extent.h.raw() - 0.01f);
+}

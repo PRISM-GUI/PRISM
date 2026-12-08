@@ -475,6 +475,12 @@ public:
         return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
     }
 
+    // Whether the focused widget runs this key as a command, so the text it also types is not typed.
+    [[nodiscard]] bool focused_runs_command(const KeyPress& kp) const {
+        auto it = index_.find(focused_id_);
+        return it != index_.end() && it->second->key_is_command && it->second->key_is_command(kp);
+    }
+
     bool trigger_shortcut(const KeyPress& kp) {
         if (focused_edits_text() && text_widget_keeps(kp)) return false;
         return trigger_shortcut_in(root_, kp);

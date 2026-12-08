@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 
 #include <map>
@@ -186,6 +187,20 @@ TEST_CASE("Alt+Z in the tree's filter box flips the fuzzy filter") {
     CHECK(labels(model.ctrl) == Labels{"proj", "src", "main.cpp"});
     tree.dispatch(box->id, input::KeyPress{input::keys::z, input::mods::alt});
     CHECK_FALSE(model.ctrl.filter_fuzzy.get());
+}
+
+TEST_CASE("the character Option+Z types on a Mac is dropped after the toggle keeps the key") {
+    Filtered model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(400, 300, 1);
+    auto* box = find_filter_box(tree.root());
+    REQUIRE(box);
+    tree.set_focused(box->id);
+    type_filter(model.ctrl, "main");
+    app::widget_detail::route_event(tree, snap.get(), input::KeyPress{input::keys::z, input::mods::alt});
+    app::widget_detail::route_event(tree, snap.get(), input::TextInput{"\xCE\xA9"});
+    CHECK(model.ctrl.filter_fuzzy.get());
+    CHECK(model.ctrl.filter.get().value == "main");
 }
 
 TEST_CASE("the tree's ~ button is drawn differently while fuzzy is on") {

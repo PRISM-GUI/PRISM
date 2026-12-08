@@ -39,7 +39,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         caret_ = clamp_after(caret_, c);
         anchor_ = clamp_after(anchor_, c);
         completing_.reset();   // the editor's own typing opens it again, for the new word
-        if (find_) refresh_keep(*find_, doc_);
+        if (find_) refresh_keep(*find_, doc_, c);
         view.marks = marks();
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
@@ -545,8 +545,11 @@ void Editor::open_find(std::optional<std::string> query, bool replace) {
 }
 
 void Editor::step_find(int direction) {
-    if (!find_) open_find();
-    find_step(direction);
+    if (find_) return find_step(direction);
+    const Range before = selection();
+    open_find();
+    const bool on_selection = find_->current && find_->matches[*find_->current] == before;
+    if (direction < 0 || on_selection) find_step(direction);
 }
 
 void Editor::set_find_options(FindOptions options) {
@@ -585,6 +588,25 @@ void Editor::select_match() {
         doc_.break_undo_group();
     }
     show();
+    uncover_match_ = true;
+    uncover_match();
+}
+
+bool Editor::uncover_match() {
+    if (!find_ || find_rect_.extent.w.raw() <= 0.f || view.viewport_h.raw() <= 0.f) return false;
+    uncover_match_ = false;
+    const core::Rect from = view.caret_rect(anchor_), at = view.caret_rect(caret_);
+    const float top = at.origin.y.raw(), bottom = top + at.extent.h.raw();
+    const float bar_top = find_rect_.origin.y.raw(), bar_bottom = bar_top + find_rect_.extent.h.raw();
+    const bool one_line = from.origin.y.raw() == top;
+    const float left = one_line ? std::min(from.origin.x.raw(), at.origin.x.raw()) : at.origin.x.raw();
+    const float right = one_line ? std::max(from.origin.x.raw(), at.origin.x.raw()) : at.origin.x.raw();
+    const bool under = top < bar_bottom && bottom > bar_top && right >= find_rect_.origin.x.raw()
+                       && left <= find_rect_.origin.x.raw() + find_rect_.extent.w.raw();
+    if (!under) return false;
+    const float scrolled = view.scroll.raw();
+    view.scroll = core::DY{std::max(0.f, scrolled - (bar_bottom - top))};
+    return view.scroll.raw() != scrolled;
 }
 
 void Editor::find_step(int direction) {
@@ -611,6 +633,11 @@ bool Editor::find_text_key(const input::KeyPress& k) {
 
 bool Editor::find_key(const input::KeyPress& k) {
     return find_option_key(k) || find_replace_key(k) || find_box_key(k);
+}
+
+bool Editor::runs_find_command(const input::KeyPress& k) const {
+    const bool option = k.key == keys::c || k.key == keys::w || k.key == keys::z;
+    return find_ && find_->focus != FindBar::Focus::text && alt_only(k) && option;
 }
 
 bool Editor::find_option_key(const input::KeyPress& k) {

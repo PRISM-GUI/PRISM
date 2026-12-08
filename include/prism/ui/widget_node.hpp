@@ -137,6 +137,9 @@ struct WidgetNode {
     // While it says so, the focused widget gets every key first -- Tab and shortcuts included
     // (a table cell being edited owns the keyboard).
     std::function<bool(const KeyPress&)> keeps_keys;
+    // The keys it runs as commands while it has the focus, though a Mac also types a character for
+    // them (Option+Z sends an "Ω"): that text is dropped, as after a menu's mnemonic.
+    std::function<bool(const KeyPress&)> key_is_command;
     bool context_menu = false;  // opened by a right click in its parent container
     bool popup_anchor = false;  // draws nothing in place, only popups (context menu, dialog)
 #ifdef PRISM_DEBUG_TOOLS_ENABLED

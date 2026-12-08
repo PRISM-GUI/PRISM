@@ -261,14 +261,16 @@ void ViewBuilder::handle() {
     current_parent().children.push_back(std::move(h));
 }
 
+static bool alt_z(const KeyPress& kp) { return kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl); }
+
 // Alt+Z while the filter box has the keys flips the tree's fuzzy filter, as in the table's box.
 static void toggle_fuzzy_on_alt_z(Node& box, TreeController& ctrl) {
     box.build_widget = [build = std::move(box.build_widget), &ctrl](WidgetNode& wn) {
         build(wn);
+        wn.key_is_command = alt_z;
         wn.connections.push_back(wn.on_input.connect([&ctrl](const InputEvent& ev) {
             auto* kp = std::get_if<KeyPress>(&ev);
-            if (kp && kp->key == keys::z && (kp->mods & mods::alt) && !(kp->mods & mods::ctrl))
-                ctrl.filter_fuzzy.set(!ctrl.filter_fuzzy.get());
+            if (kp && alt_z(*kp)) ctrl.filter_fuzzy.set(!ctrl.filter_fuzzy.get());
         }));
     };
 }
@@ -433,6 +435,7 @@ std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc
         links->push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
+        links->push_back(doc.on_find_request().connect([dirty](const text::CaretHost*) { dirty(); }));
         return Connection{std::make_shared<std::function<void()>>([links] {
             for (auto& l : *links) l.disconnect();
         })};
@@ -508,6 +511,11 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
     n.is_leaf = true;
     n.layout_kind = LayoutKind::Canvas;
     n.on_change = text_wakeup(doc);
+    n.on_focus_request = [&doc, host = editor.get()](std::function<void()> focus) {
+        return doc.on_find_request().connect([focus, host](const text::CaretHost* asked) {
+            if (asked == host) focus();
+        });
+    };
     n.build_widget = [editor](WidgetNode& wn) {
         wn.set_state(std::shared_ptr<text::View>(editor, &editor->view));
         wn.focus_policy = FocusPolicy::tab_and_click;
@@ -527,6 +535,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             return editor->completing() || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
+        wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
         wn.record = [editor](WidgetNode& node) {
             static const Theme fallback{};
             const Theme& theme = node.theme ? *node.theme : fallback;
@@ -555,6 +564,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             highlight_in_idle_time(node, editor->view);
             if (auto wake = editor->hover_wake())
                 node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, *wake) : *wake;
+            if (editor->take_view_moved()) node.redraw_at = std::chrono::steady_clock::now();
         };
         wn.record(wn);
         wn.wire = [editor](WidgetNode& node) {

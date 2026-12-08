@@ -198,6 +198,7 @@ void Editor::draw_find_bar(render::DrawList& dl, core::Size view_size, const ui:
 
     fill_box(dl, find_rect_, t.popup_bg, t.corner_radius);
     outline_box(dl, find_rect_, t.popup_border, 1.f, t.corner_radius);
+    if (uncover_match_ && uncover_match()) view_moved_ = true;
     for (const auto& [part, r] : find_parts_) draw_part(dl, bar, part, r, find_short_, t);
 }
 

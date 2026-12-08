@@ -960,6 +960,8 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
     if (node.is_leaf) {
         connect_on_change_dirty(node, wn);
         connect_deps_dirty(node, wn);
+        if (node.on_focus_request)
+            wn.connections.push_back(node.on_focus_request([this, id = wn.id] { set_focused(id); }));
     } else {
         // Scroll containers with Field<ScrollArea> have their own on_change
         connect_on_change_dirty(node, wn);
@@ -1256,6 +1258,9 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
     node.connections.push_back(
         ts->sort.on_change().connect([ts, this](const auto&) { ts->shifted_at = next_frame_version(); }));
     node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value() || ts->choosing.has_value(); };
+    node.key_is_command = [ts](const KeyPress& kp) {
+        return ts->filter_edit && kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl);
+    };
     // Columns shown or moved, by a header drag or by the app.
     node.connections.push_back(columns_field(*ts).on_change().connect([this, node_id](const auto&) { set_dirty(node_id); }));
     node.connections.push_back(

@@ -27,6 +27,7 @@ and the bar counts them: "3 of 12", "No results", "10000+" when there are more t
 The bar keeps its query, replacement and toggles when closed, and brings them back on reopening.
 Clicks on its buttons work too. In a narrow view the bar shrinks: the toggles go first, then the count.
 A read-only editor (`read_only`, `log_view`) has no replace row.
+When a match would sit under the bar, the view scrolls to put it just below. In a log that drops its oldest lines (`max_lines`), the current match stays on its text.
 
 In a **fuzzy** search the query's letters match a whole word that holds them in order:
 "gw" finds `get_widget`. Case and whole word do not apply, and Replace is off
@@ -34,7 +35,8 @@ In a **fuzzy** search the query's letters match a whole word that holds them in 
 
 `vb.code_editor(doc).find({.case_sensitive = false, .fuzzy = true})` starts the bar with those toggles.
 `Document::open_find(query, replace)` and `Document::step_find(direction)` drive the bar from code,
-on the editor last typed or clicked in (else the first one showing the document).
+on the editor last typed or clicked in (else the first one showing the document), and that editor draws the bar and takes the keyboard.
+Stepping with a closed bar opens it and lands on the first match at or after the caret.
 
 ## From code
 

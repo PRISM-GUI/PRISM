@@ -368,8 +368,8 @@ class Notes(prism.Model):
 | `set_text(text, markdown=False)` | Loads new text (no undo back). |
 | `to_markdown()` | The document as Markdown. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: whole words holding the needle's letters in order; the other two flags are ignored. |
-| `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query). Any thread: posted. |
-| `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; a closed bar opens first, on the selection when it is within one line, else the last query. Nothing happens when no editor shows the document. Any thread: posted. |
+| `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query), draws it and gives that editor the keyboard. Any thread: posted. |
+| `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; a closed bar opens first, on the selection when it is within one line, else the last query, and lands on the first match at or after the caret (the next one when a match is selected). Nothing happens when no editor shows the document. Any thread: posted. |
 | `replace_all(needle, with_, case_sensitive=True, whole_word=False)` | Replaces every match as one undo step; returns how many. A `with_` holding a line break raises `ValueError`. |
 | `replace(start, end, with_)` | Replaces the range `(block, byte)` to `(block, byte)` by `with_`, which may hold newlines, as one undo step: a formatter's edits, or any edit list, made into one change. A range outside the document or ending before it begins raises `ValueError`. |
 | `undo()` / `redo()` | Takes back the last edit, or makes the last undone one again, as Ctrl+Z and Ctrl+Shift+Z do in the editor: for an Edit menu. Returns `False` when there is nothing to take back or make again. |

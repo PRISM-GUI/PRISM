@@ -18,6 +18,12 @@ std::optional<std::size_t> first_from(const std::vector<Range>& matches, Positio
     return static_cast<std::size_t>((it == matches.end() ? matches.begin() : it) - matches.begin());
 }
 
+Position moved_by(Position p, const Change& c) {
+    if (c.inserted == 0 && p.block >= c.first && p.block < c.first + c.removed) return {c.first, 0};
+    if (p.block >= c.first + c.removed) p.block = p.block + c.inserted - c.removed;
+    return p;
+}
+
 } // namespace
 
 void refresh(FindBar& bar, const Document& doc, Position from) {
@@ -29,6 +35,16 @@ void refresh_keep(FindBar& bar, const Document& doc) {
     find_again(bar, doc);
     if (bar.matches.empty()) bar.current.reset();
     else bar.current = std::min(bar.current.value_or(0), bar.matches.size() - 1);
+}
+
+void refresh_keep(FindBar& bar, const Document& doc, const Change& change) {
+    if (!bar.current || *bar.current >= bar.matches.size()) return refresh_keep(bar, doc);
+    const Range was = bar.matches[*bar.current];
+    const Range now{moved_by(was.begin, change), moved_by(was.end, change)};
+    find_again(bar, doc);
+    const auto same = std::ranges::find(bar.matches, now);
+    if (same != bar.matches.end()) bar.current = static_cast<std::size_t>(same - bar.matches.begin());
+    else bar.current = first_from(bar.matches, now.begin);
 }
 
 void step(FindBar& bar, const Document& doc, int direction) {

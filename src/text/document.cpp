@@ -550,11 +550,17 @@ CaretHost* Document::find_host() const {
 }
 
 void Document::open_find(std::optional<std::string> query, bool replace) {
-    if (auto* host = find_host()) host->open_find(std::move(query), replace);
+    auto* host = find_host();
+    if (!host) return;
+    host->open_find(std::move(query), replace);
+    find_requested_.emit(host);
 }
 
 void Document::step_find(int direction) {
-    if (auto* host = find_host()) host->step_find(direction);
+    auto* host = find_host();
+    if (!host) return;
+    host->step_find(direction);
+    find_requested_.emit(host);
 }
 
 void Document::set_completer(Completer source) { completer_ = std::move(source); }

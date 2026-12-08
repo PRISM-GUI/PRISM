@@ -310,7 +310,7 @@ inline bool open_menu_by_mnemonic(WidgetTree& tree, const KeyPress& kp) {
 inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
                             const KeyPress& kp) {
     constexpr float page_delta = 200.f;
-    tree.swallow_next_text_input(false);   // only the text event right after a popup's key
+    tree.swallow_next_text_input(tree.focused_runs_command(kp));   // only the text event right after a popup's or a command's key
     if (tree.dragging()) {   // the drag has the keyboard: Escape cancels it, nothing else acts
         if (kp.key == keys::escape) tree.end_drag(std::nullopt);
         return;

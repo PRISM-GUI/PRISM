@@ -1331,3 +1331,52 @@ TEST_CASE("Tab leaves a log_view with the find bar open and the text focused, an
     route(input::KeyPress{input::keys::tab, 0});
     CHECK(tree.focused_id() != log_id);
 }
+
+namespace {
+struct Pair {
+    Document first{"x\ny"}, second{"b a b"};
+    void view(app::ViewBuilder& vb) {
+        vb.code_editor(first, "");
+        vb.code_editor(second, "");
+    }
+};
+
+bool shows_text(const render::SceneSnapshot& snap, std::string_view text) {
+    const auto in = [&](const render::DrawList& dl) { return text_cmd(dl, text) != nullptr; };
+    return in(snap.overlay) || std::ranges::any_of(snap.draw_lists, [&](const auto& dl) { return in(*dl); });
+}
+
+void click_in(app::WidgetTree& tree, const render::SceneSnapshot* snap, float x, float y) {
+    const core::Point p{core::X{x}, core::Y{y}};
+    app::widget_detail::route_event(tree, snap, input::MouseButton{p, input::buttons::left, true});
+    app::widget_detail::route_event(tree, snap, input::MouseButton{p, input::buttons::left, false});
+}
+} // namespace
+
+TEST_CASE("doc.open_find from the app draws the bar and gives its editor the keyboard") {
+    Pair m;
+    app::WidgetTree tree{m};
+    tree.set_text_measurer(&fixed);
+    auto snap = tree.build_snapshot(800, 300, 1);
+    tree.clear_dirty();
+    click_in(tree, snap.get(), 200, 30);   // the keyboard is in the first editor
+    m.second.open_find("b");
+    snap = tree.build_snapshot(800, 300, 2);
+    CHECK(shows_text(*snap, "1 of 2"));
+    app::widget_detail::route_event(tree, snap.get(), input::TextInput{"z"});
+    snap = tree.build_snapshot(800, 300, 3);
+    CHECK(shows_text(*snap, "No results"));
+    CHECK(m.first.text() == "x\ny");
+}
+
+TEST_CASE("step_find on a closed bar draws the bar too") {
+    Pair m;
+    app::WidgetTree tree{m};
+    tree.set_text_measurer(&fixed);
+    auto snap = tree.build_snapshot(800, 300, 1);
+    tree.clear_dirty();
+    m.second.open_find("b");
+    m.second.step_find(1);
+    snap = tree.build_snapshot(800, 300, 2);
+    CHECK(shows_text(*snap, "2 of 2"));
+}

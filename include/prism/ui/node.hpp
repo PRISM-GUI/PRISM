@@ -153,6 +153,10 @@ struct Node {
     // Type-erased change subscription (leaf nodes only)
     std::function<Connection(std::function<void()>)> on_change;
 
+    // Type-erased subscription to the model asking for this leaf's keyboard focus (leaf nodes only):
+    // the tree focuses the widget when it fires.
+    std::function<Connection(std::function<void()>)> on_focus_request;
+
     // Multiple dependencies for canvas nodes with depends_on()
     std::vector<std::function<Connection(std::function<void()>)>> dependencies;
 

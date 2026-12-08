@@ -280,6 +280,9 @@ public:
     // goes to the next (+1) or previous (-1) match. Nothing without a view.
     void open_find(std::optional<std::string> query = std::nullopt, bool replace = false);
     void step_find(int direction);
+    // Fires after open_find or step_find reached a view, with the editor that holds the bar: its node
+    // draws again and takes the keyboard, so typing goes to the bar.
+    core::SenderHub<const CaretHost*>& on_find_request() { return find_requested_; }
     void note_active(CaretHost* host) { active_host_ = host; }
 
     // What an editor of this document offers and shows: the completions at a position, the hover
@@ -358,6 +361,7 @@ private:
     };
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
+    core::SenderHub<const CaretHost*> find_requested_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;
     std::vector<GutterMark> gutter_marks_;

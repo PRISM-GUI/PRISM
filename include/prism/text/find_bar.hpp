@@ -28,6 +28,12 @@ void refresh(FindBar& bar, const Document& doc, Position from);
 // Matches found again after an edit, keeping the current match's index when it still exists (clamped).
 void refresh_keep(FindBar& bar, const Document& doc);
 
+// The same after `change`, which moved the text: the current match stays on its text (the one whose
+// range moved with the change), or becomes the first after where it was when that text is gone.
+// simplify: runs the whole search per change, as a log that appends fast pays on every append;
+// upgrade: search only the changed blocks and shift the other matches.
+void refresh_keep(FindBar& bar, const Document& doc, const Change& change);
+
 // Next (+1) or previous (-1), wrapping. No-op with no matches. Past the end of a capped list it
 // finds the rest of the matches instead of wrapping.
 // simplify: stepping back from the first match of a capped list wraps to the last of the list;
