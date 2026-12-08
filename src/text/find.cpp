@@ -25,28 +25,71 @@ char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned c
 // in Wu and Manber's form, a bit-parallel run of the pattern allowing k substitutions, insertions
 // and deletions. https://en.wikipedia.org/wiki/Bitap_algorithm and Wu & Manber, "Fast text
 // searching allowing errors", CACM 35(10), 1992. It reports where matches end; the start of each
-// comes from a small backwards edit-distance table (Sellers, 1980) over the last pattern + k bytes.
-// simplify: the pattern must fit a machine word, so a longer query is searched exactly.
+// comes from a small backwards edit-distance table (Sellers, 1980) over the last pattern + k
+// characters. Edits count characters (code points), so "cafe" is one edit from "café".
+// simplify: the pattern must fit a machine word, so a query over 63 bytes is searched exactly;
+// case folding is ASCII only, as in the exact search.
 constexpr std::size_t max_bitap_bytes = 63;
 constexpr std::size_t max_errors = 2;
 constexpr std::size_t max_window = max_bitap_bytes + max_errors;
 
-using Masks = std::array<std::uint64_t, 256>;
+struct Glyph {
+    std::uint32_t cp;
+    std::size_t byte;   // where it starts in the line
+};
 
-Masks pattern_masks(std::string_view pattern) {
-    Masks masks{};
-    for (std::size_t i = 0; i < pattern.size(); ++i) masks[static_cast<unsigned char>(fold(pattern[i]))] |= std::uint64_t{1} << i;
-    return masks;
+struct Decoded {
+    std::uint32_t cp;
+    std::size_t size;
+};
+
+// One character at i, ASCII letters folded; a byte that is not valid UTF-8 stands for itself, in
+// a private range no real character uses.
+Decoded decode(std::string_view s, std::size_t i) {
+    const auto c = static_cast<unsigned char>(s[i]);
+    if (c < 0x80) return {static_cast<std::uint32_t>(fold(static_cast<char>(c))), 1};
+    const std::size_t len = (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+    if (len == 0 || i + len > s.size()) return {0x110000u | c, 1};
+    std::uint32_t cp = c & (0xFFu >> (len + 1));
+    for (std::size_t k = 1; k < len; ++k) {
+        if (!core::utf8::is_continuation(s[i + k])) return {0x110000u | c, 1};
+        cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3Fu);
+    }
+    return {cp, len};
 }
 
-std::string folded(std::string_view s) {
-    std::string out(s);
-    std::ranges::transform(out, out.begin(), fold);
+std::vector<std::uint32_t> characters(std::string_view s) {
+    std::vector<std::uint32_t> out;
+    for (std::size_t i = 0; i < s.size();) {
+        const auto [cp, size] = decode(s, i);
+        out.push_back(cp);
+        i += size;
+    }
     return out;
 }
 
+// Bit i of a character's mask is set when the pattern's i-th character is it.
+struct Masks {
+    std::array<std::uint64_t, 128> ascii{};
+    std::vector<std::pair<std::uint32_t, std::uint64_t>> others;   // the pattern's own non-ASCII characters
+
+    explicit Masks(const std::vector<std::uint32_t>& pattern) {
+        for (std::size_t i = 0; i < pattern.size(); ++i) bit_of(pattern[i]) |= std::uint64_t{1} << i;
+    }
+    std::uint64_t& bit_of(std::uint32_t cp) {
+        if (cp < 128) return ascii[cp];
+        const auto at = std::ranges::find(others, cp, &std::pair<std::uint32_t, std::uint64_t>::first);
+        return at != others.end() ? at->second : others.emplace_back(cp, 0).second;
+    }
+    std::uint64_t of(std::uint32_t cp) const {
+        if (cp < 128) return ascii[cp];
+        const auto at = std::ranges::find(others, cp, &std::pair<std::uint32_t, std::uint64_t>::first);
+        return at != others.end() ? at->second : 0;
+    }
+};
+
 struct Candidate {
-    std::size_t begin = 0, end = 0;
+    std::size_t begin = 0, end = 0;   // bytes
     std::size_t errors = 0;
 };
 
@@ -54,33 +97,37 @@ bool better(const Candidate& a, const Candidate& b) {
     return a.errors != b.errors ? a.errors < b.errors : a.end - a.begin > b.end - b.begin;
 }
 
-// Where, among the bytes before `end`, a match of `pattern` with the fewest edits begins; the
-// longest such match when several tie.
-std::size_t match_begin(std::string_view text, std::size_t end, std::string_view pattern, std::size_t k) {
+// How many characters before `end` (a count of characters) the match of `pattern` with the fewest
+// edits begins; the longest such match when several tie.
+std::size_t match_length(const std::vector<Glyph>& line, std::size_t end, const std::vector<std::uint32_t>& pattern, std::size_t k) {
     const std::size_t m = pattern.size(), window = std::min(m + k, end);
     std::array<std::size_t, max_window + 1> prev{}, cur{};
     for (std::size_t j = 0; j <= window; ++j) prev[j] = j;
     for (std::size_t i = 1; i <= m; ++i) {
         cur[0] = i;
         for (std::size_t j = 1; j <= window; ++j) {
-            const std::size_t cost = pattern[m - i] == fold(text[end - j]) ? 0 : 1;
+            const std::size_t cost = pattern[m - i] == line[end - j].cp ? 0 : 1;
             cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost});
         }
         prev = cur;
     }
     std::size_t best = 0;
     for (std::size_t j = 1; j <= window; ++j) if (prev[j] <= prev[best]) best = j;
-    return end - best;
+    return best;
 }
 
-// Calls on_end(end, errors) for every position where the pattern ends with at most k errors.
+// Calls on_end(characters before the end, byte offset of the end, errors) for every position where
+// the pattern ends with at most k errors.
 template <typename OnEnd>
 void bitap_ends(std::string_view text, const Masks& masks, std::size_t m, std::size_t k, OnEnd on_end) {
     std::array<std::uint64_t, max_errors + 1> row{};
     for (std::size_t d = 0; d <= k; ++d) row[d] = (std::uint64_t{1} << d) - 1;
     const std::uint64_t accept = std::uint64_t{1} << (m - 1);
-    for (std::size_t pos = 0; pos < text.size(); ++pos) {
-        const std::uint64_t mask = masks[static_cast<unsigned char>(fold(text[pos]))];
+    std::size_t count = 0;
+    for (std::size_t pos = 0; pos < text.size(); ++count) {
+        const auto [cp, size] = decode(text, pos);
+        pos += size;
+        const std::uint64_t mask = masks.of(cp);
         std::uint64_t before = row[0];
         row[0] = ((row[0] << 1) | 1) & mask;
         for (std::size_t d = 1; d <= k; ++d) {
@@ -89,27 +136,39 @@ void bitap_ends(std::string_view text, const Masks& masks, std::size_t m, std::s
             before = old;
         }
         for (std::size_t d = 0; d <= k; ++d)
-            if (row[d] & accept) { on_end(pos + 1, d); break; }
+            if (row[d] & accept) { on_end(count + 1, pos, d); break; }
     }
 }
 
-Candidate on_char_boundaries(std::string_view text, Candidate c) {
-    c.begin = core::utf8::snap(text, c.begin);
-    while (c.end < text.size() && core::utf8::is_continuation(text[c.end])) ++c.end;
-    return c;
+void decode_line(std::string_view text, std::vector<Glyph>& line) {
+    line.clear();
+    for (std::size_t i = 0; i < text.size();) {
+        const auto [cp, size] = decode(text, i);
+        line.push_back({cp, i});
+        i += size;
+    }
 }
 
-// Matches in one line, non-overlapping: of the candidates that overlap, the best one is kept.
-void fuzzy_matches_in(std::string_view text, std::size_t block, std::string_view pattern, std::size_t k, const Masks& masks,
-                      std::size_t limit, std::vector<Range>& out) {
+struct FuzzyQuery {
+    std::vector<std::uint32_t> pattern;
+    Masks masks;
+    std::size_t k;
+};
+
+// Matches in one line, non-overlapping: of the candidates that overlap, the best one is kept. `line`
+// is scratch, decoded only when the line has a match.
+void fuzzy_matches_in(std::string_view text, std::size_t block, const FuzzyQuery& q, std::size_t limit,
+                      std::vector<Glyph>& line, std::vector<Range>& out) {
     std::optional<Candidate> pending;
     const auto flush = [&] {
         if (pending) out.push_back({{block, pending->begin}, {block, pending->end}});
         pending.reset();
     };
-    bitap_ends(text, masks, pattern.size(), k, [&](std::size_t end, std::size_t errors) {
+    bool decoded = false;
+    bitap_ends(text, q.masks, q.pattern.size(), q.k, [&](std::size_t end, std::size_t end_byte, std::size_t errors) {
         if (out.size() >= limit) return;
-        const auto c = on_char_boundaries(text, {match_begin(text, end, pattern, k), end, errors});
+        if (!std::exchange(decoded, true)) decode_line(text, line);
+        const Candidate c{line[end - match_length(line, end, q.pattern, q.k)].byte, end_byte, errors};
         if (pending && c.begin < pending->end) {
             if (better(c, *pending)) pending = c;
             return;
@@ -122,9 +181,10 @@ void fuzzy_matches_in(std::string_view text, std::size_t block, std::string_view
 
 std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle, std::size_t k, std::size_t limit) {
     std::vector<Range> out;
-    const auto pattern = folded(needle);
-    const auto masks = pattern_masks(pattern);
-    for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i) fuzzy_matches_in(doc[i].text, i, pattern, k, masks, limit, out);
+    auto pattern = characters(needle);
+    const FuzzyQuery q{pattern, Masks{pattern}, k};
+    std::vector<Glyph> line;
+    for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i) fuzzy_matches_in(doc[i].text, i, q, limit, line, out);
     return out;
 }
 

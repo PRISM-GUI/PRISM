@@ -126,6 +126,29 @@ TEST_CASE("fuzzy find: cafe finds caf\xC3\xA9 whole, on character boundaries") {
     CHECK(hits[0] == Range{{0, 3}, {0, 8}});   // the e-acute is two bytes
 }
 
+TEST_CASE("fuzzy find counts characters: an accent is one edit") {
+    Document doc{"\xC3\xA9l\xC3\xA8ve, eleve, r\xC3\xA9sum\xC3\xA9"};   // "élève, eleve, résumé"
+    const auto in_doc = [&](std::string_view q) {
+        std::vector<std::string> out;
+        for (const auto& r : find_all(doc, q, {.fuzzy = true})) out.push_back(doc[0].text.substr(r.begin.byte, r.end.byte - r.begin.byte));
+        return out;
+    };
+    CHECK(in_doc("el\xC3\xA8ve") == std::vector<std::string>{"\xC3\xA9l\xC3\xA8ve", "eleve"});   // "elève": one edit from "élève", from "eleve"
+    CHECK(in_doc("eleve") == std::vector<std::string>{"eleve"});   // "élève" is two edits away, five letters allow one
+    CHECK(in_doc("resume").empty());   // "résumé" is two edits from it, six letters allow one
+    CHECK(in_doc("resum") == std::vector<std::string>{"r\xC3\xA9sum"});
+}
+
+TEST_CASE("fuzzy find works on CJK, ranges on character boundaries") {
+    Document doc{"\xE3\x81\x93\xE3\x82\x8C\xE3\x81\xAF\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE\xE3\x83\x86"};   // これは日本語のテ
+    const auto exact = find_all(doc, "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\x9E\xE3\x81\xAE", {.fuzzy = true});   // 日本語の
+    REQUIRE(exact.size() == 1);
+    CHECK(exact[0] == Range{{0, 9}, {0, 21}});
+    const auto typo = find_all(doc, "\xE6\x97\xA5\xE6\x9C\xAC\xE8\xAA\xA4\xE3\x81\xAE", {.fuzzy = true});   // 日本誤の
+    REQUIRE(typo.size() == 1);
+    CHECK(typo[0] == Range{{0, 9}, {0, 21}});
+}
+
 TEST_CASE("fuzzy find: a query over 63 bytes is searched exactly") {
     const std::string needle(70, 'a');
     Document doc{needle + "\n" + std::string(69, 'a') + "b\n" + needle};
