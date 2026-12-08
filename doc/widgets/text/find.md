@@ -94,7 +94,7 @@ the Bitap algorithm in Wu and Manber's form (bit-parallel, Levenshtein distance)
 needle by a few substituted, missing or extra letters.
 `text::fuzzy_errors(n)` is how many, by the needle's length in characters: 0 up to 3, 1 up to 7, 2 from 8.
 
-- Case is ignored (ASCII); a match stays inside one line.
+- Edits count characters, not bytes: "cafe" is one edit from "café". Case is ignored (ASCII); a match stays inside one line.
 - Where matches overlap, the one with the fewest errors is kept, and on a tie the longest.
 - A swap of two letters is two errors, so "fucntion" (8 letters) finds `function` but a 7-letter swap does not.
 - A needle over 63 bytes is searched exactly, ignoring case.
