@@ -24,7 +24,7 @@ struct Item {
     float width;
 };
 
-std::string_view label(Part part) {
+std::string_view label(Part part, bool short_form = false) {
     switch (part) {
         case Part::case_sensitive: return "Aa";
         case Part::whole_word: return "ab";
@@ -33,13 +33,13 @@ std::string_view label(Part part) {
         case Part::next: return "\xe2\x86\x93";
         case Part::close: return "\xc3\x97";
         case Part::replace_one: return "Replace";
-        case Part::replace_all: return "Replace all";
+        case Part::replace_all: return short_form ? "All" : "Replace all";
         default: return {};
     }
 }
 
-float button_width(const ui::TextMeasurer* m, Part part) {
-    return ui::text_width(m, label(part), button_text) + 16.f;
+float button_width(const ui::TextMeasurer* m, Part part, bool short_form) {
+    return ui::text_width(m, label(part, short_form), button_text) + 16.f;
 }
 
 // One row's parts side by side from x = pad, `h` tall, the top at y.
@@ -63,8 +63,57 @@ Placed shifted(Placed parts, core::Point by) {
     return parts;
 }
 
-// The query box takes what the row's other parts leave, between box_min and box_max.
-float box_width(float available, float others) { return std::clamp(available - others, box_min, box_max); }
+constexpr float min_bar = 100.f;   // narrower than this beside a minimap: the bar covers the minimap instead
+
+std::vector<Item> first_row(bool toggles, bool count, float box) {
+    std::vector<Item> row{{Part::query, box}};
+    if (toggles) row.insert(row.end(), {{Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w}, {Part::fuzzy, toggle_w}});
+    if (count) row.push_back({Part::count, count_w});
+    row.insert(row.end(), {{Part::previous, arrow_w}, {Part::next, arrow_w}, {Part::close, arrow_w}});
+    return row;
+}
+
+std::vector<Item> second_row(const ui::TextMeasurer* m, float box, bool short_form) {
+    return {{Part::replacement, box}, {Part::replace_one, button_width(m, Part::replace_one, short_form)},
+            {Part::replace_all, button_width(m, Part::replace_all, short_form)}};
+}
+
+float width_of(const std::vector<Item>& items) { return right_edge(place_row(items, 0.f, 0.f)); }
+
+// What the first row keeps as the room shrinks: the count goes first, then the toggles; the arrows
+// and the cross stay, and the query box takes what is left (it may shrink to nothing).
+std::vector<Item> fit_first_row(float avail) {
+    constexpr std::array<std::pair<bool, bool>, 2> richer{{{true, true}, {true, false}}};
+    for (auto [toggles, count] : richer)
+        if (width_of(first_row(toggles, count, box_min)) <= avail) {
+            const float rest = width_of(first_row(toggles, count, 0.f));
+            return first_row(toggles, count, std::min(box_max, avail - rest));
+        }
+    const float rest = width_of(first_row(false, false, 0.f));
+    return first_row(false, false, std::clamp(avail - rest, 0.f, box_max));
+}
+
+struct Layout {
+    Placed parts;
+    float width = 0.f;
+    bool short_form = false;   // "All" for "Replace all": the replace row's buttons would leave no room for its box
+};
+
+// The bar's parts from its own top left corner, no wider than `avail` unless even the arrows do not fit.
+Layout find_layout(bool replacing, float avail, float row, const ui::TextMeasurer* m) {
+    const auto first = fit_first_row(avail);
+    Layout out{place_row(first, pad, row), width_of(first), false};
+    if (!replacing) return out;
+    const float box = first.front().width;
+    const bool long_fits = avail - width_of(second_row(m, 0.f, false)) >= std::min(box, box_min);
+    out.short_form = !long_fits;
+    const float rest = width_of(second_row(m, 0.f, out.short_form));
+    const auto second = second_row(m, std::clamp(avail - rest, 0.f, box), out.short_form);
+    const Placed lower = place_row(second, pad + row + gap, row);
+    out.width = std::max(out.width, right_edge(lower));
+    out.parts.insert(out.parts.end(), lower.begin(), lower.end());
+    return out;
+}
 
 bool is_box(Part part) { return part == Part::query || part == Part::replacement; }
 
@@ -88,10 +137,10 @@ float centered(const ui::Theme& t, core::Rect r, float size) {
     return r.origin.y.raw() + (r.extent.h.raw() - ui::line_height(t.measurer, size)) / 2.f;
 }
 
-void draw_button(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, const ui::Theme& t) {
+void draw_button(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, bool short_form, const ui::Theme& t) {
     const bool on = is_on(bar, part), inert = is_inert(bar, part);
     fill_box(dl, r, on ? t.accent : t.surface_hover, t.corner_radius);
-    const auto text = label(part);
+    const auto text = label(part, short_form);
     const float x = r.origin.x.raw() + (r.extent.w.raw() - ui::text_width(t.measurer, text, button_text)) / 2.f;
     dl.text(std::string(text), core::Point{core::X{x}, core::Y{centered(t, r, button_text)}}, button_text,
             on ? t.text_on_primary : inert ? t.text_muted : t.text);
@@ -104,9 +153,11 @@ void draw_box(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r,
     if (focused) return ui::draw_line_editor(dl, edit, false, r, box_text, t);
     fill_box(dl, r, t.surface, t.corner_radius);
     const bool empty = edit.text.empty();
+    dl.clip_push(r.origin, r.extent);
     dl.text(empty ? std::string(query ? "Find" : "Replace") : edit.text,
-            core::Point{r.origin.x + core::DX{pad}, core::Y{centered(t, r, box_text)}}, box_text,
+            core::Point{core::X{pad}, core::Y{(r.extent.h.raw() - ui::line_height(t.measurer, box_text)) / 2.f}}, box_text,
             empty ? t.text_placeholder : t.text);
+    dl.clip_pop();
     outline_box(dl, r, t.border, 1.f, t.corner_radius);
 }
 
@@ -116,10 +167,10 @@ void draw_count(render::DrawList& dl, const FindBar& bar, core::Rect r, const ui
             none ? t.error : t.text_muted);
 }
 
-void draw_part(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, const ui::Theme& t) {
+void draw_part(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, bool short_form, const ui::Theme& t) {
     if (is_box(part)) draw_box(dl, bar, part, r, t);
     else if (part == Part::count) draw_count(dl, bar, r, t);
-    else draw_button(dl, bar, part, r, t);
+    else draw_button(dl, bar, part, r, short_form, t);
 }
 } // namespace
 
@@ -133,33 +184,21 @@ void Editor::draw_find_bar(render::DrawList& dl, core::Size view_size, const ui:
     if (!find_) return;
     const auto& bar = *find_;
     const float row = completion_row_height();
-    const float right = options_.view.minimap ? view.minimap_left() - margin : view_size.w.raw() - margin;
+    const float beside_minimap = view.minimap_left() - margin;
+    const bool left_of_minimap = options_.view.minimap && beside_minimap - margin >= min_bar;
+    const float right = left_of_minimap ? beside_minimap : view_size.w.raw() - margin;
     find_measurer_ = t.measurer;
 
-    std::array<Item, 8> first{{{Part::query, 0.f}, {Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w},
-                               {Part::fuzzy, toggle_w}, {Part::count, count_w}, {Part::previous, arrow_w},
-                               {Part::next, arrow_w}, {Part::close, arrow_w}}};
-    const float others = 2.f * pad + std::ranges::fold_left(first, 0.f, [](float a, const Item& i) { return a + i.width + gap; });
-    const float box = box_width(right - margin, others);
-    first[0].width = box;
-    const std::array<Item, 3> second{{{Part::replacement, box}, {Part::replace_one, button_width(t.measurer, Part::replace_one)},
-                                      {Part::replace_all, button_width(t.measurer, Part::replace_all)}}};
-
-    Placed parts = place_row(first, pad, row);
-    float width = right_edge(parts);
-    if (bar.replacing) {
-        const Placed lower = place_row(second, pad + row + gap, row);
-        width = std::max(width, right_edge(lower));
-        parts.insert(parts.end(), lower.begin(), lower.end());
-    }
-    const core::Point origin{core::X{std::max(0.f, right - width)}, core::Y{margin}};
+    auto layout = find_layout(bar.replacing, std::max(0.f, right - margin), row, t.measurer);
+    const core::Point origin{core::X{std::max(0.f, right - layout.width)}, core::Y{margin}};
     const float height = (bar.replacing ? 2.f * row + gap : row) + 2.f * pad;
-    find_rect_ = core::Rect{origin, core::Size{core::Width{width}, core::Height{height}}};
-    find_parts_ = shifted(std::move(parts), origin);
+    find_rect_ = core::Rect{origin, core::Size{core::Width{layout.width}, core::Height{height}}};
+    find_parts_ = shifted(std::move(layout.parts), origin);
+    find_short_ = layout.short_form;
 
     fill_box(dl, find_rect_, t.popup_bg, t.corner_radius);
     outline_box(dl, find_rect_, t.popup_border, 1.f, t.corner_radius);
-    for (const auto& [part, r] : find_parts_) draw_part(dl, bar, part, r, t);
+    for (const auto& [part, r] : find_parts_) draw_part(dl, bar, part, r, find_short_, t);
 }
 
 bool Editor::find_click(const input::MouseButton& b) {

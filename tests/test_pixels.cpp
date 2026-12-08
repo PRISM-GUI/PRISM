@@ -1107,3 +1107,87 @@ TEST_CASE("the find bar is drawn, the current match shows the selection and the 
 TEST_CASE("the find bar is drawn, the current match shows the selection and the others the match colour, at 2x (HiDPI)") {
     check_find_bar_and_matches(2.f);
 }
+
+namespace {
+
+struct LongQuery {
+    FindModel model;
+    WidgetTree tree{model};
+    Rig& rig;
+    static constexpr int width = 480, height = 100;
+    explicit LongQuery(Rig& r) : rig(r) { rig.render<FindModel>(tree, 1.f, "find-long-before", width, height); }
+    void route(const InputEvent& ev) {
+        auto snap = tree.build_snapshot(width, height, ++rig.version + 5000);
+        widget_detail::route_event(tree, snap.get(), ev);
+    }
+    void type_long() {
+        route(MouseButton{Point{X{2}, Y{50}}, buttons::left, true});
+        route(MouseButton{Point{X{2}, Y{50}}, buttons::left, false});
+        route(KeyPress{keys::f, mods::ctrl});
+        for (int i = 0; i < 60; ++i) route(TextInput{"w"});
+    }
+};
+
+// The gap between the query box and the first toggle: bar background all the way down.
+bool gap_is_clear(const Frame& f, const text::Editor& ed, int s, const Theme& theme) {
+    const Rect q = ed.find_part_rect(text::Editor::FindPart::query);
+    const int x0 = static_cast<int>((q.origin.x.raw() + q.extent.w.raw()) * static_cast<float>(s)) + s;
+    const int y0 = static_cast<int>((q.origin.y.raw() + 3.f) * static_cast<float>(s));
+    const int y1 = static_cast<int>((q.origin.y.raw() + q.extent.h.raw() - 3.f) * static_cast<float>(s));
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x0 + 2 * s; ++x)
+            if (!close_to(f.at(x, y), theme.popup_bg)) return false;
+    return true;
+}
+
+void check_long_query_stays_in_its_box(float scale) {
+    Rig rig;
+    LongQuery lq{rig};
+    lq.type_long();
+    INFO("scale " << scale);
+    const Theme theme = classic_dark_theme();
+    const Frame focused = rig.render<FindModel>(lq.tree, scale, "find-long-focused", LongQuery::width, LongQuery::height);
+    const int s = std::max(1, focused.w / LongQuery::width);
+    CHECK(gap_is_clear(focused, *lq.model.editor, s, theme));
+    const Rect q = lq.model.editor->find_part_rect(text::Editor::FindPart::query);
+    const int caret_x = static_cast<int>((q.origin.x.raw() + q.extent.w.raw() - 5.f) * static_cast<float>(s));
+    const int mid_y = static_cast<int>((q.origin.y.raw() + q.extent.h.raw() / 2.f) * static_cast<float>(s));
+    bool ink_near_the_right_end = false;
+    for (int x = caret_x - 2 * s; x <= caret_x + s; ++x)
+        for (int y = mid_y - 4 * s; y <= mid_y + 4 * s; ++y) ink_near_the_right_end |= close_to(focused.at(x, y), theme.text);
+    CHECK(ink_near_the_right_end);   // the caret is in the box: the text scrolled
+
+    lq.route(MouseButton{Point{X{2}, Y{50}}, buttons::left, true});   // the focus goes back to the text
+    const Frame idle = rig.render<FindModel>(lq.tree, scale, "find-long-idle", LongQuery::width, LongQuery::height);
+    CHECK(gap_is_clear(idle, *lq.model.editor, s, theme));
+}
+
+void check_narrow_view_keeps_the_bar_in(float scale) {
+    constexpr int width = 200, height = 100;
+    Rig rig;
+    FindModel model;
+    WidgetTree tree{model};
+    rig.render<FindModel>(tree, scale, "find-narrow-before", width, height);
+    auto snap = tree.build_snapshot(width, height, 2000);
+    widget_detail::route_event(tree, snap.get(), MouseButton{Point{X{2}, Y{50}}, buttons::left, true});
+    widget_detail::route_event(tree, snap.get(), KeyPress{keys::f, mods::ctrl});
+    const Frame f = rig.render<FindModel>(tree, scale, "find-narrow", width, height);
+    const int s = std::max(1, f.w / width);
+    const Theme theme = classic_dark_theme();
+    const Rect close = model.editor->find_part_rect(text::Editor::FindPart::close);
+    const Rect bar = model.editor->find_bar_rect();
+    INFO("scale " << scale);
+    CHECK(close.origin.x.raw() + close.extent.w.raw() <= static_cast<float>(width) - 8.f + 0.01f);
+    CHECK(bar.origin.x.raw() >= 0.f);
+    const auto* button = f.at(static_cast<int>(close.origin.x.raw()) * s + 2 * s, static_cast<int>(close.origin.y.raw()) * s + 2 * s);
+    CHECK(close_to(button, theme.surface_hover));
+    const auto* beyond = f.at(f.w - 1, static_cast<int>(bar.origin.y.raw() + 4.f) * s);
+    CHECK_FALSE(close_to(beyond, theme.popup_border));
+}
+
+} // namespace
+
+TEST_CASE("a long query is clipped to its box and scrolled to its caret, at 1x") { check_long_query_stays_in_its_box(1.f); }
+TEST_CASE("a long query is clipped to its box and scrolled to its caret, at 2x (HiDPI)") { check_long_query_stays_in_its_box(2.f); }
+TEST_CASE("the bar fits a 200 px wide view, at 1x") { check_narrow_view_keeps_the_bar_in(1.f); }
+TEST_CASE("the bar fits a 200 px wide view, at 2x (HiDPI)") { check_narrow_view_keeps_the_bar_in(2.f); }

@@ -495,8 +495,8 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     if (auto* b = std::get_if<input::MouseButton>(&ev)) {
         hover_clear();   // a click is not a rest
         if (completion_click(*b)) return true;
-        if (find_click(*b)) return true;
         completing_.reset();
+        if (find_click(*b)) return true;
         if (find_ && b->pressed) find_->focus = FindBar::Focus::text;
         return mouse_button(*b);
     }

@@ -822,3 +822,81 @@ TEST_CASE("the bar's boxes show the query and the replacement; the count says wh
     CHECK(query);
     CHECK(count);
 }
+
+// ---- The bar in a narrow view ----
+
+namespace {
+struct Narrow {
+    Document doc{"ab"};
+    Editor ed;
+    explicit Narrow(float width, bool replacing, bool minimap = false)
+        : ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .minimap = minimap}}} {
+        ed.open_find("ab", replacing);
+        render::DrawList dl;
+        const core::Size size{core::Width{width}, core::Height{105}};
+        ed.view.draw(dl, size, theme);
+        ed.draw_find_bar(dl, size, theme);
+    }
+    bool shown(Editor::FindPart p) const { return ed.find_part_rect(p).extent.w.raw() > 0.f; }
+    float right_of(Editor::FindPart p) const { const auto r = ed.find_part_rect(p); return r.origin.x.raw() + r.extent.w.raw(); }
+    float left_of(Editor::FindPart p) const { return ed.find_part_rect(p).origin.x.raw(); }
+};
+using Part = Editor::FindPart;
+} // namespace
+
+TEST_CASE("a wide view shows every part of the first row") {
+    Narrow n{600.f, false};
+    for (auto p : {Part::query, Part::case_sensitive, Part::whole_word, Part::fuzzy, Part::count, Part::previous, Part::next, Part::close})
+        CHECK(n.shown(p));
+}
+
+TEST_CASE("as the view narrows, the count goes first, then the toggles; the arrows and the cross stay inside") {
+    Narrow mid{300.f, false};
+    CHECK_FALSE(mid.shown(Part::count));
+    CHECK(mid.shown(Part::case_sensitive));
+    CHECK(mid.right_of(Part::close) <= 300.f - 8.f);
+    CHECK(mid.left_of(Part::query) >= 0.f);
+    Narrow small{180.f, false};
+    CHECK_FALSE(small.shown(Part::case_sensitive));
+    CHECK(small.shown(Part::query));
+    CHECK(small.right_of(Part::close) <= 180.f - 8.f);
+    Narrow tiny{120.f, false};
+    for (auto p : {Part::previous, Part::next, Part::close}) {
+        CHECK(tiny.shown(p));
+        CHECK(tiny.left_of(p) >= 0.f);
+        CHECK(tiny.right_of(p) <= 120.f - 8.f);
+    }
+    CHECK(tiny.ed.find_bar_rect().origin.x.raw() >= 0.f);
+}
+
+TEST_CASE("the replace row keeps its buttons inside a narrow view; its box shrinks") {
+    for (float w : {600.f, 300.f, 180.f}) {
+        Narrow n{w, true};
+        INFO("width " << w);
+        CHECK(n.shown(Part::replace_one));
+        CHECK(n.shown(Part::replace_all));
+        CHECK(n.right_of(Part::replace_all) <= w - 8.f);
+        CHECK(n.left_of(Part::replacement) >= 0.f);
+        CHECK(n.ed.find_bar_rect().origin.x.raw() + n.ed.find_bar_rect().extent.w.raw() <= w - 8.f + 0.01f);
+    }
+}
+
+TEST_CASE("beside a minimap the bar stays left of it; with no room there it takes the view's width") {
+    Narrow wide{600.f, false, true};
+    CHECK(wide.right_of(Part::close) <= wide.ed.view.minimap_left() - 8.f + 0.01f);
+    Narrow squeezed{180.f, false, true};
+    CHECK(squeezed.right_of(Part::close) <= 180.f - 8.f);
+}
+
+TEST_CASE("pressing in the bar closes the completion list") {
+    Rig r{"abcdef ab", {.view = {.family = render::FontRole::Mono, .padding = 0}, .complete = from_list({"abcdef"})}};
+    r.ed.set_caret({0, 9});
+    r.key(keys::f, mods::ctrl);
+    r.type("ab");
+    r.ed.focus_find(FindBar::Focus::text);
+    r.ed.set_caret({0, 9});
+    r.key(keys::space, mods::ctrl);
+    REQUIRE(r.ed.completing().has_value());
+    r.click_at(r.ed.find_part_rect(Editor::FindPart::next));
+    CHECK_FALSE(r.ed.completing().has_value());
+}

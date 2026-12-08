@@ -147,6 +147,7 @@ private:
     std::optional<FindBar> find_;
     core::Rect find_rect_{};
     std::vector<std::pair<FindPart, core::Rect>> find_parts_;
+    bool find_short_ = false;   // "All" for "Replace all": a narrow view
     const ui::TextMeasurer* find_measurer_ = nullptr;   // what drew the bar: a click in a box lands by it
     FindBar closed_find_;   // the bar as it was last closed (no matches): reopening restores it
     core::Rect list_{};             // where the list was drawn

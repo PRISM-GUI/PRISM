@@ -664,18 +664,24 @@ inline void draw_check_box(DrawList& dl, X x, Y y, bool checked,
 
 // A one-line text editor drawn over a table cell or a tree row: a field in `box`, the
 // selection, the text and the caret; outlined in the error colour when the last commit was refused.
+// The text is clipped to the box and shifted left, as far as the caret needs, to keep the caret in it.
 inline void draw_line_editor(DrawList& dl, const TextEdit& e, bool rejected, Rect box, float size, const Theme& t) {
+    constexpr float pad = 4.f;
     std::string_view text = e.text;
     auto [lo, hi] = text_edit::selection(e);
-    float x0 = box.origin.x.raw() + 4.f, y0 = box.origin.y.raw(), h = box.extent.h.raw();
-    auto x_at = [&](size_t i) { return x0 + text_width(t.measurer, text.substr(0, i), size); };
+    const float w = box.extent.w.raw(), h = box.extent.h.raw();
+    auto x_at = [&](size_t i) { return text_width(t.measurer, text.substr(0, i), size); };
+    const float scroll = std::max(0.f, x_at(e.cursor) - (w - 2.f * pad));
+    const float x0 = pad - scroll;
     delegate_detail::fill_box(dl, box, t.surface, t.corner_radius);
+    dl.clip_push(box.origin, box.extent);   // the origin moves to the box's corner
     if (lo != hi)
-        dl.filled_rect(Rect{Point{X{x_at(lo)}, Y{y0 + 3}}, Size{Width{x_at(hi) - x_at(lo)}, Height{h - 6.f}}}, t.text_selection);
-    dl.text(std::string(text), Point{X{x0}, Y{y0 + (h - size) / 2 - 1.f}}, size, t.text);
-    float caret = x_at(e.cursor);
-    dl.line(Point{X{caret}, Y{y0 + 4}}, Point{X{caret}, Y{y0 + h - 4.f}}, t.text, 1.f);
-    delegate_detail::outline_box(dl, Rect{Point{X{box.origin.x.raw() + 0.5f}, Y{y0 + 0.5f}}, Size{Width{box.extent.w.raw() - 1}, Height{h - 1}}},
+        dl.filled_rect(Rect{Point{X{x0 + x_at(lo)}, Y{3}}, Size{Width{x_at(hi) - x_at(lo)}, Height{h - 6.f}}}, t.text_selection);
+    dl.text(std::string(text), Point{X{x0}, Y{(h - size) / 2 - 1.f}}, size, t.text);
+    const float caret = x0 + x_at(e.cursor);
+    dl.line(Point{X{caret}, Y{4}}, Point{X{caret}, Y{h - 4.f}}, t.text, 1.f);
+    dl.clip_pop();
+    delegate_detail::outline_box(dl, Rect{Point{X{box.origin.x.raw() + 0.5f}, Y{box.origin.y.raw() + 0.5f}}, Size{Width{w - 1}, Height{h - 1}}},
                                  rejected ? t.error : t.accent, 1.f, t.corner_radius);
 }
 
