@@ -24,8 +24,22 @@ EM_JS(void, prism_watch_wheel_keys, (), {
 
 EM_JS(int, prism_wheel_keys, (), { return globalThis.prismWheelKeys || 0; });
 
-// Installed before main, so the first pinch is seen too.
+// Keys PRISM's text widgets own (find: Ctrl/Cmd+F, Ctrl/Cmd+H, F3) would also open the browser's
+// find bar or history: over the canvas, the browser's action is cancelled. SDL's own listener still
+// gets the key (preventDefault does not stop it).
+EM_JS(void, prism_keep_app_keys, (), {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('keydown', (e) => {
+        if (!(e.target instanceof HTMLCanvasElement)) return;
+        const shortcut = e.ctrlKey || e.metaKey;
+        const key = e.key.toLowerCase();
+        if ((shortcut && (key === 'f' || key === 'h')) || e.key === 'F3') e.preventDefault();
+    }, {capture: true});
+});
+
+// Installed before main, so the first pinch and key are seen too.
 [[maybe_unused]] const bool watching_wheel_keys = (prism_watch_wheel_keys(), true);
+[[maybe_unused]] const bool keeping_app_keys = (prism_keep_app_keys(), true);
 
 } // namespace
 
