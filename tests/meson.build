@@ -90,6 +90,7 @@ headless_tests = {
   'highlight' : files('test_highlight.cpp'),
   'code_editor' : files('test_code_editor.cpp'),
   'completion' : files('test_completion.cpp'),
+  'fuzzy' : files('test_fuzzy.cpp'),
   'list_tabs' : files('test_list_tabs.cpp'),
   'find' : files('test_find.cpp'),
   'shared' : files('test_shared.cpp'),

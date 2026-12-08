@@ -66,25 +66,6 @@ struct Rig {
 };
 } // namespace
 
-TEST_CASE("fuzzy_score: every typed character in order, ignoring case") {
-    CHECK(fuzzy_score("gw", "get_widget"));
-    CHECK(fuzzy_score("GW", "get_widget"));
-    CHECK_FALSE(fuzzy_score("dw", "get_widget"));
-    CHECK_FALSE(fuzzy_score("x", "get_widget"));
-    CHECK(fuzzy_score("", "anything") == 0);
-}
-
-TEST_CASE("fuzzy_score: a prefix beats a word start, which beats the middle of a word") {
-    CHECK(*fuzzy_score("wid", "widget") > *fuzzy_score("wid", "get_widget"));
-    CHECK(*fuzzy_score("wid", "get_widget") > *fuzzy_score("wid", "rewide"));
-    CHECK(*fuzzy_score("gw", "getWidget") > *fuzzy_score("gw", "glow"));
-    CHECK(*fuzzy_score("Get", "Get") > *fuzzy_score("Get", "get"));
-}
-
-TEST_CASE("fuzzy_score: a run at the start beats the same letters spread over words") {
-    CHECK(*fuzzy_score("st", "std") > *fuzzy_score("st", "size_t"));
-}
-
 TEST_CASE("rank: the matches, best first, ties shorter first; the word typed whole left out") {
     auto ranked = rank(from({"rewide", "widget_tree", "get_widget", "widget", "button", "wid"}), "wid");
     CHECK(labels(ranked) == std::vector<std::string>{"widget", "widget_tree", "get_widget", "rewide"});

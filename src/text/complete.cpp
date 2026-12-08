@@ -8,18 +8,6 @@ namespace prism::text {
 
 namespace {
 bool is_word_byte(char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_' || (c & 0x80); }
-char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
-bool is_upper(char c) { return std::isupper(static_cast<unsigned char>(c)) != 0; }
-bool is_lower(char c) { return std::islower(static_cast<unsigned char>(c)) != 0; }
-
-// A word starts at j: after a separator (get_widget, a.b) or at a capital after a small letter
-// (getWidget).
-bool word_start(std::string_view s, std::size_t j) {
-    return j > 0 && (!is_word_byte(s[j - 1]) || s[j - 1] == '_' || (is_lower(s[j - 1]) && is_upper(s[j])));
-}
-
-// A letter right after the last one outweighs one at a word start: "st" is std before size_t.
-constexpr int matched = 1, at_start = 8, at_word_start = 6, consecutive = 8, same_case = 1;
 
 // The document's blocks scanned for words, around the caret.
 // simplify: a fixed window, so a keystroke in a huge file stays cheap; an index of the
@@ -45,20 +33,6 @@ void add_words(const Document& doc, Position at, std::unordered_set<std::string_
     }
 }
 } // namespace
-
-std::optional<int> fuzzy_score(std::string_view typed, std::string_view label) {
-    int score = 0;
-    std::size_t j = 0;
-    std::optional<std::size_t> previous;
-    for (const char t : typed) {
-        while (j < label.size() && fold(label[j]) != fold(t)) ++j;
-        if (j == label.size()) return std::nullopt;
-        score += matched + (j == 0 ? at_start : word_start(label, j) ? at_word_start : 0)
-               + (previous && *previous + 1 == j ? consecutive : 0) + (label[j] == t ? same_case : 0);
-        previous = j++;
-    }
-    return score;
-}
 
 std::vector<Completion> rank(std::vector<Completion> candidates, std::string_view typed, std::size_t limit) {
     struct Scored {

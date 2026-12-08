@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/text/document.hpp>
+#include <prism/text/fuzzy.hpp>
 #include <prism/text/highlight.hpp>
 
 #include <cstddef>
@@ -19,13 +20,6 @@
 //   vb.code_editor(query, "sql").complete(table_names);  // a list of strings
 //   vb.text_editor(doc).complete([&](const text::Document& d, text::Position at) { ... });
 namespace prism::text {
-
-// How well `typed` matches `label`, ignoring case; nothing when its characters are not all in
-// `label`, in order. A match at the start beats one at a later word's start ("gw": get_widget),
-// which beats one inside a word; consecutive characters and the same case count a little more.
-// simplify: greedy, left to right: "ab" in "xa_ab" takes the first a, so scores low. fzf's
-// dynamic programming finds the best alignment when that matters.
-[[nodiscard]] std::optional<int> fuzzy_score(std::string_view typed, std::string_view label);
 
 // The candidates matching `typed`, best first, at most `limit`; the word already typed whole is
 // left out (nothing to complete). With nothing typed: all of them, in alphabetical order.
