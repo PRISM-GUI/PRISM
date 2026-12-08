@@ -5,6 +5,7 @@
 #include <prism/ui/widget_node.hpp>
 #include <prism/widgets/plot_render.hpp>
 #include <prism/widgets/plot_spans.hpp>
+#include <prism/widgets/plot_timeline.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <algorithm>
@@ -267,6 +268,12 @@ class KindLayer {
     std::size_t add_spans(const S& source, SpanStyle style = {})
     {
         return add_spans(SpanData{source}, std::move(style));
+    }
+    // The spans of timeline::build, with the track names as lane_labels.
+    std::size_t add_timeline(timeline::TimelineData data, SpanStyle style = {})
+    {
+        lane_labels.set(std::move(data.lane_labels));
+        return add_spans(std::move(data.spans), std::move(style));
     }
     // Removing or clearing renumbers the slots, so it clears hovered and selected.
     void remove_spans(std::size_t index);
