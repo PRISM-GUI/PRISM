@@ -278,6 +278,19 @@ TEST_CASE("highlighting goes on ahead in idle time; a jump to the end then highl
     CHECK(counting.lines < 40);
 }
 
+TEST_CASE("an append that drops lines from the top does not highlight the document again") {
+    Counting counting;
+    Document doc{many_lines(200)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .highlighter = &counting}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    while (view.highlight_ahead(5000)) {}
+    counting.lines = 0;
+    doc.append(std::vector<AnsiLine>(10, AnsiLine{"int w = 1;", {}}), 200);
+    while (view.highlight_ahead(5000)) {}
+    CHECK(counting.lines <= 12);
+}
+
 // --- Minimap ---------------------------------------------------------------------------------
 
 namespace {

@@ -124,28 +124,34 @@ float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
 }
 
 void View::follow(const Change& c) {
-    const float old_total = heights_.total().height;
-    const Removed removed{c.removed, block_top(c.first), block_top(c.first + c.removed)};
-    const bool at_end = viewport_h.raw() <= 0.f || scroll.raw() >= old_total - viewport_h.raw() - 0.5f;
+    const Tail tail = options_.follow_tail ? tail_before(c) : Tail{};
     heights_.erase(c.first, c.first + c.removed);
     std::vector<float> fresh;
     for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(estimate(doc_[i]));
     heights_.insert(c.first, fresh.begin(), fresh.end());
     if (options_.follow_tail)
-        scroll = DY{tail_scroll(removed, std::accumulate(fresh.begin(), fresh.end(), 0.f), at_end)};
+        scroll = DY{tail_scroll(tail.removed, std::accumulate(fresh.begin(), fresh.end(), 0.f), tail.at_end)};
     if (highlighter_) follow_states(c);
+}
+
+View::Tail View::tail_before(const Change& c) const {
+    const float old_total = heights_.total().height;
+    return {Removed{c.removed, block_top(c.first), block_top(c.first + c.removed)},
+            viewport_h.raw() <= 0.f || scroll.raw() >= old_total - viewport_h.raw() - 0.5f};
 }
 
 // The changed blocks' states are unknown, and so is everything after the first of them until a
 // block past the edit is found to end as it did.
 void View::follow_states(const Change& c) {
+    const bool top_drop = c.first == 0 && c.inserted == 0 && c.removed > 0;
+    const bool dropped_start_was_clear = top_drop && c.removed <= valid_ && ends_[c.removed - 1] == 0;
     ends_.erase(ends_.begin() + static_cast<std::ptrdiff_t>(c.first),
                 ends_.begin() + static_cast<std::ptrdiff_t>(c.first + c.removed));
     ends_.insert(ends_.begin() + static_cast<std::ptrdiff_t>(c.first), c.inserted, unknown);
     if (edit_end_ > c.first + c.removed) edit_end_ = edit_end_ + c.inserted - c.removed;
     else if (edit_end_ > c.first) edit_end_ = c.first + c.inserted;
     edit_end_ = std::max(edit_end_, c.first + c.inserted);
-    valid_ = std::min(valid_, c.first);
+    valid_ = dropped_start_was_clear ? valid_ - c.removed : std::min(valid_, c.first);
 }
 
 // The state block i's highlighting starts in. Brings the end states up to date from the first

@@ -179,9 +179,14 @@ private:
     void reset_heights();
     void follow(const Change& c);
     struct Removed {
-        std::size_t count;
-        float top, bottom;   // the removed blocks' extent, in content coordinates
+        std::size_t count = 0;
+        float top = 0.f, bottom = 0.f;   // the removed blocks' extent, in content coordinates
     };
+    struct Tail {
+        Removed removed{};
+        bool at_end = false;
+    };
+    Tail tail_before(const Change& c) const;   // what follow_tail needs, read before the heights change
     float tail_scroll(const Removed& r, float inserted_h, bool at_end) const;
     const BlockLayout& layout(std::size_t i);
     Highlighter::State state_before(std::size_t i);

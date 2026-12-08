@@ -276,3 +276,25 @@ TEST_CASE("a bottom-scrolled view stays at the bottom through a dropping append"
     t.draw();
     CHECK(t.view.scroll.raw() == doctest::Approx(t.bottom()));
 }
+
+TEST_CASE("follow_tail keeps the bottom without wrapping too") {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .follow_tail = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    view.scroll = core::DY{view.content_h.raw() - view.viewport_h.raw()};
+    view.draw(dl, window, theme);
+    doc.append(Tail::lines(5));
+    view.draw(dl, window, theme);
+    CHECK(view.scroll.raw() == doctest::Approx(21.f * 105 - view.viewport_h.raw()));
+}
+
+TEST_CASE("an append before the first draw is laid out when it comes") {
+    Document doc;
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}};
+    doc.append(Tail::lines(50));
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    CHECK(view.content_h.raw() == doctest::Approx(21.f * 50));
+    CHECK(view.scroll.raw() == doctest::Approx(view.content_h.raw() - view.viewport_h.raw()));
+}

@@ -448,3 +448,16 @@ TEST_CASE("a dropping append leaves a delegated history alone") {
     CHECK(doc.can_undo());
     CHECK(doc.can_redo());
 }
+
+TEST_CASE("a peer's format after an append that dropped the history leaves nothing to redo") {
+    Document doc{"hello"};
+    doc.insert({0, 5}, "!");
+    REQUIRE(doc.undo());
+    REQUIRE(doc.can_redo());
+    doc.append({{"one", {}}, {"two", {}}, {"three", {}}}, 2);
+    doc.format_from_peer(0, {Span{0, 4, Style::strong, ""}}, BlockKind::heading, 1);
+    CHECK_FALSE(doc.can_redo());
+    CHECK_FALSE(doc.redo());
+    CHECK_FALSE(doc.can_undo());
+    CHECK(doc.text() == "two\nthree");
+}
