@@ -1,0 +1,225 @@
+#pragma once
+#include <prism/widgets/plot_render.hpp>
+#include <concepts>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+// Graph kinds: what a plot draws besides its line series, behind one small interface (fit,
+// draw, hit, describe). Spans are the first kind: `{start, end, lane, label}` rectangles, x from
+// start to end in data units and y one lane high (lane .. lane + 1).
+namespace prism::plot {
+
+struct Span {
+    double start = 0.0;
+    double end = 0.0;
+    int lane = 0;
+    std::string label;
+    bool operator==(const Span&) const = default;
+};
+
+// A plot reads size() once, then span(i) for every index below it, when the spans are added:
+// the kind keeps its own sorted copy, so the source may change afterwards.
+template <typename T>
+concept SpanSource = requires(const T& src, std::size_t i) {
+    { src.size() } -> std::convertible_to<std::size_t>;
+    { src.span(i) } -> std::convertible_to<Span>;
+};
+
+// Indices [first, last) into a SpanData.
+struct IndexRange {
+    std::size_t first = 0;
+    std::size_t last = 0;
+    bool empty() const { return first >= last; }
+    std::size_t size() const { return empty() ? 0 : last - first; }
+    bool operator==(const IndexRange&) const = default;
+};
+
+// Spans sorted by (lane, start), with what drawing and hit testing search on. Bad spans
+// (a non-finite time, end before start, a negative lane) are dropped when it is built;
+// zero-length ones are kept. Immutable once built.
+class SpanData {
+  public:
+    SpanData() = default;
+    explicit SpanData(std::vector<Span> spans);
+
+    template <SpanSource S>
+        requires(!std::same_as<std::remove_cvref_t<S>, SpanData>)
+    explicit SpanData(const S& source)
+        : SpanData(copy_spans(source))
+    {}
+
+    std::size_t size() const { return spans_.size(); }
+    const Span& span(std::size_t i) const { return spans_[i]; }
+    // The largest end among the spans of i's lane up to and including i.
+    double max_end(std::size_t i) const { return max_end_[i]; }
+    std::uint32_t label_hash(std::size_t i) const { return label_hash_[i]; }
+    // One past the highest lane; 0 when empty.
+    int lane_count() const { return spans_.empty() ? 0 : spans_.back().lane + 1; }
+    IndexRange lane_range(int lane) const;
+    // Smallest start and largest end; {0, 1} when empty.
+    std::pair<double, double> x_extent() const { return x_extent_; }
+
+  private:
+    template <SpanSource S>
+    static std::vector<Span> copy_spans(const S& source)
+    {
+        std::vector<Span> out;
+        const std::size_t n = source.size();
+        out.reserve(n);
+        for (std::size_t i = 0; i < n; ++i) out.push_back(Span(source.span(i)));
+        return out;
+    }
+
+    std::vector<Span> spans_;
+    std::vector<double> max_end_;
+    std::vector<std::uint32_t> label_hash_;
+    std::pair<double, double> x_extent_{0.0, 1.0};
+};
+
+// The spans of `lane` that may show in [x0, x1]: binary searches on start and on the per-lane
+// prefix max of end, so a long span that starts before x0 and ends inside the view is included.
+// simplify: in a lane whose spans overlap, the range also holds short spans hidden under an
+// earlier long one (they end before x0); callers skip those. Exact for lanes without overlap
+// (timelines and flame graphs). Upgrade: an interval tree per lane if overlapping lanes get slow.
+IndexRange visible_spans(const SpanData& data, int lane, double x0, double x1);
+
+// Data x to pixel x for one draw, clamped to one pixel outside the plot so a span a million
+// pixels wide stays finite in float.
+struct SpanXScale {
+    double data_min = 0.0;
+    double px_per_unit = 0.0;
+    X left{};
+    X right{};
+
+    SpanXScale() = default;
+    explicit SpanXScale(const PlotMapping& map);
+    bool usable() const;
+    X to_pixel(double data_x) const;
+    double to_data(X px) const;
+};
+
+// One rectangle of a lane: a single span (count == 1) or sub-pixel spans merged into a block.
+struct SpanBlock {
+    X left{};
+    X right{};
+    std::size_t first = 0;
+    std::size_t count = 0;
+};
+
+// Appends the blocks of one lane's visible spans to `out` (which the caller clears and reuses
+// across frames). A span at least a pixel wide is its own block; consecutive narrower spans less
+// than a pixel apart merge into one, and every block is at least a pixel wide. A run of spans
+// that all start and end within the pixel after the current block is absorbed in one binary
+// search, so a million spans in one pixel cost a few dozen steps, not a million.
+void merge_lane(const SpanData& data, IndexRange visible, const SpanXScale& xs, std::vector<SpanBlock>& out);
+
+// `label` if it fits in `max_width`, else its longest prefix (cut between code points) plus an
+// ellipsis that fits, or nothing when fewer than two code points would be left.
+std::string fit_label(const TextMeasurer* m, std::string_view label, Width max_width, float font_size);
+
+// FNV-1a: the same label gets the same hash, so the same color, on every run and platform.
+std::uint32_t label_hash(std::string_view label);
+Color span_color(const Theme& t, std::uint32_t label_hash);
+// Dark text on a light fill, light text on a dark one.
+Color text_color_on(Color fill);
+
+// A duration in seconds with an SI prefix: "4 ms", "2.5 µs", "12 ns", "1.5 s".
+std::string si_duration(double seconds);
+
+// What a hit test found: the span's index in its kind's SpanData and a copy of it.
+// simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
+// a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
+struct SpanHit {
+    std::size_t index = 0;
+    Span span;
+    bool operator==(const SpanHit&) const = default;
+};
+
+// The span of lane floor(y) containing x, or failing that the one within `x_slop` of x; among
+// overlapping spans the last-starting one (drawn on top).
+std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double x_slop);
+
+// Buffers a kind reuses from frame to frame, one per kind in a plot.
+struct KindDrawCache {
+    std::vector<SpanBlock> blocks;
+};
+
+struct SpanStyle {
+    bool labels = true;
+    float font_size = tick_font_size;
+    // Formats a span's duration (end - start) for describe(); empty: si_duration.
+    std::function<std::string(double)> duration_format;
+};
+
+// The span graph kind.
+struct SpanKind {
+    SpanData data;
+    SpanStyle style;
+
+    BothAxisFit fit() const;
+    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const;
+    std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
+    std::string describe(const SpanHit& h) const;
+};
+
+template <typename K>
+concept GraphKindModel = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
+                                  KindDrawCache& cache, Point p, const SpanHit& h) {
+    { k.fit() } -> std::same_as<BothAxisFit>;
+    k.draw(dl, map, t, cache);
+    { k.hit(map, p) } -> std::same_as<std::optional<SpanHit>>;
+    { k.describe(h) } -> std::convertible_to<std::string>;
+};
+
+// A graph kind behind one interface, as plot::Series is for line series: its data range (fit,
+// exact, unpadded), drawing into a plot's mapping (local coordinates, inside the plot's clip),
+// hit testing a pixel and describing a hit for a tooltip. Copies share the kind.
+class GraphKind {
+  public:
+    template <GraphKindModel K>
+    explicit GraphKind(K kind)
+        : model_(std::make_shared<const Model<K>>(std::move(kind)))
+    {}
+
+    BothAxisFit fit() const { return model_->fit(); }
+    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
+    {
+        model_->draw(dl, map, t, cache);
+    }
+    std::optional<SpanHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
+    std::string describe(const SpanHit& h) const { return model_->describe(h); }
+
+  private:
+    struct Concept {
+        virtual ~Concept() = default;
+        virtual BothAxisFit fit() const = 0;
+        virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindDrawCache&) const = 0;
+        virtual std::optional<SpanHit> hit(const PlotMapping&, Point) const = 0;
+        virtual std::string describe(const SpanHit&) const = 0;
+    };
+
+    template <typename K>
+    struct Model final : Concept {
+        K kind;
+        explicit Model(K k) : kind(std::move(k)) {}
+        BothAxisFit fit() const override { return kind.fit(); }
+        void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const override
+        {
+            kind.draw(dl, map, t, cache);
+        }
+        std::optional<SpanHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
+        std::string describe(const SpanHit& h) const override { return kind.describe(h); }
+    };
+
+    std::shared_ptr<const Concept> model_;
+};
+
+} // namespace prism::plot

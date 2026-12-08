@@ -1,0 +1,330 @@
+#include <prism/widgets/plot_spans.hpp>
+#include <prism/core/utf8.hpp>
+#include <prism/ui/text_metrics.hpp>
+#include <fmt/format.h>
+#include <algorithm>
+#include <cmath>
+#include <ranges>
+
+namespace prism::plot {
+
+namespace {
+
+bool is_good(const Span& s)
+{
+    return std::isfinite(s.start) && std::isfinite(s.end) && s.end >= s.start && s.lane >= 0;
+}
+
+bool by_lane_then_start(const Span& a, const Span& b)
+{
+    return a.lane != b.lane ? a.lane < b.lane : a.start < b.start;
+}
+
+// First index in [first, last) where `pred` turns false; `pred` must be true then false.
+template <typename Pred>
+std::size_t partition_index(std::size_t first, std::size_t last, Pred pred)
+{
+    return *std::ranges::partition_point(std::views::iota(first, last), pred);
+}
+
+std::vector<double> lane_prefix_max_end(const std::vector<Span>& spans)
+{
+    std::vector<double> out(spans.size());
+    for (std::size_t i = 0; i < spans.size(); ++i) {
+        const bool lane_start = i == 0 || spans[i - 1].lane != spans[i].lane;
+        out[i] = lane_start ? spans[i].end : std::max(out[i - 1], spans[i].end);
+    }
+    return out;
+}
+
+std::pair<double, double> spans_x_extent(const std::vector<Span>& spans)
+{
+    if (spans.empty()) return {0.0, 1.0};
+    double lo = spans.front().start, hi = spans.front().end;
+    for (const Span& s : spans) {
+        lo = std::min(lo, s.start);
+        hi = std::max(hi, s.end);
+    }
+    return {lo, hi};
+}
+
+SpanBlock at_least_one_pixel(SpanBlock b)
+{
+    if (b.right - b.left < DX{1.f}) b.right = b.left + DX{1.f};
+    return b;
+}
+
+// Absorbs into `block` the spans from i on that start before the pixel after it and also all end
+// before it: they would merge one by one anyway. Returns the first index not absorbed.
+std::size_t absorb_dense_run(const SpanData& data, std::size_t i, std::size_t last, const SpanXScale& xs,
+                             SpanBlock& block)
+{
+    while (i < last) {
+        const double reach = xs.to_data(block.right + DX{1.f});
+        const std::size_t j = partition_index(i, last, [&](std::size_t k) { return data.span(k).start < reach; });
+        if (j == i || !(data.max_end(j - 1) < reach)) return i;
+        block.right = std::max(block.right, xs.to_pixel(data.max_end(j - 1)));
+        block.count += j - i;
+        i = j;
+    }
+    return i;
+}
+
+struct LaneRows {
+    Y top{};
+    Y bottom{};
+    Height height() const { return Height{(bottom - top).raw()}; }
+};
+
+// The lanes [first, last) the y range shows.
+std::pair<int, int> visible_lanes(const PlotMapping& map, int lane_count)
+{
+    const double lo = map.y_range.min, hi = map.y_range.max;
+    if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return {0, 0};
+    const double n = lane_count;
+    return {static_cast<int>(std::clamp(std::floor(lo), 0.0, n)), static_cast<int>(std::clamp(std::ceil(hi), 0.0, n))};
+}
+
+// Pixel rows of a lane, clamped to a pixel outside the plot; a 1 px gap above it when tall enough.
+LaneRows lane_rows(const PlotMapping& map, int lane)
+{
+    const double top = map.top().raw(), h = map.plot_area.extent.h.raw();
+    const double y_min = map.y_range.min, y_span = map.y_range.max - map.y_range.min;
+    const auto to_pixel = [&](double v) {
+        return Y{static_cast<float>(std::clamp(top + (1.0 - (v - y_min) / y_span) * h, top - 1.0, top + h + 1.0))};
+    };
+    LaneRows rows{to_pixel(lane + 1.0), to_pixel(static_cast<double>(lane))};
+    constexpr float gap_from = 6.f;
+    if (rows.height().raw() >= gap_from) rows.top += DY{1.f};
+    return rows;
+}
+
+Color merged_block_color(const Theme& t) { return ui::mix(t.text_muted, t.canvas_bg, 0.4f); }
+
+constexpr float label_pad = 3.f;
+
+} // namespace
+
+SpanData::SpanData(std::vector<Span> spans)
+{
+    std::erase_if(spans, [](const Span& s) { return !is_good(s); });
+    std::ranges::stable_sort(spans, by_lane_then_start);
+    spans_ = std::move(spans);
+    max_end_ = lane_prefix_max_end(spans_);
+    label_hash_.reserve(spans_.size());
+    for (const Span& s : spans_) label_hash_.push_back(plot::label_hash(s.label));
+    x_extent_ = spans_x_extent(spans_);
+}
+
+IndexRange SpanData::lane_range(int lane) const
+{
+    const std::size_t first = partition_index(0, spans_.size(), [&](std::size_t i) { return spans_[i].lane < lane; });
+    const std::size_t last = partition_index(first, spans_.size(), [&](std::size_t i) { return spans_[i].lane == lane; });
+    return {first, last};
+}
+
+IndexRange visible_spans(const SpanData& data, int lane, double x0, double x1)
+{
+    if (!(x0 <= x1)) return {};
+    const IndexRange r = data.lane_range(lane);
+    const std::size_t last = partition_index(r.first, r.last, [&](std::size_t i) { return data.span(i).start <= x1; });
+    const std::size_t first = partition_index(r.first, last, [&](std::size_t i) { return data.max_end(i) < x0; });
+    return {first, last};
+}
+
+SpanXScale::SpanXScale(const PlotMapping& map)
+    : data_min{map.x_range.min},
+      px_per_unit{map.plot_area.extent.w.raw() / (map.x_range.max - map.x_range.min)},
+      left{map.left()},
+      right{map.right()}
+{}
+
+bool SpanXScale::usable() const
+{
+    return std::isfinite(data_min) && std::isfinite(px_per_unit) && px_per_unit > 0.0;
+}
+
+X SpanXScale::to_pixel(double data_x) const
+{
+    const double px = left.raw() + (data_x - data_min) * px_per_unit;
+    return X{static_cast<float>(std::clamp(px, left.raw() - 1.0, right.raw() + 1.0))};
+}
+
+double SpanXScale::to_data(X px) const { return data_min + (px.raw() - left.raw()) / px_per_unit; }
+
+void merge_lane(const SpanData& data, IndexRange visible, const SpanXScale& xs, std::vector<SpanBlock>& out)
+{
+    if (!xs.usable()) return;
+    std::optional<SpanBlock> pending;
+    const auto flush = [&] {
+        if (pending) out.push_back(at_least_one_pixel(*pending));
+        pending.reset();
+    };
+    for (std::size_t i = visible.first; i < visible.last;) {
+        const Span& s = data.span(i);
+        const X l = xs.to_pixel(s.start), r = xs.to_pixel(s.end);
+        if (r < xs.left) {   // under an earlier long span, ending before the view
+            ++i;
+            continue;
+        }
+        if (r - l >= DX{1.f}) {
+            flush();
+            out.push_back(SpanBlock{l, r, i, 1});
+            ++i;
+            continue;
+        }
+        if (pending && l - pending->right < DX{1.f}) {
+            pending->right = std::max(pending->right, r);
+            ++pending->count;
+        } else {
+            flush();
+            pending = SpanBlock{l, r, i, 1};
+        }
+        i = absorb_dense_run(data, i + 1, visible.last, xs, *pending);
+    }
+    flush();
+}
+
+std::string fit_label(const TextMeasurer* m, std::string_view label, Width max_width, float font_size)
+{
+    if (label.empty() || !(max_width.raw() > 0.f)) return {};
+    // simplify: only the first 512 code points are measured: no span label is drawn wider than
+    // the plot, which holds far fewer glyphs. Raise it for plots wider than ~2000 em.
+    constexpr std::size_t measured_code_points = 512;
+    const std::string_view head = label.substr(0, core::utf8::offset(label, measured_code_points));
+    if (head.size() == label.size() && text_width(m, label, font_size) <= max_width.raw()) return std::string(label);
+
+    constexpr std::string_view ellipsis = "…";
+    const float room = max_width.raw() - text_width(m, ellipsis, font_size);
+    if (room <= 0.f) return {};
+    const std::size_t bytes = fit_bytes(m, head, font_size, room);
+    if (core::utf8::count_upto(head, bytes) < 2) return {};
+    return std::string(head.substr(0, bytes)).append(ellipsis);
+}
+
+std::uint32_t label_hash(std::string_view label)
+{
+    std::uint32_t h = 2166136261u;
+    for (char c : label) {
+        h ^= static_cast<unsigned char>(c);
+        h *= 16777619u;
+    }
+    return h;
+}
+
+Color span_color(const Theme& t, std::uint32_t hash)
+{
+    const auto palette = default_series_colors(t);
+    const Color hue = palette[hash % palette.size()];
+    const bool softer = (hash >> 16) & 1u;
+    return softer ? ui::mix(hue, t.canvas_bg, 0.3f) : hue;
+}
+
+Color text_color_on(Color fill)
+{
+    const float luma = 0.299f * fill.r + 0.587f * fill.g + 0.114f * fill.b;
+    return luma > 140.f ? Color::rgba(24, 24, 24) : Color::rgba(255, 255, 255);
+}
+
+std::string si_duration(double seconds)
+{
+    const double a = std::abs(seconds);
+    if (a == 0.0) return "0 s";
+    if (a >= 1000.0) return fmt::format("{:.0f} s", seconds);
+    struct Unit {
+        double scale;
+        const char* name;
+    };
+    static constexpr Unit units[] = {{1.0, "s"}, {1e-3, "ms"}, {1e-6, "µs"}};
+    for (const Unit& u : units)
+        if (a >= u.scale) return fmt::format("{:.3g} {}", seconds / u.scale, u.name);
+    return fmt::format("{:.3g} ns", seconds / 1e-9);
+}
+
+std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double x_slop)
+{
+    if (!std::isfinite(x) || !(y >= 0.0) || !(y < data.lane_count())) return std::nullopt;
+    const double slop = std::isfinite(x_slop) ? std::max(x_slop, 0.0) : 0.0;
+    const IndexRange r = data.lane_range(static_cast<int>(std::floor(y)));
+    std::optional<std::size_t> near;
+    for (std::size_t k = partition_index(r.first, r.last, [&](std::size_t i) { return data.span(i).start <= x + slop; });
+         k > r.first; --k) {
+        const std::size_t i = k - 1;
+        if (data.max_end(i) < x - slop) break;
+        const Span& s = data.span(i);
+        if (s.start <= x && x <= s.end) return SpanHit{i, s};
+        if (!near && s.end >= x - slop) near = i;
+    }
+    if (!near) return std::nullopt;
+    return SpanHit{*near, data.span(*near)};
+}
+
+BothAxisFit SpanKind::fit() const
+{
+    if (data.size() == 0) return {};
+    auto [lo, hi] = data.x_extent();
+    if (lo == hi) {
+        lo -= 0.5;
+        hi += 0.5;
+    }
+    return {AxisRange{lo, hi, true}, AxisRange{0.0, static_cast<double>(data.lane_count()), true}};
+}
+
+namespace {
+
+void draw_label(DrawList& dl, const PlotMapping& map, const SpanBlock& b, LaneRows rows, std::string_view label,
+                Color fill, const SpanStyle& style, const TextMeasurer* m)
+{
+    const float lh = line_height(m, style.font_size);
+    if (rows.height().raw() < lh) return;
+    const X left = std::max(b.left, map.left()) + DX{label_pad};
+    const X right = std::min(b.right, map.right()) - DX{label_pad};
+    if (right - left < DX{style.font_size}) return;   // no two glyphs and an ellipsis fit: skip measuring
+    std::string text = fit_label(m, label, Width{(right - left).raw()}, style.font_size);
+    if (text.empty()) return;
+    const Y y = rows.top + DY{(rows.height().raw() - lh) / 2.f};
+    dl.text(std::move(text), Point{left, y}, style.font_size, text_color_on(fill));
+}
+
+void draw_lane(DrawList& dl, const PlotMapping& map, const SpanXScale& xs, const SpanKind& kind, int lane,
+               const Theme& t, std::vector<SpanBlock>& blocks)
+{
+    const LaneRows rows = lane_rows(map, lane);
+    blocks.clear();
+    merge_lane(kind.data, visible_spans(kind.data, lane, map.x_range.min, map.x_range.max), xs, blocks);
+    for (const SpanBlock& b : blocks) {
+        const bool single = b.count == 1;
+        const Color fill = single ? span_color(t, kind.data.label_hash(b.first)) : merged_block_color(t);
+        dl.filled_rect(Rect{Point{b.left, rows.top}, Size{Width{(b.right - b.left).raw()}, rows.height()}}, fill);
+        if (single && kind.style.labels)
+            draw_label(dl, map, b, rows, kind.data.span(b.first).label, fill, kind.style, t.measurer);
+    }
+}
+
+} // namespace
+
+void SpanKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
+{
+    const SpanXScale xs{map};
+    if (data.size() == 0 || !xs.usable()) return;
+    const auto [first_lane, last_lane] = visible_lanes(map, data.lane_count());
+    for (int lane = first_lane; lane < last_lane; ++lane) draw_lane(dl, map, xs, *this, lane, t, cache.blocks);
+}
+
+std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
+{
+    const SpanXScale xs{map};
+    if (!xs.usable()) return std::nullopt;
+    const auto [x, y] = map.to_data(p);
+    return hit_span(data, x, y, 1.0 / xs.px_per_unit);
+}
+
+std::string SpanKind::describe(const SpanHit& h) const
+{
+    const double duration = h.span.end - h.span.start;
+    std::string text = style.duration_format ? style.duration_format(duration) : si_duration(duration);
+    if (h.span.label.empty()) return text;
+    return fmt::format("{} — {}", h.span.label, text);
+}
+
+} // namespace prism::plot
