@@ -104,17 +104,13 @@ here, deliberately, because a value that is already stale is not worth a queue e
 ```
 
 The ring buffer is the series store: `RingPlotSource` reads it at record time, so a million points
-cost no copy. `ingest()` only bumps `plot`'s revision, and the canvas in `view()` depends on it:
+cost no copy. `ingest()` only bumps `plot`'s revision, and the canvas in `view()` repaints on it:
 
 ```cpp
-                vb.canvas(plot)
-                    .depends_on(plot.x_range)
-                    .depends_on(plot.y_range)
-                    ...
-                    .depends_on(plot.revision);
+                vb.canvas(plot);
 ```
 
-That list is the repaint contract: zooming re-records, new data re-records, and a frame where none
+That call is the repaint contract: zooming re-records, new data re-records, and a frame where none
 of those changed draws the canvas straight from the last recording.
 
 ### The stats line comes from the snapshot

@@ -7,6 +7,7 @@
 #include <prism/profile/profile.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <functional>
+#include <tuple>
 #include <utility>
 #include <vector>
 #include <span>
@@ -460,6 +461,9 @@ struct PlotModel {
     }
 
     // Canvas interface
+    // The fields vb.canvas(plot) repaints on, so placing a plot needs no depends_on.
+    auto watched_fields() { return std::tie(x_range, y_range, view, cursor, revision); }
+
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
     {
         auto resolved = [&] {
@@ -523,6 +527,12 @@ class PlotPanel {
 
     void clear_series() { series_.clear(); draw_caches_.clear(); }
     void notify() { revision.set(revision.get() + 1); }
+
+    // The fields vb.canvas(panel) repaints on: its own and its group's shared x-state.
+    // Defined after PlotGroup (incomplete type here).
+    std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<AxisRange>&,
+               Field<ViewTransform>&, Field<uint32_t>&>
+    watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
     // `handle_canvas_input(ev, nd, r)` (see widget_node.hpp's node_canvas()), so the group's
@@ -592,7 +602,7 @@ class PlotGroup {
     {
         vb.vstack([&] {
             for (auto& p : panels_) {
-                vb.canvas(*p).depends_on(x_range, x_view, cursor, p->y_range, p->y_view, p->revision);
+                vb.canvas(*p);
             }
         });
     }
@@ -600,6 +610,13 @@ class PlotGroup {
   private:
     std::vector<std::unique_ptr<PlotPanel>> panels_;
 };
+
+inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<AxisRange>&,
+                  Field<ViewTransform>&, Field<uint32_t>&>
+PlotPanel::watched_fields()
+{
+    return std::tie(group_->x_range, group_->x_view, group_->cursor, y_range, y_view, revision);
+}
 
 inline ViewTransform PlotPanel::merged_transform() const
 {

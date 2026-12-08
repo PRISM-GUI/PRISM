@@ -99,12 +99,7 @@ struct PerfLab {
         vb.vstack([&] {
             vb.hstack([&] {
                 vb.table(table);
-                vb.canvas(plot)
-                    .depends_on(plot.x_range)
-                    .depends_on(plot.y_range)
-                    .depends_on(plot.view)
-                    .depends_on(plot.cursor)
-                    .depends_on(plot.revision);
+                vb.canvas(plot);
             });
             // The stats line is a readout: the lab writes it, nobody types into it.
             vb.widget_readonly(stats_line);

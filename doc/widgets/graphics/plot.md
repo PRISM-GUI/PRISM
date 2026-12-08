@@ -27,12 +27,7 @@ struct PlotShowcase {
     }
 
     void view(app::ViewBuilder& vb) {
-        vb.canvas(plot)
-            .depends_on(plot.x_range)
-            .depends_on(plot.y_range)
-            .depends_on(plot.view)
-            .depends_on(plot.cursor)
-            .depends_on(plot.revision);
+        vb.canvas(plot);
     }
 };
 ```
@@ -113,13 +108,10 @@ live data.
 - A right-click in the plot, or the M key, goes back to the full range.
 - Moving the pointer moves the crosshair.
 
-## Draw the depends_on list once
+## Placing a plot
 
-The five `depends_on` calls are the fields a plot reads. They can go in one call:
-
-```cpp
-vb.canvas(plot).depends_on(plot.x_range, plot.y_range, plot.view, plot.cursor, plot.revision);
-```
+`vb.canvas(plot)` is the whole call. The plot repaints when its ranges, view, cursor or data change;
+`depends_on` is only for a further field you also want to repaint on.
 
 ## See also
 

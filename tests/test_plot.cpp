@@ -1805,3 +1805,60 @@ TEST_CASE("PixelScale::at lands where to_pixel does")
         CHECK(a.y.raw() == b.y.raw());
     }
 }
+
+namespace prism { namespace {
+struct OneCallPlot {
+    PlotModel plot;
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
+};
+struct OldFormPlot {
+    PlotModel plot;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.canvas(plot).depends_on(plot.x_range, plot.y_range, plot.view, plot.cursor, plot.revision);
+    }
+};
+struct OneCallGroup {
+    PlotGroup group;
+    PlotPanel* top = &group.add_plot("a");
+    PlotPanel* bottom = &group.add_plot("b");
+    void view(WidgetTree::ViewBuilder& vb) { group.view(vb); }
+};
+struct OneCallPanel {
+    PlotGroup group;
+    PlotPanel* panel = &group.add_plot("a");
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(*panel); }
+};
+
+template <typename M, typename Poke>
+bool poke_dirties(M& m, Poke poke)
+{
+    WidgetTree tree(m);
+    tree.clear_dirty();
+    poke(m);
+    return tree.any_dirty();
+}
+} }
+using namespace prism;
+
+TEST_CASE("vb.canvas(plot) alone repaints on every plot field")
+{
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.x_range.set(AxisRange{0, 1, false}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.y_range.set(AxisRange{0, 1, false}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { auto v = m.plot.view.get(); v.offset_x = 2; m.plot.view.set(v); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.cursor.set(CursorState{1, 1, true}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPlot>(), [](auto& m) { m.plot.notify(); }));
+}
+
+TEST_CASE("the old depends_on chain after vb.canvas(plot) still compiles and repaints")
+{
+    CHECK(poke_dirties(*std::make_unique<OldFormPlot>(), [](auto& m) { m.plot.notify(); }));
+}
+
+TEST_CASE("a plot group and a lone panel repaint without depends_on")
+{
+    CHECK(poke_dirties(*std::make_unique<OneCallGroup>(), [](auto& m) { m.group.cursor.set(PlotGroupCursor{1.0, true}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallGroup>(), [](auto& m) { m.bottom->notify(); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.group.x_range.set(AxisRange{0, 1, false}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.panel->y_range.set(AxisRange{0, 1, false}); }));
+    CHECK(poke_dirties(*std::make_unique<OneCallPanel>(), [](auto& m) { m.panel->notify(); }));
+}

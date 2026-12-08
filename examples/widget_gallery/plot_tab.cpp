@@ -36,12 +36,7 @@ void PlotTab::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, cons
 void PlotTab::view(prism::app::ViewBuilder& vb) {
     vb.widget(title);
     vb.hstack([&] {
-        vb.canvas(plot)
-            .depends_on(plot.x_range)
-            .depends_on(plot.y_range)
-            .depends_on(plot.view)
-            .depends_on(plot.cursor)
-            .depends_on(plot.revision);
+        vb.canvas(plot);
         vb.handle();
         vb.canvas(*this).depends_on(ratio);
     });

@@ -32,6 +32,7 @@
 #include <cassert>
 #include <memory>
 #include <set>
+#include <tuple>
 #include <span>
 #include <type_traits>
 #include <vector>
@@ -1009,9 +1010,14 @@ public:
         requires requires(T& t, DrawList& dl, Rect r, const WidgetNode& n) {
             t.canvas(dl, r, n);
         }
+    // A model with watched_fields() (a tuple of references to its Fields) is repainted on each of
+    // them without a depends_on chain; depends_on stays for any further field.
     auto canvas(T& model) {
         current_parent().children.push_back(node_canvas(model, tree_.next_id_));
-        return CanvasHandle{current_parent().children.back(), placed_};
+        CanvasHandle handle{current_parent().children.back(), placed_};
+        if constexpr (requires { std::apply([](auto&...) {}, model.watched_fields()); })
+            std::apply([&](auto&... fields) { handle.depends_on(fields...); }, model.watched_fields());
+        return handle;
     }
 
     // What vb.list returns: the list just placed, to set options on.
