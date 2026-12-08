@@ -66,11 +66,18 @@ Placed shifted(Placed parts, core::Point by) {
 constexpr float min_bar = 100.f;   // narrower than this beside a minimap: the bar covers the minimap instead
 
 std::vector<Item> first_row(const ui::TextMeasurer* m, bool toggles, float count_w, float box) {
-    std::vector<Item> row{{Part::query, box}};
-    if (toggles)
-        row.insert(row.end(), {{Part::case_sensitive, toggle_w}, {Part::whole_word, toggle_w}, {Part::fuzzy, button_width(m, Part::fuzzy, false)}});
+    // push_back, not insert of a braced list: GCC 16 -O3 on aarch64 reports a false
+    // -Warray-bounds on the insert (a Mac build failure).
+    std::vector<Item> row;
+    row.reserve(8);
+    row.push_back({Part::query, box});
+    if (toggles) {
+        row.push_back({Part::case_sensitive, toggle_w});
+        row.push_back({Part::whole_word, toggle_w});
+        row.push_back({Part::fuzzy, button_width(m, Part::fuzzy, false)});
+    }
     if (count_w > 0.f) row.push_back({Part::count, count_w});
-    row.insert(row.end(), {{Part::previous, arrow_w}, {Part::next, arrow_w}, {Part::close, arrow_w}});
+    for (Part p : {Part::previous, Part::next, Part::close}) row.push_back({p, arrow_w});
     return row;
 }
 
