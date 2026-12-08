@@ -115,13 +115,16 @@ inline void draw_drop_marker(DrawList& dl, const TableState& ts, const std::vect
     dl.filled_rect(Rect{Point{X{x - 1.5f}, Y{filter_band_height(ts).raw()}}, Size{Width{3.f}, ts.row_height}}, theme.accent);
 }
 
-// The ~ button at the box's right end, left of the clear button: lit while the filter is fuzzy.
+// The ~ button at the box's right end, left of the clear button: lit while the filter is fuzzy. One row
+// wide less a margin on each side, and as tall as the row less an inset at the top and the bottom.
 inline void paint_fuzzy_button(DrawList& dl, const TableState& ts, const Theme& theme) {
+    constexpr float margin = 2.f, inset_top = 4.f, tilde_width = 8.f;
     const float h = ts.row_height.raw();
+    const float side = h - 2.f * margin;
     const bool on = filter_is_fuzzy(ts);
-    Rect button{Point{X{ts.viewport_w.raw() - 2.f * h + 2.f}, Y{4.f}}, Size{Width{h - 4.f}, Height{h - 8.f}}};
+    Rect button{Point{X{ts.viewport_w.raw() - 2.f * h + margin}, Y{inset_top}}, Size{Width{side}, Height{h - 2.f * inset_top}}};
     delegate_detail::fill_box(dl, button, on ? theme.accent : theme.surface_hover, theme.corner_radius);
-    dl.text("~", Point{X{button.origin.x.raw() + (h - 4.f - 8.f) / 2.f}, Y{4.f}}, 14.f,
+    dl.text("~", Point{X{button.origin.x.raw() + (side - tilde_width) / 2.f}, Y{inset_top}}, 14.f,
             on ? theme.text_on_primary : theme.text);
 }
 
