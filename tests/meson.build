@@ -93,6 +93,7 @@ headless_tests = {
   'fuzzy' : files('test_fuzzy.cpp'),
   'list_tabs' : files('test_list_tabs.cpp'),
   'find' : files('test_find.cpp'),
+  'find_bar' : files('test_find_bar.cpp'),
   'shared' : files('test_shared.cpp'),
   'utf8' : files('test_utf8.cpp'),
   'text_metrics' : files('test_text_metrics.cpp'),

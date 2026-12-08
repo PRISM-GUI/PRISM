@@ -93,6 +93,7 @@ prism_lib_sources = [
   'text/to_markdown.cpp',
   'text/ansi.cpp',
   'text/find.cpp',
+  'text/find_bar.cpp',
   'text/complete.cpp',
   'text/fuzzy.cpp',
   'ui/delegate.cpp',
