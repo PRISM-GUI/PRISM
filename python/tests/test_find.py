@@ -39,6 +39,12 @@ def test_fuzzy_rank_ties_prefer_shorter_then_given_order():
     assert [c for c, _ in ranked] == ["abc", "abc", "abcd"]
 
 
+def test_fuzzy_rank_ranks_a_name_with_a_lone_surrogate():
+    name = "caf\udce9.txt"
+    assert prism.fuzzy_rank([name, "other"], "caf") == [(name, [0, 1, 2])]
+    assert prism.fuzzy_rank([name], "\udce9.t") == [(name, [3, 4, 5])]
+
+
 def make_model(**kw):
     class M(Model):
         doc = prism.document()
@@ -73,16 +79,21 @@ def test_open_find_selects_the_first_match_and_find_step_walks():
 
 
 def test_find_step_opens_the_bar_with_the_last_query():
-    m = make_model()
-    m.doc.append(["x y", "y"])
+    class M(Model):
+        doc = prism.document("x y\ny y")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, rows=5)
+
+    m = M()
     with prism.headless(m) as app:
         m.doc.open_find("y")
         app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
         prism._inject_input(["Escape"], "")
-        m.doc.set_caret(1, 1, False)
-        app.wait_until(lambda: m.doc.selection == ((1, 1), (1, 1)), timeout=5)
+        prism._inject_input([], "z")   # a bar still open would take the letter as its query
+        app.wait_until(lambda: m.doc.text == "x z\ny y", timeout=5)
         m.doc.find_step(1)
-        app.wait_until(lambda: m.doc.selection == ((0, 2), (0, 3)), timeout=5)
+        app.wait_until(lambda: m.doc.selection == ((1, 0), (1, 1)), timeout=5)
 
 
 def test_open_find_gives_the_editor_the_keyboard():

@@ -58,15 +58,26 @@ inline std::vector<std::size_t> positions_of(const std::string& query, const std
     return out;
 }
 
+// surrogatepass, not surrogateescape: a lone surrogate (os.listdir on a non-UTF-8 name) becomes a
+// 3-byte sequence, so one lead byte still means one code point and the positions stay indices.
+inline std::string utf8_of(nb::handle text) {
+    if (!PyUnicode_Check(text.ptr())) return nb::cast<std::string>(text);
+    PyObject* bytes = PyUnicode_AsEncodedString(text.ptr(), "utf-8", "surrogatepass");
+    if (!bytes) throw nb::python_error();
+    nb::object owned = nb::steal(bytes);
+    return std::string(PyBytes_AsString(bytes), static_cast<std::size_t>(PyBytes_Size(bytes)));
+}
+
 inline std::string label_of(nb::handle candidate, const nb::object& key) {
     nb::object text = key.is_none() ? nb::borrow(candidate) : key(candidate);
-    return nb::cast<std::string>(text);
+    return utf8_of(text);
 }
 
 } // namespace fuzzy_rank_detail
 
-inline nb::list fuzzy_rank(nb::iterable candidates, const std::string& query, std::optional<std::size_t> limit, nb::object key) {
+inline nb::list fuzzy_rank(nb::iterable candidates, nb::object query_text, std::optional<std::size_t> limit, nb::object key) {
     namespace d = fuzzy_rank_detail;
+    const std::string query = d::utf8_of(query_text);
     nb::list objects;
     std::vector<std::string> labels;
     for (nb::handle c : candidates) {
