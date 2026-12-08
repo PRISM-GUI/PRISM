@@ -1,8 +1,12 @@
 from __future__ import annotations
 
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
+import pytest
 from copier import run_copy
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -131,10 +135,52 @@ def test_prism_ref_pins_the_wrap(tmp_path: Path) -> None:
     assert "revision = v0.1.9" in (out / "subprojects/prism.wrap").read_text()
 
 
-def test_cpp_questions_hidden_for_python() -> None:
+def test_cpp_questions_hidden_for_python(tmp_path: Path) -> None:
     import yaml
 
     questions = yaml.safe_load((ROOT / "copier.yml").read_text())
-
     assert "cpp_app" in questions["targets"]["when"]
     assert "cpp_app" in questions["reflection"]["when"]
+
+    out = render(tmp_path / "py", kind="python_app")
+    answers = yaml.safe_load((out / ".copier-answers.yml").read_text())
+
+    assert answers["kind"] == "python_app"
+    assert "targets" not in answers
+    assert "reflection" not in answers
+
+
+def test_python_app_renders(tmp_path: Path) -> None:
+    out = render(
+        tmp_path / "py",
+        kind="python_app",
+        project_name="My Tool",
+        prism_ref="v0.1.9",
+    )
+
+    for name in ("pyproject.toml", "src/my_tool/app.py", "tests/test_app.py"):
+        assert (out / name).is_file(), name
+    assert not (out / "meson.build").exists()
+    assert '"prism-gui>=0.1.9"' in (out / "pyproject.toml").read_text()
+
+
+def test_python_app_without_tag_depends_on_any_prism(tmp_path: Path) -> None:
+    out = render(tmp_path / "py", kind="python_app", prism_ref="main")
+
+    pyproject = (out / "pyproject.toml").read_text()
+    assert '"prism-gui"' in pyproject
+    assert "prism-gui>=" not in pyproject
+
+
+def test_python_app_test_passes(tmp_path: Path) -> None:
+    pytest.importorskip("prism")
+    out = render(tmp_path / "py", kind="python_app", project_name="My Tool")
+
+    result = subprocess.run(
+        [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "tests"],
+        cwd=out,
+        env={**os.environ, "PYTHONPATH": os.pathsep.join([str(out / "src"), os.environ.get("PYTHONPATH", "")])},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr

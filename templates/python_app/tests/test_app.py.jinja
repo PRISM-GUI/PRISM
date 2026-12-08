@@ -1,0 +1,10 @@
+{% set model_class = project_slug | replace('_', ' ') | title | replace(' ', '') ~ 'Model' %}
+from {{ project_slug }}.app import {{ model_class }}
+
+
+def test_status_follows_the_fields():
+    model = {{ model_class }}()
+    assert model.status.value == "PRISM at 60%"
+
+    model.mute.value = True
+    assert model.status.value == "Muted"

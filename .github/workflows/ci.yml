@@ -38,6 +38,17 @@ jobs:
         run: ninja -C builddir
       - name: Run tests (C++ + Python via meson test)
         run: xvfb-run -a meson test -C builddir --print-errorlogs
+      # The Python app template (copier.yml, templates/python_app) runs against the bindings just built.
+      - name: Render, test and run the Python app template
+        run: |
+          pip install 'copier>=9'
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          copier copy --defaults --vcs-ref HEAD --data kind=python_app --data project_name=Demo \
+            "$GITHUB_WORKSPACE" /tmp/demo-py
+          cd /tmp/demo-py
+          export PYTHONPATH="$PWD/src:$GITHUB_WORKSPACE/builddir/python"
+          python -m pytest -q tests
+          python -m demo.app --headless
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

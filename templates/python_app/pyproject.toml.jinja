@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "{{ project_slug }}"
+version = "0.1.0"
+description = "{{ description }}"
+readme = "README.md"
+requires-python = ">=3.10"
+{% if license == 'MIT' %}
+license = "MIT"
+{% endif %}
+authors = [{name = "{{ author }}"}]
+dependencies = [{% if prism_ref.startswith('v') %}"prism-gui>={{ prism_ref[1:] }}"{% else %}"prism-gui"{% endif %}]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+{{ project_slug }} = "{{ project_slug }}.app:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/{{ project_slug }}"]

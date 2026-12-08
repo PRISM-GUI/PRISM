@@ -1,0 +1,30 @@
+# {{ project_name }}
+
+{{ description }}
+
+Built with [PRISM](https://github.com/PRISM-GUI/PRISM) (the `prism-gui` package).
+
+## Run
+
+```sh
+pip install -e .
+{{ project_slug }}
+```
+
+or `uv run {{ project_slug }}`. The window comes from `src/{{ project_slug }}/app.py`: every
+`prism.field` is a widget, and `prism.derived` is a value that follows the fields it reads.
+
+## Test
+
+```sh
+pip install -e .[test]
+pytest
+```
+
+## Update the template
+
+```sh
+copier update
+```
+
+That brings PRISM's template improvements into this project.

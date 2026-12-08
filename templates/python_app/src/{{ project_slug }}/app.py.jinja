@@ -1,0 +1,28 @@
+{% set model_class = project_slug | replace('_', ' ') | title | replace(' ', '') ~ 'Model' %}
+import sys
+
+import prism
+
+
+class {{ model_class }}(prism.Model):
+    name = prism.field("PRISM")
+    volume = prism.field(0.6)
+    mute = prism.field(False)
+    status = prism.derived(
+        lambda self: "Muted"
+        if self.mute.value
+        else f"{self.name.value} at {int(self.volume.value * 100)}%"
+    )
+
+    def view(self, vb):
+        vb.vstack(self.name, self.volume, self.mute)
+        vb.widget(self.status)
+
+
+def main():
+    headless_seconds = 0.5 if "--headless" in sys.argv else None
+    prism.run({{ model_class }}(), title="{{ project_name }}", headless_seconds=headless_seconds)
+
+
+if __name__ == "__main__":
+    main()
