@@ -66,6 +66,7 @@ std::size_t KindLayer::add_spans(SpanData data, SpanStyle style)
 {
     kinds_.emplace_back(SpanKind{std::move(data), std::move(style)});
     caches_.emplace_back();
+    origins_.emplace_back();
     autofit_cache.valid = false;
     return kinds_.size() - 1;
 }
@@ -75,6 +76,7 @@ void KindLayer::remove_spans(std::size_t index)
     if (index >= kinds_.size()) return;
     kinds_.erase(kinds_.begin() + static_cast<std::ptrdiff_t>(index));
     caches_.erase(caches_.begin() + static_cast<std::ptrdiff_t>(index));
+    origins_.erase(origins_.begin() + static_cast<std::ptrdiff_t>(index));
     autofit_cache.valid = false;
     forget_pointer_state();
 }
@@ -83,6 +85,7 @@ void KindLayer::clear_spans()
 {
     kinds_.clear();
     caches_.clear();
+    origins_.clear();
     autofit_cache.valid = false;
     forget_pointer_state();
 }

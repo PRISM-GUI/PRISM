@@ -31,8 +31,9 @@ struct Open {
 
 // Greedy by start, longest first: the lane is the first free one below the innermost interval
 // that contains it. A partial overlap is not containment, so it takes the next free lane.
-// simplify: the open list is scanned linearly (its size is the nesting depth plus the overlaps
-// in flight); upgrade to an interval tree if tracks get deeply overlapped.
+// simplify: per interval, the open list and the lane scan are linear: O(n x open lanes) per
+// track, O(n^2) for a staircase of overlaps or a very deep nest. Upgrade: an interval tree. Lanes
+// past max_lane (plot_spans.hpp) are dropped by SpanData, as for any span.
 std::vector<int> assign_lanes(const Track& track, std::span<const std::size_t> order, int& lane_count)
 {
     std::vector<int> lanes(order.size());

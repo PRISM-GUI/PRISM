@@ -269,11 +269,20 @@ class KindLayer {
     {
         return add_spans(SpanData{source}, std::move(style));
     }
-    // The spans of timeline::build, with the track names as lane_labels.
+    // The spans of timeline::build, with the track names as lane_labels and the way back from a
+    // hit (timeline_origin). A second call replaces lane_labels (build every track in one call).
     std::size_t add_timeline(timeline::TimelineData data, SpanStyle style = {})
     {
         lane_labels.set(std::move(data.lane_labels));
-        return add_spans(std::move(data.spans), std::move(style));
+        const std::size_t slot = add_spans(std::move(data.spans), std::move(style));
+        origins_[slot] = std::move(data.origins);
+        return slot;
+    }
+    // The (track, interval) a hit on a timeline slot came from; empty for any other slot.
+    std::optional<timeline::Origin> timeline_origin(const SpanHit& h) const
+    {
+        if (h.kind >= origins_.size() || h.source_index >= origins_[h.kind].size()) return std::nullopt;
+        return origins_[h.kind][h.source_index];
     }
     // Removing or clearing renumbers the slots, so it clears hovered and selected.
     void remove_spans(std::size_t index);
@@ -303,6 +312,7 @@ class KindLayer {
     void forget_pointer_state();
 
     std::vector<GraphKind> kinds_;
+    std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
     std::vector<KindDrawCache> caches_;   // slot-aligned with kinds_
     std::vector<std::string> cut_from_;   // lane_labels the cut names were made from
     std::vector<std::string> cut_names_;
