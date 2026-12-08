@@ -19,7 +19,7 @@ std::size_t fuzzy_errors(std::size_t query_chars) {
 
 namespace {
 
-char fold(char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); }
+char fold(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }   // ASCII only, without tolower's locale lookup
 
 // Approximate matching, the standard typo-tolerant text search (agrep, fuse.js): the Bitap algorithm
 // in Wu and Manber's form, a bit-parallel run of the pattern allowing k substitutions, insertions
@@ -118,10 +118,10 @@ std::size_t match_length(const std::vector<Glyph>& line, std::size_t end, const 
 
 // Calls on_end(characters before the end, byte offset of the end, errors) for every position where
 // the pattern ends with at most k errors.
-template <typename OnEnd>
-void bitap_ends(std::string_view text, const Masks& masks, std::size_t m, std::size_t k, OnEnd on_end) {
+template <std::size_t K, typename OnEnd>
+void bitap_ends_k(std::string_view text, const Masks& masks, std::size_t m, OnEnd on_end) {
     std::array<std::uint64_t, max_errors + 1> row{};
-    for (std::size_t d = 0; d <= k; ++d) row[d] = (std::uint64_t{1} << d) - 1;
+    for (std::size_t d = 0; d <= K; ++d) row[d] = (std::uint64_t{1} << d) - 1;
     const std::uint64_t accept = std::uint64_t{1} << (m - 1);
     std::size_t count = 0;
     for (std::size_t pos = 0; pos < text.size(); ++count) {
@@ -130,14 +130,22 @@ void bitap_ends(std::string_view text, const Masks& masks, std::size_t m, std::s
         const std::uint64_t mask = masks.of(cp);
         std::uint64_t before = row[0];
         row[0] = ((row[0] << 1) | 1) & mask;
-        for (std::size_t d = 1; d <= k; ++d) {
+        for (std::size_t d = 1; d <= K; ++d) {
             const std::uint64_t old = row[d];
             row[d] = (((old << 1) | 1) & mask) | before | ((before << 1) | 1) | ((row[d - 1] << 1) | 1);
             before = old;
         }
-        for (std::size_t d = 0; d <= k; ++d)
+        if (!((row[0] | row[1] | row[2]) & accept)) continue;
+        for (std::size_t d = 0; d <= K; ++d)
             if (row[d] & accept) { on_end(count + 1, pos, d); break; }
     }
+}
+
+// K is a template argument so the error rows stay in registers.
+template <typename OnEnd>
+void bitap_ends(std::string_view text, const Masks& masks, std::size_t m, std::size_t k, OnEnd on_end) {
+    if (k == 1) bitap_ends_k<1>(text, masks, m, on_end);
+    else bitap_ends_k<2>(text, masks, m, on_end);
 }
 
 void decode_line(std::string_view text, std::vector<Glyph>& line) {
