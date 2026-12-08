@@ -206,3 +206,20 @@ def test_python_app_requires_python_matches_prism(tmp_path: Path) -> None:
 
     project = tomllib.loads((out / "pyproject.toml").read_text())["project"]
     assert project["requires-python"] == prism_floor
+
+
+def test_python_app_title_survives_quotes(tmp_path: Path) -> None:
+    import ast
+
+    name = 'Bob\'s "App"'
+    out = render(tmp_path / "py", kind="python_app", project_name=name, project_slug="bobs_app")
+
+    tree = ast.parse((out / "src/bobs_app/app.py").read_text())
+    titles = [
+        kw.value.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        for kw in node.keywords
+        if kw.arg == "title"
+    ]
+    assert titles == [name]

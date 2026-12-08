@@ -20,7 +20,7 @@ class {{ project_class }}Model(prism.Model):
 
 def main():
     headless_seconds = 0.5 if "--headless" in sys.argv else None
-    prism.run({{ project_class }}Model(), title="{{ project_name }}", headless_seconds=headless_seconds)
+    prism.run({{ project_class }}Model(), title={{ project_name | tojson }}, headless_seconds=headless_seconds)
 
 
 if __name__ == "__main__":
