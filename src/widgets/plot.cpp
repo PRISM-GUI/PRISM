@@ -62,13 +62,15 @@ bool any_lanes(std::span<const GraphKind> kinds)
     return std::ranges::any_of(kinds, [](const GraphKind& k) { return k.lanes(); });
 }
 
-Rect cell_rect(const PlotMapping& map, const CellHit& c)
+// The pointer, kept inside its cell (a live grid scrolls under a still pointer): a zero-size
+// anchor, so the tooltip sits by the pointer, not at the edge of a cell bigger than the plot.
+Rect pointer_in_cell(const PlotMapping& map, const CellHit& c)
 {
-    const Point a = map.to_pixel(c.x0, c.y0);
-    const Point b = map.to_pixel(c.x1, c.y1);
-    const X left = std::min(a.x, b.x);
-    const Y top = std::min(a.y, b.y);
-    return Rect{Point{left, top}, Size{Width{std::abs((b.x - a.x).raw())}, Height{std::abs((b.y - a.y).raw())}}};
+    const Point a = map.to_pixel(c.x0, c.y0), b = map.to_pixel(c.x1, c.y1);
+    const Point p = map.to_pixel(c.pointer_x, c.pointer_y);
+    const float x = std::clamp(p.x.raw(), std::min(a.x, b.x).raw(), std::max(a.x, b.x).raw());
+    const float y = std::clamp(p.y.raw(), std::min(a.y, b.y).raw(), std::max(a.y, b.y).raw());
+    return Rect{Point{X{x}, Y{y}}, Size{Width{0.f}, Height{0.f}}};
 }
 
 void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string full_text, Rect anchor, X pointer_x,
@@ -98,8 +100,20 @@ std::size_t KindLayer::add_kind(GraphKind kind)
     caches_.push_back(kinds_.back().make_cache());
     origins_.emplace_back();
     click_zoom_.push_back(false);
+    restyle_.emplace_back();
     autofit_cache.valid = false;
+    right_memo_.valid = false;
     return kinds_.size() - 1;
+}
+
+bool KindLayer::set_grid_style(std::size_t slot, GridStyle style)
+{
+    if (slot >= restyle_.size() || !restyle_[slot]) return false;
+    kinds_[slot] = restyle_[slot](std::move(style));
+    caches_[slot] = kinds_[slot].make_cache();
+    autofit_cache.valid = false;   // the orientation decides which axis the rows are on
+    right_memo_.valid = false;
+    return true;
 }
 
 void KindLayer::remove_spans(std::size_t index)
@@ -109,7 +123,9 @@ void KindLayer::remove_spans(std::size_t index)
     caches_.erase(caches_.begin() + static_cast<std::ptrdiff_t>(index));
     origins_.erase(origins_.begin() + static_cast<std::ptrdiff_t>(index));
     click_zoom_.erase(click_zoom_.begin() + static_cast<std::ptrdiff_t>(index));
+    restyle_.erase(restyle_.begin() + static_cast<std::ptrdiff_t>(index));
     autofit_cache.valid = false;
+    right_memo_.valid = false;
     forget_pointer_state();
     if (kinds_.empty()) forget_builder_state();
 }
@@ -120,7 +136,9 @@ void KindLayer::clear_spans()
     caches_.clear();
     origins_.clear();
     click_zoom_.clear();
+    restyle_.clear();
     autofit_cache.valid = false;
+    right_memo_.valid = false;
     forget_pointer_state();
     forget_builder_state();
 }
@@ -187,8 +205,10 @@ std::optional<std::size_t> KindLayer::margin_kind() const
 // ranges would want one bar each, side by side.
 Width KindLayer::right_margin(const TextMeasurer* m) const
 {
+    if (right_memo_.valid && right_memo_.measurer == m) return right_memo_.width;
     const auto k = margin_kind();
-    return k ? kinds_[*k].right_margin(m) : Width{0.f};
+    right_memo_ = {m, k ? kinds_[*k].right_margin(m) : Width{0.f}, true};
+    return right_memo_.width;
 }
 
 void KindLayer::draw_kind_margins(DrawList& dl, const PlotMapping& map, const Theme& t) const
@@ -204,9 +224,10 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
     if (const auto& h = hovered.get(); pointer_here && h && h->kind < kinds_.size())
         draw_tooltip(dl, map, kinds_[h->kind].describe(*h), span_rect(map, h->span),
                      map.to_pixel(pointer_x, 0.0).x, t);
-    if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size())
-        draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format), cell_rect(map, *c),
-                     map.to_pixel(pointer_x, 0.0).x, t);
+    if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size()) {
+        const Rect at = pointer_in_cell(map, *c);
+        draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format), at, at.origin.x, t);
+    }
 }
 
 std::optional<KindHit> KindLayer::hit(const PlotMapping& map, Point p) const

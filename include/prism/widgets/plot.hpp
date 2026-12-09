@@ -334,7 +334,9 @@ class KindLayer {
     // series, with a colour bar in the right margin; returns its slot. The plot keeps a copy of
     // the source, or shares it (a LiveGrid the app pushes rows into: drain() it on the UI thread,
     // then notify() the plot). Its y axis is data, not lanes; its tooltip sets hovered_cell.
-    // A new style: remove the slot (remove_spans) and add the shared source again.
+    // An app that changes a shared EvenGrid bumps its version; a Grid is replaced whole.
+    // Mixed with lane kinds (spans, timelines, flame graphs) the lane axis wins: the grid's y is
+    // read in lane units and y zoom locks. Put grids and lanes in separate panels of a group.
     template <GridSource S>
     std::size_t add_grid(S source, GridStyle style = {})
     {
@@ -344,8 +346,17 @@ class KindLayer {
     std::size_t add_grid(std::shared_ptr<S> source, GridStyle style = {})
     {
         using Plain = std::remove_const_t<S>;
-        return add_kind(GraphKind{GridKind<Plain>{std::shared_ptr<const Plain>(std::move(source)), std::move(style)}});
+        auto make = [src = std::shared_ptr<const Plain>(std::move(source))](GridStyle s) {
+            return GraphKind{GridKind<Plain>{src, std::move(s)}};
+        };
+        const std::size_t slot = add_kind(make(std::move(style)));
+        restyle_[slot] = std::move(make);
+        return slot;
     }
+    // A grid's new style (colour map, scale, value range, orientation), in place: the slot, its
+    // place in the draw order, hover and selection stay, and the next frame resamples it.
+    // False, and nothing changed, when `slot` is not a grid.
+    bool set_grid_style(std::size_t slot, GridStyle style);
     // A flame graph (flame::layout): the tooltip reads "name — total (p%), self weight", and a
     // click on one of its frames zooms x to it (the plot's reset, a right click or "m", brings the
     // view back). Weights print with style.duration_format, else as plain numbers; x ticks are
@@ -406,6 +417,15 @@ class KindLayer {
     std::vector<GraphKind> kinds_;
     std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
     std::vector<char> click_zoom_;        // slot-aligned: a click on this kind's span zooms x to it
+    std::vector<std::function<GraphKind(GridStyle)>> restyle_;   // slot-aligned: a grid with a new style
+    // right_margin's answer: it depends only on the kinds' styles and the measurer, and a group
+    // asks it of every panel on each panel's draw and event.
+    struct RightMemo {
+        const TextMeasurer* measurer = nullptr;
+        Width width{0.f};
+        bool valid = false;
+    };
+    mutable RightMemo right_memo_;
     std::vector<KindCache> caches_;       // slot-aligned with kinds_
     std::vector<std::string> cut_from_;   // lane_labels the cut names were made from
     std::vector<std::string> cut_names_;
@@ -463,8 +483,9 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         // only while the pointer is here. One the app set (linked plots) always draws. A lane's y
         // value means nothing to read: a plot with lanes shows the x line only.
         const bool show_cursor = pointer_here || cursor_set_by_app;
+        const bool cell_tooltip = pointer_here && kinds && kinds->hovered_cell.get().has_value();
         if (show_cursor && lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
-        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t);
+        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !cell_tooltip);
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own

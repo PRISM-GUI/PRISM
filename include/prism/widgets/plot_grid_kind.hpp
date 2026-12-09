@@ -54,7 +54,16 @@ struct GridDrawCache {
     std::vector<float> values;            // per texel, row-major: what resample() wrote
     std::vector<std::uint32_t> rgba;      // per texel: values coloured
     GridScratch scratch;
-    std::shared_ptr<const Image> image;   // rgba as drawn; replaced when a texel changes
+    // Two images take turns: the one the last frame showed is still held by its snapshot (and
+    // maybe the render thread), so the other is rewritten in place (Image::rewrite). `pending`:
+    // the rows changed since that image was last written, which its next rewrite marks dirty.
+    struct Buffer {
+        std::shared_ptr<const Image> image;
+        std::pair<int, int> pending{0, 0};
+    };
+    std::array<Buffer, 2> buffers;
+    std::size_t shown = 0;                // the buffer drawn
+    const std::shared_ptr<const Image>& image() const { return buffers[shown].image; }
     std::shared_ptr<const Image> gradient;   // the colour bar's map, 1 x 256
     std::pair<float, float> range{0.f, 1.f};  // in the displayed unit (dB for Log)
     std::uint64_t revision = 0;           // the source's when the texels were last brought up to date
@@ -146,7 +155,6 @@ struct GridKind {
     {
         if (source->rows() == 0 || source->bins() == 0) {   // nothing yet (a live grid before its first row)
             cache.valid = false;
-            cache.image.reset();
             return;
         }
         const GridPlan plan = grid_detail::plan_update(cache, map, style.orientation, change(cache));
@@ -178,7 +186,7 @@ struct GridKind {
         if (!std::isfinite(v)) return std::nullopt;
         const auto [r0, r1] = row_ext(*row);
         const auto [b0, b1] = bin_ext(*bin);
-        CellHit h{.row = *row, .bin = *bin, .value = v};
+        CellHit h{.row = *row, .bin = *bin, .value = v, .pointer_x = px, .pointer_y = py};
         std::tie(h.x0, h.x1, h.y0, h.y1) = time_x ? std::tuple{r0, r1, b0, b1} : std::tuple{b0, b1, r0, r1};
         return h;
     }

@@ -1,5 +1,6 @@
 #include <prism/widgets/plot_grid.hpp>
 #include <algorithm>
+#include <atomic>
 #include <numeric>
 
 namespace prism::plot {
@@ -80,11 +81,17 @@ void clamp_ends(std::vector<double>& ends, const std::vector<double>& starts)
     }
 }
 
+std::uint64_t next_revision()
+{
+    static std::atomic<std::uint64_t> last{0};
+    return last.fetch_add(1, std::memory_order_relaxed) + 1;
+}
+
 }  // namespace
 
 Grid::Grid(std::vector<double> row_starts, std::vector<double> bin_edges, std::vector<float> values,
            GridOptions options)
-    : error_(check(row_starts, bin_edges, values, options))
+    : revision_(next_revision()), error_(check(row_starts, bin_edges, values, options))
 {
     if (!ok()) return;
     const auto order = order_by_start(row_starts);

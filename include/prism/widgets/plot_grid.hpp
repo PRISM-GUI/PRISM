@@ -78,7 +78,9 @@ struct GridOptions {
     double max_gap = std::numeric_limits<double>::infinity();
 };
 
-// Rows at explicit, possibly uneven times over bins with explicit edges. Immutable.
+// Rows at explicit, possibly uneven times over bins with explicit edges. Immutable: an app that
+// shares one with a plot (add_grid(shared_ptr)) changes it by assigning a new Grid, then
+// notify()s the plot. Each constructed Grid has its own revision, so caches notice.
 // `values` is row-major in the caller's row order; rows are sorted by start together with their
 // values. Bin edges must be finite and strictly increasing: they are rejected, not sorted,
 // because sorting edges would detach the values from their bins. A rejected grid is empty and
@@ -97,9 +99,10 @@ class Grid {
     std::pair<double, double> row_extent(std::size_t r) const { return {starts_[r], ends_[r]}; }
     std::pair<double, double> bin_extent(std::size_t b) const { return {edges_[b], edges_[b + 1]}; }
     float value(std::size_t r, std::size_t b) const { return values_[r * bins() + b]; }
-    std::uint64_t revision() const { return 0; }
+    std::uint64_t revision() const { return revision_; }
 
   private:
+    std::uint64_t revision_ = 0;
     GridError error_ = GridError::None;
     std::vector<double> starts_;
     std::vector<double> ends_;

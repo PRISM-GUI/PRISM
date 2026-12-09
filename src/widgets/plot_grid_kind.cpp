@@ -151,18 +151,69 @@ void colorize_window(GridDrawCache& c, const PixelWindow& w, const GridStyle& s)
                  std::span<std::uint32_t>(c.rgba).subspan(r * cols + c0, c1 - c0));
 }
 
-// simplify: a new image (one allocation of the texels' size) each time a texel changes; images
-// are immutable and backends key their uploads by id, so a buffer cannot be refilled in place
-// without a render-layer change. Upgrade: an image whose last holder may rewrite it under a new
-// id (two buffers alternating), or an updatable image with dirty rows (partial texture upload).
-void make_image(GridDrawCache& c)
+// The image rows this frame changed: all of them, unless only strips of rows were recoloured in
+// place (a waterfall whose view stayed put).
+std::pair<int, int> changed_rows(const GridDrawCache& c, const GridPlan& plan, bool recoloured_all, GridOrientation o)
+{
+    const int rows = int(c.lattice.rows);
+    if (recoloured_all || plan.full || plan.shift != 0 || o == GridOrientation::TimeX) return {0, rows};
+    const int head = int(plan.head), tail = int(plan.tail);
+    return {head > 0 ? 0 : tail, tail < rows ? rows : head};
+}
+
+std::pair<int, int> merged(std::pair<int, int> a, std::pair<int, int> b)
+{
+    if (a.first >= a.second) return b;
+    if (b.first >= b.second) return a;
+    return {std::min(a.first, b.first), std::max(a.second, b.second)};
+}
+
+bool fits(const std::shared_ptr<const Image>& img, const GridLattice& l)
+{
+    return img && img->width() == int(l.cols) && img->height() == int(l.rows) && img->format() == PixelFormat::rgba8888;
+}
+
+void copy_rows(std::span<std::uint8_t> px, const std::vector<std::uint32_t>& rgba, std::size_t cols,
+               std::pair<int, int> rows)
+{
+    const std::size_t row_bytes = cols * sizeof(std::uint32_t);
+    for (int r = rows.first; r < rows.second; ++r)
+        std::memcpy(px.data() + std::size_t(r) * row_bytes, rgba.data() + std::size_t(r) * cols, row_bytes);
+}
+
+std::shared_ptr<const Image> new_image(GridDrawCache& c)
 {
     std::vector<std::uint8_t> bytes(c.rgba.size() * sizeof(std::uint32_t));
     std::memcpy(bytes.data(), c.rgba.data(), bytes.size());
-    if (auto img = Image::from_rgba(int(c.lattice.cols), int(c.lattice.rows), std::move(bytes))) {
-        c.image = *img;
-        ++c.images_made;
+    auto img = Image::from_rgba(int(c.lattice.cols), int(c.lattice.rows), std::move(bytes));
+    if (!img) return nullptr;
+    ++c.images_made;
+    return *img;
+}
+
+// Shows the texels: rewrites the buffer nobody else holds in place (dirty: the rows changed since
+// it was last written), else makes a new image (the first frames, a resize, a render thread
+// holding both).
+// simplify: the texels are logical pixels; at 2x they are upscaled (filtered) by the backend.
+// One texel per device pixel needs the device scale in the canvas, which the widget tree does
+// not pass down yet.
+void show_texels(GridDrawCache& c, std::pair<int, int> changed)
+{
+    for (auto& b : c.buffers) b.pending = merged(b.pending, changed);
+    const std::size_t other = 1 - c.shown;
+    for (std::size_t i : {other, c.shown}) {
+        GridDrawCache::Buffer& b = c.buffers[i];
+        if (!fits(b.image, c.lattice)) continue;
+        const bool wrote = Image::rewrite(b.image, b.pending.first, b.pending.second, [&](std::span<std::uint8_t> px) {
+            copy_rows(px, c.rgba, c.lattice.cols, b.pending);
+        });
+        if (!wrote) continue;
+        b.pending = {0, 0};
+        c.shown = i;
+        return;
     }
+    c.buffers[other] = {new_image(c), {0, 0}};
+    c.shown = other;
 }
 
 std::string value_text(const GridStyle& s, double v)
@@ -202,7 +253,6 @@ GridPlan plan_update(GridDrawCache& c, const PlotMapping& map, GridOrientation o
     const GridLattice fresh = fresh_lattice(map);
     if (!fresh.usable()) {
         c.valid = false;
-        c.image.reset();
         return GridPlan{.full = false, .none = true};
     }
     const bool time_x = o == GridOrientation::TimeX;
@@ -238,13 +288,13 @@ void finish_image(GridDrawCache& c, const GridPlan& plan, const GridStyle& s, Gr
     if (recolour_all) colorize(c.values, s.scale, range, s.map, c.rgba);
     else
         for (const PixelWindow& w : windows(plan, c.lattice, o)) colorize_window(c, w, s);
-    make_image(c);
+    show_texels(c, changed_rows(c, plan, recolour_all, o));
 }
 
 void draw_image(DrawList& dl, const GridDrawCache& c)
 {
-    if (!c.valid || !c.image) return;
-    dl.image(c.image, Rect{c.image_at, Size{Width{float(c.lattice.cols)}, Height{float(c.lattice.rows)}}});
+    if (!c.valid || !c.image()) return;
+    dl.image(c.image(), Rect{c.image_at, Size{Width{float(c.lattice.cols)}, Height{float(c.lattice.rows)}}});
 }
 
 std::shared_ptr<const Image> gradient_image(ColorMap map)

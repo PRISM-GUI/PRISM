@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 #include <prism/widgets/plot.hpp>
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstring>
@@ -94,8 +95,8 @@ Expected full_resample(const S& g, const GridDrawCache& c, const GridStyle& styl
 
 bool image_holds(const GridDrawCache& c)
 {
-    if (!c.image) return false;
-    const auto px = c.image->pixels();
+    if (!c.image()) return false;
+    const auto px = c.image()->pixels();
     return px.size() == c.rgba.size() * 4 && std::memcmp(px.data(), c.rgba.data(), px.size()) == 0;
 }
 
@@ -257,8 +258,8 @@ TEST_CASE("NaN cells are transparent, not the low end of the map; an empty grid 
     GridDrawCache cache;
     DrawList dl;
     kind.draw(dl, mapping({0, 2}, {0, 1}, 20, 10), Theme{}, cache);
-    REQUIRE(cache.image);
-    const auto px = cache.image->pixels();
+    REQUIRE(cache.image());
+    const auto px = cache.image()->pixels();
     const std::size_t cols = cache.lattice.cols;
     CHECK(px[(5 * cols + 2) * 4 + 3] == 0);     // in row 0's half
     CHECK(px[(5 * cols + 15) * 4 + 3] == 255);  // in row 1's half
@@ -288,7 +289,7 @@ TEST_CASE("bad values and extreme zoom: no crash, no division by zero")
     DrawList dl;
     one.draw(dl, mapping({0, 1}, {0, 1}, 20, 10), Theme{}, cache);
     CHECK(cache.range.first == cache.range.second);   // all cells equal: the middle colour, no NaN
-    CHECK(cache.image->pixels()[3] == 255);
+    CHECK(cache.image()->pixels()[3] == 255);
 }
 
 TEST_CASE("a steady plot reuses its image: 100 unchanged frames allocate none")
@@ -301,18 +302,20 @@ TEST_CASE("a steady plot reuses its image: 100 unchanged frames allocate none")
     for (int i = 0; i < 100; ++i) CHECK(images_of(rig.draw(plot)).front()->image == first);
 }
 
-TEST_CASE("a live grid: one image per frame that brings rows, the counter says how many")
+TEST_CASE("a live grid rewrites its image in place for each frame that brings rows")
 {
     Waterfall wf{.bins = 8, .history = 100, .style = {}, .w = 100, .h = 40};
     wf.push(50);
     wf.draw();
     const std::size_t before = wf.cache.images_made;
+    const std::uint64_t v0 = wf.cache.image()->version();
     for (int i = 0; i < 20; ++i) {
         wf.push(1);
         wf.draw();
-        wf.draw();   // no new row: no new image
+        wf.draw();   // no new row: nothing written
     }
-    CHECK(wf.cache.images_made - before == 20);
+    CHECK(wf.cache.images_made == before);
+    CHECK(wf.cache.image()->version() - v0 == 20);
 }
 
 // ---- The scroll fast path ----
@@ -537,4 +540,223 @@ TEST_CASE("a live grid in a plot: follows new rows while x auto-fits, a pan stop
 
     rig.send(plot, KeyPress{keys::m, 0});
     CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(40.0));
+}
+
+// ---- Fix round 1 ----
+
+TEST_CASE("a live plot rewrites its images in place: no new image in steady state, even while the last frame is held")
+{
+    PlotRig rig;
+    PlotModel plot;
+    auto live = std::make_shared<LiveGrid>(16, 100, 1.0);
+    plot.add_grid(live);
+    std::vector<float> row(16);
+    double x = 0.0;
+    std::vector<const Image*> seen;
+    std::vector<std::uint64_t> ids;
+    DrawList held;   // the previous frame, as a snapshot or the render thread holds it
+    for (int frame = 0; frame < 100; ++frame) {
+        for (std::size_t b = 0; b < row.size(); ++b) row[b] = float((frame * 3 + int(b)) % 7);
+        live->push(row, x++);
+        live->drain();
+        plot.notify();
+        DrawList dl = rig.draw(plot);
+        const auto imgs = images_of(dl);
+        REQUIRE(!imgs.empty());
+        const Image* img = imgs.front()->image.get();
+        if (std::find(seen.begin(), seen.end(), img) == seen.end()) seen.push_back(img);
+        held = std::move(dl);
+    }
+    CHECK(seen.size() <= 2);   // two buffers take turns
+}
+
+TEST_CASE("a rewritten grid image names the rows it changed, and holds the new texels")
+{
+    Waterfall wf{.bins = 8, .history = 40, .style = {.orientation = GridOrientation::FrequencyX}, .w = 30, .h = 40};
+    wf.push(40);
+    wf.draw();
+    const Image* first = wf.cache.image().get();   // a raw pointer: a shared copy would block the rewrite
+    const auto v0 = first->version();
+    wf.push(1);
+    wf.draw();
+    REQUIRE(wf.cache.image().get() == first);   // nothing else held it: rewritten in place
+    CHECK(first->version() > v0);
+    CHECK(image_holds(wf.cache));
+    const auto [a, b] = first->dirty_rows();
+    CHECK(a == 0);
+    CHECK(b == int(wf.cache.lattice.rows));   // the rows moved down: all of them changed
+    CHECK(wf.cache.images_made == 1);
+}
+
+TEST_CASE("set_grid_style keeps the slot and the draw order, and redraws with the new style")
+{
+    PlotRig rig;
+    PlotModel plot;
+    const std::size_t grid = plot.add_grid(even(4, 3), {.map = ColorMap::Grey, .color_bar = false});
+    const auto pixels = [&] {
+        const auto img = images_of(rig.draw(plot)).front()->image;
+        return std::vector<std::uint8_t>(img->pixels().begin(), img->pixels().end());
+    };
+    const auto grey = pixels();
+    CHECK(plot.set_grid_style(grid, {.map = ColorMap::Magma, .color_bar = false}));
+    CHECK(pixels() != grey);
+
+    const std::size_t spans = plot.add_spans(std::vector<Span>{{0.0, 1.0, 0, "s"}});
+    CHECK(plot.set_grid_style(grid, {}));
+    CHECK_FALSE(plot.set_grid_style(spans, {}));   // not a grid
+    CHECK_FALSE(plot.set_grid_style(9, {}));
+    REQUIRE(plot.spans_count() == 2);
+    CHECK_FALSE(plot.kinds()[grid].lanes());   // the grid kept its slot, the spans theirs
+    CHECK(plot.kinds()[spans].lanes());
+}
+
+TEST_CASE("hover near a cell edge reads the right cell with the colour bar's room, in a plot and a group panel")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_grid(even(4, 3));
+    rig.send(plot, MouseMove{plot.mapping(rig.bounds, rig.theme.measurer).to_pixel(3.05, 0.5)});
+    REQUIRE(plot.hovered_cell.get().has_value());
+    CHECK(plot.hovered_cell.get()->row == 3);
+
+    PlotGroup group;
+    auto& top = group.add_plot("a");
+    top.add_series(XYData{{0.0, 4.0}, {0.0, 1.0}}, SeriesStyle{});
+    auto& panel = group.add_plot("b");
+    panel.add_grid(even(4, 3));
+    group.x_range.set(AxisRange{0.0, 4.0, false});
+    rig.send(panel, MouseMove{panel.mapping(rig.bounds, rig.theme.measurer).to_pixel(2.95, 0.5)});
+    REQUIRE(panel.hovered_cell.get().has_value());
+    CHECK(panel.hovered_cell.get()->row == 2);
+}
+
+TEST_CASE("hover on a FrequencyX grid swaps rows and bins; a NaN cell gives no hit")
+{
+    PlotRig rig;
+    PlotModel plot;
+    EvenGrid g = even(4, 3);
+    g.values[1 * 3 + 2] = nan_v;   // row 1, bin 2
+    plot.add_grid(g, {.orientation = GridOrientation::FrequencyX});
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    rig.send(plot, MouseMove{map.to_pixel(0.5, 2.5)});   // x = bin 0, y = row 2
+    REQUIRE(plot.hovered_cell.get().has_value());
+    CHECK(plot.hovered_cell.get()->row == 2);
+    CHECK(plot.hovered_cell.get()->bin == 0);
+    CHECK(plot.hovered_cell.get()->value == 20.0);
+    rig.send(plot, MouseMove{map.to_pixel(2.5, 1.5)});
+    CHECK_FALSE(plot.hovered_cell.get().has_value());
+}
+
+TEST_CASE("a large cell's tooltip sits by the pointer, and the crosshair drops its label meanwhile")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_grid(EvenGrid{.row_count = 1, .bin_count = 1, .values = {5.f}}, {.color_bar = false});
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    const Point at = map.to_pixel(0.3, 0.3);   // the cell covers the whole plot
+    rig.send(plot, MouseMove{at});
+    REQUIRE(plot.hovered_cell.get().has_value());
+    const DrawList dl = rig.draw(plot);
+    const TextCmd* tip = nullptr;
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<TextCmd>(&c); t && t->text.find(": 5") != std::string::npos) tip = t;
+    REQUIRE(tip);
+    CHECK(std::abs((tip->origin.y - at.y).raw()) < 40.f);
+    CHECK(std::abs((tip->origin.x - at.x).raw()) < 40.f);
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<TextCmd>(&c)) CHECK(t->text.front() != '(');   // no "(x, y)" label
+}
+
+TEST_CASE("a shared grid the app changes redraws: an EvenGrid with its version bumped, a Grid replaced")
+{
+    const auto m = mapping({0, 2}, {0, 1}, 20, 10);
+    auto even_grid = std::make_shared<EvenGrid>(even(2, 1));
+    GridKind<EvenGrid> even_kind{even_grid, {}};
+    GridDrawCache even_cache;
+    DrawList dl;
+    even_kind.draw(dl, m, Theme{}, even_cache);
+    even_grid->values = {100.f, 200.f};
+    ++even_grid->version;
+    even_kind.draw(dl, m, Theme{}, even_cache);
+    CHECK(even_cache.range.second == 200.f);
+
+    auto grid = std::make_shared<Grid>(std::vector<double>{0.0, 1.0}, std::vector<double>{0.0, 1.0},
+                                       std::vector<float>{1.f, 2.f});
+    GridKind<Grid> kind{grid, {}};
+    GridDrawCache cache;
+    kind.draw(dl, m, Theme{}, cache);
+    CHECK(cache.range.second == 2.f);
+    *grid = Grid{{0.0, 1.0}, {0.0, 1.0}, {10.f, 30.f}};   // a Grid is immutable: the app replaces it
+    kind.draw(dl, m, Theme{}, cache);
+    CHECK(cache.range.second == 30.f);
+}
+
+namespace {
+struct CountingMeasurer : TextMeasurer {
+    mutable std::size_t probes = 0;   // colour bar probe labels measured
+    float width(std::string_view s, float size, FontStyle) const override
+    {
+        if (s.find("888") != std::string_view::npos) ++probes;
+        return 0.6f * size * float(s.size());
+    }
+};
+}  // namespace
+
+TEST_CASE("the colour bar's room is measured once, not on every draw and event of every panel")
+{
+    PlotRig rig;
+    CountingMeasurer m;
+    rig.theme.measurer = &m;
+    PlotGroup group;
+    std::vector<PlotPanel*> panels;
+    for (int i = 0; i < 3; ++i) {
+        panels.push_back(&group.add_plot("p"));
+        panels.back()->add_grid(even(4, 3));
+    }
+    for (auto* p : panels) rig.draw(*p);
+    const std::size_t first = m.probes;
+    CHECK(first > 0);
+    for (int frame = 0; frame < 5; ++frame)
+        for (auto* p : panels) {
+            rig.draw(*p);
+            rig.send(*p, MouseMove{Point{X{100}, Y{100}}});
+        }
+    CHECK(m.probes == first);
+    panels[1]->set_grid_style(0, {.value_format = [](double v) { return fmt::format("{:.0f} 888", v); }});
+    rig.draw(*panels[0]);
+    CHECK(m.probes > first);   // a new style is measured again
+}
+
+TEST_CASE("two images taking turns each catch up on the rows changed while the other was shown")
+{
+    for (auto o : {GridOrientation::FrequencyX, GridOrientation::TimeX}) {
+        CAPTURE(int(o));
+        Waterfall wf{.bins = 8, .history = 60, .style = {.orientation = o}, .w = 40, .h = 50};
+        wf.push(20);
+        // Panned to a view that reaches past the newest row: each new row lands in view and
+        // changes a strip, and nothing scrolls.
+        const AxisRange time{1005.0, 1020.0, false}, bins{100.0, 116.0, false};   // the oldest row off view
+        const PlotMapping frozen = o == GridOrientation::TimeX ? mapping(time, bins, 40, 50) : mapping(bins, time, 40, 50);
+        DrawList held;                         // the frame before, as a snapshot holds it
+        std::vector<const Image*> seen;
+        for (int frame = 0; frame < 12; ++frame) {
+            if (frame == 6) {   // an outlier widens the value range: every texel is recoloured once
+                REQUIRE(wf.grid->push(std::vector<float>(wf.bins, 500.f), 1000.0 + 0.5 * double(wf.pushed++)));
+                wf.grid->drain();
+            } else {
+                wf.push(1);
+            }
+            DrawList dl;
+            wf.kind.draw(dl, frozen, Theme{}, wf.cache);
+            REQUIRE(image_holds(wf.cache));
+            const auto [a, b] = wf.cache.image()->dirty_rows();
+            const bool recoloured = frame == 6 || frame == 7;   // the outlier's frame, in each image
+            if (frame > 2 && !recoloured && o == GridOrientation::FrequencyX)
+                CHECK(b - a < int(wf.cache.lattice.rows));   // a strip
+            if (std::find(seen.begin(), seen.end(), wf.cache.image().get()) == seen.end())
+                seen.push_back(wf.cache.image().get());
+            held = std::move(dl);
+        }
+        CHECK(seen.size() == 2);
+    }
 }

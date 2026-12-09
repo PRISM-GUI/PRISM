@@ -255,10 +255,20 @@ click or the M key follows again. The hover tooltip reads "x — y: value" and s
 a pixel, the orientation (time on x, or frequency on x with the newest row on top) and the
 formatters. In a group, every panel takes the widest right margin, so plot areas stay aligned.
 
+`add_grid` returns the grid's slot. `set_grid_style(slot, style)` changes its style in place, for
+example from a colour map picker: the slot and the draw order stay. A grid the app shares and
+changes is redrawn after `notify()` once the source says it changed: bump an `EvenGrid`'s
+`version`, or assign a new `Grid` (a `Grid` is immutable). Each frame that brings rows rewrites
+the grid's image in place, and the backends upload only the rows that changed.
+
 ```cpp
 auto rows = std::make_shared<plot::LiveGrid>(/*bins*/ 1024, /*history*/ 400, /*dx*/ 1.0 / 60);
-waterfall.add_grid(rows, {.scale = {.kind = plot::ValueScale::Log, .already_db = true},
-                          .orientation = plot::GridOrientation::FrequencyX});
+const std::size_t slot = waterfall.add_grid(
+    rows, {.scale = {.kind = plot::ValueScale::Log, .already_db = true},
+           .orientation = plot::GridOrientation::FrequencyX});
+// later, from a control:
+waterfall.set_grid_style(slot, {.map = plot::ColorMap::Viridis,
+                                .orientation = plot::GridOrientation::FrequencyX});
 ```
 
 ## Plot groups

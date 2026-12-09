@@ -615,8 +615,9 @@ void draw_series(DrawList& dl, const PlotMapping& map, const SeriesRange& series
     }
 }
 
+// `label`: the "(x, y)" box by the crosshair; off while another tooltip (a grid cell's) is shown.
 inline void draw_cursor(DrawList& dl, const PlotMapping& map,
-                        const CursorState& cursor, const Theme& t)
+                        const CursorState& cursor, const Theme& t, bool label = true)
 {
     if (!cursor.visible) return;
 
@@ -627,15 +628,16 @@ inline void draw_cursor(DrawList& dl, const PlotMapping& map,
             Point{px.x, map.bottom()}, crosshair_color, 1.f);
     dl.line(Point{map.left(), px.y},
             Point{map.right(), px.y}, crosshair_color, 1.f);
+    if (!label) return;
 
-    auto label = fmt::format("({:.4g}, {:.4g})", cursor.data_x, cursor.data_y);
+    auto text = fmt::format("({:.4g}, {:.4g})", cursor.data_x, cursor.data_y);
     X tx = px.x + DX{10.f};
     Y ty = px.y - DY{20.f};
     if (tx + DX{120.f} > map.right()) tx = px.x - DX{130.f};
     if (ty < map.top()) ty = px.y + DY{10.f};
 
     dl.filled_rect(Rect{Point{tx - DX{2.f}, ty - DY{2.f}}, Size{Width{120.f}, Height{18.f}}}, t.surface);
-    dl.text(std::move(label), Point{tx, ty}, label_font_size, t.text);
+    dl.text(std::move(text), Point{tx, ty}, label_font_size, t.text);
 }
 
 inline void draw_vertical_cursor(DrawList& dl, const PlotMapping& map,

@@ -188,6 +188,7 @@ struct CellHit {
     std::size_t bin = 0;
     double value = 0.0;
     double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+    double pointer_x = 0.0, pointer_y = 0.0;   // where the pointer was, in data: the tooltip's anchor
     bool operator==(const CellHit&) const = default;
 };
 
