@@ -4,11 +4,13 @@
 
 #include <prism/text/syntax.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace prism::text;
@@ -141,16 +143,38 @@ TEST_CASE("keywords do not start inside a word") {
     CHECK(f.spans("if(x)") == std::vector<Span>{Span{0, 2, Style::keyword}});
 }
 
-TEST_CASE("a 100,000-character line highlights in under one second") {
+namespace {
+std::string repeated_to(std::string_view unit, std::size_t size)
+{
+    std::string out;
+    while (out.size() < size) out += unit;
+    return out;
+}
+
+std::chrono::nanoseconds best_of_three(const auto& run)
+{
+    auto best = std::chrono::nanoseconds::max();
+    for (int i = 0; i < 3; ++i) {
+        const auto start = std::chrono::steady_clock::now();
+        run();
+        best = std::min(best, std::chrono::steady_clock::now() - start);
+    }
+    return best;
+}
+} // namespace
+
+// Four times the text must take about four times as long, not sixteen: the growth is measured
+// rather than a fixed time, which a loaded machine or a slow build would exceed (it did, in a
+// parallel `meson test --repeat`: 0.8 s alone, 1.6 s under load, against a 1 s limit).
+TEST_CASE("highlighting a very long line takes time linear in its length") {
     const Fixture f;
-    const std::string word(100000, 'a');
-    std::string mixed;
-    while (mixed.size() < 100000) mixed += "ab = 12; ";
-    const auto start = std::chrono::steady_clock::now();
-    f.spans(word);
-    f.spans(mixed);
-    const auto elapsed = std::chrono::steady_clock::now() - start;
-    CHECK(elapsed < std::chrono::seconds(1));
+    const auto time_of = [&](std::size_t size) {
+        const std::string word(size, 'a');
+        const std::string mixed = repeated_to("ab = 12; ", size);
+        return best_of_three([&] { f.spans(word); f.spans(mixed); });
+    };
+    const auto small = time_of(25000), large = time_of(100000);
+    CHECK(large < 10 * small);
 }
 
 TEST_CASE("IncludeRules from another definition") {
