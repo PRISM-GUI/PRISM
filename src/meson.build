@@ -105,6 +105,8 @@ prism_lib_sources = [
   'widgets/plot.cpp',
   'widgets/plot_render.cpp',
   'widgets/plot_spans.cpp',
+  'widgets/plot_colormap.cpp',
+  'widgets/plot_colormap_tables.cpp',
   'widgets/plot_grid.cpp',
   'widgets/plot_timeline.cpp',
   'widgets/plot_flame.cpp',

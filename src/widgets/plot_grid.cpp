@@ -100,6 +100,74 @@ Grid::Grid(std::vector<double> row_starts, std::vector<double> bin_edges, std::v
     }
 }
 
+LiveGrid::LiveGrid(std::size_t bins, std::size_t history, double dx, double y0, double dy)
+    : bins_(bins), history_(history), dx_(dx), y0_(y0), dy_(dy)
+{
+    if (!ok()) return;
+    for (Ring* r : {&ring_, &staged_, &spare_}) {
+        r->values.assign(history * bins, 0.f);
+        r->xs.assign(history, 0.0);
+    }
+}
+
+bool LiveGrid::push(std::span<const float> row, double x)
+{
+    if (!ok() || row.size() != bins_ || !std::isfinite(x)) return false;
+    const std::lock_guard lock(mutex_);
+    x = std::max(x, staged_last_x_);
+    staged_last_x_ = x;
+    const bool full = staged_.count == history_;
+    const std::size_t s = (staged_.head + staged_.count) % history_;
+    std::ranges::copy(row, staged_.values.begin() + std::ptrdiff_t(s * bins_));
+    staged_.xs[s] = x;
+    if (full) {
+        staged_.head = (staged_.head + 1) % history_;
+        ++dropped_;
+    } else {
+        ++staged_.count;
+    }
+    return true;
+}
+
+void LiveGrid::append(const Ring& staged)
+{
+    for (std::size_t i = 0; i < staged.count; ++i) {
+        const std::size_t from = (staged.head + i) % history_;
+        const std::size_t to = applied_ % history_;
+        const auto first = staged.values.begin() + std::ptrdiff_t(from * bins_);
+        std::copy(first, first + std::ptrdiff_t(bins_), ring_.values.begin() + std::ptrdiff_t(to * bins_));
+        ring_.xs[to] = staged.xs[from];
+        ++applied_;
+    }
+}
+
+std::size_t LiveGrid::drain()
+{
+    if (!ok()) return 0;
+    {
+        const std::lock_guard lock(mutex_);
+        std::swap(staged_, spare_);
+    }
+    const std::size_t n = spare_.count;
+    append(spare_);
+    spare_.head = 0;
+    spare_.count = 0;
+    return n;
+}
+
+std::uint64_t LiveGrid::dropped() const
+{
+    const std::lock_guard lock(mutex_);
+    return dropped_;
+}
+
+std::pair<double, double> LiveGrid::row_extent(std::size_t r) const
+{
+    const double x = ring_.xs[slot(r)];
+    const double next = r + 1 < rows() ? ring_.xs[slot(r + 1)] : std::numeric_limits<double>::infinity();
+    return {x, std::min(x + dx_, next)};
+}
+
 namespace grid_detail {
 
 std::size_t pixel_count(float extent)

@@ -3,7 +3,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <algorithm>
 #include <limits>
+#include <mutex>
 #include <span>
 #include <utility>
 #include <vector>
@@ -103,6 +105,72 @@ class Grid {
     std::vector<double> ends_;
     std::vector<double> edges_;
     std::vector<float> values_;
+};
+
+// A waterfall's data: the last `history` rows of `bins` values, rows pushed from any thread.
+// Row i (0 is the oldest) spans [x, x + dx] from the x it was pushed with, cut short at the next
+// row's x, so rows never overlap. Bin b spans [y0 + b*dy, y0 + (b+1)*dy]. x must not decrease
+// (a smaller one is raised to the previous). A grid with no bins, no history or a step not finite
+// and positive is empty and push() refuses.
+//
+// Threads. push() is lossless and ordered: it stages the row in a ring of `history` rows under a
+// mutex held for one row copy, and never waits for the UI. drain(), called on the UI thread,
+// swaps the staging ring out (O(1) under the lock) and appends its rows to the ring that rows(),
+// value() and the resampler read, so those need no lock and must run on the thread that drains.
+// If the UI falls behind by more than `history` rows, the oldest staged rows are overwritten
+// (dropped() counts them): the ring would have overwritten them anyway. Memory is bounded at about
+// 3 x history x bins floats; no allocation per pushed row.
+// simplify: a mutex, not a lock-free queue: mpsc_queue allocates per row and cannot drop its
+// oldest. A producer that must never touch a lock upgrades to an SPSC ring of fixed rows.
+class LiveGrid {
+  public:
+    LiveGrid(std::size_t bins, std::size_t history, double dx, double y0 = 0.0, double dy = 1.0);
+
+    // Any thread. False (nothing staged) when `row` is not `bins` long or `x` is not finite.
+    bool push(std::span<const float> row, double x);
+
+    // UI thread. Moves staged rows into the ring; returns how many arrived.
+    std::size_t drain();
+
+    // Rows pushed and applied by drain() so far (not counting dropped ones): scroll decisions
+    // compare it with an earlier value.
+    std::uint64_t revision() const { return applied_; }
+    // Rows applied since `revision`; 0 for a revision from the future.
+    std::size_t appended_since(std::uint64_t revision) const { return applied_ > revision ? std::size_t(applied_ - revision) : 0; }
+    // Staged rows overwritten before drain() saw them.
+    std::uint64_t dropped() const;
+
+    bool ok() const { return bins_ > 0 && history_ > 0 && std::isfinite(dx_) && dx_ > 0.0 && std::isfinite(y0_) && std::isfinite(dy_) && dy_ > 0.0; }
+    std::size_t rows() const { return ok() ? std::size_t(std::min<std::uint64_t>(applied_, history_)) : 0; }
+    std::size_t bins() const { return ok() ? bins_ : 0; }
+    std::pair<double, double> row_extent(std::size_t r) const;
+    std::pair<double, double> bin_extent(std::size_t b) const { return {y0_ + double(b) * dy_, y0_ + double(b + 1) * dy_}; }
+    float value(std::size_t r, std::size_t b) const { return ring_.values[slot(r) * bins_ + b]; }
+
+  private:
+    struct Ring {
+        std::vector<float> values;
+        std::vector<double> xs;
+        std::size_t head = 0;
+        std::size_t count = 0;
+    };
+
+    std::size_t slot(std::size_t r) const { return (applied_ > history_ ? applied_ % history_ + r : r) % history_; }
+    void append(const Ring& staged);
+
+    std::size_t bins_;
+    std::size_t history_;
+    double dx_;
+    double y0_;
+    double dy_;
+    Ring ring_;
+    std::uint64_t applied_ = 0;
+
+    mutable std::mutex mutex_;
+    Ring staged_;
+    Ring spare_;
+    double staged_last_x_ = -std::numeric_limits<double>::infinity();
+    std::uint64_t dropped_ = 0;
 };
 
 // Reusable index ranges per pixel column and row, so resampling every frame does not allocate.

@@ -1,7 +1,11 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
+#include <prism/widgets/plot_colormap.hpp>
 #include <prism/widgets/plot_grid.hpp>
+#include <thread>
+#include <array>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <vector>
 
@@ -359,4 +363,235 @@ TEST_CASE("duplicate row starts: the earlier one is zero wide but still read")
     CHECK(g.row_extent(0) == std::pair<double, double>(0.0, 0.0));
     CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Mean)[0] == 3.f);
     CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Max)[0] == 4.f);
+}
+
+TEST_CASE("viridis endpoints and midpoint match the published table")
+{
+    CHECK(color_at(ColorMap::Viridis, 0.f) == Color{68, 1, 84, 255});
+    CHECK(color_at(ColorMap::Viridis, 1.f) == Color{253, 231, 37, 255});
+    CHECK(color_at(ColorMap::Viridis, 128.f / 255.f) == Color{33, 145, 140, 255});
+    CHECK(color_at(ColorMap::Magma, 0.f) == Color{0, 0, 4, 255});
+    CHECK(color_at(ColorMap::Inferno, 1.f) == Color{252, 255, 164, 255});
+}
+
+TEST_CASE("t outside 0..1 or NaN is clamped")
+{
+    CHECK(color_at(ColorMap::Viridis, -3.f) == color_at(ColorMap::Viridis, 0.f));
+    CHECK(color_at(ColorMap::Viridis, 9.f) == color_at(ColorMap::Viridis, 1.f));
+    CHECK(color_at(ColorMap::Viridis, nanf_v) == color_at(ColorMap::Viridis, 0.f));
+}
+
+TEST_CASE("grey and diverging maps")
+{
+    CHECK(color_at(ColorMap::Grey, 0.f) == Color{0, 0, 0, 255});
+    CHECK(color_at(ColorMap::Grey, 1.f) == Color{255, 255, 255, 255});
+    const Color lo = color_at(ColorMap::Diverging, 0.f);
+    const Color mid = color_at(ColorMap::Diverging, 0.5f);
+    const Color hi = color_at(ColorMap::Diverging, 1.f);
+    CHECK(lo.b > lo.r);
+    CHECK(mid == Color{255, 255, 255, 255});
+    CHECK(hi.r > hi.b);
+}
+
+TEST_CASE("log scale: 1 is 0 dB, 100 is 20 dB, 0 and negatives hit the floor, never -inf")
+{
+    const ValueScale log{.kind = ValueScale::Log};
+    CHECK(scale_value(log, 1.f) == doctest::Approx(0.f));
+    CHECK(scale_value(log, 100.f) == doctest::Approx(20.f));
+    CHECK(scale_value(log, 0.f) == db_floor);
+    CHECK(scale_value(log, -5.f) == db_floor);
+    CHECK(std::isfinite(scale_value(log, 1e-30f)));
+    CHECK(is_nan(scale_value(log, nanf_v)));
+    const ValueScale already{.kind = ValueScale::Log, .already_db = true};
+    CHECK(scale_value(already, -30.f) == -30.f);
+    CHECK(scale_value(ValueScale{}, 42.f) == 42.f);
+}
+
+TEST_CASE("auto range is min/max of the finite scaled values")
+{
+    const std::vector<float> v{3.f, nanf_v, -2.f, inff_v, 8.f};
+    CHECK(value_range(v, ValueScale{}) == std::pair<float, float>(-2.f, 8.f));
+    CHECK(value_range(std::vector<float>{1.f, 100.f}, ValueScale{.kind = ValueScale::Log})
+          == std::pair<float, float>(0.f, 20.f));
+    CHECK(value_range(std::vector<float>{nanf_v}, ValueScale{}) == std::pair<float, float>(0.f, 1.f));
+    CHECK(value_range(std::vector<float>{}, ValueScale{}) == std::pair<float, float>(0.f, 1.f));
+    CHECK(value_range(v, ValueScale{.range = std::pair<float, float>{0.f, 1.f}}) == std::pair<float, float>(0.f, 1.f));
+}
+
+namespace {
+Color unpack(std::uint32_t p)
+{
+    std::array<std::uint8_t, 4> b;
+    std::memcpy(b.data(), &p, 4);
+    return {b[0], b[1], b[2], b[3]};
+}
+}  // namespace
+
+TEST_CASE("colorize: range ends map to the ends, NaN and inf are transparent")
+{
+    const std::vector<float> v{0.f, 10.f, 5.f, nanf_v, inff_v};
+    std::vector<std::uint32_t> px(v.size());
+    colorize(v, ValueScale{}, {0.f, 10.f}, ColorMap::Viridis, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Viridis, 0.f));
+    CHECK(unpack(px[1]) == color_at(ColorMap::Viridis, 1.f));
+    CHECK(unpack(px[2]) == color_at(ColorMap::Viridis, 0.5f));
+    CHECK(unpack(px[3]).a == 0);
+    CHECK(unpack(px[4]).a == 0);
+}
+
+TEST_CASE("colorize: values outside the range clamp, a zero-width range gives the middle colour")
+{
+    const std::vector<float> v{-5.f, 50.f};
+    std::vector<std::uint32_t> px(2);
+    colorize(v, ValueScale{}, {0.f, 10.f}, ColorMap::Grey, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Grey, 0.f));
+    CHECK(unpack(px[1]) == color_at(ColorMap::Grey, 1.f));
+    colorize(v, ValueScale{}, {3.f, 3.f}, ColorMap::Viridis, px);
+    for (auto p : px) CHECK(unpack(p) == color_at(ColorMap::Viridis, 0.5f));
+}
+
+TEST_CASE("colorize: log scale colours by dB and ignores a short output")
+{
+    const std::vector<float> v{1.f, 100.f};
+    std::vector<std::uint32_t> px(2);
+    colorize(v, ValueScale{.kind = ValueScale::Log}, {0.f, 20.f}, ColorMap::Grey, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Grey, 0.f));
+    CHECK(unpack(px[1]) == color_at(ColorMap::Grey, 1.f));
+    std::vector<std::uint32_t> small(1, 7u);
+    colorize(v, ValueScale{}, {0.f, 1.f}, ColorMap::Grey, small);
+    CHECK(small[0] == 7u);
+}
+
+namespace {
+std::vector<float> row_of(std::size_t bins, float v) { return std::vector<float>(bins, v); }
+}  // namespace
+
+TEST_CASE("live grid: pushed rows appear after drain, rows extend from x by dx")
+{
+    LiveGrid g(3, 4, 0.5);
+    CHECK(g.rows() == 0);
+    CHECK(g.push(row_of(3, 1.f), 10.0));
+    CHECK(g.push(row_of(3, 2.f), 11.0));
+    CHECK(g.rows() == 0);
+    CHECK(g.drain() == 2);
+    REQUIRE(g.rows() == 2);
+    CHECK(g.bins() == 3);
+    CHECK(g.row_extent(0) == std::pair<double, double>(10.0, 10.5));
+    CHECK(g.row_extent(1) == std::pair<double, double>(11.0, 11.5));
+    CHECK(g.value(1, 2) == 2.f);
+    CHECK(g.drain() == 0);
+}
+
+TEST_CASE("live grid rejects rows of the wrong size or a non-finite x")
+{
+    LiveGrid g(3, 4, 1.0);
+    CHECK_FALSE(g.push(row_of(2, 1.f), 0.0));
+    CHECK_FALSE(g.push(row_of(3, 1.f), nanf_v));
+    CHECK_FALSE(g.push(row_of(3, 1.f), std::numeric_limits<double>::infinity()));
+    CHECK(g.drain() == 0);
+}
+
+TEST_CASE("live grid ring wraps after history rows and extents keep increasing")
+{
+    LiveGrid g(2, 3, 1.0);
+    for (int i = 0; i < 7; ++i) g.push(row_of(2, float(i)), double(i));
+    g.drain();
+    REQUIRE(g.rows() == 3);
+    for (std::size_t r = 0; r < 3; ++r) {
+        CHECK(g.value(r, 0) == float(4 + r));
+        CHECK(g.row_extent(r).first == double(4 + r));
+        if (r > 0) CHECK(g.row_extent(r).first > g.row_extent(r - 1).first);
+    }
+}
+
+TEST_CASE("live grid: a step shorter than dx keeps rows from overlapping")
+{
+    LiveGrid g(1, 4, 1.0);
+    g.push(row_of(1, 0.f), 0.0);
+    g.push(row_of(1, 1.f), 0.25);
+    g.drain();
+    CHECK(g.row_extent(0) == std::pair<double, double>(0.0, 0.25));
+    CHECK(g.row_extent(1) == std::pair<double, double>(0.25, 1.25));
+}
+
+TEST_CASE("live grid: appended_since counts rows applied since a revision")
+{
+    LiveGrid g(1, 8, 1.0);
+    const auto r0 = g.revision();
+    CHECK(g.appended_since(r0) == 0);
+    for (int i = 0; i < 5; ++i) g.push(row_of(1, 0.f), double(i));
+    g.drain();
+    CHECK(g.appended_since(r0) == 5);
+    const auto r1 = g.revision();
+    g.push(row_of(1, 0.f), 9.0);
+    g.drain();
+    CHECK(g.appended_since(r1) == 1);
+    CHECK(g.appended_since(g.revision()) == 0);
+    CHECK(g.appended_since(g.revision() + 10) == 0);
+}
+
+TEST_CASE("live grid: a consumer that falls behind loses the oldest pending rows, not the newest")
+{
+    LiveGrid g(1, 4, 1.0);
+    for (int i = 0; i < 10; ++i) g.push(row_of(1, float(i)), double(i));
+    CHECK(g.drain() == 4);
+    CHECK(g.dropped() == 6);
+    REQUIRE(g.rows() == 4);
+    for (std::size_t r = 0; r < 4; ++r) CHECK(g.value(r, 0) == float(6 + r));
+}
+
+TEST_CASE("live grid with no bins, no history or a bad step is empty and safe")
+{
+    LiveGrid none(0, 4, 1.0);
+    CHECK_FALSE(none.push(row_of(0, 1.f), 0.0));
+    CHECK(none.rows() == 0);
+    LiveGrid nohist(3, 0, 1.0);
+    CHECK_FALSE(nohist.push(row_of(3, 1.f), 0.0));
+    CHECK(nohist.drain() == 0);
+    LiveGrid bad(3, 4, -1.0);
+    bad.push(row_of(3, 1.f), 0.0);
+    bad.drain();
+    CHECK(bad.rows() == 0);
+}
+
+TEST_CASE("live grid is a grid source: the resampler reads it")
+{
+    LiveGrid g(1, 4, 1.0);
+    for (int i = 0; i < 4; ++i) g.push(row_of(1, float(i)), double(i));
+    g.drain();
+    const auto out = run(g, mapping(0, 4, 0, 1), 4, 1);
+    for (std::size_t px = 0; px < 4; ++px) CHECK(out[px] == float(px));
+}
+
+TEST_CASE("live grid: a producer thread pushing 10k rows while the UI drains loses none, in order")
+{
+    constexpr int n = 10000;
+    LiveGrid g(2, n, 1.0);
+    std::thread producer([&] {
+        for (int i = 0; i < n; ++i) g.push(row_of(2, float(i)), double(i));
+    });
+    while (g.revision() < std::uint64_t(n) && g.dropped() == 0) g.drain();
+    producer.join();
+    g.drain();
+    REQUIRE(g.rows() == std::size_t(n));
+    CHECK(g.dropped() == 0);
+    for (std::size_t r = 0; r < std::size_t(n); ++r) {
+        REQUIRE(g.value(r, 1) == float(r));
+        REQUIRE(g.row_extent(r).first == double(r));
+    }
+}
+
+TEST_CASE("live grid: a slow consumer behind a fast producer keeps the newest rows in order")
+{
+    constexpr int n = 10000;
+    LiveGrid g(1, 100, 1.0);
+    std::thread producer([&] {
+        for (int i = 0; i < n; ++i) g.push(row_of(1, float(i)), double(i));
+    });
+    for (int i = 0; i < 50; ++i) g.drain();
+    producer.join();
+    g.drain();
+    REQUIRE(g.rows() == 100);
+    CHECK(g.value(99, 0) == float(n - 1));
+    for (std::size_t r = 1; r < 100; ++r) CHECK(g.value(r, 0) > g.value(r - 1, 0));
 }
