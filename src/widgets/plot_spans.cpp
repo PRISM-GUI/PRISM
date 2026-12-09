@@ -392,8 +392,11 @@ std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
     return h;
 }
 
-std::string SpanKind::describe(const SpanHit& h) const
+std::string SpanKind::describe(const KindHit& hit) const
 {
+    const auto* span_hit = std::get_if<SpanHit>(&hit);
+    if (!span_hit) return {};
+    const SpanHit& h = *span_hit;
     if (h.merged > 1) return fmt::format("{} spans", h.merged);
     const double duration = h.span.end - h.span.start;
     std::string text = style.duration_format ? style.duration_format(duration) : si_duration(duration);

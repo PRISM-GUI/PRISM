@@ -5,6 +5,7 @@
 #include <prism/widgets/plot_flame.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <fmt/format.h>
+#include <any>
 #include <memory>
 #include <prism/core/utf8.hpp>
 #include <algorithm>
@@ -353,8 +354,8 @@ TEST_CASE("GraphKind over spans: hit through a mapping")
     // Lane 0 is the bottom half of the 100 px plot.
     auto h = kind.hit(map, Point{X{150.f}, Y{75.f}});
     REQUIRE(h.has_value());
-    CHECK(h->span.label == "a");
-    CHECK(kind.hit(map, Point{X{300.5f}, Y{25.f}})->span.label == "zero");
+    CHECK(std::get<SpanHit>(*h).span.label == "a");
+    CHECK(std::get<SpanHit>(*kind.hit(map, Point{X{300.5f}, Y{25.f}})).span.label == "zero");
     CHECK_FALSE(kind.hit(map, Point{X{150.f}, Y{25.f}}).has_value());
 }
 
@@ -369,7 +370,7 @@ TEST_CASE("GraphKind over spans: draw visits visible spans, labels inside, bad s
     const auto map = mapping();
     const Theme theme{};
     DrawList dl;
-    KindDrawCache cache;
+    auto cache = kind.make_cache();
     kind.draw(dl, map, theme, cache);
     const auto rects = rects_of(dl);
     REQUIRE(rects.size() == 2);
@@ -388,7 +389,9 @@ TEST_CASE("GraphKind over spans: draw visits visible spans, labels inside, bad s
     }
 
     DrawList empty_dl;
-    GraphKind{SpanKind{}}.draw(empty_dl, map, theme, cache);
+    GraphKind empty{SpanKind{}};
+    auto empty_cache = empty.make_cache();
+    empty.draw(empty_dl, map, theme, empty_cache);
     CHECK(empty_dl.commands.empty());
 }
 
@@ -396,7 +399,7 @@ TEST_CASE("GraphKind over spans: a degenerate mapping draws nothing")
 {
     GraphKind kind{SpanKind{SpanData{std::vector<Span>{{1.0, 2.0, 0, "a"}}}, {}}};
     DrawList dl;
-    KindDrawCache cache;
+    auto cache = kind.make_cache();
     kind.draw(dl, mapping(5.0, 5.0), Theme{}, cache);
     kind.draw(dl, mapping(nan_v, 5.0), Theme{}, cache);
     CHECK(dl.commands.empty());
@@ -444,9 +447,9 @@ TEST_CASE("draw visits only the lanes that hold spans")
 {
     GraphKind kind{SpanKind{SpanData{std::vector<Span>{{0.0, 500.0, 0, "a"}, {0.0, 500.0, 50'000, "b"}}}, {}}};
     DrawList dl;
-    KindDrawCache cache;
+    auto cache = kind.make_cache();
     kind.draw(dl, mapping(0.0, 1000.0, 0.0, 50'001.0), Theme{}, cache);
-    CHECK(cache.lanes_visited == 2);
+    CHECK(std::any_cast<KindDrawCache&>(cache).lanes_visited == 2);
 }
 
 TEST_CASE("hit_span: overlap and slop")
@@ -1258,9 +1261,10 @@ TEST_CASE("GraphKind over spans: a hit on a merged block reports the drawn block
     GraphKind kind{SpanKind{SpanData{std::move(v)}, {}}};
     const auto h = kind.hit(mapping(), Point{X{125.f}, Y{75.f}});
     REQUIRE(h.has_value());
-    CHECK(h->merged == 100);
-    CHECK(h->span.start == doctest::Approx(100.0));
-    CHECK(h->span.end == doctest::Approx(149.6));
+    const auto& span_hit = std::get<SpanHit>(*h);
+    CHECK(span_hit.merged == 100);
+    CHECK(span_hit.span.start == doctest::Approx(100.0));
+    CHECK(span_hit.span.end == doctest::Approx(149.6));
 }
 
 TEST_CASE("si_duration: a time that is not finite prints a dash, not 'nan ns'")
@@ -1391,4 +1395,69 @@ TEST_CASE("vb.canvas(plot).depends_on(a watched field) subscribes once")
     WidgetTree tree(app);
     CHECK(app.plain > 0);
     CHECK(app.doubled == app.plain);
+}
+
+// ---- Kind-neutral hits and per-kind draw caches ----
+
+namespace {
+
+struct CellKind {
+    using Cache = int;
+    std::optional<BothAxisFit> fit() const { return std::nullopt; }
+    void draw(DrawList&, const PlotMapping&, const Theme&, Cache& draws) const { ++draws; }
+    std::optional<CellHit> hit(const PlotMapping& map, Point p) const
+    {
+        if (!map.plot_area.contains(p)) return std::nullopt;
+        return CellHit{.row = 3, .bin = 4, .value = 2.5, .x0 = 1.0, .x1 = 2.0, .y0 = 0.0, .y1 = 1.0};
+    }
+    std::string describe(const KindHit& h) const
+    {
+        const auto* c = std::get_if<CellHit>(&h);
+        return c ? fmt::format("cell {}/{}", c->row, c->bin) : std::string{};
+    }
+};
+
+} // namespace
+
+TEST_CASE("PlotModel: a cell hit sets hovered_cell, not hovered, and shows its tooltip")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 1.0, 0, "x"}}});
+    const std::size_t slot = plot.add_kind(GraphKind{CellKind{}});
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseMove{Point{map.plot_area.origin.x + DX{50.f}, map.plot_area.origin.y + DY{50.f}}});
+    REQUIRE(plot.hovered_cell.get().has_value());
+    CHECK(plot.hovered_cell.get()->kind == slot);
+    CHECK(plot.hovered_cell.get()->row == 3);
+    CHECK_FALSE(plot.hovered.get().has_value());
+    CHECK(has_text(rig.draw(plot), "cell 3/4"));
+
+    rig.send(plot, MouseMove{Point{X{-5.f}, Y{-5.f}}});
+    CHECK_FALSE(plot.hovered_cell.get().has_value());
+    CHECK_FALSE(has_text(rig.draw(plot), "cell 3/4"));
+}
+
+TEST_CASE("PlotModel: a click on a cell does not select a span or call on_span_click")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_kind(GraphKind{CellKind{}});
+    int clicks = 0;
+    plot.on_span_click = [&](const SpanHit&) { ++clicks; };
+    const auto map = plot.mapping(rig.bounds);
+    rig.click(plot, Point{map.plot_area.origin.x + DX{50.f}, map.plot_area.origin.y + DY{50.f}});
+    CHECK(clicks == 0);
+    CHECK_FALSE(plot.selected.get().has_value());
+}
+
+TEST_CASE("GraphKind: each kind owns its draw cache, kept across draws")
+{
+    GraphKind counter{CellKind{}};
+    auto cache = counter.make_cache();
+    DrawList dl;
+    for (int i = 0; i < 3; ++i) counter.draw(dl, mapping(), Theme{}, cache);
+    CHECK(std::any_cast<int&>(cache) == 3);
+    auto other = counter.make_cache();
+    CHECK(std::any_cast<int&>(other) == 0);
 }

@@ -50,6 +50,27 @@ Point tooltip_origin(const PlotMapping& map, Rect anchor, X pointer_x, Size box)
     return Point{x, std::max(map.top(), above)};
 }
 
+std::optional<SpanHit> span_of(const std::optional<KindHit>& h)
+{
+    const auto* s = h ? std::get_if<SpanHit>(&*h) : nullptr;
+    return s ? std::optional<SpanHit>{*s} : std::nullopt;
+}
+
+std::optional<CellHit> cell_of(const std::optional<KindHit>& h)
+{
+    const auto* c = h ? std::get_if<CellHit>(&*h) : nullptr;
+    return c ? std::optional<CellHit>{*c} : std::nullopt;
+}
+
+Rect cell_rect(const PlotMapping& map, const CellHit& c)
+{
+    const Point a = map.to_pixel(c.x0, c.y0);
+    const Point b = map.to_pixel(c.x1, c.y1);
+    const X left = std::min(a.x, b.x);
+    const Y top = std::min(a.y, b.y);
+    return Rect{Point{left, top}, Size{Width{std::abs((b.x - a.x).raw())}, Height{std::abs((b.y - a.y).raw())}}};
+}
+
 void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string full_text, Rect anchor, X pointer_x,
                   const Theme& t)
 {
@@ -74,7 +95,7 @@ std::size_t KindLayer::add_spans(SpanData data, SpanStyle style)
 std::size_t KindLayer::add_kind(GraphKind kind)
 {
     kinds_.push_back(std::move(kind));
-    caches_.emplace_back();
+    caches_.push_back(kinds_.back().make_cache());
     origins_.emplace_back();
     click_zoom_.push_back(false);
     autofit_cache.valid = false;
@@ -115,6 +136,7 @@ void KindLayer::forget_pointer_state()
 {
     hovered.set(std::nullopt);
     selected.set(std::nullopt);
+    hovered_cell.set(std::nullopt);
 }
 
 std::size_t KindLayer::kinds_lane_count() const
@@ -162,13 +184,15 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
     if (const auto& h = hovered.get(); pointer_here && h && h->kind < kinds_.size())
         draw_tooltip(dl, map, kinds_[h->kind].describe(*h), span_rect(map, h->span),
                      map.to_pixel(pointer_x, 0.0).x, t);
+    if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size())
+        draw_tooltip(dl, map, kinds_[c->kind].describe(*c), cell_rect(map, *c), map.to_pixel(pointer_x, 0.0).x, t);
 }
 
-std::optional<SpanHit> KindLayer::hit(const PlotMapping& map, Point p) const
+std::optional<KindHit> KindLayer::hit(const PlotMapping& map, Point p) const
 {
     for (std::size_t k = kinds_.size(); k > 0; --k)
         if (auto h = kinds_[k - 1].hit(map, p)) {
-            h->kind = k - 1;
+            std::visit([k](auto& alternative) { alternative.kind = k - 1; }, *h);
             return h;
         }
     return std::nullopt;
@@ -179,13 +203,15 @@ std::optional<SpanHit> KindLayer::route_kind_input(const InputEvent& ev, const P
 {
     if (kinds_.empty()) return std::nullopt;
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
-        hovered.set(map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt);
+        const auto h = map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt;
+        hovered.set(span_of(h));
+        hovered_cell.set(cell_of(h));
         return std::nullopt;
     }
     auto* mb = std::get_if<MouseButton>(&ev);
     if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return std::nullopt;
     if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return std::nullopt;
-    const auto h = hit(map, mb->position);
+    const auto h = span_of(hit(map, mb->position));
     selected.set(h);
     if (h && on_span_click) on_span_click(*h);
     return h;

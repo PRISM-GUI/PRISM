@@ -1,5 +1,6 @@
 #pragma once
 #include <prism/widgets/plot_render.hpp>
+#include <any>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <type_traits>
 #include <utility>
+#include <variant>
 #include <vector>
 
 // Graph kinds: what a plot draws besides its line series, behind one small interface (fit,
@@ -165,8 +167,6 @@ Rect span_rect(const PlotMapping& map, const Span& span);
 // `merged` counts the spans of the drawn block the hit is in, when the hit span is under a pixel
 // wide: more than one means the pointer is on a block of merged spans, and `span` is then the
 // block's drawn extent (no label), `index` and `source_index` those of one of them.
-// simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
-// a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
 struct SpanHit {
     std::size_t index = 0;
     std::size_t source_index = 0;
@@ -180,7 +180,21 @@ struct SpanHit {
 // overlapping spans the last-starting one (drawn on top).
 std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double x_slop);
 
-// Buffers a kind reuses from frame to frame, one per kind in a plot.
+// What a hit test on a grid kind found: the cell at (`row`, `bin`) of its kind's slot (`kind`, set
+// by the plot like SpanHit::kind), its `value`, and the cell's extent in data units.
+struct CellHit {
+    std::size_t kind = 0;
+    std::size_t row = 0;
+    std::size_t bin = 0;
+    double value = 0.0;
+    double x0 = 0.0, x1 = 0.0, y0 = 0.0, y1 = 0.0;
+    bool operator==(const CellHit&) const = default;
+};
+
+// What any graph kind's hit test returns; a plot routes each alternative to its own field.
+using KindHit = std::variant<SpanHit, CellHit>;
+
+// Buffers a kind reuses from frame to frame, one per kind in a plot (the span kinds' `Cache`).
 struct KindDrawCache {
     std::vector<SpanBlock> blocks;
     std::size_t lanes_visited = 0;   // in the last draw
@@ -200,21 +214,28 @@ struct SpanKind {
 
     // nullopt when there are no spans: an empty kind has no range to fit.
     std::optional<BothAxisFit> fit() const;
-    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const;
+    using Cache = KindDrawCache;
+    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, Cache& cache) const;
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
-    // "label — duration", or "N spans" on a merged block. The duration is formatted by
-    // style.duration_format, else si_duration.
-    std::string describe(const SpanHit& h) const;
+    // "label — duration", or "N spans" on a merged block; empty for a hit that is not a span's.
+    // The duration is formatted by style.duration_format, else si_duration.
+    std::string describe(const KindHit& h) const;
 };
 
+// A kind names the buffers it reuses between frames as `Cache` (default-constructible, copyable);
+// its hit returns whichever alternative of KindHit it produces.
 template <typename K>
-concept GraphKindModel = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
-                                  KindDrawCache& cache, Point p, const SpanHit& h) {
+concept GraphKindModel = std::copyable<typename K::Cache> && std::default_initializable<typename K::Cache>
+    && requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t, typename K::Cache& cache,
+                Point p, const KindHit& h) {
     { k.fit() } -> std::same_as<std::optional<BothAxisFit>>;
     k.draw(dl, map, t, cache);
-    { k.hit(map, p) } -> std::same_as<std::optional<SpanHit>>;
+    { k.hit(map, p) } -> std::convertible_to<std::optional<KindHit>>;
     { k.describe(h) } -> std::convertible_to<std::string>;
 };
+
+// A kind's draw cache, type-erased: made by GraphKind::make_cache, one per kind in a plot.
+using KindCache = std::any;
 
 // A graph kind behind one interface, as plot::Series is for line series: its data range (fit,
 // exact, unpadded), drawing into a plot's mapping (local coordinates, inside the plot's clip),
@@ -227,20 +248,23 @@ class GraphKind {
     {}
 
     std::optional<BothAxisFit> fit() const { return model_->fit(); }
-    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
+    KindCache make_cache() const { return model_->make_cache(); }
+    // `cache` comes from this kind's make_cache.
+    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindCache& cache) const
     {
         model_->draw(dl, map, t, cache);
     }
-    std::optional<SpanHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
-    std::string describe(const SpanHit& h) const { return model_->describe(h); }
+    std::optional<KindHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
+    std::string describe(const KindHit& h) const { return model_->describe(h); }
 
   private:
     struct Concept {
         virtual ~Concept() = default;
         virtual std::optional<BothAxisFit> fit() const = 0;
-        virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindDrawCache&) const = 0;
-        virtual std::optional<SpanHit> hit(const PlotMapping&, Point) const = 0;
-        virtual std::string describe(const SpanHit&) const = 0;
+        virtual KindCache make_cache() const = 0;
+        virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindCache&) const = 0;
+        virtual std::optional<KindHit> hit(const PlotMapping&, Point) const = 0;
+        virtual std::string describe(const KindHit&) const = 0;
     };
 
     template <typename K>
@@ -248,12 +272,13 @@ class GraphKind {
         K kind;
         explicit Model(K k) : kind(std::move(k)) {}
         std::optional<BothAxisFit> fit() const override { return kind.fit(); }
-        void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const override
+        KindCache make_cache() const override { return typename K::Cache{}; }
+        void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindCache& cache) const override
         {
-            kind.draw(dl, map, t, cache);
+            kind.draw(dl, map, t, std::any_cast<typename K::Cache&>(cache));
         }
-        std::optional<SpanHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
-        std::string describe(const SpanHit& h) const override { return kind.describe(h); }
+        std::optional<KindHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
+        std::string describe(const KindHit& h) const override { return kind.describe(h); }
     };
 
     std::shared_ptr<const Concept> model_;

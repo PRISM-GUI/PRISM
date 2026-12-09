@@ -72,12 +72,13 @@ struct FlameKind {
     double total = 0.0;
 
     std::optional<BothAxisFit> fit() const { return spans.fit(); }
-    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
+    using Cache = KindDrawCache;
+    void draw(DrawList& dl, const PlotMapping& map, const Theme& t, Cache& cache) const
     {
         spans.draw(dl, map, t, cache);
     }
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const { return spans.hit(map, p); }
-    std::string describe(const SpanHit& h) const;
+    std::string describe(const KindHit& h) const;
 };
 
 FlameKind make_kind(FlameData data, SpanStyle style = {});

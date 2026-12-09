@@ -205,9 +205,12 @@ FlameData layout(const Stacks& stacks)
     return data;
 }
 
-std::string FlameKind::describe(const SpanHit& h) const
+std::string FlameKind::describe(const KindHit& hit) const
 {
-    if (h.merged > 1 || h.source_index >= frames.size()) return spans.describe(h);
+    const auto* span_hit = std::get_if<SpanHit>(&hit);
+    if (!span_hit) return {};
+    const SpanHit& h = *span_hit;
+    if (h.merged > 1 || h.source_index >= frames.size()) return spans.describe(hit);
     const auto& f = frames[h.source_index];
     const auto weight = [&](double w) { return spans.style.duration_format ? spans.style.duration_format(w) : plain_weight(w); };
     const double percent = total > 0.0 ? 100.0 * f.total / total : 0.0;

@@ -283,6 +283,8 @@ class KindLayer {
     Field<std::vector<std::string>> lane_labels{};   // y axis names by lane; empty: lane numbers
     Field<std::optional<SpanHit>> hovered{};
     Field<std::optional<SpanHit>> selected{};
+    // The grid cell under the pointer (a CellHit from a grid kind); hovered stays for spans.
+    Field<std::optional<CellHit>> hovered_cell{};
     ZoomAxes zoom_axes = ZoomAxes::Auto;
     LaneOrder lane_order = LaneOrder::TopDown;
     // Rows of this many pixels, from the root side, empty space beyond; lanes past the plot's
@@ -369,7 +371,7 @@ class KindLayer {
                                             Point press_at);
 
   private:
-    std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
+    std::optional<KindHit> hit(const PlotMapping& map, Point p) const;
     void forget_pointer_state();
     void forget_builder_state();
     bool labels_from_timeline_ = false;
@@ -379,7 +381,7 @@ class KindLayer {
     std::vector<GraphKind> kinds_;
     std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
     std::vector<char> click_zoom_;        // slot-aligned: a click on this kind's span zooms x to it
-    std::vector<KindDrawCache> caches_;   // slot-aligned with kinds_
+    std::vector<KindCache> caches_;       // slot-aligned with kinds_
     std::vector<std::string> cut_from_;   // lane_labels the cut names were made from
     std::vector<std::string> cut_names_;
     const TextMeasurer* cut_with_ = nullptr;
@@ -691,7 +693,7 @@ struct PlotModel : KindLayer {
     // The fields vb.canvas(plot) repaints on, so placing a plot needs no depends_on.
     auto watched_fields()
     {
-        return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected);
+        return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected, hovered_cell);
     }
 
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
@@ -789,7 +791,8 @@ class PlotPanel : public KindLayer {
     // Defined after PlotGroup (incomplete type here).
     std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
-               Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&>
+               Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
+               Field<std::optional<CellHit>>&>
     watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
@@ -917,11 +920,12 @@ inline Width PlotGroup::common_left(const TextMeasurer* m)
 
 inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                   Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
-                  Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&>
+                  Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
+               Field<std::optional<CellHit>>&>
 PlotPanel::watched_fields()
 {
     return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
-                    revision, lane_labels, hovered, selected);
+                    revision, lane_labels, hovered, selected, hovered_cell);
 }
 
 inline AxisTitles PlotPanel::titles() const

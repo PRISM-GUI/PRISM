@@ -135,11 +135,14 @@ a clock-time tick would print them wrongly.
 | `lane_height` | a lane's height in pixels, `20` by default; `0` stretches the lanes to fill the plot |
 | `lane_numbers` | numbers on the y axis when no lane has a name; `true` by default |
 | `hovered`, `selected` | `Field<std::optional<plot::SpanHit>>`: the span under the pointer, the span last clicked |
+| `hovered_cell` | `Field<std::optional<plot::CellHit>>`: the grid cell under the pointer, set by a kind that hits cells instead of spans (`hovered` stays empty then) |
 | `on_span_click` | called with the `plot::SpanHit` on every click on a span |
 | `zoom_axes` | `plot::ZoomAxes::Auto` (default: spans zoom time only), `Both` (the wheel also changes the lane height, the drag scrolls the lanes) or `XOnly` |
 
 A `plot::SpanHit` holds the span, its lane, and `source_index`: its place in the list you gave.
 On a block of merged spans, `merged` is the number of spans in the drawn block, more than one, and `span` is the block's drawn extent, with no label: a click on a flame graph's block zooms to that extent.
+
+A kind of your own goes in with `add_kind(plot::GraphKind{...})`. The struct names its draw buffers as `using Cache = ...;` (one is made per kind in the plot and handed to every `draw`), and its `hit` returns a `plot::KindHit`, a `SpanHit` or a `CellHit`: the plot sets `hovered` or `hovered_cell` from it, and passes it back to `describe(const plot::KindHit&)` for the tooltip. A click selects and calls `on_span_click` for span hits only.
 
 The crosshair `cursor` the pointer makes shows only while the pointer is over the plot. One you
 set from the app (to link the crosshairs of two plots) always shows. `clear_spans()` takes back
