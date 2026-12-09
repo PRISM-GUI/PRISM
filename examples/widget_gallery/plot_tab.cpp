@@ -3,12 +3,43 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 namespace gallery {
 
+namespace {
+
+constexpr std::string_view folded_stacks =
+    "main;load;read 40\nmain;load;decode 55\nmain;simulate;solve 120\nmain;simulate;solve;factor 70\n"
+    "main;simulate;assemble 45\nmain;render;shade 60\nmain;render;blit 25\nmain;idle 10\n";
+
+std::vector<prism::plot::timeline::Track> run_tracks() {
+    return {{"phase", {{0, 20, "run"}, {0, 4, "warm up"}, {4, 16, "steady"}, {16, 20, "cool down"}}},
+            {"events", {{3, 4, "spike"}, {9, 11, "retry"}, {13, 14, "alarm"}, {17, 19, "flush"}}}};
+}
+
+void fill_signal(prism::plot::PlotPanel& panel) {
+    constexpr int n = 400;
+    std::vector<double> xs(n), ys(n);
+    for (int i = 0; i < n; ++i) {
+        xs[i] = 20.0 * i / (n - 1);
+        const double ramp = std::min(xs[i] / 4.0, 1.0) * std::min((20.0 - xs[i]) / 4.0, 1.0);
+        ys[i] = ramp * (1.0 + 0.2 * std::sin(xs[i] * 3.0)) + (std::fabs(xs[i] - 3.5) < 0.5 ? 0.8 : 0.0);
+    }
+    auto colors = prism::plot::default_series_colors(prism::ui::default_theme());
+    panel.add_series(prism::plot::XYData{std::move(xs), std::move(ys)}, prism::plot::SeriesStyle{colors[0], 2.f});
+}
+
+} // namespace
+
 PlotTab::PlotTab() {
+    fill_signal(*signal_panel);
+    phase_panel->add_timeline(prism::plot::timeline::build(run_tracks()));
+    run_group.x_label.set("Time (s)");
+    flame.lane_order = prism::plot::LaneOrder::BottomUp;
+    flame.add_flame_graph(prism::plot::flame::layout(prism::plot::flame::parse_folded(folded_stacks)));
     plot.x_label.set("Time (rad)");
     plot.y_label.set("Amplitude");
     auto refresh = [this](const auto&) { update(); };
@@ -39,6 +70,11 @@ void PlotTab::view(prism::app::ViewBuilder& vb) {
         vb.canvas(plot);
         vb.handle();
         vb.canvas(*this).depends_on(ratio);
+    });
+    vb.hstack([&] {
+        run_group.view(vb);
+        vb.handle();
+        vb.canvas(flame);
     });
     vb.hstack([&] {
         vb.widget(frequency);

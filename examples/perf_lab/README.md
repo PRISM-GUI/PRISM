@@ -22,8 +22,9 @@ It shows three things:
   workloads, built for the web.
 - **On the desktop:** `ninja -C builddir examples/perf_lab/perf_lab`, then
   `builddir/examples/perf_lab/perf_lab`.
-- **Flags:** `--rows N` (default 100 000), `--points N` (default 1 000 000), `--rate HZ` (default
-  1000), and `--headless SECONDS`, which prints a report instead of opening a window. A positional
+- **Flags:** `--rows N` (default 100 000), `--points N` (default 1 000 000), `--spans N` (default 1 000 000), `--rate HZ`
+  (default 1000), and `--headless SECONDS`, which prints a report instead of opening a window. The
+  report ends with the frame time of a span plot of `--spans` spans, at full zoom-out and zoomed in. A positional
   `something.svg` captures one frame, and only as the sole argument.
 
 ## How it fits together

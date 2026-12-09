@@ -7,6 +7,7 @@
 
 #include <fmt/format.h>
 
+#include <algorithm>
 #include <chrono>
 #include <thread>
 
@@ -122,8 +123,51 @@ static void produce_loop(std::stop_token st, core::Shared<double>& out, double r
     }
 }
 
+// Frame time of a span plot (a trace of `count` spans on 16 lanes), drawn straight to a DrawList:
+// the first frame builds the caches, the rest are the steady state at that zoom.
+struct SpanFrameTimes {
+    double first_ms = 0, median_ms = 0;
+};
+
+static SpanFrameTimes time_span_frames(plot::PlotModel& span_plot, ui::WidgetNode& node, int frames) {
+    using clock = std::chrono::steady_clock;
+    const core::Rect bounds{core::Point{core::X{0}, core::Y{0}}, core::Size{core::Width{1000}, core::Height{400}}};
+    std::vector<double> ms;
+    for (int i = 0; i < frames; ++i) {
+        render::DrawList dl;
+        const auto t0 = clock::now();
+        span_plot.canvas(dl, bounds, node);
+        ms.push_back(std::chrono::duration<double, std::milli>(clock::now() - t0).count());
+    }
+    std::sort(ms.begin() + 1, ms.end());
+    return {ms.front(), ms[ms.size() / 2 + 1]};
+}
+
+static void report_span_frames(size_t count) {
+    const auto theme = ui::default_theme();
+    ui::WidgetNode node;
+    node.theme = &theme;
+    plot::PlotModel span_plot;
+    span_plot.lane_height = 20.f;
+    const auto lab_spans = perf_lab::make_lab_spans(count);
+    std::vector<plot::Span> spans;
+    spans.reserve(lab_spans.size());
+    for (const auto& s : lab_spans) spans.push_back({s.start, s.end, s.lane, {}});
+    const auto t0 = std::chrono::steady_clock::now();
+    span_plot.add_spans(std::move(spans));
+    const double add_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+
+    const auto full = time_span_frames(span_plot, node, 21);
+    const double end = lab_spans.back().end;
+    span_plot.x_range.set({end / 2, end / 2 + 200.0, false});
+    const auto zoomed = time_span_frames(span_plot, node, 21);
+    fmt::print("span plot ({} spans, 16 lanes): add {:.1f} ms\n", count, add_ms);
+    fmt::print("  full zoom-out: first frame {:.2f} ms, median {:.2f} ms\n", full.first_ms, full.median_ms);
+    fmt::print("  zoomed to 200 time units: first frame {:.2f} ms, median {:.2f} ms\n", zoomed.first_ms, zoomed.median_ms);
+}
+
 static constexpr std::string_view kUsage =
-    "usage: perf_lab [--rows N] [--points N] [--rate HZ] [--headless SECONDS] [--trace FILE] [capture.svg]";
+    "usage: perf_lab [--rows N] [--points N] [--spans N] [--rate HZ] [--headless SECONDS] [--trace FILE] [capture.svg]";
 
 int main(int argc, char* argv[]) {
     auto cfg = perf_lab::parse_lab_args({argv + 1, argv + argc});
@@ -193,6 +237,7 @@ int main(int argc, char* argv[]) {
         fmt::print("last frame: dirty {} · cmds {} · {}\n",
                    last.dirty_widgets, last.draw_commands,
                    perf_lab::format_bytes(last.approx_bytes));
+        report_span_frames(cfg->spans);
         dump_trace(cfg->trace_path);
         return 0;
     }

@@ -11,6 +11,8 @@ showcases = {
   'layout':   'showcase_layout.cpp',
   'canvas':   'showcase_canvas.cpp',
   'plot':     'showcase_plot.cpp',
+  'timeline': 'showcase_timeline.cpp',
+  'flame': 'showcase_flame.cpp',
   'inspector': 'showcase_inspector.cpp',
   'tree':     'showcase_tree.cpp',
   'table':    'showcase_table.cpp',

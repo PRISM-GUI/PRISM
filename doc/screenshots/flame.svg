@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 170">
+<rect width="600" height="170" fill="rgba(24,28,47,1)"/>
+<clipPath id="clip-0"><rect x="0" y="0" width="600" height="138"/></clipPath>
+<g clip-path="url(#clip-0)">
+<rect x="11" y="10" width="579" height="102" fill="rgba(24,28,47,1)"/>
+<rect x="11" y="10" width="579" height="102" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-1"><rect x="11" y="10" width="579" height="102"/></clipPath>
+<g clip-path="url(#clip-1)">
+<line x1="11" y1="10" x2="11" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="93.7143" y1="10" x2="93.7143" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="176.429" y1="10" x2="176.429" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="259.143" y1="10" x2="259.143" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="341.857" y1="10" x2="341.857" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="424.571" y1="10" x2="424.571" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="507.286" y1="10" x2="507.286" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="590" y1="10" x2="590" y2="112" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="11" y1="10" x2="11" y2="112" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="11" y1="112" x2="590" y2="112" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<rect x="11" y="94" width="578" height="18" fill="rgba(132,98,245,1)"/>
+<text xml:space="preserve" x="14" y="95.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">main</text>
+<rect x="11" y="74" width="40.3571" height="18" fill="rgba(35,128,142,1)"/>
+<text xml:space="preserve" x="14" y="75.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">io</text>
+<rect x="52.3571" y="74" width="205.786" height="18" fill="rgba(174,140,41,1)"/>
+<text xml:space="preserve" x="55.3571" y="75.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">parse</text>
+<rect x="259.143" y="74" width="329.857" height="18" fill="rgba(153,77,192,1)"/>
+<text xml:space="preserve" x="262.143" y="75.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">render</text>
+<rect x="52.3571" y="54" width="81.7143" height="18" fill="rgba(72,157,75,1)"/>
+<text xml:space="preserve" x="55.3571" y="55.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">build</text>
+<rect x="135.071" y="54" width="123.071" height="18" fill="rgba(218,120,41,1)"/>
+<text xml:space="preserve" x="138.071" y="55.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(24,24,24,1)" dominant-baseline="hanging">lex</text>
+<rect x="259.143" y="54" width="102.393" height="18" fill="rgba(96,191,192,1)"/>
+<text xml:space="preserve" x="262.143" y="55.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(24,24,24,1)" dominant-baseline="hanging">layout</text>
+<rect x="362.536" y="54" width="226.464" height="18" fill="rgba(80,180,80,1)"/>
+<text xml:space="preserve" x="365.536" y="55.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">paint</text>
+<rect x="362.536" y="34" width="164.429" height="18" fill="rgba(121,91,225,1)"/>
+<text xml:space="preserve" x="365.536" y="35.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">raster</text>
+<rect x="527.964" y="34" width="61.0357" height="18" fill="rgba(175,99,42,1)"/>
+<text xml:space="preserve" x="530.964" y="35.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">text</text>
+</g>
+<line x1="11" y1="112" x2="11" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="8" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0</text>
+<line x1="93.7143" y1="112" x2="93.7143" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="87.7143" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">20</text>
+<line x1="176.429" y1="112" x2="176.429" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="170.429" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">40</text>
+<line x1="259.143" y1="112" x2="259.143" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="253.143" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">60</text>
+<line x1="341.857" y1="112" x2="341.857" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="335.857" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">80</text>
+<line x1="424.571" y1="112" x2="424.571" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="415.571" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">100</text>
+<line x1="507.286" y1="112" x2="507.286" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="498.286" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">120</text>
+<line x1="590" y1="112" x2="590" y2="117" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="581" y="119" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">140</text>
+</g>
+</svg>

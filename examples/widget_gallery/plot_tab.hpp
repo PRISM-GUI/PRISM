@@ -16,6 +16,12 @@ struct PlotTab {
     prism::core::Field<prism::ui::Checkbox> show_cos{{.checked = true, .label = "Show cosine"}};
     prism::core::Field<prism::ui::SpinBox<int>> ratio{{.value = 3, .min = 1, .max = 9, .step = 1}};
     prism::plot::PlotModel plot;
+    // A telemetry signal over the phases that produced it: the panels share the time axis.
+    prism::plot::PlotGroup run_group;
+    prism::plot::PlotPanel* signal_panel = &run_group.add_plot("level");
+    prism::plot::PlotPanel* phase_panel = &run_group.add_plot();
+    // Where a program spent its time, from folded stacks: click a frame to zoom, right click to reset.
+    prism::plot::PlotModel flame;
     prism::core::Wiring wire;
 
     PlotTab();

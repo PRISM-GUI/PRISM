@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 200">
+<rect width="600" height="200" fill="rgba(24,28,47,1)"/>
+<clipPath id="clip-0"><rect x="0" y="0" width="600" height="168"/></clipPath>
+<g clip-path="url(#clip-0)">
+<rect x="47" y="10" width="543" height="132" fill="rgba(24,28,47,1)"/>
+<rect x="47" y="10" width="543" height="132" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-1"><rect x="47" y="10" width="543" height="132"/></clipPath>
+<g clip-path="url(#clip-1)">
+<line x1="47" y1="10" x2="47" y2="142" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="165.043" y1="10" x2="165.043" y2="142" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="283.087" y1="10" x2="283.087" y2="142" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="401.13" y1="10" x2="401.13" y2="142" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="519.174" y1="10" x2="519.174" y2="142" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="47" y1="10" x2="47" y2="142" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="47" y1="142" x2="590" y2="142" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<rect x="47" y="12" width="542" height="18" fill="rgba(218,120,41,1)"/>
+<text xml:space="preserve" x="50" y="13.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(24,24,24,1)" dominant-baseline="hanging">frame</text>
+<rect x="76.5109" y="32" width="87.5326" height="18" fill="rgba(80,180,80,1)"/>
+<text xml:space="preserve" x="79.5109" y="33.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">input</text>
+<rect x="165.043" y="32" width="264.598" height="18" fill="rgba(138,114,42,1)"/>
+<text xml:space="preserve" x="168.043" y="33.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">update</text>
+<rect x="430.641" y="32" width="117.043" height="18" fill="rgba(72,157,75,1)"/>
+<text xml:space="preserve" x="433.641" y="33.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">draw</text>
+<rect x="194.554" y="52" width="87.5326" height="18" fill="rgba(191,72,58,1)"/>
+<text xml:space="preserve" x="197.554" y="53.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">physics</text>
+<rect x="283.087" y="52" width="117.043" height="18" fill="rgba(85,166,169,1)"/>
+<text xml:space="preserve" x="286.087" y="53.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(24,24,24,1)" dominant-baseline="hanging">ai</text>
+<rect x="106.022" y="72" width="146.554" height="18" fill="rgba(81,157,162,1)"/>
+<text xml:space="preserve" x="109.022" y="73.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">decode</text>
+<rect x="283.087" y="72" width="235.087" height="18" fill="rgba(165,134,41,1)"/>
+<text xml:space="preserve" x="286.087" y="73.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">upload</text>
+<rect x="342.109" y="92" width="117.043" height="18" fill="rgba(160,80,200,1)"/>
+<text xml:space="preserve" x="345.109" y="93.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">compress</text>
+<rect x="165.043" y="112" width="46.2174" height="18" fill="rgba(112,62,146,1)"/>
+<text xml:space="preserve" x="168.043" y="113.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">read</text>
+<rect x="401.13" y="112" width="164.261" height="18" fill="rgba(147,120,42,1)"/>
+<text xml:space="preserve" x="404.13" y="113.5" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(255,255,255,1)" dominant-baseline="hanging">write</text>
+</g>
+<line x1="47" y1="142" x2="47" y2="147" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="35" y="149" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0 ms</text>
+<line x1="165.043" y1="142" x2="165.043" y2="147" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="153.043" y="149" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">2 ms</text>
+<line x1="283.087" y1="142" x2="283.087" y2="147" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="271.087" y="149" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4 ms</text>
+<line x1="401.13" y1="142" x2="401.13" y2="147" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="389.13" y="149" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">6 ms</text>
+<line x1="519.174" y1="142" x2="519.174" y2="147" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="507.174" y="149" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">8 ms</text>
+<line x1="42" y1="20" x2="47" y2="20" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="14" y="14" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">main</text>
+<line x1="42" y1="40" x2="47" y2="40" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="40" y="34" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging"></text>
+<line x1="42" y1="60" x2="47" y2="60" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="40" y="54" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging"></text>
+<line x1="42" y1="80" x2="47" y2="80" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="4" y="74" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">worker</text>
+<line x1="42" y1="100" x2="47" y2="100" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="40" y="94" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging"></text>
+<line x1="42" y1="120" x2="47" y2="120" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="20" y="114" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">disk</text>
+</g>
+</svg>

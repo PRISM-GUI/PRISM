@@ -141,3 +141,19 @@ TEST_CASE("rate_per_second and format_bytes") {
     CHECK(format_bytes(2048) == "2.0 KB");
     CHECK(format_bytes(19'300'000) == "18.4 MB");
 }
+
+TEST_CASE("make_lab_spans is deterministic, spread over 16 lanes, with sane lengths") {
+    const auto a = make_lab_spans(1000), b = make_lab_spans(1000);
+    REQUIRE(a.size() == 1000);
+    for (size_t i = 0; i < a.size(); ++i) {
+        CHECK(a[i].start == b[i].start);
+        CHECK(a[i].lane == static_cast<int>(i % 16));
+        CHECK(a[i].end - a[i].start >= 0.3);
+        CHECK(a[i].end - a[i].start <= 0.9);
+    }
+}
+
+TEST_CASE("parse_lab_args reads --spans") {
+    CHECK(parse_lab_args({"--spans", "500"})->spans == 500);
+    CHECK_FALSE(parse_lab_args({"--spans", "0"}));
+}

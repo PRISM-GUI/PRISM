@@ -133,9 +133,30 @@ private:
     static constexpr std::array<std::string_view, 3> kStatus = {"OK", "WARN", "CRIT"};
 };
 
+// Deterministic synthetic spans: 16 lanes, each a run of back-to-back spans 0.3 to 0.9 long, one
+// start per unit of time on a lane (a trace of 16 busy threads).
+struct LabSpan {
+    double start, end;
+    int lane;
+};
+
+inline std::vector<LabSpan> make_lab_spans(size_t count) {
+    constexpr size_t lanes = 16;
+    TelemetryGenerator gen(99);
+    std::vector<LabSpan> spans;
+    spans.reserve(count);
+    for (size_t i = 0; i < count; ++i) {
+        const double start = static_cast<double>(i / lanes);
+        const double length = 0.6 + 0.3 * gen.next(0.0) / 1.1;
+        spans.push_back({start, start + std::clamp(length, 0.3, 0.9), static_cast<int>(i % lanes)});
+    }
+    return spans;
+}
+
 struct LabConfig {
     size_t rows = 100'000;
     size_t points = 1'000'000;
+    size_t spans = 1'000'000;
     double rate_hz = 1000.0;
     int headless_seconds = 0;  // 0 = interactive
     std::string svg_path;      // positional arg: one-frame SVG capture (showcase convention)
@@ -165,12 +186,13 @@ inline std::optional<LabConfig> parse_lab_args(const std::vector<std::string>& a
     };
     for (size_t i = 0; i < args.size(); ++i) {
         const auto& a = args[i];
-        if (a == "--rows" || a == "--points" || a == "--headless") {
+        if (a == "--rows" || a == "--points" || a == "--spans" || a == "--headless") {
             if (i + 1 >= args.size()) return std::nullopt;
             const auto v = parse_size(args[++i]);
             if (!v) return std::nullopt;
             if (a == "--rows") cfg.rows = *v;
             else if (a == "--points") cfg.points = *v;
+            else if (a == "--spans") cfg.spans = *v;
             else {
                 if (*v > INT_MAX) return std::nullopt; // would narrow UB-ishly into int
                 cfg.headless_seconds = static_cast<int>(*v);
