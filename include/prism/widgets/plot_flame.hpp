@@ -53,7 +53,7 @@ struct FlameData {
     std::vector<FrameStat> frames;  // indexed by SpanHit::source_index
     double total = 0.0;             // all weight: 100 %
 
-    // `source_index` is a SpanHit::source_index of this data's spans; throws std::out_of_range otherwise.
+    // `source_index` is a SpanHit::source_index of this data's spans; nullptr otherwise.
     const FrameStat* frame(std::size_t source_index) const
     {
         return source_index < frames.size() ? &frames[source_index] : nullptr;

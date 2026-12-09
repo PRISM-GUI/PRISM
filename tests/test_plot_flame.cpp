@@ -407,3 +407,17 @@ TEST_CASE("a frame lookup with a bad index is empty") {
     CHECK(data.frame(data.frames.size()) == nullptr);
     CHECK(data.frame(0) != nullptr);
 }
+
+TEST_CASE("a click on a zero-width frame keeps the view") {
+    PlotRig rig;
+    PlotModel plot;
+    FlameData data;
+    data.spans = SpanData{std::vector<Span>{{5.0, 5.0, 0, "instant"}}};
+    data.frames = {FrameStat{1.0, 1.0}};
+    data.total = 1.0;
+    plot.add_flame_graph(data);
+    const auto map = plot.mapping(rig.bounds);
+    rig.click(plot, map.to_pixel(5.0, lane_space(0.5, map.lane_order)));
+    REQUIRE(plot.selected.get().has_value());
+    CHECK(plot.x_range.get().auto_fit);
+}

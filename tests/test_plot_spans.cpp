@@ -1225,3 +1225,13 @@ TEST_CASE("lane_rows at a plot of no height stays finite")
     CHECK(std::isfinite(rows.top.raw()));
     CHECK(std::isfinite(rows.bottom.raw()));
 }
+
+TEST_CASE("a series, lane names and an empty span set keep x at the series' range")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{1000.0, 2000.0}, {5.0, 6.0}}, SeriesStyle{});
+    plot.lane_labels.set({"a", "b"});
+    plot.add_spans(SpanData{});
+    CHECK(plot.mapping(rig.bounds).x_range.min >= 900.0);
+}

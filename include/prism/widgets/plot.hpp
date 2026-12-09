@@ -158,7 +158,11 @@ BothAxisFit fit_plot_content(const SeriesRange& series, KindSet kinds)
     const auto kinds_fit = fit_kinds(kinds.list, kinds.order, kinds.min_lanes);
     if (!kinds_fit) return auto_fit_ranges(series);
     const bool any_samples = std::ranges::any_of(series, [](const auto& s) { return s.size() > 0; });
-    return any_samples ? fit_union(*kinds_fit, auto_fit_ranges(series)) : *kinds_fit;
+    if (!any_samples) return *kinds_fit;
+    const BothAxisFit series_fit = auto_fit_ranges(series);
+    if (std::ranges::any_of(kinds.list, [](const GraphKind& k) { return k.fit().has_value(); }))
+        return fit_union(*kinds_fit, series_fit);
+    return BothAxisFit{series_fit.x, fit_union(*kinds_fit, series_fit).y};   // named lanes only: no x of their own
 }
 
 struct ResolvedRanges {
@@ -714,7 +718,7 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                                              .lock_y = locks_y(!series_.empty())});
     if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && zooms_on_click(*clicked)) {
+    if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {   // not to a point
         x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
         auto v = view.get();
         v.offset_x = 0.0;
@@ -989,7 +993,7 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
 
     // After the copy-back above, so a click hook that zooms the group keeps its zoom.
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && zooms_on_click(*clicked)) {
+    if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {
         group_->x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
         group_->x_view.set(ViewTransform{});
     }
