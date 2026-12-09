@@ -400,6 +400,23 @@ TEST_CASE("a click on a merged block zooms to the block's extent and selects tha
     CHECK(plot.selected.get()->span.end == doctest::Approx(zoomed.max));
 }
 
+TEST_CASE("a click on a single frame wider than half the view zooms to that frame") {
+    PlotRig rig;
+    PlotModel plot;
+    Stacks s;
+    add(s, {"root", "big"}, 10.0);
+    add(s, {"root", "small"}, 2.0);
+    plot.add_flame_graph(layout(s));
+    const auto map = plot.mapping(rig.bounds);
+    rig.click(plot, map.to_pixel(5.0, lane_space(1.5, map.lane_order)));
+    REQUIRE(plot.selected.get().has_value());
+    REQUIRE(plot.selected.get()->merged == 1);
+    const AxisRange zoomed = plot.x_range.get();
+    CHECK(zoomed.min == doctest::Approx(plot.selected.get()->span.start));
+    CHECK(zoomed.max == doctest::Approx(plot.selected.get()->span.end));
+    CHECK(zoomed.max - zoomed.min == doctest::Approx(10.0));
+}
+
 TEST_CASE("a click on a merged block that fills the view zooms in around the click") {
     PlotRig rig;
     PlotModel plot;

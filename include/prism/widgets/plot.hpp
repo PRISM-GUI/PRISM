@@ -268,11 +268,11 @@ enum class ZoomAxes { Auto, Both, XOnly };
 
 // The x range a click on `h` zooms to: the span's extent. A merged block that covers most of the view
 // (a dense lane drawn as one block) would barely zoom, so the click then zooms to a quarter of the
-// view around itself.
+// view around itself. A real span, however wide, always zooms to its own extent.
 inline AxisRange click_zoom_range(const SpanHit& h, const PlotMapping& map, double click_x)
 {
     const double view = map.x_range.max - map.x_range.min;
-    if (h.span.end - h.span.start <= 0.5 * view) return AxisRange{h.span.start, h.span.end, false};
+    if (h.merged <= 1 || h.span.end - h.span.start <= 0.5 * view) return AxisRange{h.span.start, h.span.end, false};
     return AxisRange{click_x - 0.125 * view, click_x + 0.125 * view, false};
 }
 
