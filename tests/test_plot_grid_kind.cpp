@@ -7,6 +7,7 @@
 #include <cstring>
 #include <deque>
 #include <limits>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -398,6 +399,116 @@ TEST_CASE("rows pushed from another thread while the plot draws and drains")
     stop = true;
     producer.join();
     CHECK(wf.grid->rows() > 0);
+}
+
+TEST_CASE("scroll path at 2-3 rows per pixel: texels stay equal to a full resample while the history fills and scrolls")
+{
+    for (auto o : {GridOrientation::TimeX, GridOrientation::FrequencyX}) {
+        for (Reduce r : {Reduce::Max, Reduce::Mean}) {
+            CAPTURE(int(o));
+            CAPTURE(int(r));
+            // 600 rows of 0.5 over 250 px: 2.4 rows per screen pixel along the scroll axis
+            // (the SDR regime: 600 rows in ~270 px). 450 frames of 1-5 rows: the 600-row
+            // history fills around frame 220, then the ring drops old rows while scrolling
+            // for 200+ more frames.
+            Waterfall wf{.bins = 24, .history = 600, .style = {.reduce = r, .orientation = o},
+                         .w = o == GridOrientation::TimeX ? 250.f : 100.f,
+                         .h = o == GridOrientation::TimeX ? 60.f : 250.f};
+            const std::size_t batches[] = {1, 2, 3, 5};
+            std::size_t pushed = 0, frames = 0, scrolled = 0;
+            for (std::size_t f = 0; f < 450; ++f) {
+                for (std::size_t i = 0; i < batches[f % 4]; ++i, ++pushed) {
+                    std::vector<float> row(wf.bins);
+                    for (std::size_t b = 0; b < wf.bins; ++b) row[b] = float((pushed * 37 + b * 11) % 23);
+                    if (pushed % 7 == 0) {
+                        row[3] = 1000.f;
+                        row[5] = 1000.f;   // a one-row burst in a few bins
+                    }
+                    REQUIRE(wf.grid->push(row, 1000.0 + 0.5 * double(pushed)));
+                }
+                wf.grid->drain();
+                wf.draw();
+                ++frames;
+                scrolled += wf.cache.scrolled ? 1 : 0;
+                wf.pushed = pushed;
+                const Expected e = full_resample(*wf.grid, wf.cache, wf.style);
+                const double tol = r == Reduce::Max ? 0.0 : 1e-5;
+                std::optional<std::size_t> bad;
+                for (std::size_t t = 0; t < wf.cache.values.size(); ++t) {
+                    const bool same_v = (std::isnan(wf.cache.values[t]) && std::isnan(e.values[t]))
+                                        || std::abs(double(wf.cache.values[t]) - double(e.values[t])) <= tol;
+                    if (!same_v) {
+                        bad = t;
+                        break;
+                    }
+                }
+                CHECK_MESSAGE(!bad.has_value(),
+                              "frame " << f << " texel " << bad.value_or(0) << ": scroll "
+                                       << wf.cache.values[bad.value_or(0)] << " full "
+                                       << e.values[bad.value_or(0)]);
+                CHECK(wf.cache.rgba == e.rgba);
+                CHECK(image_holds(wf.cache));
+            }
+            CHECK(scrolled >= frames - 1);
+        }
+    }
+}
+
+TEST_CASE("scroll path with uneven row spacing: texels stay equal to a full resample while the history fills and scrolls")
+{
+    for (auto o : {GridOrientation::TimeX, GridOrientation::FrequencyX}) {
+        for (Reduce r : {Reduce::Max, Reduce::Mean}) {
+            CAPTURE(int(o));
+            CAPTURE(int(r));
+            // 600 rows over 250 px: 2.4 rows per screen pixel along the scroll axis. Rows
+            // arrive at uneven wall-clock times: gaps between 0.35 x dx and 1.35 x dx, so row
+            // extents clamp (gap < dx) and gap (gap > dx) both happen, like a producer that
+            // sleeps 16 ms against a nominal 16.667 ms step. 500 frames: the 600-row history
+            // fills around frame 300, then the ring scrolls with old rows dropped for 200+
+            // more frames.
+            Waterfall wf{.bins = 24, .history = 600, .style = {.reduce = r, .orientation = o},
+                         .w = o == GridOrientation::TimeX ? 250.f : 100.f,
+                         .h = o == GridOrientation::TimeX ? 60.f : 250.f};
+            const std::size_t batches[] = {3, 1, 2, 3, 0, 1};
+            std::size_t pushed = 0, frames = 0, scrolled = 0;
+            double x = 1000.0;
+            for (std::size_t f = 0; f < 500; ++f) {
+                for (std::size_t i = 0; i < batches[f % 6]; ++i, ++pushed) {
+                    x += 0.5 * (1.0 + 0.35 * std::sin(double(pushed) * 1.7) * std::sin(double(pushed) * 0.31));
+                    std::vector<float> row(wf.bins);
+                    for (std::size_t b = 0; b < wf.bins; ++b) row[b] = float((pushed * 37 + b * 11) % 23);
+                    if (pushed % 7 == 0) {
+                        row[3] = 1000.f;
+                        row[5] = 1000.f;   // a one-row burst in a few bins
+                    }
+                    REQUIRE(wf.grid->push(row, x));
+                }
+                wf.grid->drain();
+                wf.draw();
+                ++frames;
+                scrolled += wf.cache.scrolled ? 1 : 0;
+                wf.pushed = pushed;
+                const Expected e = full_resample(*wf.grid, wf.cache, wf.style);
+                const double tol = r == Reduce::Max ? 0.0 : 1e-5;
+                std::optional<std::size_t> bad;
+                for (std::size_t t = 0; t < wf.cache.values.size(); ++t) {
+                    const bool same_v = (std::isnan(wf.cache.values[t]) && std::isnan(e.values[t]))
+                                        || std::abs(double(wf.cache.values[t]) - double(e.values[t])) <= tol;
+                    if (!same_v) {
+                        bad = t;
+                        break;
+                    }
+                }
+                CHECK_MESSAGE(!bad.has_value(),
+                              "frame " << f << " texel " << bad.value_or(0) << ": scroll "
+                                       << wf.cache.values[bad.value_or(0)] << " full "
+                                                                                << e.values[bad.value_or(0)]);
+                CHECK(wf.cache.rgba == e.rgba);
+                CHECK(image_holds(wf.cache));
+            }
+            CHECK(scrolled >= frames - 1);
+        }
+    }
 }
 
 // ---- Hover ----
