@@ -410,17 +410,32 @@ BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b)
             AxisRange{std::min(a.y.min, b.y.min), std::max(a.y.max, b.y.max), true}};
 }
 
-std::optional<BothAxisFit> fit_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes)
+std::optional<BothAxisFit> fit_lane_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes)
 {
     std::optional<BothAxisFit> fit;
     for (const GraphKind& k : kinds)
-        if (const auto own = k.fit()) fit = fit ? fit_union(*fit, *own) : *own;
+        if (const auto own = k.lanes() ? k.fit() : std::nullopt) fit = fit ? fit_union(*fit, *own) : *own;
     if (!fit && min_lanes == 0) return std::nullopt;
     if (!fit) fit = BothAxisFit{};
     fit->y.max = std::max(fit->y.max, static_cast<double>(min_lanes));
     const double a = lane_space(fit->y.min, order), b = lane_space(fit->y.max, order);
     fit->y = AxisRange{std::min(a, b), std::max(a, b), true};
     return fit;
+}
+
+std::optional<BothAxisFit> fit_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes)
+{
+    std::optional<BothAxisFit> fit = fit_lane_kinds(kinds, order, min_lanes);
+    for (const GraphKind& k : kinds)
+        if (const auto own = k.lanes() ? std::nullopt : k.fit()) fit = fit ? fit_union(*fit, *own) : *own;
+    return fit;
+}
+
+std::uint64_t kinds_revision(std::span<const GraphKind> kinds)
+{
+    std::uint64_t key = 0;
+    for (const GraphKind& k : kinds) key = key * 0x100000001b3ULL ^ k.revision();
+    return key;
 }
 
 } // namespace prism::plot

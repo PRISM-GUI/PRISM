@@ -243,6 +243,24 @@ struct FlameShowcase {
   whole graph, not of the zoomed frame. Pass a `SpanStyle` with `duration_format` to
   `add_flame_graph` to print weights in your unit; the default prints plain numbers.
 
+## Grids
+
+`add_grid(source, plot::GridStyle{})` draws a 2-D field of values (a spectrogram, a waterfall)
+as one image the size of the plot, coloured by a colour map, with a colour bar in the right
+margin. The source is a `plot::EvenGrid`, a `plot::Grid` (uneven rows and bins, gaps) or a shared
+`plot::LiveGrid` that another thread pushes rows into: call its `drain()` on the UI thread, then
+the plot's `notify()`. A live grid's view follows its newest rows until you pan or zoom; a right
+click or the M key follows again. The hover tooltip reads "x — y: value" and sets `hovered_cell`.
+`GridStyle` picks the colour map, a linear or dB value scale, Max or Mean where many cells share
+a pixel, the orientation (time on x, or frequency on x with the newest row on top) and the
+formatters. In a group, every panel takes the widest right margin, so plot areas stay aligned.
+
+```cpp
+auto rows = std::make_shared<plot::LiveGrid>(/*bins*/ 1024, /*history*/ 400, /*dx*/ 1.0 / 60);
+waterfall.add_grid(rows, {.scale = {.kind = plot::ValueScale::Log, .already_db = true},
+                          .orientation = plot::GridOrientation::FrequencyX});
+```
+
 ## Plot groups
 
 A `plot::PlotGroup` stacks panels that share one time axis. A panel can hold line series, spans or both. While the

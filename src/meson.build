@@ -108,6 +108,7 @@ prism_lib_sources = [
   'widgets/plot_colormap.cpp',
   'widgets/plot_colormap_tables.cpp',
   'widgets/plot_grid.cpp',
+  'widgets/plot_grid_kind.cpp',
   'widgets/plot_timeline.cpp',
   'widgets/plot_flame.cpp',
   # The profile recorder (include/prism/profile/recorder.hpp): always in libprism -- tests and

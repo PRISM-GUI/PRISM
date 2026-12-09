@@ -50,16 +50,16 @@ Point tooltip_origin(const PlotMapping& map, Rect anchor, X pointer_x, Size box)
     return Point{x, std::max(map.top(), above)};
 }
 
-std::optional<SpanHit> span_of(const std::optional<KindHit>& h)
+template <typename Hit>
+std::optional<Hit> alternative_of(const std::optional<KindHit>& h)
 {
-    const auto* s = h ? std::get_if<SpanHit>(&*h) : nullptr;
-    return s ? std::optional<SpanHit>{*s} : std::nullopt;
+    const auto* a = h ? std::get_if<Hit>(&*h) : nullptr;
+    return a ? std::optional<Hit>{*a} : std::nullopt;
 }
 
-std::optional<CellHit> cell_of(const std::optional<KindHit>& h)
+bool any_lanes(std::span<const GraphKind> kinds)
 {
-    const auto* c = h ? std::get_if<CellHit>(&*h) : nullptr;
-    return c ? std::optional<CellHit>{*c} : std::nullopt;
+    return std::ranges::any_of(kinds, [](const GraphKind& k) { return k.lanes(); });
 }
 
 Rect cell_rect(const PlotMapping& map, const CellHit& c)
@@ -141,13 +141,13 @@ void KindLayer::forget_pointer_state()
 
 std::size_t KindLayer::kinds_lane_count() const
 {
-    const auto fit = fit_kinds(kinds_, LaneOrder::BottomUp, lane_labels.get().size());
+    const auto fit = fit_lane_kinds(kinds_, LaneOrder::BottomUp, lane_labels.get().size());
     return fit ? static_cast<std::size_t>(fit->y.max) : 0;
 }
 
 std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
 {
-    if (kinds_.empty()) return std::nullopt;
+    if (!any_lanes(kinds_)) return std::nullopt;
     const auto& names = lane_labels.get();
     if (!cut_valid_ || cut_with_ != m || cut_from_ != names) {
         cut_names_ = cut_lane_names(names, m);
@@ -167,7 +167,7 @@ std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
 
 bool KindLayer::locks_y(bool has_series) const
 {
-    if (zoom_axes == ZoomAxes::Auto) return !kinds_.empty() && !has_series;
+    if (zoom_axes == ZoomAxes::Auto) return any_lanes(kinds_) && !has_series;
     return zoom_axes == ZoomAxes::XOnly;
 }
 
@@ -176,8 +176,28 @@ void KindLayer::draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t)
     for (std::size_t k = 0; k < kinds_.size(); ++k) kinds_[k].draw(dl, map, t, caches_[k]);
 }
 
+std::optional<std::size_t> KindLayer::margin_kind() const
+{
+    for (std::size_t k = 0; k < kinds_.size(); ++k)
+        if (kinds_[k].right_margin(nullptr).raw() > 0.f) return k;
+    return std::nullopt;
+}
+
+// simplify: one colour bar per plot, the first grid's; a plot of several grids with other value
+// ranges would want one bar each, side by side.
+Width KindLayer::right_margin(const TextMeasurer* m) const
+{
+    const auto k = margin_kind();
+    return k ? kinds_[*k].right_margin(m) : Width{0.f};
+}
+
+void KindLayer::draw_kind_margins(DrawList& dl, const PlotMapping& map, const Theme& t) const
+{
+    if (const auto k = margin_kind()) kinds_[*k].draw_margin(dl, map, t, caches_[*k]);
+}
+
 void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
-                                  bool pointer_here) const
+                                  bool pointer_here, const AxisFormat& x_tick_format) const
 {
     if (const auto& s = selected.get(); s && s->kind < kinds_.size() && span_in_view(map, s->span))
         dl.rect_outline(span_rect(map, s->span), t.text, selection_thickness);
@@ -185,7 +205,8 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
         draw_tooltip(dl, map, kinds_[h->kind].describe(*h), span_rect(map, h->span),
                      map.to_pixel(pointer_x, 0.0).x, t);
     if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size())
-        draw_tooltip(dl, map, kinds_[c->kind].describe(*c), cell_rect(map, *c), map.to_pixel(pointer_x, 0.0).x, t);
+        draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format), cell_rect(map, *c),
+                     map.to_pixel(pointer_x, 0.0).x, t);
 }
 
 std::optional<KindHit> KindLayer::hit(const PlotMapping& map, Point p) const
@@ -204,14 +225,14 @@ std::optional<SpanHit> KindLayer::route_kind_input(const InputEvent& ev, const P
     if (kinds_.empty()) return std::nullopt;
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
         const auto h = map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt;
-        hovered.set(span_of(h));
-        hovered_cell.set(cell_of(h));
+        hovered.set(alternative_of<SpanHit>(h));
+        hovered_cell.set(alternative_of<CellHit>(h));
         return std::nullopt;
     }
     auto* mb = std::get_if<MouseButton>(&ev);
     if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return std::nullopt;
     if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return std::nullopt;
-    const auto h = span_of(hit(map, mb->position));
+    const auto h = alternative_of<SpanHit>(hit(map, mb->position));
     selected.set(h);
     if (h && on_span_click) on_span_click(*h);
     return h;

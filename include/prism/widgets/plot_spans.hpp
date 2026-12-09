@@ -222,20 +222,44 @@ struct SpanKind {
     std::string describe(const KindHit& h) const;
 };
 
-// A kind names the buffers it reuses between frames as `Cache` (default-constructible, copyable);
-// its hit returns whichever alternative of KindHit it produces.
+// The buffers a kind reuses between frames: its `Cache` (default-constructible, copyable), or
+// nothing (std::monostate) for a kind that names none and draws with `draw(dl, map, t)`.
 template <typename K>
-concept GraphKindModel = std::copyable<typename K::Cache> && std::default_initializable<typename K::Cache>
-    && requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t, typename K::Cache& cache,
-                Point p, const KindHit& h) {
+struct kind_cache { using type = std::monostate; };
+template <typename K>
+    requires requires { typename K::Cache; }
+struct kind_cache<K> { using type = typename K::Cache; };
+template <typename K>
+using kind_cache_t = typename kind_cache<K>::type;
+
+template <typename K>
+concept DrawsWithCache = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
+                                  kind_cache_t<K>& cache) { k.draw(dl, map, t, cache); };
+template <typename K>
+concept DrawsStateless = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t) {
+    k.draw(dl, map, t);
+};
+
+// A kind: its fit, draw, hit (whichever alternative of KindHit it produces) and describe. Optional
+// members, each with a default: `static constexpr bool lanes` (false: y is data, not lanes; default
+// true), `revision()` (bumped when its data changes, so the plot refits; default 0),
+// `describe(h, x_axis_format)` (the plot's x tick format, for kinds that print an x value),
+// `right_margin(measurer)` and `draw_margin(dl, map, t, cache)` (something beside the plot, a
+// colour bar; default none).
+template <typename K>
+concept GraphKindModel = std::copyable<kind_cache_t<K>> && std::default_initializable<kind_cache_t<K>>
+    && (DrawsWithCache<K> || DrawsStateless<K>)
+    && requires(const K& k, const PlotMapping& map, Point p, const KindHit& h) {
     { k.fit() } -> std::same_as<std::optional<BothAxisFit>>;
-    k.draw(dl, map, t, cache);
     { k.hit(map, p) } -> std::convertible_to<std::optional<KindHit>>;
     { k.describe(h) } -> std::convertible_to<std::string>;
 };
 
 // A kind's draw cache, type-erased: made by GraphKind::make_cache, one per kind in a plot.
 using KindCache = std::any;
+
+// Formats an x value the way the plot's x axis does; empty: plain numbers.
+using AxisFormat = std::function<std::string(double)>;
 
 // A graph kind behind one interface, as plot::Series is for line series: its data range (fit,
 // exact, unpadded), drawing into a plot's mapping (local coordinates, inside the plot's clip),
@@ -249,13 +273,26 @@ class GraphKind {
 
     std::optional<BothAxisFit> fit() const { return model_->fit(); }
     KindCache make_cache() const { return model_->make_cache(); }
-    // `cache` comes from this kind's make_cache.
+    // `cache` comes from this kind's make_cache; an empty or foreign one is replaced by a new one.
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindCache& cache) const
     {
         model_->draw(dl, map, t, cache);
     }
     std::optional<KindHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
-    std::string describe(const KindHit& h) const { return model_->describe(h); }
+    std::string describe(const KindHit& h, const AxisFormat& x_axis_format = {}) const
+    {
+        return model_->describe(h, x_axis_format);
+    }
+    // Whether its y is lanes (spans) or data (grids).
+    bool lanes() const { return model_->lanes(); }
+    std::uint64_t revision() const { return model_->revision(); }
+    // Room it needs right of the plot (a colour bar); 0: none.
+    Width right_margin(const TextMeasurer* m) const { return model_->right_margin(m); }
+    // Draws in that room; `map` is the plot's (canvas coordinates), outside its clip.
+    void draw_margin(DrawList& dl, const PlotMapping& map, const Theme& t, const KindCache& cache) const
+    {
+        model_->draw_margin(dl, map, t, cache);
+    }
 
   private:
     struct Concept {
@@ -264,30 +301,68 @@ class GraphKind {
         virtual KindCache make_cache() const = 0;
         virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindCache&) const = 0;
         virtual std::optional<KindHit> hit(const PlotMapping&, Point) const = 0;
-        virtual std::string describe(const KindHit&) const = 0;
+        virtual std::string describe(const KindHit&, const AxisFormat&) const = 0;
+        virtual bool lanes() const = 0;
+        virtual std::uint64_t revision() const = 0;
+        virtual Width right_margin(const TextMeasurer*) const = 0;
+        virtual void draw_margin(DrawList&, const PlotMapping&, const Theme&, const KindCache&) const = 0;
     };
 
     template <typename K>
     struct Model final : Concept {
+        using Cache = kind_cache_t<K>;
         K kind;
         explicit Model(K k) : kind(std::move(k)) {}
         std::optional<BothAxisFit> fit() const override { return kind.fit(); }
-        KindCache make_cache() const override { return typename K::Cache{}; }
+        KindCache make_cache() const override { return Cache{}; }
         void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindCache& cache) const override
         {
-            kind.draw(dl, map, t, std::any_cast<typename K::Cache&>(cache));
+            if constexpr (DrawsWithCache<K>) {
+                auto* own = std::any_cast<Cache>(&cache);
+                kind.draw(dl, map, t, own ? *own : cache.emplace<Cache>());
+            } else {
+                kind.draw(dl, map, t);
+            }
         }
         std::optional<KindHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
-        std::string describe(const KindHit& h) const override { return kind.describe(h); }
+        std::string describe(const KindHit& h, const AxisFormat& x_axis_format) const override
+        {
+            if constexpr (requires { kind.describe(h, x_axis_format); }) return kind.describe(h, x_axis_format);
+            else return kind.describe(h);
+        }
+        bool lanes() const override
+        {
+            if constexpr (requires { K::lanes; }) return K::lanes;
+            else return true;
+        }
+        std::uint64_t revision() const override
+        {
+            if constexpr (requires { kind.revision(); }) return kind.revision();
+            else return 0;
+        }
+        Width right_margin(const TextMeasurer* m) const override
+        {
+            if constexpr (requires { kind.right_margin(m); }) return kind.right_margin(m);
+            else return Width{0.f};
+        }
+        void draw_margin(DrawList& dl, const PlotMapping& map, const Theme& t, const KindCache& cache) const override
+        {
+            if constexpr (requires(const Cache& c) { kind.draw_margin(dl, map, t, c); })
+                if (const auto* own = std::any_cast<Cache>(&cache)) kind.draw_margin(dl, map, t, *own);
+        }
     };
 
     std::shared_ptr<const Concept> model_;
 };
 
-// The union of the kinds' data ranges, y turned into data y for `order`, at least `min_lanes`
+// The union of the lane kinds' data ranges, y turned into data y for `order`, at least `min_lanes`
 // lanes tall (named lanes of a timeline's empty tracks). Kinds without data are left out; nullopt
 // when none has any and `min_lanes` is 0.
+std::optional<BothAxisFit> fit_lane_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes = 0);
+// That union with the data kinds' ranges (grids: y is data, taken as it is).
 std::optional<BothAxisFit> fit_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes = 0);
+// Changes whenever a kind's data does (a live grid's new rows): part of the plot's fit key.
+std::uint64_t kinds_revision(std::span<const GraphKind> kinds);
 // The smallest ranges holding both.
 BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b);
 

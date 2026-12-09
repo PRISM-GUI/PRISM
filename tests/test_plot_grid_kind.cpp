@@ -1,0 +1,540 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+#include <prism/widgets/plot.hpp>
+#include <atomic>
+#include <cmath>
+#include <cstring>
+#include <limits>
+#include <thread>
+#include <vector>
+
+using namespace prism;
+using namespace prism::plot;
+
+namespace {
+
+constexpr float nan_v = std::numeric_limits<float>::quiet_NaN();
+
+PlotMapping mapping(AxisRange x, AxisRange y, float w, float h, Point origin = Point{X{0.f}, Y{0.f}})
+{
+    return PlotMapping{AxisRange{x.min, x.max, false}, AxisRange{y.min, y.max, false},
+                       Rect{origin, Size{Width{w}, Height{h}}}};
+}
+
+// rows x bins cells, cell (r, b) = r * 10 + b.
+EvenGrid even(std::size_t rows, std::size_t bins, double x0 = 0.0, double dx = 1.0)
+{
+    EvenGrid g{.x0 = x0, .dx = dx, .row_count = rows, .bin_count = bins, .values = {}};
+    for (std::size_t r = 0; r < rows; ++r)
+        for (std::size_t b = 0; b < bins; ++b) g.values.push_back(float(r * 10 + b));
+    return g;
+}
+
+std::vector<const ImageCmd*> images_of(const DrawList& dl)
+{
+    std::vector<const ImageCmd*> out;
+    for (const auto& c : dl.commands)
+        if (const auto* i = std::get_if<ImageCmd>(&c)) out.push_back(i);
+    return out;
+}
+
+bool has_text(const DrawList& dl, std::string_view text)
+{
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return true;
+    return false;
+}
+
+struct PlotRig {
+    Theme theme = classic_dark_theme();
+    WidgetNode node;
+    Rect bounds{Point{X{0}, Y{0}}, Size{Width{400}, Height{300}}};
+    PlotRig()
+    {
+        node.theme = &theme;
+        node.canvas_bounds = bounds;
+        node.visual_state.hovered = true;
+    }
+    template <typename P> DrawList draw(P& plot)
+    {
+        DrawList dl;
+        plot.canvas(dl, bounds, node);
+        return dl;
+    }
+    template <typename P> void send(P& plot, InputEvent ev) { plot.handle_canvas_input(ev, node, bounds); }
+};
+
+bool same_float(float a, float b) { return (std::isnan(a) && std::isnan(b)) || a == b; }
+
+bool same_values(std::span<const float> a, std::span<const float> b)
+{
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (!same_float(a[i], b[i])) return false;
+    return true;
+}
+
+// The texels a full resample gives over the cache's lattice, and their colours.
+struct Expected {
+    std::vector<float> values;
+    std::vector<std::uint32_t> rgba;
+};
+
+template <typename S>
+Expected full_resample(const S& g, const GridDrawCache& c, const GridStyle& style)
+{
+    Expected e;
+    e.values.assign(c.lattice.cols * c.lattice.rows, -1.f);
+    resample(g, c.lattice.mapping(), style.orientation, style.reduce, e.values, Width{float(c.lattice.cols)},
+             Height{float(c.lattice.rows)});
+    e.rgba.assign(e.values.size(), 0u);
+    colorize(e.values, style.scale, value_range(e.values, style.scale), style.map, e.rgba);
+    return e;
+}
+
+bool image_holds(const GridDrawCache& c)
+{
+    if (!c.image) return false;
+    const auto px = c.image->pixels();
+    return px.size() == c.rgba.size() * 4 && std::memcmp(px.data(), c.rgba.data(), px.size()) == 0;
+}
+
+// A live waterfall drawn the way a plot draws it: the view follows the newest `history` rows
+// (the kind's own fit), `w` x `h` pixels. Cell (r, b) of the r-th row ever pushed is a pattern
+// with holes, so a texel read from the wrong rows shows.
+struct Waterfall {
+    std::size_t bins;
+    std::size_t history;
+    GridStyle style;
+    float w;
+    float h;
+    std::shared_ptr<LiveGrid> grid = std::make_shared<LiveGrid>(bins, history, 0.5, 100.0, 2.0);
+    GridKind<LiveGrid> kind{grid, style};
+    GridDrawCache cache{};
+    std::size_t pushed = 0;
+
+    void push(std::size_t n)
+    {
+        std::vector<float> row(bins);
+        for (std::size_t i = 0; i < n; ++i, ++pushed) {
+            for (std::size_t b = 0; b < bins; ++b)
+                row[b] = (pushed * 7 + b) % 13 == 0 ? nan_v : float((pushed * 37 + b * 11) % 23);
+            REQUIRE(grid->push(row, 1000.0 + 0.5 * double(pushed)));
+        }
+        grid->drain();
+    }
+    PlotMapping view() const
+    {
+        const auto f = kind.fit();
+        REQUIRE(f);
+        return mapping(f->x, f->y, w, h);
+    }
+    void draw(const PlotMapping& m) { DrawList dl; kind.draw(dl, m, Theme{}, cache); }
+    void draw() { draw(view()); }
+};
+
+// After each push, the texels kept and shifted by the scroll path equal a full resample over the
+// same lattice, and the image holds their colours.
+void check_scroll_matches_full(Waterfall& wf, std::initializer_list<std::size_t> pushes, bool follow = true)
+{
+    const PlotMapping frozen = wf.view();
+    std::size_t scrolled = 0, frames = 0;
+    for (std::size_t n : pushes) {
+        wf.push(n);
+        wf.draw(follow ? wf.view() : frozen);
+        ++frames;
+        scrolled += wf.cache.scrolled ? 1 : 0;
+        const Expected e = full_resample(*wf.grid, wf.cache, wf.style);
+        INFO("after " << wf.pushed << " rows, scrolled " << wf.cache.scrolled);
+        REQUIRE(same_values(wf.cache.values, e.values));
+        REQUIRE(wf.cache.rgba == e.rgba);
+        REQUIRE(image_holds(wf.cache));
+    }
+    CHECK(scrolled >= frames - 1);
+}
+
+}  // namespace
+
+// ---- GraphKind plumbing (carried from Task 1) ----
+
+namespace {
+struct Stateless {   // names no Cache
+    std::optional<BothAxisFit> fit() const { return std::nullopt; }
+    void draw(DrawList& dl, const PlotMapping&, const Theme& t) const { dl.filled_rect(Rect{}, t.text); }
+    std::optional<SpanHit> hit(const PlotMapping&, Point) const { return std::nullopt; }
+    std::string describe(const KindHit&) const { return {}; }
+};
+}  // namespace
+
+TEST_CASE("GraphKind: a kind without a Cache draws; an empty or foreign cache is replaced, not thrown on")
+{
+    GraphKind stateless{Stateless{}};
+    KindCache cache = stateless.make_cache();
+    DrawList dl;
+    stateless.draw(dl, mapping({0, 1}, {0, 1}, 10, 10), Theme{}, cache);
+    CHECK(dl.commands.size() == 1);
+
+    GraphKind grid{GridKind<EvenGrid>{std::make_shared<const EvenGrid>(even(2, 2)), {}}};
+    KindCache empty;
+    KindCache foreign = 42;
+    CHECK_NOTHROW(grid.draw(dl, mapping({0, 2}, {0, 2}, 10, 10), Theme{}, empty));
+    CHECK_NOTHROW(grid.draw(dl, mapping({0, 2}, {0, 2}, 10, 10), Theme{}, foreign));
+    CHECK(std::any_cast<GridDrawCache>(&foreign) != nullptr);
+    CHECK_FALSE(grid.lanes());
+    CHECK(stateless.lanes());
+}
+
+// ---- Fit ----
+
+TEST_CASE("grid fit: x from the rows, y from the bins; swapped for FrequencyX")
+{
+    auto g = std::make_shared<const EvenGrid>(EvenGrid{.x0 = 10, .dx = 2, .y0 = -1, .dy = 0.5, .row_count = 4,
+                                                       .bin_count = 6, .values = std::vector<float>(24, 1.f)});
+    const auto t = GridKind<EvenGrid>{g, {}}.fit();
+    REQUIRE(t);
+    CHECK(t->x.min == 10.0);
+    CHECK(t->x.max == 18.0);
+    CHECK(t->y.min == -1.0);
+    CHECK(t->y.max == 2.0);
+    const auto f = GridKind<EvenGrid>{g, {.orientation = GridOrientation::FrequencyX}}.fit();
+    REQUIRE(f);
+    CHECK(f->x.min == -1.0);
+    CHECK(f->y.max == 18.0);
+    CHECK_FALSE(GridKind<EvenGrid>{std::make_shared<const EvenGrid>(), {}}.fit());
+}
+
+TEST_CASE("live grid fit follows the newest history rows, even before the ring is full")
+{
+    auto live = std::make_shared<LiveGrid>(3, 10, 0.5);
+    const std::vector<float> row{1, 2, 3};
+    for (int i = 0; i < 4; ++i) live->push(row, 100.0 + 0.5 * i);
+    live->drain();
+    const auto f = GridKind<LiveGrid>{live, {}}.fit();
+    REQUIRE(f);
+    CHECK(f->x.max == doctest::Approx(102.0));
+    CHECK(f->x.min == doctest::Approx(97.0));   // 10 rows of 0.5 back from the newest end
+}
+
+TEST_CASE("PlotModel with a grid: a numeric y axis, y zoom free, the view on the grid")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_grid(even(4, 3), {.color_bar = false});
+    CHECK_FALSE(plot.lane_axis(nullptr).has_value());
+    CHECK_FALSE(plot.locks_y(false));
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.x_range.min == 0.0);
+    CHECK(map.x_range.max == 4.0);
+    CHECK(map.y_range.max == 3.0);
+}
+
+// ---- Draw ----
+
+TEST_CASE("a grid draws exactly one image, covering the plot area, inside the plot's clip")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_grid(even(4, 3));
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    const DrawList dl = rig.draw(plot);
+    const auto imgs = images_of(dl);
+    REQUIRE(imgs.size() == 2);   // the grid, then the colour bar's gradient
+    const Rect r = imgs[0]->rect;
+    CHECK(r.origin.x.raw() == doctest::Approx(map.left().raw()));
+    CHECK(r.origin.y.raw() == doctest::Approx(map.top().raw()));
+    CHECK(r.extent.w.raw() >= map.plot_area.extent.w.raw());
+    CHECK(r.extent.w.raw() <= map.plot_area.extent.w.raw() + 2.f);
+    CHECK(r.extent.h.raw() >= map.plot_area.extent.h.raw());
+    CHECK(imgs[0]->image->width() == int(r.extent.w.raw()));   // one texel per pixel
+    CHECK(imgs[1]->rect.origin.x > map.right());
+}
+
+TEST_CASE("NaN cells are transparent, not the low end of the map; an empty grid draws nothing")
+{
+    EvenGrid g = even(2, 1);
+    g.values[0] = nan_v;
+    GridKind<EvenGrid> kind{std::make_shared<const EvenGrid>(g), {}};
+    GridDrawCache cache;
+    DrawList dl;
+    kind.draw(dl, mapping({0, 2}, {0, 1}, 20, 10), Theme{}, cache);
+    REQUIRE(cache.image);
+    const auto px = cache.image->pixels();
+    const std::size_t cols = cache.lattice.cols;
+    CHECK(px[(5 * cols + 2) * 4 + 3] == 0);     // in row 0's half
+    CHECK(px[(5 * cols + 15) * 4 + 3] == 255);  // in row 1's half
+
+    GridKind<EvenGrid> none{std::make_shared<const EvenGrid>(), {}};
+    GridDrawCache empty_cache;
+    DrawList empty_dl;
+    none.draw(empty_dl, mapping({0, 1}, {0, 1}, 20, 10), Theme{}, empty_cache);
+    CHECK(images_of(empty_dl).empty());
+}
+
+TEST_CASE("bad values and extreme zoom: no crash, no division by zero")
+{
+    for (const PlotMapping& m : {mapping({0, 1e-9}, {0, 1}, 200, 100),          // one cell far wider than the plot
+                                 mapping({-1e300, 1e300}, {0, 1}, 200, 100),    // huge range
+                                 mapping({0, 0}, {0, 1}, 200, 100),             // zero-width range
+                                 mapping({0, 1}, {0, 1}, 0.5f, 100)}) {         // under a pixel wide
+        GridKind<EvenGrid> kind{std::make_shared<const EvenGrid>(even(3, 2)), {}};
+        GridDrawCache cache;
+        DrawList dl;
+        CHECK_NOTHROW(kind.draw(dl, m, Theme{}, cache));
+        CHECK_NOTHROW(kind.hit(m, Point{X{50}, Y{50}}));
+    }
+    EvenGrid flat{.row_count = 1, .bin_count = 1, .values = {3.f}};
+    GridKind<EvenGrid> one{std::make_shared<const EvenGrid>(flat), {}};
+    GridDrawCache cache;
+    DrawList dl;
+    one.draw(dl, mapping({0, 1}, {0, 1}, 20, 10), Theme{}, cache);
+    CHECK(cache.range.first == cache.range.second);   // all cells equal: the middle colour, no NaN
+    CHECK(cache.image->pixels()[3] == 255);
+}
+
+TEST_CASE("a steady plot reuses its image: 100 unchanged frames allocate none")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_grid(even(50, 20));
+    rig.draw(plot);
+    const auto first = images_of(rig.draw(plot)).front()->image;
+    for (int i = 0; i < 100; ++i) CHECK(images_of(rig.draw(plot)).front()->image == first);
+}
+
+TEST_CASE("a live grid: one image per frame that brings rows, the counter says how many")
+{
+    Waterfall wf{.bins = 8, .history = 100, .style = {}, .w = 100, .h = 40};
+    wf.push(50);
+    wf.draw();
+    const std::size_t before = wf.cache.images_made;
+    for (int i = 0; i < 20; ++i) {
+        wf.push(1);
+        wf.draw();
+        wf.draw();   // no new row: no new image
+    }
+    CHECK(wf.cache.images_made - before == 20);
+}
+
+// ---- The scroll fast path ----
+
+TEST_CASE("scroll path, TimeX, whole-pixel shifts: texels equal a full rebuild of the plot's own lattice")
+{
+    Waterfall wf{.bins = 16, .history = 120, .style = {}, .w = 120, .h = 30};   // a row is one pixel
+    wf.push(150);
+    wf.draw();
+    check_scroll_matches_full(wf, {1, 1, 3, 7, 1, 2, 30, 1});
+
+    GridDrawCache fresh;   // a cold cache draws the same image
+    DrawList dl;
+    wf.kind.draw(dl, wf.view(), Theme{}, fresh);
+    CHECK(same_values(fresh.values, wf.cache.values));
+    CHECK(fresh.rgba == wf.cache.rgba);
+    CHECK(fresh.image_at.x.raw() == doctest::Approx(wf.cache.image_at.x.raw()).epsilon(1e-3));
+}
+
+TEST_CASE("scroll path, TimeX, fractional shifts: the lattice stays, the image is drawn offset by the fraction")
+{
+    Waterfall wf{.bins = 9, .history = 100, .style = {.reduce = Reduce::Mean}, .w = 170, .h = 23};   // 1.7 px a row
+    wf.push(30);
+    wf.draw();
+    check_scroll_matches_full(wf, {1, 2, 1, 5, 1, 1, 3, 11, 1, 99, 1});
+    CHECK(wf.cache.image_at.x.raw() <= 1e-3f);
+    CHECK(wf.cache.image_at.x.raw() > -1.f);
+}
+
+TEST_CASE("scroll path, FrequencyX waterfall: new rows on top, rows of 0.85 px")
+{
+    Waterfall wf{.bins = 40, .history = 200, .style = {.orientation = GridOrientation::FrequencyX}, .w = 60,
+                 .h = 170};
+    wf.push(250);   // the ring has wrapped
+    wf.draw();
+    check_scroll_matches_full(wf, {1, 1, 2, 4, 1, 13, 1});
+    CHECK(wf.cache.image_at.y.raw() <= 1e-3f);
+}
+
+TEST_CASE("scroll path while the view is frozen (panned): the ring wraps under it, still a full rebuild's pixels")
+{
+    Waterfall wf{.bins = 6, .history = 40, .style = {}, .w = 80, .h = 20};
+    wf.push(40);
+    wf.draw();
+    check_scroll_matches_full(wf, {3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3}, false);
+}
+
+TEST_CASE("scroll path reads only the new strip; a resize or zoom rebuilds")
+{
+    Waterfall wf{.bins = 64, .history = 200, .style = {}, .w = 200, .h = 64};
+    wf.push(200);
+    wf.draw();
+    const std::size_t full_cost = wf.cache.cells_read;
+    wf.push(1);
+    wf.draw();
+    CHECK(wf.cache.scrolled);
+    CHECK(wf.cache.cells_read * 20 < full_cost);
+
+    wf.push(1);
+    wf.draw(mapping(wf.view().x_range, wf.view().y_range, 150, 64));   // resized mid-stream
+    CHECK_FALSE(wf.cache.scrolled);
+    const Expected e = full_resample(*wf.grid, wf.cache, wf.style);
+    CHECK(same_values(wf.cache.values, e.values));
+}
+
+TEST_CASE("rows pushed from another thread while the plot draws and drains")
+{
+    Waterfall wf{.bins = 32, .history = 64, .style = {}, .w = 64, .h = 32};
+    std::atomic<bool> stop{false};
+    std::thread producer([&] {
+        std::vector<float> row(32, 1.f);
+        double x = 0.0;
+        while (!stop.load()) wf.grid->push(row, x += 0.5);
+    });
+    for (int i = 0; i < 200 || (wf.grid->rows() == 0 && i < 10'000'000); ++i) {
+        wf.grid->drain();
+        if (wf.grid->rows() > 0) wf.draw();
+    }
+    stop = true;
+    producer.join();
+    CHECK(wf.grid->rows() > 0);
+}
+
+// ---- Hover ----
+
+TEST_CASE("hover over a grid cell sets hovered_cell and shows x — y: value")
+{
+    PlotRig rig;
+    PlotModel plot;
+    const std::size_t slot = plot.add_grid(even(4, 3), {.scale = {.kind = ValueScale::Log}});
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    rig.send(plot, MouseMove{map.to_pixel(2.5, 1.5)});   // row 2, bin 1: value 21
+    const auto& h = plot.hovered_cell.get();
+    REQUIRE(h.has_value());
+    CHECK(h->kind == slot);
+    CHECK(h->row == 2);
+    CHECK(h->bin == 1);
+    CHECK(h->value == 21.0);
+    CHECK_FALSE(plot.hovered.get().has_value());
+    CHECK(has_text(rig.draw(plot), fmt::format("2.5 — 1.5: {:.3g} dB", 10.0 * std::log10(21.0))));
+
+    plot.x_tick_format = [](double v) { return fmt::format("t={}", v); };
+    CHECK(has_text(rig.draw(plot), fmt::format("t=2.5 — 1.5: {:.3g} dB", 10.0 * std::log10(21.0))));
+}
+
+TEST_CASE("a grid on an epoch axis, drawn at a non-zero canvas origin: no blank columns, hover on the right row")
+{
+    PlotRig rig;
+    rig.bounds = Rect{Point{X{37}, Y{23}}, Size{Width{400}, Height{300}}};
+    rig.node.canvas_bounds = rig.bounds;
+    PlotModel plot;
+    plot.add_grid(even(1000, 4, 1.7e9, 0.001), {.color_bar = false});   // 1 ms rows over one second
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    const DrawList dl = rig.draw(plot);
+    const auto imgs = images_of(dl);
+    REQUIRE(imgs.size() == 1);
+    CHECK(imgs[0]->rect.origin.x.raw() == doctest::Approx(map.left().raw()));
+    const auto& img = *imgs[0]->image;
+    const auto px = img.pixels();
+    const int inside = int(map.plot_area.extent.w.raw());
+    int blank = 0;
+    for (int y = 0; y < int(map.plot_area.extent.h.raw()); ++y)
+        for (int x = 0; x < inside; ++x) blank += px[std::size_t(y * img.width() + x) * 4 + 3] == 0 ? 1 : 0;
+    CHECK(blank == 0);
+
+    const Point at = map.to_pixel(1.7e9 + 0.5105, 2.5);
+    rig.send(plot, MouseMove{at});
+    REQUIRE(plot.hovered_cell.get().has_value());
+    CHECK(std::abs(long(plot.hovered_cell.get()->row) - 510) <= 2);
+    CHECK(plot.hovered_cell.get()->bin == 2);
+}
+
+// ---- Colour bar and margins ----
+
+TEST_CASE("the colour bar takes the right margin: the plot area shrinks by its width; none, the plain margin")
+{
+    PlotRig rig;
+    PlotModel bar, plain, lines;
+    bar.add_grid(even(4, 3));
+    plain.add_grid(even(4, 3), {.color_bar = false});
+    lines.add_series(XYData{{0.0, 4.0}, {0.0, 3.0}}, SeriesStyle{});
+    const TextMeasurer* m = rig.theme.measurer;
+    const auto mb = bar.mapping(rig.bounds, m), mp = plain.mapping(rig.bounds, m), ml = lines.mapping(rig.bounds, m);
+    CHECK(bar.right_margin(m).raw() > margin_right.raw());
+    CHECK((rig.bounds.extent.w.raw() - mb.right().raw()) == doctest::Approx(bar.right_margin(m).raw()));
+    CHECK((rig.bounds.extent.w.raw() - mp.right().raw()) == doctest::Approx(margin_right.raw()));
+    CHECK((rig.bounds.extent.w.raw() - ml.right().raw()) == doctest::Approx(margin_right.raw()));
+    const DrawList dl = rig.draw(bar);
+    CHECK(has_text(dl, "0"));    // value ticks: cells run 0 .. 32
+    CHECK(has_text(dl, "30"));
+}
+
+TEST_CASE("PlotGroup: a grid panel with a colour bar under a line panel; both share left and right edges")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& signal = group.add_plot("signal");
+    signal.add_series(XYData{{0.0, 4.0}, {0.0, 123456.0}}, SeriesStyle{});
+    auto& grid = group.add_plot("bins");
+    grid.add_grid(even(4, 3));
+    const TextMeasurer* m = rig.theme.measurer;
+    const auto ms = signal.mapping(rig.bounds, m), mg = grid.mapping(rig.bounds, m);
+    CHECK(ms.plot_area.origin.x == mg.plot_area.origin.x);
+    CHECK(ms.right() == mg.right());
+    CHECK((rig.bounds.extent.w.raw() - mg.right().raw()) == doctest::Approx(grid.right_margin(m).raw()));
+    CHECK(ms.x_range == mg.x_range);
+
+    // Shared x zoom from the grid panel moves both.
+    rig.send(grid, MouseScroll{mg.plot_area.center(), DX{0}, DY{2}});
+    CHECK(group.x_view.get().scale_x > 1.0);
+    CHECK(signal.mapping(rig.bounds, m).x_range == grid.mapping(rig.bounds, m).x_range);
+
+    // The panels draw what their mappings say.
+    auto background = [&](PlotPanel& p) {
+        DrawList dl;
+        p.canvas(dl, rig.bounds, rig.node);
+        for (const auto& c : dl.commands)
+            if (const auto* r = std::get_if<FilledRect>(&c)) return r->rect;
+        return Rect{};
+    };
+    CHECK(background(signal).origin.x == background(grid).origin.x);
+    CHECK(background(signal).extent.w == background(grid).extent.w);
+}
+
+TEST_CASE("PlotGroup without colour bars keeps the plain right margin")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& a = group.add_plot("a");
+    a.add_series(XYData{{0.0, 4.0}, {0.0, 1.0}}, SeriesStyle{});
+    auto& b = group.add_plot("b");
+    b.add_grid(even(4, 3), {.color_bar = false});
+    const auto ma = a.mapping(rig.bounds, rig.theme.measurer);
+    CHECK((rig.bounds.extent.w.raw() - ma.right().raw()) == doctest::Approx(margin_right.raw()));
+}
+
+TEST_CASE("a live grid in a plot: follows new rows while x auto-fits, a pan stops it, a reset resumes")
+{
+    PlotRig rig;
+    PlotModel plot;
+    auto live = std::make_shared<LiveGrid>(4, 20, 1.0);
+    plot.add_grid(live);
+    const std::vector<float> row{1, 2, 3, 4};
+    double x = 0.0;
+    auto push = [&](int n) {
+        for (int i = 0; i < n; ++i) live->push(row, x++);
+        live->drain();
+        plot.notify();
+    };
+    push(30);
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(30.0));
+    push(5);
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(35.0));
+
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseButton{map.plot_area.center(), buttons::left, true});
+    rig.send(plot, MouseMove{map.plot_area.center() + Offset{DX{40}, DY{0}}});
+    rig.send(plot, MouseButton{map.plot_area.center() + Offset{DX{40}, DY{0}}, buttons::left, false});
+    const double panned = plot.mapping(rig.bounds).x_range.max;
+    push(5);
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(panned));
+
+    rig.send(plot, KeyPress{keys::m, 0});
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(40.0));
+}

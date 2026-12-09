@@ -1384,5 +1384,140 @@ void check_flame_graph_stands_on_its_root(float scale) {
 TEST_CASE("a flame graph stands its children on the root, widths by weight, at 1x") { check_flame_graph_stands_on_its_root(1.f); }
 TEST_CASE("a flame graph stands its children on the root, widths by weight, at 2x (HiDPI)") { check_flame_graph_stands_on_its_root(2.f); }
 
+namespace {
+
+// Two cells side by side, the map's two ends: row 0 (x 0..1) black, row 1 (x 1..2) white.
+struct GridPlot {
+    plot::PlotModel plot;
+    explicit GridPlot(bool bar)
+    {
+        plot.add_grid(plot::EvenGrid{.row_count = 2, .bin_count = 1, .values = {0.f, 1.f}},
+                      {.map = plot::ColorMap::Grey, .scale = {.range = std::pair{0.f, 1.f}}, .color_bar = bar});
+    }
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
+};
+
+// The columns of row `y` (frame pixels) near colour `c`, from x0 to x1.
+std::pair<int, int> run_of(const Frame& f, int y, int x0, int x1, Color c) {
+    int first = -1, last = -1;
+    for (int x = x0; x < x1; ++x)
+        if (near_color(f.at(x, y), c)) {
+            if (first < 0) first = x;
+            last = x;
+        }
+    return {first, last};
+}
+
+void check_grid_paints_its_halves(float scale) {
+    constexpr int width = 480, height = 240;
+    Rig rig;
+    GridPlot with_bar{true}, without_bar{false};
+    WidgetTree bar_tree{with_bar}, plain_tree{without_bar};
+    const std::string tag = scale == 1.f ? "1x" : "2x";
+    const Frame f = rig.render<GridPlot>(bar_tree, scale, ("grid-plot-bar-" + tag).c_str(), width, height);
+    const Frame plain = rig.render<GridPlot>(plain_tree, scale, ("grid-plot-plain-" + tag).c_str(), width, height);
+    const int s = std::max(1, f.w / width);
+    const Rect bounds{Point{X{0}, Y{0}}, Size{Width{float(width)}, Height{float(height)}}};
+    const auto map = with_bar.plot.mapping(bounds, &rig.measurer);
+    const auto plain_map = without_bar.plot.mapping(bounds, &rig.measurer);
+    const Color black = Color::rgba(0, 0, 0), white = Color::rgba(255, 255, 255);
+
+    // Each cell fills exactly its half of the plot, on every row; the edge a pixel at most (blended).
+    const float left = map.left().raw() * s, right = map.right().raw() * s, mid = (left + right) / 2.f;
+    for (float fy : {0.1f, 0.5f, 0.9f}) {
+        const int y = int((map.top().raw() + fy * map.plot_area.extent.h.raw()) * s);
+        const auto [b0, b1] = run_of(f, y, int(left) - 3, int(right) + 2, black);
+        const auto [w0, w1] = run_of(f, y, int(left) - 3, int(right) + 2, white);
+        INFO("scale " << scale << " row " << y << ": plot [" << left << ", " << right << "), black [" << b0 << ", "
+                      << b1 << "], white [" << w0 << ", " << w1 << "]");
+        CHECK(std::abs(b0 - left) <= 1.5f * s);
+        CHECK(std::abs(b1 + 1 - mid) <= 1.5f * s);
+        CHECK(std::abs(w0 - mid) <= 1.5f * s);
+        CHECK(std::abs(w1 + 1 - right) <= 1.5f * s);
+    }
+
+    // The colour bar sits right of the plot, which is narrower by the bar's room.
+    const float room = with_bar.plot.right_margin(&rig.measurer).raw();
+    INFO("plot right " << map.right().raw() << " without a bar " << plain_map.right().raw() << ", bar room " << room);
+    CHECK(room > 30.f);
+    CHECK(plain_map.right().raw() - map.right().raw() == doctest::Approx(room - plot::margin_right.raw()));
+    // The bar's top is the map's high end (white), its bottom the low end (black): bright pixels
+    // just under its top edge, right of the plot, and none there without a bar.
+    const auto bright = [](const Frame& fr, int y, int x0) {
+        int n = 0;
+        for (int x = x0; x < fr.w; ++x) n += fr.at(x, y)[0] > 200 && fr.at(x, y)[1] > 200 ? 1 : 0;
+        return n;
+    };
+    const int bar_y = int((map.top().raw() + 3.f) * s);
+    CHECK(bright(f, bar_y, int(right) + 2) >= 8 * s);
+    CHECK(bright(plain, bar_y, int(plain_map.right().raw() * s) + 2) == 0);
+}
+
+} // namespace
+
+namespace {
+
+// A spectrum line panel over a waterfall (frequency on x, newest row on top) with a colour bar.
+struct WaterfallGroup {
+    plot::PlotGroup group;
+    std::shared_ptr<plot::LiveGrid> rows = std::make_shared<plot::LiveGrid>(128, 120, 1.0, -64.0, 1.0);
+    WaterfallGroup()
+    {
+        auto& spectrum = group.add_plot("dB");
+        std::vector<double> xs, ys;
+        std::vector<float> row(128);
+        for (int i = 0; i < 160; ++i) {
+            for (int b = 0; b < 128; ++b) {
+                const double carrier = std::exp(-0.5 * std::pow((b - 40 - 0.2 * i) / 2.0, 2.0));
+                const double burst = (i / 20) % 2 == 0 ? std::exp(-0.5 * std::pow((b - 90) / 6.0, 2.0)) : 0.0;
+                row[size_t(b)] = float(-80.0 + 60.0 * carrier + 30.0 * burst + 4.0 * std::sin(b * 1.7 + i * 0.9));
+            }
+            rows->push(row, double(i));
+        }
+        rows->drain();
+        for (int b = 0; b < 128; ++b) {
+            xs.push_back(-64.0 + b + 0.5);
+            ys.push_back(row[size_t(b)]);
+        }
+        spectrum.add_series(plot::XYData{xs, ys}, plot::SeriesStyle{});
+        auto& waterfall = group.add_plot("time");
+        waterfall.add_grid(rows, {.map = plot::ColorMap::Inferno, .scale = {.kind = plot::ValueScale::Log, .already_db = true},
+                                  .orientation = plot::GridOrientation::FrequencyX});
+    }
+    void view(WidgetTree::ViewBuilder& vb) { group.view(vb); }
+};
+
+} // namespace
+
+// The look of a waterfall in a group (PRISM_PIXEL_DUMP to see it): the waterfall's image ends
+// where the line panel's plot does, its colour bar beside it.
+TEST_CASE("a waterfall under a line panel shares its right edge, its colour bar in the margin") {
+    constexpr int width = 480, height = 360;
+    Rig rig;
+    WaterfallGroup model;
+    WidgetTree tree{model};
+    const Frame f = rig.render<WaterfallGroup>(tree, 1.f, "waterfall-group-1x", width, height);
+    // The plots' frames: the line panel's rightmost border pixel is its right edge; the waterfall
+    // has a border pixel there too, then its colour bar's outline 8 px further.
+    const Color border = prism::classic_dark_theme().border;
+    const auto border_at = [&](int x, int y0, int y1) {
+        for (int y = y0; y < y1; ++y)
+            if (colour_gap(f.at(x, y), border) < 6) return true;
+        return false;
+    };
+    int line_end = -1;
+    for (int x = width / 2; x < width; ++x)
+        if (border_at(x, 30, height / 3)) line_end = x;
+    INFO("line panel's plot ends at " << line_end);
+    CHECK(line_end > width / 2);
+    CHECK(line_end < width - 40);   // the panel shares the waterfall's colour bar room
+    CHECK(border_at(line_end, height / 2 + 20, height - 60));
+    CHECK(border_at(line_end + 9, height / 2 + 20, height - 60));
+    CHECK_FALSE(border_at(line_end + 4, height / 2 + 20, height - 60));
+}
+
+TEST_CASE("a grid paints its two cells in exactly its two halves, beside its colour bar, at 1x") { check_grid_paints_its_halves(1.f); }
+TEST_CASE("a grid paints its two cells in exactly its two halves, beside its colour bar, at 2x (HiDPI)") { check_grid_paints_its_halves(2.f); }
+
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 1x") { check_span_covers_its_range_and_lane(1.f); }
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 2x (HiDPI)") { check_span_covers_its_range_and_lane(2.f); }

@@ -147,6 +147,9 @@ class LiveGrid {
 
     bool ok() const { return valid_; }
     std::size_t staging_capacity() const { return staging_; }
+    // The rows the ring keeps, and the step a row spans: a plot follows the newest history x dx.
+    std::size_t history() const { return history_; }
+    double dx() const { return dx_; }
     std::size_t rows() const { return valid_ ? std::size_t(std::min<std::uint64_t>(applied_, history_)) : 0; }
     std::size_t bins() const { return valid_ ? bins_ : 0; }
     std::pair<double, double> row_extent(std::size_t r) const;
@@ -235,12 +238,14 @@ IndexRange cells_overlapping(std::size_t count, const Extent& extent, Interval i
     return {std::min(first, c_first), std::max(last, c_last)};
 }
 
+// The cells of pixels [first, last) of `n` along `axis`.
 template <typename Extent>
-void fill_ranges(std::vector<IndexRange>& out, std::size_t n, std::size_t count, const Extent& extent,
-                 const PlotMapping& pixel_map, GridAxis axis)
+void fill_ranges(std::vector<IndexRange>& out, std::size_t n, std::size_t first, std::size_t last, std::size_t count,
+                 const Extent& extent, const PlotMapping& pixel_map, GridAxis axis)
 {
     out.resize(n);
-    for (std::size_t i = 0; i < n; ++i) out[i] = cells_overlapping(count, extent, pixel_interval(pixel_map, axis, i));
+    for (std::size_t i = first; i < last; ++i)
+        out[i] = cells_overlapping(count, extent, pixel_interval(pixel_map, axis, i));
 }
 
 struct Accumulator {
@@ -264,23 +269,34 @@ struct Accumulator {
 
 }  // namespace grid_detail
 
+// The pixels [col0, col1) x [row0, row1) of an output, clamped to it; the default is all of it.
+struct PixelWindow {
+    std::size_t col0 = 0;
+    std::size_t col1 = std::numeric_limits<std::size_t>::max();
+    std::size_t row0 = 0;
+    std::size_t row1 = std::numeric_limits<std::size_t>::max();
+};
+
 // One value per pixel of `out` (w x h, row-major, pixel row 0 at the top) covering the whole
 // plot area of `map`. A pixel reduces the cells it overlaps (Max or Mean of the finite ones);
 // NaN when it overlaps none or only NaN: gaps, outside the grid, an invalid grid. A pixel inside
 // one cell takes that cell's value. Does nothing (returns 0) when `out` holds fewer than w x h
-// values. Returns how many cells it read, for tests and profiling.
+// values. Only the pixels in `window` are written (a strip of new rows); each gets exactly the
+// value a full resample gives it. Returns how many cells it read, for tests and profiling.
 // Cost: O(pixels) plus the cells covered, found by a binary search per pixel column and row, not
 // per pixel. No allocation when `scratch` is reused.
 // simplify: a pixel's Max or Mean walks all its cells, so a grid zoomed far out (1M rows in a
 // pixel column) costs O(cells) per frame. Upgrade: a prefix max (Max) or prefix sum (Mean) per
 // bin over rows, built with the grid, making a pixel's reduction O(bins covered).
 std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrientation o, Reduce reduce,
-                     std::span<float> out, Width w, Height h, GridScratch* scratch = nullptr)
+                     std::span<float> out, Width w, Height h, GridScratch* scratch = nullptr, PixelWindow window = {})
 {
     using namespace grid_detail;
     const std::size_t nw = pixel_count(w.raw());
     const std::size_t nh = pixel_count(h.raw());
     if (nw == 0 || nh == 0 || out.size() < nw * nh) return 0;
+    const std::size_t c0 = std::min(window.col0, nw), c1 = std::min(window.col1, nw);
+    const std::size_t r0 = std::min(window.row0, nh), r1 = std::min(window.row1, nh);
     GridScratch local;
     GridScratch& s = scratch ? *scratch : local;
     const PlotMapping pm = pixel_mapping(map, nw, nh);
@@ -290,16 +306,16 @@ std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrien
     const auto bin_ext = [&](std::size_t b) { return std::pair<double, double>(g.bin_extent(b)); };
     const bool time_x = o == GridOrientation::TimeX;
     if (time_x) {
-        fill_ranges(s.columns, nw, rows, row_ext, pm, GridAxis::X);
-        fill_ranges(s.pixel_rows, nh, bins, bin_ext, pm, GridAxis::Y);
+        fill_ranges(s.columns, nw, c0, c1, rows, row_ext, pm, GridAxis::X);
+        fill_ranges(s.pixel_rows, nh, r0, r1, bins, bin_ext, pm, GridAxis::Y);
     } else {
-        fill_ranges(s.columns, nw, bins, bin_ext, pm, GridAxis::X);
-        fill_ranges(s.pixel_rows, nh, rows, row_ext, pm, GridAxis::Y);
+        fill_ranges(s.columns, nw, c0, c1, bins, bin_ext, pm, GridAxis::X);
+        fill_ranges(s.pixel_rows, nh, r0, r1, rows, row_ext, pm, GridAxis::Y);
     }
     std::size_t visited = 0;
-    for (std::size_t py = 0; py < nh; ++py) {
+    for (std::size_t py = r0; py < r1; ++py) {
         const IndexRange ys = s.pixel_rows[py];
-        for (std::size_t px = 0; px < nw; ++px) {
+        for (std::size_t px = c0; px < c1; ++px) {
             const IndexRange xs = s.columns[px];
             Accumulator acc;
             if (time_x)
