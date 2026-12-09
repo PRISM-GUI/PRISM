@@ -87,7 +87,7 @@ struct Meter {
 };
 ```
 
-`depends_on` still adds a field the list does not have. A `watched_fields()` that does not
+`depends_on` still adds a field the list does not have; naming a listed field again does nothing. A `watched_fields()` that does not
 return a tuple of fields is a compile error.
 
 ## Mouse and keys

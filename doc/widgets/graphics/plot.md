@@ -130,7 +130,7 @@ a clock-time tick would print them wrongly.
 
 | Member of the plot | Meaning |
 |---|---|
-| `lane_labels` | `Field<std::vector<std::string>>`: the name of each lane, on the y axis |
+| `lane_labels` | `Field<std::vector<std::string>>`: the name of each lane, on the y axis. It sets the minimum number of lanes: a name past the last span still gets a lane (a timeline's empty track) |
 | `lane_order` | `plot::LaneOrder::TopDown` (default, lane 0 on top) or `BottomUp` (lane 0 at the bottom, a classic flame graph) |
 | `lane_height` | a lane's height in pixels, `20` by default; `0` stretches the lanes to fill the plot |
 | `lane_numbers` | numbers on the y axis when no lane has a name; `true` by default |
@@ -139,16 +139,17 @@ a clock-time tick would print them wrongly.
 | `zoom_axes` | `plot::ZoomAxes::Auto` (default: spans zoom time only), `Both` (the wheel also changes the lane height, the drag scrolls the lanes) or `XOnly` |
 
 A `plot::SpanHit` holds the span, its lane, and `source_index`: its place in the list you gave.
-On a block of merged spans, `merged` is more than one and `span` is the extent of the merged
-spans, with no label: a click on a flame graph's block zooms to that extent.
+On a block of merged spans, `merged` is the number of spans in the drawn block, more than one, and `span` is the block's drawn extent, with no label: a click on a flame graph's block zooms to that extent.
 
 The crosshair `cursor` the pointer makes shows only while the pointer is over the plot. One you
 set from the app (to link the crosshairs of two plots) always shows. `clear_spans()` takes back
 the lane names `add_timeline` set and the lane numbers `add_flame_graph` turned off.
 
 With a fixed lane height, lanes that do not fit the plot scroll: drag in y. The wheel zooms
-time only. A top-down span plot has a negative y range (lane 0 spans y from -1 to 0), so read
-it with `lane_order` in mind if you set `y_range` yourself.
+time only (with `zoom_axes = Both` it zooms the rows about the pointer). A top-down span plot has a
+negative y range (lane 0 spans y from -1 to 0), so read it with `lane_order` in mind if you set
+`y_range` yourself. The same holds for the `data_y` of `cursor`. The lane of a hit is
+`SpanHit::span.lane`, never a y value.
 
 ## Timeline
 
@@ -243,7 +244,8 @@ struct FlameShowcase {
 
 A `plot::PlotGroup` stacks panels that share one time axis. A panel can hold line series, spans or both. While the
 x range fits the data, the panels share the fit and the left margin, so a timeline lines up
-with the signal panels above it.
+with the signal panels above it. Groups of line series only share them too: their panels now
+line up on one left edge and one x range, where each used to fit its own.
 
 ```cpp
 plot::PlotGroup group;
