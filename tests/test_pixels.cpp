@@ -22,6 +22,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
@@ -592,6 +593,57 @@ TEST_CASE("an rgb565 image and its rgba8888 conversion render the same pixels") 
     for (int y = 0; y < packed_frame.h; ++y)
         for (int x = 0; x < packed_frame.w; ++x) differing += packed_frame.differs(rgba_frame, x, y, 3) ? 1 : 0;
     CHECK(differing == 0);
+}
+
+namespace {
+
+// Reads a window's pixel at (x, y), device pixels.
+std::array<std::uint8_t, 3> pixel_at(backends::SdlWindow& win, int x, int y) {
+    SDL_Surface* raw = SDL_RenderReadPixels(win.renderer(), nullptr);
+    REQUIRE(raw);
+    SDL_Surface* px = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(raw);
+    REQUIRE(px);
+    const auto* p = static_cast<const std::uint8_t*>(px->pixels) + static_cast<size_t>(y) * px->pitch + x * 4;
+    std::array<std::uint8_t, 3> out{p[0], p[1], p[2]};
+    SDL_DestroySurface(px);
+    return out;
+}
+
+void render_image_frame(backends::SdlWindow& win, backends::SdlFontSet& fonts, const std::shared_ptr<const Image>& img) {
+    SceneSnapshot snap;
+    snap.viewport = Size{Width{64}, Height{64}};
+    snap.overlay.image(img, Rect{Point{X{0}, Y{0}}, Size{Width{64}, Height{64}}});
+    win.render_snapshot(snap, fonts, /*present=*/false);
+}
+
+} // namespace
+
+// An image rewritten in place keeps its id, so the backend keeps its texture: it must upload the
+// new rows, or the window keeps showing the old picture.
+TEST_CASE("an image rewritten in place shows its new pixels in the same window") {
+    Rig rig;
+    backends::SdlWindow win{1, WindowConfig{.title = "rewrite", .width = 64, .height = 64,
+                                            .decoration = DecorationMode::None}};
+    win.ensure_created();
+    win.force_device_scale(1.f);
+    std::vector<std::uint8_t> red;
+    for (int i = 0; i < 4 * 4; ++i) red.insert(red.end(), {220, 20, 20, 255});
+    auto img = *Image::from_rgba(4, 4, std::move(red));
+    render_image_frame(win, rig.fonts, img);
+    CHECK(pixel_at(win, 8, 8)[0] > 180);
+    CHECK(pixel_at(win, 8, 56)[0] > 180);
+
+    // The bottom half turns green.
+    REQUIRE(Image::rewrite(img, 2, 4, [](std::span<std::uint8_t> px) {
+        for (std::size_t i = 4 * 4 * 2; i < px.size(); i += 4) { px[i] = 20; px[i + 1] = 220; px[i + 2] = 20; }
+    }));
+    render_image_frame(win, rig.fonts, img);
+    const auto top = pixel_at(win, 8, 8), bottom = pixel_at(win, 8, 56);
+    INFO("top " << int(top[0]) << "," << int(top[1]) << " bottom " << int(bottom[0]) << "," << int(bottom[1]));
+    CHECK(top[0] > 180);
+    CHECK(bottom[1] > 180);
+    CHECK(bottom[0] < 60);
 }
 
 namespace {

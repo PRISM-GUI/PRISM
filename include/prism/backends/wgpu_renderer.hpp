@@ -85,10 +85,12 @@ public:
         WGPUTextureView view = nullptr;
         WGPUBindGroup group = nullptr;
         int width = 0, height = 0;
+        std::uint64_t version = 0;   // the Image::version() uploaded (images; 0 for text)
     };
 
 private:
     Texture upload(int width, int height, const std::uint8_t* rgba);
+    void write_rows(const Texture& t, const std::uint8_t* rgba, int first, int last);
     const Texture* text_texture(const render::TextCmd& cmd, float scale);
     const Texture* image_texture(const render::ImageCmd& cmd);
 

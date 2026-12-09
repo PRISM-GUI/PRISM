@@ -334,16 +334,41 @@ const WgpuRenderer::Texture* WgpuRenderer::text_texture(const render::TextCmd& c
     return &text_cache_.insert(key_, upload(bitmap->width, bitmap->height, bitmap->rgba.data()));
 }
 
-// Uploaded on first use, keyed by the image's id (images are immutable). The GPU reads rgba8888,
-// so an rgb565 image is converted once, here; converting is idempotent, so rgba ones are untouched.
+// Uploaded on first use, keyed by the image's id. The GPU reads rgba8888, so an rgb565 image is
+// converted, here; converting is idempotent, so rgba ones are untouched. An image rewritten in
+// place (Image::rewrite) keeps its id: its texture is kept and the rows it changed written again.
 const WgpuRenderer::Texture* WgpuRenderer::image_texture(const render::ImageCmd& cmd) {
     const auto& img = *cmd.image;
     std::uint64_t id = img.id();
     key_.assign(sizeof id, '\0');
     std::memcpy(key_.data(), &id, sizeof id);
-    if (auto* hit = image_cache_.find(key_)) return hit;
+    if (auto* hit = image_cache_.find(key_)) {
+        if (hit->version != img.version()) {
+            const auto [first, last] = hit->version + 1 == img.version() ? img.dirty_rows() : std::pair{0, img.height()};
+            const auto rgba = render::converted(cmd.image, render::PixelFormat::rgba8888);
+            if (last > first) write_rows(*hit, rgba->pixels().data(), first, last);
+            hit->version = img.version();
+        }
+        return hit;
+    }
     const auto rgba = render::converted(cmd.image, render::PixelFormat::rgba8888);
-    return &image_cache_.insert(key_, upload(rgba->width(), rgba->height(), rgba->pixels().data()));
+    Texture& t = image_cache_.insert(key_, upload(rgba->width(), rgba->height(), rgba->pixels().data()));
+    t.version = img.version();
+    return &t;
+}
+
+// Rows [first, last) of `rgba` (the whole picture, t.width x t.height) into the texture.
+void WgpuRenderer::write_rows(const Texture& t, const std::uint8_t* rgba, int first, int last) {
+    WGPUTexelCopyTextureInfo dst{};
+    dst.texture = t.texture;
+    dst.origin = {0, static_cast<std::uint32_t>(first), 0};
+    WGPUTexelCopyBufferLayout src{};
+    src.bytesPerRow = static_cast<std::uint32_t>(t.width) * 4;
+    src.rowsPerImage = static_cast<std::uint32_t>(last - first);
+    const WGPUExtent3D size{static_cast<std::uint32_t>(t.width), static_cast<std::uint32_t>(last - first), 1};
+    const std::size_t offset = static_cast<std::size_t>(first) * t.width * 4;
+    wgpuQueueWriteTexture(ctx_.queue(), &dst, rgba + offset, static_cast<std::size_t>(last - first) * t.width * 4, &src,
+                          &size);
 }
 
 void WgpuRenderer::render(std::span<const Layer> layers, WGPUTextureView target, int width_px, int height_px,

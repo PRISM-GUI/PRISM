@@ -119,7 +119,11 @@ private:
         int w, h;   // backing pixels
     };
     render::FrameCache<CachedText> text_cache_;
-    render::FrameCache<SDL_Texture*> image_cache_;   // uploaded Images, keyed by Image::id()
+    struct CachedImage {
+        SDL_Texture* texture;
+        std::uint64_t version;   // the Image::version() uploaded
+    };
+    render::FrameCache<CachedImage> image_cache_;   // uploaded Images, keyed by Image::id()
     std::string text_key_;
     const CachedText* text_texture(SdlFontSet& fonts, FontStyle font, const std::string& text, float px_size);
 

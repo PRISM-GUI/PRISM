@@ -164,7 +164,7 @@ void SdlWindow::destroy_sdl_window() {
     destroy_webgpu_target(gpu_);   // before the window its surface belongs to
     gpu_ = nullptr;
     text_cache_.clear([](const CachedText& t) { SDL_DestroyTexture(t.texture); });   // before the renderer
-    image_cache_.clear([](SDL_Texture* t) { SDL_DestroyTexture(t); });
+    image_cache_.clear([](CachedImage& c) { SDL_DestroyTexture(c.texture); });
     if (renderer_) { SDL_DestroyRenderer(renderer_); renderer_ = nullptr; }
     if (sdl_window_) { SDL_DestroyWindow(sdl_window_); sdl_window_ = nullptr; }
 }
@@ -351,7 +351,7 @@ void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bo
 
         // Text shown in neither this frame nor the previous one is released.
         text_cache_.end_frame(2, [](const CachedText& t) { SDL_DestroyTexture(t.texture); });
-        image_cache_.end_frame(2, [](SDL_Texture* t) { SDL_DestroyTexture(t); });
+        image_cache_.end_frame(2, [](CachedImage& c) { SDL_DestroyTexture(c.texture); });
     }
     if (present) {
         PRISM_PROFILE_SCOPE("present");
@@ -546,19 +546,26 @@ void SdlWindow::render_cmd(const ImageCmd& cmd) {
     std::string key(sizeof(std::uint64_t), '\0');
     std::uint64_t id = img.id();
     std::memcpy(key.data(), &id, sizeof id);
-    SDL_Texture* tex = nullptr;
-    if (auto* hit = image_cache_.find(key)) {
-        tex = *hit;
-    } else {   // first use in this window: upload once
+    const bool packed = img.format() == PixelFormat::rgb565;
+    const int pitch = img.width() * (packed ? 2 : 4);
+    CachedImage* cached = image_cache_.find(key);
+    if (!cached) {   // first use in this window: upload once
         // rgb565 travels as itself: the texture knows its format, so the painter converts nothing.
-        const bool packed = img.format() == PixelFormat::rgb565;
-        tex = SDL_CreateTexture(renderer_, packed ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_RGBA32,
-                                SDL_TEXTUREACCESS_STATIC, img.width(), img.height());
+        SDL_Texture* tex = SDL_CreateTexture(renderer_, packed ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_RGBA32,
+                                             SDL_TEXTUREACCESS_STATIC, img.width(), img.height());
         if (!tex) return;
-        SDL_UpdateTexture(tex, nullptr, img.pixels().data(), img.width() * (packed ? 2 : 4));
+        SDL_UpdateTexture(tex, nullptr, img.pixels().data(), pitch);
         SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
-        image_cache_.insert(std::move(key), tex);
+        cached = &image_cache_.insert(std::move(key), CachedImage{tex, img.version()});
+    } else if (cached->version != img.version()) {   // rewritten in place: the rows it changed, or all
+        const auto [first, last] = cached->version + 1 == img.version() ? img.dirty_rows() : std::pair{0, img.height()};
+        if (last > first) {
+            const SDL_Rect rows{0, first, img.width(), last - first};
+            SDL_UpdateTexture(cached->texture, &rows, img.pixels().data() + static_cast<std::size_t>(first) * pitch, pitch);
+        }
+        cached->version = img.version();
     }
+    SDL_Texture* tex = cached->texture;
     SDL_FRect dst = to_sdl(cmd.rect);
     SDL_SetTextureAlphaMod(tex, cmd.alpha);   // the texture is cached: set these on every draw
     SDL_SetTextureColorMod(tex, cmd.tint.r, cmd.tint.g, cmd.tint.b);

@@ -3,6 +3,7 @@
 #include <prism/core/types.hpp>
 
 #include <algorithm>
+#include <utility>
 #include <cstdint>
 #include <cstring>
 #include <span>
@@ -198,6 +199,29 @@ public:
     // render/image_ops.cpp: whitening needs rgba8888 pixels, and converting needs the ops below.
     std::shared_ptr<const Image> as_symbolic() const;
 
+    // An image redrawn every frame (a plot's spectrogram) is rewritten in place by its only
+    // holder: the same id, so a backend keeps its texture and uploads only the rows that changed.
+    // version() counts the rewrites; dirty_rows() are the rows [first, last) the last one changed.
+    // A backend that uploaded version() - 1 updates those rows; one further behind uploads all.
+    std::uint64_t version() const { return version_; }
+    std::pair<int, int> dirty_rows() const { return dirty_; }
+
+    // Calls write(pixels) and marks rows [first_row, last_row) (clamped) changed, when the caller's
+    // `img` is the only reference: no draw list, snapshot or render thread can be reading it. False,
+    // and nothing written, while anyone else holds it.
+    template <typename Write>
+    static bool rewrite(const std::shared_ptr<const Image>& img, int first_row, int last_row, Write&& write) {
+        if (!img || img.use_count() != 1) return false;
+        // Pairs with the release of the last other holder (shared_ptr's acq_rel decrement): their
+        // reads happen before our writes.
+        std::atomic_thread_fence(std::memory_order_acquire);
+        auto& self = const_cast<Image&>(*img);   // made non-const by from_rgba / from_rgb565
+        std::forward<Write>(write)(std::span<std::uint8_t>(self.pixels_));
+        self.dirty_ = {std::clamp(first_row, 0, self.height_), std::clamp(last_row, 0, self.height_)};
+        ++self.version_;
+        return true;
+    }
+
 private:
     Image(int w, int h, PixelFormat format, std::vector<std::uint8_t> px)
         : width_(w), height_(h), format_(format), pixels_(std::move(px)) {}
@@ -209,6 +233,8 @@ private:
     PixelFormat format_;
     std::vector<std::uint8_t> pixels_;
     std::uint64_t id_ = next_id();
+    std::uint64_t version_ = 0;
+    std::pair<int, int> dirty_{0, 0};
     bool symbolic_ = false;
 };
 

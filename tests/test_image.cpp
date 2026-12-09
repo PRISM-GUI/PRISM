@@ -29,6 +29,34 @@ TEST_CASE("every image has its own id, so backends can cache uploads by it") {
     CHECK(a->id() != b->id());
 }
 
+TEST_CASE("an image its only holder rewrites keeps its id, bumps its version and names the rows it changed") {
+    auto img = *Image::from_rgba(2, 4, std::vector<std::uint8_t>(32, 0));
+    const auto id = img->id();
+    CHECK(img->version() == 0);
+    const bool wrote = Image::rewrite(img, 1, 3, [](std::span<std::uint8_t> px) { px[4 * 2 * 1] = 200; });
+    CHECK(wrote);
+    CHECK(img->id() == id);
+    CHECK(img->version() == 1);
+    CHECK(img->dirty_rows() == std::pair{1, 3});
+    CHECK(img->pixels()[8] == 200);
+
+    CHECK(Image::rewrite(img, -5, 99, [](std::span<std::uint8_t>) {}));   // clamped to the image
+    CHECK(img->dirty_rows() == std::pair{0, 4});
+}
+
+TEST_CASE("an image someone else holds (a draw list, a backend) cannot be rewritten") {
+    auto img = *Image::from_rgba(1, 1, {1, 2, 3, 255});
+    DrawList dl;
+    dl.image(img, R(0, 0, 1, 1));
+    bool called = false;
+    CHECK_FALSE(Image::rewrite(img, 0, 1, [&](std::span<std::uint8_t>) { called = true; }));
+    CHECK_FALSE(called);
+    CHECK(img->version() == 0);
+    dl.commands.clear();
+    CHECK(Image::rewrite(img, 0, 1, [&](std::span<std::uint8_t>) { called = true; }));
+    CHECK(called);
+}
+
 TEST_CASE("an image command is translated like any other and counts in the bounding box") {
     auto img = *Image::from_rgba(1, 1, {255, 0, 0, 255});
     DrawList dl;
