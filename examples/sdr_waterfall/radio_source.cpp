@@ -79,6 +79,23 @@ void RadioSource::next_block(std::span<std::complex<float>> out) {
     for (std::complex<float>& sample : out) sample = static_cast<std::complex<float>>(next_sample());
 }
 
+void RadioSource::skip_to(double seconds) {
+    const double sr = config_.sample_rate;
+    const double now = static_cast<double>(count_) / sr;
+    if (seconds <= now) return;   // never backwards
+    const double dt = seconds - now;
+    const double w = 2.0 * std::numbers::pi;
+    // Each tone's phase moves by its frequency times the skipped time (the sweep by its
+    // current frequency -- the spectrum reads power, so it never sees the phase). The AM,
+    // sweep and burst read their time from count_, so jumping count_ makes them follow.
+    step_phase(phase_a_, -w * 400e3 * dt);
+    step_phase(phase_b_, w * 200e3 * dt);
+    step_phase(phase_c_, w * 650e3 * dt);
+    step_phase(phase_sweep_, w * (-900e3 + 1.8e5 * std::fmod(seconds, 10.0)) * dt);
+    step_phase(phase_burst_, w * 350e3 * dt);
+    count_ = static_cast<std::size_t>(std::llround(seconds * sr));
+}
+
 namespace sdr_detail {
 
 // Fft is templated on its size, so runtime-sized rows dispatch down a power-of-two chain.

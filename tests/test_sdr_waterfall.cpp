@@ -142,6 +142,58 @@ TEST_CASE("consecutive blocks are one continuous signal") {
     CHECK(std::equal(second.begin(), second.end(), once.begin() + 1024));
 }
 
+TEST_CASE("skip_to a burst-ON time shows +350 kHz strong; a burst-OFF time does not") {
+    constexpr std::size_t n = 1024;
+    const double rate = 2.4e6;
+    const RadioConfig quiet{rate, 1, -120.f};   // very low noise floor
+    const double bin_hz = rate / double(n);
+    const std::size_t centre = std::size_t(std::round((350e3 + rate / 2.0) / bin_hz));
+
+    RadioSource on{quiet};
+    on.skip_to(0.81);   // fmod(0.81, 0.4) = 0.01 < 0.05: burst ON
+    std::vector<std::complex<float>> iq(n);
+    on.next_block(iq);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+    const float on_peak = std::max({row[centre - 1], row[centre], row[centre + 1]});
+    CHECK(on_peak - median(row) >= 40.0);
+
+    RadioSource off{quiet};
+    off.skip_to(0.9);   // fmod(0.9, 0.4) = 0.1 > 0.05: burst OFF
+    off.next_block(iq);
+    spectrum_row(iq, row);
+    const float off_peak = std::max({row[centre - 1], row[centre], row[centre + 1]});
+    CHECK(off_peak - median(row) < 10.0);
+}
+
+TEST_CASE("skip_to(5.0) puts the sweep at 0 Hz") {
+    constexpr std::size_t n = 1024;
+    const double rate = 2.4e6;
+    RadioSource src{RadioConfig{rate, 1, -120.f}};
+    src.skip_to(5.0);   // -900 kHz + 1.8e5 * 5 = 0 Hz
+    std::vector<std::complex<float>> iq(n);
+    src.next_block(iq);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+    // The sweep is the only tone at 0 Hz (bin n/2); the other carriers sit at fixed frequencies.
+    const std::size_t dc = n / 2;
+    float sweep = row[dc];
+    for (std::ptrdiff_t d = -3; d <= 3; ++d) sweep = std::max(sweep, row[dc + d]);
+    CHECK(sweep - median(row) >= 40.0);
+}
+
+TEST_CASE("skip_to an earlier time than the current one changes nothing") {
+    const RadioConfig cfg{2.4e6, 1, -80.f};
+    RadioSource a{cfg}, b{cfg};
+    a.skip_to(2.0);
+    a.skip_to(1.0);   // earlier than the current time: must be ignored
+    b.skip_to(2.0);
+    std::vector<std::complex<float>> x(1024), y(1024);
+    a.next_block(x);
+    b.next_block(y);
+    CHECK(x == y);
+}
+
 TEST_CASE("spectrum rows stay finite and above the floor") {
     constexpr std::size_t n = 4096;
     RadioSource source;

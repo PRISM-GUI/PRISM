@@ -180,14 +180,19 @@ struct SdrApp {
         for (std::size_t k = 0; k < kRadioBins; ++k) xs[k] = -kRadioRate / 2 + k * kRadioRate / kRadioBins;
         const auto t0 = std::chrono::steady_clock::now();
         while (!st.stop_requested()) {
+            // A real SDR receives 2.4 MS/s continuously and turns one window into a row, dropping
+            // the rest. Catch the source up to wall time so its signal runs at real time; then one
+            // block is exactly the window that arrived since the last row.
+            const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+            radio.skip_to(t);
             radio.next_block(block);
             sdr::spectrum_row(block, row);
             if (!paused) {
-                const double t = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
                 g->push(row, t);
                 latest.set({xs, to_doubles(row)});
             }
-            // ~60 rows/s; while paused the radio keeps running but the rows are discarded.
+            // ~60 rows/s; while paused the radio keeps running (it tracks wall time) but the rows
+            // are discarded.
             std::this_thread::sleep_for(std::chrono::milliseconds(16));
         }
     }

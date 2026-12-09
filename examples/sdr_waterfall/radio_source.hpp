@@ -22,6 +22,10 @@ class RadioSource {
 public:
     explicit RadioSource(RadioConfig = {});
     void next_block(std::span<std::complex<float>> out);
+    // Advance the source's time to `seconds` without producing samples (a no-op if `seconds` is
+    // not ahead of the current time): every tone's phase moves by its frequency times the skipped
+    // time, and the sample count that the AM, sweep and burst read their time from jumps to match.
+    void skip_to(double seconds);
     double sample_rate() const;
 
 private:
