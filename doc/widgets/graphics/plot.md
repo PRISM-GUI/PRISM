@@ -256,10 +256,11 @@ a pixel, the orientation (time on x, or frequency on x with the newest row on to
 formatters. In a group, every panel takes the widest right margin, so plot areas stay aligned.
 
 `add_grid` returns the grid's slot. `set_grid_style(slot, style)` changes its style in place, for
-example from a colour map picker: the slot and the draw order stay. A grid the app shares and
-changes is redrawn after `notify()` once the source says it changed: bump an `EvenGrid`'s
-`version`, or assign a new `Grid` (a `Grid` is immutable). Each frame that brings rows rewrites
-the grid's image in place, and the backends upload only the rows that changed.
+example from a colour map picker: the slot and the draw order stay, and the plot repaints. A
+grid the app shares and changes is redrawn after `notify()` once the source says it changed: bump
+an `EvenGrid`'s `version`, or assign a new `Grid` (a `Grid` is immutable). A grid keeps a few
+images and rewrites one that no earlier frame still holds, so a live waterfall allocates no image
+once they exist; the backends upload only the rows that changed.
 
 ```cpp
 auto rows = std::make_shared<plot::LiveGrid>(/*bins*/ 1024, /*history*/ 400, /*dx*/ 1.0 / 60);

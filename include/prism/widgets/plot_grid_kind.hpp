@@ -54,14 +54,17 @@ struct GridDrawCache {
     std::vector<float> values;            // per texel, row-major: what resample() wrote
     std::vector<std::uint32_t> rgba;      // per texel: values coloured
     GridScratch scratch;
-    // Two images take turns: the one the last frame showed is still held by its snapshot (and
-    // maybe the render thread), so the other is rewritten in place (Image::rewrite). `pending`:
-    // the rows changed since that image was last written, which its next rewrite marks dirty.
+    // Images take turns: one nobody else holds is rewritten in place (Image::rewrite). Earlier
+    // frames hold theirs: on the frame runtime up to three while the grid draws (the one the
+    // render thread draws, the one shown, the old lists of the slot being rebuilt), so four
+    // images make a steady state with no allocation. An image is made only when all are held,
+    // or before the pool fills. `pending`: the rows changed since that image was last written,
+    // which its next rewrite marks dirty.
     struct Buffer {
         std::shared_ptr<const Image> image;
         std::pair<int, int> pending{0, 0};
     };
-    std::array<Buffer, 2> buffers;
+    std::array<Buffer, 4> buffers;
     std::size_t shown = 0;                // the buffer drawn
     const std::shared_ptr<const Image>& image() const { return buffers[shown].image; }
     std::shared_ptr<const Image> gradient;   // the colour bar's map, 1 x 256

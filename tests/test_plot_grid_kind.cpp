@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <limits>
 #include <thread>
 #include <vector>
@@ -759,4 +760,44 @@ TEST_CASE("two images taking turns each catch up on the rows changed while the o
         }
         CHECK(seen.size() == 2);
     }
+}
+
+// ---- Fix round 2 ----
+
+// The frame runtime keeps up to three earlier frames while the grid draws: the one the render
+// thread draws, the one shown, and the old lists of the slot being rebuilt.
+TEST_CASE("a following waterfall makes no image in steady state while three earlier frames hold theirs")
+{
+    Waterfall wf{.bins = 8, .history = 100, .style = {}, .w = 60, .h = 40};
+    wf.push(30);
+    std::deque<DrawList> held;
+    std::size_t warm = 0;
+    for (int frame = 0; frame < 40; ++frame) {
+        wf.push(1);
+        DrawList dl;
+        wf.kind.draw(dl, wf.view(), Theme{}, wf.cache);
+        REQUIRE(image_holds(wf.cache));
+        held.push_back(std::move(dl));
+        if (held.size() > 3) held.pop_front();
+        if (frame == 9) warm = wf.cache.images_made;
+    }
+    CHECK(warm <= 4);
+    CHECK(wf.cache.images_made == warm);
+}
+
+TEST_CASE("set_grid_style repaints the plot by itself")
+{
+    PlotModel plot;
+    const std::size_t slot = plot.add_grid(even(4, 3));
+    const auto before = plot.revision.get();
+    REQUIRE(plot.set_grid_style(slot, {.map = ColorMap::Magma}));
+    CHECK(plot.revision.get() != before);
+    CHECK_FALSE(plot.set_grid_style(7, {}));
+
+    PlotGroup group;
+    PlotPanel& panel = group.add_plot("p");
+    const std::size_t panel_slot = panel.add_grid(even(4, 3));
+    const auto panel_before = panel.revision.get();
+    REQUIRE(panel.set_grid_style(panel_slot, {.map = ColorMap::Magma}));
+    CHECK(panel.revision.get() != panel_before);
 }

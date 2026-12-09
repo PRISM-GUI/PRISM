@@ -191,17 +191,17 @@ std::shared_ptr<const Image> new_image(GridDrawCache& c)
     return *img;
 }
 
-// Shows the texels: rewrites the buffer nobody else holds in place (dirty: the rows changed since
-// it was last written), else makes a new image (the first frames, a resize, a render thread
-// holding both).
+// Shows the texels: rewrites in place an image nobody else holds (dirty: the rows changed since
+// it was last written), else makes one (the first frames, a resize, every image held).
 // simplify: the texels are logical pixels; at 2x they are upscaled (filtered) by the backend.
 // One texel per device pixel needs the device scale in the canvas, which the widget tree does
 // not pass down yet.
 void show_texels(GridDrawCache& c, std::pair<int, int> changed)
 {
     for (auto& b : c.buffers) b.pending = merged(b.pending, changed);
-    const std::size_t other = 1 - c.shown;
-    for (std::size_t i : {other, c.shown}) {
+    const std::size_t n = c.buffers.size();
+    for (std::size_t k = 1; k <= n; ++k) {   // the oldest written first, the one just shown last
+        const std::size_t i = (c.shown + k) % n;
         GridDrawCache::Buffer& b = c.buffers[i];
         if (!fits(b.image, c.lattice)) continue;
         const bool wrote = Image::rewrite(b.image, b.pending.first, b.pending.second, [&](std::span<std::uint8_t> px) {
@@ -212,8 +212,10 @@ void show_texels(GridDrawCache& c, std::pair<int, int> changed)
         c.shown = i;
         return;
     }
-    c.buffers[other] = {new_image(c), {0, 0}};
-    c.shown = other;
+    const auto unfit = std::ranges::find_if(c.buffers, [&](const auto& b) { return !fits(b.image, c.lattice); });
+    const std::size_t spare = unfit != c.buffers.end() ? std::size_t(unfit - c.buffers.begin()) : (c.shown + 1) % n;
+    c.buffers[spare] = {new_image(c), {0, 0}};
+    c.shown = spare;
 }
 
 std::string value_text(const GridStyle& s, double v)

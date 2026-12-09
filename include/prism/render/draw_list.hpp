@@ -214,7 +214,7 @@ public:
         if (!img || img.use_count() != 1) return false;
         // Pairs with the release of the last other holder (shared_ptr's acq_rel decrement): their
         // reads happen before our writes.
-        std::atomic_thread_fence(std::memory_order_acquire);
+        acquire_fence();
         auto& self = const_cast<Image&>(*img);   // made non-const by from_rgba / from_rgb565
         std::forward<Write>(write)(std::span<std::uint8_t>(self.pixels_));
         self.dirty_ = {std::clamp(first_row, 0, self.height_), std::clamp(last_row, 0, self.height_)};
@@ -223,6 +223,22 @@ public:
     }
 
 private:
+    // GCC rejects fences under -fsanitize=thread (-Wtsan) because TSan does not model them: when
+    // only this fence orders another thread's last release before a rewrite, TSan may report a
+    // false race. The builtin, not std::atomic_thread_fence, so the pragma covers the line that
+    // warns (std's is in a system header). -Wpragmas: GCC before 12 has no -Wtsan.
+    static void acquire_fence() {
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpragmas"
+#pragma GCC diagnostic ignored "-Wtsan"
+        __atomic_thread_fence(__ATOMIC_ACQUIRE);
+#pragma GCC diagnostic pop
+#else
+        std::atomic_thread_fence(std::memory_order_acquire);
+#endif
+    }
+
     Image(int w, int h, PixelFormat format, std::vector<std::uint8_t> px)
         : width_(w), height_(h), format_(format), pixels_(std::move(px)) {}
     static std::uint64_t next_id() {

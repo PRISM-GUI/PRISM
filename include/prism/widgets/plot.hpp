@@ -355,6 +355,7 @@ class KindLayer {
     }
     // A grid's new style (colour map, scale, value range, orientation), in place: the slot, its
     // place in the draw order, hover and selection stay, and the next frame resamples it.
+    // PlotModel's and PlotPanel's also repaint.
     // False, and nothing changed, when `slot` is not a grid.
     bool set_grid_style(std::size_t slot, GridStyle style);
     // A flame graph (flame::layout): the tooltip reads "name — total (p%), self weight", and a
@@ -727,6 +728,14 @@ struct PlotModel : KindLayer {
     size_t series_count() const { return series_.size(); }
     size_t series_len(size_t index) const { return index < series_.size() ? series_[index].size() : 0; }
 
+    // KindLayer::set_grid_style, then a repaint.
+    bool set_grid_style(std::size_t slot, GridStyle style)
+    {
+        const bool changed = KindLayer::set_grid_style(slot, std::move(style));
+        if (changed) notify();
+        return changed;
+    }
+
     void reset_view()
     {
         view.set(ViewTransform{});
@@ -838,6 +847,13 @@ class PlotPanel : public KindLayer {
 
     void clear_series() { series_.clear(); draw_caches_.clear(); }
     void notify() { revision.set(revision.get() + 1); }
+    // KindLayer::set_grid_style, then a repaint.
+    bool set_grid_style(std::size_t slot, GridStyle style)
+    {
+        const bool changed = KindLayer::set_grid_style(slot, std::move(style));
+        if (changed) notify();
+        return changed;
+    }
 
     // The fields vb.canvas(panel) repaints on: its own and its group's shared x-state.
     // Defined after PlotGroup (incomplete type here).
