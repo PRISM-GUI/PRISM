@@ -66,6 +66,7 @@ headless_tests = {
   'svg_export' : files('test_svg_export.cpp'),
   'plot' : files('test_plot.cpp'),
   'plot_spans' : files('test_plot_spans.cpp'),
+  'plot_grid' : files('test_plot_grid.cpp'),
   'plot_timeline' : files('test_plot_timeline.cpp'),
   'plot_flame' : files('test_plot_flame.cpp'),
   'transaction' : files('test_transaction.cpp'),
