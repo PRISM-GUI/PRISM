@@ -566,7 +566,7 @@ TEST_CASE("live grid is a grid source: the resampler reads it")
 TEST_CASE("live grid: a producer thread pushing 10k rows while the UI drains loses none, in order")
 {
     constexpr int n = 10000;
-    LiveGrid g(2, n, 1.0);
+    LiveGrid g(2, n, 1.0, 0.0, 1.0, n);
     std::thread producer([&] {
         for (int i = 0; i < n; ++i) g.push(row_of(2, float(i)), double(i));
     });
@@ -594,4 +594,71 @@ TEST_CASE("live grid: a slow consumer behind a fast producer keeps the newest ro
     REQUIRE(g.rows() == 100);
     CHECK(g.value(99, 0) == float(n - 1));
     for (std::size_t r = 1; r < 100; ++r) CHECK(g.value(r, 0) > g.value(r - 1, 0));
+}
+
+TEST_CASE("dB auto range ignores floored values: silence does not squash the signal")
+{
+    const ValueScale log{.kind = ValueScale::Log};
+    const auto r = value_range(std::vector<float>{0.f, 1e-6f, 1.f, 0.f}, log);
+    CHECK(r.first == doctest::Approx(-60.f));
+    CHECK(r.second == doctest::Approx(0.f));
+    const ValueScale db{.kind = ValueScale::Log, .already_db = true};
+    const auto d = value_range(std::vector<float>{-inff_v, -60.f, -20.f}, db);
+    CHECK(d.first == -60.f);
+    CHECK(d.second == -20.f);
+    CHECK(value_range(std::vector<float>{0.f, 0.f}, log) == std::pair<float, float>(0.f, 1.f));
+}
+
+TEST_CASE("-inf in dB data reads as the floor in both modes, in linear it is transparent")
+{
+    const ValueScale converted{.kind = ValueScale::Log};
+    const ValueScale already{.kind = ValueScale::Log, .already_db = true};
+    CHECK(scale_value(converted, -inff_v) == db_floor);
+    CHECK(scale_value(already, -inff_v) == db_floor);
+    std::vector<std::uint32_t> px(2);
+    const std::vector<float> v{-inff_v, inff_v};
+    colorize(v, already, {-100.f, 0.f}, ColorMap::Grey, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Grey, 0.f));
+    CHECK(unpack(px[1]).a == 0);
+    colorize(v, ValueScale{}, {-100.f, 0.f}, ColorMap::Grey, px);
+    CHECK(unpack(px[0]).a == 0);
+}
+
+TEST_CASE("a fixed range with a non-finite end falls back to the data")
+{
+    const std::vector<float> v{2.f, 4.f};
+    CHECK(value_range(v, ValueScale{.range = std::pair<float, float>{0.f, inff_v}}) == std::pair<float, float>(2.f, 4.f));
+    CHECK(value_range(v, ValueScale{.range = std::pair<float, float>{nanf_v, 1.f}}) == std::pair<float, float>(2.f, 4.f));
+    std::vector<std::uint32_t> px(1);
+    colorize(std::vector<float>{5.f}, ValueScale{}, {0.f, inff_v}, ColorMap::Viridis, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Viridis, 0.5f));
+}
+
+TEST_CASE("live grid wraps across several drains and the last row is cut at the boundary")
+{
+    LiveGrid g(1, 4, 10.0);
+    for (int i = 0; i < 11; ++i) {
+        g.push(row_of(1, float(i)), double(i));
+        if (i % 3 == 2) g.drain();
+    }
+    g.drain();
+    REQUIRE(g.rows() == 4);
+    for (std::size_t r = 0; r < 4; ++r) {
+        CHECK(g.value(r, 0) == float(7 + r));
+        CHECK(g.row_extent(r).first == double(7 + r));
+    }
+    CHECK(g.row_extent(0).second == 8.0);
+    CHECK(g.row_extent(3).second == 20.0);
+}
+
+TEST_CASE("live grid staging has its own capacity, never more than history, and drops oldest first")
+{
+    CHECK(LiveGrid(2, 100000, 1.0).staging_capacity() == 256);
+    CHECK(LiveGrid(2, 10, 1.0).staging_capacity() == 10);
+    LiveGrid g(1, 1000, 1.0, 0.0, 1.0, 8);
+    CHECK(g.staging_capacity() == 8);
+    for (int i = 0; i < 20; ++i) g.push(row_of(1, float(i)), double(i));
+    CHECK(g.drain() == 8);
+    CHECK(g.dropped() == 12);
+    for (std::size_t r = 0; r < 8; ++r) CHECK(g.value(r, 0) == float(12 + r));
 }

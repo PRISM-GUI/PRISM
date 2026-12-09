@@ -100,28 +100,33 @@ Grid::Grid(std::vector<double> row_starts, std::vector<double> bin_edges, std::v
     }
 }
 
-LiveGrid::LiveGrid(std::size_t bins, std::size_t history, double dx, double y0, double dy)
-    : bins_(bins), history_(history), dx_(dx), y0_(y0), dy_(dy)
+LiveGrid::LiveGrid(std::size_t bins, std::size_t history, double dx, double y0, double dy, std::size_t staging)
+    : bins_(bins), history_(history), staging_(std::min(history, std::max<std::size_t>(staging, 1))), dx_(dx),
+      y0_(y0), dy_(dy),
+      valid_(bins > 0 && history > 0 && std::isfinite(dx) && dx > 0.0 && std::isfinite(y0) && std::isfinite(dy) && dy > 0.0)
 {
-    if (!ok()) return;
-    for (Ring* r : {&ring_, &staged_, &spare_}) {
-        r->values.assign(history * bins, 0.f);
-        r->xs.assign(history, 0.0);
-    }
+    if (!valid_) return;
+    const auto size_ring = [&](Ring& r, std::size_t rows) {
+        r.values.assign(rows * bins_, 0.f);
+        r.xs.assign(rows, 0.0);
+    };
+    size_ring(ring_, history_);
+    size_ring(staged_, staging_);
+    size_ring(spare_, staging_);
 }
 
 bool LiveGrid::push(std::span<const float> row, double x)
 {
-    if (!ok() || row.size() != bins_ || !std::isfinite(x)) return false;
+    if (!valid_ || row.size() != bins_ || !std::isfinite(x)) return false;
     const std::lock_guard lock(mutex_);
     x = std::max(x, staged_last_x_);
     staged_last_x_ = x;
-    const bool full = staged_.count == history_;
-    const std::size_t s = (staged_.head + staged_.count) % history_;
+    const bool full = staged_.count == staging_;
+    const std::size_t s = (staged_.head + staged_.count) % staging_;
     std::ranges::copy(row, staged_.values.begin() + std::ptrdiff_t(s * bins_));
     staged_.xs[s] = x;
     if (full) {
-        staged_.head = (staged_.head + 1) % history_;
+        staged_.head = (staged_.head + 1) % staging_;
         ++dropped_;
     } else {
         ++staged_.count;
@@ -132,7 +137,7 @@ bool LiveGrid::push(std::span<const float> row, double x)
 void LiveGrid::append(const Ring& staged)
 {
     for (std::size_t i = 0; i < staged.count; ++i) {
-        const std::size_t from = (staged.head + i) % history_;
+        const std::size_t from = (staged.head + i) % staging_;
         const std::size_t to = applied_ % history_;
         const auto first = staged.values.begin() + std::ptrdiff_t(from * bins_);
         std::copy(first, first + std::ptrdiff_t(bins_), ring_.values.begin() + std::ptrdiff_t(to * bins_));
@@ -143,7 +148,7 @@ void LiveGrid::append(const Ring& staged)
 
 std::size_t LiveGrid::drain()
 {
-    if (!ok()) return 0;
+    if (!valid_) return 0;
     {
         const std::lock_guard lock(mutex_);
         std::swap(staged_, spare_);

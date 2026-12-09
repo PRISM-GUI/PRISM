@@ -15,9 +15,10 @@ enum class ColorMap { Viridis, Magma, Inferno, Grey, Diverging };
 core::Color color_at(ColorMap map, float t);
 
 // What a cell value means before it is coloured. Log shows 10*log10(v) (dB, for power) unless
-// the values already are dB (`already_db`); v <= 0 reads as db_floor rather than -inf, so an
-// empty bin is the bottom of the map, not a hole. `range` is in the displayed unit (dB for Log);
-// unset, it follows the data (value_range).
+// the values already are dB (`already_db`); v <= 0 (and -inf, in either mode) reads as db_floor
+// rather than -inf, so an empty bin is the bottom of the map, not a hole. +inf and NaN are
+// transparent. In Linear, -inf is transparent too. `range` is in the displayed unit (dB for Log);
+// unset, or with a non-finite end, it follows the data (value_range).
 inline constexpr float db_floor = -200.f;
 
 struct ValueScale {
@@ -30,7 +31,8 @@ struct ValueScale {
 float scale_value(const ValueScale& scale, float v);
 
 // The range to colour `values` with: `scale.range` when set, else the min and max of the finite
-// scaled values, {0, 1} when there are none. What goes in is what the resampler produced for the
+// scaled values, {0, 1} when there are none. Floored dB values are left out, so silence or an
+// exact-zero bin does not stretch the range down to -200 dB. What goes in is what the resampler produced for the
 // visible pixels, so it is exact for what is on screen.
 // simplify: min/max is spoiled by one hot pixel; upgrade to percentiles (say 2% and 98%).
 std::pair<float, float> value_range(std::span<const float> values, const ValueScale& scale);

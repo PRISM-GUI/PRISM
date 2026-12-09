@@ -109,22 +109,27 @@ class Grid {
 
 // A waterfall's data: the last `history` rows of `bins` values, rows pushed from any thread.
 // Row i (0 is the oldest) spans [x, x + dx] from the x it was pushed with, cut short at the next
-// row's x, so rows never overlap. Bin b spans [y0 + b*dy, y0 + (b+1)*dy]. x must not decrease
-// (a smaller one is raised to the previous). A grid with no bins, no history or a step not finite
-// and positive is empty and push() refuses.
+// row's x, so rows never overlap. Bin b spans [y0 + b*dy, y0 + (b+1)*dy]. x must not decrease:
+// stamp rows with a steady clock. A smaller x is raised to the previous one, so after a clock
+// that jumps back every row piles up at the old x (zero wide) until the clock catches up.
+// A grid with no bins, no history or a step not finite and positive is empty and push() refuses.
 //
-// Threads. push() is lossless and ordered: it stages the row in a ring of `history` rows under a
-// mutex held for one row copy, and never waits for the UI. drain(), called on the UI thread,
-// swaps the staging ring out (O(1) under the lock) and appends its rows to the ring that rows(),
-// value() and the resampler read, so those need no lock and must run on the thread that drains.
-// If the UI falls behind by more than `history` rows, the oldest staged rows are overwritten
-// (dropped() counts them): the ring would have overwritten them anyway. Memory is bounded at about
-// 3 x history x bins floats; no allocation per pushed row.
+// Threads. push() keeps rows in order and, unless the UI falls behind, loses none: it stages the
+// row in a small ring (`staging` rows) under a mutex held for one row copy, and never waits for
+// the UI. drain(), called on the UI thread, swaps the staging ring out (O(1) under the lock) and
+// appends its rows to the ring that rows(), value() and the resampler read, so those need no lock
+// and must run on the thread that drains. If more than `staging` rows arrive between two drains
+// (a burst, or a stalled UI), the oldest staged rows are overwritten (dropped() counts them).
+// Pick `staging` for the rows pushed in one frame, with margin; the default 256 is a second of
+// a 100 Hz source at 2x margin. It never exceeds `history`: older rows would be overwritten
+// by the ring anyway. Memory: history + 2 x staging rows of floats; no allocation per push.
+// Stop or join producers before destroying the grid.
 // simplify: a mutex, not a lock-free queue: mpsc_queue allocates per row and cannot drop its
 // oldest. A producer that must never touch a lock upgrades to an SPSC ring of fixed rows.
 class LiveGrid {
   public:
-    LiveGrid(std::size_t bins, std::size_t history, double dx, double y0 = 0.0, double dy = 1.0);
+    LiveGrid(std::size_t bins, std::size_t history, double dx, double y0 = 0.0, double dy = 1.0,
+             std::size_t staging = 256);
 
     // Any thread. False (nothing staged) when `row` is not `bins` long or `x` is not finite.
     bool push(std::span<const float> row, double x);
@@ -140,9 +145,10 @@ class LiveGrid {
     // Staged rows overwritten before drain() saw them.
     std::uint64_t dropped() const;
 
-    bool ok() const { return bins_ > 0 && history_ > 0 && std::isfinite(dx_) && dx_ > 0.0 && std::isfinite(y0_) && std::isfinite(dy_) && dy_ > 0.0; }
-    std::size_t rows() const { return ok() ? std::size_t(std::min<std::uint64_t>(applied_, history_)) : 0; }
-    std::size_t bins() const { return ok() ? bins_ : 0; }
+    bool ok() const { return valid_; }
+    std::size_t staging_capacity() const { return staging_; }
+    std::size_t rows() const { return valid_ ? std::size_t(std::min<std::uint64_t>(applied_, history_)) : 0; }
+    std::size_t bins() const { return valid_ ? bins_ : 0; }
     std::pair<double, double> row_extent(std::size_t r) const;
     std::pair<double, double> bin_extent(std::size_t b) const { return {y0_ + double(b) * dy_, y0_ + double(b + 1) * dy_}; }
     float value(std::size_t r, std::size_t b) const { return ring_.values[slot(r) * bins_ + b]; }
@@ -160,9 +166,11 @@ class LiveGrid {
 
     std::size_t bins_;
     std::size_t history_;
+    std::size_t staging_;
     double dx_;
     double y0_;
     double dy_;
+    bool valid_;
     Ring ring_;
     std::uint64_t applied_ = 0;
 
