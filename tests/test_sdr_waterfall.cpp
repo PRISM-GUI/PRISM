@@ -15,6 +15,10 @@
 #include <thread>
 #include <vector>
 
+#if defined(__unix__) || defined(__APPLE__)
+#include <pthread.h>
+#endif
+
 using prism_examples::sdr::RadioConfig;
 using prism_examples::sdr::RadioSource;
 using prism_examples::sdr::SdrApp;
@@ -156,6 +160,34 @@ TEST_CASE("spectrum rows stay finite and above the floor") {
     spectrum_row(silence, quiet);
     for (float value : quiet) CHECK(value == -200.0f);
 }
+
+#if defined(__unix__) || defined(__APPLE__)
+// A browser thread has a 64 KB stack (Emscripten's default). A 4096-point row once kept its
+// buffers and FFT tables on the stack (about 100 KB once inlined), overflowed it and corrupted
+// the heap. 32 KB here, so the test also holds under the -O0 frame layout.
+void* spectrum_on_small_stack(void* out) {
+    std::vector<std::complex<float>> iq(4096, std::complex<float>{1.0f, 0.0f});
+    std::vector<float> row(4096);
+    spectrum_row(iq, row);
+    std::vector<float> mono(4096, 1.0f);
+    std::vector<float> half(2048);
+    mic_spectrum_row(mono, half);
+    *static_cast<float*>(out) = row[2048] + half[0];
+    return nullptr;
+}
+
+TEST_CASE("a 4096-point row fits a small thread stack") {
+    pthread_attr_t attr;
+    pthread_attr_init(&attr);
+    pthread_attr_setstacksize(&attr, 32 * 1024);
+    float result = 0.0f;
+    pthread_t thread;
+    REQUIRE(pthread_create(&thread, &attr, spectrum_on_small_stack, &result) == 0);
+    pthread_join(thread, nullptr);
+    pthread_attr_destroy(&attr);
+    CHECK(std::isfinite(result));
+}
+#endif
 
 std::vector<float> real_tone(double hz, double rate, std::size_t n) {
     std::vector<float> out(n);

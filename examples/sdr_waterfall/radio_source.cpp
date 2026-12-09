@@ -3,10 +3,10 @@
 #include "../common/fft.hpp"
 
 #include <algorithm>
-#include <array>
 #include <bit>
 #include <cassert>
 #include <cmath>
+#include <memory>
 #include <numbers>
 #include <vector>
 
@@ -87,15 +87,17 @@ namespace sdr_detail {
 template <std::size_t N>
 void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db, bool shifted) {
     if (iq.size() == N) {
-        std::array<float, N> re{}, im{};
+        // On the heap: a browser thread's stack is 64 KB, and a 4096-point row's buffers and
+        // FFT tables are about 48 KB per size, more once the size chain is inlined.
+        std::vector<float> re(N), im(N);
         for (std::size_t i = 0; i < N; ++i) {
             const double phase = 2.0 * std::numbers::pi * static_cast<double>(i) / static_cast<double>(N);
             const float window = 0.5f - 0.5f * static_cast<float>(std::cos(phase));
             re[i] = iq[i].real() * window;
             im[i] = iq[i].imag() * window;
         }
-        prism_examples::Fft<N> fft;
-        fft.forward(re.data(), im.data());
+        const auto fft = std::make_unique<prism_examples::Fft<N>>();
+        fft->forward(re.data(), im.data());
         for (std::size_t k = 0; k < out_db.size(); ++k) {
             const std::size_t src = shifted ? (k + N / 2) % N : k;
             const double magnitude = std::hypot(re[src], im[src]);
