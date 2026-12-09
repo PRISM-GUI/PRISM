@@ -64,7 +64,12 @@ void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string text, Rect a
 
 std::size_t KindLayer::add_spans(SpanData data, SpanStyle style)
 {
-    kinds_.emplace_back(SpanKind{std::move(data), std::move(style)});
+    return add_kind(GraphKind{SpanKind{std::move(data), std::move(style)}});
+}
+
+std::size_t KindLayer::add_kind(GraphKind kind)
+{
+    kinds_.push_back(std::move(kind));
     caches_.emplace_back();
     origins_.emplace_back();
     autofit_cache.valid = false;
@@ -144,19 +149,21 @@ std::optional<SpanHit> KindLayer::hit(const PlotMapping& map, Point p) const
     return std::nullopt;
 }
 
-void KindLayer::route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at)
+std::optional<SpanHit> KindLayer::route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
+                                                   Point press_at)
 {
-    if (kinds_.empty()) return;
+    if (kinds_.empty()) return std::nullopt;
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
         hovered.set(map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt);
-        return;
+        return std::nullopt;
     }
     auto* mb = std::get_if<MouseButton>(&ev);
-    if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return;
-    if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return;
+    if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return std::nullopt;
+    if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return std::nullopt;
     const auto h = hit(map, mb->position);
     selected.set(h);
     if (h && on_span_click) on_span_click(*h);
+    return h;
 }
 
 } // namespace prism::plot

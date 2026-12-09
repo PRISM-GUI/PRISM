@@ -5,6 +5,7 @@
 #include <prism/ui/widget_node.hpp>
 #include <prism/widgets/plot_render.hpp>
 #include <prism/widgets/plot_spans.hpp>
+#include <prism/widgets/plot_flame.hpp>
 #include <prism/widgets/plot_timeline.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/app/widget_tree.hpp>
@@ -254,6 +255,8 @@ class KindLayer {
     LaneOrder lane_order = LaneOrder::TopDown;
     // Called on every click on a span, the selected one included (selected does not change then).
     std::function<void(const SpanHit&)> on_span_click;
+    // A click on a span also sets the x range to that span (add_flame_graph turns it on).
+    bool click_zooms = false;
     // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
     AutoFitCache autofit_cache{};
 
@@ -284,6 +287,19 @@ class KindLayer {
         if (h.kind >= origins_.size() || h.source_index >= origins_[h.kind].size()) return std::nullopt;
         return origins_[h.kind][h.source_index];
     }
+    // Any graph kind; returns its slot. add_spans and add_flame_graph are this for their kinds.
+    std::size_t add_kind(GraphKind kind);
+    // A flame graph (flame::layout): the tooltip reads "name — total (p%), self weight", a click on
+    // a frame zooms x to it (click_zooms; the plot's reset, double click or "m", brings it back),
+    // and the plot's lane order follows the orientation. The weights print with
+    // style.duration_format, else as plain numbers; x ticks are plain numbers unless the app sets
+    // x_tick_format.
+    std::size_t add_flame_graph(flame::FlameData data, SpanStyle style = {})
+    {
+        lane_order = data.orientation == flame::Orientation::Flame ? LaneOrder::BottomUp : LaneOrder::TopDown;
+        click_zooms = true;
+        return add_kind(GraphKind{flame::make_kind(std::move(data), std::move(style))});
+    }
     // Removing or clearing renumbers the slots, so it clears hovered and selected.
     void remove_spans(std::size_t index);
     void clear_spans();
@@ -305,7 +321,9 @@ class KindLayer {
                            bool pointer_here) const;
     // Hover and click, after the plot's own input (pan, zoom), with the mapping that input used.
     // `press_was_here`: the left button went down on this plot (at `press_at`).
-    void route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
+    // Returns the span a click landed on, after on_span_click ran.
+    std::optional<SpanHit> route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
+                                            Point press_at);
 
   private:
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
@@ -648,7 +666,14 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                              PlotInputExtras{.kinds = kind_set(),
                                                              .lanes = lanes ? &*lanes : nullptr,
                                                              .lock_y = locks_y(!series_.empty())});
-    route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    if (clicked && click_zooms) {
+        x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
+        auto v = view.get();
+        v.offset_x = 0.0;
+        v.scale_x = 1.0;
+        view.set(v);
+    }
 }
 
 class PlotGroup;
@@ -915,7 +940,11 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
     y_view.set(yr);
 
     // After the copy-back above, so a click hook that zooms the group keeps its zoom.
-    route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    if (clicked && click_zooms) {
+        group_->x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
+        group_->x_view.set(ViewTransform{});
+    }
 }
 
 } // namespace prism::plot

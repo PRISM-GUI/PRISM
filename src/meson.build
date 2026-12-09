@@ -106,6 +106,7 @@ prism_lib_sources = [
   'widgets/plot_render.cpp',
   'widgets/plot_spans.cpp',
   'widgets/plot_timeline.cpp',
+  'widgets/plot_flame.cpp',
   # The profile recorder (include/prism/profile/recorder.hpp): always in libprism -- tests and
   # ports drive a Recorder directly, with or without PRISM_PROFILING.
   'profile/recorder.cpp',

@@ -1331,5 +1331,56 @@ void check_span_covers_its_range_and_lane(float scale) {
 
 } // namespace
 
+namespace {
+
+struct FlamePlot {
+    plot::PlotModel plot;
+    FlamePlot()
+    {
+        plot::flame::Stacks stacks;
+        const std::vector<std::string_view> a{"ref", "alpha"}, b{"ref", "beta"};
+        stacks.add(a, 4.0);
+        stacks.add(b, 6.0);
+        plot.add_flame_graph(plot::flame::layout(stacks, plot::flame::Orientation::Flame));
+    }
+    void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
+};
+
+void check_flame_graph_stands_on_its_root(float scale) {
+    constexpr int width = 480, height = 240;
+    Rig rig;
+    FlamePlot model;
+    WidgetTree tree{model};
+    const Theme theme = prism::classic_dark_theme();
+    const Frame f = rig.render<FlamePlot>(tree, scale, scale == 1.f ? "flame-plot-1x" : "flame-plot-2x", width, height);
+    const int s = std::max(1, f.w / width);
+    const Color root_fill = plot::span_color(theme, plot::label_hash("ref"));
+    const Color left_fill = plot::span_color(theme, plot::label_hash("alpha"));
+    const Color right_fill = plot::span_color(theme, plot::label_hash("beta"));
+    const auto apart = [](Color a, Color b) { return std::abs(a.r - b.r) + std::abs(a.g - b.g) + std::abs(a.b - b.b) > 40; };
+    REQUIRE(apart(root_fill, left_fill));
+    REQUIRE(apart(root_fill, right_fill));
+    REQUIRE(apart(left_fill, right_fill));
+    const auto root = pixels_of(f, root_fill, s);
+    const auto left = pixels_of(f, left_fill, s);
+    const auto right = pixels_of(f, right_fill, s);
+    REQUIRE(root);
+    REQUIRE(left);
+    REQUIRE(right);
+    const float w = root->extent.w.raw();
+    INFO("root w " << w << ", left x " << left->origin.x.raw() << " w " << left->extent.w.raw()
+                   << ", right x " << right->origin.x.raw() << " w " << right->extent.w.raw());
+    CHECK(left->origin.y.raw() + left->extent.h.raw() <= root->origin.y.raw() + 1.5f);   // above the root
+    CHECK(std::abs(left->origin.x.raw() - root->origin.x.raw()) <= 1.5f);
+    CHECK(std::abs(left->extent.w.raw() - 0.4f * w) <= 1.5f);
+    CHECK(std::abs(right->origin.x.raw() - (left->origin.x.raw() + left->extent.w.raw())) <= 2.5f);
+    CHECK(std::abs(right->extent.w.raw() - 0.6f * w) <= 1.5f);
+}
+
+} // namespace
+
+TEST_CASE("a flame graph stands its children on the root, widths by weight, at 1x") { check_flame_graph_stands_on_its_root(1.f); }
+TEST_CASE("a flame graph stands its children on the root, widths by weight, at 2x (HiDPI)") { check_flame_graph_stands_on_its_root(2.f); }
+
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 1x") { check_span_covers_its_range_and_lane(1.f); }
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 2x (HiDPI)") { check_span_covers_its_range_and_lane(2.f); }
