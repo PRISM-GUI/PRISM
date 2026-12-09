@@ -198,6 +198,13 @@ ResolvedRanges resolve_auto_fit_ranges(const Field<AxisRange>& xr, const Field<A
     return {ex.auto_fit ? cache.x : ex, ey.auto_fit ? cache.y : ey};
 }
 
+// Whether the lanes have a fixed row height: a lane axis with a row height and no line series
+// (whose y values share the axis).
+inline bool has_fixed_rows(const LaneAxis* lanes, std::span<const Series> series)
+{
+    return lanes && lanes->row_px > 0.f && series.empty();
+}
+
 // Plain values, not Fields: a caller with computed ranges passes them as they are, with no
 // temporary Field (each one allocates its listener state). A Field still converts implicitly.
 inline PlotMapping compute_mapping(Rect bounds,
@@ -236,6 +243,8 @@ inline PlotMapping compute_mapping(Rect bounds,
         Size{bounds.extent.w - left - margin_right,
              bounds.extent.h - margin_top - bottom},
     };
+    if (has_fixed_rows(lanes, series))
+        eff_y = lane_window(yr.max - yr.min, plot_area.extent.h.raw(), lanes->row_px, lanes->order, vt.offset_y);
 
     return PlotMapping{eff_x, eff_y, plot_area, lanes ? lanes->order : LaneOrder::BottomUp};
 }
@@ -253,10 +262,13 @@ class KindLayer {
     Field<std::optional<SpanHit>> selected{};
     ZoomAxes zoom_axes = ZoomAxes::Auto;
     LaneOrder lane_order = LaneOrder::TopDown;
+    // Rows of this many pixels, from the root side, empty space beyond; lanes past the plot's
+    // height scroll with a y drag (y zoom stays locked). 0: the lanes stretch to the plot's height.
+    float lane_height = 20.f;
+    // Lane numbers on the y axis when lane_labels names none (add_flame_graph turns them off).
+    bool lane_numbers = true;
     // Called on every click on a span, the selected one included (selected does not change then).
     std::function<void(const SpanHit&)> on_span_click;
-    // A click on a span also sets the x range to that span (add_flame_graph turns it on).
-    bool click_zooms = false;
     // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
     AutoFitCache autofit_cache{};
 
@@ -289,17 +301,21 @@ class KindLayer {
     }
     // Any graph kind; returns its slot. add_spans and add_flame_graph are this for their kinds.
     std::size_t add_kind(GraphKind kind);
-    // A flame graph (flame::layout): the tooltip reads "name — total (p%), self weight", a click on
-    // a frame zooms x to it (click_zooms; the plot's reset, double click or "m", brings it back),
-    // and the plot's lane order follows the orientation. The weights print with
-    // style.duration_format, else as plain numbers; x ticks are plain numbers unless the app sets
-    // x_tick_format.
+    // A flame graph (flame::layout): the tooltip reads "name — total (p%), self weight", and a
+    // click on one of its frames zooms x to it (the plot's reset, a right click or "m", brings the
+    // view back). Weights print with style.duration_format, else as plain numbers; x ticks are
+    // plain numbers unless the app sets x_tick_format. Lane 0 is the roots: on top by default (an
+    // icicle graph), at the bottom with `lane_order = LaneOrder::BottomUp` (a classic flame
+    // graph), which add_flame_graph leaves as the app set it. The y axis shows no lane numbers.
     std::size_t add_flame_graph(flame::FlameData data, SpanStyle style = {})
     {
-        lane_order = data.orientation == flame::Orientation::Flame ? LaneOrder::BottomUp : LaneOrder::TopDown;
-        click_zooms = true;
-        return add_kind(GraphKind{flame::make_kind(std::move(data), std::move(style))});
+        lane_numbers = false;
+        const std::size_t slot = add_kind(GraphKind{flame::make_kind(std::move(data), std::move(style))});
+        click_zoom_[slot] = true;
+        return slot;
     }
+    // Whether a click on this hit's span zooms x to it (flame graph slots).
+    bool zooms_on_click(const SpanHit& h) const { return h.kind < click_zoom_.size() && click_zoom_[h.kind]; }
     // Removing or clearing renumbers the slots, so it clears hovered and selected.
     void remove_spans(std::size_t index);
     void clear_spans();
@@ -328,9 +344,11 @@ class KindLayer {
   private:
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
     void forget_pointer_state();
+    std::size_t kinds_lane_count() const;
 
     std::vector<GraphKind> kinds_;
     std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
+    std::vector<char> click_zoom_;        // slot-aligned: a click on this kind's span zooms x to it
     std::vector<KindDrawCache> caches_;   // slot-aligned with kinds_
     std::vector<std::string> cut_from_;   // lane_labels the cut names were made from
     std::vector<std::string> cut_names_;
@@ -431,7 +449,8 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
 {
     // The same margins the plot was drawn with, so a pixel means the same data point.
     const TextMeasurer* measurer = nd.theme ? nd.theme->measurer : nullptr;
-    const bool lock_y = extras.lock_y;
+    const bool scrolls_lanes = has_fixed_rows(extras.lanes, series);
+    const bool lock_y = extras.lock_y || scrolls_lanes;   // the lane window is not an auto-fit y range
     const ResolvedRanges ranges = [&] {
         if (extras.ranges) return *extras.ranges;
         AutoFitCache one_off;
@@ -473,13 +492,18 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
 
             double data_dx = dx_px / map.plot_area.extent.w.raw()
                              * (map.x_range.max - map.x_range.min);
-            double data_dy = lock_y ? 0.0
+            double data_dy = extras.lock_y && !scrolls_lanes ? 0.0
                                     : -(dy_px / map.plot_area.extent.h.raw()
                                         * (map.y_range.max - map.y_range.min));
 
             auto v = drag_start_view;
             v.offset_x -= data_dx;
             v.offset_y -= data_dy;
+            if (scrolls_lanes) {
+                const AxisRange w = lane_window(ranges.y.max - ranges.y.min, map.plot_area.extent.h.raw(),
+                                                extras.lanes->row_px, extras.lanes->order, v.offset_y);
+                v.offset_y = extras.lanes->order == LaneOrder::TopDown ? w.max : w.min;
+            }
             view.set(v);
         }
 
@@ -667,7 +691,7 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                                              .lanes = lanes ? &*lanes : nullptr,
                                                              .lock_y = locks_y(!series_.empty())});
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && click_zooms) {
+    if (clicked && zooms_on_click(*clicked)) {
         x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
         auto v = view.get();
         v.offset_x = 0.0;
@@ -941,7 +965,7 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
 
     // After the copy-back above, so a click hook that zooms the group keeps its zoom.
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && click_zooms) {
+    if (clicked && zooms_on_click(*clicked)) {
         group_->x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
         group_->x_view.set(ViewTransform{});
     }

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <limits>
 
 namespace prism::plot::flame {
 
@@ -86,46 +87,67 @@ FlameData place(std::span<const Stacks::Node> nodes, const std::vector<double>& 
         }
         std::reverse(stack.begin() + static_cast<std::ptrdiff_t>(mark), stack.end());
     }
-    return FlameData{SpanData{std::move(spans)}, std::move(frames), total[0], Orientation::Icicle};
+    return FlameData{SpanData{std::move(spans)}, std::move(frames), total[0]};
 }
 
 constexpr std::size_t no_parent = static_cast<std::size_t>(-1);
 
-// The innermost span one lane up that holds span i, in the same track.
-std::size_t parent_of(const timeline::TimelineData& data, std::size_t i)
+// The lowest lane each track's spans sit on: where its name is.
+std::vector<int> first_lane_by_track(const timeline::TimelineData& data)
+{
+    std::vector<int> first;
+    for (std::size_t i = 0; i < data.spans.size(); ++i) {
+        const std::size_t track = data.origin(data.spans.source_index(i)).track;
+        if (track >= first.size()) first.resize(track + 1, std::numeric_limits<int>::max());
+        first[track] = std::min(first[track], data.spans.span(i).lane);
+    }
+    return first;
+}
+
+std::size_t track_of(const timeline::TimelineData& data, std::size_t i)
+{
+    return data.origin(data.spans.source_index(i)).track;
+}
+
+// The last span of `lane` starting at or before `s` that holds it, in the same track.
+std::size_t holder_in_lane(const timeline::TimelineData& data, int lane, std::size_t i)
 {
     const Span& s = data.spans.span(i);
-    if (s.lane == 0) return no_parent;
-    const auto up = data.spans.lane_range(s.lane - 1);
-    std::size_t lo = up.first, hi = up.last;
+    const auto row = data.spans.lane_range(lane);
+    std::size_t lo = row.first, hi = row.last;
     while (lo < hi) {
         const std::size_t mid = lo + (hi - lo) / 2;
         (data.spans.span(mid).start <= s.start ? lo = mid + 1 : hi = mid);
     }
-    if (lo == up.first) return no_parent;
+    if (lo == row.first) return no_parent;
     const std::size_t p = lo - 1;
     const bool holds = data.spans.span(p).end >= s.end;
-    const bool same_track = data.origin(data.spans.source_index(p)).track == data.origin(data.spans.source_index(i)).track;
-    return holds && same_track ? p : no_parent;
+    return holds && track_of(data, p) == track_of(data, i) ? p : no_parent;
 }
 
-// Each lane's track name: the nearest label at or above it.
-std::vector<std::string_view> track_names_by_lane(std::span<const std::string> lane_labels)
+// The innermost span above span i that holds it, in the same track: a partial overlap can push
+// a span more than one lane below its parent, so this walks up the lanes.
+std::size_t parent_of(const timeline::TimelineData& data, std::span<const int> first_lane, std::size_t i)
 {
-    std::vector<std::string_view> out;
-    for (const std::string& l : lane_labels) out.push_back(!l.empty() || out.empty() ? std::string_view{l} : out.back());
-    return out;
+    const int stop = first_lane[track_of(data, i)];
+    for (int lane = data.spans.span(i).lane - 1; lane >= stop; --lane)
+        if (const std::size_t p = holder_in_lane(data, lane, i); p != no_parent) return p;
+    return no_parent;
 }
 
 std::vector<std::string_view> path_of(const timeline::TimelineData& data, std::span<const std::size_t> parent,
-                                      std::span<const std::string_view> track_names, std::size_t i)
+                                      std::string_view track_name, std::size_t i)
 {
-    std::vector<std::string_view> path;
+    std::vector<std::string_view> path{track_name};
     for (std::size_t at = i; at != no_parent; at = parent[at]) path.push_back(data.spans.span(at).label);
-    const int lane = data.spans.span(i).lane;
-    path.push_back(static_cast<std::size_t>(lane) < track_names.size() ? track_names[lane] : std::string_view{});
-    std::reverse(path.begin(), path.end());
+    std::reverse(path.begin() + 1, path.end());
     return path;
+}
+
+std::string_view track_name(const timeline::TimelineData& data, std::span<const int> first_lane, std::size_t i)
+{
+    const auto lane = static_cast<std::size_t>(first_lane[track_of(data, i)]);
+    return lane < data.lane_labels.size() ? std::string_view{data.lane_labels[lane]} : std::string_view{};
 }
 
 }   // namespace
@@ -133,17 +155,18 @@ std::vector<std::string_view> path_of(const timeline::TimelineData& data, std::s
 Stacks from_timeline(const timeline::TimelineData& data)
 {
     const std::size_t n = data.spans.size();
+    const auto first_lane = first_lane_by_track(data);
     std::vector<std::size_t> parent(n);
     std::vector<double> self(n);
     for (std::size_t i = 0; i < n; ++i) {
-        parent[i] = parent_of(data, i);
+        parent[i] = parent_of(data, first_lane, i);
         self[i] += data.spans.span(i).end - data.spans.span(i).start;
     }
     for (std::size_t i = 0; i < n; ++i)
         if (parent[i] != no_parent) self[parent[i]] -= data.spans.span(i).end - data.spans.span(i).start;
-    const auto track_names = track_names_by_lane(data.lane_labels);
     Stacks stacks;
-    for (std::size_t i = 0; i < n; ++i) stacks.add(path_of(data, parent, track_names, i), std::max(self[i], 0.0));
+    for (std::size_t i = 0; i < n; ++i)
+        stacks.add(path_of(data, parent, track_name(data, first_lane, i), i), std::max(self[i], 0.0));
     return stacks;
 }
 
@@ -175,11 +198,10 @@ Stacks parse_folded(std::string_view text)
     return stacks;
 }
 
-FlameData layout(const Stacks& stacks, Orientation orientation)
+FlameData layout(const Stacks& stacks)
 {
     const auto nodes = stacks.nodes();
     FlameData data = place(nodes, totals_of(nodes));
-    data.orientation = orientation;
     return data;
 }
 

@@ -1304,7 +1304,8 @@ void check_span_covers_its_range_and_lane(float scale) {
     CHECK(std::abs(alpha->origin.x.raw() - (ref->origin.x.raw() + 0.2f * plot_w)) <= 1.5f);
     CHECK(std::abs(alpha->extent.w.raw() - 0.4f * plot_w) <= 1.5f);
     INFO("lane height " << lane_h << ", gap " << gap);
-    CHECK(lane_h > 20.f);
+    CHECK(lane_h >= 19.f);   // rows of the default lane height, not stretched
+    CHECK(lane_h <= 21.f);
     CHECK(std::abs((ref_bottom - alpha_bottom) - 2.f * lane_h) <= 1.5f);
     CHECK(std::abs(alpha->extent.h.raw() - ref->extent.h.raw()) <= 1.5f);
     CHECK(gap >= 1.f);
@@ -1341,7 +1342,8 @@ struct FlamePlot {
         const std::vector<std::string_view> a{"ref", "alpha"}, b{"ref", "beta"};
         stacks.add(a, 4.0);
         stacks.add(b, 6.0);
-        plot.add_flame_graph(plot::flame::layout(stacks, plot::flame::Orientation::Flame));
+        plot.lane_order = plot::LaneOrder::BottomUp;
+        plot.add_flame_graph(plot::flame::layout(stacks));
     }
     void view(WidgetTree::ViewBuilder& vb) { vb.canvas(plot); }
 };

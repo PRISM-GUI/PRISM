@@ -10,7 +10,7 @@ std::string lane_tick_text(const LaneAxis& lanes, double tick)
     const double lane_at = lane_space(tick, lanes.order);
     if (!(lane_at >= 0.0 && lane_at <= max_lane + 1.0)) return {};
     const auto lane = static_cast<std::size_t>(lane_at);
-    if (lanes.names.empty()) return fmt::format("{}", lane);
+    if (lanes.names.empty()) return lanes.numbers && lane < lanes.count ? fmt::format("{}", lane) : std::string{};
     return lane < lanes.names.size() ? lanes.names[lane] : std::string{};
 }
 

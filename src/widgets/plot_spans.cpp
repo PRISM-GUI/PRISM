@@ -250,8 +250,8 @@ Color span_color(const Theme& t, std::uint32_t hash)
 {
     const auto palette = default_series_colors(t);
     const Color hue = palette[hash % palette.size()];
-    const bool softer = (hash >> 16) & 1u;
-    return softer ? ui::mix(hue, t.canvas_bg, 0.3f) : hue;
+    const float fade = 0.05f * static_cast<float>((hash >> 16) & 7u);   // 8 hues x 8 shades: 64 fills
+    return fade > 0.f ? ui::mix(hue, t.canvas_bg, fade) : hue;
 }
 
 Color text_color_on(Color fill)
@@ -309,6 +309,9 @@ BothAxisFit SpanKind::fit() const
 
 namespace {
 
+// A span wider than this leaves its last pixel empty, so neighbours of one colour read as two.
+constexpr float span_gap_min_width = 3.f;
+
 void draw_label(DrawList& dl, const PlotMapping& map, const SpanBlock& b, LaneRows rows, std::string_view label,
                 Color fill, const SpanStyle& style, const TextMeasurer* m)
 {
@@ -332,7 +335,8 @@ void draw_lane(DrawList& dl, const PlotMapping& map, const SpanXScale& xs, const
     for (const SpanBlock& b : blocks) {
         const bool single = b.count == 1;
         const Color fill = single ? span_color(t, kind.data.label_hash(b.first)) : merged_block_color(t);
-        dl.filled_rect(Rect{Point{b.left, rows.top}, Size{Width{(b.right - b.left).raw()}, rows.height()}}, fill);
+        const float width = (b.right - b.left).raw();
+        dl.filled_rect(Rect{Point{b.left, rows.top}, Size{Width{width > span_gap_min_width ? width - 1.f : width}, rows.height()}}, fill);
         if (single && kind.style.labels)
             draw_label(dl, map, b, rows, kind.data.span(b.first).label, fill, kind.style, t.measurer);
     }

@@ -5,6 +5,7 @@
 #include <fmt/format.h>
 #include <memory>
 #include <prism/core/utf8.hpp>
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <limits>
@@ -535,6 +536,7 @@ TEST_CASE("PlotModel: the fit takes the spans' x extent and lanes 0 .. lane_coun
     PlotRig rig;
     PlotModel plot;
     plot.add_spans(SpanData{three_lanes()});
+    plot.lane_height = 0.f;   // the lanes stretch: the y range is the fit
     const auto map = plot.mapping(rig.bounds);
     CHECK(map.x_range.min == doctest::Approx(0.0));
     CHECK(map.x_range.max == doctest::Approx(0.010));
@@ -564,6 +566,7 @@ TEST_CASE("PlotModel: adding spans after a first fit refits at once")
 {
     PlotRig rig;
     PlotModel plot;
+    plot.lane_height = 0.f;
     plot.add_spans(SpanData{std::vector<Span>{{0.0, 1.0, 0, "a"}}});
     (void)rig.draw(plot);
     plot.add_spans(SpanData{std::vector<Span>{{0.0, 5.0, 3, "b"}}});
@@ -721,6 +724,7 @@ TEST_CASE("PlotModel: a plot of spans only zooms and pans along x; with series b
     CHECK(plot.y_range.get().auto_fit);   // y keeps following the lanes
 
     plot.reset_view();
+    plot.lane_height = 0.f;   // rows of a fixed height have no y zoom
     plot.zoom_axes = ZoomAxes::Both;
     rig.send(plot, MouseScroll{c, DX{0}, DY{3}});
     CHECK(plot.view.get().scale_y > 1.0);
@@ -958,4 +962,126 @@ TEST_CASE("PlotGroup of line panels: one left edge, wide enough for every panel'
     const auto m1 = small.mapping(rig.bounds, rig.theme.measurer);
     const auto m2 = big.mapping(rig.bounds, rig.theme.measurer);
     CHECK(m1.plot_area.origin.x == m2.plot_area.origin.x);
+}
+
+TEST_CASE("span colours: many distinct fills, so two frames rarely look alike")
+{
+    const Theme dark = classic_dark_theme();
+    std::vector<Color> seen;
+    for (int i = 0; i < 400; ++i) {
+        const Color c = span_color(dark, label_hash("frame" + std::to_string(i)));
+        if (std::find(seen.begin(), seen.end(), c) == seen.end()) seen.push_back(c);
+    }
+    CHECK(seen.size() >= 48);
+}
+
+TEST_CASE("adjacent spans in a lane are told apart by a 1 px gap")
+{
+    const Theme theme = classic_dark_theme();
+    KindDrawCache cache;
+    DrawList dl;
+    SpanKind kind{SpanData{std::vector<Span>{{0.0, 500.0, 0, "a"}, {500.0, 1000.0, 0, "b"}}}, {}};
+    kind.draw(dl, mapping(0.0, 1000.0, 0.0, 1.0), theme, cache);
+    const auto rects = rects_of(dl);
+    REQUIRE(rects.size() == 2);
+    const float first_right = rects[0]->rect.origin.x.raw() + rects[0]->rect.extent.w.raw();
+    CHECK(rects[1]->rect.origin.x.raw() - first_right >= 1.f);
+}
+
+TEST_CASE("lane_window: rows of fixed height from the root side, panned within the lanes")
+{
+    const AxisRange top = lane_window(3.0, 200.f, 20.f, LaneOrder::TopDown, 0.0);
+    CHECK(top.min == doctest::Approx(-10.0));
+    CHECK(top.max == doctest::Approx(0.0));
+    const AxisRange bottom = lane_window(3.0, 200.f, 20.f, LaneOrder::BottomUp, 0.0);
+    CHECK(bottom.min == doctest::Approx(0.0));
+    CHECK(bottom.max == doctest::Approx(10.0));
+    CHECK(lane_window(3.0, 200.f, 20.f, LaneOrder::TopDown, -4.0) == top);   // nothing to scroll
+    const AxisRange scrolled = lane_window(30.0, 200.f, 20.f, LaneOrder::TopDown, -5.0);
+    CHECK(scrolled.min == doctest::Approx(-15.0));
+    CHECK(scrolled.max == doctest::Approx(-5.0));
+    CHECK(lane_window(30.0, 200.f, 20.f, LaneOrder::TopDown, -100.0).min == doctest::Approx(-30.0));
+    CHECK(lane_window(30.0, 200.f, 20.f, LaneOrder::TopDown, 3.0).max == doctest::Approx(0.0));
+    CHECK(lane_window(30.0, 200.f, 20.f, LaneOrder::BottomUp, 100.0).max == doctest::Approx(30.0));
+    CHECK(lane_window(30.0, 200.f, 20.f, LaneOrder::BottomUp, -3.0).min == doctest::Approx(0.0));
+}
+
+TEST_CASE("a span plot has rows of lane_height, the first lane at the root side, empty space beyond")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto map = plot.mapping(rig.bounds);
+    const Rect lane0 = span_rect(map, three_lanes()[0]);
+    const Rect lane2 = span_rect(map, three_lanes()[2]);
+    CHECK(lane0.origin.y.raw() <= map.top().raw() + 2.5f);
+    CHECK(lane0.extent.h.raw() >= 16.f);
+    CHECK(lane0.extent.h.raw() <= 20.f);
+    CHECK(lane2.origin.y.raw() + lane2.extent.h.raw() < map.bottom().raw() - 100.f);
+
+    plot.lane_order = LaneOrder::BottomUp;
+    const auto up = plot.mapping(rig.bounds);
+    const Rect up0 = span_rect(up, three_lanes()[0]);
+    CHECK(up0.origin.y.raw() + up0.extent.h.raw() >= up.bottom().raw() - 1.f);
+    CHECK(span_rect(up, three_lanes()[2]).origin.y.raw() > up.top().raw() + 100.f);
+
+    plot.lane_height = 0.f;
+    const Rect stretched = span_rect(plot.mapping(rig.bounds), three_lanes()[0]);
+    CHECK(stretched.extent.h.raw() > 60.f);
+}
+
+TEST_CASE("lanes taller than the plot scroll with a drag, clamped; the wheel keeps zooming x only")
+{
+    PlotRig rig;
+    PlotModel plot;
+    std::vector<Span> deep;
+    for (int l = 0; l < 100; ++l) deep.push_back({0.0, 10.0, l, "f"});
+    plot.add_spans(SpanData{deep});
+    const auto start = plot.mapping(rig.bounds);
+    const Point from = start.plot_area.center();
+    const auto above = [&](float px) { return Point{from.x, from.y + DY{-px}}; };
+    rig.send(plot, MouseButton{from, buttons::left, true});
+    rig.send(plot, MouseMove{above(100.f)});
+    rig.send(plot, MouseButton{above(100.f), buttons::left, false});
+    const auto moved = plot.mapping(rig.bounds);
+    CHECK(moved.y_range.min < start.y_range.min - 4.0);   // 100 px = 5 rows
+    CHECK(moved.y_range.max - moved.y_range.min == doctest::Approx(start.y_range.max - start.y_range.min));
+
+    rig.send(plot, MouseButton{from, buttons::left, true});
+    rig.send(plot, MouseMove{above(5000.f)});
+    rig.send(plot, MouseButton{above(5000.f), buttons::left, false});
+    CHECK(plot.mapping(rig.bounds).y_range.min == doctest::Approx(-100.0));
+
+    rig.send(plot, MouseScroll{from, DX{0}, DY{3}});
+    CHECK(plot.view.get().scale_y == 1.0);
+    CHECK(plot.view.get().scale_x > 1.0);
+}
+
+TEST_CASE("without lane numbers the y axis is empty and takes no width")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    plot.lane_numbers = false;
+    const auto axis = plot.lane_axis(nullptr);
+    REQUIRE(axis.has_value());
+    CHECK(axis->widest.raw() == 0.f);
+    CHECK(compute_ticks(plot.mapping(rig.bounds), nullptr, &*axis).y.empty());
+    plot.lane_labels.set({"main"});
+    const auto named = plot.lane_axis(nullptr);
+    CHECK(named->widest.raw() > 0.f);
+}
+
+TEST_CASE("lane numbers stop at the last lane when the plot has room beyond it")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    const auto axis = plot.lane_axis(nullptr);
+    REQUIRE(axis.has_value());
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(lane_tick_text(*axis, lane_space(1.5, map.lane_order)) == "1");
+    CHECK(lane_tick_text(*axis, lane_space(5.5, map.lane_order)).empty());
+    for (double t : compute_ticks(map, nullptr, &*axis).y)
+        CHECK(!lane_tick_text(*axis, t).empty());
 }

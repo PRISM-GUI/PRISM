@@ -72,6 +72,7 @@ std::size_t KindLayer::add_kind(GraphKind kind)
     kinds_.push_back(std::move(kind));
     caches_.emplace_back();
     origins_.emplace_back();
+    click_zoom_.push_back(false);
     autofit_cache.valid = false;
     return kinds_.size() - 1;
 }
@@ -82,6 +83,7 @@ void KindLayer::remove_spans(std::size_t index)
     kinds_.erase(kinds_.begin() + static_cast<std::ptrdiff_t>(index));
     caches_.erase(caches_.begin() + static_cast<std::ptrdiff_t>(index));
     origins_.erase(origins_.begin() + static_cast<std::ptrdiff_t>(index));
+    click_zoom_.erase(click_zoom_.begin() + static_cast<std::ptrdiff_t>(index));
     autofit_cache.valid = false;
     forget_pointer_state();
 }
@@ -91,6 +93,7 @@ void KindLayer::clear_spans()
     kinds_.clear();
     caches_.clear();
     origins_.clear();
+    click_zoom_.clear();
     autofit_cache.valid = false;
     forget_pointer_state();
 }
@@ -99,6 +102,11 @@ void KindLayer::forget_pointer_state()
 {
     hovered.set(std::nullopt);
     selected.set(std::nullopt);
+}
+
+std::size_t KindLayer::kinds_lane_count() const
+{
+    return static_cast<std::size_t>(fit_kinds(kinds_, LaneOrder::BottomUp).y.max);
 }
 
 std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
@@ -112,10 +120,11 @@ std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
         cut_with_ = m;
         cut_valid_ = true;
     }
-    if (!cut_names_.empty()) return LaneAxis{cut_names_, lane_order, cut_widest_};
-    const double lanes = fit_kinds(kinds_, LaneOrder::BottomUp).y.max;
-    const std::string highest = fmt::format("{}", static_cast<long long>(std::max(lanes - 1.0, 0.0)));
-    return LaneAxis{{}, lane_order, Width{text_width(m, highest, tick_font_size)}};
+    if (!cut_names_.empty()) return LaneAxis{cut_names_, lane_order, cut_widest_, true, kinds_lane_count(), lane_height};
+    const std::size_t lanes = kinds_lane_count();
+    const std::string highest = fmt::format("{}", lanes > 0 ? lanes - 1 : 0);
+    const Width widest = lane_numbers ? Width{text_width(m, highest, tick_font_size)} : Width{0.f};
+    return LaneAxis{{}, lane_order, widest, lane_numbers, lanes, lane_height};
 }
 
 bool KindLayer::locks_y(bool has_series) const

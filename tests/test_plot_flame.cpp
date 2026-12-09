@@ -140,18 +140,11 @@ TEST_CASE("insertion order does not change the layout") {
     CHECK(span_named(da, "b").start == 2.0);
 }
 
-TEST_CASE("orientation is kept, lanes stay the depth; add_flame_graph sets the plot's lane order") {
-    const auto icicle = layout(sample());
-    const auto flame_d = layout(sample(), flame::Orientation::Flame);
-    CHECK(icicle.orientation == flame::Orientation::Icicle);
-    CHECK(flame_d.orientation == flame::Orientation::Flame);
-    CHECK(span_named(flame_d, "work").lane == 1);
+TEST_CASE("add_flame_graph keeps the lane order the app chose") {
     PlotModel p;
-    p.add_flame_graph(layout(sample(), flame::Orientation::Flame));
+    p.lane_order = LaneOrder::BottomUp;
+    p.add_flame_graph(layout(sample()));
     CHECK(p.lane_order == LaneOrder::BottomUp);
-    PlotModel q;
-    q.add_flame_graph(layout(sample()));
-    CHECK(q.lane_order == LaneOrder::TopDown);
 }
 
 TEST_CASE("empty stacks lay out as nothing") {
@@ -248,6 +241,30 @@ TEST_CASE("from_timeline: tracks side by side, the same names in one track merge
     CHECK(stat_named(d, "b").total == 5.0);
 }
 
+TEST_CASE("from_timeline: an unnamed track stays apart from the track above it") {
+    const std::vector<timeline::Track> tracks{{"a", {{0, 2, "f"}}}, {"", {{0, 3, "g"}}}};
+    const auto d = layout(from_timeline(timeline::build(tracks)));
+    CHECK(stat_named(d, "a").total == 2.0);
+    CHECK(span_named(d, "g").lane == 0);
+    CHECK(d.total == 5.0);
+}
+
+TEST_CASE("from_timeline: a span pushed past a partial overlap still finds its real parent") {
+    const std::vector<timeline::Track> tracks{{"t", {{0, 10, "x"}, {0, 3, "y"}, {2, 6, "z"}}}};
+    const auto d = layout(from_timeline(timeline::build(tracks)));
+    CHECK(span_named(d, "z").lane == 2);   // t, x, z
+    CHECK(d.total == 10.0);
+    CHECK(stat_named(d, "x").total == 10.0);
+    CHECK(stat_named(d, "x").self == doctest::Approx(3.0));
+}
+
+TEST_CASE("from_timeline: an unnamed track keeps its spans as roots") {
+    const std::vector<timeline::Track> tracks{{"", {{0, 4, "f"}, {1, 2, "g"}}}};
+    const auto d = layout(from_timeline(timeline::build(tracks)));
+    CHECK(span_named(d, "f").lane == 0);
+    CHECK(span_named(d, "g").lane == 1);
+}
+
 TEST_CASE("from_timeline: an empty timeline is an empty flame graph") {
     CHECK(layout(from_timeline(timeline::build({}))).spans.size() == 0);
 }
@@ -289,25 +306,35 @@ TEST_CASE("the app's weight format shows in the tooltip") {
     CHECK(has_text(rig.draw(plot), "io — 4 samples (40.0%), self 4 samples"));
 }
 
-TEST_CASE("a click on a frame zooms x to it; the plot's reset brings it back") {
+TEST_CASE("a click on a frame zooms x to it; the plot's reset key brings it back") {
     PlotRig rig;
     PlotModel plot;
     const auto data = layout(sample());
     plot.add_flame_graph(data);
     rig.click(plot, centre_of(plot.mapping(rig.bounds), span_named(data, "work")));
     CHECK(plot.x_range.get() == AxisRange{4.0, 8.0, false});
-    CHECK(plot.view.get().scale_x == 1.0);
-    CHECK(plot.view.get().offset_x == 0.0);
+    CHECK(plot.view.get() == ViewTransform{});
     CHECK(plot.selected.get().has_value());
     const auto zoomed = plot.mapping(rig.bounds);
     CHECK(zoomed.x_range.min == doctest::Approx(4.0));
     CHECK(zoomed.x_range.max == doctest::Approx(8.0));
-    plot.x_range.set(AxisRange{});
-    plot.view.set(ViewTransform{});
+    rig.send(plot, KeyPress{keys::m, 0});
+    CHECK(plot.x_range.get().auto_fit);
     CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(10.0));
 }
 
-TEST_CASE("click to zoom works on a group's panel, and the app's own hook still runs") {
+TEST_CASE("a right click resets a zoom to a frame") {
+    PlotRig rig;
+    PlotModel plot;
+    const auto data = layout(sample());
+    plot.add_flame_graph(data);
+    rig.click(plot, centre_of(plot.mapping(rig.bounds), span_named(data, "work")));
+    REQUIRE(!plot.x_range.get().auto_fit);
+    rig.send(plot, MouseButton{plot.mapping(rig.bounds).plot_area.center(), buttons::right, true});
+    CHECK(plot.x_range.get().auto_fit);
+}
+
+TEST_CASE("click to zoom works on a group's panel, the group's reset undoes it, the app's hook still runs") {
     PlotRig rig;
     PlotGroup group;
     auto& panel = group.add_plot("flame");
@@ -320,6 +347,28 @@ TEST_CASE("click to zoom works on a group's panel, and the app's own hook still 
     CHECK(group.x_range.get() == AxisRange{0.0, 4.0, false});
     CHECK(group.x_view.get() == ViewTransform{});
     CHECK(clicked == "io");
+    rig.send(panel, KeyPress{keys::m, 0});
+    CHECK(group.x_range.get().auto_fit);
+}
+
+TEST_CASE("removing the flame graph ends click to zoom: later spans do not zoom") {
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_flame_graph(layout(sample()));
+    plot.clear_spans();
+    plot.add_spans(std::vector<Span>{{0, 10, 0, "a"}, {2, 3, 1, "b"}});
+    rig.click(plot, centre_of(plot.mapping(rig.bounds), Span{2, 3, 1, "b"}));
+    CHECK(plot.x_range.get().auto_fit);
+}
+
+TEST_CASE("a flame graph beside a timeline: only the flame's slot zooms") {
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(std::vector<Span>{{0, 10, 5, "a"}});
+    const auto data = layout(sample());
+    plot.add_flame_graph(data);
+    rig.click(plot, centre_of(plot.mapping(rig.bounds), Span{0, 10, 5, "a"}));
+    CHECK(plot.x_range.get().auto_fit);
 }
 
 TEST_CASE("a plain span plot does not zoom on click") {

@@ -10,12 +10,9 @@
 
 // Flame graphs: call stacks with weights (samples, bytes, time), merged by call path and laid
 // out as spans. A frame's x is the weight before it among its siblings (siblings by name, from
-// the parent's left edge), its width its total weight, its lane its depth.
+// the parent's left edge), its width its total weight, its lane its depth. Whether lane 0 is on
+// top or at the bottom is the plot's lane_order.
 namespace prism::plot::flame {
-
-// Icicle: roots on top (lane 0 at the top). Flame: roots at the bottom. Only the plot's lane
-// order differs (add_flame_graph sets it); the lanes in the data are the depth either way.
-enum class Orientation { Icicle, Flame };
 
 // Weights by call path. A frame's self weight is what its own path received; its total adds
 // everything below it.
@@ -55,12 +52,14 @@ struct FlameData {
     SpanData spans;                 // x = weight, lane = depth
     std::vector<FrameStat> frames;  // indexed by SpanHit::source_index
     double total = 0.0;             // all weight: 100 %
-    Orientation orientation = Orientation::Icicle;
 
-    const FrameStat& frame(std::size_t source_index) const { return frames[source_index]; }
+    // `source_index` is a SpanHit::source_index of this data's spans; throws std::out_of_range otherwise.
+    const FrameStat& frame(std::size_t source_index) const { return frames.at(source_index); }
 };
 
-FlameData layout(const Stacks& stacks, Orientation orientation = Orientation::Icicle);
+// Icicle (roots on top) with the plot's default lane order; the app sets `lane_order` to
+// LaneOrder::BottomUp for a classic flame (roots at the bottom).
+FlameData layout(const Stacks& stacks);
 
 // The graph kind behind add_flame_graph: spans that describe themselves as
 // "name — total (p%), self weight". Weights print with style.duration_format, else as plain numbers.

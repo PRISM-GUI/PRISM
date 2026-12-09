@@ -254,7 +254,23 @@ struct LaneAxis {
     std::span<const std::string> names;   // already cut to lane_label_max_width
     LaneOrder order = LaneOrder::TopDown;
     Width widest{};                         // the widest label of any lane: the axis' width
+    bool numbers = true;                    // lane numbers when there are no names
+    std::size_t count = 0;                  // lanes there are: numbers stop there (the window can show more)
+    float row_px = 0.f;                     // fixed lane height in px; 0: lanes stretch to the plot's height
 };
+// Whether lane axis `lanes` labels anything.
+inline bool lanes_unlabelled(const LaneAxis& lanes) { return !lanes.numbers && lanes.names.empty(); }
+
+// The y range of a plot of `lane_count` lanes, each `row_px` tall in a plot `plot_h` tall: lane 0
+// at the root side (top for TopDown, bottom for BottomUp), blank beyond the last lane. `offset`
+// (data y, the drag) scrolls when the lanes overflow the plot and is clamped to them.
+inline AxisRange lane_window(double lane_count, float plot_h, float row_px, LaneOrder order, double offset)
+{
+    const double visible = static_cast<double>(plot_h) / row_px;
+    const double room = std::max(lane_count - visible, 0.0);
+    const double o = order == LaneOrder::TopDown ? std::clamp(offset, -room, 0.0) : std::clamp(offset, 0.0, room);
+    return order == LaneOrder::TopDown ? AxisRange{-visible + o, o, false} : AxisRange{o, visible + o, false};
+}
 constexpr Width lane_label_max_width{160.f};
 
 // The text of the y tick at `tick` (a lane's middle, in data y).
@@ -344,11 +360,21 @@ inline int x_tick_target(const PlotMapping& map, const TextMeasurer* m)
     return std::clamp(static_cast<int>(map.plot_area.extent.w.raw() / per_label), 2, 6);
 }
 
+// The lane ticks of a lane axis, without those past its last lane (a fixed-row window shows blank beyond).
+inline TickList lane_ticks_below(const AxisRange& y, Height plot_height, const TextMeasurer* m, const LaneAxis& lanes)
+{
+    TickList out;
+    for (double t : lane_ticks(y, plot_height, m, lanes.order))
+        if (lane_space(t, lanes.order) < static_cast<double>(lanes.count)) out.push_back(t);
+    return out;
+}
+
 inline TickArrays compute_ticks(const PlotMapping& map, const TextMeasurer* m = nullptr,
                                 const LaneAxis* lanes = nullptr)
 {
     TickList x = nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
-    if (lanes) return {x, lane_ticks(map.y_range, map.plot_area.extent.h, m, lanes->order), lanes};
+    if (lanes && lanes_unlabelled(*lanes)) return {x, {}, lanes};
+    if (lanes) return {x, lane_ticks_below(map.y_range, map.plot_area.extent.h, m, *lanes), lanes};
     return {x, y_ticks_for(map.y_range)};
 }
 
