@@ -1235,3 +1235,160 @@ TEST_CASE("a series, lane names and an empty span set keep x at the series' rang
     plot.add_spans(SpanData{});
     CHECK(plot.mapping(rig.bounds).x_range.min >= 900.0);
 }
+
+TEST_CASE("merge_lane: a span a pixel wide that overlaps a pending block is drawn on its own")
+{
+    SpanData d{std::vector<Span>{{100.0, 100.3, 0, "a"}, {100.1, 101.2, 0, "wide"}, {101.5, 101.6, 0, "c"}}};
+    std::vector<SpanBlock> out;
+    merge_lane(d, visible_spans(d, 0, 0.0, 1000.0), SpanXScale{mapping()}, out);
+    REQUIRE(out.size() == 3);
+    CHECK(out[0].left.raw() == doctest::Approx(100.0));
+    CHECK(out[0].right.raw() == doctest::Approx(101.0));
+    CHECK(out[1].count == 1);
+    CHECK(d.span(out[1].first).label == "wide");
+    CHECK(out[1].left.raw() == doctest::Approx(100.1));
+    CHECK(out[1].right.raw() == doctest::Approx(101.2));
+    CHECK(out[2].left.raw() == doctest::Approx(101.5));
+}
+
+TEST_CASE("GraphKind over spans: a hit on a merged block reports the drawn block's count and extent")
+{
+    std::vector<Span> v;
+    for (int i = 0; i < 100; ++i) v.push_back(Span{100.0 + i * 0.5, 100.0 + i * 0.5 + 0.1, 0, ""});
+    GraphKind kind{SpanKind{SpanData{std::move(v)}, {}}};
+    const auto h = kind.hit(mapping(), Point{X{125.f}, Y{75.f}});
+    REQUIRE(h.has_value());
+    CHECK(h->merged == 100);
+    CHECK(h->span.start == doctest::Approx(100.0));
+    CHECK(h->span.end == doctest::Approx(149.6));
+}
+
+TEST_CASE("si_duration: a time that is not finite prints a dash, not 'nan ns'")
+{
+    CHECK(si_duration(nan_v) == "—");
+    CHECK(si_duration(inf_v) == "—");
+    CHECK(si_duration(-inf_v) == "—");
+}
+
+TEST_CASE("PlotModel: removing or clearing spans leaves no hover or selection that points at another slot")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    plot.add_spans(std::vector<Span>{{0.0, 0.01, 0, "second"}});
+    const auto map = plot.mapping(rig.bounds);
+    const Point on_second = centre_of(map, Span{0.0, 0.01, 0, "second"});
+    rig.send(plot, MouseMove{on_second});
+    rig.click(plot, on_second);
+    REQUIRE(plot.selected.get().has_value());
+    REQUIRE(plot.selected.get()->kind == 1);
+    plot.remove_spans(0);
+    CHECK_FALSE(plot.hovered.get().has_value());
+    CHECK_FALSE(plot.selected.get().has_value());
+    rig.send(plot, MouseMove{on_second});
+    plot.clear_spans();
+    CHECK_FALSE(plot.hovered.get().has_value());
+}
+
+TEST_CASE("ZoomAxes::Both: the wheel zooms the rows about the pointer")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.zoom_axes = ZoomAxes::Both;
+    std::vector<Span> v;
+    for (int lane = 0; lane < 60; ++lane) v.push_back(Span{0.0, 1.0, lane, ""});
+    plot.add_spans(SpanData{std::move(v)});
+    const auto before = plot.mapping(rig.bounds);
+    const LaneRows lane_before = lane_rows(before, 3);
+    const Point at{before.plot_area.center().x, lane_before.top + DY{lane_before.height().raw() / 2.f}};
+    rig.send(plot, MouseScroll{at, DX{0}, DY{3}});
+    const LaneRows lane_after = lane_rows(plot.mapping(rig.bounds), 3);
+    REQUIRE(lane_after.height().raw() > lane_before.height().raw() + 1.f);
+    CHECK(at.y > lane_after.top);
+    CHECK(at.y < lane_after.bottom);
+}
+
+namespace {
+struct CountingMeasurer : TextMeasurer {
+    mutable int calls = 0;
+    float width(std::string_view s, float size, FontStyle) const override
+    {
+        ++calls;
+        return 0.6f * size * static_cast<float>(s.size());
+    }
+};
+
+int measurements_per_frame(int panels)
+{
+    PlotRig rig;
+    CountingMeasurer counter;
+    rig.theme.measurer = &counter;
+    PlotGroup group;
+    std::vector<PlotPanel*> all;
+    for (int i = 0; i < panels; ++i) {
+        all.push_back(&group.add_plot("y"));
+        all.back()->add_series(XYData{{0.0, 1.0, 2.0}, {0.0, 1.0, 0.0}}, SeriesStyle{});
+    }
+    const auto draw_all = [&] {
+        for (auto* p : all) rig.draw(*p);
+    };
+    draw_all();
+    counter.calls = 0;
+    draw_all();
+    return counter.calls;
+}
+} // namespace
+
+TEST_CASE("PlotGroup: the left margin is not measured again by every panel on every frame")
+{
+    CHECK(measurements_per_frame(16) <= 6 * measurements_per_frame(4));   // quadratic would be 16 against 4
+}
+
+TEST_CASE("PlotModel: line series and spans in one panel are all drawn, and a span can be hovered")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{0.0, 0.01}, {0.0, 3.0}}, SeriesStyle{});
+    plot.add_spans(SpanData{three_lanes()});
+    const DrawList dl = rig.draw(plot);
+    CHECK(std::ranges::any_of(dl.commands, [](const auto& c) { return std::holds_alternative<Polyline>(c); }));
+    CHECK(has_text(dl, "parse"));   // the span's label inside its rectangle
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
+    REQUIRE(plot.hovered.get().has_value());
+    CHECK(plot.hovered.get()->span.label == "parse");
+}
+
+TEST_CASE("PlotPanel: line series and spans in one panel fit together and are hit")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& panel = group.add_plot("both");
+    panel.add_series(XYData{{-10.0, 0.0}, {0.0, 5.0}}, SeriesStyle{});
+    panel.add_spans(SpanData{std::vector<Span>{{0.0, 10.0, 0, "a"}}});
+    const auto map = panel.mapping(rig.bounds);
+    CHECK(map.x_range.min < -10.0);
+    CHECK(map.x_range.max >= 10.0);
+    CHECK(std::ranges::any_of(rig.draw(panel).commands,
+                              [](const auto& c) { return std::holds_alternative<Polyline>(c); }));
+    rig.send(panel, MouseMove{centre_of(map, Span{0.0, 10.0, 0, "a"})});
+    REQUIRE(panel.hovered.get().has_value());
+    CHECK(panel.hovered.get()->span.label == "a");
+}
+
+TEST_CASE("vb.canvas(plot).depends_on(a watched field) subscribes once")
+{
+    struct App {
+        PlotModel plot;
+        std::size_t plain = 0, doubled = 0;
+        void view(WidgetTree::ViewBuilder& vb)
+        {
+            plain = vb.canvas(plot).node_ref.dependencies.size();
+            doubled = vb.canvas(plot).depends_on(plot.x_range, plot.hovered).node_ref.dependencies.size();
+        }
+    };
+    App app;
+    WidgetTree tree(app);
+    CHECK(app.plain > 0);
+    CHECK(app.doubled == app.plain);
+}

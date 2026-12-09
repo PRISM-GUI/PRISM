@@ -384,9 +384,27 @@ TEST_CASE("a click on a merged block zooms to the block's extent and selects tha
     PlotRig rig;
     PlotModel plot;
     Stacks s;
-    std::vector<std::string> names;
-    for (int i = 0; i < 2000; ++i) names.push_back("f" + std::to_string(i));
-    for (const std::string& n : names) add(s, {"root", n}, 1.0);
+    add(s, {"root", "big"}, 10000.0);
+    for (int i = 0; i < 40; ++i) add(s, {"root", "tiny" + std::to_string(i)}, 1.0);
+    plot.add_flame_graph(layout(s));
+    const auto map = plot.mapping(rig.bounds);
+    const double at = 10020.5;
+    rig.click(plot, map.to_pixel(at, lane_space(1.5, map.lane_order)));
+    REQUIRE(plot.selected.get().has_value());
+    CHECK(plot.selected.get()->merged == 40);
+    const AxisRange zoomed = plot.x_range.get();
+    CHECK(zoomed.max - zoomed.min == doctest::Approx(40.0).epsilon(0.1));
+    CHECK(zoomed.min <= at);
+    CHECK(zoomed.max >= at);
+    CHECK(plot.selected.get()->span.start == doctest::Approx(zoomed.min));
+    CHECK(plot.selected.get()->span.end == doctest::Approx(zoomed.max));
+}
+
+TEST_CASE("a click on a merged block that fills the view zooms in around the click") {
+    PlotRig rig;
+    PlotModel plot;
+    Stacks s;
+    for (int i = 0; i < 2000; ++i) add(s, {"root", "f" + std::to_string(i)}, 1.0);
     plot.add_flame_graph(layout(s));
     const auto map = plot.mapping(rig.bounds);
     const double at = 1000.5;
@@ -394,12 +412,9 @@ TEST_CASE("a click on a merged block zooms to the block's extent and selects tha
     REQUIRE(plot.selected.get().has_value());
     CHECK(plot.selected.get()->merged > 1);
     const AxisRange zoomed = plot.x_range.get();
-    CHECK(zoomed.max - zoomed.min > 3.0);
-    CHECK(zoomed.max - zoomed.min < 100.0);
+    CHECK(zoomed.max - zoomed.min < 0.5 * (map.x_range.max - map.x_range.min));
     CHECK(zoomed.min <= at);
     CHECK(zoomed.max >= at);
-    CHECK(plot.selected.get()->span.start == doctest::Approx(zoomed.min));
-    CHECK(plot.selected.get()->span.end == doctest::Approx(zoomed.max));
 }
 
 TEST_CASE("a frame lookup with a bad index is empty") {

@@ -71,14 +71,17 @@ SpanBlock at_least_one_pixel(SpanBlock b)
 
 // Absorbs into `block` the spans from i on that start and end before the pixel after it (the
 // prefix whose latest end is before it, max_end being monotone): they would merge one by one
-// anyway. Returns the first index not absorbed.
+// anyway. A span that ends a pixel or more after the first one starts may be a pixel wide, which
+// is drawn on its own, so the prefix stops short of it. Returns the first index not absorbed.
 std::size_t absorb_dense_run(const SpanData& data, std::size_t i, std::size_t last, const SpanXScale& xs,
                              SpanBlock& block)
 {
+    constexpr double narrow = 0.99;   // of a pixel: float rounding must not turn a wide span into a narrow one
     while (i < last) {
         const double reach = xs.to_data(block.right + DX{1.f});
+        const double end_limit = std::min(reach, data.span(i).start + narrow / xs.px_per_unit);
         const std::size_t j = partition_index(i, last, [&](std::size_t k) { return data.span(k).start < reach; });
-        const std::size_t done = partition_index(i, j, [&](std::size_t k) { return data.max_end(k) < reach; });
+        const std::size_t done = partition_index(i, j, [&](std::size_t k) { return data.max_end(k) < end_limit; });
         if (done == i) return i;
         block.right = std::max(block.right, xs.to_pixel(data.max_end(done - 1)));
         block.count += done - i;
@@ -265,6 +268,7 @@ Color text_color_on(Color fill)
 
 std::string si_duration(double seconds)
 {
+    if (!std::isfinite(seconds)) return "—";
     const double a = std::abs(seconds);
     if (a == 0.0) return "0 s";
     if (a >= 1e6) return fmt::format("{:.3g} s", seconds);
@@ -361,19 +365,19 @@ void SpanKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDr
 
 namespace {
 
-// A sub-pixel hit with others within a pixel of x is a merged block: the hit then covers their
-// extent (what the tooltip anchors to, a click zooms to and the selection outlines) and counts them.
-// simplify: the spans are those whose range reaches within a pixel of x, not the drawn block's own:
-// a block wider than a pixel holds more, and a sub-pixel span beside a wide one counts it too.
-// Exact enough to say "this is a merged block"; keep the drawn blocks per lane if the tooltip must
-// name the block's own count or extent.
-void merge_into_block(const SpanData& data, SpanHit& h, const SpanXScale& xs, double x, double slop)
+// A sub-pixel hit inside a block of merged spans is that block: the hit then covers the block's
+// drawn extent (what the tooltip anchors to, a click zooms to and the selection outlines) and
+// counts its spans. The block is found by merging the lane as the draw does.
+void merge_into_block(const SpanData& data, SpanHit& h, const SpanXScale& xs, const PlotMapping& map)
 {
     if (at_least_a_pixel_wide(xs.to_pixel(h.span.start), xs.to_pixel(h.span.end))) return;
-    const IndexRange near = visible_spans(data, h.span.lane, x - slop, x + slop);
-    if (near.size() < 2) return;
-    h.merged = near.size();
-    h.span = Span{data.span(near.first).start, data.max_end(near.last - 1), h.span.lane, {}};
+    std::vector<SpanBlock> blocks;
+    merge_lane(data, visible_spans(data, h.span.lane, map.x_range.min, map.x_range.max), xs, blocks);
+    const auto holds_hit = [&](const SpanBlock& b) { return b.first <= h.index && h.index < b.first + b.count; };
+    const auto block = std::ranges::find_if(blocks, holds_hit);
+    if (block == blocks.end() || block->count < 2) return;
+    h.merged = block->count;
+    h.span = Span{xs.to_data(block->left), xs.to_data(block->right), h.span.lane, {}};
 }
 
 } // namespace
@@ -383,9 +387,8 @@ std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
     const SpanXScale xs{map};
     if (!xs.usable()) return std::nullopt;
     const auto [x, y] = map.to_data(p);
-    const double slop = 1.0 / xs.px_per_unit;
-    auto h = hit_span(data, x, lane_space(y, map.lane_order), slop);
-    if (h) merge_into_block(data, *h, xs, x, slop);
+    auto h = hit_span(data, x, lane_space(y, map.lane_order), 1.0 / xs.px_per_unit);
+    if (h) merge_into_block(data, *h, xs, map);
     return h;
 }
 

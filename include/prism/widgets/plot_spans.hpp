@@ -162,9 +162,9 @@ Rect span_rect(const PlotMapping& map, const Span& span);
 // What a hit test found: the span's index in its kind's SpanData (`index`), its index in the
 // caller's input (`source_index`), a copy of it, and which kind of the plot it belongs to
 // (`kind`: 0 from a kind's own hit(); the plot owning several kinds sets it to the kind's slot).
-// `merged` counts the spans within a pixel of the hit when the hit span is under a pixel wide: more
-// than one means the pointer is on a block of merged spans, and `span` is then their extent (no
-// label), `index` and `source_index` those of one of them.
+// `merged` counts the spans of the drawn block the hit is in, when the hit span is under a pixel
+// wide: more than one means the pointer is on a block of merged spans, and `span` is then the
+// block's drawn extent (no label), `index` and `source_index` those of one of them.
 // simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
 // a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
 struct SpanHit {

@@ -412,6 +412,18 @@ public:
     };
 
     struct CanvasHandle : DependsOnMixin<CanvasHandle> {
+        std::vector<const void*> subscribed{};   // a field named twice (watched_fields() and depends_on) redraws once
+        template <typename Observable>
+        CanvasHandle& depends_on(Observable& obs) {
+            if (std::ranges::find(subscribed, static_cast<const void*>(&obs)) != subscribed.end()) return *this;
+            subscribed.push_back(&obs);
+            DependsOnMixin<CanvasHandle>::depends_on(obs);
+            return *this;
+        }
+        CanvasHandle& depends_on(auto&... obs) {
+            (depends_on(obs), ...);
+            return *this;
+        }
         CanvasHandle& min_size(Height h) { node_ref.canvas_min_height = h.raw(); return *this; }
         CanvasHandle& min_size(Width w) { node_ref.canvas_min_width = w.raw(); return *this; }
     };
@@ -1014,7 +1026,7 @@ public:
         }
     auto canvas(T& model) {
         current_parent().children.push_back(node_canvas(model, tree_.next_id_));
-        CanvasHandle handle{current_parent().children.back(), placed_};
+        CanvasHandle handle{{current_parent().children.back(), placed_}};
         if constexpr (requires { model.watched_fields(); }) {
             using Watched = std::remove_cvref_t<decltype(model.watched_fields())>;
             static_assert(requires { std::tuple_size<Watched>::value; },

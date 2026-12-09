@@ -266,6 +266,16 @@ constexpr double max_row_zoom = 20.0;
 // shorter, the drag scrolls them.
 enum class ZoomAxes { Auto, Both, XOnly };
 
+// The x range a click on `h` zooms to: the span's extent. A merged block that covers most of the view
+// (a dense lane drawn as one block) would barely zoom, so the click then zooms to a quarter of the
+// view around itself.
+inline AxisRange click_zoom_range(const SpanHit& h, const PlotMapping& map, double click_x)
+{
+    const double view = map.x_range.max - map.x_range.min;
+    if (h.span.end - h.span.start <= 0.5 * view) return AxisRange{h.span.start, h.span.end, false};
+    return AxisRange{click_x - 0.125 * view, click_x + 0.125 * view, false};
+}
+
 // The graph kinds of a plot (a PlotModel, each PlotPanel) and the pointer's state over them: the
 // hovered span gets a tooltip, a click selects a span (outlined) or clears the selection.
 class KindLayer {
@@ -446,6 +456,20 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
 // A press that moves no further than this is a click (selects a span), not the start of a pan.
 constexpr float click_slop = 3.f;
 
+// The y offset after zooming the rows of a fixed-row plot to `scale_y` that keeps the lane at pixel
+// row `pointer_y` (data y `anchor`) under it, clamped to the lanes like a drag.
+inline double row_zoom_offset(const PlotMapping& map, Y pointer_y, double anchor, double lane_count,
+                              const LaneAxis& lanes, double scale_y)
+{
+    const float h = map.plot_area.extent.h.raw();
+    const double from_top = (pointer_y - map.top()).raw() / h;
+    const double visible = h / lane_row_px(lanes, scale_y);
+    const bool top_down = lanes.order == LaneOrder::TopDown;
+    const double wanted = top_down ? anchor + from_top * visible : anchor - (1.0 - from_top) * visible;
+    const AxisRange w = lane_window(lane_count, h, lane_row_px(lanes, scale_y), lanes.order, wanted);
+    return top_down ? w.max : w.min;
+}
+
 // What a plot with graph kinds, or a panel of a group, adds to a plain plot's input routing.
 struct PlotInputExtras {
     KindSet kinds{};
@@ -596,8 +620,10 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
             zoom_axis(v.scale_x, v.offset_x, data_x, x_range.get());
         if ((in_plot || in_y_axis) && !lock_y)
             zoom_axis(v.scale_y, v.offset_y, data_y, y_range.get());
-        else if ((in_plot || in_y_axis) && scrolls_lanes && extras.lanes->zoom_rows)
+        else if ((in_plot || in_y_axis) && scrolls_lanes && extras.lanes->zoom_rows) {
             v.scale_y = std::clamp(v.scale_y * factor, min_row_zoom, max_row_zoom);
+            v.offset_y = row_zoom_offset(map, clamp_pt.y, data_y, ranges.y.max - ranges.y.min, *extras.lanes, v.scale_y);
+        }
 
         view.set(v);
 
@@ -719,7 +745,7 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
     if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
     if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {   // not to a point
-        x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
+        x_range.set(click_zoom_range(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first));
         auto v = view.get();
         v.offset_x = 0.0;
         v.scale_x = 1.0;
@@ -792,8 +818,17 @@ class PlotPanel : public KindLayer {
     ResolvedRanges own_ranges(bool count_frame);
     // What the panel shows: its own y, the group's shared x fit.
     ResolvedRanges ranges();
-    // The left margin this panel's y labels and title need.
+    // The left margin this panel's y labels and title need. Measuring tick labels is the cost, and
+    // every panel of a group asks every panel on every draw, so the last answer is kept.
     Width left_needed(const TextMeasurer* m);
+    struct LeftMarginKey {
+        double y_min = 0.0, y_max = 0.0;   // 0 when a lane axis sets the width
+        float lane_widest = 0.f;
+        bool lanes = false, x_title = false, y_title = false;
+        const TextMeasurer* measurer = nullptr;
+        bool operator==(const LeftMarginKey&) const = default;
+    };
+    std::optional<std::pair<LeftMarginKey, Width>> left_margin_memo_;
 };
 
 class PlotGroup {
@@ -853,8 +888,8 @@ class PlotGroup {
     friend class PlotPanel;
     // While x auto-fits, the panels line up on one x range: the union of their own fits.
     // simplify: each panel recomputes it (from the panels' cached fits) on every draw and event:
-    // O(panels²) per frame. Keep the union in the group, once per frame, if groups of many
-    // panels show up.
+    // O(panels²) cache reads per frame, no text measuring (left_needed keeps its answer). Keep the
+    // union in the group, once per frame, if groups of many panels show up.
     AxisRange fitted_x();
     // The panels share one left edge: the widest margin any of them needs.
     Width common_left(const TextMeasurer* m);
@@ -918,7 +953,13 @@ inline Width PlotPanel::left_needed(const TextMeasurer* m)
     const ViewTransform v = merged_transform();
     const AxisRange y = PlotMapping::apply_view(own_ranges(false).y, v.offset_y, v.scale_y);
     const auto lanes = lane_axis(m);
-    return plot_left_margin(y, m, titles(), lanes ? &*lanes : nullptr);
+    const AxisTitles t = titles();
+    const LeftMarginKey key{lanes ? 0.0 : y.min, lanes ? 0.0 : y.max, lanes ? lanes->widest.raw() : 0.f,
+                            lanes.has_value(), t.x, t.y, m};
+    if (left_margin_memo_ && left_margin_memo_->first == key) return left_margin_memo_->second;
+    const Width margin = plot_left_margin(y, m, t, lanes ? &*lanes : nullptr);
+    left_margin_memo_ = {key, margin};
+    return margin;
 }
 
 inline PlotMapping PlotPanel::mapping(Rect bounds, const TextMeasurer* m)
@@ -994,7 +1035,7 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
     // After the copy-back above, so a click hook that zooms the group keeps its zoom.
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
     if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {
-        group_->x_range.set(AxisRange{clicked->span.start, clicked->span.end, false});
+        group_->x_range.set(click_zoom_range(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first));
         group_->x_view.set(ViewTransform{});
     }
 }
