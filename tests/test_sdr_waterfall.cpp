@@ -7,12 +7,14 @@
 #include <cmath>
 #include <complex>
 #include <numbers>
+#include <random>
 #include <span>
 #include <vector>
 
 using prism_examples::sdr::RadioConfig;
 using prism_examples::sdr::RadioSource;
 using prism_examples::sdr::bin_frequency;
+using prism_examples::sdr::mic_spectrum_row;
 using prism_examples::sdr::spectrum_row;
 
 namespace {
@@ -144,4 +146,63 @@ TEST_CASE("spectrum rows stay finite and above the floor") {
     std::vector<float> quiet(256);
     spectrum_row(silence, quiet);
     for (float value : quiet) CHECK(value == -200.0f);
+}
+
+std::vector<float> real_tone(double hz, double rate, std::size_t n) {
+    std::vector<float> out(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double phase = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate;
+        out[i] = static_cast<float>(std::sin(phase));
+    }
+    return out;
+}
+
+TEST_CASE("a full-scale real tone reads -6 dB at its bin centre (single-sided)") {
+    constexpr std::size_t n = 4096;
+    const double rate = 48000.0;
+    // 5859.375 Hz is bin 500 exactly: 500 * 48000 / 4096.
+    const auto mono = real_tone(5859.375, rate, n);
+    std::vector<float> row(n / 2);
+    mic_spectrum_row(mono, row);
+
+    // A real tone's power splits between bins k and n-k; keeping only 0..n/2-1 leaves half,
+    // i.e. -6 dB relative to the full-scale complex-tone reference.
+    CHECK(loudest(row) == 500);
+    CHECK(std::abs(row[500] - (-6.0206)) <= 0.5);
+}
+
+TEST_CASE("DC lands in the first mic bin and reads 0 dB full scale") {
+    constexpr std::size_t n = 1024;
+    std::vector<float> mono(n, 1.0f);
+    std::vector<float> row(n / 2);
+    mic_spectrum_row(mono, row);
+
+    CHECK(loudest(row) == 0);
+    CHECK(std::abs(row[0]) <= 0.5);
+}
+
+TEST_CASE("mic noise floor matches the theory") {
+    constexpr std::size_t n = 4096;
+    std::mt19937 rng(7);
+    std::normal_distribution<float> gauss(0.0f, 1.0f);
+    const float sigma = std::sqrt(std::pow(10.0, -80.0 / 10.0));
+    std::vector<float> mono(n);
+    for (float& sample : mono) sample = sigma * gauss(rng);
+    std::vector<float> row(n / 2);
+    mic_spectrum_row(mono, row);
+
+    // Same theory as the IQ row: the single-sided bins 1..n/2-1 carry the same per-bin power.
+    const double expected = -80.0 + 10.0 * std::log10(3.0 * std::log(2.0) / (2.0 * static_cast<double>(n)));
+    CHECK(std::abs(median(row) - expected) <= 3.0);
+}
+
+TEST_CASE("mic rows stay finite and above the floor") {
+    constexpr std::size_t n = 256;
+    std::vector<float> silence(n, 0.0f);
+    std::vector<float> row(n / 2);
+    mic_spectrum_row(silence, row);
+    for (float value : row) {
+        CHECK(std::isfinite(value));
+        CHECK(value == -200.0f);
+    }
 }

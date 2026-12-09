@@ -11,6 +11,7 @@ subdir('perf_lab')
 subdir('model_system_monitor')   # /proc on Linux, a simulated machine elsewhere
 subdir('model_lab_bench')
 subdir('model_synth_rack')       # real audio through SDL3
+subdir('sdr_waterfall')          # synthetic radio + microphone into a live waterfall
 subdir('model_data_studio')      # SQLite, from WrapDB
 subdir('model_task_runner')
 subdir('crdt_pair')              # two windows, two Doc replicas, one model

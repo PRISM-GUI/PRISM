@@ -8,6 +8,7 @@
 #include <cassert>
 #include <cmath>
 #include <numbers>
+#include <vector>
 
 namespace prism_examples::sdr {
 
@@ -81,8 +82,10 @@ void RadioSource::next_block(std::span<std::complex<float>> out) {
 namespace sdr_detail {
 
 // Fft is templated on its size, so runtime-sized rows dispatch down a power-of-two chain.
+// shifted=true reads fftshifted bins (out_db.size() == N, bin k at -sr/2 + k·sr/n);
+// shifted=false reads the first N/2 bins in place (out_db.size() == N/2, bin k at k·sr/n).
 template <std::size_t N>
-void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db) {
+void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db, bool shifted) {
     if (iq.size() == N) {
         std::array<float, N> re{}, im{};
         for (std::size_t i = 0; i < N; ++i) {
@@ -93,16 +96,15 @@ void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db) 
         }
         prism_examples::Fft<N> fft;
         fft.forward(re.data(), im.data());
-        for (std::size_t k = 0; k < N; ++k) {
-            // fftshift: bin k holds -sr/2 + k·sr/n, so it reads X[(k + n/2) mod n].
-            const std::size_t src = (k + N / 2) % N;
+        for (std::size_t k = 0; k < out_db.size(); ++k) {
+            const std::size_t src = shifted ? (k + N / 2) % N : k;
             const double magnitude = std::hypot(re[src], im[src]);
             // A full-scale complex tone at a bin centre has |X| = n/2 (the Hann window sums to
             // n/2), so 20·log10(2|X|/n) reads 0 dB there; zero power floors at -200 dB.
             out_db[k] = std::max(-200.0f, static_cast<float>(20.0 * std::log10(2.0 * magnitude / static_cast<double>(N))));
         }
     } else if constexpr (N > 2) {
-        row_impl<N / 2>(iq, out_db);
+        row_impl<N / 2>(iq, out_db, shifted);
     }
 }
 
@@ -110,7 +112,15 @@ void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db) 
 
 void spectrum_row(std::span<const std::complex<float>> iq, std::span<float> out_db) {
     assert(iq.size() == out_db.size() && std::has_single_bit(iq.size()) && iq.size() <= 4096);
-    sdr_detail::row_impl<4096>(iq, out_db);
+    sdr_detail::row_impl<4096>(iq, out_db, true);
+}
+
+void mic_spectrum_row(std::span<const float> mono, std::span<float> out_db) {
+    assert(mono.size() == 2 * out_db.size() && std::has_single_bit(mono.size()) && mono.size() <= 4096);
+    // Pack the real samples as complex with zero imaginary part and take the single-sided bins.
+    std::vector<std::complex<float>> iq(mono.size());
+    for (std::size_t i = 0; i < mono.size(); ++i) iq[i] = {mono[i], 0.0f};
+    sdr_detail::row_impl<4096>(iq, out_db, false);
 }
 
 double bin_frequency(std::size_t bin, std::size_t n, double sample_rate) {

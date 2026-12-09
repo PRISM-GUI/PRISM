@@ -47,6 +47,13 @@ private:
 // equal iq.size().
 void spectrum_row(std::span<const std::complex<float>> iq, std::span<float> out_db);
 
+// Single-sided spectrum of n = mono.size() real samples (a power of two up to 4096), the
+// microphone case: out_db[k] is the power in dB at k·sr/n for k in 0..n/2-1, so the row runs
+// from DC to just below sr/2. Same window, 0 dB normalisation and -200 dB floor as spectrum_row;
+// a full-scale real tone at a bin centre reads -6 dB (its power splits between bins k and n-k,
+// only the first kept). out_db.size() must be mono.size()/2.
+void mic_spectrum_row(std::span<const float> mono, std::span<float> out_db);
+
 // Frequency of bin k of an n-point row sampled at sample_rate.
 double bin_frequency(std::size_t bin, std::size_t n, double sample_rate);
 
