@@ -182,6 +182,8 @@ headless_tests = {
   'notes_logic' : files('test_notes_logic.cpp'),
   'lab_bench' : files('test_lab_bench.cpp'),
   'synth_rack' : files('test_synth_rack.cpp'),
+  # The SDR demo's radio source is not a library yet, so its test compiles the source directly.
+  'sdr_waterfall' : files('test_sdr_waterfall.cpp', '../examples/sdr_waterfall/radio_source.cpp'),
   'task_runner' : files('test_task_runner.cpp'),
   'process_tree_source' : files('test_process_tree_source.cpp'),
   'snapshot_stats' : files('test_snapshot_stats.cpp'),

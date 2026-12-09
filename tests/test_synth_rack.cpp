@@ -5,6 +5,7 @@
 #include "../examples/model_synth_rack/dsp/engine.hpp"
 #include "../examples/model_synth_rack/dsp/sample_ring.hpp"
 #include <prism/core/latest.hpp>
+#include "../examples/common/fft.hpp"
 #include "../examples/model_synth_rack/dsp/spectrum.hpp"
 
 #include <algorithm>
@@ -62,7 +63,7 @@ TEST_CASE("the FFT of a sine peaks at its own bin") {
         re[i] = static_cast<float>(std::sin(2.0 * std::numbers::pi * static_cast<double>(bin)
                                             * static_cast<double>(i) / static_cast<double>(kFftSize)));
 
-    const Fft<kFftSize> fft;
+    const prism_examples::Fft<kFftSize> fft;
     fft.forward(re.data(), im.data());
 
     std::size_t peak_bin = 0;

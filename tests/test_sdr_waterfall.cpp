@@ -1,0 +1,147 @@
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include "../examples/sdr_waterfall/radio_source.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <numbers>
+#include <span>
+#include <vector>
+
+using prism_examples::sdr::RadioConfig;
+using prism_examples::sdr::RadioSource;
+using prism_examples::sdr::bin_frequency;
+using prism_examples::sdr::spectrum_row;
+
+namespace {
+
+// 1.6 MHz is the rate at which 200 kHz falls exactly on a bin centre (bin 2560) of a 4096-point
+// row, which the 0 dB normalisation checks need.
+constexpr double kToneRate = 1.6e6;
+
+std::vector<std::complex<float>> complex_tone(double hz, double rate, std::size_t n) {
+    std::vector<std::complex<float>> out(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        const double phase = 2.0 * std::numbers::pi * hz * static_cast<double>(i) / rate;
+        out[i] = std::complex<float>(std::cos(phase), std::sin(phase));
+    }
+    return out;
+}
+
+float median(std::span<const float> values) {
+    std::vector<float> v(values.begin(), values.end());
+    std::sort(v.begin(), v.end());
+    return v[v.size() / 2];
+}
+
+std::size_t loudest(std::span<const float> row) {
+    return static_cast<std::size_t>(std::max_element(row.begin(), row.end()) - row.begin());
+}
+
+} // namespace
+
+TEST_CASE("a full-scale tone at a bin centre reads 0 dB in its bin") {
+    constexpr std::size_t n = 4096;
+    const auto iq = complex_tone(200e3, kToneRate, n);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+
+    CHECK(bin_frequency(n / 2 + 512, n, kToneRate) == doctest::Approx(200e3));
+    CHECK(loudest(row) == n / 2 + 512);
+    CHECK(std::abs(row[n / 2 + 512]) <= 0.5);
+}
+
+TEST_CASE("DC lands in the middle bin") {
+    constexpr std::size_t n = 1024;
+    const auto iq = complex_tone(0.0, 1.0, n);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+
+    CHECK(loudest(row) == n / 2);
+    CHECK(std::abs(row[n / 2]) <= 0.5);
+}
+
+TEST_CASE("bin frequency runs from -sr/2 up through DC") {
+    CHECK(bin_frequency(0, 1024, 2.4e6) == doctest::Approx(-1.2e6));
+    CHECK(bin_frequency(512, 1024, 2.4e6) == doctest::Approx(0.0));
+    CHECK(bin_frequency(1024, 1024, 2.4e6) == doctest::Approx(1.2e6));
+}
+
+TEST_CASE("the noise floor of a default-config source matches the theory") {
+    constexpr std::size_t n = 4096;
+    RadioSource source;
+    CHECK(source.sample_rate() == 2.4e6);
+    std::vector<std::complex<float>> iq(n);
+    source.next_block(iq);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+
+    // A bin's |X|² for white noise is exponential with mean P·Σw²: P is the power per sample
+    // (10^(noise_db/10)) and the Hann window sums to 3n/8 in squares; the median of that
+    // exponential is the mean times ln 2. Normalised by (n/2)² (a full-scale complex tone's
+    // |X|) the floor is noise_db + 10·log10(3·ln 2/(2n)) ≈ -115.96 dB for the defaults.
+    const double expected = -80.0 + 10.0 * std::log10(3.0 * std::log(2.0) / (2.0 * static_cast<double>(n)));
+    CHECK(std::abs(median(row) - expected) <= 3.0);
+}
+
+TEST_CASE("the +200 kHz carrier stands well above the noise floor") {
+    constexpr std::size_t n = 4096;
+    RadioSource source;
+    std::vector<std::complex<float>> iq(n);
+    source.next_block(iq);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+
+    const double bin_hz = source.sample_rate() / static_cast<double>(n);
+    const std::size_t centre = static_cast<std::size_t>(
+        std::round((200e3 + source.sample_rate() / 2.0) / bin_hz));
+    const float peak = std::max({row[centre - 1], row[centre], row[centre + 1]});
+    CHECK(peak - median(row) >= 40.0);
+}
+
+TEST_CASE("the same seed gives identical samples, a different seed does not") {
+    RadioSource a, b;
+    std::vector<std::complex<float>> x(1024), y(1024);
+    a.next_block(x);
+    b.next_block(y);
+    CHECK(x == y);
+
+    RadioSource other{RadioConfig{2.4e6, 7, -80.f}};
+    other.next_block(y);
+    CHECK(x != y);
+}
+
+TEST_CASE("consecutive blocks are one continuous signal") {
+    RadioSource stepped;
+    std::vector<std::complex<float>> first(1024), second(1024);
+    stepped.next_block(first);
+    stepped.next_block(second);
+
+    RadioSource whole;
+    std::vector<std::complex<float>> once(2048);
+    whole.next_block(once);
+
+    CHECK(std::equal(first.begin(), first.end(), once.begin()));
+    CHECK(std::equal(second.begin(), second.end(), once.begin() + 1024));
+}
+
+TEST_CASE("spectrum rows stay finite and above the floor") {
+    constexpr std::size_t n = 4096;
+    RadioSource source;
+    std::vector<std::complex<float>> iq(n);
+    source.next_block(iq);
+    std::vector<float> row(n);
+    spectrum_row(iq, row);
+    for (float value : row) {
+        CHECK(std::isfinite(value));
+        CHECK(value >= -200.0f);
+    }
+
+    // Silence floors at -200 dB, not -inf.
+    std::vector<std::complex<float>> silence(256, std::complex<float>{});
+    std::vector<float> quiet(256);
+    spectrum_row(silence, quiet);
+    for (float value : quiet) CHECK(value == -200.0f);
+}
