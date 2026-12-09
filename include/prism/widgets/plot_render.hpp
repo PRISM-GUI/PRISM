@@ -43,17 +43,13 @@ struct PlotMapping {
 
     Point to_pixel(double data_x, double data_y) const;
 
+    // Double end to end: an epoch-seconds axis (1.7e9) keeps sub-millisecond resolution.
     std::pair<double, double> to_data(Point pixel) const
     {
-        double dx = x_range.min
-                    + (pixel.x.raw() - plot_area.origin.x.raw())
-                      / plot_area.extent.w.raw()
-                      * (x_range.max - x_range.min);
-        double dy = y_range.min
-                    + (1.0 - (pixel.y.raw() - plot_area.origin.y.raw())
-                             / plot_area.extent.h.raw())
-                      * (y_range.max - y_range.min);
-        return {dx, dy};
+        const double fx = (double(pixel.x.raw()) - double(plot_area.origin.x.raw())) / double(plot_area.extent.w.raw());
+        const double fy = (double(pixel.y.raw()) - double(plot_area.origin.y.raw())) / double(plot_area.extent.h.raw());
+        return {x_range.min + fx * (x_range.max - x_range.min),
+                y_range.min + (1.0 - fy) * (y_range.max - y_range.min)};
     }
 
     X left() const { return plot_area.origin.x; }

@@ -15,6 +15,11 @@ namespace prism::plot {
 
 enum class Reduce { Max, Mean };
 
+// Why a grid is empty: BadBinEdges (not finite and strictly increasing), BadRows (a non-finite row
+// start or end, or an EvenGrid step not finite and positive), BadGap (max_gap not positive),
+// BadSize (a value count that does not match).
+enum class GridError { None, BadBinEdges, BadRows, BadGap, BadSize };
+
 // TimeX: rows run along x, bins along y (a spectrogram). FrequencyX: bins along x, rows along y
 // with the newest (largest) row on top (a waterfall).
 enum class GridOrientation { TimeX, FrequencyX };
@@ -34,7 +39,9 @@ concept GridSource = requires(const T& g, std::size_t i) {
 
 // Rows and bins of equal size: row r spans [x0 + r*dx, x0 + (r+1)*dx], bin b spans
 // [y0 + b*dy, ...]. `values` is row-major (row_count x bin_count). Not ok() (a step that is not
-// finite and positive, or a wrong value count) it reads as empty. Bump `version` after changing
+// finite and positive, or a wrong value count) it reads as empty and error() says why.
+// `row_count`/`bin_count` and `version` are named so, not rows/bins/revision, because the
+// GridSource concept wants those as methods. Bump `version` after changing
 // `values` so caches notice.
 struct EvenGrid {
     double x0 = 0.0;
@@ -46,7 +53,8 @@ struct EvenGrid {
     std::vector<float> values;
     std::uint64_t version = 0;
 
-    bool ok() const;
+    GridError error() const;
+    bool ok() const { return error() == GridError::None; }
     std::size_t rows() const { return ok() ? row_count : 0; }
     std::size_t bins() const { return ok() ? bin_count : 0; }
     std::pair<double, double> row_extent(std::size_t r) const { return {x0 + double(r) * dx, x0 + double(r + 1) * dx}; }
@@ -55,11 +63,13 @@ struct EvenGrid {
     std::uint64_t revision() const { return version; }
 };
 
-enum class GridError { None, BadBinEdges, BadRows, BadSize };
 
 // How rows end. Default: a row ends where the next starts (the last one a typical step after its
 // start). `max_gap`: a row more than that far from the next ends a typical step after its start
-// instead, leaving a gap. `row_ends` (one per row, in the caller's row order) overrides both;
+// instead, leaving a gap. `max_gap` must be positive (infinity is fine) or the grid is rejected
+// (BadGap). A lone row, or one with no gap to measure, is max_gap wide, or 1 data unit when
+// max_gap is infinite: pass `row_ends` when 1 is not a sensible width for the axis (epoch
+// nanoseconds). `row_ends` (one per row, in the caller's row order) overrides both;
 // an end is clamped between its row's start and the next start.
 struct GridOptions {
     std::vector<double> row_ends;
@@ -70,8 +80,8 @@ struct GridOptions {
 // `values` is row-major in the caller's row order; rows are sorted by start together with their
 // values. Bin edges must be finite and strictly increasing: they are rejected, not sorted,
 // because sorting edges would detach the values from their bins. A rejected grid is empty and
-// error() says why (BadBinEdges, BadRows for a non-finite start or end, BadSize for a value
-// count other than rows x bins).
+// error() says why. Rows with equal starts are kept: the earlier one is zero wide, and the pixel
+// holding that start still reads both.
 class Grid {
   public:
     Grid() = default;
@@ -107,38 +117,46 @@ enum class GridAxis { X, Y };
 struct Interval {
     double lo;
     double hi;
+    double tol;
 };
 
 // `map` with its plot area replaced by the w x h output pixels at the origin: pixel edges are
 // then exact integers, with no float error from the plot's on-screen position.
 PlotMapping pixel_mapping(const PlotMapping& map, std::size_t w, std::size_t h);
 
-// The data interval pixel `i` covers along `axis` in a pixel_mapping, via PlotMapping, shrunk at
-// both ends by what PlotMapping's float arithmetic can be off by (2e-7 of the axis range, plus
-// a trillionth of the magnitude), so rounding cannot pull a neighbouring cell in. A cell that
-// overlaps a pixel by less than that is not counted. NaN bounds when the mapping is degenerate.
+// The data interval [lo, hi) pixel `i` covers along `axis` in a pixel_mapping, via PlotMapping,
+// and the tolerance that keeps rounding from pulling a neighbouring cell in: a millionth of the
+// pixel, at least 4 ulps of the coordinates. NaN bounds when the mapping is degenerate.
 Interval pixel_interval(const PlotMapping& pixel_map, GridAxis axis, std::size_t i);
 
 // Pixel count of `extent`, 0 when it is not a usable size.
 std::size_t pixel_count(float extent);
 
-// The cells of [0, count) whose extent overlaps `iv`: two binary searches.
+// First index in [from, count) for which `pred` holds, given that it holds from there on.
+template <typename Pred>
+std::size_t first_where(std::size_t from, std::size_t count, const Pred& pred)
+{
+    while (from < count) {
+        const std::size_t m = from + (count - from) / 2;
+        if (pred(m)) count = m; else from = m + 1;
+    }
+    return from;
+}
+
+// The cells of [0, count) a pixel reads: those overlapping it by more than the tolerance, plus
+// the ones whose centre lies in it (so a cell thinner than the tolerance, which no pixel
+// overlaps enough, still lands in exactly one pixel). Four binary searches.
 template <typename Extent>
 IndexRange cells_overlapping(std::size_t count, const Extent& extent, Interval iv)
 {
-    std::size_t a = 0;
-    std::size_t b = count;
-    while (a < b) {
-        const std::size_t m = a + (b - a) / 2;
-        if (extent(m).second > iv.lo) b = m; else a = m + 1;
-    }
-    const std::size_t first = a;
-    b = count;
-    while (a < b) {
-        const std::size_t m = a + (b - a) / 2;
-        if (extent(m).first >= iv.hi) b = m; else a = m + 1;
-    }
-    return {first, a};
+    const std::size_t first = first_where(0, count, [&](std::size_t m) { return extent(m).second > iv.lo + iv.tol; });
+    const std::size_t last = first_where(first, count, [&](std::size_t m) { return extent(m).first >= iv.hi - iv.tol; });
+    const auto centre = [&](std::size_t m) { return 0.5 * (extent(m).first + extent(m).second); };
+    const std::size_t c_first = first_where(0, count, [&](std::size_t m) { return centre(m) >= iv.lo; });
+    const std::size_t c_last = first_where(c_first, count, [&](std::size_t m) { return centre(m) >= iv.hi; });
+    if (first >= last) return {c_first, c_last};
+    if (c_first >= c_last) return {first, last};
+    return {std::min(first, c_first), std::max(last, c_last)};
 }
 
 template <typename Extent>
@@ -202,15 +220,18 @@ std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrien
         fill_ranges(s.columns, nw, bins, bin_ext, pm, GridAxis::X);
         fill_ranges(s.pixel_rows, nh, rows, row_ext, pm, GridAxis::Y);
     }
-    const auto cell = [&](std::size_t ix, std::size_t iy) { return time_x ? g.value(ix, iy) : g.value(iy, ix); };
     std::size_t visited = 0;
     for (std::size_t py = 0; py < nh; ++py) {
         const IndexRange ys = s.pixel_rows[py];
         for (std::size_t px = 0; px < nw; ++px) {
             const IndexRange xs = s.columns[px];
             Accumulator acc;
-            for (std::size_t iy = ys.first; iy < ys.last; ++iy)
-                for (std::size_t ix = xs.first; ix < xs.last; ++ix) acc.add(cell(ix, iy));
+            if (time_x)
+                for (std::size_t ix = xs.first; ix < xs.last; ++ix)
+                    for (std::size_t iy = ys.first; iy < ys.last; ++iy) acc.add(g.value(ix, iy));
+            else
+                for (std::size_t iy = ys.first; iy < ys.last; ++iy)
+                    for (std::size_t ix = xs.first; ix < xs.last; ++ix) acc.add(g.value(iy, ix));
             visited += xs.size() * ys.size();
             out[py * nw + px] = acc.result(reduce);
         }

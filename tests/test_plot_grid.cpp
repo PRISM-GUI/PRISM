@@ -255,3 +255,108 @@ TEST_CASE("float rounding of the pixel edges does not pull neighbouring cells in
         for (std::size_t i = 0; i < n; ++i) CHECK(out[i] == float(i * 10));
     }
 }
+
+namespace {
+
+constexpr double epoch = 1.7e9;
+
+// n rows of `dx` seconds from the epoch, one bin, row i holding i.
+EvenGrid epoch_grid(std::size_t n, double dx)
+{
+    EvenGrid g = even(0, 1);
+    g.x0 = epoch;
+    g.dx = dx;
+    g.row_count = n;
+    for (std::size_t i = 0; i < n; ++i) g.values.push_back(float(i));
+    return g;
+}
+
+}  // namespace
+
+TEST_CASE("PlotMapping::to_data is exact in double on an epoch axis")
+{
+    const auto m = mapping(epoch, epoch + 1000.0, 0, 1, 1000.f, 100.f);
+    CHECK(m.to_data(Point{X{333.f}, Y{0.f}}).first == doctest::Approx(epoch + 333.0).epsilon(1e-15));
+    CHECK(std::abs(m.to_data(Point{X{333.f}, Y{0.f}}).first - (epoch + 333.0)) < 1e-6);
+    CHECK(std::abs(m.to_data(Point{X{0.f}, Y{33.f}}).second - 0.67) < 1e-12);
+}
+
+TEST_CASE("1 ms rows on an epoch axis, a 1 s view on 1000 px: no pixel is lost")
+{
+    const auto out = run(epoch_grid(1000, 1e-3), mapping(epoch, epoch + 1.0, 0, 1), 1000, 1);
+    for (std::size_t i = 0; i < 1000; ++i) CHECK(out[i] == float(i));
+}
+
+TEST_CASE("1 ms rows on an epoch axis, a 10 s view: a spike on a pixel edge survives Max")
+{
+    auto g = epoch_grid(10000, 1e-3);
+    for (auto& v : g.values) v = 0.f;
+    g.values[4999] = 99.f;
+    const auto out = run(g, mapping(epoch, epoch + 10.0, 0, 1), 1000, 1, Reduce::Max);
+    for (float v : out) CHECK_FALSE(is_nan(v));
+    CHECK(out[499] == 99.f);
+    CHECK(out[500] == 0.f);
+}
+
+TEST_CASE("epoch axis: Max of every pixel is its last row")
+{
+    const auto out = run(epoch_grid(10000, 1e-3), mapping(epoch, epoch + 10.0, 0, 1), 1000, 1);
+    for (std::size_t p = 0; p < 1000; ++p) CHECK(out[p] == float(10 * p + 9));
+}
+
+TEST_CASE("1e7 rows on 1000 px: a spike row centred on a pixel edge is kept in both pixels")
+{
+    EvenGrid g = even(0, 1);
+    g.x0 = -0.5e-7;
+    g.dx = 1e-7;
+    g.row_count = 10'000'000;
+    g.values.assign(10'000'000, 0.f);
+    g.values[5'000'000] = 5.f;
+    const auto out = run(g, mapping(0, 1, 0, 1), 1000, 1, Reduce::Max);
+    CHECK(out[499] == 5.f);
+    CHECK(out[500] == 5.f);
+}
+
+TEST_CASE("a cell thinner than the rounding tolerance goes to the pixel holding its centre")
+{
+    Grid g({0.0, 0.5 - 1e-13, 0.5 + 1e-13}, {0, 1}, {1.f, 8.f, 2.f},
+           {.row_ends = {0.5 - 1e-13, 0.5 + 1e-13, 1.0}, .max_gap = inff_v});
+    REQUIRE(g.ok());
+    const auto out = run(g, mapping(0, 1, 0, 1), 1000, 1, Reduce::Max);
+    CHECK((out[499] == 8.f || out[500] == 8.f));
+}
+
+TEST_CASE("max_gap that is not positive and finite-or-infinite is rejected")
+{
+    for (double gap : {-1.0, 0.0, std::nan("")}) {
+        Grid g({0, 1}, {0, 1}, {1.f, 2.f}, {.row_ends = {}, .max_gap = gap});
+        CHECK(g.error() == GridError::BadGap);
+        CHECK(g.rows() == 0);
+    }
+}
+
+TEST_CASE("EvenGrid reports why it is empty")
+{
+    auto g = even(2, 2);
+    CHECK(g.error() == GridError::None);
+    g.dy = -1.0;
+    CHECK(g.error() == GridError::BadRows);
+    g = even(2, 2);
+    g.values.pop_back();
+    CHECK(g.error() == GridError::BadSize);
+}
+
+TEST_CASE("a lone row is max_gap wide when that is set, else 1 unit")
+{
+    CHECK(Grid({5}, {0, 1}, {1.f}).row_extent(0) == std::pair<double, double>(5.0, 6.0));
+    CHECK(Grid({5}, {0, 1}, {1.f}, {.row_ends = {}, .max_gap = 0.25}).row_extent(0) == std::pair<double, double>(5.0, 5.25));
+}
+
+TEST_CASE("duplicate row starts: the earlier one is zero wide but still read")
+{
+    Grid g({0, 0}, {0, 1}, {2.f, 4.f});
+    REQUIRE(g.ok());
+    CHECK(g.row_extent(0) == std::pair<double, double>(0.0, 0.0));
+    CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Mean)[0] == 3.f);
+    CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Max)[0] == 4.f);
+}

@@ -4,13 +4,14 @@
 
 namespace prism::plot {
 
-bool EvenGrid::ok() const
+GridError EvenGrid::error() const
 {
     const bool steps = std::isfinite(x0) && std::isfinite(y0) && std::isfinite(dx) && dx > 0.0
                        && std::isfinite(dy) && dy > 0.0;
     const bool sized = bin_count == 0 ? values.empty()
                                       : values.size() % bin_count == 0 && values.size() / bin_count == row_count;
-    return steps && sized;
+    if (!steps) return GridError::BadRows;
+    return sized ? GridError::None : GridError::BadSize;
 }
 
 namespace {
@@ -24,6 +25,7 @@ GridError check(const std::vector<double>& starts, const std::vector<double>& ed
 {
     if (edges.size() < 2 || !all_finite(edges) || !strictly_increasing(edges)) return GridError::BadBinEdges;
     if (!all_finite(starts) || !all_finite(o.row_ends)) return GridError::BadRows;
+    if (!(o.max_gap > 0.0)) return GridError::BadGap;
     const bool ends_sized = o.row_ends.empty() || o.row_ends.size() == starts.size();
     if (!ends_sized || values.size() != starts.size() * (edges.size() - 1)) return GridError::BadSize;
     return GridError::None;
@@ -123,10 +125,10 @@ Interval pixel_interval(const PlotMapping& pixel_map, GridAxis axis, std::size_t
     const double lo = std::min(a, b);
     const double hi = std::max(a, b);
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    if (!std::isfinite(lo) || !std::isfinite(hi)) return {nan, nan};
-    const AxisRange& r = axis == GridAxis::X ? pixel_map.x_range : pixel_map.y_range;
-    const double eps = 2e-7 * std::abs(r.max - r.min) + std::max(std::abs(lo), std::abs(hi)) * 1e-12;
-    return {lo + eps, hi - eps};
+    if (!std::isfinite(lo) || !std::isfinite(hi)) return {nan, nan, nan};
+    const double magnitude = std::max(std::abs(lo), std::abs(hi));
+    const double ulp = std::nextafter(magnitude, std::numeric_limits<double>::infinity()) - magnitude;
+    return {lo, hi, std::max(1e-6 * (hi - lo), 4.0 * ulp)};
 }
 
 }  // namespace grid_detail
