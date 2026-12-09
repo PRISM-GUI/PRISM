@@ -1,7 +1,8 @@
 # Plot
 
 A plot draws line series against two axes, and lets the user zoom and pan. It also draws
-[spans](#spans), [timelines](#timeline) and [flame graphs](#flame-graph).
+[spans](#spans), [timelines](#timeline), [flame graphs](#flame-graph) and
+[spectrograms](#spectrogram).
 It is a canvas: place it with `vb.canvas(plot)`.
 
 ```cpp
@@ -243,34 +244,121 @@ struct FlameShowcase {
   whole graph, not of the zoomed frame. Pass a `SpanStyle` with `duration_format` to
   `add_flame_graph` to print weights in your unit; the default prints plain numbers.
 
-## Grids
+## Spectrogram
 
-`add_grid(source, plot::GridStyle{})` draws a 2-D field of values (a spectrogram, a waterfall)
-as one image the size of the plot, coloured by a colour map, with a colour bar in the right
-margin. The source is a `plot::EvenGrid`, a `plot::Grid` (uneven rows and bins, gaps) or a shared
-`plot::LiveGrid` that another thread pushes rows into: call its `drain()` on the UI thread, then
-the plot's `notify()`. A live grid's view follows its newest rows until you pan or zoom; a right
-click or the M key follows again. The hover tooltip reads "x — y: value" and sets `hovered_cell`.
-`GridStyle` picks the colour map, a linear or dB value scale, Max or Mean where many cells share
-a pixel, the orientation (time on x, or frequency on x with the newest row on top) and the
-formatters. In a group, every panel takes the widest right margin, so plot areas stay aligned.
+`add_grid(source, plot::GridStyle{})` draws a 2-D field of values -- rows over bins, a
+spectrogram or a waterfall -- as one image the size of the plot, coloured by a colour map, with
+a colour bar in the right margin.
 
-`add_grid` returns the grid's slot. `set_grid_style(slot, style)` changes its style in place, for
-example from a colour map picker: the slot and the draw order stay, and the plot repaints. A
-grid the app shares and changes is redrawn after `notify()` once the source says it changed: bump
-an `EvenGrid`'s `version`, or assign a new `Grid` (a `Grid` is immutable). A grid keeps a few
-images and rewrites one that no earlier frame still holds, so a live waterfall allocates no image
-once they exist; the backends upload only the rows that changed.
+```cpp
+#include <prism/widgets/plot.hpp>
+
+using namespace prism;
+
+struct SpectrogramShowcase {
+    plot::PlotGroup group;
+
+    SpectrogramShowcase() {
+        constexpr int rows = 400, bins = 128;
+        plot::EvenGrid grid;
+        grid.x0 = 0.0;
+        grid.dx = 0.1;
+        grid.y0 = 0.0;
+        grid.dy = 0.5;
+        grid.row_count = rows;
+        grid.bin_count = bins;
+        grid.values.resize(rows * bins);
+        std::vector<double> xs(rows), ys(rows);
+        for (int r = 0; r < rows; ++r) {
+            const double t = r * 0.1;
+            const double f0 = 15.0 + 55.0 * t / 40.0;   // chirp sweeping 15 to 70 Hz
+            double power = 0.0;
+            for (int b = 0; b < bins; ++b) {
+                const double f = b * 0.5;
+                const auto d = [f](double c, double w) { return (f - c) / w; };
+                const double p = 0.01                                    // noise
+                                + 50.0 * std::exp(-0.5 * d(f0, 1.2) * d(f0, 1.2))   // chirp
+                                + 80.0 * std::exp(-0.5 * d(40.0, 0.8) * d(40.0, 0.8));  // line
+                grid.values[r * bins + b] = float(p);
+                power += p;
+            }
+            xs[r] = t;
+            ys[r] = 10.0 * std::log10(power);
+        }
+        plot::GridStyle style;
+        style.map = plot::ColorMap::Viridis;
+        style.scale.kind = plot::ValueScale::Log;   // power shown in dB
+        group.add_plot("Frequency (Hz)").add_grid(std::move(grid), style);
+        group.add_plot("Power (dB)").add_series(xs, ys, {});
+        group.x_label = "Time (s)";
+    }
+
+    void view(app::ViewBuilder& vb) {
+        group.view(vb);
+    }
+};
+```
+
+<img src="../../screenshots/spectrogram.svg" alt="A spectrogram with time on the x axis: a chirp sweeping over a steady line, above a line plot of the signal's total power" width="600"/>
+
+A spectrogram with time on the x axis: a chirp sweeping from 15 to 70 Hz over a steady line at
+40 Hz and a noise floor, drawn in viridis on a dB scale. The line panel below shows the same
+signal's total power over time; the `plot::PlotGroup` makes the two panels share the time axis and
+the right margin, so the plot areas and the colour bar stay aligned.
+
+### The three sources
+
+- `plot::EvenGrid` is a plain row-major `std::vector<float>` with a step per row and bin. Bump its
+  `version` after changing the values, then `notify()` the plot.
+- `plot::Grid` is for uneven rows and bins and gaps: explicit row starts and bin edges. It is
+  immutable -- a plot that shares one is changed by assigning a new `Grid`.
+- `plot::LiveGrid(bins, history, dx, y0, dy)` keeps the last `history` rows, pushed from any
+  thread. Call `drain()` on the UI thread, then the plot's `notify()`. Its view follows its
+  newest rows until you pan or zoom; a right click or the M key follows again.
 
 ```cpp
 auto rows = std::make_shared<plot::LiveGrid>(/*bins*/ 1024, /*history*/ 400, /*dx*/ 1.0 / 60);
 const std::size_t slot = waterfall.add_grid(
     rows, {.scale = {.kind = plot::ValueScale::Log, .already_db = true},
            .orientation = plot::GridOrientation::FrequencyX});
+```
+
+### The style
+
+`plot::GridStyle` picks:
+
+- the colour map: `Viridis`, `Magma`, `Inferno`, `Grey` or `Diverging`;
+- the value scale: linear, or log, which prints power as dB (set `already_db` when the values
+  already are). With no fixed `range`, the scale follows the data on screen; set one to hold it;
+- the reduction where many cells share a pixel: `Max` or `Mean`;
+- the orientation: `TimeX` (rows along x, a spectrogram) or `FrequencyX` (bins along x with the
+  newest row on top, a waterfall);
+- `color_bar`, and the `x_format`, `y_format`, `value_format` formatters for the tooltip and the
+  colour bar's labels.
+
+`add_grid` returns the grid's slot. `set_grid_style(slot, style)` changes the style in place, for
+example from a colour map picker: the slot and the draw order stay, and the plot repaints.
+
+```cpp
 // later, from a control:
 waterfall.set_grid_style(slot, {.map = plot::ColorMap::Viridis,
                                 .orientation = plot::GridOrientation::FrequencyX});
 ```
+
+### Hover
+
+Moving the pointer over the grid sets the plot's `hovered_cell` field and shows a tooltip,
+"x -- y: value".
+
+### Performance
+
+A grid resamples to an image the size of the plot, so the cost follows the pixels on screen, not
+the cells in the data. A live waterfall rewrites that same image in place: it keeps a few images
+and rewrites one no earlier frame still holds, so it allocates none once they exist, and the
+backends upload only the rows that changed.
+
+`examples/sdr_waterfall/` runs the whole thing on a synthetic radio: a producer thread pushes
+spectrum rows into a `LiveGrid` the plot drains.
 
 ## Plot groups
 

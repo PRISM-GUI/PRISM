@@ -39,6 +39,7 @@ showcases = {
   'theme_light': 'showcase_theme_light.cpp',
   'theme_dark': 'showcase_theme_dark.cpp',
   'node_board': 'showcase_node_board.cpp',
+  'spectrogram': 'showcase_spectrogram.cpp',
 }
 
 foreach name, src : showcases

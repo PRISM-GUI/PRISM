@@ -1,7 +1,10 @@
 #include "plot_tab.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <complex>
+#include <format>
 #include <numbers>
 #include <string_view>
 #include <utility>
@@ -14,6 +17,10 @@ namespace {
 constexpr std::string_view folded_stacks =
     "main;load;read 40\nmain;load;decode 55\nmain;simulate;solve 120\nmain;simulate;solve;factor 70\n"
     "main;simulate;assemble 45\nmain;render;shade 60\nmain;render;blit 25\nmain;idle 10\n";
+
+constexpr std::size_t waterfall_bins = 256, waterfall_history = 300;
+constexpr double waterfall_row_dt = 1.0 / 30.0;   // a row every 1/30 s
+constexpr double sample_rate = 2.4e6;
 
 std::vector<prism::plot::timeline::Track> run_tracks() {
     return {{"phase", {{0, 20, "run"}, {0, 4, "warm up"}, {4, 16, "steady"}, {16, 20, "cool down"}}},
@@ -34,7 +41,29 @@ void fill_signal(prism::plot::PlotPanel& panel) {
 
 } // namespace
 
+void PlotTab::seed_waterfall_row(double x) {
+    radio_.next_block(iq_);
+    prism_examples::sdr::spectrum_row(iq_, row_);
+    grid_->push(row_, x);
+}
+
 PlotTab::PlotTab() {
+    grid_ = std::make_shared<prism::plot::LiveGrid>(waterfall_bins, waterfall_history, waterfall_row_dt,
+                                                    -sample_rate / 2, sample_rate / waterfall_bins);
+    iq_.resize(waterfall_bins);
+    row_.resize(waterfall_bins);
+    for (std::size_t i = 0; i < waterfall_history; ++i) seed_waterfall_row(i * waterfall_row_dt);
+    grid_->drain();
+    next_x_ = waterfall_history * waterfall_row_dt;
+    prism::plot::GridStyle style;
+    style.orientation = prism::plot::GridOrientation::FrequencyX;   // a waterfall: newest row on top
+    style.scale.kind = prism::plot::ValueScale::Log;
+    style.scale.already_db = true;   // spectrum_row already prints dB
+    style.scale.range = {-100.f, 0.f};
+    waterfall.add_grid(grid_, style);
+    waterfall.x_label.set("Frequency");
+    waterfall.y_label.set("Time (s)");
+    waterfall.x_tick_format = [](double f) { return std::format("{:.2f} MHz", f / 1e6); };
     fill_signal(*signal_panel);
     phase_panel->add_timeline(prism::plot::timeline::build(run_tracks()));
     run_group.x_label.set("Time (s)");
@@ -64,6 +93,24 @@ void PlotTab::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, cons
     dl.polyline(pts, t.accent, 2.f);
 }
 
+void PlotTab::attach(prism::app::AppContext& ctx) {
+    clock_ = &ctx.clock();
+    start_ = prism::ui::AnimationClock::clock::now();
+    clock_->add([this](prism::ui::AnimationClock::time_point now) { return waterfall_tick(now); });
+}
+
+bool PlotTab::waterfall_tick(prism::ui::AnimationClock::time_point now) {
+    const double t = std::chrono::duration<double>(now - start_).count();
+    const double target = waterfall_history * waterfall_row_dt + t;
+    while (next_x_ < target) {
+        if (target - next_x_ > 1.0) next_x_ = target - waterfall_row_dt;   // fell behind: skip rows
+        seed_waterfall_row(next_x_);
+        next_x_ += waterfall_row_dt;
+    }
+    if (grid_->drain() != 0) waterfall.notify();
+    return true;
+}
+
 void PlotTab::view(prism::app::ViewBuilder& vb) {
     vb.widget(title);
     vb.hstack([&] {
@@ -76,6 +123,8 @@ void PlotTab::view(prism::app::ViewBuilder& vb) {
         vb.handle();
         vb.canvas(flame);
     });
+    vb.widget(waterfall_title);
+    vb.canvas(waterfall).min_size(prism::core::Height{160});
     vb.hstack([&] {
         vb.widget(frequency);
         vb.widget(amplitude);

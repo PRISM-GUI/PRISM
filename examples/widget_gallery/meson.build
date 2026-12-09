@@ -14,6 +14,7 @@ widget_gallery_sources = files(
   'text_tab.cpp',
   'data_tab.cpp',
   'plot_tab.cpp',
+  '../sdr_waterfall/radio_source.cpp',
   'popups_tab.cpp',
   'docking_tab.cpp',
   'document_tab.cpp',

@@ -24,7 +24,10 @@ It shows three things:
   `builddir/examples/perf_lab/perf_lab`.
 - **Flags:** `--rows N` (default 100 000), `--points N` (default 1 000 000), `--spans N` (default 1 000 000), `--rate HZ`
   (default 1000), and `--headless SECONDS`, which prints a report instead of opening a window. The
-  report ends with the frame time of a span plot of `--spans` spans, at full zoom-out and zoomed in. A positional
+  report ends with the frame time of a span plot of `--spans` spans, at full zoom-out and zoomed in,
+  then two grid (spectrogram) cases: a live grid of 4096 bins pushed 100 rows per frame (push, drain
+  and draw timed together) and a fixed 100k-row x 1000-bin grid drawn zoomed out and zoomed to 1% of
+  the x range. A positional
   `something.svg` captures one frame, and only as the sole argument.
 
 ## How it fits together
