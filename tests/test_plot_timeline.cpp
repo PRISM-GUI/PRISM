@@ -104,10 +104,11 @@ TEST_CASE("bad intervals are skipped and origins trace spans back") {
     auto d = build(t);
     REQUIRE(d.spans.size() == 3);
     for (std::size_t i = 0; i < d.spans.size(); ++i) {
-        const Origin& o = d.origin(d.spans.source_index(i));
+        const Origin& o = *d.origin(d.spans.source_index(i));
         CHECK(t[o.track].intervals[o.interval].label == d.spans.span(i).label);
     }
-    CHECK(d.origin(d.spans.source_index(0)) == Origin{0, 3});
+    CHECK(*d.origin(d.spans.source_index(0)) == Origin{0, 3});
+    CHECK(d.origin(d.spans.size() + 10) == nullptr);
 }
 
 TEST_CASE("add_timeline adds the spans and the lane labels") {
@@ -215,7 +216,7 @@ TEST_CASE("source_index maps the sorted spans back to their origins") {
     CHECK(d.spans.span(1).label == "z");
     CHECK(d.spans.span(2).label == "y");
     for (std::size_t i = 0; i < 3; ++i) {
-        const Origin& o = d.origin(d.spans.source_index(i));
+        const Origin& o = *d.origin(d.spans.source_index(i));
         CHECK(reordering_tracks()[0].intervals[o.interval].label == d.spans.span(i).label);
     }
 }

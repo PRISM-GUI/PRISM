@@ -34,7 +34,10 @@ struct TimelineData {
     // Indexed by SpanHit::source_index (or SpanData::source_index(i)); bad intervals are absent.
     std::vector<Origin> origins;
 
-    const Origin& origin(std::size_t source_index) const { return origins[source_index]; }
+    const Origin* origin(std::size_t source_index) const
+    {
+        return source_index < origins.size() ? &origins[source_index] : nullptr;
+    }
 };
 
 // Bad intervals (non-finite time, end before start) are skipped. An empty track still gets a

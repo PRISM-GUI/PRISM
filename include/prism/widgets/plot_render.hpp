@@ -257,7 +257,13 @@ struct LaneAxis {
     bool numbers = true;                    // lane numbers when there are no names
     std::size_t count = 0;                  // lanes there are: numbers stop there (the window can show more)
     float row_px = 0.f;                     // fixed lane height in px; 0: lanes stretch to the plot's height
+    bool zoom_rows = false;                 // the y zoom (ViewTransform::scale_y) scales row_px
 };
+// The height of a lane row at the view's y zoom.
+inline float lane_row_px(const LaneAxis& lanes, double scale_y)
+{
+    return lanes.zoom_rows ? static_cast<float>(lanes.row_px * scale_y) : lanes.row_px;
+}
 // Whether lane axis `lanes` labels anything.
 inline bool lanes_unlabelled(const LaneAxis& lanes) { return !lanes.numbers && lanes.names.empty(); }
 

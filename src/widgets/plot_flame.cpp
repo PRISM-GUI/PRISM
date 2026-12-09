@@ -97,7 +97,7 @@ std::vector<int> first_lane_by_track(const timeline::TimelineData& data)
 {
     std::vector<int> first;
     for (std::size_t i = 0; i < data.spans.size(); ++i) {
-        const std::size_t track = data.origin(data.spans.source_index(i)).track;
+        const std::size_t track = data.origins[data.spans.source_index(i)].track;
         if (track >= first.size()) first.resize(track + 1, std::numeric_limits<int>::max());
         first[track] = std::min(first[track], data.spans.span(i).lane);
     }
@@ -106,7 +106,7 @@ std::vector<int> first_lane_by_track(const timeline::TimelineData& data)
 
 std::size_t track_of(const timeline::TimelineData& data, std::size_t i)
 {
-    return data.origin(data.spans.source_index(i)).track;
+    return data.origins[data.spans.source_index(i)].track;
 }
 
 // The last span of `lane` starting at or before `s` that holds it, in the same track.

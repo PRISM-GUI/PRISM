@@ -54,7 +54,10 @@ struct FlameData {
     double total = 0.0;             // all weight: 100 %
 
     // `source_index` is a SpanHit::source_index of this data's spans; throws std::out_of_range otherwise.
-    const FrameStat& frame(std::size_t source_index) const { return frames.at(source_index); }
+    const FrameStat* frame(std::size_t source_index) const
+    {
+        return source_index < frames.size() ? &frames[source_index] : nullptr;
+    }
 };
 
 // Icicle (roots on top) with the plot's default lane order; the app sets `lane_order` to
@@ -68,7 +71,7 @@ struct FlameKind {
     std::vector<FrameStat> frames;
     double total = 0.0;
 
-    BothAxisFit fit() const { return spans.fit(); }
+    std::optional<BothAxisFit> fit() const { return spans.fit(); }
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
     {
         spans.draw(dl, map, t, cache);

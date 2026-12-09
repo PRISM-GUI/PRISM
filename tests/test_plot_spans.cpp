@@ -2,6 +2,8 @@
 #include <doctest.h>
 #include <prism/widgets/plot_spans.hpp>
 #include <prism/widgets/plot.hpp>
+#include <prism/widgets/plot_flame.hpp>
+#include <prism/ui/text_metrics.hpp>
 #include <fmt/format.h>
 #include <memory>
 #include <prism/core/utf8.hpp>
@@ -205,6 +207,18 @@ TEST_CASE("merge_lane: 1M spans in one pixel become one block in a few steps")
     CHECK(steps <= 2);   // the dense-run skip absorbs the run in one binary search
 }
 
+TEST_CASE("merge_lane: dense spans crossing pixel boundaries still merge in a few steps")
+{
+    std::vector<Span> v;
+    for (int i = 0; i < 100'000; ++i) v.push_back(Span{i * 0.01, i * 0.01 + 0.006, 0, {}});
+    SpanData d{std::move(v)};
+    std::vector<SpanBlock> out;
+    const std::size_t steps = merge_lane(d, visible_spans(d, 0, 0.0, 1000.0), SpanXScale{mapping()}, out);
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].count == 100'000);
+    CHECK(steps <= 8);
+}
+
 TEST_CASE("merge_lane: overlapping spans in one lane")
 {
     std::vector<Span> v{{0.0, 1000.0, 0, "long"}, {600.0, 700.0, 0, "wide inside"}};
@@ -320,16 +334,16 @@ TEST_CASE("GraphKind over spans: fit, describe")
 {
     GraphKind kind{SpanKind{SpanData{std::vector<Span>{{2.0, 6.0, 0, "a"}, {1.0, 3.0, 2, "b"}}}, {}}};
     const auto fit = kind.fit();
-    CHECK(fit.x.min == 1.0);
-    CHECK(fit.x.max == 6.0);
-    CHECK(fit.y.min == 0.0);
-    CHECK(fit.y.max == 3.0);
+    REQUIRE(fit.has_value());
+    CHECK(fit->x.min == 1.0);
+    CHECK(fit->x.max == 6.0);
+    CHECK(fit->y.min == 0.0);
+    CHECK(fit->y.max == 3.0);
     CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, "parse"}}) == "parse — 4 ms");
     CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, ""}}) == "4 ms");
 
     GraphKind empty{SpanKind{}};
-    CHECK(empty.fit().x.min == 0.0);
-    CHECK(empty.fit().x.max == 1.0);
+    CHECK_FALSE(empty.fit().has_value());
 }
 
 TEST_CASE("GraphKind over spans: hit through a mapping")
@@ -889,7 +903,7 @@ TEST_CASE("PlotModel: the cursor line is not drawn once the pointer has left the
     plot.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
     PlotModel no_cursor;
     no_cursor.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
-    plot.cursor.set(CursorState{0.5, 0.5, true});
+    rig.send(plot, MouseMove{plot.mapping(rig.bounds).plot_area.center()});
     CHECK(rig.draw(plot).commands != rig.draw(no_cursor).commands);
     rig.node.visual_state.hovered = false;
     CHECK(rig.draw(plot).commands == rig.draw(no_cursor).commands);
@@ -1084,4 +1098,130 @@ TEST_CASE("lane numbers stop at the last lane when the plot has room beyond it")
     CHECK(lane_tick_text(*axis, lane_space(5.5, map.lane_order)).empty());
     for (double t : compute_ticks(map, nullptr, &*axis).y)
         CHECK(!lane_tick_text(*axis, t).empty());
+}
+
+// ---- Final fix wave ----
+
+TEST_CASE("an empty span set does not pull the auto-fit toward 0..1")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{1000.0, 2000.0}, {5.0, 6.0}}, SeriesStyle{});
+    plot.add_spans(SpanData{});
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.x_range.min >= 900.0);
+    CHECK(map.y_range.min >= 4.0);
+}
+
+TEST_CASE("PlotGroup: a panel with only an empty span set leaves the shared x fit alone")
+{
+    PlotRig rig;
+    PlotGroup group;
+    auto& signal = group.add_plot("signal");
+    signal.add_series(XYData{{1000.0, 2000.0}, {5.0, 6.0}}, SeriesStyle{});
+    auto& timeline = group.add_plot("timeline");
+    timeline.add_spans(SpanData{});
+    CHECK(signal.mapping(rig.bounds).x_range.min >= 900.0);
+    CHECK(timeline.mapping(rig.bounds).x_range.min >= 900.0);
+}
+
+TEST_CASE("a trailing empty timeline track gets its lane, so its name shows")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.lane_height = 0.f;
+    const std::vector<timeline::Track> tracks{{"CPU", {{0.0, 1.0, "a"}}}, {"GPU", {}}};
+    plot.add_timeline(timeline::build(tracks));
+    const auto axis = plot.lane_axis(nullptr);
+    REQUIRE(axis.has_value());
+    CHECK(axis->count == 2);
+    const auto map = plot.mapping(rig.bounds);
+    CHECK(map.y_range.max - map.y_range.min == doctest::Approx(2.0));
+    const auto names = [&] {
+        std::vector<std::string> out;
+        for (auto* t : texts_of(rig.draw(plot)))
+            if (t->origin.x < map.left()) out.push_back(t->text);
+        return out;
+    }();
+    CHECK(std::ranges::find(names, std::string{"GPU"}) != names.end());
+}
+
+TEST_CASE("PlotModel: a cursor the app sets draws whether or not the pointer is over the plot")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
+    PlotModel no_cursor;
+    no_cursor.add_series(XYData{{0.0, 1.0}, {0.0, 1.0}}, SeriesStyle{});
+    rig.node.visual_state.hovered = false;
+    plot.cursor.set(CursorState{0.5, 0.5, true});
+    CHECK(rig.draw(plot).commands != rig.draw(no_cursor).commands);
+
+    rig.node.visual_state.hovered = true;
+    rig.send(plot, MouseMove{plot.mapping(rig.bounds).plot_area.center()});
+    rig.node.visual_state.hovered = false;   // the pointer moves on: its cursor goes
+    CHECK(rig.draw(plot).commands == rig.draw(no_cursor).commands);
+    plot.cursor.set(CursorState{0.25, 0.25, true});   // the app moves it again: it is back
+    CHECK(rig.draw(plot).commands != rig.draw(no_cursor).commands);
+}
+
+TEST_CASE("ZoomAxes::Both zooms the rows of a fixed-row plot")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.zoom_axes = ZoomAxes::Both;
+    plot.add_spans(SpanData{three_lanes()});
+    const float before = lane_rows(plot.mapping(rig.bounds), 0).height().raw();
+    rig.send(plot, MouseScroll{plot.mapping(rig.bounds).plot_area.center(), DX{0}, DY{3}});
+    CHECK(plot.view.get().scale_y > 1.0);
+    CHECK(lane_rows(plot.mapping(rig.bounds), 0).height().raw() > before + 1.f);
+}
+
+TEST_CASE("clear_spans undoes what add_timeline and add_flame_graph set, not what the app set")
+{
+    PlotModel plot;
+    plot.add_timeline(timeline::build(std::vector<timeline::Track>{{"CPU", {{0.0, 1.0, "a"}}}}));
+    CHECK(plot.lane_labels.get() == std::vector<std::string>{"CPU"});
+    plot.clear_spans();
+    CHECK(plot.lane_labels.get().empty());
+
+    plot.lane_labels.set({"mine"});
+    plot.add_spans(SpanData{three_lanes()});
+    plot.clear_spans();
+    CHECK(plot.lane_labels.get() == std::vector<std::string>{"mine"});
+
+    plot.add_flame_graph(flame::layout(flame::Stacks{}));
+    CHECK_FALSE(plot.lane_numbers);
+    plot.clear_spans();
+    CHECK(plot.lane_numbers);
+}
+
+TEST_CASE("a second add_timeline replaces the lane names of the first")
+{
+    PlotModel plot;
+    plot.add_timeline(timeline::build(std::vector<timeline::Track>{{"A", {{0.0, 1.0, "a"}}}}));
+    plot.add_timeline(timeline::build(std::vector<timeline::Track>{{"B", {{0.0, 1.0, "b"}}}}));
+    CHECK(plot.lane_labels.get() == std::vector<std::string>{"B"});
+}
+
+TEST_CASE("the tooltip is cut to the plot's width")
+{
+    PlotRig rig;
+    PlotModel plot;
+    const std::string huge(10'000, 'x');
+    plot.add_spans(SpanData{std::vector<Span>{{0.0, 1.0, 0, huge}}});
+    const auto map = plot.mapping(rig.bounds);
+    rig.send(plot, MouseMove{Point{map.plot_area.center().x, map.top() + DY{5.f}}});
+    REQUIRE(plot.hovered.get().has_value());
+    for (auto* t : texts_of(rig.draw(plot)))
+        CHECK(text_width(rig.theme.measurer, t->text, t->size) <= map.plot_area.extent.w.raw());
+}
+
+TEST_CASE("lane_rows at a plot of no height stays finite")
+{
+    const PlotMapping flat{AxisRange{0.0, 1.0, false}, AxisRange{0.0, 0.0, false},
+                           Rect{Point{X{0.f}, Y{0.f}}, Size{Width{100.f}, Height{0.f}}}};
+    const LaneRows rows = lane_rows(flat, 0);
+    CHECK(std::isfinite(rows.top.raw()));
+    CHECK(std::isfinite(rows.bottom.raw()));
 }

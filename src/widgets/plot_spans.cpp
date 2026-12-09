@@ -69,18 +69,20 @@ SpanBlock at_least_one_pixel(SpanBlock b)
     return b;
 }
 
-// Absorbs into `block` the spans from i on that start before the pixel after it and also all end
-// before it: they would merge one by one anyway. Returns the first index not absorbed.
+// Absorbs into `block` the spans from i on that start and end before the pixel after it (the
+// prefix whose latest end is before it, max_end being monotone): they would merge one by one
+// anyway. Returns the first index not absorbed.
 std::size_t absorb_dense_run(const SpanData& data, std::size_t i, std::size_t last, const SpanXScale& xs,
                              SpanBlock& block)
 {
     while (i < last) {
         const double reach = xs.to_data(block.right + DX{1.f});
         const std::size_t j = partition_index(i, last, [&](std::size_t k) { return data.span(k).start < reach; });
-        if (j == i || !(data.max_end(j - 1) < reach)) return i;
-        block.right = std::max(block.right, xs.to_pixel(data.max_end(j - 1)));
-        block.count += j - i;
-        i = j;
+        const std::size_t done = partition_index(i, j, [&](std::size_t k) { return data.max_end(k) < reach; });
+        if (done == i) return i;
+        block.right = std::max(block.right, xs.to_pixel(data.max_end(done - 1)));
+        block.count += done - i;
+        i = done;
     }
     return i;
 }
@@ -134,6 +136,7 @@ LaneRows lane_rows(const PlotMapping& map, int lane)
 {
     const double top = map.top().raw(), h = map.plot_area.extent.h.raw();
     const double y_min = map.y_range.min, y_span = map.y_range.max - map.y_range.min;
+    if (!(y_span > 0.0)) return LaneRows{map.top(), map.top()};
     const auto to_pixel = [&](double v) {
         return Y{static_cast<float>(std::clamp(top + (1.0 - (v - y_min) / y_span) * h, top - 1.0, top + h + 1.0))};
     };
@@ -296,15 +299,15 @@ std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double
     return SpanHit{*near, data.source_index(*near), 0, data.span(*near)};
 }
 
-BothAxisFit SpanKind::fit() const
+std::optional<BothAxisFit> SpanKind::fit() const
 {
-    if (data.size() == 0) return {};
+    if (data.size() == 0) return std::nullopt;
     auto [lo, hi] = data.x_extent();
     if (lo == hi) {
         lo -= 0.5;
         hi += 0.5;
     }
-    return {AxisRange{lo, hi, true}, AxisRange{0.0, static_cast<double>(data.lane_count()), true}};
+    return BothAxisFit{AxisRange{lo, hi, true}, AxisRange{0.0, static_cast<double>(data.lane_count()), true}};
 }
 
 namespace {
@@ -358,14 +361,19 @@ void SpanKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDr
 
 namespace {
 
-// simplify: counts the spans whose range reaches within a pixel of x, not the drawn block's own
-// count: a block wider than a pixel holds more, and a sub-pixel span beside a wide one counts it
-// too. Exact enough to say "this is a merged block"; keep the drawn blocks per lane if a tooltip
-// must name the block's own count.
-std::size_t spans_near(const SpanData& data, const SpanHit& h, const SpanXScale& xs, double x, double slop)
+// A sub-pixel hit with others within a pixel of x is a merged block: the hit then covers their
+// extent (what the tooltip anchors to, a click zooms to and the selection outlines) and counts them.
+// simplify: the spans are those whose range reaches within a pixel of x, not the drawn block's own:
+// a block wider than a pixel holds more, and a sub-pixel span beside a wide one counts it too.
+// Exact enough to say "this is a merged block"; keep the drawn blocks per lane if the tooltip must
+// name the block's own count or extent.
+void merge_into_block(const SpanData& data, SpanHit& h, const SpanXScale& xs, double x, double slop)
 {
-    if (at_least_a_pixel_wide(xs.to_pixel(h.span.start), xs.to_pixel(h.span.end))) return 1;
-    return std::max<std::size_t>(1, visible_spans(data, h.span.lane, x - slop, x + slop).size());
+    if (at_least_a_pixel_wide(xs.to_pixel(h.span.start), xs.to_pixel(h.span.end))) return;
+    const IndexRange near = visible_spans(data, h.span.lane, x - slop, x + slop);
+    if (near.size() < 2) return;
+    h.merged = near.size();
+    h.span = Span{data.span(near.first).start, data.max_end(near.last - 1), h.span.lane, {}};
 }
 
 } // namespace
@@ -377,7 +385,7 @@ std::optional<SpanHit> SpanKind::hit(const PlotMapping& map, Point p) const
     const auto [x, y] = map.to_data(p);
     const double slop = 1.0 / xs.px_per_unit;
     auto h = hit_span(data, x, lane_space(y, map.lane_order), slop);
-    if (h) h->merged = spans_near(data, *h, xs, x, slop);
+    if (h) merge_into_block(data, *h, xs, x, slop);
     return h;
 }
 
@@ -396,13 +404,16 @@ BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b)
             AxisRange{std::min(a.y.min, b.y.min), std::max(a.y.max, b.y.max), true}};
 }
 
-BothAxisFit fit_kinds(std::span<const GraphKind> kinds, LaneOrder order)
+std::optional<BothAxisFit> fit_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes)
 {
-    if (kinds.empty()) return {};
-    BothAxisFit fit = kinds.front().fit();
-    for (const GraphKind& k : kinds.subspan(1)) fit = fit_union(fit, k.fit());
-    const double a = lane_space(fit.y.min, order), b = lane_space(fit.y.max, order);
-    fit.y = AxisRange{std::min(a, b), std::max(a, b), true};
+    std::optional<BothAxisFit> fit;
+    for (const GraphKind& k : kinds)
+        if (const auto own = k.fit()) fit = fit ? fit_union(*fit, *own) : *own;
+    if (!fit && min_lanes == 0) return std::nullopt;
+    if (!fit) fit = BothAxisFit{};
+    fit->y.max = std::max(fit->y.max, static_cast<double>(min_lanes));
+    const double a = lane_space(fit->y.min, order), b = lane_space(fit->y.max, order);
+    fit->y = AxisRange{std::min(a, b), std::max(a, b), true};
     return fit;
 }
 

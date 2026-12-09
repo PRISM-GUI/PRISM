@@ -50,8 +50,12 @@ Point tooltip_origin(const PlotMapping& map, Rect anchor, X pointer_x, Size box)
     return Point{x, std::max(map.top(), above)};
 }
 
-void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string text, Rect anchor, X pointer_x, const Theme& t)
+void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string full_text, Rect anchor, X pointer_x,
+                  const Theme& t)
 {
+    std::string text = fit_label(t.measurer, full_text, Width{map.plot_area.extent.w.raw() - 2.f * tooltip_pad},
+                                 label_font_size);
+    if (text.empty()) return;
     const Size box{Width{text_width(t.measurer, text, label_font_size) + 2.f * tooltip_pad},
                    Height{line_height(t.measurer, label_font_size) + 2.f * tooltip_pad}};
     const Point at = tooltip_origin(map, anchor, pointer_x, box);
@@ -86,6 +90,7 @@ void KindLayer::remove_spans(std::size_t index)
     click_zoom_.erase(click_zoom_.begin() + static_cast<std::ptrdiff_t>(index));
     autofit_cache.valid = false;
     forget_pointer_state();
+    if (kinds_.empty()) forget_builder_state();
 }
 
 void KindLayer::clear_spans()
@@ -96,6 +101,14 @@ void KindLayer::clear_spans()
     click_zoom_.clear();
     autofit_cache.valid = false;
     forget_pointer_state();
+    forget_builder_state();
+}
+
+void KindLayer::forget_builder_state()
+{
+    if (labels_from_timeline_) lane_labels.set({});
+    if (numbers_off_by_flame_) lane_numbers = true;
+    labels_from_timeline_ = numbers_off_by_flame_ = false;
 }
 
 void KindLayer::forget_pointer_state()
@@ -106,7 +119,8 @@ void KindLayer::forget_pointer_state()
 
 std::size_t KindLayer::kinds_lane_count() const
 {
-    return static_cast<std::size_t>(fit_kinds(kinds_, LaneOrder::BottomUp).y.max);
+    const auto fit = fit_kinds(kinds_, LaneOrder::BottomUp, lane_labels.get().size());
+    return fit ? static_cast<std::size_t>(fit->y.max) : 0;
 }
 
 std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
@@ -120,11 +134,13 @@ std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
         cut_with_ = m;
         cut_valid_ = true;
     }
-    if (!cut_names_.empty()) return LaneAxis{cut_names_, lane_order, cut_widest_, true, kinds_lane_count(), lane_height};
+    const bool zoom_rows = zoom_axes == ZoomAxes::Both;
+    if (!cut_names_.empty())
+        return LaneAxis{cut_names_, lane_order, cut_widest_, true, kinds_lane_count(), lane_height, zoom_rows};
     const std::size_t lanes = kinds_lane_count();
     const std::string highest = fmt::format("{}", lanes > 0 ? lanes - 1 : 0);
     const Width widest = lane_numbers ? Width{text_width(m, highest, tick_font_size)} : Width{0.f};
-    return LaneAxis{{}, lane_order, widest, lane_numbers, lanes, lane_height};
+    return LaneAxis{{}, lane_order, widest, lane_numbers, lanes, lane_height, zoom_rows};
 }
 
 bool KindLayer::locks_y(bool has_series) const

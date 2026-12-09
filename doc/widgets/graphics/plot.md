@@ -119,7 +119,7 @@ A `plot::Span` is `{start, end, lane, label}`. Lane 0 is the top row. A span wit
 infinity, or an end before its start) is skipped.
 A frame draws only the visible spans, and spans too small to see merge into one block per
 lane. The tooltip of such a block says `N spans`. In a release build, a million spans on 16
-lanes take about 15 ms to draw zoomed all the way out, and under a millisecond zoomed in
+lanes take about 2 ms to draw zoomed all the way out, and under a millisecond zoomed in
 (`perf_lab --headless 3` prints the numbers).
 
 `add_spans` also takes a `plot::SpanData`, or any type with `size()` and `span(i)` (a
@@ -136,8 +136,15 @@ a clock-time tick would print them wrongly.
 | `lane_numbers` | numbers on the y axis when no lane has a name; `true` by default |
 | `hovered`, `selected` | `Field<std::optional<plot::SpanHit>>`: the span under the pointer, the span last clicked |
 | `on_span_click` | called with the `plot::SpanHit` on every click on a span |
+| `zoom_axes` | `plot::ZoomAxes::Auto` (default: spans zoom time only), `Both` (the wheel also changes the lane height, the drag scrolls the lanes) or `XOnly` |
 
 A `plot::SpanHit` holds the span, its lane, and `source_index`: its place in the list you gave.
+On a block of merged spans, `merged` is more than one and `span` is the extent of the merged
+spans, with no label: a click on a flame graph's block zooms to that extent.
+
+The crosshair `cursor` the pointer makes shows only while the pointer is over the plot. One you
+set from the app (to link the crosshairs of two plots) always shows. `clear_spans()` takes back
+the lane names `add_timeline` set and the lane numbers `add_flame_graph` turned off.
 
 With a fixed lane height, lanes that do not fit the plot scroll: drag in y. The wheel zooms
 time only. A top-down span plot has a negative y range (lane 0 spans y from -1 to 0), so read

@@ -379,3 +379,31 @@ TEST_CASE("a plain span plot does not zoom on click") {
     rig.click(plot, centre_of(plot.mapping(rig.bounds), Span{2, 3, 1, "b"}));
     CHECK(plot.x_range.get() == before);
 }
+
+TEST_CASE("a click on a merged block zooms to the block's extent and selects that extent") {
+    PlotRig rig;
+    PlotModel plot;
+    Stacks s;
+    std::vector<std::string> names;
+    for (int i = 0; i < 2000; ++i) names.push_back("f" + std::to_string(i));
+    for (const std::string& n : names) add(s, {"root", n}, 1.0);
+    plot.add_flame_graph(layout(s));
+    const auto map = plot.mapping(rig.bounds);
+    const double at = 1000.5;
+    rig.click(plot, map.to_pixel(at, lane_space(1.5, map.lane_order)));
+    REQUIRE(plot.selected.get().has_value());
+    CHECK(plot.selected.get()->merged > 1);
+    const AxisRange zoomed = plot.x_range.get();
+    CHECK(zoomed.max - zoomed.min > 3.0);
+    CHECK(zoomed.max - zoomed.min < 100.0);
+    CHECK(zoomed.min <= at);
+    CHECK(zoomed.max >= at);
+    CHECK(plot.selected.get()->span.start == doctest::Approx(zoomed.min));
+    CHECK(plot.selected.get()->span.end == doctest::Approx(zoomed.max));
+}
+
+TEST_CASE("a frame lookup with a bad index is empty") {
+    const auto data = layout(sample());
+    CHECK(data.frame(data.frames.size()) == nullptr);
+    CHECK(data.frame(0) != nullptr);
+}

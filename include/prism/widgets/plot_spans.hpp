@@ -163,7 +163,8 @@ Rect span_rect(const PlotMapping& map, const Span& span);
 // caller's input (`source_index`), a copy of it, and which kind of the plot it belongs to
 // (`kind`: 0 from a kind's own hit(); the plot owning several kinds sets it to the kind's slot).
 // `merged` counts the spans within a pixel of the hit when the hit span is under a pixel wide: more
-// than one means the pointer is on a block of merged spans, and `span` is only one of them.
+// than one means the pointer is on a block of merged spans, and `span` is then their extent (no
+// label), `index` and `source_index` those of one of them.
 // simplify: hits are span-shaped (an x extent, a lane, a label) since spans are the only kind;
 // a kind of another shape (a scatter point, a heatmap cell) widens this into a variant then.
 struct SpanHit {
@@ -197,7 +198,8 @@ struct SpanKind {
     SpanData data;
     SpanStyle style;
 
-    BothAxisFit fit() const;
+    // nullopt when there are no spans: an empty kind has no range to fit.
+    std::optional<BothAxisFit> fit() const;
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const;
     std::optional<SpanHit> hit(const PlotMapping& map, Point p) const;
     // "label — duration", or "N spans" on a merged block. The duration is formatted by
@@ -208,7 +210,7 @@ struct SpanKind {
 template <typename K>
 concept GraphKindModel = requires(const K& k, DrawList& dl, const PlotMapping& map, const Theme& t,
                                   KindDrawCache& cache, Point p, const SpanHit& h) {
-    { k.fit() } -> std::same_as<BothAxisFit>;
+    { k.fit() } -> std::same_as<std::optional<BothAxisFit>>;
     k.draw(dl, map, t, cache);
     { k.hit(map, p) } -> std::same_as<std::optional<SpanHit>>;
     { k.describe(h) } -> std::convertible_to<std::string>;
@@ -224,7 +226,7 @@ class GraphKind {
         : model_(std::make_shared<const Model<K>>(std::move(kind)))
     {}
 
-    BothAxisFit fit() const { return model_->fit(); }
+    std::optional<BothAxisFit> fit() const { return model_->fit(); }
     void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const
     {
         model_->draw(dl, map, t, cache);
@@ -235,7 +237,7 @@ class GraphKind {
   private:
     struct Concept {
         virtual ~Concept() = default;
-        virtual BothAxisFit fit() const = 0;
+        virtual std::optional<BothAxisFit> fit() const = 0;
         virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindDrawCache&) const = 0;
         virtual std::optional<SpanHit> hit(const PlotMapping&, Point) const = 0;
         virtual std::string describe(const SpanHit&) const = 0;
@@ -245,7 +247,7 @@ class GraphKind {
     struct Model final : Concept {
         K kind;
         explicit Model(K k) : kind(std::move(k)) {}
-        BothAxisFit fit() const override { return kind.fit(); }
+        std::optional<BothAxisFit> fit() const override { return kind.fit(); }
         void draw(DrawList& dl, const PlotMapping& map, const Theme& t, KindDrawCache& cache) const override
         {
             kind.draw(dl, map, t, cache);
@@ -257,9 +259,10 @@ class GraphKind {
     std::shared_ptr<const Concept> model_;
 };
 
-// The union of the kinds' data ranges, y turned into data y for `order`; {0, 1} on both axes
-// when there are none.
-BothAxisFit fit_kinds(std::span<const GraphKind> kinds, LaneOrder order);
+// The union of the kinds' data ranges, y turned into data y for `order`, at least `min_lanes`
+// lanes tall (named lanes of a timeline's empty tracks). Kinds without data are left out; nullopt
+// when none has any and `min_lanes` is 0.
+std::optional<BothAxisFit> fit_kinds(std::span<const GraphKind> kinds, LaneOrder order, std::size_t min_lanes = 0);
 // The smallest ranges holding both.
 BothAxisFit fit_union(const BothAxisFit& a, const BothAxisFit& b);
 
