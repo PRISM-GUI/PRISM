@@ -110,13 +110,27 @@ void row_impl(std::span<const std::complex<float>> iq, std::span<float> out_db, 
 
 } // namespace sdr_detail
 
+bool supported_size(std::size_t n) {
+    return n >= 2 && std::has_single_bit(n) && n <= 4096;
+}
+
 void spectrum_row(std::span<const std::complex<float>> iq, std::span<float> out_db) {
-    assert(iq.size() == out_db.size() && std::has_single_bit(iq.size()) && iq.size() <= 4096);
+    assert(iq.size() == out_db.size() && supported_size(iq.size()));
+    // With asserts compiled out an unsupported size would match no row_impl and leave out_db
+    // untouched, so floor it instead.
+    if (!supported_size(iq.size())) {
+        std::fill(out_db.begin(), out_db.end(), -200.0f);
+        return;
+    }
     sdr_detail::row_impl<4096>(iq, out_db, true);
 }
 
 void mic_spectrum_row(std::span<const float> mono, std::span<float> out_db) {
-    assert(mono.size() == 2 * out_db.size() && std::has_single_bit(mono.size()) && mono.size() <= 4096);
+    assert(mono.size() == 2 * out_db.size() && supported_size(mono.size()));
+    if (!supported_size(mono.size())) {
+        std::fill(out_db.begin(), out_db.end(), -200.0f);
+        return;
+    }
     // Pack the real samples as complex with zero imaginary part and take the single-sided bins.
     std::vector<std::complex<float>> iq(mono.size());
     for (std::size_t i = 0; i < mono.size(); ++i) iq[i] = {mono[i], 0.0f};

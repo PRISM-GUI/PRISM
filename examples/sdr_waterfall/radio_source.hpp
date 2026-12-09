@@ -41,17 +41,21 @@ private:
     double phase_burst_ = 0.0;
 };
 
+// A sample count the spectrum rows support: a power of two from 2 to 4096.
+bool supported_size(std::size_t n);
+
 // Hann-windowed power spectrum of n = iq.size() complex samples (a power of two up to 4096):
 // out_db[k] is the power in dB at -sr/2 + k·sr/n, so DC sits in bin n/2. 0 dB is a full-scale
 // (amplitude 1) complex tone at a bin centre, and the floor is -200 dB. out_db.size() must
-// equal iq.size().
+// equal iq.size(); with an unsupported size out_db is filled with the -200 dB floor instead.
 void spectrum_row(std::span<const std::complex<float>> iq, std::span<float> out_db);
 
 // Single-sided spectrum of n = mono.size() real samples (a power of two up to 4096), the
 // microphone case: out_db[k] is the power in dB at k·sr/n for k in 0..n/2-1, so the row runs
 // from DC to just below sr/2. Same window, 0 dB normalisation and -200 dB floor as spectrum_row;
 // a full-scale real tone at a bin centre reads -6 dB (its power splits between bins k and n-k,
-// only the first kept). out_db.size() must be mono.size()/2.
+// only the first kept). out_db.size() must be mono.size()/2; with an unsupported size out_db
+// is filled with the -200 dB floor instead.
 void mic_spectrum_row(std::span<const float> mono, std::span<float> out_db);
 
 // Frequency of bin k of an n-point row sampled at sample_rate.

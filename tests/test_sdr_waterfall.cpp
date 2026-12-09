@@ -2,20 +2,29 @@
 #include <doctest.h>
 
 #include "../examples/sdr_waterfall/radio_source.hpp"
+#include "../examples/sdr_waterfall/sdr_app.hpp"
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <numbers>
 #include <random>
 #include <span>
+#include <thread>
 #include <vector>
 
 using prism_examples::sdr::RadioConfig;
 using prism_examples::sdr::RadioSource;
+using prism_examples::sdr::SdrApp;
+using prism_examples::sdr::Source;
 using prism_examples::sdr::bin_frequency;
+using prism_examples::sdr::kMicSamples;
+using prism_examples::sdr::kRadioBins;
 using prism_examples::sdr::mic_spectrum_row;
 using prism_examples::sdr::spectrum_row;
+using prism_examples::sdr::supported_size;
 
 namespace {
 
@@ -205,4 +214,67 @@ TEST_CASE("mic rows stay finite and above the floor") {
         CHECK(std::isfinite(value));
         CHECK(value == -200.0f);
     }
+}
+
+TEST_CASE("checking pause sets the pause flag the producer reads") {
+    SdrApp app;
+    CHECK(!app.paused.load());
+    app.pause.update([](auto& box) { box.checked = true; });
+    CHECK(app.paused.load());
+}
+
+TEST_CASE("changing the colormap repaints the waterfall panel") {
+    SdrApp app;
+    const auto before = app.waterfall_panel->revision.get();
+    app.cmap.update([](auto& d) { d.value = prism::plot::ColorMap::Magma; });
+    CHECK(app.waterfall_panel->revision.get() > before);
+}
+
+TEST_CASE("unsupported sizes are rejected and floor the row") {
+    CHECK(supported_size(2));
+    CHECK(supported_size(1024));
+    CHECK(supported_size(4096));
+    CHECK(!supported_size(1));
+    CHECK(!supported_size(3));
+    CHECK(!supported_size(3000));
+    CHECK(!supported_size(8192));
+
+    // In a debug build the assert in spectrum_row aborts before the fill runs, so the release
+    // fill is only exercised when asserts are compiled out.
+#ifdef NDEBUG
+    std::vector<std::complex<float>> iq(3000);
+    std::vector<float> row(3000);
+    spectrum_row(iq, row);
+    for (float v : row) CHECK(v == -200.0f);
+#endif
+}
+
+// Kept last: on a build where the switch hangs or corrupts the grid, this case kills the
+// whole binary and the cases after it would not run.
+TEST_CASE("switching source swaps the grid size and returns") {
+    SdrApp app;
+    app.start_producer();
+    CHECK(app.grid->bins() == kRadioBins);
+
+    // The switch must return: run it on a thread and let a watchdog abort the run if it does
+    // not finish within 2 s, so a stuck join cannot hang the whole suite.
+    std::atomic<bool> done{false};
+    std::atomic<bool> ok{true};
+    std::thread worker([&] {
+        app.source.update([](auto& d) { d.value = Source::Microphone; });
+        if (app.grid->bins() != kMicSamples / 2) ok = false;
+        app.source.update([](auto& d) { d.value = Source::Radio; });
+        if (app.grid->bins() != kRadioBins) ok = false;
+        done = true;
+    });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!done.load()) {
+        if (std::chrono::steady_clock::now() >= deadline) {
+            DOCTEST_FAIL("source switch did not return within 2 s");
+            std::quick_exit(1);
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    worker.join();
+    CHECK(ok.load());
 }
