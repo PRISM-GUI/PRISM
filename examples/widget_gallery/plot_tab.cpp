@@ -42,6 +42,7 @@ void fill_signal(prism::plot::PlotPanel& panel) {
 } // namespace
 
 void PlotTab::seed_waterfall_row(double x) {
+    radio_.skip_to(x);   // a row is one window of a stream that runs in real time
     radio_.next_block(iq_);
     prism_examples::sdr::spectrum_row(iq_, row_);
     grid_->push(row_, x);
@@ -52,8 +53,10 @@ PlotTab::PlotTab() {
                                                     -sample_rate / 2, sample_rate / waterfall_bins);
     iq_.resize(waterfall_bins);
     row_.resize(waterfall_bins);
-    for (std::size_t i = 0; i < waterfall_history; ++i) seed_waterfall_row(i * waterfall_row_dt);
-    grid_->drain();
+    for (std::size_t i = 0; i < waterfall_history; ++i) {
+        seed_waterfall_row(double(i) * waterfall_row_dt);
+        grid_->drain();   // the push queue holds fewer rows than the history
+    }
     next_x_ = waterfall_history * waterfall_row_dt;
     prism::plot::GridStyle style;
     style.orientation = prism::plot::GridOrientation::FrequencyX;   // a waterfall: newest row on top
