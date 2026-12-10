@@ -521,3 +521,24 @@ TEST_CASE("tooltip: a document tab shows its own tooltip, and a plain tab shows 
     CHECK_FALSE(overlay_has(*f.snap, "TIP a.py"));
     CHECK_FALSE(overlay_has(*f.snap, "TIP b.py"));
 }
+
+TEST_CASE("tooltip: sliding from one document tab to the next, without leaving the bar, waits again for the new one") {
+    TreeFixture<DocTabs> f;
+    f.model.open_doc("a.py");
+    f.model.open_doc("b.py");
+    f.frame();
+    auto a = text_at(*f.snap, "a.py!");
+    auto b = text_at(*f.snap, "b.py!");
+    REQUIRE(a.has_value());
+    REQUIRE(b.has_value());
+    f.move(*a);
+    f.frame();
+    f.wait_for_tooltip();
+    REQUIRE(overlay_has(*f.snap, "TIP a.py"));
+    f.move(*b);
+    f.frame();
+    CHECK_FALSE(overlay_has(*f.snap, "TIP a.py"));
+    CHECK_FALSE(overlay_has(*f.snap, "TIP b.py"));   // a fresh wait
+    f.wait_for_tooltip();
+    CHECK(overlay_has(*f.snap, "TIP b.py"));
+}

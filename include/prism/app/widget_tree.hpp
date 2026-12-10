@@ -256,9 +256,13 @@ public:
         std::string text;
     };
     [[nodiscard]] std::optional<TooltipHit> tooltip_resolve(WidgetId from, Point window_point) const;
+    // One widget can hold many tooltips (a tab bar): another text under the pointer is another
+    // target, so the delay starts over.
     void hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now) {
         auto hit = tooltip_resolve(id, at);
+        if (hit && hit->node == tooltip_.target && hit->text != tooltip_text_) set_tooltip({});
         set_tooltip(tooltip_hovered(tooltip_, hit ? hit->node : 0, hit.has_value(), at, now));
+        tooltip_text_ = hit ? std::move(hit->text) : std::string{};
     }
     void dismiss_tooltip() { set_tooltip(tooltip_dismissed(tooltip_)); }
     void tick_tooltip(TooltipState::clock::time_point now) { set_tooltip(tooltip_ticked(tooltip_, now)); }
@@ -585,6 +589,7 @@ private:
     std::vector<WidgetId> focus_order_;
     std::unordered_map<WidgetId, WidgetNode*> index_;
     TooltipState tooltip_;
+    std::string tooltip_text_;   // what the pointer last rested on: a shown one draws only while it matches
     bool tooltip_dirty_ = false;
     std::optional<Rect> popup_card_;   // see popup_card()
     // Working memory kept across publishes, so a publish with nothing new allocates nothing

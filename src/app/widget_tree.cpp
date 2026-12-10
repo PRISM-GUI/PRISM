@@ -697,7 +697,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
     if (show_blocks_) draw_block_outlines(root_, *snap);
     if (popup_owner() != 0) tooltip_ = tooltip_dismissed(tooltip_);   // e.g. a dialog the app opened
     if (tooltip_.shown) {
-        if (auto hit = tooltip_resolve(tooltip_.target, tooltip_.pointer); hit && !hit->text.empty())
+        if (auto hit = tooltip_resolve(tooltip_.target, tooltip_.pointer); hit && !hit->text.empty() && hit->text == tooltip_text_)
             draw_tooltip(snap->overlay, hit->text, tooltip_.pointer, snap->viewport, theme_);
     }
     if (dragging()) draw_drag(*snap);
