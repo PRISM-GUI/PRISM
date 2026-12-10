@@ -110,6 +110,15 @@ An IDE-style build console: 200,000 lines of process output into consoles that k
 
 <img src="../screenshots/task_runner.svg" alt="The task runner: a task list on the left and a console on the right" width="700"/>
 
+### SDR waterfall
+
+A software radio's spectrum over a scrolling waterfall.
+A producer thread computes the rows, and the plot keeps pace at 60 rows a second.
+Switch the source to your microphone and whistle.
+[`examples/sdr_waterfall/`](../../examples/sdr_waterfall/)
+
+<img src="../screenshots/sdr_waterfall.svg" alt="The SDR waterfall: a spectrum line above a waterfall with a sweeping carrier and short bursts" width="700"/>
+
 ### Perf lab
 
 A 100,000-row table and a 1,000,000-point plot under 1 kHz telemetry.

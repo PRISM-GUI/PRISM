@@ -10,7 +10,7 @@ set -euo pipefail
 builddir="${1:-builddir-wasm}"
 outdir="${2:-_site}"
 # page:screenshot (the system monitor's capture keeps its README name)
-examples=(widget_gallery:widget_gallery model_notes:model_notes model_system_monitor:system_monitor perf_lab:perf_lab model_lab_bench:lab_bench model_synth_rack:synth_rack model_data_studio:data_studio model_task_runner:task_runner)
+examples=(widget_gallery:widget_gallery model_notes:model_notes model_system_monitor:system_monitor perf_lab:perf_lab model_lab_bench:lab_bench model_synth_rack:synth_rack model_data_studio:data_studio model_task_runner:task_runner sdr_waterfall:sdr_waterfall)
 crdt_cards=''
 if [ "${PRISM_WEB_CRDT:-0}" = 1 ]; then
     examples+=(crdt_pair:)
