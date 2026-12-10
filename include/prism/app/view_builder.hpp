@@ -640,6 +640,7 @@ public:
         std::function<void(ViewBuilder&)> build;
         bool closable = false;
         std::function<void()> on_close{};   // closing runs it instead of keeping the panel aside
+        std::string tooltip{};   // its tab's tooltip; none if empty
     };
 
     // Panels for a list the app grows and shrinks, an editor's open files: each name is a
@@ -654,6 +655,7 @@ public:
     struct DockDocuments {
         List<std::string>* names = nullptr;   // closing a document's panel removes its name
         std::function<std::string(const std::string&)> title{};   // its tab's text; the name if none
+        std::function<std::string(const std::string&)> tooltip{};   // its tab's tooltip; none if empty
         std::function<void(ViewBuilder&, const std::string&)> build{};
         DockPanel start{};   // in the documents' place while none is open (no name: none)
         // The document used last: the dock sets it as the user picks a tab or opens one; the app
@@ -1352,10 +1354,17 @@ private:
             auto bar = node_leaf(field, tree_.next_id_);
             auto bar_build = bar.build_widget;
             auto names_ptr = state->tab_names;
-            bar.build_widget = [bar_build, names_ptr, closable = std::move(drag.closable),
+            auto tips_ptr = state->tab_tooltips;
+            bar.build_widget = [bar_build, names_ptr, tips_ptr, closable = std::move(drag.closable),
                                 close = std::move(drag.close), detach = std::move(drag.detach),
                                 auto_hide = std::move(drag.auto_hide), menu_tab = std::move(drag.menu_tab)](WidgetNode& wn) {
                 wn.tab_names = names_ptr;
+                wn.tab_tooltips = tips_ptr;
+                wn.tooltip_at = [tips_ptr](const WidgetNode& n, core::Point p) {
+                    if (!tips_ptr) return std::string{};
+                    auto i = tabs_detail::tab_at(n, p.x);
+                    return i && *i < tips_ptr->size() ? (*tips_ptr)[*i] : std::string{};
+                };
                 if (detach) wn.get_or_create<TabBarEditState>().detach = detach;
                 if (auto_hide) wn.get_or_create<TabBarEditState>().auto_hide = auto_hide;
                 if (menu_tab) wn.get_or_create<TabBarEditState>().menu_tab = menu_tab;
@@ -1408,21 +1417,37 @@ private:
         current_parent().children.push_back(std::move(tabs_node));
     }
 
-public:
     template <typename F>
         requires std::invocable<F, ViewBuilder&>
-    void tab(std::string_view name, F&& content_builder) {
+    void tab_push(std::string_view name, std::string tooltip, F&& content_builder) {
         if (!current_tabs_state_) return;
         probe_placed(content_builder);   // pages are built when shown: learn what they place now
         if (!current_tabs_state_->tab_names)
             current_tabs_state_->tab_names = std::make_shared<std::vector<std::string>>();
+        if (!current_tabs_state_->tab_tooltips)
+            current_tabs_state_->tab_tooltips = std::make_shared<std::vector<std::string>>();
         current_tabs_state_->tab_names->push_back(std::string(name));
+        current_tabs_state_->tab_tooltips->push_back(std::move(tooltip));
         current_tabs_state_->tab_node_builders.push_back(
             [&tree = tree_, cb = std::forward<F>(content_builder)]
             (Node& target) mutable {
                 ViewBuilder vb{tree, target};
                 cb(vb);
             });
+    }
+
+public:
+    // A page of the current tabs: `name` its tab's text, `content_builder` what it shows.
+    template <typename F>
+        requires std::invocable<F, ViewBuilder&>
+    void tab(std::string_view name, F&& content_builder) {
+        tab_push(name, std::string{}, std::forward<F>(content_builder));
+    }
+    // As tab(), but the tab also carries a tooltip (the file under a document tab, say).
+    template <typename F>
+        requires std::invocable<F, ViewBuilder&>
+    void tab(std::string_view name, std::string tooltip, F&& content_builder) {
+        tab_push(name, std::move(tooltip), std::forward<F>(content_builder));
     }
 
 #if __cpp_impl_reflection

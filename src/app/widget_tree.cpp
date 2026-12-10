@@ -256,6 +256,23 @@ void WidgetTree::update_hover(std::optional<WidgetId> id) {
     flip_visual_flag(hovered_id_, &WidgetVisualState::hovered, true);
 }
 
+std::optional<WidgetTree::TooltipHit> WidgetTree::tooltip_resolve(WidgetId from, Point window_point) const {
+    WidgetId id = from;
+    while (id != 0) {
+        auto it = index_.find(id);
+        if (it == index_.end()) break;
+        const auto& n = *it->second;
+        Point local = ui::place_of(n).to_local(window_point);
+        if (n.tooltip_at) {
+            auto text = n.tooltip_at(n, local);
+            if (!text.empty()) return TooltipHit{id, std::move(text)};
+        }
+        if (!n.tooltip.empty()) return TooltipHit{id, n.tooltip};
+        id = parent_of(id).value_or(0);
+    }
+    return std::nullopt;
+}
+
 [[nodiscard]] std::optional<TooltipState::clock::time_point> WidgetTree::next_wake() const {
     auto wake = tooltip_wake();
     if (rest_due_ && (!wake || *rest_due_ < *wake)) wake = rest_due_;
@@ -679,8 +696,10 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
     }
     if (show_blocks_) draw_block_outlines(root_, *snap);
     if (popup_owner() != 0) tooltip_ = tooltip_dismissed(tooltip_);   // e.g. a dialog the app opened
-    if (auto text = tooltip_of(tooltip_.target); tooltip_.shown && !text.empty())
-        draw_tooltip(snap->overlay, text, tooltip_.pointer, snap->viewport, theme_);
+    if (tooltip_.shown) {
+        if (auto hit = tooltip_resolve(tooltip_.target, tooltip_.pointer); hit && !hit->text.empty())
+            draw_tooltip(snap->overlay, hit->text, tooltip_.pointer, snap->viewport, theme_);
+    }
     if (dragging()) draw_drag(*snap);
 
     snap->dirty_widget_count = dirty_widgets;

@@ -877,7 +877,7 @@ static void bind_view(nb::module_& m) {
              "A section the user folds and unfolds: the handle's header, then content(vb), built only "
              "while it is open.")
         .def("dock", [](ViewBuilder& vb, nb::object h, nb::list panels, nb::object documents, nb::object document,
-                        nb::object title, nb::object start, nb::object current, nb::object tab_menu,
+                        nb::object title, nb::object tooltip, nb::object start, nb::object current, nb::object tab_menu,
                         nb::object on_tab_menu) {
                 if (!nb::isinstance<BoundDockLayout>(h))
                     throw nb::type_error("ViewBuilder.dock: needs a prism.dock_layout() handle");
@@ -886,9 +886,9 @@ static void bind_view(nb::module_& m) {
                 auto& layout = *nb::cast<BoundDockLayout&>(h).field;
                 auto menu = py_dock_tab_menu(std::move(tab_menu), std::move(on_tab_menu));
                 if (documents.is_none()) return vb.dock(layout, std::move(built), ViewBuilder::DockDocuments{}, std::move(menu));
-                vb.dock(layout, std::move(built), py_dock_documents(documents, document, title, start, current), std::move(menu));
+                vb.dock(layout, std::move(built), py_dock_documents(documents, document, title, tooltip, start, current), std::move(menu));
             }, nb::arg("handle"), nb::arg("panels"), nb::kw_only(), nb::arg("documents") = nb::none(),
-             nb::arg("document") = nb::none(), nb::arg("title") = nb::none(), nb::arg("start") = nb::none(),
+             nb::arg("document") = nb::none(), nb::arg("title") = nb::none(), nb::arg("tooltip") = nb::none(), nb::arg("start") = nb::none(),
              nb::arg("current") = nb::none(), nb::arg("tab_menu") = nb::none(), nb::arg("on_tab_menu") = nb::none(),
              "A dock: panels, a list of (name, title, fn) where fn(vb) places the panel's widgets, "
              "arranged as the layout handle says. The user drags tabs to move panels. documents: a "

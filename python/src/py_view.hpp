@@ -260,7 +260,7 @@ inline ViewBuilder::DockPanel py_dock_panel(nb::handle item) {
 
 // vb.dock's documents: a list_field() of names, each built by document(vb, name).
 inline ViewBuilder::DockDocuments py_dock_documents(nb::object documents, nb::object document, nb::object title,
-                                                    nb::object start, nb::object current) {
+                                                    nb::object tooltip, nb::object start, nb::object current) {
     if (!nb::isinstance<BoundList<std::string>>(documents))
         throw nb::type_error("ViewBuilder.dock: documents must be a list_field() of names (str)");
     if (!nb::isinstance<nb::callable>(document))
@@ -282,6 +282,15 @@ inline ViewBuilder::DockDocuments py_dock_documents(nb::object documents, nb::ob
             try { return nb::cast<std::string>(text->obj(nb::cast(name))); }
             catch (...) { report_python_callback_error(); }
             return name;
+        };
+    }
+    if (!tooltip.is_none()) {
+        auto tip = std::make_shared<PyHolder>(std::move(tooltip));
+        docs.tooltip = [tip](const std::string& name) -> std::string {
+            nb::gil_scoped_acquire gil;
+            try { return nb::cast<std::string>(tip->obj(nb::cast(name))); }
+            catch (...) { report_python_callback_error(); }
+            return {};
         };
     }
     if (!start.is_none()) docs.start = py_dock_panel(start);

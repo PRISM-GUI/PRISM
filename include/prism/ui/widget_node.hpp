@@ -80,6 +80,9 @@ struct WidgetNode {
     std::size_t kept_nodes = 0;   // layout nodes this subtree kept the last time it was walked
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
+    // A tooltip that varies by where the pointer is in the widget (a tab bar: the tab under it);
+    // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.
+    std::function<std::string(const WidgetNode&, core::Point)> tooltip_at{};
     std::optional<Framing> frame;           // a Row/Column's look around its content (ui/frame.hpp)
     bool focus_on_open = false;           // focused when the popup holding it opens
     // Null: always enabled. Otherwise read live: false greys the widget out and the tree gives
@@ -225,6 +228,7 @@ struct WidgetNode {
     const Theme* theme = nullptr;
     bool table_input_wired = false;
     std::shared_ptr<std::vector<std::string>> tab_names;
+    std::shared_ptr<std::vector<std::string>> tab_tooltips;   // per-tab tooltip, in lockstep with tab_names
     Height viewport_height{0};   // the window's size, set after each layout
     Width viewport_width{0};
     // Where the last layout drew it in the window, and at what zoom (a zoomed board's cards: its
@@ -297,6 +301,7 @@ struct PRISM_SHARED_TYPE VirtualListState {
 struct PRISM_SHARED_TYPE TabsState {
     PRISM_SHARED_TYPE_TAG
     std::shared_ptr<std::vector<std::string>> tab_names;
+    std::shared_ptr<std::vector<std::string>> tab_tooltips;   // per-tab tooltip, in lockstep with tab_names
     std::vector<std::function<void(Node&)>> tab_node_builders;
     std::function<size_t()> get_selected;
     size_t active_tab = std::numeric_limits<size_t>::max();

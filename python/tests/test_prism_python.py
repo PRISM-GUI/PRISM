@@ -4355,10 +4355,12 @@ def test_a_form_lines_up_its_labels_and_fields():
         body = prism.field("A body")
 
         def view(self, vb):
-            vb.form(lambda: (
-                vb.form_row("Title", self.title),
-                vb.form_row("Longer label", self.body),
-            ))
+            vb.form(
+                lambda: (
+                    vb.form_row("Title", self.title),
+                    vb.form_row("Longer label", self.body),
+                )
+            )
 
     texts = prism._texts(Dialog())
     assert "Title" in texts and "Longer label" in texts
@@ -4548,7 +4550,7 @@ def test_a_python_table_source_without_cell_choices_has_none(capfd):
             return "x"
 
     assert prism._table_cell_choices(Plain(), 0, 0) == []
-    assert capfd.readouterr().err == ""   # no method: nothing to report
+    assert capfd.readouterr().err == ""  # no method: nothing to report
 
 
 def test_a_cell_choices_returning_a_bare_str_has_none():
@@ -4805,7 +4807,9 @@ def test_a_toned_list_refuses_a_wrongly_shaped_row_with_a_type_error(row):
         Log().lines.replace_all([row])
 
     class Bad(prism.Model):
-        lines = prism.list_field([row if isinstance(row, tuple) else ("a", "error"), row])
+        lines = prism.list_field(
+            [row if isinstance(row, tuple) else ("a", "error"), row]
+        )
 
     with pytest.raises(TypeError):
         Bad().lines
@@ -5007,7 +5011,7 @@ def _check_expand_api(t, src):
     t.collapse(99)
     assert not t.is_expanded(99)
     t.collapse(1)
-    t.expand(3)   # a leaf: its ancestors open (reveal), the leaf itself does not
+    t.expand(3)  # a leaf: its ancestors open (reveal), the leaf itself does not
     assert t.is_expanded(1) and not t.is_expanded(3)
     assert [r.label for r in t.rows()] == ["n1", "n2", "n3"]
 
@@ -5086,7 +5090,9 @@ def test_a_closed_panel_stays_out_of_the_dock_until_shown_again():
     taking it out of the arrangement and listing it there; else the dock puts it back."""
     ide = _ide()
     assert ide.layout.closed == []
-    ide.layout.value = prism.dock_split(prism.dock_group("files"), prism.dock_group("editor"))
+    ide.layout.value = prism.dock_split(
+        prism.dock_group("files"), prism.dock_group("editor")
+    )
     ide.layout.closed = ["log"]
     assert ide.layout.closed == ["log"]
     assert "Log" not in prism._texts(ide)
@@ -5101,7 +5107,13 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
     assert ide.layout.auto_hidden == []
     assert ide.layout.auto_open == ""
     ide.layout.value = prism.dock_group("editor", "log")
-    files = {"name": "files", "side": "left", "size": 0.0, "mates": ["log"], "beside": "editor"}
+    files = {
+        "name": "files",
+        "side": "left",
+        "size": 0.0,
+        "mates": ["log"],
+        "beside": "editor",
+    }
     ide.layout.auto_hidden = [files]
     assert ide.layout.auto_hidden == [files]
     texts = prism._texts(ide)
@@ -5110,8 +5122,12 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
     ide.layout.auto_open = "files"
     assert ide.layout.auto_open == "files"
     assert "FILES" in prism._texts(ide)
-    ide.layout.auto_hidden = [{"name": "log", "side": "bottom"}]  # size and mates: defaults
-    assert ide.layout.auto_hidden == [{"name": "log", "side": "bottom", "size": 0.0, "mates": [], "beside": ""}]
+    ide.layout.auto_hidden = [
+        {"name": "log", "side": "bottom"}
+    ]  # size and mates: defaults
+    assert ide.layout.auto_hidden == [
+        {"name": "log", "side": "bottom", "size": 0.0, "mates": [], "beside": ""}
+    ]
     with pytest.raises(ValueError):
         ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
 
@@ -5129,10 +5145,14 @@ def test_floating_panel_places_round_trip_and_stay_for_floating_panels():
     prism._texts(ide)
     assert ide.layout.places == [place]  # the dock kept it: the panel floats
     ide.layout.places = [{"name": "log"}]  # all but the name: the defaults
-    assert ide.layout.places == [{"name": "log", "x": 0.0, "y": 0.0, "width": 320.0, "height": 240.0}]
+    assert ide.layout.places == [
+        {"name": "log", "x": 0.0, "y": 0.0, "width": 320.0, "height": 240.0}
+    ]
 
 
 def test_a_dock_gives_each_open_document_a_panel_of_its_own():
+    tips_asked = []
+
     class Editor(prism.Model):
         files = prism.field("FILES")
         start = prism.field("OPEN A FILE")
@@ -5149,6 +5169,7 @@ def test_a_dock_gives_each_open_document_a_panel_of_its_own():
                 documents=self.opened,
                 document=lambda p, name: p.text_view(self.docs[name]),
                 title=lambda name: name.upper(),
+                tooltip=lambda name: tips_asked.append(name) or f"/home/{name}",
                 start=("start", "Start", lambda p: p.widget(self.start)),
                 current=self.current,
             )
@@ -5159,7 +5180,9 @@ def test_a_dock_gives_each_open_document_a_panel_of_its_own():
     with prism.headless(m) as app:
         m.opened.push("a.py")
         m.opened.push("b.py")
-        app.wait_until(lambda: m.layout.value["parts"][1]["panels"] == ["a.py", "b.py"], 5)
+        app.wait_until(
+            lambda: m.layout.value["parts"][1]["panels"] == ["a.py", "b.py"], 5
+        )
         app.wait_until(lambda: m.current.value == "b.py", 5)
         m.current.value = "a.py"
         app.wait_until(lambda: m.layout.value["parts"][1]["active"] == 0, 5)
@@ -5168,6 +5191,9 @@ def test_a_dock_gives_each_open_document_a_panel_of_its_own():
         app.wait_until(lambda: m.current.value == "b.py", 5)
     texts = prism._texts(m)
     assert "B.PY" in texts and "TEXT OF b.py" in texts and "OPEN A FILE" not in texts
+    assert {"a.py", "b.py"} <= set(
+        tips_asked
+    )  # the tooltip keyword reached each document tab
 
 
 def test_a_dock_tab_menu_asks_the_app_for_the_tab_a_right_click_is_on():
@@ -5176,12 +5202,17 @@ def test_a_dock_tab_menu_asks_the_app_for_the_tab_a_right_click_is_on():
     class Ide(prism.Model):
         files = prism.field("FILES")
         log = prism.field("LOG")
-        layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"), prism.dock_group("log")))
+        layout = prism.dock_layout(
+            prism.dock_split(prism.dock_group("files"), prism.dock_group("log"))
+        )
 
         def view(self, vb):
             vb.dock(
                 self.layout,
-                [("files", "Files", lambda p: p.widget(self.files)), ("log", "Log", lambda p: p.widget(self.log))],
+                [
+                    ("files", "Files", lambda p: p.widget(self.files)),
+                    ("log", "Log", lambda p: p.widget(self.log)),
+                ],
                 tab_menu=lambda name: asked.append(name) or ["Copy path", "-", "Pin"],
                 on_tab_menu=lambda name, item: None,
             )
@@ -5461,14 +5492,19 @@ def test_a_code_editor_with_a_preview_shows_it_beside_and_its_button_hides_it():
         shown = prism.field(True)
 
         def view(self, vb):
-            vb.code_editor(self.source, "markdown",
-                           preview=lambda p: p.text_view(self.rendered, follow_editor=True),
-                           preview_shown=self.shown)
+            vb.code_editor(
+                self.source,
+                "markdown",
+                preview=lambda p: p.text_view(self.rendered, follow_editor=True),
+                preview_shown=self.shown,
+            )
 
     page = Page()
     texts = prism._texts(page)
     assert "Preview" in texts
-    assert texts.count("Some text") == 2  # the editor's line and the preview's paragraph
+    assert (
+        texts.count("Some text") == 2
+    )  # the editor's line and the preview's paragraph
     page.shown.value = False
     texts = prism._texts(page)
     assert "Preview" in texts
@@ -5814,7 +5850,7 @@ def test_document_replace_each_replaces_ranges_given_in_any_order():
             m.doc.replace_each([((0, 0), (0, 2))], "a\nb")
         with pytest.raises(ValueError, match="line break"):
             m.doc.replace_all("go", "a\nb")
-        assert m.doc.text == "go(x)\ngo(y)  # rerun"   # a refused list changes nothing
+        assert m.doc.text == "go(x)\ngo(y)  # rerun"  # a refused list changes nothing
 
 
 def test_document_replace_takes_a_range_across_lines():
@@ -5872,7 +5908,12 @@ def test_document_line_changes_take_added_modified_deleted():
     m = M()
     with prism.headless(m) as app:
         m.doc.set_line_changes([(0, 1, "added"), (1, 1, "modified"), (3, 0, "deleted")])
-        app.wait_until(lambda: m.doc.line_changes == [(0, 1, "added"), (1, 1, "modified"), (3, 0, "deleted")])
+        app.wait_until(
+            lambda: (
+                m.doc.line_changes
+                == [(0, 1, "added"), (1, 1, "modified"), (3, 0, "deleted")]
+            )
+        )
         with pytest.raises(ValueError, match="added, modified or deleted"):
             m.doc.set_line_changes([(0, 1, "moved")])
         m.doc.set_line_changes([])
@@ -6283,15 +6324,31 @@ def test_document_gutter_marks_carry_an_app_tag_through_edits():
     m = M()
     m.doc.observe_gutter_marks(seen.append)
     with prism.headless(m) as app:
-        m.doc.set_gutter_marks([(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint")])
-        assert m.doc.gutter_marks() == [(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint", None)]
+        m.doc.set_gutter_marks(
+            [(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint")]
+        )
+        assert m.doc.gutter_marks() == [
+            (1, "breakpoint", 10),
+            (2, "logpoint", 20),
+            (3, "breakpoint", None),
+        ]
         m.doc.replace((0, 0), (0, 0), "zero\n")
         app.wait_until(lambda: seen)
-        assert seen[-1] == [(2, "breakpoint", 10), (3, "logpoint", 20), (4, "breakpoint", None)]
-        m.doc.replace((1, 0), (2, 0), "")   # the unmarked line "one" goes; "two" keeps its dot
+        assert seen[-1] == [
+            (2, "breakpoint", 10),
+            (3, "logpoint", 20),
+            (4, "breakpoint", None),
+        ]
+        m.doc.replace(
+            (1, 0), (2, 0), ""
+        )  # the unmarked line "one" goes; "two" keeps its dot
         app.wait_until(lambda: len(seen) == 2)
-        assert m.doc.gutter_marks() == [(1, "breakpoint", 10), (2, "logpoint", 20), (3, "breakpoint", None)]
-        m.doc.replace((1, 0), (2, 0), "")   # now the marked line "two" itself goes
+        assert m.doc.gutter_marks() == [
+            (1, "breakpoint", 10),
+            (2, "logpoint", 20),
+            (3, "breakpoint", None),
+        ]
+        m.doc.replace((1, 0), (2, 0), "")  # now the marked line "two" itself goes
         app.wait_until(lambda: len(seen) == 3)
         assert m.doc.gutter_marks() == [(1, "logpoint", 20), (2, "breakpoint", None)]
 
@@ -6348,7 +6405,12 @@ def test_code_editor_read_only_with_a_preview_is_refused(capfd):
         doc = prism.document("alpha")
 
         def view(self, vb):
-            vb.code_editor(self.doc, "markdown", preview=lambda v: v.text_view(self.doc), read_only=True)
+            vb.code_editor(
+                self.doc,
+                "markdown",
+                preview=lambda v: v.text_view(self.doc),
+                read_only=True,
+            )
 
     prism._texts(M())
     assert "read_only cannot be combined with preview" in capfd.readouterr().err
@@ -6543,12 +6605,12 @@ def test_text_set_by_the_program_puts_the_caret_at_its_end():
     m = Form()
     with prism.headless(m) as app:
         app.press_keys(["Tab"])
-        m.query.value = ">"   # the palette opens with its prompt typed
+        m.query.value = ">"  # the palette opens with its prompt typed
         app.type_text("ping")
         app.wait_until(lambda: m.query.value.endswith("g"), 5)
         assert m.query.value == ">ping"
         app.press_keys(["Left", "Left"])
-        app.type_text("x")   # the user's own caret is kept
+        app.type_text("x")  # the user's own caret is kept
         app.wait_until(lambda: m.query.value != ">ping", 5)
         assert m.query.value == ">pixng"
 
@@ -6596,7 +6658,9 @@ def test_tree_enter_activates_the_selected_row():
     b = Browser()
     opened = []
     b.nodes.observe_activate(opened.append)
-    b.nodes.selected = 1   # Enter activates the current row; there is none until one is picked
+    b.nodes.selected = (
+        1  # Enter activates the current row; there is none until one is picked
+    )
     prism._press_keys(b, ["Tab", "Enter"])
     assert opened == [1]
 
@@ -6608,7 +6672,15 @@ def test_a_list_under_a_field_in_a_popup_shows_its_rows():
         results = prism.list_field(["alpha.py", "beta.py"])
 
         def view(self, vb):
-            vb.popup(self.chooser, lambda vb: vb.vstack(lambda: (vb.widget(self.query), vb.list(self.results, selectable=True))))
+            vb.popup(
+                self.chooser,
+                lambda vb: vb.vstack(
+                    lambda: (
+                        vb.widget(self.query),
+                        vb.list(self.results, selectable=True),
+                    )
+                ),
+            )
 
     m = Chooser()
     m.chooser.open = True
@@ -6672,7 +6744,9 @@ def test_watch_skip_keeps_a_folder_quiet(tmp_path):
     root = tmp_path.resolve()
     (root / "build").mkdir()
     seen = []
-    watcher = prism.watch(root, seen.extend, skip=lambda folder: folder.endswith("build"), batch=0.03)
+    watcher = prism.watch(
+        root, seen.extend, skip=lambda folder: folder.endswith("build"), batch=0.03
+    )
     try:
         (root / "build" / "out.o").write_text("x")
         (root / "kept.c").write_text("x")
@@ -6697,7 +6771,7 @@ def test_watch_stop_returns_while_a_callback_holds_the_gil(tmp_path):
     (root / "a.txt").write_text("x")
     assert entered.wait(5)
     start = time.monotonic()
-    watcher.stop()   # the callback needs the GIL to finish: stop must not hold it while joining
+    watcher.stop()  # the callback needs the GIL to finish: stop must not hold it while joining
     assert time.monotonic() - start < 3
 
 
@@ -6709,7 +6783,7 @@ def test_watch_dropped_from_its_own_callback(tmp_path):
     done = threading.Event()
 
     def drop(_changes):
-        holder.pop("watcher", None)   # the last reference, on the watcher's own thread
+        holder.pop("watcher", None)  # the last reference, on the watcher's own thread
         done.set()
 
     holder["watcher"] = prism.watch(root, drop, batch=0.01)
@@ -6727,7 +6801,9 @@ def test_watch_can_poll(tmp_path):
     seen = []
     watcher = prism.watch(root, seen.extend, poll=0.02, batch=0.03)
     try:
-        assert watcher.watched_folders() == 1   # polling: one walk of the tree, no watch per folder
+        assert (
+            watcher.watched_folders() == 1
+        )  # polling: one walk of the tree, no watch per folder
         (root / "a.txt").write_text("x")
         assert _wait(lambda: (str(root / "a.txt"), "created") in seen)
     finally:
@@ -6741,7 +6817,7 @@ def test_watch_reports_a_name_that_is_not_utf8(tmp_path):
     seen = []
     watcher = prism.watch(root, seen.extend, batch=0.03)
     try:
-        bad = os.path.join(os.fsencode(root), b"caf\xe9.txt")   # Latin-1, not UTF-8
+        bad = os.path.join(os.fsencode(root), b"caf\xe9.txt")  # Latin-1, not UTF-8
         try:
             with open(bad, "wb") as f:
                 f.write(b"x")
@@ -6750,7 +6826,10 @@ def test_watch_reports_a_name_that_is_not_utf8(tmp_path):
         good = root / "next.txt"
         good.write_text("x")
         assert _wait(lambda: (str(good), "created") in seen)
-        assert (os.fsdecode(bad), "created") in seen   # the same bytes back through os.fsencode
+        assert (
+            os.fsdecode(bad),
+            "created",
+        ) in seen  # the same bytes back through os.fsencode
     finally:
         watcher.stop()
 
@@ -6773,9 +6852,13 @@ def test_an_unstopped_watcher_lets_python_exit(tmp_path):
                 time.sleep(0.005)
         threading.Thread(target=keep_writing, daemon=True).start()
         started.wait(5)
-        """)   # exits with the watcher running, a callback in flight and more due
-    result = subprocess.run([sys.executable, "-c", script], timeout=30, capture_output=True,
-                            env={**__import__("os").environ})
+        """)  # exits with the watcher running, a callback in flight and more due
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        timeout=30,
+        capture_output=True,
+        env={**__import__("os").environ},
+    )
     assert result.returncode == 0, result.stderr.decode()
 
 

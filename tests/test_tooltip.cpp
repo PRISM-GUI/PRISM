@@ -178,6 +178,8 @@ TEST_CASE("tooltip: near the bottom edge it flips above the pointer; near the ri
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
+#include <prism/ui/dock.hpp>
+#include <map>
 
 using prism::app::WidgetTree;
 using prism::app::widget_detail::route_event;
@@ -452,4 +454,70 @@ TEST_CASE("tooltip in a tree: declared for a field, then placed by a stack") {
     f.move(f.centre_of_widget_with("Write the file to disk"));
     f.wait_for_tooltip();
     CHECK(overlay_has(*f.snap, "Write the file to disk"));
+}
+
+namespace {
+// Where a piece of drawn text sits (a tab's title in the bar), so a test can hover it.
+std::optional<Point> text_at(const SceneSnapshot& snap, std::string_view text) {
+    for (auto& dl : snap.draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->origin;
+    return std::nullopt;
+}
+}
+
+namespace {
+// A dock of documents: each open file is a closable tab; its tooltip is the file's own text.
+struct DocTabs {
+    Field<Label<>> files{{"FILES"}};
+    std::map<std::string, Field<Label<>>> body;
+    List<std::string> open;
+    Field<DockLayout> layout{{dock_split(true, {dock_group({"files"}), dock_group({"start"})})}};
+    void open_doc(const std::string& n) {
+        body.try_emplace(n, Label<>{"BODY " + n});
+        open.push_back(n);
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout,
+                {{"files", "Files", [&](auto& p) { p.widget(files); }}},
+                {.names = &open,
+                 .title = [](const std::string& n) { return n + "!"; },
+                 .tooltip = [](const std::string& n) { return "TIP " + n; },
+                 .build = [&](auto& p, const std::string& n) { p.widget(body.at(n)); },
+                 .start = {"start", "Start", [](auto&) {}}});
+    }
+};
+}
+
+TEST_CASE("tooltip: a document tab shows its own tooltip, and a plain tab shows none") {
+    TreeFixture<DocTabs> f;
+    f.model.open_doc("a.py");
+    f.model.open_doc("b.py");
+    f.frame();
+    auto a = text_at(*f.snap, "a.py!");
+    auto b = text_at(*f.snap, "b.py!");
+    auto files = text_at(*f.snap, "Files");
+    REQUIRE(a.has_value());
+    REQUIRE(b.has_value());
+    REQUIRE(files.has_value());
+    // Rest on a tab: after the delay its own tooltip shows.
+    f.move(*a);
+    f.frame();
+    CHECK_FALSE(overlay_has(*f.snap, "TIP a.py"));   // not yet
+    f.wait_for_tooltip();
+    CHECK(overlay_has(*f.snap, "TIP a.py"));
+    // Leave the bar (onto the body) and it hides; resting on the other tab shows its own.
+    f.move(Point{X{200}, Y{290}});
+    f.frame();
+    CHECK_FALSE(overlay_has(*f.snap, "TIP a.py"));
+    f.move(*b);
+    f.frame();
+    CHECK_FALSE(overlay_has(*f.snap, "TIP b.py"));   // fresh wait
+    f.wait_for_tooltip();
+    CHECK(overlay_has(*f.snap, "TIP b.py"));
+    // The fixed "Files" panel has no tooltip.
+    f.move(*files);
+    f.frame();
+    CHECK_FALSE(overlay_has(*f.snap, "TIP a.py"));
+    CHECK_FALSE(overlay_has(*f.snap, "TIP b.py"));
 }

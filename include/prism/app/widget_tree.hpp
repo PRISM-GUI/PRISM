@@ -249,8 +249,16 @@ public:
         auto it = index_.find(id);
         return it == index_.end() ? std::string_view{} : std::string_view{it->second->tooltip};
     }
+    // The tooltip under `from` at window point `window_point`: the nearest node up the tree whose
+    // point-dependent `tooltip_at` (a tab bar: the tab under it) or whole `tooltip` names one.
+    struct TooltipHit {
+        WidgetId node;
+        std::string text;
+    };
+    [[nodiscard]] std::optional<TooltipHit> tooltip_resolve(WidgetId from, Point window_point) const;
     void hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now) {
-        set_tooltip(tooltip_hovered(tooltip_, id, !tooltip_of(id).empty(), at, now));
+        auto hit = tooltip_resolve(id, at);
+        set_tooltip(tooltip_hovered(tooltip_, hit ? hit->node : 0, hit.has_value(), at, now));
     }
     void dismiss_tooltip() { set_tooltip(tooltip_dismissed(tooltip_)); }
     void tick_tooltip(TooltipState::clock::time_point now) { set_tooltip(tooltip_ticked(tooltip_, now)); }

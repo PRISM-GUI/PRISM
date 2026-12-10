@@ -247,7 +247,7 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
             for (auto& name : node.panels) {
                 auto& p = panel(where.panels, name);
                 auto key = panel_key(dock_id, name);
-                vb.tab(p.title, [build = p.build, key](ViewBuilder& inner) {
+                vb.tab(p.title, p.tooltip, [build = p.build, key](ViewBuilder& inner) {
                     inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
                 });
             }
@@ -315,7 +315,7 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
     };
     vb.card([&] {
         vb.tabs(bar, [&] {
-            vb.tab(p.title, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
+            vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
                 inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
             });
         }, {.source = [dock_id, name, inset](std::size_t, Point at) {
@@ -403,7 +403,7 @@ inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const st
         auto entry = *std::ranges::find(layout.get().auto_hidden, name, &AutoHidden::name);
         with_grip(vb, state, layout, entry, [&] { vb.card([&] {
             vb.tabs(bar, [&] {
-                vb.tab(p.title, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
+                vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
                     inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
                 });
             }, {.closable = [closable = p.closable](std::size_t) { return closable; },
@@ -589,7 +589,8 @@ inline DockPanel document_panel(const std::shared_ptr<DockDocuments>& docs, cons
                 auto& list = *docs->names;
                 auto it = std::ranges::find(list, name);
                 if (it != list.end()) list.erase(static_cast<std::size_t>(it - list.begin()));
-            }};
+            },
+            .tooltip = docs->tooltip ? docs->tooltip(name) : std::string{}};
 }
 
 // Where a new document goes: beside the one used last, else the last opened still docked, else
