@@ -1422,15 +1422,9 @@ class _ListDescriptor(_Descriptor):
         vals = self.default
         if self.toned or any(isinstance(v, tuple) for v in vals):
             if not all(isinstance(v, tuple) for v in vals):
-                raise TypeError(
-                    "prism.list_field(): rows are all (text, tone) tuples or none are"
-                )
-            if not all(
-                len(v) == 2 and all(isinstance(x, str) for x in v) for v in vals
-            ):
-                raise TypeError(
-                    "prism.list_field(): toned rows are (text, tone) tuples of str"
-                )
+                raise TypeError("prism.list_field(): rows are all (text, tone) tuples or none are")
+            if not all(len(v) == 2 and all(isinstance(x, str) for x in v) for v in vals):
+                raise TypeError("prism.list_field(): toned rows are (text, tone) tuples of str")
             h = instance._add_list_toned_internal(vals)
         elif not vals:
             h = instance._add_list_str_internal([])  # default empty str list
@@ -1899,9 +1893,7 @@ def project_template_dir():
 
     folder = pathlib.Path(__file__).parent / "project_templates"
     if not (folder / "copier.yml").is_file():
-        raise FileNotFoundError(
-            f"PRISM's project templates are not installed (looked in {folder})"
-        )
+        raise FileNotFoundError(f"PRISM's project templates are not installed (looked in {folder})")
     return folder
 
 
