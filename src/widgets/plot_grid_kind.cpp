@@ -191,30 +191,44 @@ std::shared_ptr<const Image> new_image(GridDrawCache& c)
     return *img;
 }
 
-// Shows the texels: rewrites in place an image nobody else holds (dirty: the rows changed since
-// it was last written), else makes one (the first frames, a resize, every image held).
+// `i` was just written: it becomes the most recent.
+void to_front(std::array<std::size_t, 4>& w, std::size_t i)
+{
+    for (std::size_t k = 0; k < w.size(); ++k)
+        if (w[k] == i) {
+            for (std::size_t j = k; j-- > 0;) w[j + 1] = w[j];
+            w[0] = i;
+            return;
+        }
+}
+
+// Shows the texels: rewrites in place the most recently written image nobody else holds (dirty:
+// the rows changed since it was last written), else makes one (the first frames, a resize, every
+// image held). The newest first keeps the rotation short: with one earlier frame held, two
+// images alternate and are never idle two frames, so the backend's textures survive.
 // simplify: the texels are logical pixels; at 2x they are upscaled (filtered) by the backend.
 // One texel per device pixel needs the device scale in the canvas, which the widget tree does
 // not pass down yet.
 void show_texels(GridDrawCache& c, std::pair<int, int> changed)
 {
     for (auto& b : c.buffers) b.pending = merged(b.pending, changed);
-    const std::size_t n = c.buffers.size();
-    for (std::size_t k = 1; k <= n; ++k) {   // the oldest written first, the one just shown last
-        const std::size_t i = (c.shown + k) % n;
+    for (std::size_t k = 0; k < c.written.size(); ++k) {
+        const std::size_t i = c.written[k];
         GridDrawCache::Buffer& b = c.buffers[i];
         if (!fits(b.image, c.lattice)) continue;
         const bool wrote = Image::rewrite(b.image, b.pending.first, b.pending.second, [&](std::span<std::uint8_t> px) {
             copy_rows(px, c.rgba, c.lattice.cols, b.pending);
         });
         if (!wrote) continue;
+        to_front(c.written, i);
         b.pending = {0, 0};
         c.shown = i;
         return;
     }
     const auto unfit = std::ranges::find_if(c.buffers, [&](const auto& b) { return !fits(b.image, c.lattice); });
-    const std::size_t spare = unfit != c.buffers.end() ? std::size_t(unfit - c.buffers.begin()) : (c.shown + 1) % n;
+    const std::size_t spare = unfit != c.buffers.end() ? std::size_t(unfit - c.buffers.begin()) : (c.shown + 1) % c.buffers.size();
     c.buffers[spare] = {new_image(c), {0, 0}};
+    to_front(c.written, spare);
     c.shown = spare;
 }
 

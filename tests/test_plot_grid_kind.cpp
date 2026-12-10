@@ -8,6 +8,7 @@
 #include <deque>
 #include <limits>
 #include <optional>
+#include <set>
 #include <thread>
 #include <vector>
 
@@ -894,6 +895,36 @@ TEST_CASE("a following waterfall makes no image in steady state while three earl
     }
     CHECK(warm <= 4);
     CHECK(wf.cache.images_made == warm);
+}
+
+// A steady waterfall with one earlier frame held rewrites the newest free image first, so the
+// rotation stays at two images: each is drawn every other frame and the backend's textures
+// (evicted after two idle frames) survive it.
+TEST_CASE("a following waterfall keeps a short rotation while one earlier frame holds its image")
+{
+    Waterfall wf{.bins = 8, .history = 100, .style = {}, .w = 60, .h = 40};
+    wf.push(30);
+    std::deque<DrawList> held;
+    for (int frame = 0; frame < 10; ++frame) {   // hold two earlier frames: the pool grows past two
+        wf.push(1);
+        DrawList dl;
+        wf.kind.draw(dl, wf.view(), Theme{}, wf.cache);
+        held.push_back(std::move(dl));
+        if (held.size() > 2) held.pop_front();
+    }
+    REQUIRE(wf.cache.images_made >= 3);
+    held.clear();
+    std::set<const Image*> shown;
+    for (int frame = 0; frame < 50; ++frame) {   // steady state: only the previous frame holds
+        wf.push(1);
+        DrawList dl;
+        wf.kind.draw(dl, wf.view(), Theme{}, wf.cache);
+        REQUIRE(image_holds(wf.cache));
+        if (frame >= 30) shown.insert(wf.cache.image().get());
+        held.push_back(std::move(dl));
+        if (held.size() > 1) held.pop_front();
+    }
+    CHECK(shown.size() <= 2);
 }
 
 TEST_CASE("set_grid_style repaints the plot by itself")
