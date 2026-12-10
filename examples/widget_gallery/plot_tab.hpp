@@ -38,10 +38,12 @@ struct PlotTab {
     void canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const prism::ui::WidgetNode& node);
     void view(prism::app::ViewBuilder& vb);   // plot_tab.cpp
     void attach(prism::app::AppContext& ctx);
+    void set_shown(bool shown);   // the gallery calls it when the tab shows or hides
 
 private:
     void update();
     void seed_waterfall_row(double x);
+    void ensure_clock();
     bool waterfall_tick(prism::ui::AnimationClock::time_point now);
     std::shared_ptr<prism::plot::LiveGrid> grid_;
     prism_examples::sdr::RadioSource radio_;
@@ -49,6 +51,8 @@ private:
     std::vector<float> row_;
     prism::ui::AnimationClock* clock_ = nullptr;
     prism::ui::AnimationClock::time_point start_{};
+    std::uint64_t clock_id_ = 0;
+    bool clock_running_ = false;
     double next_x_ = 0.0;
 };
 

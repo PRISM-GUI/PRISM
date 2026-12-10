@@ -25,6 +25,7 @@ using namespace prism;
 struct Gallery {
     static constexpr std::array<const char*, 12> tab_names{
         "Controls", "Catalog", "Text", "Code", "Document", "Data", "Plot", "Popups", "Docking", "Build your own", "Orbit", "Nodes"};
+    static constexpr std::size_t plot_tab = 6;   // the tab whose waterfall runs the gallery's clock
 
     core::Field<ui::Menu> file_menu{{.title = "&File", .items = {
         {.text = "&Open…", .shortcut = {ui::keys::o, ui::mods::ctrl}, .icon = gallery::icon("folder.svg")},
@@ -65,6 +66,7 @@ struct Gallery {
         wire.on(save_tool, [this](const ui::Button&) { popups.choose(app::FileDialogKind::Save); });
         wire.on(tabs, [this](const ui::TabBar<>& t) {
             status.set({tab_names[std::min(t.selected, tab_names.size() - 1)]});
+            plot.set_shown(t.selected == plot_tab);
         });
         wire.on(view_menu, [this](const ui::Menu& m) {
             if (m.chosen) tabs.set({.selected = *m.chosen});

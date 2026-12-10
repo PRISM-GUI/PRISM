@@ -99,7 +99,25 @@ void PlotTab::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, cons
 void PlotTab::attach(prism::app::AppContext& ctx) {
     clock_ = &ctx.clock();
     start_ = prism::ui::AnimationClock::clock::now();
-    clock_->add([this](prism::ui::AnimationClock::time_point now) { return waterfall_tick(now); });
+}
+
+// The waterfall has work every tick, so the clock never removes it on its own: the gallery adds
+// it when the tab shows and removes it when it hides.
+void PlotTab::set_shown(bool shown) {
+    if (shown) {
+        ensure_clock();
+        return;
+    }
+    if (clock_running_) {
+        clock_->remove(clock_id_);
+        clock_running_ = false;
+    }
+}
+
+void PlotTab::ensure_clock() {
+    if (!clock_ || clock_running_) return;
+    clock_running_ = true;
+    clock_id_ = clock_->add([this](prism::ui::AnimationClock::time_point now) { return waterfall_tick(now); });
 }
 
 bool PlotTab::waterfall_tick(prism::ui::AnimationClock::time_point now) {
