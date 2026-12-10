@@ -321,6 +321,39 @@ TEST_CASE("a card without a subtitle draws header-only, shorter than one with a 
     CHECK(no_sub->extent.h.raw() < with_sub->extent.h.raw());
 }
 
+TEST_CASE("a link carries a weight: stored, replaced on relink, clamped to 1, zero when unlinked") {
+    nodes::Diagram d;
+    const auto a = d.add({.title = "a", .at = P(20, 20)});
+    const auto b = d.add({.title = "b", .at = P(300, 20)});
+    CHECK(d.weight(a, b) == 0);
+    d.link(a, b);
+    CHECK(d.weight(a, b) == 1);   // the default
+    d.link(a, b, 5);
+    CHECK(d.weight(a, b) == 5);
+    d.link(a, b, 2);              // relinking replaces the weight, it is still one link
+    CHECK(d.weight(a, b) == 2);
+    d.link(a, b, -3);
+    CHECK(d.weight(a, b) == 1);   // under 1 is stored as 1
+    CHECK(d.weight(b, a) == 0);   // the other way round is not linked
+}
+
+TEST_CASE("a heavy link draws thicker than a light one, and relinking keeps one wire") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.parse, 16);
+    f.m.diagram.link(f.m.load, f.m.run);
+    f.frame();
+    std::vector<float> widths;
+    for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
+    std::sort(widths.begin(), widths.end());
+    CHECK(widths == std::vector<float>{2.f, 8.f});   // weight 1, and weight 16 capped at 4x the base
+    f.m.diagram.link(f.m.load, f.m.run, 4);          // relink: replace the weight, not the wire
+    f.frame();
+    widths.clear();
+    for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
+    std::sort(widths.begin(), widths.end());
+    CHECK(widths == std::vector<float>{6.f, 8.f});
+}
+
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
 template <class D> concept ExposesGraph = requires(D& d) { d.graph(); };
 template <class D> concept ExposesLinks = requires(D& d) { d.links(); };

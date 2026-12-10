@@ -16,6 +16,7 @@ struct TidySpacing {
 
 struct TidyLink {
     NodeId from, to;
+    int weight = 1;   // how thick the board draws the link; the layout ignores it
 };
 
 // What tidy lays out: plain wiring, with no ports and no positions.

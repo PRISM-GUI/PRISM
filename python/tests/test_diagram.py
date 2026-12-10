@@ -38,6 +38,20 @@ def test_add_link_cards_round_trip():
     assert diagram.cards() == []
 
 
+def test_a_link_carries_a_weight_that_replaces_on_relink_and_clamps_at_one():
+    diagram = prism.Diagram()
+    a = diagram.add(title="f")
+    b = diagram.add(title="g")
+    assert diagram.weight(a, b) == 0  # not linked
+    diagram.link(a, b)
+    assert diagram.weight(a, b) == 1  # the default
+    diagram.link(a, b, weight=3)
+    assert diagram.weight(a, b) == 3  # relinking replaces, still one link
+    diagram.link(a, b, weight=0)
+    assert diagram.weight(a, b) == 1  # under 1 is stored as 1
+    assert diagram.weight(b, a) == 0  # the other way round is not linked
+
+
 def test_a_card_tooltip_shows_when_the_pointer_rests_on_it():
     diagram = prism.Diagram()
     diagram.add(title="f", tooltip="F TIP", at=(20, 20))

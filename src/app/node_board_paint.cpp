@@ -139,27 +139,37 @@ float spread(const std::vector<nodes::TidyLink>& kept, std::size_t i, const auto
     return static_cast<float>(rank + 1) / static_cast<float>(n + 1);
 }
 
+struct LinkRun {
+    core::Point from, to;
+    int weight;
+};
+
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge,
 // spread down each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
 // simplify: every link ranks against its card's other links on every paint, O(links * links); a
 // call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
-std::vector<std::pair<core::Point, core::Point>> link_ends(const std::vector<nodes::TidyLink>& links,
-                                                           const std::map<nodes::NodeId, core::Rect>& rects) {
+std::vector<LinkRun> link_ends(const std::vector<nodes::TidyLink>& links,
+                               const std::map<nodes::NodeId, core::Rect>& rects) {
     std::vector<nodes::TidyLink> kept;
     std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::TidyLink& l) {
         return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
     });
-    std::vector<std::pair<core::Point, core::Point>> out;
+    std::vector<LinkRun> out;
     for (std::size_t i = 0; i < kept.size(); ++i) {
         const auto& l = kept[i];
         const auto leaves = [&](const nodes::TidyLink& x) { return x.from == l.from; };
         const auto enters = [&](const nodes::TidyLink& x) { return x.to == l.to; };
         const auto target_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.to)); };
         const auto source_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.from)); };
-        out.emplace_back(on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
-                         on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)));
+        out.push_back({on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
+                       on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight});
     }
     return out;
+}
+
+// A link's stroke: the base grows with log2 of its weight, capped so a huge weight stays readable.
+float link_width(int weight) {
+    return thin_wire * std::min(1.f + std::log2(static_cast<float>(std::max(weight, 1))), 4.f);
 }
 
 constexpr float arrow_length = 9.f, arrow_half_width = 4.5f;
@@ -185,9 +195,9 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    for (const auto& [from, to] : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
-        const auto curve = nodes::polyline(nodes::wire_curve(from, to));
-        dl.polyline(curve, t.node_wires[0], zoomed(thin_wire, scale, 1.f));
+    for (const auto& run : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
+        const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
+        dl.polyline(curve, t.node_wires[0], zoomed(link_width(run.weight), scale, 1.f));
         dl.filled_polygon(arrowhead(curve, scale), t.node_wires[0]);
     }
 }

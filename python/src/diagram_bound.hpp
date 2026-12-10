@@ -67,6 +67,11 @@ struct PyDiagram {
         return *at;
     }
 
+    int weight(prism::nodes::CardId from, prism::nodes::CardId to) const {
+        auto d = &state->diagram;
+        return dispatch_sync_read<int>([d, from, to] { return d->weight(from, to); });
+    }
+
     // Under the GIL, which is also what the board's calls take: no posting needed.
     void on_click(nb::callable cb) { state->on_click.obj = std::move(cb); }
     void on_activate(nb::callable cb) { state->on_activate.obj = std::move(cb); }

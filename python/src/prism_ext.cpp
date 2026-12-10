@@ -735,11 +735,14 @@ static void bind_diagram(nb::module_& m) {
              nb::arg("at") = std::pair{0.f, 0.f}, nb::arg("tooltip") = "",
              "Adds a card and returns its id. family picks the header colour; at is where it starts "
              "(cards stack at (0, 0) until tidy() when it is not given).")
-        .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to) {
-                 d.post([from, to](prism::nodes::Diagram& g) { g.link(from, to); });
-             }, nb::arg("from_"), nb::arg("to"),
-             "from_ calls, uses or extends to: a wire from the right of from_ to the left of to. "
-             "Repeating a pair changes nothing; a self-link is kept, not drawn.")
+        .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to, int weight) {
+                 d.post([from, to, weight](prism::nodes::Diagram& g) { g.link(from, to, weight); });
+             }, nb::arg("from_"), nb::arg("to"), nb::arg("weight") = 1,
+             "from_ calls, uses or extends to: a wire from the right of from_ to the left of to, "
+             "drawn thicker as weight grows. Repeating a pair sets its weight (one wire, not "
+             "two); a weight under 1 is 1. A self-link is kept, not drawn.")
+        .def("weight", &PyDiagram::weight, nb::arg("from_"), nb::arg("to"),
+             "The weight of the link from_ to to, 0 when there is none (or it runs the other way).")
         .def("clear", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.clear(); }); },
              "Removes every card and link.")
         .def("cards", &PyDiagram::cards, "The ids of the cards, in the order they were added.")

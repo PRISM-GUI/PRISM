@@ -37,9 +37,12 @@ public:
     CardId add(CardOptions);
     // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
     // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
-    // direction. Linking the same pair again changes nothing; a self-link is kept but not drawn;
-    // a link with an unknown card is ignored.
-    void link(CardId from, CardId to);
+    // direction. It is drawn thicker as its weight grows. Linking the same pair again sets its
+    // weight (one link, not two); a weight under 1 is 1. A self-link is kept but not drawn; a
+    // link with an unknown card is ignored.
+    void link(CardId from, CardId to, int weight = 1);
+    // The weight of the link from `from` to `to`, 0 when there is none (or it runs the other way).
+    int weight(CardId from, CardId to) const;
     void clear();
     std::vector<CardId> cards() const;
     // An unknown id (never added, or cleared) throws std::out_of_range, here and in position().

@@ -39,13 +39,24 @@ CardId Diagram::add(CardOptions opt) {
     return id;
 }
 
-void Diagram::link(CardId from, CardId to) {
+void Diagram::link(CardId from, CardId to, int weight) {
     if (!cards_.contains(from) || !cards_.contains(to)) return;
-    const TidyLink l{from, to};
-    const bool known = std::ranges::any_of(links_, [&](const TidyLink& k) { return k.from == from && k.to == to; });
-    if (known) return;
-    links_.push_back(l);
+    weight = std::max(weight, 1);
+    for (auto& l : links_)
+        if (l.from == from && l.to == to) {
+            if (l.weight == weight) return;
+            l.weight = weight;
+            graph_.layout.set(graph_.layout.get() + 1);
+            return;
+        }
+    links_.push_back({from, to, weight});
     graph_.layout.set(graph_.layout.get() + 1);
+}
+
+int Diagram::weight(CardId from, CardId to) const {
+    for (const auto& l : links_)
+        if (l.from == from && l.to == to) return l.weight;
+    return 0;
 }
 
 void Diagram::clear() {
