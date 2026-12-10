@@ -238,11 +238,13 @@ struct SdrApp {
         sdr::RadioSource radio;
         std::vector<std::complex<float>> block(kRadioBins);
         std::vector<float> row(kRadioBins);
-        for (int i = 0; i < 120; ++i) {
+        for (std::size_t i = 0; i < kHistory; ++i) {
+            const double t = double(i) / 60.0;   // the live producer's ~60 rows/s, in real time
+            radio.skip_to(t);
             radio.next_block(block);
             sdr::spectrum_row(block, row);
-            grid->push(row, i / 60.0);
-            grid->drain();
+            grid->push(row, t);
+            grid->drain();   // the push queue holds fewer rows than the history
         }
         std::vector<double> xs(kRadioBins);
         for (std::size_t k = 0; k < kRadioBins; ++k) xs[k] = -kRadioRate / 2 + k * kRadioRate / kRadioBins;
