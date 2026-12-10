@@ -943,3 +943,24 @@ TEST_CASE("set_grid_style repaints the plot by itself")
     REQUIRE(panel.set_grid_style(panel_slot, {.map = ColorMap::Magma}));
     CHECK(panel.revision.get() != panel_before);
 }
+
+// The colour bar's probe labels (and so its margin) come from the fixed range in order: a
+// reversed range is measured like the same range given in order, not as a one-tick zero range.
+TEST_CASE("the colour bar measures a reversed fixed range in order, like the same range given in order")
+{
+    struct Recording : TextMeasurer {
+        mutable std::vector<std::string> texts;
+        float width(std::string_view s, float size, FontStyle) const override
+        {
+            texts.emplace_back(s);
+            return 0.6f * size * float(s.size());
+        }
+    };
+    const GridStyle ordered{.scale = {.range = std::pair<float, float>{-100.f, 0.f}}};
+    const GridStyle reversed{.scale = {.range = std::pair<float, float>{0.f, -100.f}}};
+    Recording a, b;
+    const auto w_a = grid_detail::color_bar_width(ordered, &a);
+    const auto w_b = grid_detail::color_bar_width(reversed, &b);
+    CHECK(w_a == w_b);
+    CHECK(a.texts == b.texts);
+}

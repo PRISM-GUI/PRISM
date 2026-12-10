@@ -242,8 +242,11 @@ std::string value_text(const GridStyle& s, double v)
 // else wide values of the kind the auto range gives.
 TickList probe_values(const GridStyle& s)
 {
-    if (const auto& r = s.scale.range; r && std::isfinite(r->first) && std::isfinite(r->second))
-        return nice_ticks(r->first, r->second, 6);
+    if (const auto& r = s.scale.range; r && std::isfinite(r->first) && std::isfinite(r->second)) {
+        // In order, the way value_range reads it: reversed ends are a zero range, one tick.
+        const auto [lo, hi] = std::minmax(r->first, r->second);
+        return nice_ticks(lo, hi, 6);
+    }
     if (s.scale.kind == ValueScale::Log) return {-188.0, -0.888};
     return {-8.88e8, -0.000888};
 }
