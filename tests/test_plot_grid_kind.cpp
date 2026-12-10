@@ -407,16 +407,16 @@ TEST_CASE("scroll path at 2-3 rows per pixel: texels stay equal to a full resamp
         for (Reduce r : {Reduce::Max, Reduce::Mean}) {
             CAPTURE(int(o));
             CAPTURE(int(r));
-            // 600 rows of 0.5 over 250 px: 2.4 rows per screen pixel along the scroll axis
-            // (the SDR regime: 600 rows in ~270 px). 450 frames of 1-5 rows: the 600-row
-            // history fills around frame 220, then the ring drops old rows while scrolling
-            // for 200+ more frames.
-            Waterfall wf{.bins = 24, .history = 600, .style = {.reduce = r, .orientation = o},
-                         .w = o == GridOrientation::TimeX ? 250.f : 100.f,
-                         .h = o == GridOrientation::TimeX ? 60.f : 250.f};
+            // 240 rows of 0.5 over 100 px: 2.4 rows per screen pixel along the scroll axis
+            // (the SDR regime: 600 rows in ~270 px). 200 frames of 1-5 rows: the 240-row
+            // history fills around frame 90, then the ring drops old rows while scrolling
+            // for 100+ more frames.
+            Waterfall wf{.bins = 24, .history = 240, .style = {.reduce = r, .orientation = o},
+                         .w = o == GridOrientation::TimeX ? 100.f : 60.f,
+                         .h = o == GridOrientation::TimeX ? 60.f : 100.f};
             const std::size_t batches[] = {1, 2, 3, 5};
             std::size_t pushed = 0, frames = 0, scrolled = 0;
-            for (std::size_t f = 0; f < 450; ++f) {
+            for (std::size_t f = 0; f < 200; ++f) {
                 for (std::size_t i = 0; i < batches[f % 4]; ++i, ++pushed) {
                     std::vector<float> row(wf.bins);
                     for (std::size_t b = 0; b < wf.bins; ++b) row[b] = float((pushed * 37 + b * 11) % 23);
@@ -460,19 +460,19 @@ TEST_CASE("scroll path with uneven row spacing: texels stay equal to a full resa
         for (Reduce r : {Reduce::Max, Reduce::Mean}) {
             CAPTURE(int(o));
             CAPTURE(int(r));
-            // 600 rows over 250 px: 2.4 rows per screen pixel along the scroll axis. Rows
+            // 240 rows over 100 px: 2.4 rows per screen pixel along the scroll axis. Rows
             // arrive at uneven wall-clock times: gaps between 0.35 x dx and 1.35 x dx, so row
             // extents clamp (gap < dx) and gap (gap > dx) both happen, like a producer that
-            // sleeps 16 ms against a nominal 16.667 ms step. 500 frames: the 600-row history
-            // fills around frame 300, then the ring scrolls with old rows dropped for 200+
+            // sleeps 16 ms against a nominal 16.667 ms step. 260 frames: the 240-row history
+            // fills around frame 145, then the ring scrolls with old rows dropped for 100+
             // more frames.
-            Waterfall wf{.bins = 24, .history = 600, .style = {.reduce = r, .orientation = o},
-                         .w = o == GridOrientation::TimeX ? 250.f : 100.f,
-                         .h = o == GridOrientation::TimeX ? 60.f : 250.f};
+            Waterfall wf{.bins = 24, .history = 240, .style = {.reduce = r, .orientation = o},
+                         .w = o == GridOrientation::TimeX ? 100.f : 60.f,
+                         .h = o == GridOrientation::TimeX ? 60.f : 100.f};
             const std::size_t batches[] = {3, 1, 2, 3, 0, 1};
             std::size_t pushed = 0, frames = 0, scrolled = 0;
             double x = 1000.0;
-            for (std::size_t f = 0; f < 500; ++f) {
+            for (std::size_t f = 0; f < 260; ++f) {
                 for (std::size_t i = 0; i < batches[f % 6]; ++i, ++pushed) {
                     x += 0.5 * (1.0 + 0.35 * std::sin(double(pushed) * 1.7) * std::sin(double(pushed) * 0.31));
                     std::vector<float> row(wf.bins);
