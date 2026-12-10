@@ -68,6 +68,7 @@ prism_lib_sources = [
   'core/shared_state.cpp',
   'render/damage.cpp',
   'render/image_ops.cpp',
+  'render/png_encode.cpp',
   'render/scene_snapshot.cpp',
   'render/view_transform.cpp',
   'nodes/board_view.cpp',
@@ -172,9 +173,13 @@ if host_machine.system() != 'none'
   endif
 endif
 
+# stb: header-only; libprism writes PNGs with stb_image_write, prism-raster draws text with
+# stb_truetype.
+stb_dep = dependency('stb', fallback : ['stb', 'stb_dep'])
+
 prism_lib = build_target('prism',
   prism_lib_sources,
-  dependencies : [prism_headers_dep] + prism_lib_platform_deps,
+  dependencies : [prism_headers_dep, stb_dep] + prism_lib_platform_deps,
   link_whole : prism_lib_parts,
   # A bare-metal link has no shared libraries.
   target_type : host_machine.system() == 'none' ? 'static_library' : 'library',
@@ -190,7 +195,6 @@ prism_core_dep = declare_dependency(
 # PRISM installs no headers for them, so an installed archive would be unusable.
 # Software rasterizer: draws a SceneSnapshot into an ARGB framebuffer with stb_truetype and
 # Latin Noto Sans faces compiled in (scripts/embed.py), so a target with no SDL can show a UI.
-stb_dep = dependency('stb', fallback : ['stb', 'stb_dep'])
 embedded_fonts_dir = meson.project_source_root() / 'assets' / 'fonts' / 'embedded'
 embed_py = files(meson.project_source_root() / 'scripts' / 'embed.py')
 embedded_font_sources = [

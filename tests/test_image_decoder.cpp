@@ -75,6 +75,20 @@ TEST_CASE("a PNG we encode decodes back to the same pixels") {
     CHECK(std::vector<std::uint8_t>(px.begin(), px.end()) == rgba);
 }
 
+TEST_CASE("a large smooth image is compressed, and decodes back to the same pixels") {
+    // A waterfall capture is mostly runs and gradients: stored blocks made one 1.4 MB.
+    constexpr int side = 256;
+    std::vector<std::uint8_t> rgba;
+    for (int y = 0; y < side; ++y)
+        for (int x = 0; x < side; ++x) rgba.insert(rgba.end(), {std::uint8_t(x), std::uint8_t(y), 90, 255});
+    auto png = prism::render::encode_png(side, side, rgba);
+    CHECK(png.size() < rgba.size() / 10);
+    auto img = prism::render::decode_image(std::as_bytes(std::span{png}));
+    REQUIRE(img.has_value());
+    auto px = (*img)->pixels();
+    CHECK(std::vector<std::uint8_t>(px.begin(), px.end()) == rgba);
+}
+
 TEST_CASE("base64 encodes as RFC 4648 says") {
     auto b64 = [](std::string_view s) {
         return prism::render::base64(std::as_bytes(std::span{s.data(), s.size()}));
