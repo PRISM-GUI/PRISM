@@ -63,7 +63,7 @@ struct CallGraph {
 
 | Call | Does |
 |---|---|
-| `add(CardOptions)` | adds a card (`title`, `subtitle`, `family`, `at`) and returns its `CardId` |
+| `add(CardOptions)` | adds a card (`title`, `subtitle`, `family`, `tooltip`, `at`) and returns its `CardId`; with no `subtitle` the card is its header only, and `tooltip` shows when the pointer rests on it |
 | `link(from, to)` | adds a link; the same pair twice changes nothing |
 | `clear()` | removes every card and link |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |

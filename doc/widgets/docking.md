@@ -57,6 +57,7 @@ An editor's open files are panels too, each one moved, split and floated like an
 vb.dock(layout, {{"files", "Files", files_panel}},
         {.names = &open_files,                    // List<std::string>
          .title = [](const std::string& path) { return file_name(path); },
+         .tooltip = [](const std::string& path) { return path; },   // on hover of its tab
          .build = [&](app::ViewBuilder& p, const std::string& path) { p.code_editor(doc(path)); },
          .start = {"start", "Start", start_panel},   // shown in their place while none is open
          .current = &current});                   // Field<std::string>
@@ -67,9 +68,11 @@ vb.dock(layout, {{"files", "Files", files_panel}},
   current.
 - Closing a document's tab removes its name from the list; the document shown in its
   place becomes current. With the last one closed, the start panel comes back there.
+- Resting the pointer on a document's tab shows its `tooltip`, if the function is set
+  and returns text; moving to another tab waits again for that tab's own.
 - The dock sets `current` as the user picks a document's tab; setting it shows that
   document. In Python: `vb.dock(layout, panels, documents=..., document=fn(vb, name),
-  title=fn(name), start=(name, title, fn), current=field)`.
+  title=fn(name), tooltip=fn(name), start=(name, title, fn), current=field)`.
 
 | Function | Returns the layout with |
 |---|---|
