@@ -308,8 +308,10 @@ the right margin, so the plot areas and the colour bar stay aligned.
 
 ### The three sources
 
-- `plot::EvenGrid` is a plain row-major `std::vector<float>` with a step per row and bin. Bump its
-  `version` after changing the values, then `notify()` the plot.
+- `plot::EvenGrid` is a plain row-major `std::vector<float>` with a step per row and bin. To edit
+  one in place, share it -- `add_grid(std::shared_ptr<EvenGrid>)`; `add_grid(EvenGrid)` copies it
+  and the plot reads the copy. Bump its `version` after changing the values, then `notify()` the
+  plot.
 - `plot::Grid` is for uneven rows and bins and gaps: explicit row starts and bin edges. It is
   immutable -- a plot that shares one is changed by assigning a new `Grid`.
 - `plot::LiveGrid(bins, history, dx, y0, dy)` keeps the last `history` rows, pushed from any
@@ -352,10 +354,13 @@ Moving the pointer over the grid sets the plot's `hovered_cell` field and shows 
 
 ### Performance
 
-A grid resamples to an image the size of the plot, so the cost follows the pixels on screen, not
-the cells in the data. A live waterfall rewrites that same image in place: it keeps a few images
-and rewrites one no earlier frame still holds, so it allocates none once they exist, and the
-backends upload only the rows that changed.
+A grid resamples to an image the size of the plot. A full redraw (the first frame, a zoom, a
+resize, a style change) reads every cell in view, so a zoomed-out view of a very large grid is
+slow to redraw; panning and the rows a live grid appends resample only the new strip, and a
+steady view costs nothing. A live waterfall rewrites that same image in place: it keeps a few
+images and rewrites one no earlier frame still holds, so it allocates none once they exist, and
+the backends upload only the rows that changed (a following waterfall changes every row as it
+scrolls, and uploads them all).
 
 `examples/sdr_waterfall/` runs the whole thing on a synthetic radio: a producer thread pushes
 spectrum rows into a `LiveGrid` the plot drains.

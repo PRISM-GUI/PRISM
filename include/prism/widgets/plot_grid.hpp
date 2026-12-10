@@ -290,8 +290,9 @@ struct PixelWindow {
 // Cost: O(pixels) plus the cells covered, found by a binary search per pixel column and row, not
 // per pixel. No allocation when `scratch` is reused.
 // simplify: a pixel's Max or Mean walks all its cells, so a grid zoomed far out (1M rows in a
-// pixel column) costs O(cells) per frame. Upgrade: a prefix max (Max) or prefix sum (Mean) per
-// bin over rows, built with the grid, making a pixel's reduction O(bins covered).
+// pixel column) costs O(cells) per frame. Upgrade: a row-block pyramid per bin (the max over
+// 2^k-row blocks for Max, the sum over them for Mean), built once per revision in the kind's cache
+// and appended to for a LiveGrid, making a texel's reduction O(bins covered x log rows).
 std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrientation o, Reduce reduce,
                      std::span<float> out, Width w, Height h, GridScratch* scratch = nullptr, PixelWindow window = {})
 {

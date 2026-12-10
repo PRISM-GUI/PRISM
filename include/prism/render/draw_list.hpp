@@ -164,9 +164,10 @@ struct FilledPolygon {
 // between them is render/image_ops.hpp.
 enum class PixelFormat : std::uint8_t { rgba8888, rgb565 };
 
-// Immutable pixels, row-major, in `format()`. Shared by pointer: draw lists hand them to the render
-// thread, and each backend uploads an image once, keyed by id(). Files (PNG, SVG, ...) are decoded
-// into it by render/image_decoder.hpp.
+// Pixels row-major, in `format()`. Shared by pointer: draw lists hand them to the render thread,
+// and each backend uploads an image once, keyed by id(); rewrite() may change the pixels in place
+// under the same id, and backends follow version(). Files (PNG, SVG, ...) are decoded into it by
+// render/image_decoder.hpp.
 class Image {
 public:
     static std::expected<std::shared_ptr<const Image>, std::string>
