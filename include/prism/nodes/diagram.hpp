@@ -19,6 +19,7 @@ struct CardOptions {
     std::string subtitle{};
     std::string family{};   // picks the header's colour, as a node's family does
     core::Point at{};     // where the card starts; moving it by hand or tidy changes position(), not this
+    std::string tooltip{};   // a resting pointer on the card shows it; empty: none
 };
 
 // A read-only board (vb.diagram): cards and the links between them, as a call graph or a class

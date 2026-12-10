@@ -41,6 +41,7 @@ struct NodeOptions {
     std::string family;
     core::Point at{};
     bool removable = false;   // Delete on the board removes it only when the app allows that
+    std::string tooltip{};   // a resting pointer on the card shows it; empty: none
 };
 
 enum class ConnectError { NotOutputToInput, TypeMismatch, Cycle, UnknownPort };

@@ -75,6 +75,18 @@ struct Fixture {
         frame();
     }
     void key(int32_t k) { route_event(tree, snap.get(), KeyPress{k, 0}); frame(); }
+    void move(Point p) { route_event(tree, snap.get(), MouseMove{p}); }
+    bool overlay_has(std::string_view text) const {
+        for (auto& c : snap->overlay.commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return true;
+        return false;
+    }
+    // A card container's drawn rect, found by the tooltip set on it.
+    std::optional<Rect> rect_of(std::string_view tip) const {
+        for (auto& [id, r] : snap->geometry)
+            if (tree.tooltip_of(id) == tip) return r;
+        return std::nullopt;
+    }
 };
 
 } // namespace
@@ -277,6 +289,36 @@ TEST_CASE("tidy with no pins on a cycle ends and places both cards apart") {
     if (const auto wake = f.tree.next_wake()) f.tree.tick(*wake);
     f.after(300);
     CHECK_FALSE(f.tree.next_wake());
+}
+
+TEST_CASE("tooltip: a resting pointer on a card shows its tooltip; off a card, none") {
+    Fixture f;
+    f.m.diagram.add({.title = "tipped", .at = P(20, 450), .tooltip = "CARD TIP"});
+    f.frame();
+    f.move(f.on_title("tipped"));
+    f.frame();
+    CHECK_FALSE(f.overlay_has("CARD TIP"));   // not yet
+    auto due = f.tree.tooltip_wake();
+    REQUIRE(due);
+    f.tree.tick_tooltip(*due);
+    f.frame();
+    CHECK(f.overlay_has("CARD TIP"));
+    // Leaving the card (onto the empty board) hides it.
+    f.move(P(750, 550));
+    f.frame();
+    CHECK_FALSE(f.overlay_has("CARD TIP"));
+}
+
+TEST_CASE("a card without a subtitle draws header-only, shorter than one with a subtitle") {
+    Fixture f;
+    f.m.diagram.add({.title = "with", .subtitle = "a long subtitle line", .at = P(20, 450), .tooltip = "WS"});
+    f.m.diagram.add({.title = "none", .at = P(420, 450), .tooltip = "NS"});
+    f.frame();
+    auto with_sub = f.rect_of("WS");
+    auto no_sub = f.rect_of("NS");
+    REQUIRE(with_sub);
+    REQUIRE(no_sub);
+    CHECK(no_sub->extent.h.raw() < with_sub->extent.h.raw());
 }
 
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.

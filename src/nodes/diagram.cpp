@@ -34,7 +34,7 @@ Diagram::Diagram() = default;
 Diagram::~Diagram() = default;
 
 CardId Diagram::add(CardOptions opt) {
-    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at}, opt.subtitle);
+    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at, .tooltip = opt.tooltip}, opt.subtitle);
     cards_.emplace(id, std::move(opt));
     return id;
 }

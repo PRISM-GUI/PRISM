@@ -361,6 +361,7 @@ void node_card(ViewBuilder& vb, ui::Node& board, NodeBoardParts& parts, nodes::N
         if (const auto& view = graph.view(id)) view(vb);
         else default_ports(vb, graph, id);
     });
+    board.children.back().tooltip = graph.options(id).tooltip;
     board.children.back().drag = dot_drag(parts);
     parts.cards.insert_or_assign(id, card);
     for (auto& [port, place] : parts.card_ports) {

@@ -732,7 +732,7 @@ static void bind_diagram(nb::module_& m) {
                           "in link() or tidy() is ignored.")
         .def(nb::init<>())
         .def("add", &PyDiagram::add, nb::arg("title") = "", nb::arg("subtitle") = "", nb::arg("family") = "",
-             nb::arg("at") = std::pair{0.f, 0.f},
+             nb::arg("at") = std::pair{0.f, 0.f}, nb::arg("tooltip") = "",
              "Adds a card and returns its id. family picks the header colour; at is where it starts "
              "(cards stack at (0, 0) until tidy() when it is not given).")
         .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to) {
@@ -1568,6 +1568,31 @@ static void bind_app(nb::module_& m) {
         route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
         route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
+    // Test helper: rests the pointer on the widget showing `text` and reports whether the tooltip
+    // `tip` is drawn (the hover delay passed and the pointer left the card).
+    m.def("_hover_tooltip", [](PyModel& model, std::string text, std::string tip) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_hover_tooltip: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        Point at{};
+        bool found = false;
+        for (std::size_t i = 0; i < snap->draw_lists.size() && !found; ++i)
+            for (auto& c : snap->draw_lists[i]->commands)
+                if (auto* t = std::get_if<prism::render::TextCmd>(&c); t && t->text == text) {
+                    at = Point{t->origin.x + DX{5}, t->origin.y + DY{4}};
+                    found = true;
+                    break;
+                }
+        if (!found) throw nb::value_error(("no widget shows " + text).c_str());
+        using prism::app::widget_detail::route_event;
+        route_event(tree, snap.get(), MouseMove{at});
+        if (auto due = tree.tooltip_wake()) tree.tick_tooltip(*due);
+        snap = tree.build_snapshot(400, 300, 2);
+        for (auto& c : snap->overlay.commands)
+            if (auto* t = std::get_if<prism::render::TextCmd>(&c); t && t->text == tip) return true;
+        return false;
+    }, nb::arg("model"), nb::arg("text"), nb::arg("tip"));
     // Test helper for a RUNNING app: keys and text as the window would deliver them, posted to the
     // logic thread and waited for, so they land in whatever has focus.
     m.def("_inject_input", [](std::vector<std::string> keys, std::string text) {

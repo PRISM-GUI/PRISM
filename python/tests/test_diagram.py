@@ -11,7 +11,9 @@ import prism
 def calls():
     diagram = prism.Diagram()
     ids = {
-        name: diagram.add(title=name, subtitle="mod.py:1", family="function", at=(x, 20))
+        name: diagram.add(
+            title=name, subtitle="mod.py:1", family="function", at=(x, 20)
+        )
         for name, x in (("main", 20), ("parse", 200), ("run", 340))
     }
 
@@ -34,6 +36,22 @@ def test_add_link_cards_round_trip():
     assert isinstance(a, int) and a != b
     diagram.clear()
     assert diagram.cards() == []
+
+
+def test_a_card_tooltip_shows_when_the_pointer_rests_on_it():
+    diagram = prism.Diagram()
+    diagram.add(title="f", tooltip="F TIP", at=(20, 20))
+    diagram.add(title="g", at=(300, 20))  # no tooltip
+
+    class Board(prism.Model):
+        def view(self, vb):
+            vb.diagram(diagram)
+
+    board = Board()
+    assert prism._hover_tooltip(board, "f", "F TIP")
+    assert not prism._hover_tooltip(
+        board, "g", "F TIP"
+    )  # a card without one shows none
 
 
 def test_position_starts_at_at_and_an_unknown_id_raises():

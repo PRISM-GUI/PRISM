@@ -39,11 +39,12 @@ struct PyDiagram {
         list_op_dispatch(state, [d, fn = std::move(fn)] { fn(*d); });
     }
 
-    prism::nodes::CardId add(std::string title, std::string subtitle, std::string family, std::pair<float, float> at) {
+    prism::nodes::CardId add(std::string title, std::string subtitle, std::string family, std::pair<float, float> at,
+                             std::string tooltip) {
         auto d = &state->diagram;
         return dispatch_sync_read<prism::nodes::CardId>([=] {
             return d->add({.title = title, .subtitle = subtitle, .family = family,
-                           .at = prism::core::Point{X{at.first}, Y{at.second}}});
+                           .at = prism::core::Point{X{at.first}, Y{at.second}}, .tooltip = tooltip});
         });
     }
 
