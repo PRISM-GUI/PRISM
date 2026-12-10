@@ -55,12 +55,11 @@ struct GridDrawCache {
     std::vector<std::uint32_t> rgba;      // per texel: values coloured
     GridScratch scratch;
     // Images take turns: the most recently written one nobody else holds is rewritten in place
-    // (Image::rewrite). Earlier
-    // frames hold theirs: on the frame runtime up to three while the grid draws (the one the
-    // render thread draws, the one shown, the old lists of the slot being rebuilt), so four
-    // images make a steady state with no allocation. An image is made only when all are held,
-    // or before the pool fills. `pending`: the rows changed since that image was last written,
-    // which its next rewrite marks dirty.
+    // (Image::rewrite). Earlier frames hold theirs: on the frame runtime up to three while the
+    // grid draws (the one the render thread draws, the one shown, the old lists of the slot
+    // being rebuilt), so four images make a steady state with no allocation. An image is made
+    // only when all are held, or before the pool fills. `pending`: the rows changed since that
+    // image was last written, which its next rewrite marks dirty.
     struct Buffer {
         std::shared_ptr<const Image> image;
         std::pair<int, int> pending{0, 0};

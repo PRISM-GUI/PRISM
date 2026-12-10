@@ -17,7 +17,9 @@ core::Color color_at(ColorMap map, float t);
 // What a cell value means before it is coloured. Log shows 10*log10(v) (dB, for power) unless
 // the values already are dB (`already_db`); v <= 0 (and -inf, in either mode) reads as db_floor
 // rather than -inf, so an empty bin is the bottom of the map, not a hole. +inf and NaN are
-// transparent. In Linear, -inf is transparent too. `range` is in the displayed unit (dB for Log);
+// transparent. In Linear, -inf is transparent too: under Mean, a pixel whose cells include -inf
+// is transparent (its mean is -inf); under Max the finite value wins. `range` is in the displayed
+// unit (dB for Log);
 // unset, or with a non-finite end, it follows the data (value_range).
 inline constexpr float db_floor = -200.f;
 

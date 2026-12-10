@@ -331,7 +331,9 @@ const std::size_t slot = waterfall.add_grid(
 
 - the colour map: `Viridis`, `Magma`, `Inferno`, `Grey` or `Diverging`;
 - the value scale: linear, or log, which prints power as dB (set `already_db` when the values
-  already are). With no fixed `range`, the scale follows the data on screen; set one to hold it;
+  already are). With no fixed `range`, the scale follows the data on screen; set one to hold it.
+  In linear, -inf is transparent, so under Mean a pixel whose cells include -inf is transparent
+  (its mean is -inf); under Max the finite value wins;
 - the reduction where many cells share a pixel: `Max` or `Mean`;
 - the orientation: `TimeX` (rows along x, a spectrogram) or `FrequencyX` (bins along x with the
   newest row on top, a waterfall);

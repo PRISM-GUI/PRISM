@@ -283,10 +283,11 @@ struct PixelWindow {
 
 // One value per pixel of `out` (w x h, row-major, pixel row 0 at the top) covering the whole
 // plot area of `map`. A pixel reduces the cells it overlaps (Max or Mean, counting -inf and
-// ignoring NaN and +inf); NaN when it overlaps none or only gaps: outside the grid, an invalid grid. A pixel inside
-// one cell takes that cell's value. Does nothing (returns 0) when `out` holds fewer than w x h
-// values. Only the pixels in `window` are written (a strip of new rows); each gets exactly the
-// value a full resample gives it. Returns how many cells it read, for tests and profiling.
+// ignoring NaN and +inf); NaN when it overlaps none or only gaps: outside the grid, an invalid
+// grid. A pixel inside one cell takes that cell's value. Does nothing (returns 0) when `out`
+// holds fewer than w x h values. Only the pixels in `window` are written (a strip of new rows);
+// each gets exactly the value a full resample gives it. Returns how many cells it read, for
+// tests and profiling.
 // Cost: O(pixels) plus the cells covered, found by a binary search per pixel column and row, not
 // per pixel. No allocation when `scratch` is reused.
 // simplify: a pixel's Max or Mean walks all its cells, so a grid zoomed far out (1M rows in a
