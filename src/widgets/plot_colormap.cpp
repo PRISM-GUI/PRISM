@@ -74,7 +74,8 @@ float scale_value(const ValueScale& scale, float v)
 
 std::pair<float, float> value_range(std::span<const float> values, const ValueScale& scale)
 {
-    if (scale.range && std::isfinite(scale.range->first) && std::isfinite(scale.range->second)) return *scale.range;
+    if (scale.range && std::isfinite(scale.range->first) && std::isfinite(scale.range->second))
+        return std::minmax(scale.range->first, scale.range->second);
     float lo = std::numeric_limits<float>::infinity();
     float hi = -lo;
     for (float v : values) {

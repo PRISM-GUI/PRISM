@@ -258,7 +258,8 @@ struct Accumulator {
 
     void add(float v)
     {
-        if (!std::isfinite(v)) return;
+        // -inf is data (silence in dB) and must reach the scale's floor; only NaN and +inf are gaps.
+        if (std::isnan(v) || v == std::numeric_limits<float>::infinity()) return;
         max = std::fmax(max, v);
         sum += v;
         ++n;
@@ -281,8 +282,8 @@ struct PixelWindow {
 };
 
 // One value per pixel of `out` (w x h, row-major, pixel row 0 at the top) covering the whole
-// plot area of `map`. A pixel reduces the cells it overlaps (Max or Mean of the finite ones);
-// NaN when it overlaps none or only NaN: gaps, outside the grid, an invalid grid. A pixel inside
+// plot area of `map`. A pixel reduces the cells it overlaps (Max or Mean, counting -inf and
+// ignoring NaN and +inf); NaN when it overlaps none or only gaps: outside the grid, an invalid grid. A pixel inside
 // one cell takes that cell's value. Does nothing (returns 0) when `out` holds fewer than w x h
 // values. Only the pixels in `window` are written (a strip of new rows); each gets exactly the
 // value a full resample gives it. Returns how many cells it read, for tests and profiling.

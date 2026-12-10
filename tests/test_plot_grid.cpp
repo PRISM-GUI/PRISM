@@ -624,6 +624,37 @@ TEST_CASE("-inf in dB data reads as the floor in both modes, in linear it is tra
     CHECK(unpack(px[0]).a == 0);
 }
 
+TEST_CASE("-inf cells reach the reducer; in dB they paint the map's low end, in linear they stay transparent")
+{
+    auto g = even(1, 1);
+    g.values[0] = -inff_v;
+    CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Max)[0] == -inff_v);
+    CHECK(run(g, mapping(0, 1, 0, 1), 1, 1, Reduce::Mean)[0] == -inff_v);
+    auto m = even(1, 2);
+    m.values = {-inff_v, 5.f};
+    CHECK(run(m, mapping(0, 1, 0, 2), 1, 1, Reduce::Max)[0] == 5.f);
+    CHECK(run(m, mapping(0, 1, 0, 2), 1, 1, Reduce::Mean)[0] == -inff_v);
+    const float v = run(g, mapping(0, 1, 0, 1), 1, 1)[0];
+    std::vector<std::uint32_t> px(1);
+    colorize(std::vector<float>{v}, ValueScale{.kind = ValueScale::Log, .already_db = true}, {-100.f, 0.f},
+             ColorMap::Grey, px);
+    CHECK(unpack(px[0]) == color_at(ColorMap::Grey, 0.f));
+    colorize(std::vector<float>{v}, ValueScale{}, {-100.f, 0.f}, ColorMap::Grey, px);
+    CHECK(unpack(px[0]).a == 0);
+}
+
+TEST_CASE("a reversed fixed range is ordered where it is read")
+{
+    const std::vector<float> v{0.f, 50.f, 100.f};
+    const ValueScale reversed{.range = std::pair<float, float>{0.f, -100.f}};
+    CHECK(value_range(v, reversed) == std::pair<float, float>(-100.f, 0.f));
+    std::vector<std::uint32_t> a(3), b(3);
+    colorize(v, ValueScale{}, value_range(v, reversed), ColorMap::Grey, a);
+    colorize(v, ValueScale{}, {-100.f, 0.f}, ColorMap::Grey, b);
+    CHECK(a == b);
+    CHECK(unpack(a[0]) == color_at(ColorMap::Grey, 1.f));
+}
+
 TEST_CASE("a fixed range with a non-finite end falls back to the data")
 {
     const std::vector<float> v{2.f, 4.f};
