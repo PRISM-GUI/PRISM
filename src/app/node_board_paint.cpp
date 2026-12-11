@@ -176,6 +176,7 @@ constexpr float arrow_length = 9.f, arrow_half_width = 4.5f;
 
 // A triangle whose tip is the curve's last point, pointing along its last segment; its half width
 // follows the stroke (never under 1.5x) so a heavy wire does not drown its own arrowhead.
+// `width` is the stroke before zoom: `at` applies the zoom once.
 std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float scale, float width) {
     const core::Point tip = curve.back();
     const core::Point before = *std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
@@ -199,8 +200,8 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
     for (const auto& run : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
         const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
-        const float width = zoomed(link_width(run.weight), scale, 1.f);
-        dl.polyline(curve, t.node_wires[0], width);
+        const float width = link_width(run.weight);
+        dl.polyline(curve, t.node_wires[0], zoomed(width, scale, 1.f));
         dl.filled_polygon(arrowhead(curve, scale, width), t.node_wires[0]);
     }
 }

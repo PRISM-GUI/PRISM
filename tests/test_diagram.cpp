@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <optional>
 #include <vector>
 
@@ -352,6 +353,24 @@ TEST_CASE("a heavy link draws thicker than a light one, and relinking keeps one 
     for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
     std::sort(widths.begin(), widths.end());
     CHECK(widths == std::vector<float>{3.f, 4.f});
+}
+
+TEST_CASE("zoomed in, a heavy link's arrowhead keeps its size next to the stroke") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.parse, 16);
+    f.frame();
+    for (int i = 0; i < 5; ++i) {   // Ctrl+wheel over empty board: zoom in about 1.6x
+        route_event(f.tree, f.snap.get(), MouseScroll{P(150, 450), DX{0.f}, DY{1.f}, mods::ctrl});
+        f.frame();
+    }
+    const auto wires = f.all<Polyline>();
+    const auto heads = f.all<FilledPolygon>();
+    REQUIRE(wires.size() == 1);
+    REQUIRE(heads.size() == 1);
+    REQUIRE(wires[0].thickness > 4.f * 1.5f);   // really zoomed in
+    const Point a = heads[0].points[1], b = heads[0].points[2];
+    const float half = std::hypot(a.x.raw() - b.x.raw(), a.y.raw() - b.y.raw()) / 2.f;
+    CHECK(half == doctest::Approx(1.5f * wires[0].thickness));   // as at zoom 1: 6 next to a 4 px stroke
 }
 
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
