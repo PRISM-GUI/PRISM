@@ -445,7 +445,7 @@ T apply_validator(nb::object self, T v) {
     try {
         return nb::cast<T>(result);
     } catch (const std::bad_cast&) {
-        std::string name = d.contains("_prism_name") ? nb::cast<std::string>(nb::str(d["_prism_name"])) : "<field>";
+        std::string name = d.contains("_prism_name") ? nb::cast<std::string>(nb::str(nb::object(d["_prism_name"]))) : "<field>";
         // nb::repr(result) itself calls into Python (__repr__) and can raise (e.g. a
         // validator returning an object whose __repr__ is broken) — fall back to a
         // fixed placeholder so that failure doesn't replace the TypeError we're

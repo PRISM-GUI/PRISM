@@ -31,6 +31,7 @@ jobs:
             -Dsdl3:werror=false -Dsdl3:warning_level=0 -Dsdl3_ttf:werror=false -Dsdl3_ttf:warning_level=0 `
             -Dsdl3_image:werror=false -Dsdl3_image:warning_level=0 -Dlibunibreak:werror=false -Dlibunibreak:warning_level=0 `
             -Dfreetype2:werror=false -Dfreetype2:warning_level=0 -Dharfbuzz:werror=false -Dharfbuzz:warning_level=0 `
+            -Ddragonbox:werror=false -Ddragonbox:warning_level=0 `
             2>&1 | Tee-Object setup.log
       - name: Build (all errors)
         shell: pwsh

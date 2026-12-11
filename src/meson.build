@@ -177,12 +177,16 @@ endif
 # stb_truetype.
 stb_dep = dependency('stb', fallback : ['stb', 'stb_dep'])
 
+# A bare-metal link has no shared libraries. MSVC exports nothing from a DLL whose symbols are not
+# marked __declspec(dllexport) (MinGW exports them all), so there PRISM's libraries are static.
+# simplify: static on MSVC; a PRISM_API export macro on the public classes would allow DLLs there.
+prism_lib_type = host_machine.system() == 'none' or cpp.get_id() == 'msvc' ? 'static_library' : 'library'
+
 prism_lib = build_target('prism',
   prism_lib_sources,
   dependencies : [prism_headers_dep, stb_dep] + prism_lib_platform_deps,
   link_whole : prism_lib_parts,
-  # A bare-metal link has no shared libraries.
-  target_type : host_machine.system() == 'none' ? 'static_library' : 'library',
+  target_type : prism_lib_type,
   install : true,
 )
 
@@ -294,8 +298,9 @@ wgpu_platform = host_machine.system() + '-' + host_machine.cpu_family()
 prism_webgpu_dep = dependency('', required : false)
 if get_option('webgpu').allowed() and wgpu_platform in wgpu_wraps
   wgpu_native_dep = subproject(wgpu_wraps[wgpu_platform]).get_variable('wgpu_native_dep')
-  prism_webgpu_lib = library('prism-webgpu',
+  prism_webgpu_lib = build_target('prism-webgpu',
     'backends/wgpu_renderer.cpp',
+    target_type : prism_lib_type,
     dependencies : [prism_core_dep, wgpu_native_dep],
     install : true,
   )
@@ -310,7 +315,7 @@ endif
 # The SDL backend draws with WebGPU when asked (RenderConfig::renderer) if it was built with it.
 sdl_webgpu_src = prism_webgpu_dep.found() ? 'backends/sdl_webgpu.cpp' : 'backends/sdl_webgpu_stub.cpp'
 
-prism_software_backend_lib = library('prism-software-backend',
+prism_software_backend_lib = build_target('prism-software-backend',
   prism_audio_sources,
   prism_image_sources,
   'backend.cpp',
@@ -324,6 +329,7 @@ prism_software_backend_lib = library('prism-software-backend',
   'backends/sdl_audio.cpp',
   sdl_platform_src,
   sdl_webgpu_src,
+  target_type : prism_lib_type,
   # dl: dladdr() lives in libdl before glibc 2.34; empty dependency elsewhere.
   dependencies : [prism_core_dep, sdl3_dep, sdl3_ttf_dep, sdl3_image_dep, prism_webgpu_dep,
                   meson.get_compiler('cpp').find_library('dl', required : false)],
@@ -359,7 +365,8 @@ if host_machine.system() != 'emscripten' and http_on
                                                      meson.get_compiler('cpp').find_library('crypt32')])
   endif
   if httplib_dep.found()
-    prism_net_lib = library('prism-net', 'net/http.cpp',
+    prism_net_lib = build_target('prism-net', 'net/http.cpp',
+      target_type : prism_lib_type,
       dependencies : [prism_core_dep, httplib_dep],
       install : true,
     )
@@ -418,7 +425,8 @@ if host_machine.system() != 'emscripten' and io_on
   if asio_dep.found()
     # Asio's accept uses AcceptEx from mswsock; WrapDB's asio links only ws2_32.
     io_platform_deps = host_machine.system() == 'windows' ? [meson.get_compiler('cpp').find_library('mswsock')] : []
-    prism_io_lib = library('prism-io', 'io/streams.cpp',
+    prism_io_lib = build_target('prism-io', 'io/streams.cpp',
+      target_type : prism_lib_type,
       dependencies : [prism_headers_dep, asio_dep] + io_platform_deps,
       install : true,
     )

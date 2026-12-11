@@ -41,12 +41,15 @@ endif
 
 # MSVC (cl): stdexec needs the conforming preprocessor. The warnings turned off are ones GCC's
 # warning_level=3 does not enable either (shadowing, narrowing conversions, padding from alignas,
-# GCC pragmas and attributes it does not know, the CRT's "unsafe function" nags); with werror
+# GCC pragmas and attributes it does not know, unreachable code, maybe-uninitialized locals,
+# unused static functions from header-only libraries, the CRT's "unsafe" and POSIX-name nags; /bigobj:
+# the larger test files pass the default section count); with werror
 # each one would fail the build where GCC and Clang pass.
 if cpp.get_id() == 'msvc'
   add_project_arguments('/Zc:preprocessor', '/Zc:__cplusplus',
     '/wd4456', '/wd4457', '/wd4458', '/wd4459', '/wd4244', '/wd4267', '/wd4324', '/wd4068',
-    '/wd5030', '-D_CRT_SECURE_NO_WARNINGS', '-DNOMINMAX', language : 'cpp')
+    '/wd5030', '/wd4701', '/wd4702', '/wd4505', '/bigobj',
+    '-D_CRT_SECURE_NO_WARNINGS', '-D_CRT_NONSTDC_NO_DEPRECATE', '-DNOMINMAX', language : 'cpp')
 endif
 
 # Meson passes the optimization level to em++ when compiling only. Emscripten needs it when

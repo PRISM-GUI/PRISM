@@ -1443,10 +1443,11 @@ static void bind_app(nb::module_& m) {
         auto now = std::chrono::steady_clock::now();
         tree.set_clock([&now] { return now; });
         std::uint64_t version = 1;
-        tree.build_snapshot(800, 600, version);
+        // Only the animations' progress matters here, not the snapshots.
+        (void)tree.build_snapshot(800, 600, version);
         for (int ms : {1, 100, 300, 600}) {
             now += std::chrono::milliseconds(ms);
-            tree.build_snapshot(800, 600, ++version);
+            (void)tree.build_snapshot(800, 600, ++version);
         }
     }, nb::arg("model"));
     // Test helper: every text the model's view draws (after two frames, so built-on-demand parts
