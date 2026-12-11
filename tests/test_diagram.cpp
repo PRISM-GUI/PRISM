@@ -345,13 +345,13 @@ TEST_CASE("a heavy link draws thicker than a light one, and relinking keeps one 
     std::vector<float> widths;
     for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
     std::sort(widths.begin(), widths.end());
-    CHECK(widths == std::vector<float>{2.f, 8.f});   // weight 1, and weight 16 capped at 4x the base
+    CHECK(widths == std::vector<float>{2.f, 4.f});   // weight 1 (the thin wire), weight 16 at 2x the base
     f.m.diagram.link(f.m.load, f.m.run, 4);          // relink: replace the weight, not the wire
     f.frame();
     widths.clear();
     for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
     std::sort(widths.begin(), widths.end());
-    CHECK(widths == std::vector<float>{6.f, 8.f});
+    CHECK(widths == std::vector<float>{3.f, 4.f});
 }
 
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.

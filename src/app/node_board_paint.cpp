@@ -169,13 +169,14 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::TidyLink>& links,
 
 // A link's stroke: the base grows with log2 of its weight, capped so a huge weight stays readable.
 float link_width(int weight) {
-    return thin_wire * std::min(1.f + std::log2(static_cast<float>(std::max(weight, 1))), 4.f);
+    return thin_wire * std::min(1.f + std::log2(static_cast<float>(std::max(weight, 1))) / 4.f, 2.5f);
 }
 
 constexpr float arrow_length = 9.f, arrow_half_width = 4.5f;
 
-// A triangle whose tip is the curve's last point, pointing along its last segment.
-std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float scale) {
+// A triangle whose tip is the curve's last point, pointing along its last segment; its half width
+// follows the stroke (never under 1.5x) so a heavy wire does not drown its own arrowhead.
+std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float scale, float width) {
     const core::Point tip = curve.back();
     const core::Point before = *std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
         return p.x != tip.x || p.y != tip.y;
@@ -187,7 +188,8 @@ std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float 
         return core::Point{core::X{tip.x.raw() - ux * along * scale - uy * across * scale},
                            core::Y{tip.y.raw() - uy * along * scale + ux * across * scale}};
     };
-    return {tip, at(arrow_length, arrow_half_width), at(arrow_length, -arrow_half_width)};
+    const float half = std::max(arrow_half_width, 1.5f * width);
+    return {tip, at(arrow_length, half), at(arrow_length, -half)};
 }
 
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
@@ -197,8 +199,9 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
     for (const auto& run : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
         const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
-        dl.polyline(curve, t.node_wires[0], zoomed(link_width(run.weight), scale, 1.f));
-        dl.filled_polygon(arrowhead(curve, scale), t.node_wires[0]);
+        const float width = zoomed(link_width(run.weight), scale, 1.f);
+        dl.polyline(curve, t.node_wires[0], width);
+        dl.filled_polygon(arrowhead(curve, scale, width), t.node_wires[0]);
     }
 }
 
