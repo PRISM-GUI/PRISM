@@ -689,6 +689,10 @@ static void bind_tree_table(nb::module_& m) {
              "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
              "children show, pulled from the source as a click pulls them. A leaf only has its "
              "ancestors opened; an unknown id does nothing (no exception). It does not scroll.")
+        .def("reveal", &BoundTree::reveal, nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Shows the node: opens the nodes above it (not the "
+             "node itself), clears the filter when it hides the node, selects it alone and scrolls "
+             "its row into view. An unknown id does nothing.")
         .def("collapse", &BoundTree::collapse, nb::arg("node_id"),
              "Any thread; posted to the logic thread. Closes the node; an unknown id does nothing.")
         .def("is_expanded", &BoundTree::is_expanded, nb::arg("node_id"),
@@ -707,6 +711,11 @@ static void bind_tree_table(nb::module_& m) {
              "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
              "children show, pulled from the source as a click pulls them. A leaf only has its "
              "ancestors opened; an unknown id does nothing (no exception). It does not scroll.")
+        .def("reveal", [](TreeHandle& h, prism::ui::TreeNodeId id){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p, id](){ p->reveal(id); }); },
+             nb::arg("node_id"),
+             "Any thread; posted to the logic thread. Shows the node: opens the nodes above it (not the "
+             "node itself), clears the filter when it hides the node, selects it alone and scrolls "
+             "its row into view. An unknown id does nothing.")
         .def("collapse", [](TreeHandle& h, prism::ui::TreeNodeId id){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p, id](){ p->collapse(id); }); },
              nb::arg("node_id"),
              "Any thread; posted to the logic thread. Closes the node; an unknown id does nothing.")

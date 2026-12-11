@@ -378,6 +378,8 @@ public:
     Field<Button> fuzzy_button{fuzzy_toggle(false)};
     // A double click or Enter on a row: open it (as opposed to selecting it).
     core::SenderHub<TreeNodeId> activated;
+    // reveal() asks the view to scroll the row at this index into view.
+    core::SenderHub<std::size_t> reveal_row;
     // What a double click and Enter do: activate the row (a file tree opening files), or, by
     // default, rename it when the source can (double click) and act as a click (Enter). F2 renames
     // either way.
@@ -433,6 +435,25 @@ public:
         if (!source_.has_children(id)) path.pop_back();
         expanded_.insert(path.begin(), path.end());
         refresh();
+    }
+
+    // Shows node `id` (a file tree's "show in files"): opens the nodes above it, not `id` itself;
+    // clears the filter when it hides `id`; selects `id` alone and asks the view to scroll its row
+    // into view (reveal_row). An unknown id does nothing.
+    void reveal(TreeNodeId id) {
+        auto path = path_to(id);
+        if (path.empty()) return;
+        path.pop_back();
+        expanded_.insert(path.begin(), path.end());
+        selection.set({id});
+        selected.set(id);
+        refresh();
+        if (!row_of(id) && !filter.get().value.empty()) {
+            auto box = filter.get();
+            box.value.clear();
+            filter.set(box);   // refreshes
+        }
+        if (auto row = row_of(id)) reveal_row.emit(*row);
     }
 
     // Closes `id` (its descendants keep their own state). An unknown id does nothing.
@@ -690,6 +711,12 @@ private:
     static constexpr size_t expand_search_budget = 4096;
 
     // `id` and every node above it, root first (empty: not found within the budget).
+    std::optional<std::size_t> row_of(TreeNodeId id) const {
+        for (std::size_t i = 0; i < rows.size(); ++i)
+            if (rows[i].id == id) return i;
+        return std::nullopt;
+    }
+
     std::vector<TreeNodeId> path_to(TreeNodeId id) const {
         std::set<TreeNodeId> seen;
         size_t budget = expand_search_budget;

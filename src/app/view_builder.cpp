@@ -307,6 +307,9 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                             tree.scroll_row_into_view(container_id, *idx, Widget<TreeRow>::row_h);
                     })
                 );
+                self.connections.push_back(ctrl.reveal_row.connect([container_id, &tree](std::size_t row) {
+                    tree.scroll_row_into_view(container_id, row, Widget<TreeRow>::row_h);
+                }));
             };
         };
 

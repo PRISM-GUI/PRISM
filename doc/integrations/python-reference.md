@@ -293,7 +293,8 @@ Handle: `refresh()`, `selected` (an id or `None`; assignable), `selection` (ever
 click or Enter; a single click only selects; rows open with their arrow, a double click or Right),
 `expand(id)` (opens the node and its ancestors, asking the source for the children as the arrow does; a leaf only gets its ancestors opened, an unknown id does nothing; it does not
 scroll, nor does setting `selected`; the source's `child_count` runs on every refresh, so cache what it
-fetches), `collapse(id)`, `is_expanded(id)` (open nodes survive `refresh()`; `expand` and `collapse`
+fetches), `reveal(id)` (opens the nodes above it, clears a filter that hides it, selects it alone and
+scrolls it into view: "show in files"), `collapse(id)`, `is_expanded(id)` (open nodes survive `refresh()`; `expand`, `reveal` and `collapse`
 run on any thread, `is_expanded` is a dispatched read), `rows()` (the visible rows as
 `TreeRow(label, depth, has_children, expanded, selected)`). `prism.TreeHandle(source)` is a
 standalone tree, for tests. To open the node the app cares about: `tree.expand(thread_id)`, then

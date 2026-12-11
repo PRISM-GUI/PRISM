@@ -5029,6 +5029,31 @@ def test_a_bound_tree_expands_and_collapses_from_code():
     _check_expand_api(Browser().nodes, src)
 
 
+def _check_reveal_api(t):
+    t.reveal(4)   # under n2, under n1: both open, n4 is selected
+    assert t.is_expanded(1) and t.is_expanded(2)
+    assert [r.label for r in t.rows()] == ["n1", "n2", "n4", "n3"]
+    assert [r.label for r in t.rows() if r.selected] == ["n4"]
+    t.reveal(99)   # not in the tree: nothing changes
+    assert [r.label for r in t.rows() if r.selected] == ["n4"]
+
+
+def test_a_bound_tree_reveals_a_node_from_code():
+    src = _Nest()
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(src)
+
+        def view(self, vb):
+            vb.tree(self.nodes)
+
+    _check_reveal_api(Browser().nodes)
+
+
+def test_a_tree_handle_reveals_a_node_from_code():
+    _check_reveal_api(prism.TreeHandle(_Nest()))
+
+
 # --- docking ----------------------------------------------------------------------------
 
 

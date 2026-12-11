@@ -351,6 +351,7 @@ struct BoundTree {
     }
     void expand(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->expand(id); }); } }
     void collapse(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->collapse(id); }); } }
+    void reveal(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->reveal(id); }); } }
     bool is_expanded(prism::ui::TreeNodeId id) const {
         if (!ctrl) return false;
         auto* p = ctrl;

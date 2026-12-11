@@ -376,3 +376,53 @@ TEST_CASE("the wheel turned down over a row scrolls the tree down") {
     snap = tree.build_snapshot(300, 200, 2);
     CHECK_FALSE(draws(*snap, "r0"));
 }
+
+TEST_CASE("reveal opens a collapsed node's ancestors, selects it and scrolls it into view") {
+    struct RevealFixture {
+        size_t root_count() const { return 1; }
+        prism::TreeNodeId root_at(size_t) const { return 100; }
+        size_t child_count(prism::TreeNodeId id) const { return id == 100 ? 20 : 0; }
+        prism::TreeNodeId child_at(prism::TreeNodeId, size_t i) const { return 200 + i; }
+        std::string label(prism::TreeNodeId id) const { return "n" + std::to_string(id); }
+        bool has_children(prism::TreeNodeId id) const { return id == 100; }
+    };
+    struct RevealModel {
+        prism::TreeController ctrl;
+        RevealModel() : ctrl(prism::wrap_tree_storage(fixture_)) {}
+        void view(prism::WidgetTree::ViewBuilder& vb) { vb.tree(ctrl); }
+    private:
+        RevealFixture fixture_;
+    };
+
+    RevealModel model;
+    prism::WidgetTree tree(model);
+    (void)tree.build_snapshot(300, 80, 1);   // collapsed: the root row alone, nothing to scroll
+    REQUIRE(model.ctrl.rows.size() == 1);
+
+    model.ctrl.reveal(219);   // the last child: far below a short viewport once the root opens
+
+    CHECK(model.ctrl.is_expanded(100));
+    CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{219});
+    auto snap = tree.build_snapshot(300, 80, 2);
+    std::optional<float> shown_h;   // how much of the row the scroll view leaves visible
+    for (std::size_t i = 0; i < snap->draw_lists.size(); ++i)
+        for (auto& cmd : snap->draw_lists[i]->commands)
+            if (auto* t = std::get_if<prism::TextCmd>(&cmd))
+                if (t->text.find("n219") != std::string_view::npos) shown_h = snap->visible[i].extent.h.raw();
+    REQUIRE(shown_h);
+    CHECK(*shown_h > 0.f);   // on screen, not merely materialized below the viewport
+}
+
+TEST_CASE("reveal clears a filter that hides the node, and ignores an unknown id") {
+    TreeModel model;
+    prism::WidgetTree tree(model);
+    (void)tree.build_snapshot(400, 300, 1);
+    auto box = model.ctrl.filter.get();
+    box.value = "n2";
+    model.ctrl.filter.set(box);
+    model.ctrl.reveal(3);
+    CHECK(model.ctrl.filter.get().value.empty());
+    CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{3});
+    model.ctrl.reveal(99);   // not in the tree: nothing changes
+    CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{3});
+}
