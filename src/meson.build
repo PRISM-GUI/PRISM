@@ -234,6 +234,9 @@ prism_raster_dep = declare_dependency(
 # defines (a port, a test program). port.cpp and run.cpp are the board-facing half: a port
 # registers how the runtime runs on its display (platform/port.hpp), an app calls platform::run
 # (platform/run.hpp) exactly as it calls app::run on the desktop.
+# Its threads are pthreads (the stack size matters on an RTOS): no pthread.h (MSVC), no runtime.
+platform_on = cpp.has_header('pthread.h')
+if platform_on
 prism_platform_lib = static_library('prism-platform',
   'platform/frame_backend.cpp',
   'platform/frame_runtime.cpp',
@@ -247,6 +250,7 @@ prism_platform_dep = declare_dependency(
   link_with : prism_platform_lib,
   dependencies : [prism_core_dep, prism_raster_dep],
 )
+endif
 
 if sdl_enabled
 # Software backend: links SDL3 + SDL3_ttf

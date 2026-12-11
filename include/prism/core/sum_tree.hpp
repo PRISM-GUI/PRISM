@@ -131,7 +131,12 @@ private:
     };
 
     std::unique_ptr<Node> root_ = std::make_unique<Node>();
+    // MSVC ignores the standard spelling (ABI): its own one is the one that takes effect.
+#if defined(_MSC_VER)
+    [[msvc::no_unique_address]] Summarize summarize_{};
+#else
     [[no_unique_address]] Summarize summarize_{};
+#endif
 
     void recount(Node& n) const {
         n.sum = Summary{};

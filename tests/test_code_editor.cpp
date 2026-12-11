@@ -760,9 +760,9 @@ TEST_CASE("the paused line has a background across its line, and setting it scro
 
     doc.set_paused_line(80);
     CHECK(view.scroll.raw() > 0.f);
-    render::DrawList far;
-    view.draw(far, window, theme);
-    CHECK(rects_of(far, theme.paused_line).size() == 1);
+    render::DrawList scrolled;
+    view.draw(scrolled, window, theme);
+    CHECK(rects_of(scrolled, theme.paused_line).size() == 1);
 
     doc.set_paused_line(std::nullopt);
     render::DrawList none;

@@ -59,7 +59,12 @@ public:
 
         auto mtime = std::filesystem::last_write_time(path, ec);
         if (!ec) {
+            // MSVC's file_clock has no to_sys; libc++ has no clock_cast.
+#if defined(_MSC_VER)
+            auto sys_time = std::chrono::clock_cast<std::chrono::system_clock>(mtime);
+#else
             auto sys_time = std::chrono::file_clock::to_sys(mtime);
+#endif
             attrs.emplace_back("modified",
                 fmt::format("{:%Y-%m-%d %H:%M:%S}",
                             std::chrono::time_point_cast<std::chrono::seconds>(sys_time)));

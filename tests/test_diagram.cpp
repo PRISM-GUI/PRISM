@@ -104,7 +104,7 @@ TEST_CASE("two cards linked both ways build, lay out and draw both wires") {
     const auto snap = tree.build_snapshot(800, 600, 1);
     std::size_t wires = 0;
     for (auto& dl : snap->draw_lists)
-        for (auto& c : dl->commands) wires += std::holds_alternative<Polyline>(c);
+        for (auto& c : dl->commands) wires += std::holds_alternative<prism::render::Polyline>(c);
     CHECK(wires == 2);
     CHECK(m.d.cards().size() == 2);
 }
@@ -115,7 +115,7 @@ TEST_CASE("three callers into one card each draw a wire ending on its left edge"
     f.m.diagram.link(f.m.parse, f.m.run);
     f.m.diagram.link(f.m.load, f.m.run);
     f.frame();
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<prism::render::Polyline>();
     REQUIRE(wires.size() == 3);
     const float left = wires[0].points.back().x.raw();
     for (const auto& w : wires) CHECK(w.points.back().x.raw() == doctest::Approx(left));
@@ -126,7 +126,7 @@ TEST_CASE("a self-link is kept and not drawn") {
     Fixture f;
     f.m.diagram.link(f.m.load, f.m.load);
     f.frame();
-    CHECK(f.all<Polyline>().empty());
+    CHECK(f.all<prism::render::Polyline>().empty());
 }
 
 TEST_CASE("a click on a card calls on_click with its id; a double click calls on_activate") {
@@ -200,7 +200,7 @@ TEST_CASE("clear empties the diagram and the board redraws empty") {
     f.frame();
     CHECK(f.m.diagram.cards().empty());
     CHECK_FALSE(f.text_at("main"));
-    CHECK(f.all<Polyline>().empty());
+    CHECK(f.all<prism::render::Polyline>().empty());
 }
 
 TEST_CASE("Delete on a selected card removes nothing") {
@@ -216,7 +216,7 @@ TEST_CASE("a link draws an arrowhead whose tip is the wire's target end, backwar
     f.m.diagram.link(f.m.main, f.m.parse);
     f.m.diagram.link(f.m.run, f.m.main);
     f.frame();
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<prism::render::Polyline>();
     const auto heads = f.all<FilledPolygon>();
     REQUIRE(wires.size() == 2);
     for (const auto& w : wires) {
@@ -235,7 +235,7 @@ TEST_CASE("of two callers the upper card meets the upper slot, whatever the link
     f.m.diagram.link(f.m.load, f.m.run);    // the lower caller first
     f.m.diagram.link(f.m.parse, f.m.run);
     f.frame();
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<prism::render::Polyline>();
     REQUIRE(wires.size() == 2);
     const auto& from_load = wires[0];
     const auto& from_parse = wires[1];
@@ -248,10 +248,10 @@ TEST_CASE("a link to an unknown card changes nothing") {
     f.m.diagram.link(f.m.main, 999);
     f.m.diagram.link(999, f.m.main);
     f.frame();
-    CHECK(f.all<Polyline>().empty());
+    CHECK(f.all<prism::render::Polyline>().empty());
     f.m.diagram.link(f.m.main, f.m.parse);
     f.frame();
-    CHECK(f.all<Polyline>().size() == 1);
+    CHECK(f.all<prism::render::Polyline>().size() == 1);
 }
 
 TEST_CASE("a card moved by hand stays where it was put until the next tidy") {
@@ -344,13 +344,13 @@ TEST_CASE("a heavy link draws thicker than a light one, and relinking keeps one 
     f.m.diagram.link(f.m.load, f.m.run);
     f.frame();
     std::vector<float> widths;
-    for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
+    for (const auto& w : f.all<prism::render::Polyline>()) widths.push_back(w.thickness);
     std::sort(widths.begin(), widths.end());
     CHECK(widths == std::vector<float>{2.f, 4.f});   // weight 1 (the thin wire), weight 16 at 2x the base
     f.m.diagram.link(f.m.load, f.m.run, 4);          // relink: replace the weight, not the wire
     f.frame();
     widths.clear();
-    for (const auto& w : f.all<Polyline>()) widths.push_back(w.thickness);
+    for (const auto& w : f.all<prism::render::Polyline>()) widths.push_back(w.thickness);
     std::sort(widths.begin(), widths.end());
     CHECK(widths == std::vector<float>{3.f, 4.f});
 }
@@ -363,7 +363,7 @@ TEST_CASE("zoomed in, a heavy link's arrowhead keeps its size next to the stroke
         route_event(f.tree, f.snap.get(), MouseScroll{P(150, 450), DX{0.f}, DY{1.f}, mods::ctrl});
         f.frame();
     }
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<prism::render::Polyline>();
     const auto heads = f.all<FilledPolygon>();
     REQUIRE(wires.size() == 1);
     REQUIRE(heads.size() == 1);

@@ -278,6 +278,7 @@ if host_machine.system() != 'windows'
   ))
 endif
 
+if platform_on
 # The frame runtime (platform/frame_app.hpp) and its timing line. Each executable defines the
 # platform hooks the runtime reads (allocation_count, system_counters).
 test('frame_stats', executable('test_frame_stats', files('test_frame_stats.cpp'),
@@ -295,6 +296,7 @@ test('frame_app', executable('test_frame_app', files('test_frame_app.cpp'),
 test('platform_run', executable('test_platform_run', files('test_platform_run.cpp'),
   dependencies : [prism_platform_dep, doctest_dep],
 ), timeout : 30)
+endif
 
 # The shared board apps (examples/embedded/), moved from prism-stm32: their doctest tests, on
 # prism_embedded_apps_dep (which carries the examples/ include directory, PRISM's core and
@@ -319,6 +321,7 @@ foreach name, src : {
     dependencies : [prism_embedded_apps_dep, prism_raster_dep, doctest_dep]))
 endforeach
 
+if platform_on
 # The board apps as apps (app::run -> platform::run), not as FrameContext hooks: the scope's model
 # through the frame runtime with a test port, and the two apps' freedom from hooks. The test
 # defines the two hooks the runtime reads (allocation_count, system_counters) itself. A hang must
@@ -328,6 +331,7 @@ test('embedded_apps_frame_hooks', executable('test_embedded_apps_frame_hooks',
   files('test_embedded_apps_frame_hooks.cpp'),
   dependencies : [prism_embedded_apps_dep, prism_platform_dep, doctest_dep],
 ), timeout : 30)
+endif
 
 # The profile recorder (include/prism/profile/recorder.hpp) and its clock: libprism only, no SDL.
 test('profile_recorder', executable('test_profile_recorder', files('test_profile_recorder.cpp'),
@@ -365,7 +369,7 @@ test('prism_trace', executable('test_prism_trace', files('test_prism_trace.cpp')
 # profiling_enabled is set in the top-level meson.build, and global() (src/profile/global.cpp)
 # is compiled into libprism only then -- so the test is registered only there. It links the
 # frame runtime, like test_frame_app, and defines the platform hooks itself.
-if profiling_enabled
+if profiling_enabled and platform_on
   test('profile_marks', executable('test_profile_marks', files('test_profile_marks.cpp'),
     dependencies : [prism_platform_dep, doctest_dep],
   ), timeout : 30)

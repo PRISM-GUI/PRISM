@@ -290,17 +290,17 @@ std::optional<SpanHit> hit_span(const SpanData& data, double x, double y, double
     if (!std::isfinite(x) || !(y >= 0.0) || !(y < data.lane_count())) return std::nullopt;
     const double slop = std::isfinite(x_slop) ? std::max(x_slop, 0.0) : 0.0;
     const IndexRange r = data.lane_range(static_cast<int>(std::floor(y)));
-    std::optional<std::size_t> near;
+    std::optional<std::size_t> nearest;
     for (std::size_t k = partition_index(r.first, r.last, [&](std::size_t i) { return data.span(i).start <= x + slop; });
          k > r.first; --k) {
         const std::size_t i = k - 1;
         if (data.max_end(i) < x - slop) break;
         const Span& s = data.span(i);
         if (s.start <= x && x <= s.end) return SpanHit{i, data.source_index(i), 0, s};
-        if (!near && s.end >= x - slop) near = i;
+        if (!nearest && s.end >= x - slop) nearest = i;
     }
-    if (!near) return std::nullopt;
-    return SpanHit{*near, data.source_index(*near), 0, data.span(*near)};
+    if (!nearest) return std::nullopt;
+    return SpanHit{*nearest, data.source_index(*nearest), 0, data.span(*nearest)};
 }
 
 std::optional<BothAxisFit> SpanKind::fit() const

@@ -1355,7 +1355,7 @@ TEST_CASE("PlotModel: line series and spans in one panel are all drawn, and a sp
     plot.add_series(XYData{{0.0, 0.01}, {0.0, 3.0}}, SeriesStyle{});
     plot.add_spans(SpanData{three_lanes()});
     const DrawList dl = rig.draw(plot);
-    CHECK(std::ranges::any_of(dl.commands, [](const auto& c) { return std::holds_alternative<Polyline>(c); }));
+    CHECK(std::ranges::any_of(dl.commands, [](const auto& c) { return std::holds_alternative<prism::render::Polyline>(c); }));
     CHECK(has_text(dl, "parse"));   // the span's label inside its rectangle
     const auto map = plot.mapping(rig.bounds);
     rig.send(plot, MouseMove{centre_of(map, three_lanes()[0])});
@@ -1374,7 +1374,7 @@ TEST_CASE("PlotPanel: line series and spans in one panel fit together and are hi
     CHECK(map.x_range.min < -10.0);
     CHECK(map.x_range.max >= 10.0);
     CHECK(std::ranges::any_of(rig.draw(panel).commands,
-                              [](const auto& c) { return std::holds_alternative<Polyline>(c); }));
+                              [](const auto& c) { return std::holds_alternative<prism::render::Polyline>(c); }));
     rig.send(panel, MouseMove{centre_of(map, Span{0.0, 10.0, 0, "a"})});
     REQUIRE(panel.hovered.get().has_value());
     CHECK(panel.hovered.get()->span.label == "a");

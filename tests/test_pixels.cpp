@@ -1035,14 +1035,14 @@ void check_side_bar_title_turned(float scale) {
     Rig rig;
     Frame f = side_bar_frame(rig, "oooo", scale);
     int s = device_scale(f);
-    auto far = [&](int x, int y, int bx, int by) {
+    auto differs = [&](int x, int y, int bx, int by) {
         auto *p = f.at(x, y), *b = f.at(bx, by);
         return std::abs(p[0] - b[0]) + std::abs(p[1] - b[1]) + std::abs(p[2] - b[2]) > ink_threshold;
     };
     int x0 = f.w, x1 = -1, y0 = f.h, y1 = -1;
     for (int y = 0; y < f.h; ++y)   // ink: unlike both the bar's edge and the window, on that row
         for (int x = 0; x < f.w; ++x)
-            if (far(x, y, s, y) && far(x, y, f.w - 2, y)) {
+            if (differs(x, y, s, y) && differs(x, y, f.w - 2, y)) {
                 x0 = std::min(x0, x); x1 = std::max(x1, x);
                 y0 = std::min(y0, y); y1 = std::max(y1, y);
             }

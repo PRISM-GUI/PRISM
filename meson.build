@@ -39,6 +39,16 @@ if cpp.get_id() == 'gcc' and cpp.version().version_compare('<15')
   add_project_arguments('-Wno-maybe-uninitialized', language : 'cpp')
 endif
 
+# MSVC (cl): stdexec needs the conforming preprocessor. The warnings turned off are ones GCC's
+# warning_level=3 does not enable either (shadowing, narrowing conversions, padding from alignas,
+# GCC pragmas and attributes it does not know, the CRT's "unsafe function" nags); with werror
+# each one would fail the build where GCC and Clang pass.
+if cpp.get_id() == 'msvc'
+  add_project_arguments('/Zc:preprocessor', '/Zc:__cplusplus',
+    '/wd4456', '/wd4457', '/wd4458', '/wd4459', '/wd4244', '/wd4267', '/wd4324', '/wd4068',
+    '/wd5030', '-D_CRT_SECURE_NO_WARNINGS', '-DNOMINMAX', language : 'cpp')
+endif
+
 # Meson passes the optimization level to em++ when compiling only. Emscripten needs it when
 # linking too: that is where it runs wasm-opt over the whole binary (ports included) and
 # minifies the JS glue. Without it every link is effectively -O0.

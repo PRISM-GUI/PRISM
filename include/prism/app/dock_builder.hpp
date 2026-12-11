@@ -333,17 +333,17 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
 // it is the one open; nowhere (an empty rect) otherwise. Layers keep a rect inside the dock, so
 // "the whole length" and "the far side" are just very large.
 inline Rect auto_open_rect(const DockLayout& l, const std::string& name) {
-    constexpr float far = 1e6f;
+    constexpr float huge = 1e6f;
     auto it = std::ranges::find(l.auto_hidden, name, &AutoHidden::name);
     if (it == l.auto_hidden.end() || l.auto_open != name) return Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
     const float s = auto_hide_size(*it);
     switch (it->side) {
-    case DockSide::Left: return {Point{X{0}, Y{0}}, Size{Width{s}, Height{far}}};
-    case DockSide::Right: return {Point{X{far}, Y{0}}, Size{Width{s}, Height{far}}};
-    case DockSide::Top: return {Point{X{0}, Y{0}}, Size{Width{far}, Height{s}}};
+    case DockSide::Left: return {Point{X{0}, Y{0}}, Size{Width{s}, Height{huge}}};
+    case DockSide::Right: return {Point{X{huge}, Y{0}}, Size{Width{s}, Height{huge}}};
+    case DockSide::Top: return {Point{X{0}, Y{0}}, Size{Width{huge}, Height{s}}};
     case DockSide::Bottom: break;
     }
-    return {Point{X{0}, Y{far}}, Size{Width{far}, Height{s}}};
+    return {Point{X{0}, Y{huge}}, Size{Width{huge}, Height{s}}};
 }
 
 // The auto-hidden panels as built: a change of one's size alone (its grip dragged) needs no

@@ -8,7 +8,11 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <unistd.h>
+#if __has_include(<unistd.h>)
+#include <unistd.h>   // dup, dup2
+#else
+#include <io.h>       // MSVC's dup, dup2
+#endif
 #include <string>
 #include <string_view>
 #include <vector>
