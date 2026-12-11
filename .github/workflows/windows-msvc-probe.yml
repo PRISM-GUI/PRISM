@@ -1,0 +1,55 @@
+# A probe, run by hand: does PRISM build with MSVC or clang-cl? Either would give Python wheels
+# for python.org's CPython through cibuildwheel. The build keeps going past errors (ninja -k 0)
+# so the log lists every one; the job never fails the run.
+name: Windows MSVC probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [msvc, clang-cl]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Tools
+        run: python -m pip install meson ninja
+      - name: Setup
+        shell: pwsh
+        run: |
+          if ("${{ matrix.compiler }}" -eq "clang-cl") { $env:CC = "clang-cl"; $env:CXX = "clang-cl" }
+          else { $env:CC = "cl"; $env:CXX = "cl" }
+          meson setup builddir --vsenv -Dcpp_std=c++latest -Dmagic_enum:test=false `
+            -Dsdl3:werror=false -Dsdl3:warning_level=0 -Dsdl3_ttf:werror=false -Dsdl3_ttf:warning_level=0 `
+            -Dsdl3_image:werror=false -Dsdl3_image:warning_level=0 -Dlibunibreak:werror=false -Dlibunibreak:warning_level=0 `
+            -Dfreetype2:werror=false -Dfreetype2:warning_level=0 -Dharfbuzz:werror=false -Dharfbuzz:warning_level=0 `
+            2>&1 | Tee-Object setup.log
+      - name: Build (all errors)
+        shell: pwsh
+        run: ninja -C builddir -k 0 2>&1 | Tee-Object build.log
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: |
+          $errors = Select-String -Path build.log -Pattern ': (fatal )?error' -ErrorAction SilentlyContinue
+          "## ${{ matrix.compiler }}: $($errors.Count) error lines" >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          $errors | ForEach-Object { $_.Line } | Sort-Object -Unique | Select-Object -First 80 >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Select-String -Path build.log -Pattern 'FAILED:' | Measure-Object | ForEach-Object { "FAILED targets: $($_.Count)" } >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: probe-${{ matrix.compiler }}
+          path: |
+            setup.log
+            build.log
+            builddir/meson-logs/meson-log.txt
