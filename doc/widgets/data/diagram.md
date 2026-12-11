@@ -67,7 +67,7 @@ struct CallGraph {
 | `link(from, to)` | adds a link; the same pair twice changes nothing |
 | `clear()` | removes every card and link |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
-| `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others |
+| `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |
 | `request_fit()` | shows every card at the board's next layout |
 | `on_click`, `on_activate` | a click on a card's header; a double click, or Enter on the selected card |
 

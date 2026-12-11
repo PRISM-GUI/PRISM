@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -330,4 +331,73 @@ TEST_CASE("a very long chain tidies without exhausting the stack") {
     const auto placed = tidy_layout(input);
     CHECK(placed.size() == n);
     CHECK(placed.at(input.nodes.back()).x.raw() > placed.at(input.nodes.front()).x.raw());
+}
+
+namespace {
+
+// `count` cards with no wires: they all land in the first column.
+TidyInput unwired(std::size_t count, Size each) {
+    TidyInput input;
+    for (std::size_t i = 0; i < count; ++i) {
+        const NodeId id{static_cast<std::uint32_t>(i)};
+        input.nodes.push_back(id);
+        input.sizes[id] = each;
+    }
+    return input;
+}
+
+}
+
+TEST_CASE("with wrap_aspect, cards with no links make a grid no taller than wrap_aspect times its width") {
+    const TidyInput input = unwired(24, card(160.f, 40.f));
+    const TidySpacing spacing{.column_gap = 80.f, .row_gap = 40.f, .wrap_aspect = 1.f};
+    const auto laid = tidy_layout(input, spacing);
+
+    // Cells of 240 wide (card + column gap), 80 tall (card + row gap): 3 columns of 8 is the fewest
+    // that is no taller than it is wide (8 * 80 <= 3 * 240). Filled a row at a time.
+    for (std::size_t i = 0; i < 24; ++i) {
+        const NodeId id = input.nodes[i];
+        CHECK(x_of(laid, id) == Approx(static_cast<float>(i % 3) * 240.f));
+        CHECK(y_of(laid, id) == Approx(static_cast<float>(i / 3) * 80.f));
+    }
+}
+
+TEST_CASE("with wrap_aspect, the grid of unlinked cards sits under the linked drawing, out of its columns") {
+    TidyInput input = unwired(6, card(100.f, 100.f));
+    const NodeId source{98}, sink{99};
+    for (const NodeId id : {source, sink}) {
+        input.nodes.push_back(id);
+        input.sizes[id] = card(100.f, 100.f);
+    }
+    input.links.push_back({source, sink});
+    const TidySpacing spacing{.column_gap = 20.f, .row_gap = 20.f, .wrap_aspect = 1.f};
+    const auto laid = tidy_layout(input, spacing);
+
+    // The sink's column starts after the source alone, not after the unlinked cards.
+    CHECK(x_of(laid, source) == Approx(0.f));
+    CHECK(x_of(laid, sink) == Approx(120.f));
+    // The six unlinked cards: cells of 120 by 120, 3 columns of 2 (240 <= 360), under the source.
+    for (std::size_t i = 0; i < 6; ++i) {
+        const NodeId id = input.nodes[i];
+        CHECK(x_of(laid, id) == Approx(static_cast<float>(i % 3) * 120.f));
+        CHECK(y_of(laid, id) == Approx(120.f + static_cast<float>(i / 3) * 120.f));
+    }
+}
+
+TEST_CASE("with wrap_aspect, a long column of linked cards stays one column") {
+    TidyInput input;
+    const NodeId hub{0};
+    input.nodes.push_back(hub);
+    for (NodeId i = 1; i <= 12; ++i) {
+        input.nodes.push_back(i);
+        input.links.push_back({i, hub});
+    }
+    const auto laid = tidy_layout(input, TidySpacing{.wrap_aspect = 1.f});
+    for (NodeId i = 1; i <= 12; ++i) CHECK(x_of(laid, i) == Approx(0.f));
+}
+
+TEST_CASE("by default a column never wraps") {
+    const TidyInput input = unwired(24, card(160.f, 40.f));
+    const auto laid = tidy_layout(input);
+    for (const NodeId id : input.nodes) CHECK(x_of(laid, id) == Approx(0.f));
 }

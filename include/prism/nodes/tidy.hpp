@@ -9,9 +9,13 @@
 namespace prism::nodes {
 
 // The gaps tidy leaves between two columns and between two cards of a column, in graph units.
+// wrap_aspect: if above 0, the cards with no links leave the first column for a grid under the
+// drawing, with the fewest columns that make it no taller than wrap_aspect times its width, filled
+// a row at a time; 0 keeps them at the end of the first column.
 struct TidySpacing {
     float column_gap = 80.f;
     float row_gap = 40.f;
+    float wrap_aspect = 0.f;
 };
 
 struct TidyLink {

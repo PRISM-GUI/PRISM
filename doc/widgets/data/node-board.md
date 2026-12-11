@@ -226,7 +226,9 @@ wire.on(tidy, [this](const ui::Button&) { graph.request_tidy(); });
 ```
 
 For an app's own layouts, `nodes::tidy_layout(graph, sizes, spacing)` returns where tidy would put
-each node, and `nodes::snap` does the snapping of a drag; both can be called directly.
+each node, and `nodes::snap` does the snapping of a drag; both can be called directly. `spacing`
+sets the gaps between columns and between cards; its `wrap_aspect`, off by default, moves the cards with no
+links to a grid under the drawing, no taller than that many times its width.
 
 ## Probes
 

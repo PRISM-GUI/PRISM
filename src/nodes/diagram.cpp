@@ -75,7 +75,9 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
 }
 
 std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
-    const auto placed = tidy_layout(TidyInput{graph_.nodes(), links_, sizes, pinned_});
+    // A folder of files that do not import each other would be one long column: a grid instead.
+    const auto placed = tidy_layout(TidyInput{graph_.nodes(), links_, sizes, pinned_},
+                                    TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));
     const core::Offset shift = top_left(now) - core::Point{};

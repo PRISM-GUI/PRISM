@@ -10,6 +10,8 @@
 #include <chrono>
 #include <cmath>
 #include <optional>
+#include <set>
+#include <string>
 #include <vector>
 
 using namespace prism;
@@ -290,6 +292,26 @@ TEST_CASE("tidy with no pins on a cycle ends and places both cards apart") {
     if (const auto wake = f.tree.next_wake()) f.tree.tick(*wake);
     f.after(300);
     CHECK_FALSE(f.tree.next_wake());
+}
+
+TEST_CASE("tidy wraps a long column of unlinked cards into side-by-side columns") {
+    Fixture f;
+    std::vector<nodes::CardId> files;
+    for (int i = 0; i < 24; ++i)
+        files.push_back(f.m.diagram.add({.title = "file" + std::to_string(i), .at = P(20, 20)}));
+    f.m.diagram.tidy();
+    f.frame();
+    f.after(100);
+    f.after(300);
+    f.after(1);
+    std::set<float> xs;
+    float bottom = 0.f;
+    for (const auto id : files) {
+        xs.insert(f.m.diagram.position(id).x.raw());
+        bottom = std::max(bottom, f.m.diagram.position(id).y.raw());
+    }
+    CHECK(xs.size() > 1);
+    CHECK(bottom < 24.f * 40.f);   // one column of 24 cards would be taller than this
 }
 
 TEST_CASE("tooltip: a resting pointer on a card shows its tooltip; off a card, none") {

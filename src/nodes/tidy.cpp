@@ -216,29 +216,91 @@ void reduce_crossings(Columns& columns, const Wiring& wiring) {
     }
 }
 
+// One cell of a set of cards: its widest and tallest card.
+core::Size cell_of(std::span<const std::size_t> cards, std::span<const core::Size> sizes) {
+    float w = 0.f, h = 0.f;
+    for (const std::size_t node : cards) {
+        w = std::max(w, sizes[node].w.raw());
+        h = std::max(h, sizes[node].h.raw());
+    }
+    return core::Size{core::Width{w}, core::Height{h}};
+}
+
+// The cards that stay in column `c`: all of them, or with wrap_aspect only the linked ones (the
+// others go to the grid under the drawing).
+// simplify: a column of many linked cards (a symbol with 40 callers) still stacks as one tall
+// column: wrapping it would send wires across the cards of its own sub-columns. Route wires
+// through the gaps between rows first if that column needs wrapping.
+std::span<const std::size_t> staying(const Columns& columns, std::size_t c, TidySpacing spacing) {
+    const std::span<const std::size_t> all{columns.cards[c]};
+    return spacing.wrap_aspect > 0.f ? all.first(columns.wired[c]) : all;
+}
+
+// The cards with no links, when wrap_aspect sends them to the grid.
+std::vector<std::size_t> loose(const Columns& columns, TidySpacing spacing) {
+    std::vector<std::size_t> out;
+    if (spacing.wrap_aspect <= 0.f) return out;
+    for (std::size_t c = 0; c < columns.cards.size(); ++c)
+        out.insert(out.end(), columns.cards[c].begin() + static_cast<std::ptrdiff_t>(columns.wired[c]),
+                   columns.cards[c].end());
+    return out;
+}
+
+// The fewest columns that make a grid of `cards` no taller than wrap_aspect times its width.
+std::size_t grid_columns(std::span<const std::size_t> cards, std::span<const core::Size> sizes,
+                         TidySpacing spacing) {
+    const core::Size cell = cell_of(cards, sizes);
+    const float row = cell.h.raw() + spacing.row_gap;
+    const float across = cell.w.raw() + spacing.column_gap;
+    for (std::size_t count = 1; count < cards.size(); ++count) {
+        const std::size_t rows = (cards.size() + count - 1) / count;
+        if (static_cast<float>(rows) * row <= spacing.wrap_aspect * static_cast<float>(count) * across)
+            return count;
+    }
+    return std::max<std::size_t>(cards.size(), 1);
+}
+
 std::vector<core::X> column_x(const Columns& columns, std::span<const core::Size> sizes,
-                              float gap) {
+                              TidySpacing spacing) {
     std::vector<core::X> out(columns.cards.size());
     for (std::size_t c = 1; c < out.size(); ++c) {
-        float widest = 0.f;
-        for (const std::size_t node : columns.cards[c - 1])
-            widest = std::max(widest, sizes[node].w.raw());
-        out[c] = out[c - 1] + core::DX{widest + gap};
+        const float widest = cell_of(staying(columns, c - 1, spacing), sizes).w.raw();
+        out[c] = out[c - 1] + core::DX{widest + spacing.column_gap};
     }
     return out;
 }
 
+// Stacks `cards` from `top` down at `x`, returns the y under the last one.
+core::Y stack(std::span<const std::size_t> cards, core::X x, core::Y top,
+              std::span<const core::Size> sizes, float gap, std::vector<core::Point>& out) {
+    for (const std::size_t node : cards) {
+        out[node] = core::Point{x, top};
+        top = top + core::DY{sizes[node].h.raw() + gap};
+    }
+    return top;
+}
+
+// `cards` in a grid from `top`, a row at a time, so their order reads left to right, top down.
+void grid(std::span<const std::size_t> cards, core::Y top, std::span<const core::Size> sizes,
+          TidySpacing spacing, std::vector<core::Point>& out) {
+    const std::size_t across = grid_columns(cards, sizes, spacing);
+    const core::Size cell = cell_of(cards, sizes);
+    for (std::size_t i = 0; i < cards.size(); ++i) {
+        const float column = static_cast<float>(i % across), row = static_cast<float>(i / across);
+        out[cards[i]] = core::Point{core::X{column * (cell.w.raw() + spacing.column_gap)},
+                                    top + core::DY{row * (cell.h.raw() + spacing.row_gap)}};
+    }
+}
+
 std::vector<core::Point> places(const Columns& columns, std::span<const core::Size> sizes,
                                 TidySpacing spacing) {
-    const std::vector<core::X> x = column_x(columns, sizes, spacing.column_gap);
+    const std::vector<core::X> x = column_x(columns, sizes, spacing);
     std::vector<core::Point> out(sizes.size());
-    for (std::size_t c = 0; c < columns.cards.size(); ++c) {
-        core::Y y{};
-        for (const std::size_t node : columns.cards[c]) {
-            out[node] = core::Point{x[c], y};
-            y = y + core::DY{sizes[node].h.raw() + spacing.row_gap};
-        }
-    }
+    core::Y bottom{};
+    for (std::size_t c = 0; c < columns.cards.size(); ++c)
+        bottom = std::max(bottom, stack(staying(columns, c, spacing), x[c], core::Y{}, sizes,
+                                        spacing.row_gap, out));
+    grid(loose(columns, spacing), bottom, sizes, spacing, out);
     return out;
 }
 
