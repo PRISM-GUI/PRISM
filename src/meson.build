@@ -277,7 +277,9 @@ else
                                                'utilities=disabled', 'introspection=disabled',
                                                'glib=disabled', 'gobject=disabled', 'cairo=disabled',
                                                'chafa=disabled', 'icu=disabled'])
-  sdl3_ttf_dep = dependency('sdl3_ttf', fallback : ['sdl3_ttf', 'sdl3_ttf_dep'])
+  # WrapDB's SDL3_ttf marks no exports for MSVC: its DLL comes without an import library.
+  sdl3_ttf_dep = dependency('sdl3_ttf', fallback : ['sdl3_ttf', 'sdl3_ttf_dep'],
+    default_options : cpp.get_id() == 'msvc' ? ['default_library=static'] : [])
   sdl_platform_src = 'backends/sdl_platform_desktop.cpp'
 endif
 sdl3_image_dep = dependency('sdl3_image', fallback : ['sdl3_image', 'sdl3_image_dep'])
