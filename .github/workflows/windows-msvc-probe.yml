@@ -36,6 +36,10 @@ jobs:
       - name: Build (all errors)
         shell: pwsh
         run: ninja -C builddir -k 0 2>&1 | Tee-Object build.log
+      - name: Test (whatever built)
+        if: always()
+        shell: pwsh
+        run: meson test -C builddir --no-rebuild --print-errorlogs 2>&1 | Tee-Object test.log
       - name: Summary
         if: always()
         shell: pwsh
@@ -46,6 +50,10 @@ jobs:
           $errors | ForEach-Object { $_.Line } | Sort-Object -Unique | Select-Object -First 80 >> $env:GITHUB_STEP_SUMMARY
           '```' >> $env:GITHUB_STEP_SUMMARY
           Select-String -Path build.log -Pattern 'FAILED:' | Measure-Object | ForEach-Object { "FAILED targets: $($_.Count)" } >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
+          Select-String -Path test.log -Pattern '^(Ok|Fail|Timeout|Skipped):' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line } >> $env:GITHUB_STEP_SUMMARY
+          Select-String -Path test.log -Pattern ' (FAIL|TIMEOUT) ' -ErrorAction SilentlyContinue | ForEach-Object { $_.Line } | Select-Object -First 60 >> $env:GITHUB_STEP_SUMMARY
+          '```' >> $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -53,4 +61,6 @@ jobs:
           path: |
             setup.log
             build.log
+            test.log
             builddir/meson-logs/meson-log.txt
+            builddir/meson-logs/testlog.txt
