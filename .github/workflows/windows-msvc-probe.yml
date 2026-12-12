@@ -34,10 +34,12 @@ jobs:
             -Ddragonbox:werror=false -Ddragonbox:warning_level=0 `
             2>&1 | Tee-Object setup.log
       - name: Build (all errors)
+        timeout-minutes: 90
         shell: pwsh
         run: ninja -C builddir -k 0 2>&1 | Tee-Object build.log
       - name: Test (whatever built)
         if: always()
+        timeout-minutes: 60
         shell: pwsh
         run: meson test -C builddir --no-rebuild --print-errorlogs 2>&1 | Tee-Object test.log
       - name: Summary
