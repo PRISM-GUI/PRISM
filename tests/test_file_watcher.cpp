@@ -81,6 +81,14 @@ struct Collected {
         std::lock_guard lock(mutex);
         all.clear();
     }
+    // Every report so far, one per line, to show with a failed check.
+    std::string log() {
+        constexpr const char* kinds[] = {"created", "modified", "removed", "rescan"};
+        std::lock_guard lock(mutex);
+        std::string out;
+        for (auto& c : all) out += std::string{kinds[static_cast<int>(c.kind)]} + " " + c.path.string() + "\n";
+        return out;
+    }
 };
 
 // The backends to run each case on: polling everywhere, plus the system's own where it has one.
@@ -193,6 +201,7 @@ TEST_CASE("a removed folder reports itself only") {
         fs::rename(tree.root / "d", gone);
         CHECK(got.wait_for(tree.root / "d", FileChangeKind::removed));
         settle();
+        INFO(got.log());
         CHECK(got.about(tree.root / "d/e/f.txt").empty());
         CHECK(got.about(tree.root / "d/e").empty());
         fs::remove_all(gone);
