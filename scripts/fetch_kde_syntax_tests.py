@@ -21,6 +21,7 @@ import datetime
 import os
 import pathlib
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -157,7 +158,9 @@ def main(cache_root, program):
     except (OSError, ValueError, AttributeError) as error:
         print(f"cannot fetch KDE's reference files: {error}", file=sys.stderr)
         return SKIP
-    return subprocess.run([program], env={**os.environ, "PRISM_KDE_DATA": str(folder)}).returncode
+    # A cross build (wasm: node) runs its test programs through the wrapper meson names.
+    wrapper = shlex.split(os.environ.get("MESON_EXE_WRAPPER", ""))
+    return subprocess.run([*wrapper, program], env={**os.environ, "PRISM_KDE_DATA": str(folder)}).returncode
 
 
 if __name__ == "__main__":
