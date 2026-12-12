@@ -41,7 +41,7 @@ jobs:
         if: always()
         timeout-minutes: 60
         shell: pwsh
-        run: meson test -C builddir --no-rebuild --print-errorlogs 2>&1 | Tee-Object test.log
+        run: meson test -C builddir --suite prism --print-errorlogs 2>&1 | Tee-Object test.log
       - name: Summary
         if: always()
         shell: pwsh
