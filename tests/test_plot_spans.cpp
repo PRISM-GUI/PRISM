@@ -53,6 +53,10 @@ std::vector<const TextCmd*> texts_of(const DrawList& dl)
     return out;
 }
 
+// Both return pointers into the list: a temporary list would die before the caller reads them.
+std::vector<const FilledRect*> rects_of(DrawList&&) = delete;
+std::vector<const TextCmd*> texts_of(DrawList&&) = delete;
+
 bool valid_utf8(std::string_view s) { return core::utf8::sanitize(s) == s; }
 
 } // namespace
@@ -611,7 +615,8 @@ TEST_CASE("PlotModel: lane names on the y axis, lane numbers when there are none
     const auto names = y_axis_texts(rig.draw(plot));
     CHECK(names == std::vector<std::string>{"main", "worker", "io"});
     // Each name is centred on its lane.
-    for (auto* t : texts_of(rig.draw(plot)))
+    const DrawList drawn = rig.draw(plot);
+    for (auto* t : texts_of(drawn))
         if (t->text == "worker") {
             const LaneRows rows = lane_rows(plot.mapping(rig.bounds, rig.theme.measurer), 1);
             CHECK(t->origin.y > rows.top - DY{2.f});
@@ -846,7 +851,8 @@ TEST_CASE("Lanes run top-down by default, bottom-up as an option: drawing, hit t
         REQUIRE(plot.hovered.get().has_value());
         CHECK(plot.hovered.get()->span.label == "parse");
         float main_y = 0.f, worker_y = 0.f;
-        for (auto* t : texts_of(rig.draw(plot))) {
+        const DrawList drawn = rig.draw(plot);
+        for (auto* t : texts_of(drawn)) {
             if (t->text == "main") main_y = t->origin.y.raw();
             if (t->text == "worker") worker_y = t->origin.y.raw();
         }
@@ -1142,7 +1148,8 @@ TEST_CASE("a trailing empty timeline track gets its lane, so its name shows")
     CHECK(map.y_range.max - map.y_range.min == doctest::Approx(2.0));
     const auto names = [&] {
         std::vector<std::string> out;
-        for (auto* t : texts_of(rig.draw(plot)))
+        const DrawList drawn = rig.draw(plot);
+        for (auto* t : texts_of(drawn))
             if (t->origin.x < map.left()) out.push_back(t->text);
         return out;
     }();
@@ -1216,7 +1223,8 @@ TEST_CASE("the tooltip is cut to the plot's width")
     const auto map = plot.mapping(rig.bounds);
     rig.send(plot, MouseMove{Point{map.plot_area.center().x, map.top() + DY{5.f}}});
     REQUIRE(plot.hovered.get().has_value());
-    for (auto* t : texts_of(rig.draw(plot)))
+    const DrawList drawn = rig.draw(plot);
+    for (auto* t : texts_of(drawn))
         CHECK(text_width(rig.theme.measurer, t->text, t->size) <= map.plot_area.extent.w.raw());
 }
 
