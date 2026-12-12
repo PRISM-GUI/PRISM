@@ -404,7 +404,8 @@ prism_syntax_dep = dependency('', required : false)
 if syntax_on
   pugixml_dep = dependency('pugixml', required : get_option('syntax'),
                            fallback : ['pugixml', 'pugixml_dep'],
-                           default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
+                           default_options : ['default_library=static', 'werror=false', 'warning_level=0',
+                                              'tests=false'])
   pcre2_dep = dependency('libpcre2-8', required : get_option('syntax'),
                          fallback : ['pcre2', 'libpcre2_8_dep'],
                          default_options : ['default_library=static', 'werror=false', 'warning_level=0'])
