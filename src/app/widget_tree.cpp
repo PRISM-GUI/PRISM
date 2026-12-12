@@ -440,7 +440,9 @@ void WidgetTree::show_focus(bool on) {
 
 bool WidgetTree::shown(WidgetId id) const {
     if (auto it = index_.find(id); it != index_.end() && is_hidden(*it->second)) return false;
-    for (WidgetId child = id; auto parent = parent_of(child); child = *parent) {
+    // Not `auto parent = ...` as the condition: GCC 14's ASan flags its read in the step.
+    WidgetId child = id;
+    for (auto parent = parent_of(child); parent; child = *parent, parent = parent_of(child)) {
         if (is_hidden(*index_.at(*parent))) return false;
         const WidgetNode* p = index_.at(*parent);
         if (!p->layer_places) continue;
