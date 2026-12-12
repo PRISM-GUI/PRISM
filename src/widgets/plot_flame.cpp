@@ -177,12 +177,14 @@ void Stacks::add(std::span<const std::string_view> frames, double weight)
     for (std::string_view name : frames) {
         if (name.empty()) continue;
         auto& kids = nodes_[at].children;
-        auto it = kids.find(name);
+        const auto it = kids.find(name);
+        const std::size_t child = it != kids.end() ? it->second : nodes_.size();
+        // The push may move every node: nothing that points into nodes_ is read after it.
         if (it == kids.end()) {
-            it = kids.emplace(std::string{name}, nodes_.size()).first;
+            kids.emplace(std::string{name}, child);
             nodes_.push_back(Node{std::string{name}, at, 0.0, {}});
         }
-        at = it->second;
+        at = child;
     }
     if (at != 0) nodes_[at].self += weight;
 }
