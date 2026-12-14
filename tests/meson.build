@@ -237,10 +237,12 @@ sdr_waterfall_deps = [prism_core_dep, prism_raster_dep, doctest_dep]
 if sdl_enabled
   sdr_waterfall_deps += prism_software_backend_dep
 endif
+# It opens an audio input: SDL's dummy driver, not whatever the machine has (a CI runner's
+# PipeWire fails to start, and SDL leaks the error message that leaves behind).
 test('sdr_waterfall', executable('test_sdr_waterfall',
   files('test_sdr_waterfall.cpp', '../examples/sdr_waterfall/radio_source.cpp'),
   dependencies : sdr_waterfall_deps,
-))
+), env : {'SDL_AUDIO_DRIVER' : 'dummy'})
 
 # The Orbit solver sweep flies thousands of probe paths: unoptimised it took 11 s natively and over
 # the 30 s timeout in node on a loaded CI runner. Pure arithmetic, so -O2 loses nothing a debug
