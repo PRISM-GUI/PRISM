@@ -40,6 +40,18 @@ bool parse_id(std::string_view id, SDL_AudioDeviceID& device)
     return true;
 }
 
+// SDL keeps data per thread (its error text, the names it returns) and frees it on its own threads
+// only: an app thread that calls into SDL must call SDL_CleanupTLS before it ends. Every call in
+// comes through here, so the thread that made it is cleaned up when it exits.
+bool init_audio()
+{
+    thread_local const struct CleanupAtExit {
+        ~CleanupAtExit() { SDL_CleanupTLS(); }
+    } cleanup;
+    (void)cleanup;
+    return SDL_InitSubSystem(SDL_INIT_AUDIO);
+}
+
 // SDL's audio thread asks for a block and the Output fills it. The bytes go straight to the stream:
 // SDL owns the queueing and the conversion to the device's own format.
 class SdlStream final : public DeviceStream {
@@ -114,7 +126,7 @@ public:
                        .max_channels = 2,
                        .native = SampleType::f32,
                        .is_default = true});
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return out;
+        if (!init_audio()) return out;
         int count = 0;
         SDL_AudioDeviceID* ids = SDL_GetAudioPlaybackDevices(&count);
         if (ids == nullptr) {
@@ -143,7 +155,7 @@ public:
             error = "no such device";
             return nullptr;
         }
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+        if (!init_audio()) {
             error = SDL_GetError();
             return nullptr;
         }
@@ -242,7 +254,7 @@ public:
                        .max_channels = 2,
                        .native = SampleType::f32,
                        .is_default = true});
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return out;
+        if (!init_audio()) return out;
         int count = 0;
         SDL_AudioDeviceID* ids = SDL_GetAudioRecordingDevices(&count);
         if (ids == nullptr) {
@@ -268,7 +280,7 @@ public:
     {
         SDL_AudioDeviceID device = SDL_AUDIO_DEVICE_DEFAULT_RECORDING;
         if (id != kDefaultId && !parse_id(id, device)) return nullptr;
-        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) return nullptr;
+        if (!init_audio()) return nullptr;
         auto opened = std::make_unique<SdlCaptureStream>(format, std::move(push));
         const SDL_AudioSpec spec{.format = SDL_AUDIO_F32,
                                  .channels = format.channels > 0 ? format.channels : 1,
