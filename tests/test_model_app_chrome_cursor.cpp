@@ -7,6 +7,7 @@
 #include <SDL3/SDL.h>
 
 #include <chrono>
+#include <cstdio>
 #include <thread>
 
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
@@ -46,6 +47,9 @@ struct SimpleModel {
     void view(prism::WidgetTree::ViewBuilder& vb) { vb.widget(a); }
 };
 
+// Where the test got to, unbuffered: a run killed at its timeout still shows the last step.
+void step(const char* what) { std::fprintf(stderr, "chrome_cursor: %s\n", what); }
+
 } // namespace
 
 TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excursion") {
@@ -62,7 +66,9 @@ TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excurs
     std::thread driver([&] {
         // ready fires after the renderer and font exist, not merely the SDL window: on a
         // slow CI runner (Xvfb + llvmpipe) that setup alone can eat the hover deadline.
+        step("waiting for the window");
         backend.wait_ready();
+        step("ready");
         auto window_id = SDL_GetWindowID(sdl_win.sdl_window());
         CHECK(window_id != 0);
 
@@ -70,6 +76,7 @@ TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excurs
         const bool on_edge = hover_until(sdl_win, window_id, 2.f, 150.f, prism::CursorShape::ResizeEW);
         CHECK(on_edge);
         if (on_edge) CHECK(hover_until(sdl_win, window_id, 150.f, 150.f, prism::CursorShape::Default));
+        step("closing the window");
 
         SDL_Event close_ev{};
         close_ev.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;
@@ -78,5 +85,6 @@ TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excurs
     });
 
     prism::model_app(backend, window, model);
+    step("app returned");
     driver.join();
 }
