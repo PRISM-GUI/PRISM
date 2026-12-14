@@ -6,6 +6,9 @@
 
 #include "fsevents_shim.h"
 
+#include <sys/stat.h>
+#include <time.h>
+
 #include <condition_variable>
 #include <deque>
 #include <set>
@@ -23,6 +26,21 @@ bool real_folder(const fs::path& path) {
 bool present(const fs::path& path) {
     std::error_code error;
     return fs::exists(fs::symlink_status(path, error));
+}
+
+timespec clock_now() {
+    timespec time{};
+    clock_gettime(CLOCK_REALTIME, &time);
+    return time;
+}
+
+// Status change, not modification time: a copy that keeps the old modification time (rsync,
+// tar) still changes the file.
+bool changed_since(const fs::path& path, timespec since) {
+    struct stat info{};
+    if (::stat(path.c_str(), &info) != 0) return true;
+    const auto& changed = info.st_ctimespec;
+    return changed.tv_sec != since.tv_sec ? changed.tv_sec > since.tv_sec : changed.tv_nsec >= since.tv_nsec;
 }
 
 class FsEvents final : public Backend {
@@ -100,8 +118,10 @@ private:
             known_.insert(path);
             if (real_folder(path) && !skipped(setup, path)) add_tree(path, true);
             else if (real_folder(path)) skipped_.insert(path);
-        } else if ((flags & (PRISM_FSE_MODIFIED | PRISM_FSE_RENAMED | PRISM_FSE_CREATED)) && !real_folder(path)) {
-            // a file it knew: written, or replaced by a rename (an editor's save)
+        } else if ((flags & (PRISM_FSE_MODIFIED | PRISM_FSE_RENAMED | PRISM_FSE_CREATED)) && !real_folder(path) &&
+                   changed_since(path, started_)) {
+            // a file it knew: written, or replaced by a rename (an editor's save). Not one unchanged
+            // since the start: FSEvents can deliver, once started, a write made just before.
             collect({path, FileChangeKind::modified});
         }
         if (!before && now) recheck(path.parent_path());   // what makes a folder skipped can arrive after it
@@ -153,6 +173,7 @@ private:
         }
     }
 
+    const timespec started_ = clock_now();   // before the first scan
     prism_fsevents* stream_ = nullptr;
     std::set<fs::path> known_;     // what is there now, under folders not skipped
     std::set<fs::path> skipped_;   // skipped folders found
