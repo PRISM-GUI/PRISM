@@ -19,6 +19,7 @@ struct Entry {
 struct Snapshot {
     std::map<fs::path, Entry> entries;   // everything watched, the root excluded
     std::set<fs::path> skipped;          // folders found and left out
+    bool torn = false;                   // something went away while walked: part before, part after
 };
 
 Snapshot walk(const Setup& setup) {
@@ -29,7 +30,9 @@ Snapshot walk(const Setup& setup) {
     fs::recursive_directory_iterator it(setup.real_root, fs::directory_options::skip_permission_denied, error);
     for (; !error && it != fs::recursive_directory_iterator(); it.increment(error)) {
         const auto path = setup.root / it->path().lexically_relative(setup.real_root);
-        bool folder = it->is_directory(error) && !it->is_symlink(error);
+        std::error_code unread;   // moved or removed while walked; or a link to nothing, kept
+        bool link = it->is_symlink(unread);
+        bool folder = !link && it->is_directory(unread);
         if (folder && skipped(setup, path)) {   // listed (it can appear and go), not looked into
             snap.skipped.insert(path);
             snap.entries.emplace(path, Entry{true, 0, {}});
@@ -38,12 +41,22 @@ Snapshot walk(const Setup& setup) {
         }
         Entry entry{folder, 0, {}};
         if (!folder) {
-            entry.size = it->file_size(error);
-            entry.time = it->last_write_time(error);
+            entry.size = it->file_size(unread);
+            entry.time = it->last_write_time(unread);
         }
-        snap.entries.emplace(path, entry);
-        error.clear();
+        if (unread && !link) snap.torn = true;
+        else snap.entries.emplace(path, entry);
     }
+    snap.torn = snap.torn || bool(error);   // stopped early: what it did not reach would look removed
+    return snap;
+}
+
+// A walk that crossed a move saw part of the tree before it and part after: walk again. A retry
+// crosses the next move about one time in five when moves come every few milliseconds.
+// simplify: ten walks at most; a tree that keeps moving faster is reported as last seen.
+Snapshot steady_walk(const Setup& setup) {
+    Snapshot snap = walk(setup);
+    for (int walks = 1; snap.torn && walks < 10; ++walks) snap = walk(setup);
     return snap;
 }
 
@@ -56,7 +69,7 @@ bool under_any(const fs::path& path, const std::set<fs::path>& folders) {
 class Polling final : public Backend {
 public:
     Polling(Setup setup, std::chrono::milliseconds interval) : Backend(std::move(setup)), interval_(interval) {
-        last_ = walk(this->setup);
+        last_ = steady_walk(this->setup);
     }
     std::size_t watched_folders() const override { return 1; }
     void wake() override {
@@ -84,7 +97,7 @@ public:
 
 private:
     void scan() {
-        Snapshot now = walk(setup);
+        Snapshot now = steady_walk(setup);
         std::set<fs::path> newly_skipped;
         for (auto& folder : now.skipped)
             if (!last_.skipped.contains(folder) && last_.entries.contains(folder)) newly_skipped.insert(folder);

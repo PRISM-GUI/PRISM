@@ -208,6 +208,34 @@ TEST_CASE("a removed folder reports itself only") {
     }
 }
 
+// A walk that crosses a move sees the folder without what it holds. A move every few
+// milliseconds, so that many walks cross one.
+TEST_CASE("a poll racing a folder moved out and back never sees half a tree") {
+    Tree tree;
+    for (int i = 0; i < 20; ++i) tree.write("still/" + std::to_string(i) + ".txt");
+    for (int i = 0; i < 200; ++i) tree.write("moving/" + std::to_string(i) + "/f.txt");   // a long walk
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, options_for(1ms), got.sink());
+    REQUIRE(watcher);
+    settle();
+    auto away = tree.root.parent_path() / (tree.root.filename().string() + "-away");
+    for (auto until = std::chrono::steady_clock::now() + 1500ms; std::chrono::steady_clock::now() < until;) {
+        fs::rename(tree.root / "moving", away);
+        std::this_thread::sleep_for(3ms);
+        fs::rename(away, tree.root / "moving");
+        std::this_thread::sleep_for(3ms);
+    }
+    settle();
+    const auto log = got.log();
+    INFO(log);
+    std::lock_guard lock(got.mutex);
+    auto moving = tree.root / "moving";
+    auto expected = [&](const FileChange& c) {
+        return c.path == moving || (c.kind == FileChangeKind::created && c.path.string().starts_with(moving.string()));
+    };
+    CHECK(std::ranges::all_of(got.all, expected));
+}
+
 TEST_CASE("a skipped folder is never reported, the root is never asked about") {
     for (auto poll : backends()) {
         CAPTURE(poll.has_value());
