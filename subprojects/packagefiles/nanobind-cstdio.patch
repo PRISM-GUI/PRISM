@@ -1,0 +1,10 @@
+--- a/include/nanobind/nanobind.h
++++ b/include/nanobind/nanobind.h
+@@ -34,6 +34,7 @@
+ // Core C++ headers that nanobind depends on
+ #include <cstddef>
+ #include <cstdint>
++#include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
+ #include <exception>

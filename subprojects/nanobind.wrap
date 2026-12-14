@@ -9,6 +9,8 @@ patch_url = https://wrapdb.mesonbuild.com/v2/nanobind_3.1.0-2/get_patch
 patch_fallback_url = https://github.com/mesonbuild/wrapdb/releases/download/nanobind_3.1.0-2/nanobind_3.1.0-2_patch.zip
 patch_hash = 6adffc1a91e17207f49ef4d74e3634b48351876aa7ee9375b4e179fb849799d5
 wrapdb_version = 3.1.0-2
+# nanobind 942e75d9 (after 3.1.0): libc++ needs the <cstdio> it uses. Drop with the next release.
+diff_files = nanobind-cstdio.patch
 
 [provide]
 dependency_names = nanobind

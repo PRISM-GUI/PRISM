@@ -124,6 +124,8 @@ meson test -C builddir
   spinlock, and on Linux `SDL_THREAD_PTHREAD_RECURSIVE_MUTEX`, without which TSAN sees its mutexes
   race);
   check the line survives an update, or the SDL tests lose their display-free driver.
+  `subprojects/nanobind.wrap` carries `diff_files = nanobind-cstdio.patch` (upstream's missing
+  `<cstdio>`, which libc++ needs); drop it once a nanobind release includes it.
   `subprojects/sdl3_image.wrap` uses our own build file (`subprojects/packagefiles/sdl3_image/`,
   `patch_directory`) instead of WrapDB's, whose port compiles every format as a stub: an update
   would bring theirs back, so keep ours.
