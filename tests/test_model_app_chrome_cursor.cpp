@@ -57,19 +57,19 @@ TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excurs
 
     // model_app() drives SDL's window creation and event pump, which on macOS must happen on
     // the process's real main thread (AppKit requirement) -- so it runs here, and the test's
-    // own injection/assertions move to a worker thread instead.
+    // own injection/assertions move to a worker thread instead. No REQUIRE there: it throws, and
+    // a throw out of a thread aborts the test (on Windows, into a dialog nobody closes).
     std::thread driver([&] {
         // ready fires after the renderer and font exist, not merely the SDL window: on a
         // slow CI runner (Xvfb + llvmpipe) that setup alone can eat the hover deadline.
         backend.wait_ready();
-        REQUIRE(sdl_win.sdl_window() != nullptr);
         auto window_id = SDL_GetWindowID(sdl_win.sdl_window());
+        CHECK(window_id != 0);
 
-        // left edge -- chrome sets ResizeEW
-        REQUIRE(hover_until(sdl_win, window_id, 2.f, 150.f, prism::CursorShape::ResizeEW));
-
-        // client content -- must reclaim Default
-        CHECK(hover_until(sdl_win, window_id, 150.f, 150.f, prism::CursorShape::Default));
+        // left edge -- chrome sets ResizeEW; then client content -- must reclaim Default
+        const bool on_edge = hover_until(sdl_win, window_id, 2.f, 150.f, prism::CursorShape::ResizeEW);
+        CHECK(on_edge);
+        if (on_edge) CHECK(hover_until(sdl_win, window_id, 150.f, 150.f, prism::CursorShape::Default));
 
         SDL_Event close_ev{};
         close_ev.type = SDL_EVENT_WINDOW_CLOSE_REQUESTED;

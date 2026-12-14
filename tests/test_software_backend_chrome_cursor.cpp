@@ -302,7 +302,8 @@ TEST_CASE("SoftwareBackend: a file dialog that cannot open answers with an error
 
     std::thread driver([&] {
         backend.wait_ready();
-        REQUIRE(backend.platform_services());
+        CHECK(backend.platform_services());
+        if (!backend.platform_services()) return backend.quit();   // a REQUIRE here would abort
         backend.platform_services()->show_file_dialog(
             window.id(), {.kind = prism::app::FileDialogKind::Open, .title = "Open", .filters = {{"Text", "txt"}}, .start = {}},
             [&](prism::app::FileDialogResult r) {
