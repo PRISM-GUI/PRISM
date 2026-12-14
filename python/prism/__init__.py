@@ -10,8 +10,18 @@ classes stay importable from ``prism._prism_ext`` for low-level/testing use,
 but are not part of the public surface (``__all__``).
 """
 
+import os as _os
+import sys as _sys
 from collections.abc import Callable as _Callable
 from typing import Annotated, Protocol, get_args, get_origin, runtime_checkable
+
+# Windows: Python 3.8+ no longer looks up an extension's DLLs on PATH, and a build tree's DLLs are
+# not beside the extension. Its tests name those folders (python/tests/conftest.py); a wheel
+# carries its DLLs and needs none of it.
+if _sys.platform == "win32":
+    for _folder in _os.environ.get("PRISM_DLL_DIRS", "").split(_os.pathsep):
+        if _folder:
+            _os.add_dll_directory(_folder)
 
 from ._prism_ext import (
     Model as _ModelBase,
