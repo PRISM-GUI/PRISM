@@ -315,7 +315,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
     }
 
     ready_.store(true, std::memory_order_release);
-    ready_.notify_one();
+    ready_.notify_all();   // the logic thread and anyone else in wait_ready(), such as a test's driver
 
     // A fast mouse can queue many SDL_EVENT_MOUSE_MOTION events between two SDL_WaitEvent
     // wakes; each dispatched MouseMove ultimately triggers a full-tree relayout + rebuild
