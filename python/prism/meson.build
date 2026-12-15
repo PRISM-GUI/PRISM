@@ -9,6 +9,12 @@ if python3.found()
 
     if meson.get_compiler('cpp').get_id() == 'msvc'
       prism_cpp_args = ['/bigobj']
+      # nanobind's dependency carries the Python library for this version (python312.lib). Meson
+      # swaps in python3.lib for a limited-API module only on the Python dependency passed to
+      # extension_module itself, so the nested one would tie the abi3 wheel to one CPython (and
+      # the link fails: python3.lib, asked for by pyconfig.h, has no library path). Keep
+      # nanobind's headers, sources and flags; the Python library comes from the dependency below.
+      nanobind_dep = nanobind_dep.partial_dependency(compile_args : true, includes : true, sources : true)
     else
       prism_cpp_args = []
     endif
