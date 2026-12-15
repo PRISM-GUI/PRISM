@@ -110,6 +110,18 @@ WatchOptions options_for(std::optional<std::chrono::milliseconds> poll) {
 // Long enough for any backend to have looked twice.
 void settle() { std::this_thread::sleep_for(300ms); }
 
+// Windows refuses to rename a folder while anything inside it is open, whatever its sharing: a
+// poll reading moving/42 holds moving in place for that moment. Try again, as a user would.
+void move_folder(const fs::path& from, const fs::path& to) {
+    std::error_code error;
+    for (auto until = std::chrono::steady_clock::now() + 1s;;) {
+        fs::rename(from, to, error);
+        if (error != std::errc::permission_denied || std::chrono::steady_clock::now() > until) break;
+        std::this_thread::yield();
+    }
+    if (error) throw fs::filesystem_error("rename", from, to, error);
+}
+
 } // namespace
 
 TEST_CASE("a created file is reported once as created") {
@@ -198,7 +210,7 @@ TEST_CASE("a removed folder reports itself only") {
         // Moved out whole, not remove_all: that deletes the file first, and on Windows or a busy
         // macOS runner slowly enough that the watcher rightly sees the file go before its folder.
         auto gone = tree.root.parent_path() / (tree.root.filename().string() + "-gone");
-        fs::rename(tree.root / "d", gone);
+        move_folder(tree.root / "d", gone);
         CHECK(got.wait_for(tree.root / "d", FileChangeKind::removed));
         settle();
         INFO(got.log());
@@ -207,20 +219,6 @@ TEST_CASE("a removed folder reports itself only") {
         fs::remove_all(gone);
     }
 }
-
-// Windows refuses to rename a folder while anything inside it is open, whatever its sharing: a
-// poll reading moving/42 holds moving in place for that moment. Try again, as a user would.
-namespace {
-void move_folder(const fs::path& from, const fs::path& to) {
-    std::error_code error;
-    for (auto until = std::chrono::steady_clock::now() + 1s;;) {
-        fs::rename(from, to, error);
-        if (error != std::errc::permission_denied || std::chrono::steady_clock::now() > until) break;
-        std::this_thread::yield();
-    }
-    if (error) throw fs::filesystem_error("rename", from, to, error);
-}
-} // namespace
 
 // A walk that crosses a move sees the folder without what it holds. A move every few
 // milliseconds, so that many walks cross one.
