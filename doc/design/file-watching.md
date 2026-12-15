@@ -105,7 +105,10 @@ the default Python wheels have `prism.watch`.
   the events (FSEvents watches a tree at no per-folder cost) and the first eight top-level ones
   are also given to `FSEventStreamSetExclusionPaths`. `MustScanSubDirs` is a `rescan`.
 - **Fallback, `file_watcher_poll.cpp`**: walks the tree (honouring `skip`) every `poll_interval`
-  (1 s), compares sizes and modification times. Used on Windows (until a Windows CI job can test
+  (1 s), compares sizes and modification times. It reads one folder at a time and closes it before
+  its subfolders: on Windows an open folder cannot be renamed, so it lists through a handle shared
+  for delete, which `std::filesystem` does not use. A walk that crosses a move is walked again.
+  Used on Windows (until a Windows CI job can test
   a `ReadDirectoryChangesW` backend), the BSDs and anything else hosted.
   *(Claude's call: no untested Windows backend.)*
 - Bare metal and Emscripten: `watch` returns `std::errc::not_supported`.
