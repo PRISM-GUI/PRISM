@@ -127,19 +127,17 @@ TEST_CASE("SoftwareBackend coalesces a burst of queued motion events into far fe
                                            .decoration = prism::DecorationMode::Custom});
     auto& sdl_win = static_cast<prism::backends::SdlWindow&>(window);
 
+    // The burst is pushed from the backend's own thread, inside the callback of the first move:
+    // the backend drains nothing until the callback returns, so the whole burst is queued before
+    // draining starts. Pushed from another thread, a loaded machine pauses that thread mid-burst
+    // and the backend drains the moves one by one.
+    constexpr int burst = 200;
     std::atomic<int> mouse_move_count{0};
     std::thread driver([&] {
         backend.wait_ready();
-        auto window_id = SDL_GetWindowID(sdl_win.sdl_window());
-
-        // All client-area (y=150, well below the title bar) so every one of these reaches the
-        // "forward as MouseMove" path, not the chrome/resize early-outs -- same zone as the test
-        // above. Pushed back-to-back from this thread, far faster than the backend thread can
-        // wake from SDL_WaitEvent and drain them one at a time, so most queue up before draining
-        // starts.
-        constexpr int burst = 200;
-        for (int i = 0; i < burst; ++i)
-            push_motion(window_id, 100.f + static_cast<float>(i), 150.f);
+        // Client area (y=150, well below the title bar): every move reaches the "forward as
+        // MouseMove" path, not the chrome/resize early-outs -- same zone as the test above.
+        push_motion(SDL_GetWindowID(sdl_win.sdl_window()), 100.f, 150.f);
 
         // Wait for the dispatched count to stop changing (the whole burst has been drained and
         // processed) rather than guessing a fixed sleep duration.
@@ -156,7 +154,7 @@ TEST_CASE("SoftwareBackend coalesces a burst of queued motion events into far fe
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
 
-        int dispatched = mouse_move_count.load(std::memory_order_acquire);
+        int dispatched = mouse_move_count.load(std::memory_order_acquire) - 1;   // not the first
         CHECK(dispatched >= 1);
         // Coalescing should collapse this burst to a small handful of dispatches, not merely
         // "fewer than the absolute max by chance" -- a loose `< burst` bound passed even against
@@ -167,8 +165,10 @@ TEST_CASE("SoftwareBackend coalesces a burst of queued motion events into far fe
     });
 
     backend.run([&](const prism::WindowEvent& we) {
-        if (std::holds_alternative<prism::MouseMove>(we.event))
-            mouse_move_count.fetch_add(1, std::memory_order_release);
+        if (!std::holds_alternative<prism::MouseMove>(we.event)) return;
+        if (mouse_move_count.fetch_add(1, std::memory_order_release) == 0)
+            for (int i = 1; i <= burst; ++i)
+                push_motion(SDL_GetWindowID(sdl_win.sdl_window()), 100.f + static_cast<float>(i), 150.f);
     });
     driver.join();
 }
