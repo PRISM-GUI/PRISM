@@ -11,6 +11,10 @@
 #include <nanobind/stl/pair.h>
 #include <nanobind/stl/tuple.h>
 
+// Whether this thread holds the GIL.
+#if defined(Py_LIMITED_API) && defined(_WIN32)
+bool holds_gil();   // python/src/holds_gil_windows.cpp: python3.dll does not forward PyGILState_Check
+#else
 #ifdef Py_LIMITED_API
 // The abi3 build sees only the stable ABI's headers, which leave PyGILState_Check out, though it
 // is a documented public function every CPython since 3.4 exports. The glue needs it to know
@@ -19,9 +23,8 @@
 // (scripts/abi3_audit.py).
 extern "C" int PyGILState_Check(void);
 #endif
-
-// Whether this thread holds the GIL.
 inline bool holds_gil() { return PyGILState_Check() != 0; }
+#endif
 
 #include <prism/core/field.hpp>
 #include <prism/render/image_decoder.hpp>

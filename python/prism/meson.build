@@ -45,9 +45,10 @@ if python3.found()
     # The stable ABI from 3.12 (nanobind's floor): one abi3 wheel per platform serves every later
     # CPython. A free-threaded interpreter has no stable ABI, so it gets its own build.
     prism_limited_api = python3.get_variable('Py_GIL_DISABLED', 0) == 0 ? '3.12' : ''
+    python_holds_gil = host_machine.system() == 'windows' and prism_limited_api != '' and get_option('python.allow_limited_api') ? ['../src/holds_gil_windows.cpp'] : []
 
     _prism_ext = python3.extension_module('_prism_ext',
-      '../src/prism_ext.cpp', python_markdown,
+      '../src/prism_ext.cpp', python_markdown, python_holds_gil,
       dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps,
       link_args : prism_link_args,
       cpp_args : prism_cpp_args,

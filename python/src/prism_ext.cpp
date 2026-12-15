@@ -46,7 +46,7 @@ struct PyWatcher {
         if (!watcher) return;
         auto stopping = std::move(watcher);
         watcher.reset();
-        if (PyGILState_Check()) {
+        if (holds_gil()) {
             nb::gil_scoped_release rel;
             stopping.reset();
         } else {
