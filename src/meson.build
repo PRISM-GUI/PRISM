@@ -158,11 +158,13 @@ if host_machine.system() != 'none'
   elif host_machine.system() == 'darwin'
     # FSEvents through a C shim: Apple's headers want Apple clang, PRISM's C++ may be GCC there.
     add_languages('c', native : false, required : true)
-    prism_lib_sources += 'io/file_watcher_fsevents.cpp'
+    prism_lib_sources += ['io/file_watcher_fsevents.cpp', 'io/file_watcher_tree.cpp']
     core_services = dependency('appleframeworks', modules : ['CoreServices'])
     prism_lib_parts += static_library('prism_fsevents_shim', 'io/fsevents_shim.c',
       dependencies : core_services, pic : true)
     prism_lib_platform_deps += core_services
+  elif host_machine.system() == 'windows'
+    prism_lib_sources += ['io/file_watcher_windows.cpp', 'io/file_watcher_tree.cpp']
   else
     prism_lib_sources += 'io/file_watcher_none.cpp'
   endif

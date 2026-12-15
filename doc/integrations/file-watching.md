@@ -13,7 +13,8 @@ and the folders you skip are never watched at all.
 |---|---|
 | Linux | inotify, one watch per folder not skipped |
 | macOS | FSEvents, one stream for the tree |
-| Windows, the BSDs, the browser | polling, every second (or `poll`) |
+| Windows | `ReadDirectoryChangesW`, one handle for the tree |
+| The BSDs, the browser | polling, every second (or `poll`) |
 | Bare metal | none: `watch` fails with `std::errc::not_supported` |
 
 ## In a window

@@ -94,7 +94,7 @@ struct Collected {
 // The backends to run each case on: polling everywhere, plus the system's own where it has one.
 std::vector<std::optional<std::chrono::milliseconds>> backends() {
     std::vector<std::optional<std::chrono::milliseconds>> found{20ms};
-#if defined(__linux__) || defined(__APPLE__)
+#if defined(__linux__) || defined(__APPLE__) || defined(_WIN32)
     found.push_back(std::nullopt);
 #endif
     return found;
@@ -446,7 +446,7 @@ TEST_CASE("a batch of fifty thousand paths is quick") {
     CHECK(batch == std::vector<FileChange>{{fs::path("/w/node_modules"), FileChangeKind::removed}});
 }
 
-#if !defined(__linux__) && !defined(__APPLE__)
+#if !defined(__linux__) && !defined(__APPLE__) && !defined(_WIN32)
 TEST_CASE("without a native way, watching polls") {
     Tree tree;
     Collected got;

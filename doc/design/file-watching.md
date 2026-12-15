@@ -104,15 +104,21 @@ the default Python wheels have `prism.watch`.
   (`kFSEventStreamCreateFlagFileEvents`) on a dispatch queue; skipped folders are filtered out of
   the events (FSEvents watches a tree at no per-folder cost) and the first eight top-level ones
   are also given to `FSEventStreamSetExclusionPaths`. `MustScanSubDirs` is a `rescan`.
+- **Windows, `file_watcher_windows.cpp`**: one overlapped `ReadDirectoryChangesW` on the root for
+  the whole tree. Its handle, shared for delete, is the only one open: the user can rename or
+  delete any folder inside, which a poll cannot promise. An empty result (the system's buffer
+  overflowed) or a refused read is a `rescan` of the root.
+- FSEvents and `ReadDirectoryChangesW` both name a path and fold several changes into one, so both
+  keep what the tree holds (`file_watcher_tree.cpp`) and report what the path is now: there and
+  unknown is created, gone and known is removed (the topmost folder gone with it, alone), a file
+  the system says was written is modified. A folder that arrives is walked, its contents created.
 - **Fallback, `file_watcher_poll.cpp`**: walks the tree (honouring `skip`) every `poll_interval`
   (1 s), compares sizes and modification times. It reads one folder at a time and closes it before
   its subfolders: on Windows an open folder cannot be renamed, so it lists through a handle shared
   for delete, which `std::filesystem` does not use. Windows still refuses to rename a folder while
   anything inside it is open, whatever its sharing: during the moment a poll reads one of its
   subfolders. A walk that crosses a move is walked again.
-  Used on Windows (until a Windows CI job can test
-  a `ReadDirectoryChangesW` backend), the BSDs and anything else hosted.
-  *(Claude's call: no untested Windows backend.)*
+  Used on the BSDs and anything else hosted, and with `poll`.
 - Bare metal and Emscripten: `watch` returns `std::errc::not_supported`.
 
 ### Python (`prism.watch`)
