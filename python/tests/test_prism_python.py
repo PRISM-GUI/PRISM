@@ -6763,6 +6763,7 @@ def test_watch_can_poll(tmp_path):
         watcher.stop()
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows names are UTF-16: a byte name must be UTF-8 there")
 def test_watch_reports_a_name_that_is_not_utf8(tmp_path):
     import os
 
