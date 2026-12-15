@@ -9,11 +9,6 @@ on:
         type: boolean
         default: false
 
-# The sdist job configures the tree with meson; Ubuntu's default GCC (13) predates -std=c++26.
-env:
-  CC: gcc-14
-  CXX: g++-14
-
 jobs:
   wheels:
     name: wheels (${{ matrix.os }})
@@ -21,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest]
+        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -50,6 +45,10 @@ jobs:
 
   sdist:
     runs-on: ubuntu-24.04
+    # meson configures the tree; Ubuntu's default GCC (13) predates -std=c++26.
+    env:
+      CC: gcc-14
+      CXX: g++-14
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

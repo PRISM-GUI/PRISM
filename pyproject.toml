@@ -47,8 +47,9 @@ install = ['--tags=runtime,python-runtime']
 [tool.cibuildwheel]
 # cp312 makes the abi3 wheel, which cibuildwheel reuses (and tests) for every later CPython.
 build = ["cp312-*", "cp314t-*", "cp315t-*"]
-# MSVC has no usable C++26 for this codebase yet; musl/i686/PyPy are out of scope.
-skip = ["*-win*", "*-musllinux*", "*_i686", "pp*"]
+# Out of scope: musl, 32-bit, Windows on Arm, PyPy.
+# simplify: no free-threaded Windows wheel until a job has built and tested one.
+skip = ["*-musllinux*", "*_i686", "*-win32", "*-win_arm64", "cp31?t-win*", "pp*"]
 build-verbosity = 1
 test-command = "python {project}/python/tests/wheel_smoke.py"
 # abi3audit --strict, but PyGILState_Check, outside the stable ABI list, is allowed (the script says why).
@@ -80,6 +81,17 @@ environment = { PATH = "/opt/rh/gcc-toolset-14/root/usr/bin:$PATH", CC = "gcc", 
 # (plain C, not installed by its subproject) stays static.
 before-all = "brew install gcc pkg-config"
 config-settings = { "setup-args" = ["-Dsdl3:default_library=shared"] }
+
+[tool.cibuildwheel.windows]
+# MSVC, as in ci.yml's msvc job: meson knows no c++26 for it, c++latest is its newest. PRISM's
+# libraries are static there, so the extension holds them all; delvewheel adds the C++ runtime
+# (msvcp140.dll), which python.org's CPython does not ship.
+before-build = "pip install delvewheel"
+repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
+config-settings = { "setup-args" = ["-Dcpp_std=c++latest", "-Dmagic_enum:test=false",
+  "-Dsdl3_image:werror=false", "-Dsdl3_image:warning_level=0",
+  "-Dlibunibreak:werror=false", "-Dlibunibreak:warning_level=0",
+  "-Ddragonbox:werror=false", "-Ddragonbox:warning_level=0"] }
 
 # Free-threaded CPython has no stable ABI, and meson-python refuses `limited-api = true` there before
 # 3.15 without this switch (python/prism/meson.build already builds those without the limited API).
