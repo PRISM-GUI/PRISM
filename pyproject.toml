@@ -47,7 +47,8 @@ install = ['--tags=runtime,python-runtime']
 [tool.cibuildwheel]
 # cp312 makes the abi3 wheel, which cibuildwheel reuses (and tests) for every later CPython.
 build = ["cp312-*", "cp314t-*", "cp315t-*"]
-# Out of scope: musl, 32-bit, Windows on Arm, PyPy.
+# Out of scope: 32-bit, Windows on Arm, PyPy. simplify: no musllinux wheels (Alpine) until a job has
+# built and tested one.
 # simplify: no free-threaded Windows wheel until a job has built and tested one.
 skip = ["*-musllinux*", "*_i686", "*-win32", "*-win_arm64", "cp31?t-win*", "pp*"]
 build-verbosity = 1

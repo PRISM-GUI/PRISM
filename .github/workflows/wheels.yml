@@ -36,8 +36,7 @@ jobs:
         env:
           # a release: the abi3 wheel (cp312) plus the free-threaded ones; a push: the abi3 wheel only
           CIBW_BUILD: ${{ inputs.all-interpreters && 'cp312-* cp314t-* cp315t-*' || 'cp312-*' }}
-          # simplify: no musllinux wheels (Alpine) until a job has built and tested one.
-          CIBW_SKIP: '*-musllinux_*'
+          # No CIBW_SKIP: it would replace pyproject.toml's skip list (32-bit Windows, musl, ...).
       - uses: actions/upload-artifact@v4
         with:
           name: wheels-${{ matrix.os }}
