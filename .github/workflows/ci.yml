@@ -361,9 +361,8 @@ jobs:
       - name: Serial port, prism-trace and file watcher tests (macOS's own serial and FSEvents code)
         run: meson test -C builddir io_streams prism_trace file_watcher --print-errorlogs
 
-  # Windows with MSYS2's UCRT64 GCC: it tracks the newest GCC, so C++26 builds as on Linux
-  # (MSVC's C++26 support is the open question; this lane is the reference). C++ tests only;
-  # SDL tests run on the offscreen driver as on Linux.
+  # Windows with MSYS2's UCRT64 GCC: it tracks the newest GCC, so C++26 builds as on Linux.
+  # C++ tests only; SDL tests run on the offscreen driver as on Linux.
   windows:
     runs-on: windows-latest
     env:
@@ -402,4 +401,36 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: meson-testlog-windows
+          path: builddir/meson-logs/testlog.txt
+
+  # Windows with MSVC, the compiler of python.org's CPython and so of the Windows wheel. Meson
+  # takes no c++26 for MSVC: c++latest is its newest. The whole suite, Python included.
+  msvc:
+    runs-on: windows-latest
+    env:
+      CC: cl
+      CXX: cl
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: ilammy/msvc-dev-cmd@v1
+      - name: Tools
+        run: python -m pip install meson ninja pytest pydantic
+      - name: Setup builddir
+        run: >
+          meson setup builddir --vsenv -Dcpp_std=c++latest -Dmagic_enum:test=false
+          -Dsdl3:werror=false -Dsdl3:warning_level=0 -Dsdl3_ttf:werror=false -Dsdl3_ttf:warning_level=0
+          -Dsdl3_image:werror=false -Dsdl3_image:warning_level=0 -Dlibunibreak:werror=false -Dlibunibreak:warning_level=0
+          -Dfreetype2:werror=false -Dfreetype2:warning_level=0 -Dharfbuzz:werror=false -Dharfbuzz:warning_level=0
+          -Ddragonbox:werror=false -Ddragonbox:warning_level=0
+      - name: Build
+        run: ninja -C builddir
+      - name: Run tests
+        run: meson test -C builddir --suite prism --print-errorlogs
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: meson-testlog-msvc
           path: builddir/meson-logs/testlog.txt

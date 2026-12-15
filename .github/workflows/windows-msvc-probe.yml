@@ -1,6 +1,6 @@
-# A probe, run by hand: does PRISM build with MSVC or clang-cl? Either would give Python wheels
-# for python.org's CPython through cibuildwheel. The build keeps going past errors (ninja -k 0)
-# so the log lists every one; the job never fails the run.
+# A probe, run by hand: does PRISM build with clang-cl? (MSVC passes: it is the msvc job of
+# ci.yml.) The build keeps going past errors (ninja -k 0) so the log lists every one; the job
+# never fails the run.
 name: Windows MSVC probe
 
 on:
@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        compiler: [msvc, clang-cl]
+        compiler: [clang-cl]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,23 +42,6 @@ jobs:
         timeout-minutes: 60
         shell: pwsh
         run: meson test -C builddir --suite prism --print-errorlogs 2>&1 | Tee-Object test.log
-      - name: Stacks of a hung test
-        if: always() && matrix.compiler == 'msvc'
-        timeout-minutes: 10
-        shell: pwsh
-        run: |
-          @'
-          import subprocess, sys
-          test = subprocess.Popen(sys.argv[1:])
-          try:
-              sys.exit(test.wait(timeout=20))
-          except subprocess.TimeoutExpired:
-              cdb = r"C:\Program Files (x86)\Windows Kits\10\Debuggers\x64\cdb.exe"
-              subprocess.run([cdb, "-p", str(test.pid), "-c", "~*kn 40; q"], timeout=300)
-              test.kill()
-              sys.exit(1)
-          '@ | Set-Content $env:RUNNER_TEMP\stacks.py
-          meson test -C builddir model_app_chrome_cursor -v --wrapper "python $env:RUNNER_TEMP\stacks.py" 2>&1 | Tee-Object stacks.log
       - name: Summary
         if: always()
         shell: pwsh
@@ -81,6 +64,5 @@ jobs:
             setup.log
             build.log
             test.log
-            stacks.log
             builddir/meson-logs/meson-log.txt
             builddir/meson-logs/testlog.txt
