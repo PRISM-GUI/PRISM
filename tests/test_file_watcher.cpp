@@ -208,6 +208,20 @@ TEST_CASE("a removed folder reports itself only") {
     }
 }
 
+// Windows refuses to rename a folder while anything inside it is open, whatever its sharing: a
+// poll reading moving/42 holds moving in place for that moment. Try again, as a user would.
+namespace {
+void move_folder(const fs::path& from, const fs::path& to) {
+    std::error_code error;
+    for (auto until = std::chrono::steady_clock::now() + 1s;;) {
+        fs::rename(from, to, error);
+        if (error != std::errc::permission_denied || std::chrono::steady_clock::now() > until) break;
+        std::this_thread::yield();
+    }
+    if (error) throw fs::filesystem_error("rename", from, to, error);
+}
+} // namespace
+
 // A walk that crosses a move sees the folder without what it holds. A move every few
 // milliseconds, so that many walks cross one.
 TEST_CASE("a poll racing a folder moved out and back never sees half a tree") {
@@ -220,9 +234,9 @@ TEST_CASE("a poll racing a folder moved out and back never sees half a tree") {
     settle();
     auto away = tree.root.parent_path() / (tree.root.filename().string() + "-away");
     for (auto until = std::chrono::steady_clock::now() + 1500ms; std::chrono::steady_clock::now() < until;) {
-        fs::rename(tree.root / "moving", away);
+        move_folder(tree.root / "moving", away);
         std::this_thread::sleep_for(3ms);
-        fs::rename(away, tree.root / "moving");
+        move_folder(away, tree.root / "moving");
         std::this_thread::sleep_for(3ms);
     }
     settle();

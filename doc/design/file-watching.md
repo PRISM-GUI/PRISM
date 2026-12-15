@@ -107,7 +107,9 @@ the default Python wheels have `prism.watch`.
 - **Fallback, `file_watcher_poll.cpp`**: walks the tree (honouring `skip`) every `poll_interval`
   (1 s), compares sizes and modification times. It reads one folder at a time and closes it before
   its subfolders: on Windows an open folder cannot be renamed, so it lists through a handle shared
-  for delete, which `std::filesystem` does not use. A walk that crosses a move is walked again.
+  for delete, which `std::filesystem` does not use. Windows still refuses to rename a folder while
+  anything inside it is open, whatever its sharing: during the moment a poll reads one of its
+  subfolders. A walk that crosses a move is walked again.
   Used on Windows (until a Windows CI job can test
   a `ReadDirectoryChangesW` backend), the BSDs and anything else hosted.
   *(Claude's call: no untested Windows backend.)*
