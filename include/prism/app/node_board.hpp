@@ -104,6 +104,7 @@ struct NodeBoardParts {
     std::vector<nodes::NodeId> built;   // the nodes the cards were built for, in board order
     std::map<const nodes::Port*, PortPlace> ports;
     std::map<nodes::NodeId, ui::WidgetId> cards;
+    std::map<nodes::NodeId, ui::WidgetId> headers;   // each card's header band
     std::vector<nodes::Guide> guides;   // the snap guides of the drag going on, in graph units
     nodes::NodeId card_node = 0;   // the card being built
     std::vector<std::pair<const nodes::Port*, PortPlace>> card_ports;   // likewise

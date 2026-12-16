@@ -553,3 +553,84 @@ static_assert(!ExposesLinks<nodes::Diagram>);
 static_assert(!ExposesTidyPlaces<nodes::Diagram>);
 static_assert(!FiresPressed<nodes::Diagram>);
 static_assert(!FiresActivate<nodes::Diagram>);
+
+TEST_CASE("a card's lines show under its subtitle and make it taller") {
+    Fixture f;
+    f.m.diagram.add({.title = "plain", .subtitle = "sub", .at = P(20, 450), .tooltip = "PL"});
+    f.m.diagram.add({.title = "rich", .subtitle = "sub", .at = P(420, 450), .tooltip = "RL",
+                     .lines = {"first line", "second line"}});
+    f.frame();
+    const auto plain = f.rect_of("PL");
+    const auto rich = f.rect_of("RL");
+    REQUIRE(plain);
+    REQUIRE(rich);
+    CHECK(rich->extent.h.raw() > plain->extent.h.raw());
+    const auto first = f.text_at("first line");
+    const auto second = f.text_at("second line");
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK(second->y.raw() > first->y.raw());
+}
+
+TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter than a normal one") {
+    LinkedFixture f;
+    const auto id = f.m.d.connect(f.m.a, f.m.b);
+    f.redraw();
+    const auto normal = f.all<Polyline>();
+    REQUIRE(normal.size() == 1);
+    f.m.d.set_link_emphasis(id, nodes::Emphasis::flagged);
+    f.redraw();
+    const auto flagged = f.all<Polyline>();
+    REQUIRE(flagged.size() == 1);
+    const Color error = f.tree.theme().error;
+    CHECK(flagged[0].color.r == error.r);
+    CHECK(flagged[0].color.g == error.g);
+    CHECK(flagged[0].color.b == error.b);
+    CHECK(f.all<FilledPolygon>()[0].color.r == error.r);
+    f.m.d.set_link_emphasis(id, nodes::Emphasis::muted);
+    f.redraw();
+    const auto muted = f.all<Polyline>();
+    REQUIRE(muted.size() == 1);
+    CHECK(muted[0].color.a < normal[0].color.a);
+    CHECK(muted[0].color.a == doctest::Approx(0.45 * normal[0].color.a).epsilon(0.05));
+    f.m.d.set_link_emphasis(9999, nodes::Emphasis::flagged);   // unknown: ignored
+}
+
+TEST_CASE("a flagged card tints its header with the error colour; a muted one is veiled") {
+    LinkedFixture f;
+    const Color error = f.tree.theme().error;
+    const auto tinted = [&] {
+        return std::ranges::count_if(f.all<RoundedRect>(), [&](const RoundedRect& r) {
+            return r.thickness == 0.f && r.color.r == error.r && r.color.g == error.g && r.color.b == error.b;
+        });
+    };
+    const auto veils = [&] {
+        return std::ranges::count_if(f.all<RoundedRect>(), [&](const RoundedRect& r) {
+            return r.thickness == 0.f && r.color.r == f.tree.theme().node_board_bg.r &&
+                   r.color.b == f.tree.theme().node_board_bg.b && r.color.a > 0 && r.color.a < 255;
+        });
+    };
+    const auto before = tinted();
+    const auto veils_before = veils();
+    f.m.d.set_card_emphasis(f.m.a, nodes::Emphasis::flagged);
+    f.redraw();
+    CHECK(tinted() == before + 1);
+    f.m.d.set_card_emphasis(f.m.a, nodes::Emphasis::muted);
+    f.redraw();
+    CHECK(tinted() == before);
+    CHECK(veils() == veils_before + 1);
+}
+
+TEST_CASE("set_card_emphasis repaints without moving cards") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b);
+    f.redraw();
+    const auto a = f.m.d.position(f.m.a), b = f.m.d.position(f.m.b);
+    f.m.d.set_card_emphasis(f.m.a, nodes::Emphasis::flagged);
+    f.m.d.set_card_emphasis(f.m.b, nodes::Emphasis::muted);
+    f.m.d.set_card_emphasis(9999, nodes::Emphasis::muted);   // unknown: ignored
+    f.redraw();
+    CHECK(f.m.d.position(f.m.a) == a);
+    CHECK(f.m.d.position(f.m.b) == b);
+    CHECK(f.m.d.card(f.m.a).emphasis == nodes::Emphasis::flagged);
+}

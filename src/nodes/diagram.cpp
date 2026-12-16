@@ -5,6 +5,7 @@
 #include <prism/ui/delegate.hpp>
 
 #include <algorithm>
+#include <deque>
 #include <limits>
 #include <stdexcept>
 
@@ -12,14 +13,19 @@ namespace prism::nodes {
 
 namespace {
 
-// A card's body: the subtitle, when it has one. No ports.
+ui::Label<> flat_label(std::string text) { return {.value = std::move(text), .wrap = false, .flat = true}; }
+
+// A card's body: the subtitle, when it has one, then its lines. No ports.
 struct CardBody {
     core::Field<ui::Label<>> subtitle;
-    explicit CardBody(std::string text)
-        : subtitle(ui::Label<>{.value = std::move(text), .wrap = false, .flat = true}) {}
+    std::deque<core::Field<ui::Label<>>> lines;   // a deque: the widgets point at them
+    CardBody(std::string text, const std::vector<std::string>& more) : subtitle(flat_label(std::move(text))) {
+        for (const auto& line : more) lines.emplace_back(flat_label(line));
+    }
     std::vector<Port*> ports() { return {}; }
     void view(app::ViewBuilder& vb) {
         if (!subtitle.get().value.empty()) vb.widget(subtitle);
+        for (auto& line : lines) vb.widget(line);
     }
 };
 
@@ -35,7 +41,7 @@ Diagram::Diagram() = default;
 Diagram::~Diagram() = default;
 
 CardId Diagram::add(CardOptions opt) {
-    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at, .tooltip = opt.tooltip}, opt.subtitle);
+    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at, .tooltip = opt.tooltip}, opt.subtitle, opt.lines);
     cards_.emplace(id, std::move(opt));
     return id;
 }
@@ -79,6 +85,20 @@ int Diagram::weight(CardId from, CardId to) const {
     if (mine != links_.end()) return mine->weight;
     const auto any = std::ranges::find_if(links_, pair);
     return any == links_.end() ? 0 : any->weight;
+}
+
+void Diagram::set_card_emphasis(CardId id, Emphasis emphasis) {
+    const auto it = cards_.find(id);
+    if (it == cards_.end() || it->second.emphasis == emphasis) return;
+    it->second.emphasis = emphasis;
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
+void Diagram::set_link_emphasis(LinkId id, Emphasis emphasis) {
+    const auto it = std::ranges::find(links_, id, &LinkRecord::id);
+    if (it == links_.end() || it->opt.emphasis == emphasis) return;
+    it->opt.emphasis = emphasis;
+    graph_.layout.set(graph_.layout.get() + 1);
 }
 
 std::vector<TidyLink> Diagram::tidy_links() const {

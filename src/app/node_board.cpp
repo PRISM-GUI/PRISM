@@ -336,8 +336,8 @@ void grabs(ui::Node& label, NodeGrip& grip) {
 
 // The title, then the grip stretching like a spacer. The family is the header's own chrome, drawn
 // behind both by the frame: a label cannot take a colour, and the theme's is only known when drawn.
-void node_header(ViewBuilder& vb, NodeBoardParts& parts, NodeGrip& grip, const nodes::NodeOptions& opt) {
-    vb.framed(ui::LayoutKind::Row, {ui::FrameLook::NodeHeader, {}, opt.family}, [&] {
+WidgetId node_header(ViewBuilder& vb, NodeBoardParts& parts, NodeGrip& grip, const nodes::NodeOptions& opt) {
+    return vb.framed(ui::LayoutKind::Row, {ui::FrameLook::NodeHeader, {}, opt.family}, [&] {
         grabs(vb.widget(parts.label(opt.title, true)).node_ref, grip);
         focus_by(vb.canvas(grip).node_ref, ui::FocusPolicy::none);
     });
@@ -357,7 +357,7 @@ void node_card(ViewBuilder& vb, ui::Node& board, NodeBoardParts& parts, nodes::N
     parts.card_node = id;
     auto& grip = parts.grips.emplace_back(NodeGrip{.parts = &parts, .id = id, .press = {}, .shown = {}});
     const auto card = vb.framed(ui::LayoutKind::Column, {ui::FrameLook::NodeCard}, [&] {
-        node_header(vb, parts, grip, graph.options(id));
+        parts.headers.insert_or_assign(id, node_header(vb, parts, grip, graph.options(id)));
         if (const auto& view = graph.view(id)) view(vb);
         else default_ports(vb, graph, id);
     });
@@ -484,6 +484,7 @@ WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
         parts->built = graph.nodes();
         parts->ports.clear();
         parts->cards.clear();
+        parts->headers.clear();
         parts->labels.clear();
         parts->grips.clear();
         ViewBuilder vb{tree, target};
@@ -505,6 +506,7 @@ WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
     };
     b.board_over = [parts, &theme = tree_.theme()](render::DrawList& dl, const BoardRectOf& rect_of, float scale) {
         draw_dots(dl, *parts, rect_of, scale, theme);
+        mark_emphasised_cards(dl, *parts, rect_of, scale, theme);
         outline_selected_node(dl, *parts, rect_of, scale, theme);
         draw_guides(dl, *parts, theme);
         draw_probe(dl, *parts, theme);

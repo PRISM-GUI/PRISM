@@ -69,6 +69,8 @@ void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
                 const ui::Theme& t);
 void draw_dots(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                const ui::Theme& t);
+void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of,
+                           float scale, const ui::Theme& t);
 void outline_selected_node(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of,
                            float scale, const ui::Theme& t);
 void draw_guides(render::DrawList& dl, const NodeBoardParts& parts, const ui::Theme& t);

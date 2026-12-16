@@ -85,6 +85,12 @@ Color faded(Color c, float by) {
     return c;
 }
 
+// How opaque a muted card or link is drawn; the others are drawn as they are.
+constexpr float muted_alpha = 0.45f;
+constexpr float flagged_tint_alpha = 0.35f;   // the error colour over a flagged card's header
+
+float emphasis_alpha(nodes::Emphasis emphasis) { return emphasis == nodes::Emphasis::muted ? muted_alpha : 1.f; }
+
 // A port's colour: the theme's wire colour for its type's slot.
 Color port_color(const ui::Theme& t, const nodes::Port& port) {
     return t.node_wires[nodes::wire_slot(port.type())];
@@ -287,22 +293,29 @@ core::Point middle(const std::vector<core::Point>& curve) {
 
 // A label's pill, centred over the middle of the wire and lifted clear of it.
 void draw_label(render::DrawList& dl, const std::string& label, core::Point at, float scale, float stroke,
-                const ui::Theme& t) {
+                float alpha, const ui::Theme& t) {
     const float size = label_text_size * scale;
     const float pad_x = label_pad_x * scale, pad_y = label_pad_y * scale;
     const core::Size box{core::Width{ui::text_width(t.measurer, label, size) + 2.f * pad_x},
                          core::Height{ui::line_height(t.measurer, size) + 2.f * pad_y}};
     const core::Point origin{core::X{at.x.raw() - box.w.raw() / 2.f},
                              core::Y{at.y.raw() - box.h.raw() - stroke / 2.f - label_gap * scale}};
-    dl.rounded_rect({origin, box}, t.surface, label_radius * scale);
-    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, t.text);
+    dl.rounded_rect({origin, box}, faded(t.surface, alpha), label_radius * scale);
+    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, faded(t.text, alpha));
+}
+
+// A link's colour: the wire's, the theme's error colour when flagged, then faint when muted.
+Color link_color(nodes::Emphasis emphasis, const ui::Theme& t) {
+    const Color base = emphasis == nodes::Emphasis::flagged ? t.error : t.node_wires[0];
+    return faded(base, emphasis_alpha(emphasis));
 }
 
 void draw_link(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t) {
     const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
     const float width = link_width(run.weight);
-    draw_stroke(dl, curve, run.opt.style, width, scale, t.node_wires[0]);
-    draw_head(dl, curve, scale, width, run.opt.head, t.node_wires[0], t);
+    const Color color = link_color(run.opt.emphasis, t);
+    draw_stroke(dl, curve, run.opt.style, width, scale, color);
+    draw_head(dl, curve, scale, width, run.opt.head, color, t);
 }
 
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
@@ -315,7 +328,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     for (const auto& run : runs)
         if (!run.opt.label.empty())
             draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to))), scale,
-                       zoomed(link_width(run.weight), scale, 1.f), t);
+                       zoomed(link_width(run.weight), scale, 1.f), emphasis_alpha(run.opt.emphasis), t);
 }
 
 } // namespace
@@ -401,6 +414,27 @@ void draw_dots(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boar
     for (const auto& [port, place] : parts.ports)
         if (const auto at = wire_end(parts, port, rect_of))
             draw_dot(dl, *at, side, ring, faded(port_color(t, *port), port_alpha(parts, place.ref)), t);
+}
+
+// A flagged card's header tinted with the error colour, a muted card veiled with the board's own
+// colour (what a card at muted_alpha shows over the board). Drawn over the cards.
+void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of,
+                           float scale, const ui::Theme& t) {
+    if (!parts.diagram) return;
+    const float radius = ui::node_card_radius * scale;
+    for (const auto& [id, card] : parts.cards) {
+        const auto emphasis = parts.diagram->card(id).emphasis;
+        const auto r = rect_of(card);
+        if (!r) continue;
+        if (emphasis == nodes::Emphasis::muted) dl.rounded_rect(*r, faded(t.node_board_bg, 1.f - muted_alpha), radius);
+        const auto header = parts.headers.find(id);
+        const auto h = header == parts.headers.end() ? std::nullopt : rect_of(header->second);
+        if (emphasis != nodes::Emphasis::flagged || !h) continue;
+        const Color tint = faded(t.error, flagged_tint_alpha);
+        dl.rounded_rect(*h, tint, radius);
+        dl.filled_rect({core::Point{h->origin.x, core::Y{h->origin.y.raw() + h->extent.h.raw() / 2.f}},
+                        core::Size{h->extent.w, core::Height{h->extent.h.raw() / 2.f}}}, tint);
+    }
 }
 
 namespace {

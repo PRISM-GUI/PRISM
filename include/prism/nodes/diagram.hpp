@@ -14,19 +14,21 @@ namespace prism::nodes {
 
 using CardId = std::uint32_t;
 
+enum class Emphasis { normal, flagged, muted };   // flagged: in the theme's error colour; muted: faint
+
 struct CardOptions {
     std::string title{};
     std::string subtitle{};
     std::string family{};   // picks the header's colour, as a node's family does
     core::Point at{};     // where the card starts; moving it by hand or tidy changes position(), not this
     std::string tooltip{};   // a resting pointer on the card shows it; empty: none
+    std::vector<std::string> lines{};   // shown under the subtitle, one label each
+    Emphasis emphasis = Emphasis::normal;
 };
 
 using LinkId = std::uint32_t;
 enum class LinkStyle { solid, dashed, thick };
 enum class LinkHead { arrow, triangle, diamond, open_diamond, none };   // uses, extends, owns, has
-enum class Emphasis { normal, flagged, muted };
-
 struct LinkOptions {
     std::string label{};
     LinkStyle style = LinkStyle::solid;
@@ -72,6 +74,9 @@ public:
     // The weight of the link from `from` to `to` that link() made (else the first one connect()
     // made), 0 when there is none (or it runs the other way).
     int weight(CardId from, CardId to) const;
+    // Repaint only: no card moves and no tidy runs. An unknown id is ignored.
+    void set_card_emphasis(CardId, Emphasis);
+    void set_link_emphasis(LinkId, Emphasis);
     void clear();
     std::vector<CardId> cards() const;
     // An unknown id (never added, or cleared) throws std::out_of_range, here and in position().
