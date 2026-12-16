@@ -22,6 +22,27 @@ struct CardOptions {
     std::string tooltip{};   // a resting pointer on the card shows it; empty: none
 };
 
+using LinkId = std::uint32_t;
+enum class LinkStyle { solid, dashed, thick };
+enum class LinkHead { arrow, triangle, diamond, open_diamond, none };   // uses, extends, owns, has
+enum class Emphasis { normal, flagged, muted };
+
+struct LinkOptions {
+    std::string label{};
+    LinkStyle style = LinkStyle::solid;
+    LinkHead head = LinkHead::arrow;
+    Emphasis emphasis = Emphasis::normal;
+};
+
+// One link of a Diagram. `by_link`: made by link() (at most one per pair), not connect().
+struct LinkRecord {
+    LinkId id;
+    CardId from, to;
+    int weight;
+    LinkOptions opt;
+    bool by_link;
+};
+
 // A read-only board (vb.diagram): cards and the links between them, as a call graph or a class
 // diagram shows them. Unlike a Graph there are no ports: any number of links leave and enter a
 // card, they may form cycles, and nothing is added, removed or wired by hand. The board's pan,
@@ -38,10 +59,18 @@ public:
     // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
     // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
     // direction. It is drawn thicker as its weight grows. Linking the same pair again sets its
-    // weight (one link, not two); a weight under 1 is 1. A self-link is kept but not drawn; a
+    // weight (one link made by link(), not two); a weight under 1 is 1. A self-link is kept but not drawn; a
     // link with an unknown card is ignored.
     void link(CardId from, CardId to, int weight = 1);
-    // The weight of the link from `from` to `to`, 0 when there is none (or it runs the other way).
+    // Always adds a new link, even beside one of the same pair (link() never merges with it);
+    // returns its id, or 0 (and no link) when a card is unknown.
+    LinkId connect(CardId from, CardId to, LinkOptions = {});
+    // An unknown id throws std::out_of_range.
+    const LinkOptions& link_options(LinkId id) const;
+    // The links from `from` to `to` (both kinds), in the order they were made.
+    std::vector<LinkId> links_between(CardId from, CardId to) const;
+    // The weight of the link from `from` to `to` that link() made (else the first one connect()
+    // made), 0 when there is none (or it runs the other way).
     int weight(CardId from, CardId to) const;
     void clear();
     std::vector<CardId> cards() const;
@@ -61,14 +90,16 @@ private:
     friend struct DiagramBoard;   // the node board's view of it (src/app/node_board_parts.hpp)
 
     Graph& graph() { return graph_; }
-    const std::vector<TidyLink>& links() const { return links_; }
+    const std::vector<LinkRecord>& links() const { return links_; }
+    std::vector<TidyLink> tidy_links() const;
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void pressed(CardId id, int clicks) const;
     void activate(CardId id) const;
 
     Graph graph_;
     std::map<CardId, CardOptions> cards_;
-    std::vector<TidyLink> links_;
+    std::vector<LinkRecord> links_;
+    LinkId next_link_ = 1;
     std::map<CardId, int> pinned_;
 };
 

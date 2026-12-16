@@ -13,7 +13,7 @@ namespace prism::nodes {
 // What the node board may reach in a Diagram: its graph and the callbacks. Diagram's friend.
 struct DiagramBoard {
     static Graph& graph(Diagram& d) { return d.graph(); }
-    static const std::vector<TidyLink>& links(const Diagram& d) { return d.links(); }
+    static const std::vector<LinkRecord>& links(const Diagram& d) { return d.links(); }
     static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
         return d.tidy_places(sizes);
     }

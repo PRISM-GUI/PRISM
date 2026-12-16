@@ -11,6 +11,7 @@
 #include <cmath>
 #include <optional>
 #include <set>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -122,6 +123,42 @@ TEST_CASE("three callers into one card each draw a wire ending on its left edge"
     const float left = wires[0].points.back().x.raw();
     for (const auto& w : wires) CHECK(w.points.back().x.raw() == doctest::Approx(left));
     CHECK(wires[0].points.back().y.raw() != doctest::Approx(wires[1].points.back().y.raw()));
+}
+
+TEST_CASE("connect adds a new link each time, even for the same pair") {
+    Fixture f;
+    auto& d = f.m.diagram;
+    const auto x = d.connect(f.m.main, f.m.parse);
+    const auto y = d.connect(f.m.main, f.m.parse);
+    const auto z = d.connect(f.m.parse, f.m.main);
+    CHECK(d.links_between(f.m.main, f.m.parse) == std::vector<nodes::LinkId>{x, y});
+    CHECK(d.links_between(f.m.parse, f.m.main) == std::vector<nodes::LinkId>{z});
+    CHECK(std::set<nodes::LinkId>{x, y, z}.size() == 3);
+    CHECK(x != 0);
+    CHECK(d.connect(f.m.main, 999) == 0);
+    CHECK_THROWS_AS(d.link_options(999), std::out_of_range);
+}
+
+TEST_CASE("link keeps one link per pair beside connected ones") {
+    Fixture f;
+    auto& d = f.m.diagram;
+    const auto c = d.connect(f.m.main, f.m.parse, {.label = "x"});
+    d.link(f.m.main, f.m.parse, 3);
+    d.link(f.m.main, f.m.parse, 3);
+    CHECK(d.weight(f.m.main, f.m.parse) == 3);
+    CHECK(d.links_between(f.m.main, f.m.parse).size() == 2);
+    CHECK(d.link_options(c).label == "x");
+}
+
+TEST_CASE("parallel links draw as separate wires that do not overlap") {
+    Fixture f;
+    f.m.diagram.connect(f.m.main, f.m.parse);
+    f.m.diagram.connect(f.m.main, f.m.parse);
+    f.frame();
+    const auto wires = f.all<prism::render::Polyline>();
+    REQUIRE(wires.size() == 2);
+    const auto mid = [](const prism::render::Polyline& w) { return w.points[w.points.size() / 2]; };
+    CHECK(std::abs(mid(wires[0]).y.raw() - mid(wires[1]).y.raw()) > 4.f);
 }
 
 TEST_CASE("a self-link is kept and not drawn") {

@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <stdexcept>
 
 namespace prism::nodes {
 
@@ -42,21 +43,48 @@ CardId Diagram::add(CardOptions opt) {
 void Diagram::link(CardId from, CardId to, int weight) {
     if (!cards_.contains(from) || !cards_.contains(to)) return;
     weight = std::max(weight, 1);
-    for (auto& l : links_)
-        if (l.from == from && l.to == to) {
-            if (l.weight == weight) return;
-            l.weight = weight;
-            graph_.layout.set(graph_.layout.get() + 1);
-            return;
-        }
-    links_.push_back({from, to, weight});
+    const auto mine = std::ranges::find_if(links_, [&](const LinkRecord& l) { return l.by_link && l.from == from && l.to == to; });
+    if (mine == links_.end())
+        links_.push_back({next_link_++, from, to, weight, {}, true});
+    else if (mine->weight == weight)
+        return;
+    else
+        mine->weight = weight;
     graph_.layout.set(graph_.layout.get() + 1);
 }
 
-int Diagram::weight(CardId from, CardId to) const {
+LinkId Diagram::connect(CardId from, CardId to, LinkOptions opt) {
+    if (!cards_.contains(from) || !cards_.contains(to)) return 0;
+    links_.push_back({next_link_, from, to, 1, std::move(opt), false});
+    graph_.layout.set(graph_.layout.get() + 1);
+    return next_link_++;
+}
+
+const LinkOptions& Diagram::link_options(LinkId id) const {
+    const auto it = std::ranges::find(links_, id, &LinkRecord::id);
+    if (it == links_.end()) throw std::out_of_range("Diagram::link_options: unknown link");
+    return it->opt;
+}
+
+std::vector<LinkId> Diagram::links_between(CardId from, CardId to) const {
+    std::vector<LinkId> out;
     for (const auto& l : links_)
-        if (l.from == from && l.to == to) return l.weight;
-    return 0;
+        if (l.from == from && l.to == to) out.push_back(l.id);
+    return out;
+}
+
+int Diagram::weight(CardId from, CardId to) const {
+    const auto pair = [&](const LinkRecord& l) { return l.from == from && l.to == to; };
+    const auto mine = std::ranges::find_if(links_, [&](const LinkRecord& l) { return l.by_link && pair(l); });
+    if (mine != links_.end()) return mine->weight;
+    const auto any = std::ranges::find_if(links_, pair);
+    return any == links_.end() ? 0 : any->weight;
+}
+
+std::vector<TidyLink> Diagram::tidy_links() const {
+    std::vector<TidyLink> out;
+    for (const auto& l : links_) out.push_back({l.from, l.to, l.weight});
+    return out;
 }
 
 void Diagram::clear() {
@@ -76,7 +104,7 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
 
 std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
     // A folder of files that do not import each other would be one long column: a grid instead.
-    const auto placed = tidy_layout(TidyInput{graph_.nodes(), links_, sizes, pinned_},
+    const auto placed = tidy_layout(TidyInput{graph_.nodes(), tidy_links(), sizes, pinned_},
                                     TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));

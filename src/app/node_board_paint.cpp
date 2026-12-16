@@ -130,8 +130,8 @@ float centre_y(const core::Rect& r) { return r.origin.y.raw() + r.extent.h.raw()
 
 // Where link `i` of `kept` meets an edge, as a fraction of its height: the links of that card side
 // (`same` says which) are ordered by the y of the card at their other end (`by`), ties in link
-// order, so wires do not cross needlessly; the k-th of n is at (k + 1) / (n + 1).
-float spread(const std::vector<nodes::TidyLink>& kept, std::size_t i, const auto& same, const auto& by) {
+// order (so parallel links of one pair fan out), so wires do not cross needlessly; the k-th of n is at (k + 1) / (n + 1).
+float spread(const std::vector<nodes::LinkRecord>& kept, std::size_t i, const auto& same, const auto& by) {
     const auto n = std::ranges::count_if(kept, same);
     std::size_t rank = 0;
     for (std::size_t j = 0; j < kept.size(); ++j)
@@ -148,19 +148,19 @@ struct LinkRun {
 // spread down each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
 // simplify: every link ranks against its card's other links on every paint, O(links * links); a
 // call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
-std::vector<LinkRun> link_ends(const std::vector<nodes::TidyLink>& links,
+std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
                                const std::map<nodes::NodeId, core::Rect>& rects) {
-    std::vector<nodes::TidyLink> kept;
-    std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::TidyLink& l) {
+    std::vector<nodes::LinkRecord> kept;
+    std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
         return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
     });
     std::vector<LinkRun> out;
     for (std::size_t i = 0; i < kept.size(); ++i) {
         const auto& l = kept[i];
-        const auto leaves = [&](const nodes::TidyLink& x) { return x.from == l.from; };
-        const auto enters = [&](const nodes::TidyLink& x) { return x.to == l.to; };
-        const auto target_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.to)); };
-        const auto source_y = [&](const nodes::TidyLink& x) { return centre_y(rects.at(x.from)); };
+        const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from; };
+        const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
+        const auto target_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.to)); };
+        const auto source_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.from)); };
         out.push_back({on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
                        on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight});
     }
