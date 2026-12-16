@@ -4,6 +4,7 @@
 #include <prism/app/capturing_backend.hpp>
 #include <prism/render/svg_export.hpp>
 
+#include <chrono>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -41,4 +42,29 @@ int showcase(int argc, char* argv[], Model& model, int w, int h,
 template <typename Model>
 int showcase(int argc, char* argv[], Model& model, int w = 400, int h = 300) {
     return showcase(argc, argv, model, w, h, std::function<void(prism::app::AppContext&)>{});
+}
+
+// Like showcase(), but drives the widget tree by hand and advances a fake clock for `settle_ms`,
+// so a layout that glides into place (a diagram's tidy) is captured where it ends. `theme`: the palette.
+template <typename Model>
+int showcase_settled(int argc, char* argv[], Model& model, int w, int h, prism::ui::Theme theme, int settle_ms = 1000) {
+    if (argc < 2) {
+        std::cerr << "Usage: " << argv[0] << " <output.svg> [dark|light]\n";
+        return 1;
+    }
+    auto fonts = prism::backends::headless_text_measurer();
+    prism::app::WidgetTree tree{model};
+    auto now = std::chrono::steady_clock::now();
+    tree.set_clock([&now] { return now; });
+    tree.set_text_measurer(fonts.get());
+    tree.set_theme(std::move(theme));
+    std::uint64_t version = 1;
+    auto snap = tree.build_snapshot(w, h, version);
+    for (int ms = 0; ms < settle_ms; ms += 16) {
+        now += std::chrono::milliseconds(16);
+        snap = tree.build_snapshot(w, h, ++version);
+    }
+    std::ofstream out(argv[1]);
+    out << prism::render::to_svg(*snap, static_cast<float>(w), static_cast<float>(h));
+    return 0;
 }

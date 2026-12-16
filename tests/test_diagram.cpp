@@ -775,6 +775,41 @@ TEST_CASE("a group draws a frame around its cards with its title") {
     CHECK(std::ranges::none_of(texts, [](const TextCmd& t) { return t.text == "Empty"; }));
 }
 
+TEST_CASE("a group frame is at least as wide as its title") {
+    LinkedFixture f;
+    const std::string long_title = "Persistence and caching adapters for every backend";
+    const auto g = f.m.d.add_group(long_title);
+    f.m.d.add({.title = "c", .at = P(20, 200), .tooltip = "card c", .group = g});
+    f.redraw();
+    const auto texts = f.all<TextCmd>();
+    const auto title = std::ranges::find(texts, long_title, &TextCmd::text);
+    REQUIRE(title != texts.end());
+    const float title_end = title->origin.x.raw() + ui::text_width(nullptr, long_title, title->size);
+    float frame_end = 0.f;
+    for (const auto& r : f.all<RoundedRect>())
+        if (r.thickness > 0.f && r.rect.origin.x.raw() < title->origin.x.raw() && r.rect.origin.y.raw() < title->origin.y.raw())
+            frame_end = std::max(frame_end, r.rect.origin.x.raw() + r.rect.extent.w.raw());
+    CHECK(frame_end >= title_end);
+}
+
+TEST_CASE("a group title is drawn over the wires, so a wire crossing it does not strike it through") {
+    LinkedFixture f;
+    const auto g = f.m.d.add_group("Storage");
+    const auto in_group = f.m.d.add({.title = "s", .at = P(20, 300), .group = g});
+    f.m.d.connect(f.m.a, in_group);
+    f.redraw();
+    std::size_t last_wire = 0, title = 0, at = 0;
+    for (const auto& dl : f.snap->draw_lists)
+        for (const auto& c : dl->commands) {
+            ++at;
+            if (std::holds_alternative<Polyline>(c)) last_wire = at;
+            if (const auto* t = std::get_if<TextCmd>(&c); t && t->text == "Storage") title = at;
+        }
+    REQUIRE(title > 0);
+    REQUIRE(last_wire > 0);
+    CHECK(title > last_wire);
+}
+
 TEST_CASE("an empty group draws nothing") {
     LinkedFixture f;
     const auto rects = f.all<RoundedRect>().size();

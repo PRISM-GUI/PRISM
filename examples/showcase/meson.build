@@ -76,3 +76,14 @@ foreach variant : ['dark', 'light']
     build_by_default : true,
   )
 endforeach
+
+# The class diagram: one program, both palettes.
+diagram_exe = executable('showcase_diagram', 'showcase_diagram.cpp', dependencies : [prism_dep])
+foreach variant : ['dark', 'light']
+  custom_target('svg_diagram_' + variant,
+    output : 'diagram_' + variant + '.svg',
+    command : [diagram_exe, '@OUTPUT@', variant],
+    depends : [diagram_exe] + showcase_libs,
+    build_by_default : true,
+  )
+endforeach

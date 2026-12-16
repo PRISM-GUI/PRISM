@@ -107,7 +107,7 @@ struct NodesTab {
                                              "read only: click a card, or Enter, to select it; Tidy calls lays it out.",
                                     .wrap = true}};
     nodes::Graph graph;   // owns the patch's nodes: adding and deleting are the same for all of them
-    nodes::Diagram calls;   // a call graph of four functions, one of them recursive
+    nodes::Diagram calls;   // a class diagram: groups, labelled links, a flagged and a muted card
     core::Field<ui::Button> tidy_calls{{.text = "Tidy calls", .primary = false}};
     std::vector<nodes::NodeKind> kinds{
         nodes::kind_of<SineNode>("Sine", "source"),        nodes::kind_of<SquareNode>("Square", "source"),

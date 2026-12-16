@@ -365,7 +365,11 @@ core::Rect bounds_of(const std::vector<core::Rect>& rects) {
 
 // A group's frame: its cards' and child frames' bounds grown by the padding, with the title band
 // on top. A parent has a lower id than its children, so a descending walk has the children first.
-std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+// A title wider than the cards is not cut: the frame grows to the right to hold it.
+// simplify: tidy does not know a title's width, so a very long title can overlap the block beside
+// it; upgrade path: hand tidy each group's title width as the block's minimum width.
+std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
+                                                  const ui::TextMeasurer* measurer) {
     const auto& groups = nodes::DiagramBoard::groups(*parts.diagram);
     const float pad = nodes::group_padding * scale, band = nodes::group_title_band * scale;
     std::map<nodes::GroupId, core::Rect> out;
@@ -377,30 +381,43 @@ std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, c
             if (groups.at(child).parent == group->first) inside.push_back(frame);
         if (inside.empty()) continue;
         const core::Rect b = bounds_of(inside);
+        const float title = ui::text_width(measurer, group->second.title, group_title_size * scale) + 2.f * group_title_inset * scale;
         out[group->first] = {core::Point{b.origin.x - core::DX{pad}, b.origin.y - core::DY{pad + band}},
-                             core::Size{core::Width{b.extent.w.raw() + 2.f * pad}, core::Height{b.extent.h.raw() + 2.f * pad + band}}};
+                             core::Size{core::Width{std::max(b.extent.w.raw() + 2.f * pad, title)}, core::Height{b.extent.h.raw() + 2.f * pad + band}}};
     }
     return out;
 }
 
-void draw_groups(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
-                 const ui::Theme& t) {
-    const auto& groups = nodes::DiagramBoard::groups(*parts.diagram);
-    for (const auto& [id, frame] : group_frames(parts, rect_of, scale)) {
+void draw_group_frames(render::DrawList& dl, const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::Theme& t) {
+    for (const auto& [id, frame] : frames) {
         dl.rounded_rect(frame, faded(t.text_muted, group_fill_alpha), group_radius * scale);
         dl.rounded_rect(frame, faded(t.text_muted, group_border_alpha), group_radius * scale, 1.f);
-        const float size = group_title_size * scale;
-        dl.text(groups.at(id).title, frame.origin + core::Offset{core::DX{group_title_inset * scale}, core::DY{(nodes::group_title_band * scale - size) / 2.f}},
-                size, t.text_muted);
+    }
+}
+
+// Over the wires, on a patch of the frame's own look, so a wire crossing a title does not strike it through.
+void draw_group_titles(render::DrawList& dl, const std::map<nodes::GroupId, nodes::GroupRecord>& groups,
+                       const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::Theme& t) {
+    const float size = group_title_size * scale, inset = group_title_inset * scale;
+    for (const auto& [id, frame] : frames) {
+        const auto& title = groups.at(id).title;
+        const core::Point at = frame.origin + core::Offset{core::DX{inset}, core::DY{(nodes::group_title_band * scale - size) / 2.f}};
+        const core::Rect patch{core::Point{at.x - core::DX{inset / 2.f}, at.y},
+                               core::Size{core::Width{ui::text_width(t.measurer, title, size) + inset}, core::Height{ui::line_height(t.measurer, size)}}};
+        dl.rounded_rect(patch, t.node_board_bg, group_radius * scale / 2.f);
+        dl.rounded_rect(patch, faded(t.text_muted, group_fill_alpha), group_radius * scale / 2.f);
+        dl.text(title, at, size, t.text_muted);
     }
 }
 
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                 const ui::Theme& t) {
-    draw_groups(dl, parts, rect_of, scale, t);
+    const auto frames = group_frames(parts, rect_of, scale, t.measurer);
+    draw_group_frames(dl, frames, scale, t);
     const auto runs = link_runs(parts, rect_of);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
+    draw_group_titles(dl, nodes::DiagramBoard::groups(*parts.diagram), frames, scale, t);
     for (const auto& run : runs)
         if (!run.opt.label.empty())
             draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis))), scale,
