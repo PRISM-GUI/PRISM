@@ -50,7 +50,7 @@ to fill, give it a height with `.rows(n)`.
 | `line_numbers` | `bool` | `false` | a gutter numbering the blocks |
 | `current_line` | `bool` | `false` | the caret's line shaded |
 | `minimap` | `bool` | `false` | the whole document, shrunk, in a column on the right |
-| `follow_tail` | `bool` | `false` | lines appended while the view is at the bottom keep it there; see [Log view](log_view.md) |
+| `follow_tail` | `bool` | `false` | text added while the view is at the bottom keeps it there, wrapped text included (a chat transcript); scrolling up stops that until the user scrolls back down. In Python: `vb.text_view(h, follow_tail=True)`. See [Log view](log_view.md) |
 
 ## `text::EditorOptions`
 

@@ -140,8 +140,10 @@ void View::follow(const Change& c) {
     std::vector<float> fresh;
     for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(estimate(doc_[i]));
     heights_.insert(c.first, fresh.begin(), fresh.end());
-    if (options_.follow_tail)
+    if (options_.follow_tail) {
         scroll = DY{tail_scroll(tail.removed, std::accumulate(fresh.begin(), fresh.end(), 0.f), tail.at_end)};
+        pin_ = pin_ || tail.at_end;
+    }
     if (highlighter_) follow_states(c);
 }
 
@@ -229,6 +231,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         content_h = Height{heights_.total().height};
         scroll = DY{std::clamp(scroll.raw(), 0.f, std::max(0.f, content_h.raw() - viewport_h.raw()))};
     };
+    if (options_.follow_tail && (pin_ || (at_bottom_ && scroll.raw() == drawn_scroll_))) pin_to_bottom();
     clamp_scroll();
 
     dl.clip_push(Point{X{0}, Y{0}}, size);
@@ -277,6 +280,15 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     dl.clip_pop();
     clamp_scroll();   // the blocks just laid out replaced their estimates
     clamp_sideways();
+    pin_ = false;
+    at_bottom_ = scroll.raw() >= content_h.raw() - viewport_h.raw() - 0.5f;
+    drawn_scroll_ = scroll.raw();
+}
+
+void View::pin_to_bottom() {
+    float measured = 0.f;
+    for (std::size_t i = doc_.size(); i-- > 0 && measured < viewport_h.raw();) measured += layout(i).height;
+    scroll = DY{heights_.total().height};   // clamp_scroll takes it back to the last screenful
 }
 
 // A block's number in the gutter, right-aligned against the text column; the caret's brighter.

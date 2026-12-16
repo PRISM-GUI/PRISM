@@ -167,6 +167,12 @@ private:
     float text_w_ = 0.f;   // the text's column at the last draw
     std::size_t first_drawn_ = 0;
     std::optional<Position> reveal_at_draw_;   // asked before the view had a size
+    // follow_tail: the bottom was in sight at the last draw (drawn_scroll_), or an append wants it.
+    // Unmoved since, the next draw measures the last screenful and pins it to the bottom: wrapped
+    // blocks are taller than their estimates, and a resize re-estimates them all.
+    bool at_bottom_ = false;
+    bool pin_ = false;
+    float drawn_scroll_ = -1.f;
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
     core::Connection language_;
@@ -187,6 +193,7 @@ private:
         Removed removed{};
         bool at_end = false;
     };
+    void pin_to_bottom();
     Tail tail_before(const Change& c) const;   // what follow_tail needs, read before the heights change
     float tail_scroll(const Removed& r, float inserted_h, bool at_end) const;
     const BlockLayout& layout(std::size_t i);

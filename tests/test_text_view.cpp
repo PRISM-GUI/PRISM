@@ -289,6 +289,42 @@ TEST_CASE("follow_tail keeps the bottom without wrapping too") {
     CHECK(view.scroll.raw() == doctest::Approx(21.f * 105 - view.viewport_h.raw()));
 }
 
+TEST_CASE("follow_tail shows the last line when wrapped lines are taller than their estimate") {
+    Tail t;
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    std::string words;
+    for (int i = 0; i < 40; ++i) words += "antidisestablishmentarian ";
+    std::vector<AnsiLine> grown(6, AnsiLine{words, {}});
+    grown.push_back({"THE_END", {}});
+    t.doc.append(grown);
+    render::DrawList dl;
+    t.view.draw(dl, window, theme);
+    CHECK(draws_text(dl, "THE_END"));
+}
+
+TEST_CASE("follow_tail stays at the bottom through a resize") {
+    Tail t;
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    t.doc.append({{"the end", {}}});
+    t.draw();
+    render::DrawList dl;
+    t.view.draw(dl, core::Size{core::Width{250}, core::Height{200}}, theme);
+    CHECK(draws_text(dl, "the end"));
+}
+
+TEST_CASE("follow_tail lets the user scroll up between appends") {
+    Tail t;
+    t.view.scroll = core::DY{t.bottom()};
+    t.draw();
+    t.doc.append(Tail::lines(5));
+    t.draw();
+    t.view.scroll = core::DY{21.f * 10};
+    t.draw();
+    CHECK(t.view.scroll.raw() == doctest::Approx(21.f * 10));
+}
+
 TEST_CASE("an append before the first draw is laid out when it comes") {
     Document doc;
     View view{doc, {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}};

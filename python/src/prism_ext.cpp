@@ -1020,17 +1020,21 @@ static void bind_view(nb::module_& m) {
              "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
              "fuzzy=True starts its fuzzy toggle on (ValueError with a preview).")
-        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor) {
-                auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound());
+        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor, bool follow_tail) {
+                auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound(),
+                                           {.follow_tail = follow_tail});
                 if (rows > 0) std::move(handle).rows(rows);
                 if (follow_editor) {
                     if (!handle.previewed) throw nb::value_error("text_view(follow_editor=True): only in a code_editor's preview");
                     std::move(handle).follow_editor();
                 }
             }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("follow_editor") = false,
+             nb::arg("follow_tail") = false,
              "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
              "in a code_editor's preview, scroll to the block made from the editor's top line "
-             "(by the blocks' source lines, which a Markdown document has).")
+             "(by the blocks' source lines, which a Markdown document has). follow_tail: text added "
+             "while the bottom shows keeps it in sight, as in a chat; scrolling up stops that until "
+             "the user scrolls back down.")
         .def("log_view", [](ViewBuilder& vb, nb::object h, int rows, bool fuzzy) {
                 auto handle = vb.log_view(as_document(h, "ViewBuilder.log_view").bound());
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());

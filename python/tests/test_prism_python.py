@@ -5923,6 +5923,19 @@ def test_document_views_build_headless():
         app.wait_until(lambda: m.notes.text == "plain notes")
 
 
+def test_text_view_follows_the_tail():
+    class M(Model):
+        chat = prism.document("hello")
+
+        def view(self, vb):
+            vb.text_view(self.chat, follow_tail=True)
+
+    m = M()
+    with prism.headless(m) as app:
+        m.chat.set_text("hello\n" + "more\n" * 200 + "the end")
+        app.wait_until(lambda: m.chat.text.endswith("the end"))
+
+
 def test_document_set_language_changes_colors():
     """doc.set_language(): what the editors showing the document color their text with, after
     the view was built with another language."""
