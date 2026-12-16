@@ -575,8 +575,8 @@ TEST_CASE("a diamond head is widest half way along its length, and its wire ends
     const auto pts = heads[0].points;
     REQUIRE(pts.size() == 4);
     const Point tip = pts[0];
-    const auto far = std::ranges::max_element(pts, {}, [&](Point p) { return dist(tip, p); });
-    const Point back = *far;
+    const auto farthest = std::ranges::max_element(pts, {}, [&](Point p) { return dist(tip, p); });
+    const Point back = *farthest;
     const float length = dist(tip, back);
     CHECK(length >= 14.f);
     std::vector<Point> sides;

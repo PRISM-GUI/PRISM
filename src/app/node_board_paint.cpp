@@ -127,10 +127,10 @@ const Probe* shown_probe(const NodeBoardParts& parts) {
 namespace {
 
 // The point at `fraction` along a card's far edge (`far`: right or bottom) or near edge (left or top).
-core::Point on_edge(core::Rect card, nodes::WireAxis axis, bool far, float fraction) {
+core::Point on_edge(core::Rect card, nodes::WireAxis axis, bool far_side, float fraction) {
     const float x = card.origin.x.raw(), y = card.origin.y.raw(), w = card.extent.w.raw(), h = card.extent.h.raw();
-    if (axis == nodes::WireAxis::vertical) return {core::X{x + w * fraction}, core::Y{y + (far ? h : 0.f)}};
-    return {core::X{x + (far ? w : 0.f)}, core::Y{y + h * fraction}};
+    if (axis == nodes::WireAxis::vertical) return {core::X{x + w * fraction}, core::Y{y + (far_side ? h : 0.f)}};
+    return {core::X{x + (far_side ? w : 0.f)}, core::Y{y + h * fraction}};
 }
 
 // Where a card sits along the edges links meet: its centre y, or its centre x when they run down.
