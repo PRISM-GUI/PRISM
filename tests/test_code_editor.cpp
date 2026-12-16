@@ -794,6 +794,49 @@ TEST_CASE("a document completer is asked when completion opens, and a refresh re
     CHECK(ed.completing()->items.size() == 2);
 }
 
+TEST_CASE("a completer that answers later opens the list when its answer arrives") {
+    Document doc{""};
+    bool ready = false;
+    doc.set_completer([&](const Document&, Position) {
+        std::vector<Completion> items;
+        if (ready) items.push_back({"printf", "printf", ""});
+        return items;
+    });
+    Editor ed{doc};
+    ed.handle(input::TextInput{"p"}, nullptr);
+    CHECK_FALSE(ed.completing());   // the language server has not answered yet
+
+    ready = true;
+    doc.refresh_completion();
+    REQUIRE(ed.completing());
+    CHECK(ed.completing()->items.front().label == "printf");
+}
+
+TEST_CASE("a later answer opens nothing once the caret moved or a key was pressed") {
+    Document doc{"x"};
+    bool ready = false;
+    doc.set_completer([&](const Document&, Position) {
+        std::vector<Completion> items;
+        if (ready) items.push_back({"printf", "printf", ""});
+        return items;
+    });
+    Editor ed{doc};
+    ed.handle(input::KeyPress{input::keys::end, 0}, nullptr);
+    ed.handle(input::TextInput{"p"}, nullptr);
+    ed.handle(input::KeyPress{input::keys::left, 0}, nullptr);
+    ready = true;
+    doc.refresh_completion();
+    CHECK_FALSE(ed.completing());
+
+    ready = false;
+    ed.handle(input::KeyPress{input::keys::end, 0}, nullptr);
+    ed.handle(input::TextInput{"r"}, nullptr);
+    ed.handle(input::KeyPress{input::keys::escape, 0}, nullptr);
+    ready = true;
+    doc.refresh_completion();
+    CHECK_FALSE(ed.completing());
+}
+
 TEST_CASE("the hover source is asked once the pointer rests, and again after a refresh") {
     Document doc{"hello world"};
     std::optional<Position> asked;

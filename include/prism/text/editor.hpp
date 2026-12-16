@@ -86,7 +86,7 @@ public:
     void set_completer(Completer source) { options_.complete = std::move(source); }
     // A source set on the document completes every editor of it; one set here wins.
     [[nodiscard]] bool has_completer() const;
-    void close_completion() { completing_.reset(); }
+    void close_completion() { completing_.reset(); completion_wanted_.reset(); }
     // The open list, in the view's coordinates: under the word's line, or above it when the view
     // has no room below. A click on a row takes it.
     void draw_completions(render::DrawList& dl, const ui::Theme& theme);
@@ -157,6 +157,10 @@ private:
     core::Connection hover_refresh_;        // the document's source has the hover text
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
+    // Where a source that answers later (a language server) was last asked, and whether by Ctrl+Space:
+    // its refresh opens the list only while the caret is still there.
+    struct CompletionAsk { Position at; bool asked; };
+    std::optional<CompletionAsk> completion_wanted_;
     std::optional<FindBar> find_;
     core::Rect find_rect_{};
     bool uncover_match_ = false;   // a match was selected and the bar's place may not be known yet

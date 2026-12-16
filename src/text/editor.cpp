@@ -57,11 +57,13 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         caret_ = clamp_after(caret_, c);
         anchor_ = clamp_after(anchor_, c);
         completing_.reset();   // the editor's own typing opens it again, for the new word
+        completion_wanted_.reset();
         if (find_) refresh_keep(*find_, doc_, c);
         view.marks = marks();
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
         if (completing_) complete(true);   // the source has more: the open list follows
+        else if (completion_wanted_ && completion_wanted_->at == caret_) complete(completion_wanted_->asked);
     });
     hover_refresh_ = doc_.on_hover_refresh().connect([this] {
         if (!hover_at_) return;
@@ -485,6 +487,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         if (completing_ && completion_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();
+        completion_wanted_.reset();
         const bool changed = key(*k, clipboard);
         if (narrowing) complete(false);
         return changed || narrowing;
@@ -768,12 +771,13 @@ Position Editor::word_start() const {
 }
 
 void Editor::complete(bool asked) {
-    completing_.reset();
+    close_completion();
     const Completer& source = doc_.completer() ? doc_.completer() : options_.complete;
     if (!source || options_.read_only || caret_ != anchor_) return;
     const Position from = word_start();
     const std::string typed = doc_[caret_.block].text.substr(from.byte, caret_.byte - from.byte);
     if (typed.empty() && !asked) return;
+    completion_wanted_ = CompletionAsk{caret_, asked};
     auto items = rank(source(doc_, caret_), typed);
     if (items.empty()) return;
     completing_ = Completing{std::move(items)};
@@ -875,7 +879,7 @@ bool Editor::completion_key(const input::KeyPress& k) {
     case keys::page_up: c.selected = c.selected > list_rows ? c.selected - list_rows : 0; return true;
     case keys::enter:
     case keys::tab: take(c.selected); return true;
-    case keys::escape: completing_.reset(); return true;
+    case keys::escape: close_completion(); return true;
     default: return false;
     }
 }
