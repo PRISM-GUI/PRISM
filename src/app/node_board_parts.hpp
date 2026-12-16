@@ -18,6 +18,9 @@ struct DiagramBoard {
         return d.tidy_places(sizes);
     }
     static void pressed(const Diagram& d, CardId id, int clicks) { d.pressed(id, clicks); }
+    static std::optional<LinkId> selected_link(const Diagram& d) { return d.selected_link(); }
+    static void select_link(Diagram& d, std::optional<LinkId> id) { d.selected_ = id; }
+    static void link_pressed(const Diagram& d, LinkId id) { d.link_pressed(id); }
     static void activate(const Diagram& d, CardId id) { d.activate(id); }
 };
 } // namespace prism::nodes
@@ -63,6 +66,11 @@ const Probe* shown_probe(const NodeBoardParts& parts);
 std::optional<nodes::PortRef> dot_near(const NodeBoardParts& parts, core::Point p,
                                        const std::function<bool(nodes::PortRef)>& wanted);
 bool any_port(nodes::PortRef);
+
+// How far, in window pixels, a press may be from a link's curve to select it.
+constexpr float link_reach = 5.f;
+// The diagram's link nearest `p` (in `rect_of`'s coordinates) within link_reach, if any.
+std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p);
 
 void draw_grid(render::DrawList& dl, core::Size extent, const ui::Theme& t, const nodes::BoardView& view);
 void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,

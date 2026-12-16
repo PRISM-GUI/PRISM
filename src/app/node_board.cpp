@@ -183,6 +183,18 @@ void activate_selected(const NodeBoardParts& parts) {
     if (parts.diagram && parts.selected.node) nodes::DiagramBoard::activate(*parts.diagram, *parts.selected.node);
 }
 
+// A press on a diagram's background: a link near it is selected and reported (not a pan start);
+// elsewhere nothing is selected and the press pans. The callback may rebuild the diagram: last.
+void press_diagram_background(NodeBoardParts& parts, ui::WidgetNode& n, core::Point at,
+                              std::optional<core::Point>& press) {
+    const auto link = link_at(parts, board_coords::window_rects(parts), at);
+    nodes::DiagramBoard::select_link(*parts.diagram, link);
+    set_selection(parts, n, {});
+    if (!link) return;
+    press.reset();
+    nodes::DiagramBoard::link_pressed(*parts.diagram, *link);
+}
+
 bool zooms(const input::InputEvent& ev) {
     auto* ms = std::get_if<input::MouseScroll>(&ev);
     return ms && (ms->mods & input::mods::ctrl);
@@ -229,6 +241,7 @@ void BoardBackground::handle_canvas_input(const input::InputEvent& ev, ui::Widge
         const core::Point at = ui::place_of(n).to_window(*press);
         if (dot_near(*parts, at, any_port)) return press.reset();   // it draws a wire (dot_drag)
         pan_at_press = graph.view().pan;
+        if (parts->diagram) return press_diagram_background(*parts, n, at, press);
         set_selection(*parts, n, {.wire = wire_at(*parts, at), .node = {}});
         if (parts->selected.wire) press.reset();   // a wire clicked is selected, not dragged
     }
@@ -261,6 +274,7 @@ void NodeGrip::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
     if (track_press(press, ev)) {
         shown = {{0, graph.position(id)}};
         set_selection(*parts, n, {.wire = {}, .node = id});
+        if (parts->diagram) nodes::DiagramBoard::select_link(*parts->diagram, std::nullopt);
         if (parts->glide) parts->glide->legs.erase(id);   // grabbed: it stays where the hand puts it
         tree.set_focused(parts->background_id);   // the board takes Delete
         if (parts->diagram) return nodes::DiagramBoard::pressed(*parts->diagram, id, std::get<input::MouseButton>(ev).clicks);   // the callback may rebuild the diagram: `id` may be gone

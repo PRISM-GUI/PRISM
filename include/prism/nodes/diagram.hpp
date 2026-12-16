@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -89,7 +90,12 @@ public:
     void tidy(std::map<CardId, int> pinned_column = {});
     void request_fit() { graph_.request_fit(); }
 
+    // The link last clicked, drawn in the accent colour until a card or the background is clicked
+    // or the diagram is cleared.
+    std::optional<LinkId> selected_link() const { return selected_; }
+
     std::function<void(CardId)> on_click, on_activate;   // activate: a double click, or Enter on the selected card
+    std::function<void(LinkId)> on_link_click;   // a press within a few pixels of a link, on the board's background
 
 private:
     friend struct DiagramBoard;   // the node board's view of it (src/app/node_board_parts.hpp)
@@ -100,11 +106,13 @@ private:
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void pressed(CardId id, int clicks) const;
     void activate(CardId id) const;
+    void link_pressed(LinkId id) const;
 
     Graph graph_;
     std::map<CardId, CardOptions> cards_;
     std::vector<LinkRecord> links_;
     LinkId next_link_ = 1;
+    std::optional<LinkId> selected_;
     std::map<CardId, int> pinned_;
 };
 

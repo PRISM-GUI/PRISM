@@ -644,3 +644,83 @@ TEST_CASE("set_card_emphasis repaints without moving cards") {
     CHECK(f.m.d.position(f.m.b) == b);
     CHECK(f.m.d.card(f.m.a).emphasis == nodes::Emphasis::flagged);
 }
+
+namespace {
+
+std::vector<Point> wire_points(const Fixture& f, std::size_t i) { return f.all<prism::render::Polyline>().at(i).points; }
+Point wire_middle(const Fixture& f, std::size_t i) {
+    const auto pts = wire_points(f, i);
+    return pts[pts.size() / 2];
+}
+
+} // namespace
+
+TEST_CASE("a click on a wire calls on_link_click with its id") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.run);
+    const auto id = f.m.diagram.connect(f.m.main, f.m.parse);
+    f.frame();
+    std::vector<nodes::LinkId> got;
+    f.m.diagram.on_link_click = [&](nodes::LinkId l) { got.push_back(l); };
+    f.click(wire_middle(f, 1) + Offset{DX{0.f}, DY{3.f}});
+    CHECK(got == std::vector{id});
+    CHECK(f.m.diagram.selected_link() == id);
+    CHECK(f.m.clicked.empty());
+    const auto accent = f.tree.theme().accent;
+    const auto wires = f.all<prism::render::Polyline>();
+    CHECK(wires[1].color.r == accent.r);
+    CHECK(wires[1].color.b == accent.b);
+    CHECK(wires[0].color.r != accent.r);
+}
+
+TEST_CASE("a link made by link() is clickable, and a click on a card then clears the selection") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.run);
+    f.frame();
+    f.click(wire_middle(f, 0));
+    REQUIRE(f.m.diagram.selected_link());
+    f.click(f.on_title("parse"));
+    CHECK_FALSE(f.m.diagram.selected_link());
+}
+
+TEST_CASE("of two parallel links the click picks the one under the pointer") {
+    Fixture f;
+    const auto first = f.m.diagram.connect(f.m.main, f.m.run);
+    const auto second = f.m.diagram.connect(f.m.main, f.m.run);
+    f.frame();
+    f.click(wire_middle(f, 0));
+    CHECK(f.m.diagram.selected_link() == first);
+    f.click(wire_middle(f, 1));
+    CHECK(f.m.diagram.selected_link() == second);
+}
+
+TEST_CASE("a click on the background away from wires selects no link and still pans") {
+    Fixture f;
+    f.m.diagram.connect(f.m.main, f.m.run);
+    f.frame();
+    bool called = false;
+    f.m.diagram.on_link_click = [&](nodes::LinkId) { called = true; };
+    const Point away = P(500.f, 400.f);
+    const auto before = f.on_title("main");
+    route_event(f.tree, f.snap.get(), MouseButton{away, buttons::left, true, 0, 1});
+    f.frame();
+    route_event(f.tree, f.snap.get(), MouseMove{away + Offset{DX{40.f}, DY{30.f}}, 1});
+    f.frame();
+    route_event(f.tree, f.snap.get(), MouseButton{away, buttons::left, false, 0, 1});
+    f.frame();
+    CHECK_FALSE(called);
+    CHECK_FALSE(f.m.diagram.selected_link());
+    CHECK(f.on_title("main").x.raw() == doctest::Approx(before.x.raw() + 40.f));
+}
+
+TEST_CASE("clear inside on_link_click does not touch the gone link") {
+    Fixture f;
+    f.m.diagram.connect(f.m.main, f.m.run);
+    f.frame();
+    f.m.diagram.on_link_click = [&](nodes::LinkId) { f.m.diagram.clear(); f.m.diagram.on_link_click = nullptr; };
+    f.click(wire_middle(f, 0));
+    f.after(10);
+    CHECK(f.m.diagram.cards().empty());
+    CHECK_FALSE(f.m.diagram.selected_link());
+    CHECK(f.all<prism::render::Polyline>().empty());
+}

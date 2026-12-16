@@ -145,6 +145,7 @@ float spread(const std::vector<nodes::LinkRecord>& kept, std::size_t i, const au
 }
 
 struct LinkRun {
+    nodes::LinkId id;
     core::Point from, to;
     int weight;
     nodes::LinkOptions opt;
@@ -167,7 +168,7 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
         const auto target_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.to)); };
         const auto source_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.from)); };
-        out.push_back({on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
+        out.push_back({l.id, on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
                        on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight, l.opt});
     }
     return out;
@@ -318,21 +319,28 @@ Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
     return emphasis == nodes::Emphasis::muted ? link_color(emphasis, t) : t.text;
 }
 
-void draw_link(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t) {
+// A selected link wins over its emphasis colour.
+void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float scale, const ui::Theme& t) {
     const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
     const float width = link_width(run.weight);
-    const Color color = link_color(run.opt.emphasis, t);
+    const Color color = selected ? t.accent : link_color(run.opt.emphasis, t);
     draw_stroke(dl, curve, run.opt.style, width, scale, color);
     draw_head(dl, curve, scale, width, run.opt.head, color, t);
 }
 
-void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
-                const ui::Theme& t) {
+// The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
+std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of) {
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    const auto runs = link_ends(nodes::DiagramBoard::links(*parts.diagram), rects);
-    for (const auto& run : runs) draw_link(dl, run, scale, t);
+    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects);
+}
+
+void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
+                const ui::Theme& t) {
+    const auto runs = link_runs(parts, rect_of);
+    const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
+    for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
     for (const auto& run : runs)
         if (!run.opt.label.empty())
             draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to))), scale,
@@ -340,6 +348,17 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
 }
 
 } // namespace
+
+std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
+    std::optional<nodes::LinkId> best;
+    float nearest = link_reach;
+    for (const auto& run : link_runs(parts, rect_of))
+        if (const float d = nodes::distance_to(nodes::wire_curve(run.from, run.to), p); d <= nearest) {
+            nearest = d;
+            best = run.id;
+        }
+    return best;
+}
 
 void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                 const ui::Theme& t) {

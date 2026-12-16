@@ -111,6 +111,7 @@ void Diagram::clear() {
     for (const auto id : graph_.nodes()) graph_.remove(id);
     cards_.clear();
     links_.clear();
+    selected_.reset();
     pinned_.clear();
     graph_.layout.set(graph_.layout.get() + 1);
 }
@@ -137,6 +138,11 @@ std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::
 void Diagram::pressed(CardId id, int clicks) const {
     if (clicks >= 2) return activate(id);
     const auto call = on_click;   // a copy: the callback may reassign on_click or rebuild the diagram
+    if (call) call(id);
+}
+
+void Diagram::link_pressed(LinkId id) const {
+    const auto call = on_link_click;
     if (call) call(id);
 }
 
