@@ -484,10 +484,20 @@ TEST_CASE("a nested group's block lies inside its parent's") {
     input.group_of = {{2, 2}, {3, 2}, {4, 1}};
     input.parent_of = {{1, 0}, {2, 1}};
     const auto laid = tidy_layout(input);
-    const Box inner = box_of(laid, {2, 3}), parent = box_of(laid, {2, 3, 4});
+    const Box inner = box_of(laid, {2, 3}), parent = box_of(laid, {2, 3, 4}), four = box_of(laid, {4});
     CHECK(parent.contains(inner));
     for (const NodeId outsider : {1, 5}) CHECK_FALSE(parent.overlaps(box_of(laid, {outsider})));
-    CHECK_FALSE(inner.overlaps(box_of(laid, {4})));
+    CHECK(four.x0 - inner.x1 >= group_padding);
+    CHECK(inner.y0 - four.y0 >= group_padding + group_title_band);
+}
+
+TEST_CASE("a cycle in parent_of, or a group its own parent, leaves its cards ungrouped and placed") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}};
+    input.group_of = {{1, 1}, {2, 2}, {3, 3}};
+    input.parent_of = {{1, 2}, {2, 1}, {3, 3}};
+    const auto laid = tidy_layout(input);
+    CHECK(laid.size() == 5);
 }
 
 TEST_CASE("a link from a grouped card to an outside one still orders columns") {

@@ -43,8 +43,10 @@ struct TidyInput {
     // Groups: each group is laid out alone as a block (its cards, and its child groups' blocks, as
     // sized nodes) and the blocks are laid out as cards. `parent_of` lists every group (parent 0:
     // top level); a card whose group is not in it is ungrouped, and a group with no cards takes no room.
-    // simplify: no crossing minimisation across a block's edge, and no pins inside a block;
-    // upgrade path: a compound-graph layout (e.g. Sugiyama over the whole nesting).
+    // simplify: no crossing minimisation across a block's edge, and a grouped card's pin only
+    // counts inside its own block, not at its parent's level; cost O(G*(N+L)) layout and O(G*N)
+    // paint per frame for G groups. Upgrade path: a compound-graph layout (e.g. Sugiyama over the
+    // whole nesting), and bucketing cards by group once.
     std::map<NodeId, GroupId> group_of = {};
     std::map<GroupId, GroupId> parent_of = {};
 };

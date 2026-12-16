@@ -378,6 +378,7 @@ Chains chains_of(const TidyInput& input) {
             chain.push_back(group);
             group = up->second;
         }
+        if (group != 0) chain.clear();   // a parent cycle never reaches the top level: no group
         std::ranges::reverse(chain);
         out[card] = std::move(chain);
     }

@@ -67,6 +67,7 @@ public:
     CardId add(CardOptions);
     // A framed set of cards, titled, that tidy keeps together as one block. `parent`: a group it
     // nests in (0, or an unknown id: top level). A group with no cards draws nothing and takes no room.
+    // (The painter relies on a parent's id being lower than its child's: ids count up.)
     GroupId add_group(std::string title, GroupId parent = 0);
     // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
     // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
