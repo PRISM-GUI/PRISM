@@ -5,6 +5,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <utility>
 #include <vector>
@@ -326,31 +327,178 @@ core::Size transposed(core::Size s) { return core::Size{core::Width{s.h.raw()}, 
 
 core::Point transposed(core::Point p) { return core::Point{core::X{p.y.raw()}, core::Y{p.x.raw()}}; }
 
+// A plain layout of `input`, ignoring its groups and direction.
+std::map<NodeId, core::Point> flat_layout(const TidyInput& input, TidySpacing spacing) {
+    const Wiring wiring = read(input);
+    Columns columns = columns_of(wiring, pinned_depths(input, wiring));
+    reduce_crossings(columns, wiring);
+
+    std::vector<core::Size> cards;
+    for (const NodeId id : input.nodes) cards.push_back(size_of(input.sizes, id));
+    const std::vector<core::Point> placed = anchored(places(columns, cards, spacing), core::Point{});
+
+    std::map<NodeId, core::Point> out;
+    for (std::size_t i = 0; i < input.nodes.size(); ++i) out[input.nodes[i]] = placed[i];
+    return out;
+}
+
+// What a group's frame adds around its cards in the space being laid out (the transposed space
+// swaps the title band to the left).
+struct Margin {
+    float left = 0.f, top = 0.f, right = 0.f, bottom = 0.f;
+};
+
+Margin margin_for(TidyDirection direction) {
+    const float band = group_padding + group_title_band;
+    return direction == TidyDirection::left_to_right ? Margin{group_padding, band, group_padding, group_padding}
+                                                     : Margin{band, group_padding, group_padding, group_padding};
+}
+
+// A laid-out group: its size, and where each card inside it (at any depth) sits from its corner.
+struct Block {
+    core::Size size;
+    std::map<NodeId, core::Point> cards;
+};
+
+// The groups of every card, outermost first; a group not in parent_of ends the chain, as no group.
+using Chains = std::map<NodeId, std::vector<GroupId>>;
+
+Chains chains_of(const TidyInput& input) {
+    Chains out;
+    for (const NodeId card : input.nodes) {
+        std::vector<GroupId> chain;
+        const auto own = input.group_of.find(card);
+        GroupId group = own == input.group_of.end() ? 0 : own->second;
+        for (std::size_t depth = 0; group != 0 && depth <= input.parent_of.size(); ++depth) {
+            const auto up = input.parent_of.find(group);
+            if (up == input.parent_of.end()) {
+                chain.clear();
+                break;
+            }
+            chain.push_back(group);
+            group = up->second;
+        }
+        std::ranges::reverse(chain);
+        out[card] = std::move(chain);
+    }
+    return out;
+}
+
+struct Scope {
+    const TidyInput& input;
+    TidySpacing spacing;
+    Margin margin;
+    Chains chains;
+    NodeId group_base;   // a group's node id at its parent's level: group_base + group
+};
+
+// The member of `level` that holds `card`: the card itself, or the child group of `level` it is
+// in; nothing when `card` is not inside `level` at all.
+std::optional<NodeId> member_of(const Scope& scope, GroupId level, NodeId card) {
+    const auto found = scope.chains.find(card);
+    if (found == scope.chains.end()) return std::nullopt;
+    std::span<const GroupId> below{found->second};
+    if (level != 0) {
+        const auto at = std::ranges::find(below, level);
+        if (at == below.end()) return std::nullopt;
+        below = below.subspan(static_cast<std::size_t>(at - below.begin()) + 1);
+    }
+    return below.empty() ? card : scope.group_base + below.front();
+}
+
+std::vector<NodeId> members_of(const Scope& scope, GroupId level) {
+    std::vector<NodeId> out;
+    std::set<NodeId> seen;
+    for (const NodeId card : scope.input.nodes)
+        if (const auto member = member_of(scope, level, card); member && seen.insert(*member).second)
+            out.push_back(*member);
+    return out;
+}
+
+// The links of the level: each end lifted to its member; a link inside one member is that member's.
+std::vector<TidyLink> lift_links(const Scope& scope, GroupId level) {
+    std::vector<TidyLink> out;
+    for (const TidyLink& link : scope.input.links) {
+        const auto from = member_of(scope, level, link.from), to = member_of(scope, level, link.to);
+        if (from && to && *from != *to) out.push_back({*from, *to, link.weight});
+    }
+    return out;
+}
+
+Block block_of(const Scope& scope, GroupId level);
+
+core::Size grown(core::Size s, const Margin& m) {
+    return core::Size{core::Width{s.w.raw() + m.left + m.right}, core::Height{s.h.raw() + m.top + m.bottom}};
+}
+
+// The members' places and sizes' bounding box: where the cards of a level end.
+core::Size extent_of(const std::map<NodeId, core::Point>& placed, const std::map<NodeId, core::Size>& sizes) {
+    float w = 0.f, h = 0.f;
+    for (const auto& [id, at] : placed) {
+        w = std::max(w, at.x.raw() + sizes.at(id).w.raw());
+        h = std::max(h, at.y.raw() + sizes.at(id).h.raw());
+    }
+    return core::Size{core::Width{w}, core::Height{h}};
+}
+
+bool is_group(const Scope& scope, NodeId member) { return !scope.chains.contains(member); }
+
+// The blocks of the groups among `members`, by member id.
+std::map<NodeId, Block> child_blocks(const Scope& scope, std::span<const NodeId> members) {
+    std::map<NodeId, Block> out;
+    for (const NodeId member : members)
+        if (is_group(scope, member)) out.emplace(member, block_of(scope, member - scope.group_base));
+    return out;
+}
+
+std::map<NodeId, core::Size> member_sizes(const Scope& scope, std::span<const NodeId> members,
+                                          const std::map<NodeId, Block>& children) {
+    std::map<NodeId, core::Size> out;
+    for (const NodeId member : members)
+        out[member] = is_group(scope, member) ? children.at(member).size : size_of(scope.input.sizes, member);
+    return out;
+}
+
+// A card at `at` in its level, or a child block's cards from its corner at `at`.
+void compose(std::map<NodeId, core::Point>& out, NodeId member, core::Point at, const std::map<NodeId, Block>& children) {
+    const auto child = children.find(member);
+    if (child == children.end()) {
+        out[member] = at;
+        return;
+    }
+    for (const auto& [card, offset] : child->second.cards)
+        out[card] = at + core::Offset{offset.x - core::X{}, offset.y - core::Y{}};
+}
+
+Block block_of(const Scope& scope, GroupId level) {
+    const std::vector<NodeId> members = members_of(scope, level);
+    const std::map<NodeId, Block> children = child_blocks(scope, members);
+    const std::map<NodeId, core::Size> sizes = member_sizes(scope, members, children);
+    TidyInput flat{.nodes = members, .links = lift_links(scope, level), .sizes = sizes};
+    for (const auto& [card, column] : scope.input.pinned_column)
+        if (sizes.contains(card)) flat.pinned_column[card] = column;
+    const auto placed = flat_layout(flat, scope.spacing);
+
+    const Margin margin = level == 0 ? Margin{} : scope.margin;
+    const core::Offset inside{core::DX{margin.left}, core::DY{margin.top}};
+    Block out{grown(extent_of(placed, sizes), margin), {}};
+    for (const auto& [member, at] : placed) compose(out.cards, member, at + inside, children);
+    return out;
+}
+
 } // namespace tidy_detail
 
 std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing spacing) {
     if (input.nodes.empty()) return {};
-    if (input.direction == TidyDirection::top_to_bottom) {
-        TidyInput across = input;
-        across.direction = TidyDirection::left_to_right;
-        for (auto& [id, size] : across.sizes) size = tidy_detail::transposed(size);
-        auto out = tidy_layout(across, spacing);
+    const bool across = input.direction == TidyDirection::top_to_bottom;
+    TidyInput working = input;
+    if (across)
+        for (auto& [id, size] : working.sizes) size = tidy_detail::transposed(size);
+    const NodeId base = *std::ranges::max_element(input.nodes) + 1;
+    const tidy_detail::Scope scope{working, spacing, tidy_detail::margin_for(input.direction), tidy_detail::chains_of(input), base};
+    auto out = tidy_detail::block_of(scope, 0).cards;
+    if (across)
         for (auto& [id, at] : out) at = tidy_detail::transposed(at);
-        return out;
-    }
-
-    const tidy_detail::Wiring wiring = tidy_detail::read(input);
-    tidy_detail::Columns columns =
-        tidy_detail::columns_of(wiring, tidy_detail::pinned_depths(input, wiring));
-    tidy_detail::reduce_crossings(columns, wiring);
-
-    std::vector<core::Size> cards;
-    for (const NodeId id : input.nodes) cards.push_back(tidy_detail::size_of(input.sizes, id));
-    const std::vector<core::Point> placed =
-        tidy_detail::anchored(tidy_detail::places(columns, cards, spacing), core::Point{});
-
-    std::map<NodeId, core::Point> out;
-    for (std::size_t i = 0; i < input.nodes.size(); ++i) out[input.nodes[i]] = placed[i];
     return out;
 }
 

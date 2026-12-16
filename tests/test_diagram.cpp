@@ -743,3 +743,44 @@ TEST_CASE("in top_to_bottom a link leaves the bottom edge and its arrowhead tip 
     CHECK(heads[0].points[0].y.raw() == doctest::Approx(end.y.raw()));
     CHECK(heads[0].points[1].y.raw() < end.y.raw());                  // the head points down
 }
+
+TEST_CASE("a group draws a frame around its cards with its title") {
+    LinkedFixture f;
+    nodes::Diagram& d = f.m.d;
+    const auto g = d.add_group("Core");
+    d.add_group("Empty");
+    d.add({.title = "c", .at = P(20, 200), .tooltip = "card c", .group = g});
+    d.add({.title = "e", .at = P(300, 200), .tooltip = "card e", .group = g});
+    f.redraw();
+    Rect rc{}, re{};
+    for (const auto& [id, r] : f.snap->geometry) {
+        if (f.tree.tooltip_of(id) == "card c") rc = r;
+        if (f.tree.tooltip_of(id) == "card e") re = r;
+    }
+    std::vector<RoundedRect> frames;
+    for (const auto& r : f.all<RoundedRect>())
+        if (r.thickness > 0.f && r.rect.origin.x.raw() < rc.origin.x.raw() &&
+            r.rect.origin.x.raw() + r.rect.extent.w.raw() > re.origin.x.raw() + re.extent.w.raw())
+            frames.push_back(r);
+    REQUIRE(frames.size() == 1);
+    const Rect fr = frames[0].rect;
+    CHECK(fr.origin.y.raw() < rc.origin.y.raw() - 16.f);
+    CHECK(fr.origin.y.raw() + fr.extent.h.raw() > rc.origin.y.raw() + rc.extent.h.raw());
+    const auto texts = f.all<TextCmd>();
+    const auto title = std::ranges::find(texts, std::string("Core"), &TextCmd::text);
+    REQUIRE(title != texts.end());
+    CHECK(title->color.r == f.tree.theme().text_muted.r);
+    CHECK(title->origin.y.raw() >= fr.origin.y.raw());
+    CHECK(title->origin.y.raw() < rc.origin.y.raw());
+    CHECK(std::ranges::none_of(texts, [](const TextCmd& t) { return t.text == "Empty"; }));
+}
+
+TEST_CASE("an empty group draws nothing") {
+    LinkedFixture f;
+    const auto rects = f.all<RoundedRect>().size();
+    const auto texts = f.all<TextCmd>().size();
+    f.m.d.add_group("Nobody");
+    f.redraw();
+    CHECK(f.all<RoundedRect>().size() == rects);
+    CHECK(f.all<TextCmd>().size() == texts);
+}

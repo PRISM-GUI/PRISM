@@ -3,6 +3,7 @@
 #include <prism/core/types.hpp>
 #include <prism/nodes/graph.hpp>
 
+#include <cstdint>
 #include <map>
 #include <vector>
 
@@ -21,6 +22,12 @@ struct TidySpacing {
 // Which way the columns run: left to right, or (the transposed layout) top to bottom.
 enum class TidyDirection { left_to_right, top_to_bottom };
 
+using GroupId = std::uint32_t;   // 0 is no group
+
+// A group's frame: padding on every side, and a band for the title above the cards, in graph units.
+inline constexpr float group_padding = 16.f;
+inline constexpr float group_title_band = 22.f;
+
 struct TidyLink {
     NodeId from, to;
     int weight = 1;   // how thick the board draws the link; the layout ignores it
@@ -31,8 +38,15 @@ struct TidyInput {
     std::vector<NodeId> nodes;            // the drawing order of unwired nodes follows this
     std::vector<TidyLink> links;          // any direction; cycles and self-links are allowed
     std::map<NodeId, core::Size> sizes;   // a node left out of it is a point
-    std::map<NodeId, int> pinned_column;  // column relative to the others: callers land to its left
+    std::map<NodeId, int> pinned_column = {};  // column relative to the others: callers land to its left
     TidyDirection direction = TidyDirection::left_to_right;   // top_to_bottom: "columns" become rows, callers land above
+    // Groups: each group is laid out alone as a block (its cards, and its child groups' blocks, as
+    // sized nodes) and the blocks are laid out as cards. `parent_of` lists every group (parent 0:
+    // top level); a card whose group is not in it is ungrouped, and a group with no cards takes no room.
+    // simplify: no crossing minimisation across a block's edge, and no pins inside a block;
+    // upgrade path: a compound-graph layout (e.g. Sugiyama over the whole nesting).
+    std::map<NodeId, GroupId> group_of = {};
+    std::map<GroupId, GroupId> parent_of = {};
 };
 
 // Where each node of `input` goes, as `tidy_layout(graph, ...)` below, except that self-links are

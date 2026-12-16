@@ -438,3 +438,75 @@ TEST_CASE("tidy with parallel and opposite links ends and orders columns") {
     CHECK(x_of(laid, 1) < x_of(laid, 2));
     CHECK(x_of(laid, 2) < x_of(laid, 3));
 }
+
+namespace {
+
+struct Box {
+    float x0, y0, x1, y1;
+    bool contains(const Box& o) const { return x0 <= o.x0 && y0 <= o.y0 && x1 >= o.x1 && y1 >= o.y1; }
+    bool overlaps(const Box& o) const { return x0 < o.x1 && o.x0 < x1 && y0 < o.y1 && o.y0 < y1; }
+};
+
+Box box_of(const std::map<NodeId, Point>& laid, std::initializer_list<NodeId> ids) {
+    Box b{1e9f, 1e9f, -1e9f, -1e9f};
+    for (const NodeId id : ids) {
+        b.x0 = std::min(b.x0, x_of(laid, id));
+        b.y0 = std::min(b.y0, y_of(laid, id));
+        b.x1 = std::max(b.x1, x_of(laid, id) + CARD_W);
+        b.y1 = std::max(b.y1, y_of(laid, id) + CARD_H);
+    }
+    return b;
+}
+
+TidyInput five_cards() {
+    TidyInput input;
+    input.nodes = {1, 2, 3, 4, 5};
+    for (const NodeId id : input.nodes) input.sizes[id] = card();
+    return input;
+}
+
+} // namespace
+
+TEST_CASE("the cards of a group lie together, no outsider inside their bounding box") {
+    TidyInput input = five_cards();
+    input.links = {{1, 3}, {3, 5}, {2, 4}, {4, 5}, {1, 4}};
+    input.group_of = {{2, 1}, {4, 1}};
+    input.parent_of = {{1, 0}};
+    const auto laid = tidy_layout(input);
+    REQUIRE(laid.size() == 5);
+    const Box group = box_of(laid, {2, 4});
+    for (const NodeId outsider : {1, 3, 5}) CHECK_FALSE(group.overlaps(box_of(laid, {outsider})));
+}
+
+TEST_CASE("a nested group's block lies inside its parent's") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}, {3, 4}, {4, 5}};
+    input.group_of = {{2, 2}, {3, 2}, {4, 1}};
+    input.parent_of = {{1, 0}, {2, 1}};
+    const auto laid = tidy_layout(input);
+    const Box inner = box_of(laid, {2, 3}), parent = box_of(laid, {2, 3, 4});
+    CHECK(parent.contains(inner));
+    for (const NodeId outsider : {1, 5}) CHECK_FALSE(parent.overlaps(box_of(laid, {outsider})));
+    CHECK_FALSE(inner.overlaps(box_of(laid, {4})));
+}
+
+TEST_CASE("a link from a grouped card to an outside one still orders columns") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}};
+    input.group_of = {{2, 1}};
+    input.parent_of = {{1, 0}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 1) < x_of(laid, 2));
+    CHECK(x_of(laid, 2) < x_of(laid, 3));
+}
+
+TEST_CASE("groups lay out top to bottom too, and an unknown group id is no group") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}};
+    input.group_of = {{2, 1}, {3, 99}};
+    input.parent_of = {{1, 0}};
+    input.direction = TidyDirection::top_to_bottom;
+    const auto laid = tidy_layout(input);
+    CHECK(y_of(laid, 1) < y_of(laid, 2));
+    CHECK(y_of(laid, 2) < y_of(laid, 3));
+}

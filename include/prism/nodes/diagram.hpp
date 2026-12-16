@@ -25,6 +25,7 @@ struct CardOptions {
     std::string tooltip{};   // a resting pointer on the card shows it; empty: none
     std::vector<std::string> lines{};   // shown under the subtitle, one label each
     Emphasis emphasis = Emphasis::normal;
+    GroupId group = 0;   // the group it belongs to (add_group); 0, or an unknown id: none
 };
 
 using LinkId = std::uint32_t;
@@ -35,6 +36,11 @@ struct LinkOptions {
     LinkStyle style = LinkStyle::solid;
     LinkHead head = LinkHead::arrow;
     Emphasis emphasis = Emphasis::normal;
+};
+
+struct GroupRecord {
+    std::string title;
+    GroupId parent;
 };
 
 // One link of a Diagram. `by_link`: made by link() (at most one per pair), not connect().
@@ -59,6 +65,9 @@ public:
     Diagram& operator=(const Diagram&) = delete;
 
     CardId add(CardOptions);
+    // A framed set of cards, titled, that tidy keeps together as one block. `parent`: a group it
+    // nests in (0, or an unknown id: top level). A group with no cards draws nothing and takes no room.
+    GroupId add_group(std::string title, GroupId parent = 0);
     // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
     // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
     // direction. It is drawn thicker as its weight grows. Linking the same pair again sets its
@@ -106,6 +115,7 @@ private:
 
     Graph& graph() { return graph_; }
     const std::vector<LinkRecord>& links() const { return links_; }
+    const std::map<GroupId, GroupRecord>& groups() const { return groups_; }
     std::vector<TidyLink> tidy_links() const;
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void pressed(CardId id, int clicks) const;
@@ -115,6 +125,7 @@ private:
     Graph graph_;
     std::map<CardId, CardOptions> cards_;
     std::vector<LinkRecord> links_;
+    std::map<GroupId, GroupRecord> groups_;
     LinkId next_link_ = 1;
     std::optional<LinkId> selected_;
     std::map<CardId, int> pinned_;

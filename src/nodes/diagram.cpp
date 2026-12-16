@@ -46,6 +46,13 @@ CardId Diagram::add(CardOptions opt) {
     return id;
 }
 
+GroupId Diagram::add_group(std::string title, GroupId parent) {
+    const GroupId id = static_cast<GroupId>(groups_.size() + 1);
+    groups_.emplace(id, GroupRecord{std::move(title), groups_.contains(parent) ? parent : 0});
+    graph_.layout.set(graph_.layout.get() + 1);
+    return id;
+}
+
 void Diagram::link(CardId from, CardId to, int weight) {
     if (!cards_.contains(from) || !cards_.contains(to)) return;
     weight = std::max(weight, 1);
@@ -117,6 +124,7 @@ void Diagram::clear() {
     for (const auto id : graph_.nodes()) graph_.remove(id);
     cards_.clear();
     links_.clear();
+    groups_.clear();
     selected_.reset();
     pinned_.clear();
     graph_.layout.set(graph_.layout.get() + 1);
@@ -131,8 +139,10 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
 
 std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
     // A folder of files that do not import each other would be one long column: a grid instead.
-    const auto placed = tidy_layout(TidyInput{graph_.nodes(), tidy_links(), sizes, pinned_, direction_},
-                                    TidySpacing{.wrap_aspect = 1.f});
+    TidyInput input{graph_.nodes(), tidy_links(), sizes, pinned_, direction_};
+    for (const auto& [id, card] : cards_) input.group_of[id] = card.group;
+    for (const auto& [id, group] : groups_) input.parent_of[id] = group.parent;
+    const auto placed = tidy_layout(input, TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));
     const core::Offset shift = top_left(now) - core::Point{};

@@ -346,8 +346,58 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
     return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects, nodes::DiagramBoard::direction(*parts.diagram));
 }
 
+constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
+constexpr float group_border_alpha = 0.35f;
+constexpr float group_radius = 8.f;
+constexpr float group_title_size = 12.f;
+constexpr float group_title_inset = 8.f;
+
+core::Rect bounds_of(const std::vector<core::Rect>& rects) {
+    float x0 = rects.front().origin.x.raw(), y0 = rects.front().origin.y.raw(), x1 = x0, y1 = y0;
+    for (const auto& r : rects) {
+        x0 = std::min(x0, r.origin.x.raw());
+        y0 = std::min(y0, r.origin.y.raw());
+        x1 = std::max(x1, r.origin.x.raw() + r.extent.w.raw());
+        y1 = std::max(y1, r.origin.y.raw() + r.extent.h.raw());
+    }
+    return {core::Point{core::X{x0}, core::Y{y0}}, core::Size{core::Width{x1 - x0}, core::Height{y1 - y0}}};
+}
+
+// A group's frame: its cards' and child frames' bounds grown by the padding, with the title band
+// on top. A parent has a lower id than its children, so a descending walk has the children first.
+std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+    const auto& groups = nodes::DiagramBoard::groups(*parts.diagram);
+    const float pad = nodes::group_padding * scale, band = nodes::group_title_band * scale;
+    std::map<nodes::GroupId, core::Rect> out;
+    for (auto group = groups.rbegin(); group != groups.rend(); ++group) {
+        std::vector<core::Rect> inside;
+        for (const auto& [id, card] : parts.cards)
+            if (const auto r = rect_of(card); r && parts.diagram->card(id).group == group->first) inside.push_back(*r);
+        for (const auto& [child, frame] : out)
+            if (groups.at(child).parent == group->first) inside.push_back(frame);
+        if (inside.empty()) continue;
+        const core::Rect b = bounds_of(inside);
+        out[group->first] = {core::Point{b.origin.x - core::DX{pad}, b.origin.y - core::DY{pad + band}},
+                             core::Size{core::Width{b.extent.w.raw() + 2.f * pad}, core::Height{b.extent.h.raw() + 2.f * pad + band}}};
+    }
+    return out;
+}
+
+void draw_groups(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
+                 const ui::Theme& t) {
+    const auto& groups = nodes::DiagramBoard::groups(*parts.diagram);
+    for (const auto& [id, frame] : group_frames(parts, rect_of, scale)) {
+        dl.rounded_rect(frame, faded(t.text_muted, group_fill_alpha), group_radius * scale);
+        dl.rounded_rect(frame, faded(t.text_muted, group_border_alpha), group_radius * scale, 1.f);
+        const float size = group_title_size * scale;
+        dl.text(groups.at(id).title, frame.origin + core::Offset{core::DX{group_title_inset * scale}, core::DY{(nodes::group_title_band * scale - size) / 2.f}},
+                size, t.text_muted);
+    }
+}
+
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                 const ui::Theme& t) {
+    draw_groups(dl, parts, rect_of, scale, t);
     const auto runs = link_runs(parts, rect_of);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
