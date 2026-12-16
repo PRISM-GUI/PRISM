@@ -107,6 +107,12 @@ std::vector<TidyLink> Diagram::tidy_links() const {
     return out;
 }
 
+void Diagram::set_direction(TidyDirection direction) {
+    if (direction == direction_) return;
+    direction_ = direction;
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
 void Diagram::clear() {
     for (const auto id : graph_.nodes()) graph_.remove(id);
     cards_.clear();
@@ -125,7 +131,7 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
 
 std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
     // A folder of files that do not import each other would be one long column: a grid instead.
-    const auto placed = tidy_layout(TidyInput{graph_.nodes(), tidy_links(), sizes, pinned_},
+    const auto placed = tidy_layout(TidyInput{graph_.nodes(), tidy_links(), sizes, pinned_, direction_},
                                     TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));

@@ -18,6 +18,9 @@ struct TidySpacing {
     float wrap_aspect = 0.f;
 };
 
+// Which way the columns run: left to right, or (the transposed layout) top to bottom.
+enum class TidyDirection { left_to_right, top_to_bottom };
+
 struct TidyLink {
     NodeId from, to;
     int weight = 1;   // how thick the board draws the link; the layout ignores it
@@ -29,11 +32,13 @@ struct TidyInput {
     std::vector<TidyLink> links;          // any direction; cycles and self-links are allowed
     std::map<NodeId, core::Size> sizes;   // a node left out of it is a point
     std::map<NodeId, int> pinned_column;  // column relative to the others: callers land to its left
+    TidyDirection direction = TidyDirection::left_to_right;   // top_to_bottom: "columns" become rows, callers land above
 };
 
 // Where each node of `input` goes, as `tidy_layout(graph, ...)` below, except that self-links are
 // ignored, a cycle is broken by reversing the back edges of a depth-first search started from
 // `nodes` in order, a pinned node keeps its column, and the result's bounding box starts at (0, 0).
+// top_to_bottom is the same layout of the transposed cards, transposed back.
 std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing spacing = {});
 
 // Where each node of `graph` goes, as a layered drawing

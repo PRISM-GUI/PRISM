@@ -322,10 +322,22 @@ std::vector<core::Point> anchored(std::span<const core::Point> placed, core::Poi
     return out;
 }
 
+core::Size transposed(core::Size s) { return core::Size{core::Width{s.h.raw()}, core::Height{s.w.raw()}}; }
+
+core::Point transposed(core::Point p) { return core::Point{core::X{p.y.raw()}, core::Y{p.x.raw()}}; }
+
 } // namespace tidy_detail
 
 std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing spacing) {
     if (input.nodes.empty()) return {};
+    if (input.direction == TidyDirection::top_to_bottom) {
+        TidyInput across = input;
+        across.direction = TidyDirection::left_to_right;
+        for (auto& [id, size] : across.sizes) size = tidy_detail::transposed(size);
+        auto out = tidy_layout(across, spacing);
+        for (auto& [id, at] : out) at = tidy_detail::transposed(at);
+        return out;
+    }
 
     const tidy_detail::Wiring wiring = tidy_detail::read(input);
     tidy_detail::Columns columns =

@@ -126,15 +126,21 @@ const Probe* shown_probe(const NodeBoardParts& parts) {
 
 namespace {
 
-core::Point on_edge(core::Rect card, bool right, float fraction) {
-    return {core::X{card.origin.x.raw() + (right ? card.extent.w.raw() : 0.f)},
-            core::Y{card.origin.y.raw() + card.extent.h.raw() * fraction}};
+// The point at `fraction` along a card's far edge (`far`: right or bottom) or near edge (left or top).
+core::Point on_edge(core::Rect card, nodes::WireAxis axis, bool far, float fraction) {
+    const float x = card.origin.x.raw(), y = card.origin.y.raw(), w = card.extent.w.raw(), h = card.extent.h.raw();
+    if (axis == nodes::WireAxis::vertical) return {core::X{x + w * fraction}, core::Y{y + (far ? h : 0.f)}};
+    return {core::X{x + (far ? w : 0.f)}, core::Y{y + h * fraction}};
 }
 
-float centre_y(const core::Rect& r) { return r.origin.y.raw() + r.extent.h.raw() / 2.f; }
+// Where a card sits along the edges links meet: its centre y, or its centre x when they run down.
+float centre_along(const core::Rect& r, nodes::WireAxis axis) {
+    return axis == nodes::WireAxis::vertical ? r.origin.x.raw() + r.extent.w.raw() / 2.f
+                                             : r.origin.y.raw() + r.extent.h.raw() / 2.f;
+}
 
-// Where link `i` of `kept` meets an edge, as a fraction of its height: the links of that card side
-// (`same` says which) are ordered by the y of the card at their other end (`by`), ties in link
+// Where link `i` of `kept` meets an edge, as a fraction of its length: the links of that card side
+// (`same` says which) are ordered by the position along the edge of the card at their other end (`by`), ties in link
 // order (so parallel links of one pair fan out), so wires do not cross needlessly; the k-th of n is at (k + 1) / (n + 1).
 float spread(const std::vector<nodes::LinkRecord>& kept, std::size_t i, const auto& same, const auto& by) {
     const auto n = std::ranges::count_if(kept, same);
@@ -149,14 +155,17 @@ struct LinkRun {
     core::Point from, to;
     int weight;
     nodes::LinkOptions opt;
+    nodes::WireAxis axis;
 };
 
-// Where each link of a diagram runs: from its source card's right edge to its target's left edge,
-// spread down each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
+// Where each link of a diagram runs: from its source card's right edge to its target's left edge
+// (bottom to top when top_to_bottom), spread along each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
 // simplify: every link ranks against its card's other links on every paint, O(links * links); a
 // call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects) {
+                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::TidyDirection direction) {
+    const auto axis = direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
+                                                                      : nodes::WireAxis::horizontal;
     std::vector<nodes::LinkRecord> kept;
     std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
         return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
@@ -166,10 +175,11 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto& l = kept[i];
         const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from; };
         const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
-        const auto target_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.to)); };
-        const auto source_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.from)); };
-        out.push_back({l.id, on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
-                       on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight, l.opt});
+        const auto target_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.to), axis); };
+        const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
+        out.push_back({l.id, on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
+                       on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)), l.weight, l.opt,
+                       axis});
     }
     return out;
 }
@@ -321,7 +331,7 @@ Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
 
 // A selected link wins over its emphasis colour.
 void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float scale, const ui::Theme& t) {
-    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
+    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis));
     const float width = link_width(run.weight);
     const Color color = selected ? t.accent : link_color(run.opt.emphasis, t);
     draw_stroke(dl, curve, run.opt.style, width, scale, color);
@@ -333,7 +343,7 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects);
+    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects, nodes::DiagramBoard::direction(*parts.diagram));
 }
 
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
@@ -343,7 +353,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
     for (const auto& run : runs)
         if (!run.opt.label.empty())
-            draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to))), scale,
+            draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis))), scale,
                        zoomed(link_width(run.weight), scale, 1.f), label_text_color(run.opt.emphasis, t), t);
 }
 
@@ -353,7 +363,7 @@ std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::Boar
     std::optional<nodes::LinkId> best;
     float nearest = link_reach;
     for (const auto& run : link_runs(parts, rect_of))
-        if (const float d = nodes::distance_to(nodes::wire_curve(run.from, run.to), p); d <= nearest) {
+        if (const float d = nodes::distance_to(nodes::wire_curve(run.from, run.to, run.axis), p); d <= nearest) {
             nearest = d;
             best = run.id;
         }

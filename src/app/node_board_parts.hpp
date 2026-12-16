@@ -14,6 +14,7 @@ namespace prism::nodes {
 struct DiagramBoard {
     static Graph& graph(Diagram& d) { return d.graph(); }
     static const std::vector<LinkRecord>& links(const Diagram& d) { return d.links(); }
+    static TidyDirection direction(const Diagram& d) { return d.direction(); }
     static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
         return d.tidy_places(sizes);
     }

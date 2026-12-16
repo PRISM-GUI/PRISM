@@ -89,6 +89,10 @@ public:
     // `pinned_column` keeps that column relative to the others: its callers land to its left.
     void tidy(std::map<CardId, int> pinned_column = {});
     void request_fit() { graph_.request_fit(); }
+    // top_to_bottom: the next tidy() puts callees below their callers, and links leave a card's
+    // bottom edge and enter the target's top edge (repainted now, cards move at the next tidy).
+    void set_direction(TidyDirection);
+    TidyDirection direction() const { return direction_; }
 
     // The link last clicked, drawn in the accent colour until a card or the background is clicked
     // or the diagram is cleared.
@@ -114,6 +118,7 @@ private:
     LinkId next_link_ = 1;
     std::optional<LinkId> selected_;
     std::map<CardId, int> pinned_;
+    TidyDirection direction_ = TidyDirection::left_to_right;
 };
 
 } // namespace prism::nodes

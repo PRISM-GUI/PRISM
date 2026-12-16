@@ -27,8 +27,16 @@ inline float distance_to_segment(core::Point p, core::Point a, core::Point b) {
 
 } // namespace wire_detail
 
-// Leaves `from` rightwards and enters `to` from the left, so a backward wire still loops out of its port.
-inline WireCurve wire_curve(core::Point from, core::Point to) {
+enum class WireAxis { horizontal, vertical };
+
+// horizontal: leaves `from` rightwards and enters `to` from the left, so a backward wire still
+// loops out of its port. vertical: the same turned a quarter, leaving downwards and entering from above.
+inline WireCurve wire_curve(core::Point from, core::Point to, WireAxis axis = WireAxis::horizontal) {
+    if (axis == WireAxis::vertical) {
+        float reach = std::max(wire_detail::min_reach, std::abs(to.y.raw() - from.y.raw()) / 2.f);
+        return {from, wire_detail::at(from.x.raw(), from.y.raw() + reach),
+                wire_detail::at(to.x.raw(), to.y.raw() - reach), to};
+    }
     float reach = std::max(wire_detail::min_reach, std::abs(to.x.raw() - from.x.raw()) / 2.f);
     return {from, wire_detail::at(from.x.raw() + reach, from.y.raw()),
             wire_detail::at(to.x.raw() - reach, to.y.raw()), to};

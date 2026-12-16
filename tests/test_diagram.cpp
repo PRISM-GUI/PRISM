@@ -724,3 +724,22 @@ TEST_CASE("clear inside on_link_click does not touch the gone link") {
     CHECK_FALSE(f.m.diagram.selected_link());
     CHECK(f.all<prism::render::Polyline>().empty());
 }
+
+TEST_CASE("in top_to_bottom a link leaves the bottom edge and its arrowhead tip is on the target's top edge") {
+    Fixture f;
+    f.m.diagram.set_direction(prism::nodes::TidyDirection::top_to_bottom);
+    f.m.diagram.link(f.m.main, f.m.parse);
+    f.frame();
+    const auto wires = f.all<prism::render::Polyline>();
+    REQUIRE(wires.size() == 1);
+    const Point start = wires[0].points.front(), end = wires[0].points.back();
+    const Point main_title = *f.text_at("main"), parse_title = *f.text_at("parse");
+    CHECK(start.y.raw() > main_title.y.raw());                        // under the header: the card's bottom edge
+    CHECK(end.y.raw() < parse_title.y.raw());                         // above the header: the card's top edge
+    CHECK(end.y.raw() > parse_title.y.raw() - 40.f);
+    const auto heads = f.all<FilledPolygon>();
+    REQUIRE(heads.size() == 1);
+    CHECK(heads[0].points[0].x.raw() == doctest::Approx(end.x.raw()));
+    CHECK(heads[0].points[0].y.raw() == doctest::Approx(end.y.raw()));
+    CHECK(heads[0].points[1].y.raw() < end.y.raw());                  // the head points down
+}

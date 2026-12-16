@@ -401,3 +401,40 @@ TEST_CASE("by default a column never wraps") {
     const auto laid = tidy_layout(input);
     for (const NodeId id : input.nodes) CHECK(x_of(laid, id) == Approx(0.f));
 }
+
+TEST_CASE("top_to_bottom puts a callee below its caller") {
+    TidyInput input;
+    input.nodes = {1, 2};
+    input.links = {{1, 2}};
+    input.sizes = {{1, card()}, {2, card()}};
+    input.direction = TidyDirection::top_to_bottom;
+    const auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 1) == Approx(0.f));
+    CHECK(x_of(laid, 2) == Approx(0.f));
+    CHECK(y_of(laid, 1) == Approx(0.f));
+    CHECK(y_of(laid, 2) == Approx(CARD_H + 80.f));
+}
+
+TEST_CASE("top_to_bottom with a cycle and a pin ends") {
+    TidyInput input;
+    input.nodes = {1, 2, 3};
+    input.links = {{1, 2}, {2, 3}, {3, 1}};
+    input.sizes = {{1, card()}, {2, card()}, {3, card()}};
+    input.pinned_column = {{2, 4}};
+    input.direction = TidyDirection::top_to_bottom;
+    const auto laid = tidy_layout(input);
+    REQUIRE(laid.size() == 3);
+    CHECK(y_of(laid, 1) < y_of(laid, 2));
+    CHECK(y_of(laid, 2) < y_of(laid, 3));
+}
+
+TEST_CASE("tidy with parallel and opposite links ends and orders columns") {
+    TidyInput input;
+    input.nodes = {1, 2, 3};
+    input.links = {{1, 2}, {1, 2}, {2, 1}, {2, 3}};
+    input.sizes = {{1, card()}, {2, card()}, {3, card()}};
+    const auto laid = tidy_layout(input);
+    REQUIRE(laid.size() == 3);
+    CHECK(x_of(laid, 1) < x_of(laid, 2));
+    CHECK(x_of(laid, 2) < x_of(laid, 3));
+}
