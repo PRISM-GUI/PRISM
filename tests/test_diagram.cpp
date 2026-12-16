@@ -492,7 +492,7 @@ TEST_CASE("a dashed link draws as several short polylines") {
     LinkedFixture f;
     f.m.d.connect(f.m.a, f.m.b, {.style = nodes::LinkStyle::dashed});
     f.redraw();
-    const auto dashes = f.all<Polyline>();
+    const auto dashes = f.all<render::Polyline>();
     CHECK(dashes.size() > 3);
     for (const auto& dash : dashes) {
         float len = 0.f;
@@ -507,7 +507,7 @@ TEST_CASE("a thick link draws at twice the stroke of a solid one") {
     LinkedFixture f;
     f.m.d.connect(f.m.a, f.m.b, {.style = nodes::LinkStyle::thick});
     f.redraw();
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<render::Polyline>();
     REQUIRE(wires.size() == 1);
     CHECK(wires[0].thickness == doctest::Approx(4.f));
 }
@@ -523,7 +523,7 @@ TEST_CASE("a triangle head draws an outline whose tip is the target end") {
     const auto fills = f.all<FilledPolygon>();
     REQUIRE(fills.size() == 2);   // the arrow of the first link, the triangle's background
     bool outlined = false;
-    for (const auto& p : f.all<Polyline>())
+    for (const auto& p : f.all<render::Polyline>())
         outlined |= p.points.size() == 4 && p.points.front() == p.points.back() &&
                     std::ranges::any_of(fills, [&](const FilledPolygon& g) { return g.points.front() == p.points.front(); });
     CHECK(outlined);
@@ -534,7 +534,7 @@ TEST_CASE("a none head draws no polygon") {
     f.m.d.connect(f.m.a, f.m.b, {.head = nodes::LinkHead::none});
     f.redraw();
     CHECK(f.all<FilledPolygon>().empty());
-    CHECK(f.all<Polyline>().size() == 1);
+    CHECK(f.all<render::Polyline>().size() == 1);
 }
 
 TEST_CASE("a diamond head is filled and an open diamond is an outline") {
@@ -543,11 +543,11 @@ TEST_CASE("a diamond head is filled and an open diamond is an outline") {
     f.redraw();
     REQUIRE(f.all<FilledPolygon>().size() == 1);
     CHECK(f.all<FilledPolygon>()[0].points.size() == 4);
-    CHECK(f.all<Polyline>().size() == 1);
+    CHECK(f.all<render::Polyline>().size() == 1);
     f.m.d.connect(f.m.b, f.m.a, {.head = nodes::LinkHead::open_diamond});
     f.redraw();
     CHECK(f.all<FilledPolygon>().size() == 2);
-    CHECK(f.all<Polyline>().size() == 3);   // two wires and the open diamond's outline
+    CHECK(f.all<render::Polyline>().size() == 3);   // two wires and the open diamond's outline
 }
 
 TEST_CASE("a label draws its text near the middle of its wire, clear of both cards") {
@@ -590,7 +590,7 @@ TEST_CASE("a diamond head is widest half way along its length, and its wire ends
         CHECK(at / length > 0.4f);
         CHECK(at / length < 0.6f);
     }
-    const auto wire = f.all<Polyline>();
+    const auto wire = f.all<render::Polyline>();
     REQUIRE(wire.size() == 1);
     CHECK(dist(wire[0].points.back(), back) < 1.f);
 }
@@ -604,7 +604,7 @@ TEST_CASE("the labels of two parallel links do not cover each other or the other
     REQUIRE(first);
     REQUIRE(second);
     CHECK_FALSE(overlaps(*first, *second));
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<render::Polyline>();
     REQUIRE(wires.size() == 2);
     for (const Point p : wires[1].points) CHECK_FALSE(contains(*first, p));
     for (const Point p : wires[0].points) CHECK_FALSE(contains(*second, p));
@@ -622,7 +622,7 @@ TEST_CASE("the labels of two parallel links top to bottom do not cover each othe
     REQUIRE(first);
     REQUIRE(second);
     CHECK_FALSE(overlaps(*first, *second));
-    const auto wires = f.all<Polyline>();
+    const auto wires = f.all<render::Polyline>();
     REQUIRE(wires.size() == 2);
     for (const Point p : wires[1].points) CHECK_FALSE(contains(*first, p));
     for (const Point p : wires[0].points) CHECK_FALSE(contains(*second, p));
@@ -676,11 +676,11 @@ TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter
     LinkedFixture f;
     const auto id = f.m.d.connect(f.m.a, f.m.b);
     f.redraw();
-    const auto normal = f.all<Polyline>();
+    const auto normal = f.all<render::Polyline>();
     REQUIRE(normal.size() == 1);
     f.m.d.set_link_emphasis(id, nodes::Emphasis::flagged);
     f.redraw();
-    const auto flagged = f.all<Polyline>();
+    const auto flagged = f.all<render::Polyline>();
     REQUIRE(flagged.size() == 1);
     const Color error = f.tree.theme().error;
     CHECK(flagged[0].color.r == error.r);
@@ -689,7 +689,7 @@ TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter
     CHECK(f.all<FilledPolygon>()[0].color.r == error.r);
     f.m.d.set_link_emphasis(id, nodes::Emphasis::muted);
     f.redraw();
-    const auto muted = f.all<Polyline>();
+    const auto muted = f.all<render::Polyline>();
     REQUIRE(muted.size() == 1);
     CHECK(muted[0].color.a < normal[0].color.a);
     CHECK(muted[0].color.a == doctest::Approx(0.45 * 255).epsilon(0.05));
@@ -926,7 +926,7 @@ TEST_CASE("a group title is drawn over the wires, so a wire crossing it does not
     for (const auto& dl : f.snap->draw_lists)
         for (const auto& c : dl->commands) {
             ++at;
-            if (std::holds_alternative<Polyline>(c)) last_wire = at;
+            if (std::holds_alternative<render::Polyline>(c)) last_wire = at;
             if (const auto* t = std::get_if<TextCmd>(&c); t && t->text == "Storage") title = at;
         }
     REQUIRE(title > 0);
