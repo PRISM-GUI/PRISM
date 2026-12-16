@@ -592,17 +592,27 @@ TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter
     const auto muted = f.all<Polyline>();
     REQUIRE(muted.size() == 1);
     CHECK(muted[0].color.a < normal[0].color.a);
-    CHECK(muted[0].color.a == doctest::Approx(0.45 * normal[0].color.a).epsilon(0.05));
+    CHECK(muted[0].color.a == doctest::Approx(0.45 * 255).epsilon(0.05));
+    const Color faint = f.tree.theme().text_muted;
+    CHECK(muted[0].color.r == faint.r);
+    CHECK(muted[0].color.b == faint.b);
     f.m.d.set_link_emphasis(9999, nodes::Emphasis::flagged);   // unknown: ignored
+    f.m.d.connect(f.m.a, f.m.b, {.label = "lbl", .emphasis = nodes::Emphasis::muted});
+    f.redraw();
+    for (const auto& t : f.all<TextCmd>())
+        if (t.text == "lbl") CHECK(t.color.a < 255);
+    for (const auto& r : f.all<RoundedRect>())
+        if (r.color.r == f.tree.theme().surface.r && r.color.g == f.tree.theme().surface.g && r.radius == 8.f && r.thickness == 0.f)
+            CHECK(r.color.a == f.tree.theme().surface.a);
 }
 
 TEST_CASE("a flagged card tints its header with the error colour; a muted one is veiled") {
     LinkedFixture f;
     const Color error = f.tree.theme().error;
     const auto tinted = [&] {
-        return std::ranges::count_if(f.all<RoundedRect>(), [&](const RoundedRect& r) {
-            return r.thickness == 0.f && r.color.r == error.r && r.color.g == error.g && r.color.b == error.b;
-        });
+        const auto is_error = [&](Color c) { return c.r == error.r && c.g == error.g && c.b == error.b; };
+        return std::ranges::count_if(f.all<RoundedRect>(), [&](const RoundedRect& r) { return r.thickness == 0.f && is_error(r.color); }) +
+               std::ranges::count_if(f.all<FilledPolygon>(), [&](const FilledPolygon& p) { return is_error(p.color); });
     };
     const auto veils = [&] {
         return std::ranges::count_if(f.all<RoundedRect>(), [&](const RoundedRect& r) {
@@ -614,7 +624,7 @@ TEST_CASE("a flagged card tints its header with the error colour; a muted one is
     const auto veils_before = veils();
     f.m.d.set_card_emphasis(f.m.a, nodes::Emphasis::flagged);
     f.redraw();
-    CHECK(tinted() == before + 1);
+    CHECK(tinted() == before + 1);   // one shape: translucent tints must not overlap into two tones
     f.m.d.set_card_emphasis(f.m.a, nodes::Emphasis::muted);
     f.redraw();
     CHECK(tinted() == before);

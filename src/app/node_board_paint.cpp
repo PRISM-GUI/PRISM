@@ -1,5 +1,6 @@
 #include "node_board_parts.hpp"
 
+#include <numbers>
 #include <prism/app/widget_tree.hpp>
 #include <prism/nodes/wire_geometry.hpp>
 #include <prism/ui/text_metrics.hpp>
@@ -88,8 +89,6 @@ Color faded(Color c, float by) {
 // How opaque a muted card or link is drawn; the others are drawn as they are.
 constexpr float muted_alpha = 0.45f;
 constexpr float flagged_tint_alpha = 0.35f;   // the error colour over a flagged card's header
-
-float emphasis_alpha(nodes::Emphasis emphasis) { return emphasis == nodes::Emphasis::muted ? muted_alpha : 1.f; }
 
 // A port's colour: the theme's wire colour for its type's slot.
 Color port_color(const ui::Theme& t, const nodes::Port& port) {
@@ -293,21 +292,30 @@ core::Point middle(const std::vector<core::Point>& curve) {
 
 // A label's pill, centred over the middle of the wire and lifted clear of it.
 void draw_label(render::DrawList& dl, const std::string& label, core::Point at, float scale, float stroke,
-                float alpha, const ui::Theme& t) {
+                Color text, const ui::Theme& t) {
     const float size = label_text_size * scale;
     const float pad_x = label_pad_x * scale, pad_y = label_pad_y * scale;
     const core::Size box{core::Width{ui::text_width(t.measurer, label, size) + 2.f * pad_x},
                          core::Height{ui::line_height(t.measurer, size) + 2.f * pad_y}};
     const core::Point origin{core::X{at.x.raw() - box.w.raw() / 2.f},
                              core::Y{at.y.raw() - box.h.raw() - stroke / 2.f - label_gap * scale}};
-    dl.rounded_rect({origin, box}, faded(t.surface, alpha), label_radius * scale);
-    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, faded(t.text, alpha));
+    dl.rounded_rect({origin, box}, t.surface, label_radius * scale);
+    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, text);
 }
 
-// A link's colour: the wire's, the theme's error colour when flagged, then faint when muted.
+// A link's colour: the wire's; the theme's error colour when flagged; muted text colour, faint, when muted.
 Color link_color(nodes::Emphasis emphasis, const ui::Theme& t) {
-    const Color base = emphasis == nodes::Emphasis::flagged ? t.error : t.node_wires[0];
-    return faded(base, emphasis_alpha(emphasis));
+    switch (emphasis) {
+    case nodes::Emphasis::flagged: return t.error;
+    case nodes::Emphasis::muted: return faded(t.text_muted, muted_alpha);
+    case nodes::Emphasis::normal: break;
+    }
+    return t.node_wires[0];
+}
+
+// A label's text: the theme's, or the link's own faint colour when muted. Its pill stays opaque.
+Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
+    return emphasis == nodes::Emphasis::muted ? link_color(emphasis, t) : t.text;
 }
 
 void draw_link(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t) {
@@ -328,7 +336,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     for (const auto& run : runs)
         if (!run.opt.label.empty())
             draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to))), scale,
-                       zoomed(link_width(run.weight), scale, 1.f), emphasis_alpha(run.opt.emphasis), t);
+                       zoomed(link_width(run.weight), scale, 1.f), label_text_color(run.opt.emphasis, t), t);
 }
 
 } // namespace
@@ -416,6 +424,34 @@ void draw_dots(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boar
             draw_dot(dl, *at, side, ring, faded(port_color(t, *port), port_alpha(parts, place.ref)), t);
 }
 
+// The corner arc from `from` to `to` degrees, about `centre`, as a run of points.
+std::vector<core::Point> arc(core::Point centre, float radius, float from, float to) {
+    constexpr int steps = 6;
+    std::vector<core::Point> out;
+    for (int i = 0; i <= steps; ++i) {
+        const float a = (from + (to - from) * static_cast<float>(i) / steps) * std::numbers::pi_v<float> / 180.f;
+        out.push_back({core::X{centre.x.raw() + radius * std::cos(a)}, core::Y{centre.y.raw() + radius * std::sin(a)}});
+    }
+    return out;
+}
+
+// `r` with its top corners rounded and its bottom ones square, as one convex shape in triangle-strip
+// order (outer ends inwards), so a translucent fill covers every pixel once.
+std::vector<core::Point> top_rounded_strip(core::Rect r, float radius) {
+    const float x0 = r.origin.x.raw(), y0 = r.origin.y.raw();
+    const float x1 = x0 + r.extent.w.raw(), y1 = y0 + r.extent.h.raw();
+    auto loop = arc({core::X{x0 + radius}, core::Y{y0 + radius}}, radius, 180.f, 270.f);
+    std::ranges::copy(arc({core::X{x1 - radius}, core::Y{y0 + radius}}, radius, 270.f, 360.f), std::back_inserter(loop));
+    loop.push_back({core::X{x1}, core::Y{y1}});
+    loop.push_back({core::X{x0}, core::Y{y1}});
+    std::vector<core::Point> strip;
+    for (std::size_t lo = 0, hi = loop.size() - 1; lo <= hi && hi < loop.size(); ++lo, --hi) {
+        strip.push_back(loop[lo]);
+        if (lo != hi) strip.push_back(loop[hi]);
+    }
+    return strip;
+}
+
 // A flagged card's header tinted with the error colour, a muted card veiled with the board's own
 // colour (what a card at muted_alpha shows over the board). Drawn over the cards.
 void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of,
@@ -430,10 +466,7 @@ void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, co
         const auto header = parts.headers.find(id);
         const auto h = header == parts.headers.end() ? std::nullopt : rect_of(header->second);
         if (emphasis != nodes::Emphasis::flagged || !h) continue;
-        const Color tint = faded(t.error, flagged_tint_alpha);
-        dl.rounded_rect(*h, tint, radius);
-        dl.filled_rect({core::Point{h->origin.x, core::Y{h->origin.y.raw() + h->extent.h.raw() / 2.f}},
-                        core::Size{h->extent.w, core::Height{h->extent.h.raw() / 2.f}}}, tint);
+        dl.filled_polygon(top_rounded_strip(*h, radius), faded(t.error, flagged_tint_alpha));
     }
 }
 
