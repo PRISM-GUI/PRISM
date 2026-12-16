@@ -142,6 +142,7 @@ float spread(const std::vector<nodes::LinkRecord>& kept, std::size_t i, const au
 struct LinkRun {
     core::Point from, to;
     int weight;
+    nodes::LinkOptions opt;
 };
 
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge,
@@ -162,7 +163,7 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto target_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.to)); };
         const auto source_y = [&](const nodes::LinkRecord& x) { return centre_y(rects.at(x.from)); };
         out.push_back({on_edge(rects.at(l.from), true, spread(kept, i, leaves, target_y)),
-                       on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight});
+                       on_edge(rects.at(l.to), false, spread(kept, i, enters, source_y)), l.weight, l.opt});
     }
     return out;
 }
@@ -193,17 +194,128 @@ std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float 
     return {tip, at(arrow_length, half), at(arrow_length, -half)};
 }
 
+constexpr float dash_on = 6.f, dash_off = 4.f;   // px at scale 1
+constexpr float thick_factor = 2.f;
+constexpr float diamond_length = 14.f;
+constexpr float label_text_size = 11.f;
+constexpr float label_pad_x = 6.f, label_pad_y = 2.f, label_radius = 8.f;
+constexpr float label_gap = 4.f;   // between the pill and the wire
+
+core::Point lerp(core::Point a, core::Point b, float f) {
+    return {core::X{a.x.raw() + (b.x.raw() - a.x.raw()) * f}, core::Y{a.y.raw() + (b.y.raw() - a.y.raw()) * f}};
+}
+
+float distance(core::Point a, core::Point b) { return std::hypot(b.x.raw() - a.x.raw(), b.y.raw() - a.y.raw()); }
+
+// `curve` cut into dashes: `on` px drawn, `off` px skipped, from its start.
+// simplify: the DrawList has no dash primitive, so one polyline per dash; a long dashed wire on a
+// big board is hundreds of commands. A backend-side dash pattern is the upgrade.
+std::vector<std::vector<core::Point>> dashes(const std::vector<core::Point>& curve, float on, float off) {
+    std::vector<std::vector<core::Point>> out;
+    std::vector<core::Point> dash{curve.front()};
+    bool drawing = true;
+    float left = on;
+    for (std::size_t i = 1; i < curve.size(); ++i) {
+        core::Point from = curve[i - 1];
+        float seg = distance(from, curve[i]);
+        while (seg > left) {
+            from = lerp(from, curve[i], left / seg);
+            seg -= left;
+            if (drawing) {
+                dash.push_back(from);
+                out.push_back(std::move(dash));
+                dash.clear();
+            } else {
+                dash = {from};
+            }
+            drawing = !drawing;
+            left = drawing ? on : off;
+        }
+        left -= seg;
+        if (drawing) dash.push_back(curve[i]);
+    }
+    if (drawing && dash.size() > 1) out.push_back(std::move(dash));
+    return out;
+}
+
+// A head's outline, tip first, then round the shape: the same triangle as the arrow, or a diamond
+// twice as long as a triangle is wide.
+std::vector<core::Point> head_outline(const std::vector<core::Point>& curve, float scale, float width,
+                                      nodes::LinkHead head) {
+    const auto tri = arrowhead(curve, scale, width);
+    if (head != nodes::LinkHead::diamond && head != nodes::LinkHead::open_diamond) return tri;
+    const core::Point back = lerp(tri[0], lerp(tri[1], tri[2], 0.5f), diamond_length / arrow_length);
+    return {tri[0], tri[1], back, tri[2]};
+}
+
+// The outline as a triangle strip, which is what a filled polygon takes.
+std::vector<core::Point> as_strip(std::vector<core::Point> loop) {
+    if (loop.size() == 4) std::swap(loop[2], loop[3]);
+    return loop;
+}
+
+void draw_head(render::DrawList& dl, const std::vector<core::Point>& curve, float scale, float width,
+               nodes::LinkHead head, Color color, const ui::Theme& t) {
+    if (head == nodes::LinkHead::none) return;
+    auto outline = head_outline(curve, scale, width, head);
+    const bool hollow = head == nodes::LinkHead::triangle || head == nodes::LinkHead::open_diamond;
+    if (!hollow) return dl.filled_polygon(as_strip(std::move(outline)), color);
+    dl.filled_polygon(as_strip(outline), t.node_board_bg);
+    outline.push_back(outline.front());
+    dl.polyline(std::move(outline), color, zoomed(1.f, scale, 1.f));
+}
+
+void draw_stroke(render::DrawList& dl, const std::vector<core::Point>& curve, nodes::LinkStyle style, float width,
+                 float scale, Color color) {
+    const float px = zoomed(style == nodes::LinkStyle::thick ? width * thick_factor : width, scale, 1.f);
+    if (style != nodes::LinkStyle::dashed) return dl.polyline(curve, color, px);
+    for (auto& dash : dashes(curve, dash_on * scale, dash_off * scale)) dl.polyline(std::move(dash), color, px);
+}
+
+// The point half way along `curve`.
+core::Point middle(const std::vector<core::Point>& curve) {
+    float total = 0.f;
+    for (std::size_t i = 1; i < curve.size(); ++i) total += distance(curve[i - 1], curve[i]);
+    float left = total / 2.f;
+    for (std::size_t i = 1; i < curve.size(); ++i) {
+        const float seg = distance(curve[i - 1], curve[i]);
+        if (seg >= left) return lerp(curve[i - 1], curve[i], seg > 0.f ? left / seg : 0.f);
+        left -= seg;
+    }
+    return curve.back();
+}
+
+// A label's pill, centred over the middle of the wire and lifted clear of it.
+void draw_label(render::DrawList& dl, const std::string& label, core::Point at, float scale, float stroke,
+                const ui::Theme& t) {
+    const float size = label_text_size * scale;
+    const float pad_x = label_pad_x * scale, pad_y = label_pad_y * scale;
+    const core::Size box{core::Width{ui::text_width(t.measurer, label, size) + 2.f * pad_x},
+                         core::Height{ui::line_height(t.measurer, size) + 2.f * pad_y}};
+    const core::Point origin{core::X{at.x.raw() - box.w.raw() / 2.f},
+                             core::Y{at.y.raw() - box.h.raw() - stroke / 2.f - label_gap * scale}};
+    dl.rounded_rect({origin, box}, t.surface, label_radius * scale);
+    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, t.text);
+}
+
+void draw_link(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t) {
+    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
+    const float width = link_width(run.weight);
+    draw_stroke(dl, curve, run.opt.style, width, scale, t.node_wires[0]);
+    draw_head(dl, curve, scale, width, run.opt.head, t.node_wires[0], t);
+}
+
 void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale,
                 const ui::Theme& t) {
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    for (const auto& run : link_ends(nodes::DiagramBoard::links(*parts.diagram), rects)) {
-        const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to));
-        const float width = link_width(run.weight);
-        dl.polyline(curve, t.node_wires[0], zoomed(width, scale, 1.f));
-        dl.filled_polygon(arrowhead(curve, scale, width), t.node_wires[0]);
-    }
+    const auto runs = link_ends(nodes::DiagramBoard::links(*parts.diagram), rects);
+    for (const auto& run : runs) draw_link(dl, run, scale, t);
+    for (const auto& run : runs)
+        if (!run.opt.label.empty())
+            draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to))), scale,
+                       zoomed(link_width(run.weight), scale, 1.f), t);
 }
 
 } // namespace

@@ -5,6 +5,7 @@
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <prism/nodes/diagram.hpp>
+#include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -430,6 +431,115 @@ TEST_CASE("zoomed in, a heavy link's arrowhead keeps its size next to the stroke
     const Point a = heads[0].points[1], b = heads[0].points[2];
     const float half = std::hypot(a.x.raw() - b.x.raw(), a.y.raw() - b.y.raw()) / 2.f;
     CHECK(half == doctest::Approx(1.5f * wires[0].thickness));   // as at zoom 1: 6 next to a 4 px stroke
+}
+
+namespace {
+
+struct Linked {
+    nodes::Diagram d;
+    nodes::CardId a = d.add({.title = "a", .at = P(20, 20), .tooltip = "card a"});
+    nodes::CardId b = d.add({.title = "b", .at = P(300, 20), .tooltip = "card b"});
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+};
+
+struct LinkedFixture {
+    Linked m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap = tree.build_snapshot(800, 600, 1);
+    template <typename Cmd>
+    std::vector<Cmd> all() const {
+        std::vector<Cmd> out;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* x = std::get_if<Cmd>(&c)) out.push_back(*x);
+        return out;
+    }
+    void redraw() { snap = tree.build_snapshot(800, 600, 2); }
+};
+
+bool overlaps(Rect a, Rect b) {
+    return a.origin.x.raw() < b.origin.x.raw() + b.extent.w.raw() && b.origin.x.raw() < a.origin.x.raw() + a.extent.w.raw() &&
+           a.origin.y.raw() < b.origin.y.raw() + b.extent.h.raw() && b.origin.y.raw() < a.origin.y.raw() + a.extent.h.raw();
+}
+
+} // namespace
+
+TEST_CASE("a dashed link draws as several short polylines") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.style = nodes::LinkStyle::dashed});
+    f.redraw();
+    const auto dashes = f.all<Polyline>();
+    CHECK(dashes.size() > 3);
+    for (const auto& dash : dashes) {
+        float len = 0.f;
+        for (std::size_t i = 1; i < dash.points.size(); ++i)
+            len += std::hypot(dash.points[i].x.raw() - dash.points[i - 1].x.raw(),
+                              dash.points[i].y.raw() - dash.points[i - 1].y.raw());
+        CHECK(len < 12.f);
+    }
+}
+
+TEST_CASE("a thick link draws at twice the stroke of a solid one") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.style = nodes::LinkStyle::thick});
+    f.redraw();
+    const auto wires = f.all<Polyline>();
+    REQUIRE(wires.size() == 1);
+    CHECK(wires[0].thickness == doctest::Approx(4.f));
+}
+
+TEST_CASE("a triangle head draws an outline whose tip is the target end") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b);
+    f.redraw();
+    const auto arrow = f.all<FilledPolygon>();
+    REQUIRE(arrow.size() == 1);
+    f.m.d.connect(f.m.a, f.m.b, {.head = nodes::LinkHead::triangle});
+    f.redraw();
+    const auto fills = f.all<FilledPolygon>();
+    REQUIRE(fills.size() == 2);   // the arrow of the first link, the triangle's background
+    bool outlined = false;
+    for (const auto& p : f.all<Polyline>())
+        outlined |= p.points.size() == 4 && p.points.front() == p.points.back() &&
+                    std::ranges::any_of(fills, [&](const FilledPolygon& g) { return g.points.front() == p.points.front(); });
+    CHECK(outlined);
+}
+
+TEST_CASE("a none head draws no polygon") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.head = nodes::LinkHead::none});
+    f.redraw();
+    CHECK(f.all<FilledPolygon>().empty());
+    CHECK(f.all<Polyline>().size() == 1);
+}
+
+TEST_CASE("a diamond head is filled and an open diamond is an outline") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.head = nodes::LinkHead::diamond});
+    f.redraw();
+    REQUIRE(f.all<FilledPolygon>().size() == 1);
+    CHECK(f.all<FilledPolygon>()[0].points.size() == 4);
+    CHECK(f.all<Polyline>().size() == 1);
+    f.m.d.connect(f.m.b, f.m.a, {.head = nodes::LinkHead::open_diamond});
+    f.redraw();
+    CHECK(f.all<FilledPolygon>().size() == 2);
+    CHECK(f.all<Polyline>().size() == 3);   // two wires and the open diamond's outline
+}
+
+TEST_CASE("a label draws its text near the middle of its wire, clear of both cards") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.label = "extends"});
+    f.redraw();
+    const auto texts = f.all<TextCmd>();
+    const auto label = std::ranges::find(texts, std::string("extends"), &TextCmd::text);
+    REQUIRE(label != texts.end());
+    const float width = ui::text_width(nullptr, "extends", label->size);
+    const Rect text{label->origin, Size{Width{width}, Height{label->size}}};
+    for (const auto& [id, r] : f.snap->geometry)
+        if (f.tree.tooltip_of(id) == "card a" || f.tree.tooltip_of(id) == "card b") CHECK_FALSE(overlaps(text, r));
+    const float mid_x = label->origin.x.raw() + width / 2.f;
+    CHECK(mid_x > 150.f);
+    CHECK(mid_x < 400.f);
 }
 
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
