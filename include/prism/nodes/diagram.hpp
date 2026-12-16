@@ -104,6 +104,9 @@ public:
     void set_direction(TidyDirection);
     TidyDirection direction() const { return direction_; }
 
+    // The card last clicked, outlined until a link or the background is clicked or the diagram is
+    // cleared; nullopt when none. At most one of selected_card() and selected_link() is set.
+    std::optional<CardId> selected_card() const { return selected_card_; }
     // The link last clicked, drawn in the accent colour until a card or the background is clicked
     // or the diagram is cleared.
     std::optional<LinkId> selected_link() const { return selected_; }
@@ -129,6 +132,7 @@ private:
     std::map<GroupId, GroupRecord> groups_;
     LinkId next_link_ = 1;
     std::optional<LinkId> selected_;
+    std::optional<CardId> selected_card_;
     std::map<CardId, int> pinned_;
     TidyDirection direction_ = TidyDirection::left_to_right;
 };

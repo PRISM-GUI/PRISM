@@ -126,6 +126,7 @@ void Diagram::clear() {
     links_.clear();
     groups_.clear();
     selected_.reset();
+    selected_card_.reset();
     pinned_.clear();
     graph_.layout.set(graph_.layout.get() + 1);
 }

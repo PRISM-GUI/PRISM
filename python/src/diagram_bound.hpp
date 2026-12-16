@@ -101,6 +101,11 @@ struct PyDiagram {
         return dispatch_sync_read<prism::nodes::GroupId>([=, title = std::move(title)] { return d->add_group(title, parent); });
     }
 
+    std::optional<prism::nodes::CardId> selected_card() const {
+        auto d = &state->diagram;
+        return dispatch_sync_read<std::optional<prism::nodes::CardId>>([d] { return d->selected_card(); });
+    }
+
     std::optional<prism::nodes::LinkId> selected_link() const {
         auto d = &state->diagram;
         return dispatch_sync_read<std::optional<prism::nodes::LinkId>>([d] { return d->selected_link(); });

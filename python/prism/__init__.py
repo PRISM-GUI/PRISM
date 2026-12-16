@@ -102,6 +102,7 @@ from ._prism_ext import (
     _inject_input,
     _drag_text,
     _click,
+    _click_at,
     _click_wire,
     _hover_tooltip,
     _texts,

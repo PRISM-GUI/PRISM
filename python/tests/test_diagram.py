@@ -287,6 +287,22 @@ def test_a_click_on_a_wire_reaches_on_link_click_and_selects_it():
     assert diagram.selected_link() == link
 
 
+def test_selected_card_follows_the_clicks_and_a_background_click_clears_it():
+    board, diagram, ids = calls()
+    link = diagram.connect(ids["main"], ids["parse"])
+    assert diagram.selected_card() is None
+    prism._click(board, "parse")
+    assert diagram.selected_card() == ids["parse"]
+    prism._click_wire(board, 0)
+    assert diagram.selected_card() is None
+    assert diagram.selected_link() == link
+    prism._click(board, "parse")
+    assert diagram.selected_link() is None
+    prism._click_at(board, 300.0, 250.0)
+    assert diagram.selected_card() is None
+    assert diagram.selected_link() is None
+
+
 def test_a_link_click_callback_that_refers_to_its_diagram_does_not_leak_it():
     diagram = prism.Diagram()
     diagram.on_link_click(lambda link_id: diagram.clear())

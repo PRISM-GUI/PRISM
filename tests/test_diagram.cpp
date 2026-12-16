@@ -814,6 +814,29 @@ TEST_CASE("a click on the background away from wires selects no link and still p
     CHECK(f.on_title("main").x.raw() == doctest::Approx(before.x.raw() + 40.f));
 }
 
+TEST_CASE("selected_card and selected_link say what is selected, and a background click clears both") {
+    Fixture f;
+    const auto link = f.m.diagram.connect(f.m.main, f.m.run);
+    f.frame();
+    CHECK_FALSE(f.m.diagram.selected_card());
+    f.click(f.on_title("parse"));
+    CHECK(f.m.diagram.selected_card() == f.m.parse);
+    CHECK_FALSE(f.m.diagram.selected_link());
+    f.click(wire_middle(f, 0));
+    CHECK(f.m.diagram.selected_link() == link);
+    CHECK_FALSE(f.m.diagram.selected_card());
+    f.click(f.on_title("load"));
+    CHECK(f.m.diagram.selected_card() == f.m.load);
+    f.click(P(500.f, 400.f));
+    CHECK_FALSE(f.m.diagram.selected_card());
+    CHECK_FALSE(f.m.diagram.selected_link());
+    CHECK(f.m.clicked == std::vector{f.m.parse, f.m.load});   // the background click is no card click
+    f.click(f.on_title("main"));
+    REQUIRE(f.m.diagram.selected_card());
+    f.m.diagram.clear();
+    CHECK_FALSE(f.m.diagram.selected_card());
+}
+
 TEST_CASE("clear inside on_link_click does not touch the gone link") {
     Fixture f;
     f.m.diagram.connect(f.m.main, f.m.run);

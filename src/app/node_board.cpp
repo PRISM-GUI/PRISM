@@ -154,6 +154,7 @@ void probe_pointer(NodeBoardParts& parts, const ui::WidgetNode& n, const input::
 // The selection is drawn by the board: `n`, a widget on it, asks for a frame.
 void set_selection(NodeBoardParts& parts, ui::WidgetNode& n, BoardSelection what) {
     parts.selected = what;
+    if (parts.diagram) nodes::DiagramBoard::select_card(*parts.diagram, what.node);
     n.dirty = true;
 }
 
@@ -455,6 +456,7 @@ void forget_removed_nodes(NodeBoardParts& parts) {
     std::erase_if(parts.ports, [&](const auto& kv) { return gone(kv.second.ref.node); });
     std::erase_if(parts.cards, [&](const auto& kv) { return gone(kv.first); });
     if (parts.selected.node && gone(*parts.selected.node)) parts.selected.node.reset();
+    if (parts.diagram) nodes::DiagramBoard::select_card(*parts.diagram, parts.selected.node);
 }
 
 } // namespace

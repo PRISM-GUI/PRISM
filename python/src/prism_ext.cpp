@@ -764,6 +764,9 @@ static void bind_diagram(nb::module_& m) {
              "group (0: top level). Returns its id.")
         .def("set_direction", &PyDiagram::set_direction, nb::arg("direction"),
              "\"left_to_right\" (default) or \"top_to_bottom\": the way tidy() lays the cards out.")
+        .def("selected_card", &PyDiagram::selected_card,
+             "The id of the card last clicked, None when there is none (a click on the background or "
+             "on a link clears it).")
         .def("selected_link", &PyDiagram::selected_link,
              "The id of the link last clicked, None when there is none.")
         .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to, int weight) {
@@ -1623,6 +1626,17 @@ static void bind_app(nb::module_& m) {
         route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, true, 0, 1});
         route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, false, 0, 1});
     }, nb::arg("model"), nb::arg("index"));
+    // Test helper: a click at (x, y) of the first frame.
+    m.def("_click_at", [](PyModel& model, float x, float y) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_click_at: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        const Point at{X{x}, Y{y}};
+        using prism::app::widget_detail::route_event;
+        route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, true, 0, 1});
+        route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, false, 0, 1});
+    }, nb::arg("model"), nb::arg("x"), nb::arg("y"));
     // Test helper: rests the pointer on the widget showing `text` and reports whether the tooltip
     // `tip` is drawn (the hover delay passed and the pointer left the card).
     m.def("_hover_tooltip", [](PyModel& model, std::string text, std::string tip) {

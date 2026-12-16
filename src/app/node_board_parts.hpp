@@ -22,6 +22,7 @@ struct DiagramBoard {
     static void pressed(const Diagram& d, CardId id, int clicks) { d.pressed(id, clicks); }
     static std::optional<LinkId> selected_link(const Diagram& d) { return d.selected_link(); }
     static void select_link(Diagram& d, std::optional<LinkId> id) { d.selected_ = id; }
+    static void select_card(Diagram& d, std::optional<CardId> id) { d.selected_card_ = id; }
     static void link_pressed(const Diagram& d, LinkId id) { d.link_pressed(id); }
     static void activate(const Diagram& d, CardId id) { d.activate(id); }
 };
