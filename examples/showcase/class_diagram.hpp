@@ -9,9 +9,10 @@ inline void fill_class_diagram(prism::nodes::Diagram& diagram) {
     using nodes::LinkHead;
     using nodes::LinkStyle;
     diagram.set_direction(nodes::TidyDirection::top_to_bottom);
-    const auto model = diagram.add_group("Model");
-    const auto render = diagram.add_group("Rendering");
-    const auto storage = diagram.add_group("Persistence and caching adapters");
+    const auto editor = diagram.add_group("Editor core");
+    const auto model = diagram.add_group("Model", editor);   // groups nest: Model and Rendering frame inside Editor core
+    const auto render = diagram.add_group("Rendering", editor);
+    const auto storage = diagram.add_group("Persistence and caching adapters", editor);
 
     const auto circle = diagram.add({.title = "Circle", .family = "math", .lines = {"- radius: float"}, .group = model});
     const auto rect = diagram.add({.title = "Rect", .family = "math", .lines = {"- size: Size"}, .group = model});

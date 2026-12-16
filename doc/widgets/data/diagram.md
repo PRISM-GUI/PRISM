@@ -64,7 +64,7 @@ The same board draws a design: cards with member lines, grouped, with labelled l
 *extends*, *owns* or *uses*. This is the diagram an AI agent writes when you ask it to sketch an
 architecture; every call below is plain data, so it is easy to generate.
 
-<img src="../../screenshots/diagram_dark.svg" alt="A class diagram of a drawing editor in three groups: Model, Rendering, and Persistence and caching adapters, with labelled links, a flagged card and a muted one, in the dark palette" width="760"/>
+<img src="../../screenshots/diagram_dark.svg" alt="A class diagram of a drawing editor: an Editor core group framing the Model, Rendering and Persistence and caching adapters groups, with labelled links, a flagged card and a muted one, in the dark palette" width="760"/>
 
 The same diagram in the light palette:
 
@@ -72,43 +72,9 @@ The same diagram in the light palette:
 
 The code that draws it:
 
-```cpp
-void fill_class_diagram(nodes::Diagram& diagram) {
-    using nodes::LinkHead;
-    using nodes::LinkStyle;
-    diagram.set_direction(nodes::TidyDirection::top_to_bottom);
-    const auto model = diagram.add_group("Model");
-    const auto render = diagram.add_group("Rendering");
-    const auto storage = diagram.add_group("Persistence and caching adapters");
-
-    const auto circle = diagram.add({.title = "Circle", .family = "math", .lines = {"- radius: float"}, .group = model});
-    const auto rect = diagram.add({.title = "Rect", .family = "math", .lines = {"- size: Size"}, .group = model});
-    const auto shape = diagram.add({.title = "Shape", .subtitle = "abstract", .family = "source",
-                                    .lines = {"+ bounds(): Rect", "+ accept(Renderer&)"}, .group = model});
-    const auto document = diagram.add({.title = "Document", .family = "source",
-                                       .lines = {"- shapes: vector", "+ save()"}, .group = model});
-
-    const auto renderer = diagram.add({.title = "Renderer", .family = "display",
-                                       .lines = {"+ visit(Shape&)"}, .group = render});
-    const auto legacy = diagram.add({.title = "GdiCanvas", .subtitle = "deprecated", .family = "display",
-                                     .emphasis = nodes::Emphasis::muted, .group = render});
-    const auto canvas = diagram.add({.title = "Canvas", .family = "display", .lines = {"+ line(), fill()"}, .group = render});
-
-    const auto store = diagram.add({.title = "Store", .family = "source", .lines = {"+ write(bytes)"}, .group = storage});
-    const auto exporter = diagram.add({.title = "SvgExporter", .subtitle = "fails on gradients", .family = "display",
-                                       .emphasis = nodes::Emphasis::flagged});
-
-    diagram.connect(circle, shape, {.head = LinkHead::triangle});
-    diagram.connect(rect, shape, {.head = LinkHead::triangle});
-    diagram.connect(document, shape, {.label = "shapes 1..*"});
-    diagram.connect(shape, renderer, {.label = "accept()"});
-    diagram.connect(renderer, canvas, {.label = "owns", .head = LinkHead::diamond});
-    diagram.connect(legacy, canvas, {.head = LinkHead::triangle});
-    diagram.connect(document, store, {.label = "save()", .style = LinkStyle::thick});
-    diagram.connect(exporter, document, {.label = "maybe", .style = LinkStyle::dashed});
-    diagram.tidy();
-    diagram.request_fit();
-}
+```{literalinclude} ../../../examples/showcase/class_diagram.hpp
+:language: cpp
+:start-at: inline void fill_class_diagram
 ```
 
 Show it as any other diagram: `vb.diagram(diagram)`.
@@ -121,7 +87,7 @@ look, and always adds a new one, even beside one between the same pair; it retur
 
 | `LinkOptions` field | Values | Draws |
 |---|---|---|
-| `label` | any text | a pill on the wire, in the board's colour so it never hides the line for good |
+| `label` | any text | a pill on the wire in the card colour, opaque, so the text stays legible; click it to select the link |
 | `style` | `solid`, `dashed`, `thick` | a plain wire, a dashed one (unconfirmed, optional), a heavier one |
 | `head` | `arrow`, `triangle`, `diamond`, `open_diamond`, `none` | *uses*, *extends*, *owns*, *has*, no head |
 | `emphasis` | `normal`, `flagged`, `muted` | the usual colour, the error colour, a faint one |
@@ -147,6 +113,8 @@ no card moves and no tidy runs.
 that group are framed together under the title. `tidy()` keeps a group together as one block, and a
 group may nest in another through `parent`. A group with no cards draws nothing.
 
+Nested groups are drawn as nested frames: the inner frame lies inside the outer one, below its title.
+
 A title wider than the cards widens its frame to the right so it is never cut. Tidy does not know
 a title's width, so a very long title can run into the block beside it; keep titles short when
 blocks sit side by side.
@@ -157,11 +125,16 @@ blocks sit side by side.
 and links leave a card's bottom edge and enter the target's top edge (`left_to_right` is the
 default). Class and dependency diagrams usually read better top to bottom.
 
-## Link clicks
+## Link clicks and the selection
 
-`on_link_click` runs when the pointer presses within a few pixels of a link, on the board's
-background (a card's own click goes to `on_click`). The clicked link is drawn in the accent colour
-and stays `selected_link()` until a card or the background is clicked, or the diagram is cleared.
+`on_link_click` runs when the pointer presses within a few pixels of a link, or on a link's label,
+on the board's background (a card's own click goes to `on_click`). The clicked link is drawn in
+the accent colour.
+
+The diagram keeps one selection, a card or a link. `selected_card()` and `selected_link()` read
+it: a click on a card selects the card, a click on a link selects the link, and a click on the
+background clears both. The background click calls neither `on_click` nor `on_link_click`, so read
+the selection (or poll it) to know it was cleared. `clear()` clears it too.
 
 ```cpp
 diagram.on_link_click = [&](nodes::LinkId id) {
@@ -176,12 +149,12 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | Call | Does |
 |---|---|
 | `add(CardOptions)` | adds a card (`title`, `subtitle`, `family`, `tooltip`, `at`, `lines`, `emphasis`, `group`) and returns its `CardId`; with no `subtitle` the card is its header only, and `tooltip` shows when the pointer rests on it |
-| `link(from, to, weight)` | adds a plain link; the same pair twice changes nothing |
+| `link(from, to, weight)` | adds a plain link; the same pair again only sets its weight |
 | `connect(from, to, LinkOptions)` | adds a link with a label, style, head and emphasis; returns its `LinkId` |
 | `add_group(title, parent)` | a framed set of cards; see [groups](#groups) |
 | `set_card_emphasis`, `set_link_emphasis` | repaint a card or link as flagged or muted |
 | `set_direction(dir)` | left to right (default) or top to bottom |
-| `on_link_click`, `selected_link()` | a press near a link; the link last clicked |
+| `on_link_click`, `selected_link()`, `selected_card()` | a press near a link or on a label; the link last clicked; the card last clicked |
 | `clear()` | removes every card and link |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
 | `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |

@@ -330,7 +330,8 @@ and `set_link_emphasis(link, e)`. An unknown string raises `ValueError` naming t
 `add_group(title, parent=0)` returns a group id; cards added with `group=id` are framed
 together, and groups nest. `set_direction("left_to_right" | "top_to_bottom")` sets the way
 `tidy()` lays the cards out. `on_link_click(callback)` calls `callback(link_id)` when a link
-is clicked, and `selected_link()` returns that id (`None` when none).
+or its label is clicked, and `selected_link()` returns that id (`None` when none). `selected_card()`
+returns the id of the card last clicked (`None` when none); a click on the background clears both.
 
 ```python
 a = d.add(title="Shape", lines=["area(): float"], group=d.add_group("geometry"))
