@@ -462,6 +462,30 @@ bool overlaps(Rect a, Rect b) {
            a.origin.y.raw() < b.origin.y.raw() + b.extent.h.raw() && b.origin.y.raw() < a.origin.y.raw() + a.extent.h.raw();
 }
 
+bool contains(Rect r, Point p) {
+    return p.x.raw() >= r.origin.x.raw() && p.x.raw() <= r.origin.x.raw() + r.extent.w.raw() &&
+           p.y.raw() >= r.origin.y.raw() && p.y.raw() <= r.origin.y.raw() + r.extent.h.raw();
+}
+
+float dist(Point a, Point b) { return std::hypot(b.x.raw() - a.x.raw(), b.y.raw() - a.y.raw()); }
+
+// The pill behind a label: the smallest plain rect in the card colour that holds the text's origin.
+template <class F>
+std::optional<Rect> pill_behind(const F& f, const std::string& text) {
+    const auto texts = f.template all<TextCmd>();
+    const auto label = std::ranges::find(texts, text, &TextCmd::text);
+    if (label == texts.end()) return std::nullopt;
+    const Color card = f.tree.theme().surface;
+    std::optional<Rect> best;
+    for (const auto& r : f.template all<RoundedRect>()) {
+        const bool plain = r.thickness == 0.f && r.color.r == card.r && r.color.g == card.g && r.color.b == card.b;
+        if (plain && contains(r.rect, label->origin) &&
+            (!best || r.rect.extent.w.raw() * r.rect.extent.h.raw() < best->extent.w.raw() * best->extent.h.raw()))
+            best = r.rect;
+    }
+    return best;
+}
+
 } // namespace
 
 TEST_CASE("a dashed link draws as several short polylines") {
@@ -542,6 +566,82 @@ TEST_CASE("a label draws its text near the middle of its wire, clear of both car
     CHECK(mid_x < 400.f);
 }
 
+TEST_CASE("a diamond head is widest half way along its length, and its wire ends at the diamond's back") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.head = nodes::LinkHead::diamond});
+    f.redraw();
+    const auto heads = f.all<FilledPolygon>();
+    REQUIRE(heads.size() == 1);
+    const auto pts = heads[0].points;
+    REQUIRE(pts.size() == 4);
+    const Point tip = pts[0];
+    const auto far = std::ranges::max_element(pts, {}, [&](Point p) { return dist(tip, p); });
+    const Point back = *far;
+    const float length = dist(tip, back);
+    CHECK(length >= 14.f);
+    std::vector<Point> sides;
+    for (const Point p : pts)
+        if (p != tip && p != back) sides.push_back(p);
+    REQUIRE(sides.size() == 2);
+    CHECK(dist(sides[0], sides[1]) >= 10.f);
+    for (const Point s : sides) {
+        const float ux = (back.x.raw() - tip.x.raw()) / length, uy = (back.y.raw() - tip.y.raw()) / length;
+        const float at = (s.x.raw() - tip.x.raw()) * ux + (s.y.raw() - tip.y.raw()) * uy;
+        CHECK(at / length > 0.4f);
+        CHECK(at / length < 0.6f);
+    }
+    const auto wire = f.all<Polyline>();
+    REQUIRE(wire.size() == 1);
+    CHECK(dist(wire[0].points.back(), back) < 1.f);
+}
+
+TEST_CASE("the labels of two parallel links do not cover each other or the other wire") {
+    LinkedFixture f;
+    f.m.d.connect(f.m.a, f.m.b, {.label = "alpha label"});
+    f.m.d.connect(f.m.a, f.m.b, {.label = "beta label"});
+    f.redraw();
+    const auto first = pill_behind(f, "alpha label"), second = pill_behind(f, "beta label");
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK_FALSE(overlaps(*first, *second));
+    const auto wires = f.all<Polyline>();
+    REQUIRE(wires.size() == 2);
+    for (const Point p : wires[1].points) CHECK_FALSE(contains(*first, p));
+    for (const Point p : wires[0].points) CHECK_FALSE(contains(*second, p));
+}
+
+TEST_CASE("the labels of two parallel links top to bottom do not cover each other or the other wire") {
+    LinkedFixture f;
+    f.m.d.set_direction(nodes::TidyDirection::top_to_bottom);
+    f.m.d.add({.title = "c", .at = P(20, 230), .tooltip = "card c"});
+    const auto c = f.m.d.cards().back();
+    f.m.d.connect(f.m.a, c, {.label = "a rather long label"});
+    f.m.d.connect(f.m.a, c, {.label = "another long label"});
+    f.redraw();
+    const auto first = pill_behind(f, "a rather long label"), second = pill_behind(f, "another long label");
+    REQUIRE(first);
+    REQUIRE(second);
+    CHECK_FALSE(overlaps(*first, *second));
+    const auto wires = f.all<Polyline>();
+    REQUIRE(wires.size() == 2);
+    for (const Point p : wires[1].points) CHECK_FALSE(contains(*first, p));
+    for (const Point p : wires[0].points) CHECK_FALSE(contains(*second, p));
+}
+
+TEST_CASE("a click on a link's label selects the link") {
+    Fixture f;
+    const auto id = f.m.diagram.connect(f.m.main, f.m.run, {.label = "calls"});
+    f.frame();
+    std::vector<nodes::LinkId> got;
+    f.m.diagram.on_link_click = [&](nodes::LinkId l) { got.push_back(l); };
+    const auto pill = pill_behind(f, "calls");
+    REQUIRE(pill);
+    const Point middle = pill->origin + Offset{DX{pill->extent.w.raw() / 2.f}, DY{pill->extent.h.raw() / 2.f}};
+    f.click(middle);
+    CHECK(got == std::vector{id});
+    CHECK(f.m.diagram.selected_link() == id);
+}
+
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
 template <class D> concept ExposesGraph = requires(D& d) { d.graph(); };
 template <class D> concept ExposesLinks = requires(D& d) { d.links(); };
@@ -601,9 +701,10 @@ TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter
     f.redraw();
     for (const auto& t : f.all<TextCmd>())
         if (t.text == "lbl") CHECK(t.color.a < 255);
+    const auto pill = pill_behind(f, "lbl");
+    REQUIRE(pill);
     for (const auto& r : f.all<RoundedRect>())
-        if (r.color.r == f.tree.theme().surface.r && r.color.g == f.tree.theme().surface.g && r.radius == 8.f && r.thickness == 0.f)
-            CHECK(r.color.a == f.tree.theme().surface.a);
+        if (r.rect.origin == pill->origin && r.thickness == 0.f) CHECK(r.color.a == f.tree.theme().surface.a);
 }
 
 TEST_CASE("a flagged card tints its header with the error colour; a muted one is veiled") {
@@ -818,4 +919,71 @@ TEST_CASE("an empty group draws nothing") {
     f.redraw();
     CHECK(f.all<RoundedRect>().size() == rects);
     CHECK(f.all<TextCmd>().size() == texts);
+}
+
+namespace {
+
+struct Nested {
+    nodes::Diagram d;
+    nodes::CardId a = d.add({.title = "a", .at = P(20, 20), .tooltip = "card a"});
+    nodes::GroupId outer = d.add_group("Outer");
+    nodes::GroupId inner = d.add_group("Inner", outer);
+    nodes::CardId x = d.add({.title = "x", .at = P(20, 200), .tooltip = "card x", .group = inner});
+    nodes::CardId y = d.add({.title = "y", .at = P(300, 200), .tooltip = "card y", .group = outer});
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+};
+
+struct NestedFixture {
+    Nested m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap = tree.build_snapshot(800, 600, 1);
+    template <typename Cmd>
+    std::vector<Cmd> all() const {
+        std::vector<Cmd> out;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* x = std::get_if<Cmd>(&c)) out.push_back(*x);
+        return out;
+    }
+    bool is_muted_tone(Color c) const {
+        const Color muted = tree.theme().text_muted;
+        return c.r == muted.r && c.g == muted.g && c.b == muted.b;
+    }
+    std::vector<Rect> frames() const {
+        std::vector<Rect> out;
+        for (const auto& r : all<RoundedRect>())
+            if (r.thickness > 0.f && is_muted_tone(r.color)) out.push_back(r.rect);
+        return out;
+    }
+    // The faint fills under `at`: how many layers the title there sits on.
+    std::size_t fills_under(Point at) const {
+        return static_cast<std::size_t>(std::ranges::count_if(all<RoundedRect>(), [&](const RoundedRect& r) {
+            return r.thickness == 0.f && is_muted_tone(r.color) && r.color.a < 40 && contains(r.rect, at);
+        }));
+    }
+    Point title_origin(const std::string& title) const {
+        const auto texts = all<TextCmd>();
+        const auto it = std::ranges::find(texts, title, &TextCmd::text);
+        REQUIRE(it != texts.end());
+        return it->origin;
+    }
+};
+
+} // namespace
+
+TEST_CASE("a nested group's frame lies inside its parent's, below the parent's title band") {
+    NestedFixture f;
+    const auto frames = f.frames();
+    REQUIRE(frames.size() == 2);
+    const Rect outer = frames[0], inner = frames[1];   // a parent has the lower id, so it is drawn first
+    CHECK(inner.origin.x.raw() > outer.origin.x.raw());
+    CHECK(inner.origin.y.raw() >= outer.origin.y.raw() + nodes::group_title_band);
+    CHECK(inner.origin.x.raw() + inner.extent.w.raw() < outer.origin.x.raw() + outer.extent.w.raw());
+    CHECK(inner.origin.y.raw() + inner.extent.h.raw() < outer.origin.y.raw() + outer.extent.h.raw());
+}
+
+TEST_CASE("a nested group's title patch repeats the fills of every frame it sits on") {
+    NestedFixture f;
+    CHECK(f.fills_under(f.title_origin("Outer")) == 2);   // the outer frame, the patch
+    CHECK(f.fills_under(f.title_origin("Inner")) == 4);   // the outer frame, the inner frame, the patch twice
 }

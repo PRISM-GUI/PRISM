@@ -478,17 +478,19 @@ TEST_CASE("the cards of a group lie together, no outsider inside their bounding 
     for (const NodeId outsider : {1, 3, 5}) CHECK_FALSE(group.overlaps(box_of(laid, {outsider})));
 }
 
-TEST_CASE("a nested group's block lies inside its parent's") {
+TEST_CASE("a nested group's frame keeps its padding clear of the card beside it and of the outsiders") {
     TidyInput input = five_cards();
     input.links = {{1, 2}, {2, 3}, {3, 4}, {4, 5}};
     input.group_of = {{2, 2}, {3, 2}, {4, 1}};
     input.parent_of = {{1, 0}, {2, 1}};
-    const auto laid = tidy_layout(input);
+    const auto laid = tidy_layout(input, TidySpacing{.column_gap = 4.f, .row_gap = 4.f});
     const Box inner = box_of(laid, {2, 3}), parent = box_of(laid, {2, 3, 4}), four = box_of(laid, {4});
-    CHECK(parent.contains(inner));
-    for (const NodeId outsider : {1, 5}) CHECK_FALSE(parent.overlaps(box_of(laid, {outsider})));
-    CHECK(four.x0 - inner.x1 >= group_padding);
-    CHECK(inner.y0 - four.y0 >= group_padding + group_title_band);
+    const Box inner_frame{inner.x0 - group_padding, inner.y0 - group_padding - group_title_band, inner.x1 + group_padding,
+                          inner.y1 + group_padding};
+    const Box parent_frame{parent.x0 - group_padding, parent.y0 - group_padding - group_title_band, parent.x1 + group_padding,
+                           parent.y1 + group_padding};
+    CHECK_FALSE(inner_frame.overlaps(four));
+    for (const NodeId outsider : {1, 5}) CHECK_FALSE(parent_frame.overlaps(box_of(laid, {outsider})));
 }
 
 TEST_CASE("a cycle in parent_of, or a group its own parent, leaves its cards ungrouped and placed") {

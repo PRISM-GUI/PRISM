@@ -156,7 +156,19 @@ struct LinkRun {
     int weight;
     nodes::LinkOptions opt;
     nodes::WireAxis axis;
+    std::size_t rank, siblings;   // among the links of the same pair, in link order
 };
+
+bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
+
+std::size_t parallel_count(const std::vector<nodes::LinkRecord>& kept, std::size_t i) {
+    return static_cast<std::size_t>(std::ranges::count_if(kept, [&](const auto& x) { return same_pair(x, kept[i]); }));
+}
+
+std::size_t parallel_rank(const std::vector<nodes::LinkRecord>& kept, std::size_t i) {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(i), [&](const auto& x) { return same_pair(x, kept[i]); }));
+}
 
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
 // (bottom to top when top_to_bottom), spread along each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
@@ -179,7 +191,7 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
         out.push_back({l.id, on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
                        on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)), l.weight, l.opt,
-                       axis});
+                       axis, parallel_rank(kept, i), parallel_count(kept, i)});
     }
     return out;
 }
@@ -191,28 +203,39 @@ float link_width(int weight) {
 
 constexpr float arrow_length = 9.f, arrow_half_width = 4.5f;
 
-// A triangle whose tip is the curve's last point, pointing along its last segment; its half width
-// follows the stroke (never under 1.5x) so a heavy wire does not drown its own arrowhead.
-// `width` is the stroke before zoom: `at` applies the zoom once.
-std::vector<core::Point> arrowhead(const std::vector<core::Point>& curve, float scale, float width) {
+// The curve's last point and the way it points, to place a head's corners: `at` goes `along` back from the
+// tip and `across` to the side, both in px at scale 1 (the zoom is applied here, once).
+struct HeadFrame {
+    core::Point tip;
+    float ux, uy, scale;
+    core::Point at(float along, float across) const {
+        return {core::X{tip.x.raw() - ux * along * scale - uy * across * scale},
+                core::Y{tip.y.raw() - uy * along * scale + ux * across * scale}};
+    }
+};
+
+HeadFrame head_frame(const std::vector<core::Point>& curve, float scale) {
     const core::Point tip = curve.back();
     const core::Point before = *std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
         return p.x != tip.x || p.y != tip.y;
     });
     const float dx = tip.x.raw() - before.x.raw(), dy = tip.y.raw() - before.y.raw();
     const float len = std::max(std::hypot(dx, dy), 1e-3f);
-    const float ux = dx / len, uy = dy / len;
-    const auto at = [&](float along, float across) {
-        return core::Point{core::X{tip.x.raw() - ux * along * scale - uy * across * scale},
-                           core::Y{tip.y.raw() - uy * along * scale + ux * across * scale}};
-    };
-    const float half = std::max(arrow_half_width, 1.5f * width);
-    return {tip, at(arrow_length, half), at(arrow_length, -half)};
+    return {tip, dx / len, dy / len, scale};
+}
+
+// A head's half width follows the stroke (never under 1.5x) so a heavy wire does not drown its head.
+// `width` is the stroke before zoom.
+float head_half_width(float base, float width) { return std::max(base, 1.5f * width); }
+
+std::vector<core::Point> arrowhead(const HeadFrame& f, float width) {
+    const float half = head_half_width(arrow_half_width, width);
+    return {f.tip, f.at(arrow_length, half), f.at(arrow_length, -half)};
 }
 
 constexpr float dash_on = 6.f, dash_off = 4.f;   // px at scale 1
 constexpr float thick_factor = 2.f;
-constexpr float diamond_length = 14.f;
+constexpr float diamond_length = 16.f, diamond_half_width = 5.f;
 constexpr float label_text_size = 11.f;
 constexpr float label_pad_x = 6.f, label_pad_y = 2.f, label_radius = 8.f;
 constexpr float label_gap = 4.f;   // between the pill and the wire
@@ -254,14 +277,30 @@ std::vector<std::vector<core::Point>> dashes(const std::vector<core::Point>& cur
     return out;
 }
 
-// A head's outline, tip first, then round the shape: the same triangle as the arrow, or a diamond
-// twice as long as a triangle is wide.
+// A head's outline, tip first, then round the shape: a triangle for the arrow, a diamond widest
+// half way along its length for the others.
 std::vector<core::Point> head_outline(const std::vector<core::Point>& curve, float scale, float width,
                                       nodes::LinkHead head) {
-    const auto tri = arrowhead(curve, scale, width);
-    if (head != nodes::LinkHead::diamond && head != nodes::LinkHead::open_diamond) return tri;
-    const core::Point back = lerp(tri[0], lerp(tri[1], tri[2], 0.5f), diamond_length / arrow_length);
-    return {tri[0], tri[1], back, tri[2]};
+    const auto f = head_frame(curve, scale);
+    if (head != nodes::LinkHead::diamond && head != nodes::LinkHead::open_diamond) return arrowhead(f, width);
+    const float half = head_half_width(diamond_half_width, width);
+    return {f.tip, f.at(diamond_length / 2.f, half), f.at(diamond_length, 0.f), f.at(diamond_length / 2.f, -half)};
+}
+
+// `curve` without its last `by` px: a diamond's wire ends at the diamond's back, not under it.
+// A curve no longer than that is left whole.
+std::vector<core::Point> shortened(const std::vector<core::Point>& curve, float by) {
+    auto out = curve;
+    while (out.size() > 1) {
+        const float seg = distance(out[out.size() - 2], out.back());
+        if (seg > by) {
+            out.back() = lerp(out.back(), out[out.size() - 2], by / seg);
+            return out;
+        }
+        by -= seg;
+        out.pop_back();
+    }
+    return curve;
 }
 
 // The outline as a triangle strip, which is what a filled polygon takes.
@@ -288,11 +327,11 @@ void draw_stroke(render::DrawList& dl, const std::vector<core::Point>& curve, no
     for (auto& dash : dashes(curve, dash_on * scale, dash_off * scale)) dl.polyline(std::move(dash), color, px);
 }
 
-// The point half way along `curve`.
-core::Point middle(const std::vector<core::Point>& curve) {
+// The point at `fraction` of `curve`'s length.
+core::Point along(const std::vector<core::Point>& curve, float fraction) {
     float total = 0.f;
     for (std::size_t i = 1; i < curve.size(); ++i) total += distance(curve[i - 1], curve[i]);
-    float left = total / 2.f;
+    float left = total * fraction;
     for (std::size_t i = 1; i < curve.size(); ++i) {
         const float seg = distance(curve[i - 1], curve[i]);
         if (seg >= left) return lerp(curve[i - 1], curve[i], seg > 0.f ? left / seg : 0.f);
@@ -301,17 +340,33 @@ core::Point middle(const std::vector<core::Point>& curve) {
     return curve.back();
 }
 
-// A label's pill, centred over the middle of the wire and lifted clear of it.
-void draw_label(render::DrawList& dl, const std::string& label, core::Point at, float scale, float stroke,
-                Color text, const ui::Theme& t) {
+// A label's pill, the one rect painted and hit. Alone, it is centred on the wire and lifted clear of it.
+// The k-th of n parallel links puts its pill (k + 1) / (n + 1) of the way along its wire, so the pills do
+// not stack; the first half of them go above (left to right) or left of (top to bottom) their wire, the
+// rest below or right of it, so a pill meets neither another nor the other wire.
+// simplify: a third parallel link's pill can still touch a neighbour's wire; only fans of two are clear.
+core::Rect label_rect(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
     const float size = label_text_size * scale;
-    const float pad_x = label_pad_x * scale, pad_y = label_pad_y * scale;
-    const core::Size box{core::Width{ui::text_width(t.measurer, label, size) + 2.f * pad_x},
-                         core::Height{ui::line_height(t.measurer, size) + 2.f * pad_y}};
-    const core::Point origin{core::X{at.x.raw() - box.w.raw() / 2.f},
-                             core::Y{at.y.raw() - box.h.raw() - stroke / 2.f - label_gap * scale}};
-    dl.rounded_rect({origin, box}, t.surface, label_radius * scale);
-    dl.text(label, origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size, text);
+    const core::Size box{core::Width{ui::text_width(measurer, run.opt.label, size) + 2.f * label_pad_x * scale},
+                         core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
+    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis));
+    const core::Point at = along(curve, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
+    const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
+    const bool first_half = 2 * run.rank < run.siblings;
+    if (run.axis == nodes::WireAxis::vertical && run.siblings > 1)
+        return {core::Point{core::X{first_half ? at.x.raw() - box.w.raw() - lift : at.x.raw() + lift},
+                            core::Y{at.y.raw() - box.h.raw() / 2.f}},
+                box};
+    return {core::Point{core::X{at.x.raw() - box.w.raw() / 2.f},
+                        core::Y{first_half ? at.y.raw() - box.h.raw() - lift : at.y.raw() + lift}},
+            box};
+}
+
+void draw_label(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t, Color text) {
+    const core::Rect pill = label_rect(run, scale, t.measurer);
+    dl.rounded_rect(pill, t.surface, label_radius * scale);
+    dl.text(run.opt.label, pill.origin + core::Offset{core::DX{label_pad_x * scale}, core::DY{label_pad_y * scale}},
+            label_text_size * scale, text);
 }
 
 // A link's colour: the wire's; the theme's error colour when flagged; muted text colour, faint, when muted.
@@ -334,7 +389,8 @@ void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float sc
     const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis));
     const float width = link_width(run.weight);
     const Color color = selected ? t.accent : link_color(run.opt.emphasis, t);
-    draw_stroke(dl, curve, run.opt.style, width, scale, color);
+    const bool diamond = run.opt.head == nodes::LinkHead::diamond || run.opt.head == nodes::LinkHead::open_diamond;
+    draw_stroke(dl, diamond ? shortened(curve, diamond_length * scale) : curve, run.opt.style, width, scale, color);
     draw_head(dl, curve, scale, width, run.opt.head, color, t);
 }
 
@@ -395,6 +451,14 @@ void draw_group_frames(render::DrawList& dl, const std::map<nodes::GroupId, core
     }
 }
 
+// How many framed groups a group sits in: each lays one more faint fill under its title.
+std::size_t framed_ancestors(const std::map<nodes::GroupId, nodes::GroupRecord>& groups,
+                             const std::map<nodes::GroupId, core::Rect>& frames, nodes::GroupId id) {
+    std::size_t depth = 0;
+    for (auto parent = groups.at(id).parent; parent != 0 && frames.contains(parent); parent = groups.at(parent).parent) ++depth;
+    return depth;
+}
+
 // Over the wires, on a patch of the frame's own look, so a wire crossing a title does not strike it through.
 void draw_group_titles(render::DrawList& dl, const std::map<nodes::GroupId, nodes::GroupRecord>& groups,
                        const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::Theme& t) {
@@ -405,7 +469,8 @@ void draw_group_titles(render::DrawList& dl, const std::map<nodes::GroupId, node
         const core::Rect patch{core::Point{at.x - core::DX{inset / 2.f}, at.y},
                                core::Size{core::Width{ui::text_width(t.measurer, title, size) + inset}, core::Height{ui::line_height(t.measurer, size)}}};
         dl.rounded_rect(patch, t.node_board_bg, group_radius * scale / 2.f);
-        dl.rounded_rect(patch, faded(t.text_muted, group_fill_alpha), group_radius * scale / 2.f);
+        for (std::size_t layer = 0; layer <= framed_ancestors(groups, frames, id); ++layer)
+            dl.rounded_rect(patch, faded(t.text_muted, group_fill_alpha), group_radius * scale / 2.f);
         dl.text(title, at, size, t.text_muted);
     }
 }
@@ -419,17 +484,20 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
     draw_group_titles(dl, nodes::DiagramBoard::groups(*parts.diagram), frames, scale, t);
     for (const auto& run : runs)
-        if (!run.opt.label.empty())
-            draw_label(dl, run.opt.label, middle(nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis))), scale,
-                       zoomed(link_width(run.weight), scale, 1.f), label_text_color(run.opt.emphasis, t), t);
+        if (!run.opt.label.empty()) draw_label(dl, run, scale, t, label_text_color(run.opt.emphasis, t));
 }
 
 } // namespace
 
+// A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
+    const auto runs = link_runs(parts, rect_of);
+    const float scale = parts.graph->view().zoom;
+    for (const auto& run : runs)
+        if (!run.opt.label.empty() && label_rect(run, scale, parts.tree->theme().measurer).contains(p)) return run.id;
     std::optional<nodes::LinkId> best;
     float nearest = link_reach;
-    for (const auto& run : link_runs(parts, rect_of))
+    for (const auto& run : runs)
         if (const float d = nodes::distance_to(nodes::wire_curve(run.from, run.to, run.axis), p); d <= nearest) {
             nearest = d;
             best = run.id;
