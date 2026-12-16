@@ -489,6 +489,20 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
 
 } // namespace
 
+std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std::map<nodes::NodeId, core::Rect>& card_rects) {
+    if (!parts.diagram) return {};
+    std::map<ui::WidgetId, core::Rect> by_widget;
+    for (const auto& [id, card] : parts.cards)
+        if (const auto r = card_rects.find(id); r != card_rects.end()) by_widget.emplace(card, r->second);
+    const auto rect_of = [&](ui::WidgetId w) -> std::optional<core::Rect> {
+        const auto it = by_widget.find(w);
+        return it == by_widget.end() ? std::nullopt : std::optional{it->second};
+    };
+    std::vector<core::Rect> out;
+    for (const auto& [id, frame] : group_frames(parts, rect_of, 1.f, parts.tree->theme().measurer)) out.push_back(frame);
+    return out;
+}
+
 // A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
     const auto runs = link_runs(parts, rect_of);

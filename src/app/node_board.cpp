@@ -422,6 +422,13 @@ void fit_as_asked(nodes::Graph& graph, const std::vector<core::Rect>& cards, cor
     if (!stable) graph.request_fit();
 }
 
+// What a fit has to show: the cards, and the frames of a diagram's groups round them.
+std::vector<core::Rect> with_group_frames(const NodeBoardParts& parts, std::vector<core::Rect> cards) {
+    const auto frames = group_frame_rects(parts, card_rects(parts));
+    cards.insert(cards.end(), frames.begin(), frames.end());
+    return cards;
+}
+
 // Zoom, tidy and fit as asked, once the board knows its size. A fit waits for a tidy's glide to
 // end, so it shows the cards where they come to rest.
 void view_as_asked(nodes::Graph& graph, NodeBoardParts& parts) {
@@ -435,7 +442,7 @@ void view_as_asked(nodes::Graph& graph, NodeBoardParts& parts) {
     const bool stable = same || ++parts.fit_waits >= fit_waits_limit;
     if (tidy_as_asked(graph, parts, cards.size(), stable)) glide_on(graph, parts);
     const bool gliding = parts.glide || graph.tidy_requested();
-    if (graph.fit_requested() && !gliding) fit_as_asked(graph, cards, board->extent, stable);
+    if (graph.fit_requested() && !gliding) fit_as_asked(graph, with_group_frames(parts, cards), board->extent, stable);
     if (stable) parts.fit_waits = 0;
 }
 

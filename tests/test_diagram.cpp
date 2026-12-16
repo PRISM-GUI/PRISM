@@ -1010,3 +1010,30 @@ TEST_CASE("a nested group's title patch repeats the fills of every frame it sits
     CHECK(f.fills_under(f.title_origin("Outer")) == 2);   // the outer frame, the patch
     CHECK(f.fills_under(f.title_origin("Inner")) == 4);   // the outer frame, the inner frame, the patch twice
 }
+
+TEST_CASE("a fit keeps every group frame in view, nested ones too") {
+    struct Tall {
+        nodes::Diagram d;
+        nodes::GroupId outer = d.add_group("Outer");
+        nodes::GroupId inner = d.add_group("Inner", outer);
+        nodes::CardId top = d.add({.title = "top", .at = P(300, 20), .group = inner});
+        nodes::CardId bottom = d.add({.title = "bottom", .at = P(300, 760), .group = outer});
+        Tall() { d.request_fit(); }
+        void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap;
+    for (uint64_t v = 1; v <= 8; ++v) snap = tree.build_snapshot(800, 600, v);
+    const Color muted = tree.theme().text_muted;
+    std::size_t frames = 0;
+    for (const auto& dl : snap->draw_lists)
+        for (const auto& c : dl->commands)
+            if (const auto* r = std::get_if<RoundedRect>(&c); r && r->thickness > 0.f && r->color.r == muted.r && r->color.b == muted.b) {
+                ++frames;
+                CHECK(r->rect.origin.x.raw() >= 20.f);
+                CHECK(r->rect.origin.y.raw() >= 20.f);
+                CHECK(r->rect.origin.x.raw() + r->rect.extent.w.raw() <= 780.f);
+                CHECK(r->rect.origin.y.raw() + r->rect.extent.h.raw() <= 580.f);
+            }
+    CHECK(frames == 2);
+}

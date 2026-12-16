@@ -73,6 +73,8 @@ bool any_port(nodes::PortRef);
 // How far, in window pixels, a press may be from a link's curve to select it.
 constexpr float link_reach = 5.f;
 // The diagram's link nearest `p` (in `rect_of`'s coordinates) within link_reach, if any.
+// The frames of a diagram's groups where its cards lie in `card_rects` (graph units); none for a plain graph.
+std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std::map<nodes::NodeId, core::Rect>& card_rects);
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p);
 
 void draw_grid(render::DrawList& dl, core::Size extent, const ui::Theme& t, const nodes::BoardView& view);
