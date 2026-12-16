@@ -189,11 +189,12 @@ def test_a_graph_can_be_rebuilt_from_inside_on_activate():
     assert clicked == diagram.cards()
 
 
-def test_unlinked_cards_share_a_column_so_a_link_to_nowhere_made_none():
+def tidied_positions(bogus_links):
     diagram = prism.Diagram()
     a, b = diagram.add(title="a"), diagram.add(title="b")
-    diagram.link(a, 999)
-    diagram.link(999, b)
+    if bogus_links:
+        diagram.link(a, 999)
+        diagram.link(999, b)
     diagram.tidy()
 
     class Board(prism.Model):
@@ -201,7 +202,11 @@ def test_unlinked_cards_share_a_column_so_a_link_to_nowhere_made_none():
             vb.diagram(diagram)
 
     prism._settle(Board())
-    assert diagram.position(a)[0] == diagram.position(b)[0]
+    return diagram.position(a), diagram.position(b)
+
+
+def test_a_link_to_nowhere_makes_none_so_tidy_lays_the_cards_out_as_without_it():
+    assert tidied_positions(True) == tidied_positions(False)
 
 
 def family_label_colour(family):
@@ -229,3 +234,81 @@ def test_set_family_color_takes_one_colour_for_both_looks_and_rejects_a_malforme
     assert b > r + 40
     with pytest.raises(ValueError):
         prism.set_family_color("zz_bad", "red")
+
+
+def test_connect_makes_one_id_per_link_and_links_between_lists_them():
+    diagram = prism.Diagram()
+    a, b = diagram.add(title="a"), diagram.add(title="b")
+    first = diagram.connect(a, b, label="uses")
+    second = diagram.connect(a, b, style="dashed", head="open_diamond", emphasis="muted")
+    assert isinstance(first, int) and first != second
+    assert diagram.links_between(a, b) == [first, second]
+    assert diagram.links_between(b, a) == []
+    assert diagram.links_between(a, 999) == []
+
+
+def test_an_unknown_enum_string_raises_value_error_naming_the_allowed_ones():
+    diagram = prism.Diagram()
+    a, b = diagram.add(title="a"), diagram.add(title="b")
+    with pytest.raises(ValueError, match="dashed"):
+        diagram.connect(a, b, style="wavy")
+    with pytest.raises(ValueError, match="open_diamond"):
+        diagram.connect(a, b, head="spike")
+    with pytest.raises(ValueError, match="flagged"):
+        diagram.connect(a, b, emphasis="loud")
+    with pytest.raises(ValueError, match="flagged"):
+        diagram.add(title="c", emphasis="loud")
+    with pytest.raises(ValueError, match="flagged"):
+        diagram.set_card_emphasis(a, "loud")
+    with pytest.raises(ValueError, match="flagged"):
+        diagram.set_link_emphasis(1, "loud")
+    with pytest.raises(ValueError, match="top_to_bottom"):
+        diagram.set_direction("sideways")
+    assert diagram.links_between(a, b) == []
+
+
+def test_emphasis_setters_accept_unknown_ids():
+    diagram = prism.Diagram()
+    a = diagram.add(title="a", lines=["x: int", "y: str"], emphasis="flagged")
+    diagram.set_card_emphasis(a, "muted")
+    diagram.set_card_emphasis(999, "muted")
+    diagram.set_link_emphasis(999, "flagged")
+    assert diagram.cards() == [a]
+
+
+def test_a_click_on_a_wire_reaches_on_link_click_and_selects_it():
+    board, diagram, ids = calls()
+    link = diagram.connect(ids["main"], ids["parse"], label="calls")
+    got = []
+    diagram.on_link_click(got.append)
+    assert diagram.selected_link() is None
+    prism._click_wire(board, 0)
+    assert got == [link]
+    assert diagram.selected_link() == link
+
+
+def test_a_link_click_callback_that_refers_to_its_diagram_does_not_leak_it():
+    diagram = prism.Diagram()
+    diagram.on_link_click(lambda link_id: diagram.clear())
+    probe = weakref.ref(diagram)
+    del diagram
+    gc.collect()
+    assert probe() is None
+
+
+def test_groups_nest_and_direction_stacks_top_to_bottom():
+    board, diagram, ids = calls()
+    outer = diagram.add_group("app")
+    inner = diagram.add_group("io", parent=outer)
+    assert isinstance(outer, int) and outer != inner
+    diagram.add(title="reader", group=inner, at=(20, 200))
+    diagram.connect(ids["main"], ids["parse"])
+    diagram.set_direction("top_to_bottom")
+    diagram.tidy()
+    prism._settle(board)
+    pos = lambda name: diagram.position(ids[name])
+    assert pos("main")[1] < pos("parse")[1]
+    diagram.set_direction("left_to_right")
+    diagram.tidy()
+    prism._settle(board)
+    assert pos("main")[0] < pos("parse")[0]

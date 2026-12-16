@@ -742,8 +742,30 @@ static void bind_diagram(nb::module_& m) {
         .def(nb::init<>())
         .def("add", &PyDiagram::add, nb::arg("title") = "", nb::arg("subtitle") = "", nb::arg("family") = "",
              nb::arg("at") = std::pair{0.f, 0.f}, nb::arg("tooltip") = "",
+             nb::arg("lines") = std::vector<std::string>{}, nb::arg("group") = 0u, nb::arg("emphasis") = "normal",
              "Adds a card and returns its id. family picks the header colour; at is where it starts "
-             "(cards stack at (0, 0) until tidy() when it is not given).")
+             "(cards stack at (0, 0) until tidy() when it is not given); lines are labels under the "
+             "subtitle; group is an add_group() id (0: none); emphasis is \"normal\", \"flagged\" or "
+             "\"muted\". An unknown emphasis raises ValueError.")
+        .def("connect", &PyDiagram::connect, nb::arg("from_"), nb::arg("to"), nb::arg("label") = "",
+             nb::arg("style") = "solid", nb::arg("head") = "arrow", nb::arg("emphasis") = "normal",
+             "A link from_ to to, returning its id (0 for an unknown card). Unlike link(), repeating "
+             "a pair makes another link. style: \"solid\", \"dashed\", \"thick\"; head: \"arrow\", "
+             "\"triangle\", \"diamond\", \"open_diamond\", \"none\"; emphasis: \"normal\", \"flagged\", "
+             "\"muted\". An unknown string raises ValueError.")
+        .def("links_between", &PyDiagram::links_between, nb::arg("from_"), nb::arg("to"),
+             "The ids of the links from_ to to, made by connect() or link(), in the order made.")
+        .def("set_card_emphasis", &PyDiagram::set_card_emphasis, nb::arg("card"), nb::arg("emphasis"),
+             "\"normal\", \"flagged\" or \"muted\"; an unknown card is ignored.")
+        .def("set_link_emphasis", &PyDiagram::set_link_emphasis, nb::arg("link"), nb::arg("emphasis"),
+             "\"normal\", \"flagged\" or \"muted\"; an unknown link is ignored.")
+        .def("add_group", &PyDiagram::add_group, nb::arg("title"), nb::arg("parent") = 0u,
+             "A titled frame around the cards added with group=its id; parent nests it in another "
+             "group (0: top level). Returns its id.")
+        .def("set_direction", &PyDiagram::set_direction, nb::arg("direction"),
+             "\"left_to_right\" (default) or \"top_to_bottom\": the way tidy() lays the cards out.")
+        .def("selected_link", &PyDiagram::selected_link,
+             "The id of the link last clicked, None when there is none.")
         .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to, int weight) {
                  d.post([from, to, weight](prism::nodes::Diagram& g) { g.link(from, to, weight); });
              }, nb::arg("from_"), nb::arg("to"), nb::arg("weight") = 1,
@@ -770,7 +792,10 @@ static void bind_diagram(nb::module_& m) {
              "the board showing the diagram does, even when no Python reference to d is left. It "
              "may rebuild the diagram or set another callback.")
         .def("on_activate", &PyDiagram::on_activate, nb::arg("callback"),
-             "callback(card_id) when a card is double-clicked or Enter is pressed on the selected card.");
+             "callback(card_id) when a card is double-clicked or Enter is pressed on the selected card.")
+        .def("on_link_click", &PyDiagram::on_link_click, nb::arg("callback"),
+             "callback(link_id) when a link is clicked; it becomes selected_link(). Same threading and "
+             "lifetime as on_click.");
 }
 
 static void bind_family_color(nb::module_& m) {
@@ -1581,6 +1606,23 @@ static void bind_app(nb::module_& m) {
         route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
         route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
+    // Test helper: a click on the middle of the index-th wire the first frame draws.
+    m.def("_click_wire", [](PyModel& model, std::size_t index) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_click_wire: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        std::vector<const prism::render::Polyline*> wires;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* w = std::get_if<prism::render::Polyline>(&c)) wires.push_back(w);
+        if (index >= wires.size()) throw nb::index_error("_click_wire: no such wire");
+        const auto& pts = wires[index]->points;
+        const auto at = pts[pts.size() / 2];
+        using prism::app::widget_detail::route_event;
+        route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, true, 0, 1});
+        route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, false, 0, 1});
+    }, nb::arg("model"), nb::arg("index"));
     // Test helper: rests the pointer on the widget showing `text` and reports whether the tooltip
     // `tip` is drawn (the hover delay passed and the pointer left the card).
     m.def("_hover_tooltip", [](PyModel& model, std::string text, std::string tip) {

@@ -319,8 +319,27 @@ class Calls(prism.Model):
         vb.diagram(d)
 ```
 
-`add(title, subtitle, family, at)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
+`add(title, subtitle, family, at, tooltip, lines, group, emphasis)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
 `position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`.
+`connect(from_, to, label="", style="solid", head="arrow", emphasis="normal")` returns a link id
+and, unlike `link()`, makes another link when the pair repeats; `links_between(from_, to)` lists
+the ids (those of `link()` too). `style` is `"solid"`, `"dashed"` or `"thick"`; `head` is
+`"arrow"`, `"triangle"`, `"diamond"`, `"open_diamond"` or `"none"` (uses, extends, owns, has);
+`emphasis` is `"normal"`, `"flagged"` or `"muted"`, also in `add()`, `set_card_emphasis(card, e)`
+and `set_link_emphasis(link, e)`. An unknown string raises `ValueError` naming the allowed ones.
+`add_group(title, parent=0)` returns a group id; cards added with `group=id` are framed
+together, and groups nest. `set_direction("left_to_right" | "top_to_bottom")` sets the way
+`tidy()` lays the cards out. `on_link_click(callback)` calls `callback(link_id)` when a link
+is clicked, and `selected_link()` returns that id (`None` when none).
+
+```python
+a = d.add(title="Shape", lines=["area(): float"], group=d.add_group("geometry"))
+b = d.add(title="Circle")
+d.connect(b, a, label="extends", head="triangle", style="dashed")
+d.set_direction("top_to_bottom")
+d.on_link_click(lambda link_id: print("link", link_id))
+```
+
 A family's colour is set by name with `prism.set_family_color(name, dark, light=None)` (`"#RRGGBB"`;
 `light` defaults to `dark`; `ValueError` if malformed). It is global, like the C++
 `ui::set_family_color`, and a family never set keeps the default grey. A link
