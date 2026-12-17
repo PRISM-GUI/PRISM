@@ -14,7 +14,13 @@ namespace prism::nodes {
 // lane, the free height (width, for vertical) nearest to where the plain curve crosses them,
 // clear of each by `margin`; the path curves to the lane, runs straight past the column, and
 // goes on. A backward link (`to` before `from` along the axis) keeps the plain curve.
-std::vector<core::Point> routed_wire(core::Point from, core::Point to, WireAxis axis,
-                                     std::span<const core::Rect> obstacles, float margin);
+// `taken`: lanes of links routed before; a lane stays margin / 2 from each, so links through one
+// gap run side by side rather than on top of each other.
+struct Route {
+    std::vector<core::Point> path;
+    std::vector<core::Rect> lanes;   // the straight runs past each column, zero-thick, for `taken`
+};
+Route routed_wire(core::Point from, core::Point to, WireAxis axis, std::span<const core::Rect> obstacles,
+                  float margin, std::span<const core::Rect> taken = {});
 
 } // namespace prism::nodes

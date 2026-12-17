@@ -78,13 +78,16 @@ Column column_of(const Box& first, const std::vector<Box>& boxes) {
     return c;
 }
 
-// The free y nearest `want`: inside no member. Members' edges are the candidates, `want` too.
-float lane(const Column& c, float want) {
+// The free y nearest `want`: inside no member and no taken lane across the column. Their edges
+// are the candidates, `want` too.
+float lane(const Column& c, const std::vector<Box>& taken, float want) {
+    std::vector<Box> blocked = c.members;
+    std::ranges::copy_if(taken, std::back_inserter(blocked), [&](const Box& b) { return b.x0 < c.x1 && b.x1 > c.x0; });
     const auto free = [&](float y) {
-        return std::ranges::none_of(c.members, [&](const Box& b) { return y > b.y0 && y < b.y1; });
+        return std::ranges::none_of(blocked, [&](const Box& b) { return y > b.y0 && y < b.y1; });
     };
     float best = want, distance = free(want) ? 0.f : INFINITY;
-    for (const auto& b : c.members)
+    for (const auto& b : blocked)
         for (const float y : {b.y0, b.y1})
             if (free(y) && std::abs(y - want) < distance) {
                 best = y;
@@ -103,41 +106,60 @@ std::optional<Box> first_hit(const Path& path, const std::vector<Box>& boxes, fl
 
 void append(Path& out, const Path& leg) { out.insert(out.end(), leg.begin() + 1, leg.end()); }
 
+// A curve leaving `a` and entering `b` level, reaching half the way across: unlike wire_curve, no
+// minimum reach, so a short leg into a lane does not overshoot and fold back.
+Path leg(core::Point a, core::Point b) {
+    const float reach = std::abs(b.x.raw() - a.x.raw()) / 2.f;
+    return polyline(WireCurve{a, at(a.x.raw() + reach, a.y.raw()), at(b.x.raw() - reach, b.y.raw()), b});
+}
+
+struct FlatRoute { Path path; std::vector<Box> lanes; };   // lanes: zero-thick, y0 == y1
+
 // simplify: a curve into a lane is not checked again, so it can still clip a card of an earlier
-// column, and links through one gap share its lane. Upgrade path: route over a visibility graph of
-// the column gaps, and offset each link's lane by its rank among the links using that gap.
-Path route_left_to_right(core::Point from, core::Point to, const std::vector<Box>& boxes) {
-    Path out{from};
+// column. Upgrade path: route over a visibility graph of the column gaps.
+FlatRoute route_left_to_right(core::Point from, core::Point to, const std::vector<Box>& boxes,
+                              const std::vector<Box>& taken) {
+    FlatRoute out{{from}, {}};
     core::Point here = from;
     for (std::size_t guard = 0; guard <= boxes.size(); ++guard) {
-        const Path plain = polyline(wire_curve(here, to));
-        const auto first = first_hit(plain, boxes, here.x.raw(), to.x.raw());
+        const Path ahead = leg(here, to);
+        const auto first = first_hit(ahead, boxes, here.x.raw(), to.x.raw());
         if (!first) break;
         const Column c = column_of(*first, boxes);
-        const float y = lane(c, y_at(plain, (c.x0 + c.x1) / 2.f));
-        append(out, polyline(wire_curve(here, at(std::max(c.x0, here.x.raw()), y))));
+        const float y = lane(c, taken, y_at(ahead, (c.x0 + c.x1) / 2.f));
+        append(out.path, leg(here, at(std::max(c.x0, here.x.raw()), y)));
         here = at(std::min(c.x1, to.x.raw()), y);
-        out.push_back(here);
+        out.path.push_back(here);
+        out.lanes.push_back({c.x0, c.x1, y, y});
     }
-    append(out, polyline(wire_curve(here, to)));
+    append(out.path, leg(here, to));
     return out;
+}
+
+core::Rect rect_of(const Box& b, bool flip) {
+    const Box f = flip ? Box{b.y0, b.y1, b.x0, b.x1} : b;
+    return {at(f.x0, f.y0), core::Size{core::Width{f.x1 - f.x0}, core::Height{f.y1 - f.y0}}};
 }
 
 } // namespace
 
-std::vector<core::Point> routed_wire(core::Point from, core::Point to, WireAxis axis,
-                                     std::span<const core::Rect> obstacles, float margin) {
+Route routed_wire(core::Point from, core::Point to, WireAxis axis, std::span<const core::Rect> obstacles,
+                  float margin, std::span<const core::Rect> taken) {
     const bool flip = axis == WireAxis::vertical;
     const core::Point a = flip ? flipped(from) : from, b = flip ? flipped(to) : to;
     const Path plain = polyline(wire_curve(from, to, axis));
-    if (b.x.raw() <= a.x.raw()) return plain;
+    if (b.x.raw() <= a.x.raw()) return {plain, {}};
     std::vector<Box> boxes;
     for (const auto& r : obstacles) boxes.push_back(box_of(r, margin, flip));
     const Path flat_plain = polyline(wire_curve(a, b));
-    if (!first_hit(flat_plain, boxes, a.x.raw(), b.x.raw())) return plain;
-    Path route = route_left_to_right(a, b, boxes);
-    if (flip) std::ranges::transform(route, route.begin(), flipped);
-    return route;
+    if (!first_hit(flat_plain, boxes, a.x.raw(), b.x.raw())) return {plain, {}};
+    std::vector<Box> lanes_before;
+    for (const auto& r : taken) lanes_before.push_back(box_of(r, margin / 2.f, flip));
+    FlatRoute route = route_left_to_right(a, b, boxes, lanes_before);
+    if (flip) std::ranges::transform(route.path, route.path.begin(), flipped);
+    Route out{std::move(route.path), {}};
+    for (const auto& l : route.lanes) out.lanes.push_back(rect_of(l, flip));
+    return out;
 }
 
 } // namespace prism::nodes

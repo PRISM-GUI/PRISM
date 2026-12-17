@@ -1116,3 +1116,23 @@ TEST_CASE("a click on the part of a link that goes round a card selects the link
     f.click(*over_mid);
     CHECK(got == std::vector{id});
 }
+
+TEST_CASE("two links going round the same card run side by side, not on top of each other") {
+    RowFixture f;   // the card in the way sits lower than the ends, so both links want the lane above it
+    const auto from = f.m.d.add({.title = "from", .at = P(20, 300), .tooltip = "card from"});
+    f.m.d.add({.title = "lower in the way", .at = P(260, 312), .tooltip = "card low"});
+    const auto to = f.m.d.add({.title = "to", .at = P(560, 300), .tooltip = "card to"});
+    f.m.d.connect(from, to);
+    f.m.d.connect(from, to);
+    f.redraw();
+    const Rect mid = f.card("card low");
+    const float centre = mid.origin.x.raw() + mid.extent.w.raw() / 2.f;
+    const auto wires = f.all<render::Polyline>();
+    REQUIRE(wires.size() == 2);
+    for (const auto& w : wires)
+        for (const auto& p : w.points) CHECK_FALSE(strictly_in(mid, p));
+    std::vector<float> heights;
+    for (const auto& w : wires)
+        heights.push_back(std::ranges::min_element(w.points, {}, [&](Point p) { return std::abs(p.x.raw() - centre); })->y.raw());
+    CHECK(std::abs(heights[0] - heights[1]) >= 5.f);
+}

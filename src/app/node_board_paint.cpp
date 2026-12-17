@@ -199,6 +199,7 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
     });
     std::vector<LinkRun> out;
+    std::vector<core::Rect> taken;   // the lanes of the links routed so far: the next one runs beside them
     for (std::size_t i = 0; i < kept.size(); ++i) {
         const auto& l = kept[i];
         const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from; };
@@ -208,9 +209,10 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const core::Point from = on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at));
         const core::Point to = on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at));
         auto around = in_the_way(rects, l.from, l.to);
-        auto path = nodes::routed_wire(from, to, axis, around, route_margin * scale);
+        auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken);
+        taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
         out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
-                       std::move(path), std::move(around)});
+                       std::move(route.path), std::move(around)});
     }
     return out;
 }

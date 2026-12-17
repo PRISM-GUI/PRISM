@@ -39,14 +39,14 @@ constexpr float margin = 10.f;
 
 TEST_CASE("with nothing in the way the route is the plain curve") {
     const std::vector<Rect> off_path{box(200, 300, 100, 50)};
-    CHECK(routed_wire(pt(0, 50), pt(500, 60), WireAxis::horizontal, off_path, margin)
+    CHECK(routed_wire(pt(0, 50), pt(500, 60), WireAxis::horizontal, off_path, margin).path
           == polyline(wire_curve(pt(0, 50), pt(500, 60))));
 }
 
 TEST_CASE("a card on the straight path is gone round, clear by the margin, and the ends stay put") {
     const Rect middle = box(200, 20, 100, 60);
     const std::vector<Rect> cards{middle};
-    const auto route = routed_wire(pt(0, 50), pt(500, 50), WireAxis::horizontal, cards, margin);
+    const auto route = routed_wire(pt(0, 50), pt(500, 50), WireAxis::horizontal, cards, margin).path;
     CHECK(route.front() == pt(0, 50));
     CHECK(route.back() == pt(500, 50));
     CHECK_FALSE(crosses(route, grown(middle, margin - 0.5f)));
@@ -55,7 +55,7 @@ TEST_CASE("a card on the straight path is gone round, clear by the margin, and t
 TEST_CASE("two stacked cards with a wide gap: the route passes between them") {
     const Rect upper = box(200, 0, 100, 40), lower = box(200, 100, 100, 40);
     const std::vector<Rect> cards{upper, lower};
-    const auto route = routed_wire(pt(0, 30), pt(500, 30), WireAxis::horizontal, cards, margin);
+    const auto route = routed_wire(pt(0, 30), pt(500, 30), WireAxis::horizontal, cards, margin).path;
     CHECK_FALSE(crosses(route, grown(upper, margin - 0.5f)));
     CHECK_FALSE(crosses(route, grown(lower, margin - 0.5f)));
     for (const auto& p : route)
@@ -68,7 +68,7 @@ TEST_CASE("two stacked cards with a wide gap: the route passes between them") {
 TEST_CASE("a gap narrower than twice the margin is no lane: the route goes round both cards") {
     const Rect upper = box(200, 0, 100, 45), lower = box(200, 55, 100, 45);
     const std::vector<Rect> cards{upper, lower};
-    const auto route = routed_wire(pt(0, 50), pt(500, 50), WireAxis::horizontal, cards, margin);
+    const auto route = routed_wire(pt(0, 50), pt(500, 50), WireAxis::horizontal, cards, margin).path;
     CHECK_FALSE(crosses(route, grown(upper, margin - 0.5f)));
     CHECK_FALSE(crosses(route, grown(lower, margin - 0.5f)));
 }
@@ -76,7 +76,7 @@ TEST_CASE("a gap narrower than twice the margin is no lane: the route goes round
 TEST_CASE("overlapping cards of one column form one obstacle") {
     const Rect a = box(200, 20, 100, 60), b = box(240, 70, 100, 60);
     const std::vector<Rect> cards{a, b};
-    const auto route = routed_wire(pt(0, 75), pt(600, 75), WireAxis::horizontal, cards, margin);
+    const auto route = routed_wire(pt(0, 75), pt(600, 75), WireAxis::horizontal, cards, margin).path;
     CHECK_FALSE(crosses(route, grown(a, margin - 0.5f)));
     CHECK_FALSE(crosses(route, grown(b, margin - 0.5f)));
 }
@@ -84,7 +84,7 @@ TEST_CASE("overlapping cards of one column form one obstacle") {
 TEST_CASE("cards in two columns are both gone round") {
     const Rect first = box(150, 20, 80, 60), second = box(350, 30, 80, 60);
     const std::vector<Rect> cards{first, second};
-    const auto route = routed_wire(pt(0, 50), pt(600, 50), WireAxis::horizontal, cards, margin);
+    const auto route = routed_wire(pt(0, 50), pt(600, 50), WireAxis::horizontal, cards, margin).path;
     CHECK_FALSE(crosses(route, grown(first, margin - 0.5f)));
     CHECK_FALSE(crosses(route, grown(second, margin - 0.5f)));
 }
@@ -92,7 +92,7 @@ TEST_CASE("cards in two columns are both gone round") {
 TEST_CASE("top to bottom: the same, turned a quarter") {
     const Rect middle = box(20, 200, 60, 100);
     const std::vector<Rect> cards{middle};
-    const auto route = routed_wire(pt(50, 0), pt(50, 500), WireAxis::vertical, cards, margin);
+    const auto route = routed_wire(pt(50, 0), pt(50, 500), WireAxis::vertical, cards, margin).path;
     CHECK(route.front() == pt(50, 0));
     CHECK(route.back() == pt(50, 500));
     CHECK_FALSE(crosses(route, grown(middle, margin - 0.5f)));
@@ -100,6 +100,29 @@ TEST_CASE("top to bottom: the same, turned a quarter") {
 
 TEST_CASE("a backward link keeps its loop") {
     const std::vector<Rect> cards{box(200, 20, 100, 60)};
-    CHECK(routed_wire(pt(500, 50), pt(0, 50), WireAxis::horizontal, cards, margin)
+    CHECK(routed_wire(pt(500, 50), pt(0, 50), WireAxis::horizontal, cards, margin).path
           == polyline(wire_curve(pt(500, 50), pt(0, 50))));
+}
+
+TEST_CASE("a card close after the source: the route bends into its lane without folding back") {
+    const std::vector<Rect> cards{box(20, 20, 100, 60)};
+    const auto route = routed_wire(pt(0, 50), pt(400, 50), WireAxis::horizontal, cards, margin).path;
+    for (std::size_t i = 1; i < route.size(); ++i) CHECK(route[i].x.raw() >= route[i - 1].x.raw() - 0.01f);
+}
+
+TEST_CASE("a second link through the same gap takes the next lane, clear of the first") {
+    const Rect middle = box(200, 20, 100, 60);
+    const std::vector<Rect> cards{middle};
+    const auto first = routed_wire(pt(0, 40), pt(500, 40), WireAxis::horizontal, cards, margin);
+    REQUIRE(first.lanes.size() == 1);
+    const auto second = routed_wire(pt(0, 45), pt(500, 45), WireAxis::horizontal, cards, margin, first.lanes);
+    REQUIRE(second.lanes.size() == 1);
+    const float a = first.lanes[0].origin.y.raw(), b = second.lanes[0].origin.y.raw();
+    CHECK(std::abs(a - b) >= margin / 2.f);
+    CHECK_FALSE(crosses(second.path, grown(middle, margin - 0.5f)));
+}
+
+TEST_CASE("with nothing in the way there is no lane") {
+    const std::vector<Rect> none;
+    CHECK(routed_wire(pt(0, 50), pt(500, 60), WireAxis::horizontal, none, margin).lanes.empty());
 }
