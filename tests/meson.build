@@ -82,6 +82,7 @@ headless_tests = {
   'node_tidy' : files('test_node_tidy.cpp'),
   'diagram' : files('test_diagram.cpp'),
   'wire_geometry' : files('test_wire_geometry.cpp'),
+  'wire_route' : files('test_wire_route.cpp'),
   'derived' : files('test_derived.cpp'),
   'derived_sources' : files('test_derived_sources.cpp'),
   'derived_tracking' : files('test_derived_tracking.cpp'),

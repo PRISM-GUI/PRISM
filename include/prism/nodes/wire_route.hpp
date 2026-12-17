@@ -1,0 +1,20 @@
+#pragma once
+
+#include <prism/core/types.hpp>
+#include <prism/nodes/wire_geometry.hpp>
+
+#include <span>
+#include <vector>
+
+namespace prism::nodes {
+
+// A link's path from `from` to `to` that goes round `obstacles` (the cards between its ends):
+// with none in the way, exactly polyline(wire_curve(from, to, axis)). Else, column by column
+// along the axis, the first card the curve meets and the cards overlapping it across give a
+// lane, the free height (width, for vertical) nearest to where the plain curve crosses them,
+// clear of each by `margin`; the path curves to the lane, runs straight past the column, and
+// goes on. A backward link (`to` before `from` along the axis) keeps the plain curve.
+std::vector<core::Point> routed_wire(core::Point from, core::Point to, WireAxis axis,
+                                     std::span<const core::Rect> obstacles, float margin);
+
+} // namespace prism::nodes
