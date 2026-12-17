@@ -187,8 +187,10 @@ std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& re
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
 // (bottom to top when top_to_bottom), spread along each edge as `spread` says, round the other cards
 // (routed_wire). A link to a card with no rect, or to its own, is left out.
-// simplify: every link ranks against its card's other links on every paint, O(links * links); a
-// call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
+// simplify: every link ranks against its card's other links and is routed against every card on
+// every paint (and every link click), O(links * (links + cards)) with a list of the other cards
+// per link; a call graph of tens of cards is nothing, but hundreds want the ends and routes kept
+// until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
                                const std::map<nodes::NodeId, core::Rect>& rects, nodes::TidyDirection direction,
                                float scale) {

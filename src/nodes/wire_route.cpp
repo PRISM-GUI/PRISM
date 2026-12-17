@@ -48,8 +48,9 @@ bool path_hits(const Path& path, const Box& r) {
     return false;
 }
 
-// The y where `path` crosses `x` (its last point's y past its end).
+// The y where `path` crosses `x`: its first point's y before its start, its last point's past its end.
 float y_at(const Path& path, float x) {
+    if (x <= path.front().x.raw()) return path.front().y.raw();
     for (std::size_t i = 1; i < path.size(); ++i) {
         const float x0 = path[i - 1].x.raw(), x1 = path[i].x.raw();
         if ((x0 <= x && x <= x1) || (x1 <= x && x <= x0)) {
@@ -121,7 +122,7 @@ FlatRoute route_left_to_right(core::Point from, core::Point to, const std::vecto
                               const std::vector<Box>& taken) {
     FlatRoute out{{from}, {}};
     core::Point here = from;
-    for (std::size_t guard = 0; guard <= boxes.size(); ++guard) {
+    for (std::size_t guard = 0; guard <= boxes.size() && here.x.raw() < to.x.raw(); ++guard) {
         const Path ahead = leg(here, to);
         const auto first = first_hit(ahead, boxes, here.x.raw(), to.x.raw());
         if (!first) break;

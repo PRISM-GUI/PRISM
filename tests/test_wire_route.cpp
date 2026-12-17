@@ -126,3 +126,19 @@ TEST_CASE("with nothing in the way there is no lane") {
     const std::vector<Rect> none;
     CHECK(routed_wire(pt(0, 50), pt(500, 60), WireAxis::horizontal, none, margin).lanes.empty());
 }
+
+TEST_CASE("a wider card under the source, in its column, is gone round, not dropped through") {
+    const Rect wide = box(0, 100, 260, 60);
+    const std::vector<Rect> cards{wide};
+    const auto route = routed_wire(pt(200, 30), pt(340, 470), WireAxis::horizontal, cards, 12.f).path;
+    CHECK_FALSE(crosses(route, grown(wide, 11.5f)));
+    CHECK(route[1].y.raw() == doctest::Approx(30.f));   // it leaves its source level
+}
+
+TEST_CASE("a card at the target's entry: one lane, no repeated pass, the route ends at the target") {
+    const std::vector<Rect> cards{box(390, 40, 100, 20)};
+    const auto route = routed_wire(pt(0, 50), pt(400, 50), WireAxis::horizontal, cards, margin);
+    CHECK(route.lanes.size() <= 1);
+    CHECK(route.path.back() == pt(400, 50));
+    CHECK(route.path.size() < 80);
+}

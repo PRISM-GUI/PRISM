@@ -1136,3 +1136,16 @@ TEST_CASE("two links going round the same card run side by side, not on top of e
         heights.push_back(std::ranges::min_element(w.points, {}, [&](Point p) { return std::abs(p.x.raw() - centre); })->y.raw());
     CHECK(std::abs(heights[0] - heights[1]) >= 5.f);
 }
+
+TEST_CASE("the labels of two parallel links round a card cover neither the card nor each other") {
+    RowFixture f;
+    f.m.d.connect(f.m.a, f.m.c, {.label = "first"});
+    f.m.d.connect(f.m.a, f.m.c, {.label = "second"});
+    f.redraw();
+    const auto one = pill_behind(f, "first"), two = pill_behind(f, "second");
+    REQUIRE(one);
+    REQUIRE(two);
+    CHECK_FALSE(overlaps(*one, *two));
+    CHECK_FALSE(overlaps(*one, f.card("card mid")));
+    CHECK_FALSE(overlaps(*two, f.card("card mid")));
+}
