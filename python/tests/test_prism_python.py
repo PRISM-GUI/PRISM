@@ -7012,10 +7012,15 @@ def test_a_line_note_is_drawn_in_the_colour_of_its_tone():
 
 def test_quit_ends_a_windowed_run_as_closing_its_window_would():
     script = (
-        "import threading, prism\n"
+        "import threading, time, prism\n"
         "class M(prism.Model):\n"
         "    x = prism.field(0)\n"
-        "threading.Timer(0.5, prism.quit).start()\n"
+        # quit before the window is up does nothing, and a slow runner may take seconds to open it
+        "def keep_quitting():\n"
+        "    while True:\n"
+        "        time.sleep(0.2)\n"
+        "        prism.quit()\n"
+        "threading.Thread(target=keep_quitting, daemon=True).start()\n"
         "prism.run(M(), title='quit me')\n"
         "print('returned')\n"
     )
