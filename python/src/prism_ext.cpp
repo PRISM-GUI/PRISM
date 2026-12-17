@@ -1433,6 +1433,22 @@ static void bind_app(nb::module_& m) {
         }
         g_headless_cv.notify_all();
     });
+    m.def("quit", []() {
+        {
+            std::lock_guard<std::mutex> lk(g_headless_cv_mutex);
+            g_headless_quit_requested.store(true, std::memory_order_release);
+        }
+        g_headless_cv.notify_all();
+        (void)try_post_any_thread([] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->close_main_window();
+        });
+    }, "Any thread. Ends the running app as closing its main window would: run() returns. "
+       "Without a running app, does nothing.");
     // Test helper: the tooltips of the widgets the model's view builds, in layout order.
     m.def("_tooltips", [](PyModel& model) {
         // A second tree over a model an app is driving would race the logic thread.

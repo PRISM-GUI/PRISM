@@ -118,6 +118,7 @@ from ._prism_ext import (
     _set_clipboard_text,
     _is_running,
     _request_quit,
+    quit,
     _set_error_handler,
 )
 
@@ -259,6 +260,7 @@ __all__ = [
     "settings_dir",
     "on_file_drop",
     "run",
+    "quit",
     "project_template_dir",
     "headless",
     "App",

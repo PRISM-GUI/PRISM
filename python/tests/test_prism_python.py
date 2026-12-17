@@ -7008,3 +7008,37 @@ def test_a_line_note_is_drawn_in_the_colour_of_its_tone():
     colours = dict(prism._text_colors(m))
     assert colours["boom"] == colours["row"]
     assert colours["plain"] != colours["boom"]
+
+
+def test_quit_ends_a_windowed_run_as_closing_its_window_would():
+    script = (
+        "import threading, prism\n"
+        "class M(prism.Model):\n"
+        "    x = prism.field(0)\n"
+        "threading.Timer(0.5, prism.quit).start()\n"
+        "prism.run(M(), title='quit me')\n"
+        "print('returned')\n"
+    )
+    env = dict(os.environ, SDL_VIDEO_DRIVER="offscreen")
+    done = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "returned" in done.stdout
+
+
+def test_quit_ends_a_headless_run():
+    class M(Model):
+        x = field(0)
+
+    with prism.headless(M(), timeout=30) as app:
+        prism.quit()
+        app.wait_until(lambda: not app.is_running, timeout=5)
+
+
+def test_quit_without_a_running_app_does_nothing_to_the_next_run():
+    class M(Model):
+        x = field(0)
+
+    prism.quit()
+    with prism.headless(M(), timeout=30) as app:
+        app.wait_until(lambda: app.is_running, timeout=5)
+        assert app.is_running
