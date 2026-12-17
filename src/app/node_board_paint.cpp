@@ -3,6 +3,7 @@
 #include <numbers>
 #include <prism/app/widget_tree.hpp>
 #include <prism/nodes/wire_geometry.hpp>
+#include <prism/nodes/wire_route.hpp>
 #include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 #include <map>
 #include <vector>
 
@@ -157,6 +159,8 @@ struct LinkRun {
     nodes::LinkOptions opt;
     nodes::WireAxis axis;
     std::size_t rank, siblings;   // among the links of the same pair, in link order
+    std::vector<core::Point> path;   // drawn, labelled and hit: round the cards between its ends
+    std::vector<core::Rect> around;  // the other cards, which its label keeps off
 };
 
 bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
@@ -170,12 +174,24 @@ std::size_t parallel_rank(const std::vector<nodes::LinkRecord>& kept, std::size_
         std::ranges::count_if(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(i), [&](const auto& x) { return same_pair(x, kept[i]); }));
 }
 
+constexpr float route_margin = 12.f;   // how far a link stays from a card it goes round, at zoom 1
+
+// The rects of every card but the two a link joins: what its route goes round.
+std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& rects, nodes::NodeId from, nodes::NodeId to) {
+    std::vector<core::Rect> out;
+    for (const auto& [id, r] : rects)
+        if (id != from && id != to) out.push_back(r);
+    return out;
+}
+
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
-// (bottom to top when top_to_bottom), spread along each edge as `spread` says. A link to a card with no rect, or to its own, is left out.
+// (bottom to top when top_to_bottom), spread along each edge as `spread` says, round the other cards
+// (routed_wire). A link to a card with no rect, or to its own, is left out.
 // simplify: every link ranks against its card's other links on every paint, O(links * links); a
 // call graph of tens of links is nothing, but hundreds want the ranks kept until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::TidyDirection direction) {
+                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::TidyDirection direction,
+                               float scale) {
     const auto axis = direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
                                                                       : nodes::WireAxis::horizontal;
     std::vector<nodes::LinkRecord> kept;
@@ -189,9 +205,12 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
         const auto target_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.to), axis); };
         const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
-        out.push_back({l.id, on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
-                       on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)), l.weight, l.opt,
-                       axis, parallel_rank(kept, i), parallel_count(kept, i)});
+        const core::Point from = on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at));
+        const core::Point to = on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at));
+        auto around = in_the_way(rects, l.from, l.to);
+        auto path = nodes::routed_wire(from, to, axis, around, route_margin * scale);
+        out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
+                       std::move(path), std::move(around)});
     }
     return out;
 }
@@ -345,21 +364,34 @@ core::Point along(const std::vector<core::Point>& curve, float fraction) {
 // not stack; the first half of them go above (left to right) or left of (top to bottom) their wire, the
 // rest below or right of it, so a pill meets neither another nor the other wire.
 // simplify: a third parallel link's pill can still touch a neighbour's wire; only fans of two are clear.
+// The pill on one side of the wire at `at`: `before` is above it (left of it when stacked across a vertical wire).
+core::Rect pill_beside(core::Point at, core::Size box, float lift, bool across, bool before) {
+    if (across)
+        return {core::Point{core::X{before ? at.x.raw() - box.w.raw() - lift : at.x.raw() + lift},
+                            core::Y{at.y.raw() - box.h.raw() / 2.f}},
+                box};
+    return {core::Point{core::X{at.x.raw() - box.w.raw() / 2.f},
+                        core::Y{before ? at.y.raw() - box.h.raw() - lift : at.y.raw() + lift}},
+            box};
+}
+
+bool rects_overlap(const core::Rect& a, const core::Rect& b) {
+    return a.origin.x.raw() < b.origin.x.raw() + b.extent.w.raw() && b.origin.x.raw() < a.origin.x.raw() + a.extent.w.raw() &&
+           a.origin.y.raw() < b.origin.y.raw() + b.extent.h.raw() && b.origin.y.raw() < a.origin.y.raw() + a.extent.h.raw();
+}
+
+// A pill on its usual side moves to the other when it would cover a card the link goes round.
 core::Rect label_rect(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
     const float size = label_text_size * scale;
     const core::Size box{core::Width{ui::text_width(measurer, run.opt.label, size) + 2.f * label_pad_x * scale},
                          core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
-    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis));
-    const core::Point at = along(curve, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
+    const core::Point at = along(run.path, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
     const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
     const bool first_half = 2 * run.rank < run.siblings;
-    if (run.axis == nodes::WireAxis::vertical && run.siblings > 1)
-        return {core::Point{core::X{first_half ? at.x.raw() - box.w.raw() - lift : at.x.raw() + lift},
-                            core::Y{at.y.raw() - box.h.raw() / 2.f}},
-                box};
-    return {core::Point{core::X{at.x.raw() - box.w.raw() / 2.f},
-                        core::Y{first_half ? at.y.raw() - box.h.raw() - lift : at.y.raw() + lift}},
-            box};
+    const bool across = run.axis == nodes::WireAxis::vertical && run.siblings > 1;
+    const core::Rect usual = pill_beside(at, box, lift, across, first_half);
+    const bool covers = std::ranges::any_of(run.around, [&](const core::Rect& r) { return rects_overlap(usual, r); });
+    return covers ? pill_beside(at, box, lift, across, !first_half) : usual;
 }
 
 void draw_label(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t, Color text) {
@@ -386,7 +418,7 @@ Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
 
 // A selected link wins over its emphasis colour.
 void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float scale, const ui::Theme& t) {
-    const auto curve = nodes::polyline(nodes::wire_curve(run.from, run.to, run.axis));
+    const auto& curve = run.path;
     const float width = link_width(run.weight);
     const Color color = selected ? t.accent : link_color(run.opt.emphasis, t);
     const bool diamond = run.opt.head == nodes::LinkHead::diamond || run.opt.head == nodes::LinkHead::open_diamond;
@@ -399,7 +431,8 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects, nodes::DiagramBoard::direction(*parts.diagram));
+    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects, nodes::DiagramBoard::direction(*parts.diagram),
+                     parts.graph->view().zoom);
 }
 
 constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
@@ -503,6 +536,17 @@ std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std
     return out;
 }
 
+namespace {
+
+float distance_to_path(const std::vector<core::Point>& path, core::Point p) {
+    float best = std::numeric_limits<float>::max();
+    for (std::size_t i = 1; i < path.size(); ++i)
+        best = std::min(best, nodes::wire_detail::distance_to_segment(p, path[i - 1], path[i]));
+    return best;
+}
+
+} // namespace
+
 // A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
     const auto runs = link_runs(parts, rect_of);
@@ -512,7 +556,7 @@ std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::Boar
     std::optional<nodes::LinkId> best;
     float nearest = link_reach;
     for (const auto& run : runs)
-        if (const float d = nodes::distance_to(nodes::wire_curve(run.from, run.to, run.axis), p); d <= nearest) {
+        if (const float d = distance_to_path(run.path, p); d <= nearest) {
             nearest = d;
             best = run.id;
         }

@@ -1037,3 +1037,82 @@ TEST_CASE("a fit keeps every group frame in view, nested ones too") {
             }
     CHECK(frames == 2);
 }
+
+namespace {
+
+struct Row {
+    nodes::Diagram d;
+    nodes::CardId a = d.add({.title = "a", .at = P(20, 40), .tooltip = "card a"});
+    nodes::CardId mid = d.add({.title = "in the way", .at = P(260, 40), .tooltip = "card mid"});
+    nodes::CardId c = d.add({.title = "c", .at = P(560, 40), .tooltip = "card c"});
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+};
+
+struct RowFixture {
+    Row m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap = tree.build_snapshot(800, 600, 1);
+    uint64_t v = 1;
+    template <typename Cmd>
+    std::vector<Cmd> all() const {
+        std::vector<Cmd> out;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* x = std::get_if<Cmd>(&c)) out.push_back(*x);
+        return out;
+    }
+    void redraw() { snap = tree.build_snapshot(800, 600, ++v); }
+    Rect card(std::string_view tip) const {
+        for (auto& [id, r] : snap->geometry)
+            if (tree.tooltip_of(id) == tip) return r;
+        FAIL("no card " << tip);
+        return {};
+    }
+    void click(Point at) {
+        route_event(tree, snap.get(), MouseButton{at, buttons::left, true, 0, 1});
+        redraw();
+        route_event(tree, snap.get(), MouseButton{at, buttons::left, false, 0, 1});
+        redraw();
+    }
+};
+
+bool strictly_in(Rect r, Point p) {
+    return p.x.raw() > r.origin.x.raw() && p.x.raw() < r.origin.x.raw() + r.extent.w.raw() &&
+           p.y.raw() > r.origin.y.raw() && p.y.raw() < r.origin.y.raw() + r.extent.h.raw();
+}
+
+} // namespace
+
+TEST_CASE("a link that skips a card goes round it") {
+    RowFixture f;
+    f.m.d.connect(f.m.a, f.m.c);
+    f.redraw();
+    const Rect mid = f.card("card mid");
+    const auto wires = f.all<render::Polyline>();
+    REQUIRE(wires.size() == 1);
+    for (const auto& p : wires[0].points) CHECK_FALSE(strictly_in(mid, p));
+}
+
+TEST_CASE("the label of a link that skips a card is not drawn over it") {
+    RowFixture f;
+    f.m.d.connect(f.m.a, f.m.c, {.label = "skips"});
+    f.redraw();
+    const auto pill = pill_behind(f, "skips");
+    REQUIRE(pill);
+    CHECK_FALSE(overlaps(*pill, f.card("card mid")));
+}
+
+TEST_CASE("a click on the part of a link that goes round a card selects the link") {
+    RowFixture f;
+    const auto id = f.m.d.connect(f.m.a, f.m.c);
+    f.redraw();
+    const Rect mid = f.card("card mid");
+    const float centre = mid.origin.x.raw() + mid.extent.w.raw() / 2.f;
+    const auto wires = f.all<render::Polyline>();
+    REQUIRE(wires.size() == 1);
+    const auto over_mid = std::ranges::min_element(wires[0].points, {}, [&](Point p) { return std::abs(p.x.raw() - centre); });
+    std::vector<nodes::LinkId> got;
+    f.m.d.on_link_click = [&](nodes::LinkId l) { got.push_back(l); };
+    f.click(*over_mid);
+    CHECK(got == std::vector{id});
+}
