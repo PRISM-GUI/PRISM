@@ -122,7 +122,8 @@ meson test -C builddir
   `diff_files = sdl3-headless-drivers.patch` (enables SDL's offscreen and dummy video drivers and its dummy audio driver, and sets two flags
   the WrapDB port forgot: `HAVE_GCC_ATOMICS`, without which SDL emulates its atomics with a racy
   spinlock, and on Linux `SDL_THREAD_PTHREAD_RECURSIVE_MUTEX`, without which TSAN sees its mutexes
-  race);
+  race) and `sdl3-cocoa-dialog.patch` (the port built the unix file dialog on macOS, which fails
+  there; the `sdl_mac_file_dialog` test checks);
   check the line survives an update, or the SDL tests lose their display-free driver.
   `subprojects/nanobind.wrap` carries `diff_files = nanobind-cstdio.patch` (upstream's missing
   `<cstdio>`, which libc++ needs); drop it once a nanobind release includes it.

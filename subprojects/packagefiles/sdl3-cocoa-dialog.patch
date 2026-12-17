@@ -1,0 +1,17 @@
+--- a/src/dialog/cocoa/meson.build
++++ b/src/dialog/cocoa/meson.build
+@@ -1 +1 @@
+-sources += files()
++sources += files('SDL_cocoadialog.m')
+--- a/src/dialog/meson.build
++++ b/src/dialog/meson.build
+@@ -1,5 +1,9 @@
+ if host_machine.system() == 'windows'
+   subdir('windows')
++elif host_machine.system() == 'darwin'
++  # PRISM: SDL's own macOS dialog. The wrapdb port sent macOS to the unix one (portal or zenity),
++  # which fails on a Mac with "File dialog driver unsupported".
++  subdir('cocoa')
+ else
+   subdir('unix')
+ endif

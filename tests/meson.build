@@ -15,6 +15,16 @@ can_open_window = host_machine.system() != 'emscripten'
 # subprojects/packagefiles/sdl3-headless-drivers.patch).
 offscreen_env = environment({'SDL_VIDEODRIVER' : 'offscreen'})
 
+# On a Mac, SDL's file dialog must be its own Cocoa one, not the unix one (portal or zenity),
+# which can only fail there ("File dialog driver unsupported"). The wrapdb port built the unix
+# one: subprojects/packagefiles/sdl3-cocoa-dialog.patch. A real dialog would wait for a click,
+# so this checks which one went into the library.
+if host_machine.system() == 'darwin' and sdl3_dep.type_name() == 'internal'
+  test('sdl_mac_file_dialog', find_program('sh'),
+    args : ['-c', 'nm "$1" > /dev/null && ! nm "$1" | grep -q SDL_Zenity_detect', 'sh',
+            subproject('sdl3').get_variable('sdl_lib')])
+endif
+
 doctest_dep = declare_dependency(
   dependencies : dependency('doctest', fallback : ['doctest', 'doctest_dep']),
   compile_args : cpp.get_supported_arguments(doctest_clang_args),
