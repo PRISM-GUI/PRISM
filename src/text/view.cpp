@@ -488,6 +488,9 @@ void View::draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLay
     }
 }
 
+// simplify: every change is scanned for each drawn block, so drawing costs blocks x changes; a
+// review shows a few dozen changes at most. Upgrade to a binary search over the changes sorted by
+// first line when a file has thousands.
 std::optional<render::Color> View::change_tint(std::size_t i, const ui::Theme& theme) const {
     if (!doc_.line_changes_tinted()) return std::nullopt;
     for (const LineChange& c : doc_.line_changes()) {
