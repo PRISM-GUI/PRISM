@@ -6330,7 +6330,9 @@ def test_set_line_changes_tint():
     with prism.headless(m):
         m.doc.set_line_changes([(0, 1, "added")], tint=True)
         assert m.doc.line_changes == [(0, 1, "added")]
+        assert m.doc.line_changes_tinted is True
         m.doc.set_line_changes([(0, 1, "added")])
+        assert m.doc.line_changes_tinted is False
 
 
 def test_document_gutter_marks_are_read_back_and_edits_are_observed():
