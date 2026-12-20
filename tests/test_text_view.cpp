@@ -5,7 +5,9 @@
 
 #include <prism/text/view.hpp>
 
+#include <cctype>
 #include <string>
+#include <vector>
 #include <variant>
 
 using namespace prism;
@@ -411,4 +413,61 @@ TEST_CASE("a removed row is drawn in the deleted colour") {
     for (const auto& c : dl.commands)
         if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "x") found = t->color == theme.line_deleted;
     CHECK(found);
+}
+
+TEST_CASE("scrolled into the phantom rows after the last block, first and last drawn agree") {
+    Document doc{"a\nb\nc\nd"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const core::Size small{core::Width{400}, core::Height{40}};
+    render::DrawList dl;
+    view.draw(dl, small, theme);
+    doc.set_phantom_lines({{4, PhantomKind::removed, std::vector<std::string>(30, "x"), 0}});
+    view.scroll = core::DY{10000.f};
+    render::DrawList later;
+    view.draw(later, small, theme);
+    CHECK(view.first_drawn() == 3);
+    CHECK(view.last_drawn() == view.first_drawn());
+}
+
+TEST_CASE("reveal going up brings the phantom rows above the block into sight too") {
+    PhantomRig r{true};
+    r.phantoms({two_removed});
+    r.view.scroll = core::DY{100.f};
+    r.view.reveal({1, 0});
+    CHECK(r.view.scroll.raw() == doctest::Approx(21.f));
+}
+
+TEST_CASE("without wrapping, phantom rows scroll sideways with the text") {
+    Document doc{std::string(100, 'w') + "\nb"};
+    doc.set_phantom_lines({{1, PhantomKind::removed, {"x", "y"}, 0}});
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0}};
+    const auto origin_of = [&](std::string_view word) {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        for (const auto& c : dl.commands)
+            if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == word) return t->origin;
+        return core::Point{core::X{-1e6f}, core::Y{-1e6f}};
+    };
+    const core::Point x0 = origin_of("x");
+    const core::Point y0 = origin_of("y");
+    CHECK(y0.y.raw() - x0.y.raw() == doctest::Approx(21.f));
+    view.scroll_sideways(30.f);
+    CHECK(origin_of("x").x.raw() == doctest::Approx(x0.x.raw() - 30.f));
+}
+
+TEST_CASE("line numbers skip phantom rows and a numbered block keeps its number") {
+    Document doc{"a\nb\nc"};
+    doc.set_phantom_lines({two_removed});
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<std::string> numbers;
+    float two_y = -1.f;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && !t->text.empty() && std::isdigit(static_cast<unsigned char>(t->text[0]))) {
+            numbers.push_back(t->text);
+            if (t->text == "2") two_y = t->origin.y.raw();
+        }
+    CHECK(numbers == std::vector<std::string>{"1", "2", "3"});
+    CHECK(two_y == doctest::Approx(view.caret_rect({1, 0}).origin.y.raw()));
 }

@@ -92,6 +92,12 @@ std::size_t phantom_rows_before(const std::vector<PhantomLine>& phantoms, std::s
     });
 }
 
+std::size_t phantom_rows_on(const std::vector<PhantomLine>& phantoms, std::size_t block) {
+    return std::ranges::fold_left(phantoms, std::size_t{0}, [&](std::size_t n, const PhantomLine& p) {
+        return n + (p.block == block ? phantom_row_count(p) : 0);
+    });
+}
+
 // One row of a phantom: which phantom, and which of its rows.
 struct PhantomRow {
     const PhantomLine* line;
@@ -117,7 +123,7 @@ float View::block_top(std::size_t i) const {
 }
 
 float View::text_top(std::size_t i) const {
-    return block_top(i) + phantom_line_h() * static_cast<float>(phantom_rows_at(doc_.phantom_lines(), i).size());
+    return block_top(i) + phantom_line_h() * static_cast<float>(phantom_rows_on(doc_.phantom_lines(), i));
 }
 
 float View::total_height() const { return text_top(doc_.size()); }
@@ -125,7 +131,8 @@ float View::total_height() const { return text_top(doc_.size()); }
 std::size_t View::block_at(float y) const {
     const auto blocks = std::views::iota(std::size_t{0}, doc_.size() + 1);
     const auto after = std::ranges::partition_point(blocks, [&](std::size_t i) { return block_top(i) <= y; });
-    return after == blocks.begin() ? 0 : *after - 1;
+    const auto past = static_cast<std::size_t>(after - blocks.begin());
+    return past == 0 ? 0 : past - 1;
 }
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
@@ -296,6 +303,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     std::size_t i = block_at(scroll.raw());
     float y = block_top(i);
     first_drawn_ = std::min(i, doc_.size() - 1);
+    last_drawn_ = first_drawn_;
     // Without wrapping the text column scrolls sideways under a fixed gutter: it is drawn in a
     // clip of its own, whose origin (DrawList::clip_push translates) dx takes back out.
     const float column = pad + gutter_;
@@ -495,24 +503,25 @@ std::vector<float> View::header_starts(const PhantomLine& header) const {
 void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::size_t row, float y, float width,
                             const ui::Theme& theme) const {
     const float h = phantom_line_h();
+    const float left = phantom_left();
     if (p.kind == PhantomKind::removed) {
         const render::Color red = theme.line_deleted;
         dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, 40));
         const std::string& text = p.rows[row];
-        dl.text(text, Point{X{0.f}, Y{y}}, style_.size, red, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
+        dl.text(text, Point{X{left}, Y{y}}, style_.size, red, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
         const float w = ui::text_width(style_.measurer, text, style_.size, style_.family);
-        dl.filled_rect(Rect{Point{X{0.f}, Y{y + 0.5f * h}}, Size{Width{w}, Height{1.f}}}, red);
+        dl.filled_rect(Rect{Point{X{left}, Y{y + 0.5f * h}}, Size{Width{w}, Height{1.f}}}, red);
         return;
     }
     const float size = phantom_small();
     const float text_y = y + 0.5f * (h - ui::line_height(style_.measurer, size, render::FontRole::Ui));
     const std::vector<float> starts = header_starts(p);
     for (std::size_t k = 0; k < p.rows.size(); ++k) {
-        dl.text(p.rows[k], Point{X{starts[k]}, Y{text_y}}, size, theme.line_note, 0.f, render::TextAnchor::TopLeft,
+        dl.text(p.rows[k], Point{X{left + starts[k]}, Y{text_y}}, size, theme.line_note, 0.f, render::TextAnchor::TopLeft,
                 render::FontStyle{render::FontRole::Ui});
         if (k + 1 == p.rows.size()) break;
         const float word_w = ui::text_width(style_.measurer, p.rows[k], size, render::FontRole::Ui);
-        dl.text(std::string{header_separator}, Point{X{starts[k] + word_w}, Y{text_y}}, size, theme.line_note, 0.f,
+        dl.text(std::string{header_separator}, Point{X{left + starts[k] + word_w}, Y{text_y}}, size, theme.line_note, 0.f,
                 render::TextAnchor::TopLeft, render::FontStyle{render::FontRole::Ui});
     }
 }
@@ -538,7 +547,7 @@ std::optional<PhantomHit> View::phantom_at(Point p) {
     if (row < 0.f || row >= static_cast<float>(rows.size())) return std::nullopt;
     const PhantomRow& at = rows[static_cast<std::size_t>(row)];
     if (at.line->kind != PhantomKind::header) return std::nullopt;
-    const float x = p.x.raw() - options_.padding - gutter_;
+    const float x = p.x.raw() - options_.padding - gutter_ - phantom_left();
     const std::vector<float> starts = header_starts(*at.line);
     for (std::size_t k = 0; k < starts.size(); ++k) {
         const float w = ui::text_width(style_.measurer, at.line->rows[k], phantom_small(), render::FontRole::Ui);
@@ -855,7 +864,8 @@ void View::reveal(Position p) {
         else if (x + 2.f > scroll_x.raw() + text_w_) scroll_x = DX{x + 2.f - text_w_};
     }
     const float top = text_top(p.block) + line.y;
-    if (top < scroll.raw()) scroll = DY{top};
+    const bool first_line = &line == &l.lines.front();
+    if (top < scroll.raw()) scroll = DY{first_line ? block_top(p.block) : top};
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
 }
 

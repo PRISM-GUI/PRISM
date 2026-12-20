@@ -131,6 +131,7 @@ public:
     [[nodiscard]] Document& document() { return doc_; }
     [[nodiscard]] const ViewOptions& options() const { return options_; }
     [[nodiscard]] std::size_t first_drawn() const { return first_drawn_; }
+    [[nodiscard]] std::size_t last_drawn() const { return last_drawn_; }
     [[nodiscard]] std::size_t laid_out() const { return cache_.size(); }      // blocks in the cache
     [[nodiscard]] std::uint64_t layouts_made() const { return layouts_made_; }  // ever, for tests
 
@@ -219,6 +220,7 @@ private:
     float total_height() const;
     std::size_t block_at(float y) const;   // the block whose rows (phantoms included) hold y
     float phantom_line_h() const;
+    float phantom_left() const { return options_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text
     float phantom_small() const { return 0.85f * style_.size; }
     std::vector<float> header_starts(const PhantomLine& header) const;   // each word's left, in the row
     void draw_phantoms(render::DrawList& dl, std::size_t i, float top, float width, const ui::Theme& theme, float dx) const;
