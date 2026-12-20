@@ -172,6 +172,9 @@ using GutterHoverSource = std::function<std::string(const Document&, std::size_t
 // A press on a block's line-number gutter (an editor with line numbers): a debugger toggles a
 // breakpoint. The press does not move the caret.
 using GutterClick = std::function<void(const Document&, std::size_t block)>;
+// A press on a word of a phantom header (Document::set_phantom_lines): the header's tag and the
+// word's index in its rows. The press does not move the caret.
+using PhantomClick = std::function<void(std::int64_t tag, std::size_t word)>;
 // A click on a link span (Style::link) of an editor with this set: the app follows the target, say
 // by opening a file at a line. The click does not move the caret; a drag over a link selects.
 using LinkClick = std::function<void(const Document&, const std::string& target)>;
@@ -341,6 +344,8 @@ public:
 
     void set_gutter_click(GutterClick fn) { gutter_click_ = std::move(fn); }
     [[nodiscard]] const GutterClick& gutter_click() const { return gutter_click_; }
+    void set_phantom_click(PhantomClick fn) { phantom_click_ = std::move(fn); }
+    [[nodiscard]] const PhantomClick& phantom_click() const { return phantom_click_; }
     void set_link_click(LinkClick fn) { link_click_ = std::move(fn); }
     [[nodiscard]] const LinkClick& link_click() const { return link_click_; }
     // Breakpoint dots, moved by edits like the marks; and the line a debugger is paused on: shaded
@@ -410,6 +415,7 @@ private:
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};
+    PhantomClick phantom_click_{};
     LinkClick link_click_{};
     core::SenderHub<> marks_changed_;
     Completer completer_{};

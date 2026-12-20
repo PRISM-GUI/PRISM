@@ -32,6 +32,7 @@ struct SlotDocument : SlotBase {
     nb::object gutter_hover = nb::none();
     nb::object gutter_click = nb::none();
     nb::object link_click = nb::none();
+    nb::object phantom_click = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
@@ -40,6 +41,7 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_click.ptr()) visit(o, arg);
         if (PyObject* o = link_click.ptr()) visit(o, arg);
+        if (PyObject* o = phantom_click.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
@@ -47,6 +49,7 @@ struct SlotDocument : SlotBase {
         gutter_hover = nb::none();
         gutter_click = nb::none();
         link_click = nb::none();
+        phantom_click = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
@@ -54,6 +57,7 @@ struct SlotDocument : SlotBase {
         release_py_object_guarded(gutter_hover);
         release_py_object_guarded(gutter_click);
         release_py_object_guarded(link_click);
+        release_py_object_guarded(phantom_click);
     }
 };
 
@@ -69,6 +73,20 @@ using PyMark = std::tuple<std::size_t, std::size_t, std::size_t, std::string, st
 
 using PyLineChange = std::tuple<std::size_t, std::size_t, std::string>;
 constexpr std::array<std::string_view, 3> line_change_kinds{"added", "modified", "deleted"};
+
+using PyPhantomLine = std::tuple<std::size_t, std::string, std::vector<std::string>, std::int64_t>;
+constexpr std::array<std::string_view, 2> phantom_kinds{"removed", "header"};
+
+inline std::vector<prism::text::PhantomLine> phantom_lines_from(const std::vector<PyPhantomLine>& given) {
+    std::vector<prism::text::PhantomLine> out;
+    for (const auto& [block, name, rows, tag] : given) {
+        const auto at = std::ranges::find(phantom_kinds, name);
+        if (at == phantom_kinds.end())
+            throw nb::value_error(("unknown phantom kind \"" + name + "\" (expected removed or header)").c_str());
+        out.push_back({block, static_cast<prism::text::PhantomKind>(at - phantom_kinds.begin()), rows, tag});
+    }
+    return out;
+}
 
 inline std::vector<prism::text::LineChange> line_changes_from(const std::vector<PyLineChange>& given) {
     std::vector<prism::text::LineChange> out;
@@ -160,6 +178,24 @@ inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
         if (slot->gutter_click.is_none()) return;
         try {
             slot->gutter_click(block);
+        } catch (...) {
+            report_python_callback_error();
+        }
+    };
+}
+
+inline prism::text::PhantomClick python_phantom_click(SlotDocument* slot) {
+    return [slot](std::int64_t tag, std::size_t word) {
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire gil;
+        if (slot->phantom_click.is_none()) return;
+        try {
+            const auto& doc = slot->doc;
+            const auto& lines = doc.phantom_lines();
+            const auto at = std::ranges::find_if(lines, [tag](const auto& p) {
+                return p.kind == prism::text::PhantomKind::header && p.tag == tag;
+            });
+            slot->phantom_click(tag, at != lines.end() && word < at->rows.size() ? at->rows[word] : std::string{});
         } catch (...) {
             report_python_callback_error();
         }
@@ -471,10 +507,36 @@ struct BoundDocument {
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_marks(converted); });
     }
     // Any thread: posted. Lines changed since a reference, as the gutter's bars.
-    void set_line_changes(const std::vector<PyLineChange>& changes) {
+    void set_line_changes(const std::vector<PyLineChange>& changes, bool tint) {
         auto* d = &bound();
         auto converted = line_changes_from(changes);
-        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_line_changes(converted); });
+        list_op_dispatch(owner, [d, converted = std::move(converted), tint] { d->set_line_changes(converted, tint); });
+    }
+    bool line_changes_tinted() const {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->line_changes_tinted(); });
+    }
+    // Any thread: posted. Read-only rows shown above a block, moved by edits.
+    void set_phantom_lines(const std::vector<PyPhantomLine>& lines) {
+        auto* d = &bound();
+        auto converted = phantom_lines_from(lines);
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_phantom_lines(converted); });
+    }
+    std::vector<PyPhantomLine> phantom_lines() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyPhantomLine>>([d] {
+            std::vector<PyPhantomLine> out;
+            for (const auto& p : d->phantom_lines())
+                out.emplace_back(p.block, std::string(phantom_kinds[static_cast<std::size_t>(p.kind)]), p.rows, p.tag);
+            return out;
+        });
+    }
+    void set_phantom_click(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_phantom_click(): document handle is not bound to a Model");
+        slot->phantom_click = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_phantom_click(python_phantom_click(slot)); });
     }
     std::vector<PyLineChange> line_changes() const {
         auto* d = &bound();

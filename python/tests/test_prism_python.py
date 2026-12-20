@@ -6283,6 +6283,56 @@ def test_document_gutter_click_marks_and_paused_line():
     m.doc.set_paused_line(None)
 
 
+def _phantom_model():
+    class M(Model):
+        doc = prism.document("one\ntwo\nthree")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    return M()
+
+
+def test_phantom_lines_round_trip():
+    """set_phantom_lines takes (block, kind, rows, tag) and phantom_lines gives the same back; an
+    unknown kind is a ValueError."""
+
+    m = _phantom_model()
+    with prism.headless(m):
+        given = [(1, "removed", ["gone"], 3), (2, "header", ["alpha", "beta"], 7)]
+        m.doc.set_phantom_lines(given)
+        assert m.doc.phantom_lines == given
+        with pytest.raises(ValueError):
+            m.doc.set_phantom_lines([(0, "nope", ["x"], 0)])
+
+
+def test_phantom_lines_follow_an_edit():
+    m = _phantom_model()
+    with prism.headless(m):
+        m.doc.set_phantom_lines([(1, "removed", ["gone"], 3)])
+        m.doc.replace((0, 0), (0, 0), "zero\n")
+        assert m.doc.phantom_lines == [(2, "removed", ["gone"], 3)]
+
+
+def test_phantom_click_reports_the_word():
+    """A press on a header word calls set_phantom_click(fn(tag, word)) with the word's text."""
+
+    clicked = []
+    m = _phantom_model()
+    m.doc.set_phantom_lines([(1, "header", ["alpha", "beta"], 7)])
+    m.doc.set_phantom_click(lambda tag, word: clicked.append((tag, word)))
+    prism._click(m, "beta")
+    assert clicked == [(7, "beta")]
+
+
+def test_set_line_changes_tint():
+    m = _phantom_model()
+    with prism.headless(m):
+        m.doc.set_line_changes([(0, 1, "added")], tint=True)
+        assert m.doc.line_changes == [(0, 1, "added")]
+        m.doc.set_line_changes([(0, 1, "added")])
+
+
 def test_document_gutter_marks_are_read_back_and_edits_are_observed():
     """doc.gutter_marks() reads the dots; an edit that moves one calls observe_gutter_marks(fn),
     the app's own set_gutter_marks does not."""

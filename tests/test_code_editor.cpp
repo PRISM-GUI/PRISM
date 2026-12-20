@@ -524,6 +524,37 @@ TEST_CASE("a press on the gutter reports its line and leaves the caret alone; a 
     CHECK(ed.caret().block == 1);
 }
 
+TEST_CASE("a click on a header word calls the phantom click with its tag and word; the caret stays") {
+    Document doc{"first\nsecond"};
+    doc.set_phantom_lines({PhantomLine{1, PhantomKind::header, {"alpha", "beta"}, 7}});
+    std::vector<std::pair<std::int64_t, std::size_t>> clicked;
+    doc.set_phantom_click([&](std::int64_t tag, std::size_t word) { clicked.emplace_back(tag, word); });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const float header_y = ed.view.caret_rect({0, 0}).origin.y.raw() + 21.f + 10.f;
+    const auto press = [&](float x, float y) {
+        return ed.handle(input::MouseButton{core::Point{core::X{x}, core::Y{y}}, input::buttons::left, true}, nullptr);
+    };
+
+    CHECK(press(10.f, header_y));
+    CHECK(clicked == std::vector<std::pair<std::int64_t, std::size_t>>{{7, 0}});
+    CHECK(ed.caret() == Position{0, 0});
+    CHECK(ed.selection().empty());
+
+    float second_word_x = 10.f;
+    while (second_word_x < 400.f && !(ed.view.phantom_at({core::X{second_word_x}, core::Y{header_y}}) &&
+                                      ed.view.phantom_at({core::X{second_word_x}, core::Y{header_y}})->word == 1))
+        second_word_x += 4.f;
+    (void)press(second_word_x, header_y);
+    CHECK(clicked.size() == 2);
+    CHECK(clicked.back() == std::pair<std::int64_t, std::size_t>{7, 1});
+
+    (void)press(10.f, ed.view.caret_rect({1, 0}).origin.y.raw() + 2.f);   // plain text: the caret moves
+    CHECK(clicked.size() == 2);
+    CHECK(ed.caret().block == 1);
+}
+
 TEST_CASE("a press on the gutter below the last line, or a double click, is not a toggle") {
     Document doc{"first\nsecond"};
     std::vector<std::size_t> clicked;
