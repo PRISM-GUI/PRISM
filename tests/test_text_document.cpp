@@ -461,3 +461,50 @@ TEST_CASE("a peer's format after an append that dropped the history leaves nothi
     CHECK_FALSE(doc.can_undo());
     CHECK(doc.text() == "two\nthree");
 }
+
+namespace {
+std::string lines(std::size_t n) {
+    std::string s;
+    for (std::size_t i = 0; i < n; ++i) s += (i ? "\nl" : "l") + std::to_string(i);
+    return s;
+}
+PhantomLine removed_at(std::size_t block) { return {block, PhantomKind::removed, {"gone"}, 7}; }
+}
+
+TEST_CASE("set_phantom_lines stores them, and an equal set is a no-op") {
+    Document doc{lines(5)};
+    int redraws = 0;
+    auto c = doc.on_marks_change().connect([&] { ++redraws; });
+    const std::vector<PhantomLine> phantoms{removed_at(2), {2, PhantomKind::header, {"a", "b"}, 9}};
+    doc.set_phantom_lines(phantoms);
+    CHECK(doc.phantom_lines() == phantoms);
+    CHECK(redraws == 1);
+    doc.set_phantom_lines(phantoms);
+    CHECK(redraws == 1);
+}
+
+TEST_CASE("test_phantoms_follow_edits") {
+    Document doc{lines(6)};
+    doc.set_phantom_lines({removed_at(3)});
+    doc.insert({1, 0}, "new\n");
+    CHECK(doc.phantom_lines()[0].block == 4);
+    doc.insert({4, 1}, "typed");
+    CHECK(doc.phantom_lines()[0].block == 4);
+}
+
+TEST_CASE("deleting a phantom's block moves it to the block that took its place") {
+    Document doc{lines(6)};
+    doc.set_phantom_lines({removed_at(3)});
+    doc.erase({{3, 0}, {4, 0}});
+    CHECK(doc.phantom_lines()[0].block == 3);
+    CHECK(doc[3].text == "l4");
+}
+
+TEST_CASE("test_phantom_after_last_block") {
+    Document doc{lines(3)};
+    doc.set_phantom_lines({removed_at(doc.size())});
+    doc.append({{"x", {}}, {"y", {}}});
+    CHECK(doc.phantom_lines()[0].block == doc.size());
+    doc.insert({doc.size() - 1, 1}, "\nz");
+    CHECK(doc.phantom_lines()[0].block == doc.size());
+}

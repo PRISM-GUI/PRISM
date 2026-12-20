@@ -138,6 +138,18 @@ struct LineNote {
     bool operator==(const LineNote&) const = default;
 };
 
+// Read-only rows drawn above a block (block == the block count: after the last one), outside the
+// text: no selection, no copy. A `removed` phantom shows lines gone from the text, one row each; a
+// `header` carries the words of a heading row. `tag` is the app's id, returned on a click.
+enum class PhantomKind : std::uint8_t { removed, header };
+struct PhantomLine {
+    std::size_t block = 0;
+    PhantomKind kind = PhantomKind::removed;
+    std::vector<std::string> rows;
+    std::int64_t tag = 0;
+    bool operator==(const PhantomLine&) const = default;
+};
+
 class Document;
 
 // What could go at the caret: a source lists candidates, the editor matches and shows them. When
@@ -345,6 +357,10 @@ public:
     // (the app sets them again, or clears them, when it edits or resumes).
     void set_line_notes(std::vector<LineNote> notes);
     [[nodiscard]] const std::vector<LineNote>& line_notes() const { return line_notes_; }
+    // Phantom rows above their blocks, several on one block in the order given. Unlike notes they
+    // follow edits as breakpoints do; one whose block an edit removed goes to the block that took its place.
+    void set_phantom_lines(std::vector<PhantomLine> phantoms);
+    [[nodiscard]] const std::vector<PhantomLine>& phantom_lines() const { return phantom_lines_; }
 
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
@@ -387,6 +403,7 @@ private:
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
     std::vector<LineNote> line_notes_;
+    std::vector<PhantomLine> phantom_lines_;
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};

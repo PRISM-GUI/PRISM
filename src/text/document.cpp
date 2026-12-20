@@ -129,6 +129,13 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
     return out;
 }
 
+std::vector<PhantomLine> shifted_phantom_lines(std::vector<PhantomLine> phantoms, std::size_t first,
+                                               std::size_t removed, std::size_t inserted, std::size_t survivor) {
+    for (PhantomLine& p : phantoms)
+        p.block = shifted_block(p.block, first, removed, inserted, survivor).value_or(first);
+    return phantoms;
+}
+
 // The survivor of a step once an edit (first, removed, inserted, survivor) lands inside it, or none
 // when the carried mark's line is gone, which starts a step of its own. A step names a survivor on
 // its several-block side only: after, when it replaced one block; before, when it left one.
@@ -153,7 +160,13 @@ void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::si
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
     const bool gutter_moved = gutter != gutter_marks_;
-    if (!gutter_moved && paused == paused_line_) return;
+    auto phantoms = shifted_phantom_lines(phantom_lines_, first, removed, inserted, survivor);
+    const bool phantoms_moved = phantoms != phantom_lines_;
+    phantom_lines_ = std::move(phantoms);
+    if (!gutter_moved && paused == paused_line_) {
+        if (phantoms_moved) marks_changed_.emit();
+        return;
+    }
     gutter_marks_ = std::move(gutter);
     paused_line_ = paused;
     marks_changed_.emit();
@@ -596,6 +609,12 @@ void Document::set_gutter_marks(std::vector<GutterMark> marks) {
 void Document::set_line_notes(std::vector<LineNote> notes) {
     if (notes == line_notes_) return;
     line_notes_ = std::move(notes);
+    marks_changed_.emit();
+}
+
+void Document::set_phantom_lines(std::vector<PhantomLine> phantoms) {
+    if (phantoms == phantom_lines_) return;
+    phantom_lines_ = std::move(phantoms);
     marks_changed_.emit();
 }
 
