@@ -1263,3 +1263,23 @@ TEST_CASE("a closed bar's query and toggles also survive the editor being made a
     CHECK(second.find_bar()->query.text == "widgat");
     CHECK(second.find_bar()->options.fuzzy);
 }
+
+TEST_CASE("Down from the line above a phantom goes to the next real line") {
+    Rig r{"one\ntwo\nthree"};
+    r.doc.set_phantom_lines({{1, PhantomKind::removed, {"gone", "too"}, 0}});
+    r.draw();
+    r.ed.set_caret({0, 1});
+    r.key(keys::down);
+    CHECK(r.ed.caret() == Position{1, 1});
+    r.key(keys::up);
+    CHECK(r.ed.caret() == Position{0, 1});
+}
+
+TEST_CASE("copy of a selection across phantoms holds only real text") {
+    Rig r{"one\ntwo\nthree"};
+    r.doc.set_phantom_lines({{1, PhantomKind::removed, {"gone"}, 0}, {2, PhantomKind::header, {"h"}, 1}});
+    r.draw();
+    r.key(keys::a, mods::ctrl);
+    r.key(keys::c, mods::ctrl);
+    CHECK(r.clip.text == "one\ntwo\nthree");
+}

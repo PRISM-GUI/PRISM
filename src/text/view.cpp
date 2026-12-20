@@ -3,9 +3,11 @@
 #include <algorithm>
 #include <cmath>
 #include <numeric>
+#include <ranges>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -77,7 +79,54 @@ render::Color mark_color(const ui::Theme& theme, MarkKind kind) {
     }
     return theme.error;
 }
+
+std::size_t phantom_row_count(const PhantomLine& p) {
+    return p.kind == PhantomKind::header ? 1 : p.rows.size();
+}
+
+// simplify: the phantoms are scanned at each call; an app shows a few dozen at most. Upgrade to
+// a prefix table over the sorted blocks when a review shows thousands.
+std::size_t phantom_rows_before(const std::vector<PhantomLine>& phantoms, std::size_t block) {
+    return std::ranges::fold_left(phantoms, std::size_t{0}, [&](std::size_t n, const PhantomLine& p) {
+        return n + (p.block < block ? phantom_row_count(p) : 0);
+    });
+}
+
+// One row of a phantom: which phantom, and which of its rows.
+struct PhantomRow {
+    const PhantomLine* line;
+    std::size_t row;
+};
+
+std::vector<PhantomRow> phantom_rows_at(const std::vector<PhantomLine>& phantoms, std::size_t block) {
+    std::vector<PhantomRow> rows;
+    for (const PhantomLine& p : phantoms)
+        if (p.block == block)
+            for (std::size_t r = 0; r < phantom_row_count(p); ++r) rows.push_back({&p, r});
+    return rows;
+}
+
+constexpr std::string_view header_separator = "  \u00b7  ";
 } // namespace
+
+float View::phantom_line_h() const { return ui::line_height(style_.measurer, style_.size, style_.family); }
+
+float View::block_top(std::size_t i) const {
+    const auto& phantoms = doc_.phantom_lines();
+    return heights_.prefix(i).height + phantom_line_h() * static_cast<float>(phantom_rows_before(phantoms, i));
+}
+
+float View::text_top(std::size_t i) const {
+    return block_top(i) + phantom_line_h() * static_cast<float>(phantom_rows_at(doc_.phantom_lines(), i).size());
+}
+
+float View::total_height() const { return text_top(doc_.size()); }
+
+std::size_t View::block_at(float y) const {
+    const auto blocks = std::views::iota(std::size_t{0}, doc_.size() + 1);
+    const auto after = std::ranges::partition_point(blocks, [&](std::size_t i) { return block_top(i) <= y; });
+    return after == blocks.begin() ? 0 : *after - 1;
+}
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap};
@@ -128,7 +177,7 @@ void View::reset_heights() {
 // removed above its top, up by what they took (and down by what replaced them) so the same text
 // stays in sight, or to where they began when the text in sight was among them.
 float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
-    if (at_end) return heights_.total().height;
+    if (at_end) return total_height();
     if (r.count == 0 || r.top >= scroll.raw()) return scroll.raw();
     if (r.bottom > scroll.raw()) return r.top;
     return std::max(0.f, scroll.raw() - (r.bottom - r.top) + inserted_h);
@@ -148,7 +197,7 @@ void View::follow(const Change& c) {
 }
 
 View::Tail View::tail_before(const Change& c) const {
-    const float old_total = heights_.total().height;
+    const float old_total = total_height();
     return {Removed{c.removed, block_top(c.first), block_top(c.first + c.removed)},
             viewport_h.raw() <= 0.f || scroll.raw() >= old_total - viewport_h.raw() - 0.5f};
 }
@@ -228,7 +277,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     viewport_h = Height{std::max(0.f, size.h.raw() - 2.f * pad)};
     if (auto p = std::exchange(reveal_at_draw_, std::nullopt); p && p->block < doc_.size()) reveal(*p);
     const auto clamp_scroll = [&] {
-        content_h = Height{heights_.total().height};
+        content_h = Height{total_height()};
         scroll = DY{std::clamp(scroll.raw(), 0.f, std::max(0.f, content_h.raw() - viewport_h.raw()))};
     };
     if (options_.follow_tail && (pin_ || (at_bottom_ && scroll.raw() == drawn_scroll_))) pin_to_bottom();
@@ -244,17 +293,19 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     if (!options_.placeholder.empty() && doc_.size() == 1 && doc_[0].text.empty())
         dl.text(options_.placeholder, Point{X{pad + gutter_}, Y{pad}}, options_.size, theme.text_placeholder, 0.f,
                 render::TextAnchor::TopLeft, render::FontStyle{options_.family});
-    auto at = heights_.seek([](const Heights& h) { return h.height; }, scroll.raw());
-    std::size_t i = std::min(at.index, doc_.size() - 1);
-    float y = i == at.index ? at.before.height : heights_.prefix(i).height;
-    first_drawn_ = i;
+    std::size_t i = block_at(scroll.raw());
+    float y = block_top(i);
+    first_drawn_ = std::min(i, doc_.size() - 1);
     // Without wrapping the text column scrolls sideways under a fixed gutter: it is drawn in a
     // clip of its own, whose origin (DrawList::clip_push translates) dx takes back out.
     const float column = pad + gutter_;
     const float dx = options_.wrap ? 0.f : -column;
     if (!options_.wrap) dl.clip_push(Point{X{column}, Y{0}}, Size{Width{width}, size.h});
     std::vector<std::pair<std::size_t, float>> drawn;   // the blocks drawn, and their tops
-    for (; i < doc_.size() && y < scroll.raw() + viewport_h.raw(); ++i) {
+    for (; i <= doc_.size() && y < scroll.raw() + viewport_h.raw(); ++i) {
+        draw_phantoms(dl, i, pad + y - scroll.raw(), width, theme, dx);
+        y = text_top(i);
+        if (i == doc_.size()) break;
         const BlockLayout& l = layout(i);
         draw_block(dl, i, l, pad + y - scroll.raw(), width, theme, dx);
         drawn.emplace_back(i, pad + y - scroll.raw());
@@ -288,7 +339,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
 void View::pin_to_bottom() {
     float measured = 0.f;
     for (std::size_t i = doc_.size(); i-- > 0 && measured < viewport_h.raw();) measured += layout(i).height;
-    scroll = DY{heights_.total().height};   // clamp_scroll takes it back to the last screenful
+    scroll = DY{total_height()};   // clamp_scroll takes it back to the last screenful
 }
 
 // A block's number in the gutter, right-aligned against the text column; the caret's brighter.
@@ -427,6 +478,73 @@ void View::draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLay
                            c.kind == LineChangeKind::added ? theme.line_added : theme.line_modified);
         }
     }
+}
+
+std::vector<float> View::header_starts(const PhantomLine& header) const {
+    const float size = phantom_small();
+    const float gap = ui::text_width(style_.measurer, header_separator, size, render::FontRole::Ui);
+    std::vector<float> starts;
+    float x = 0.f;
+    for (const std::string& word : header.rows) {
+        starts.push_back(x);
+        x += ui::text_width(style_.measurer, word, size, render::FontRole::Ui) + gap;
+    }
+    return starts;
+}
+
+void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::size_t row, float y, float width,
+                            const ui::Theme& theme) const {
+    const float h = phantom_line_h();
+    if (p.kind == PhantomKind::removed) {
+        const render::Color red = theme.line_deleted;
+        dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, 40));
+        const std::string& text = p.rows[row];
+        dl.text(text, Point{X{0.f}, Y{y}}, style_.size, red, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
+        const float w = ui::text_width(style_.measurer, text, style_.size, style_.family);
+        dl.filled_rect(Rect{Point{X{0.f}, Y{y + 0.5f * h}}, Size{Width{w}, Height{1.f}}}, red);
+        return;
+    }
+    const float size = phantom_small();
+    const float text_y = y + 0.5f * (h - ui::line_height(style_.measurer, size, render::FontRole::Ui));
+    const std::vector<float> starts = header_starts(p);
+    for (std::size_t k = 0; k < p.rows.size(); ++k) {
+        dl.text(p.rows[k], Point{X{starts[k]}, Y{text_y}}, size, theme.line_note, 0.f, render::TextAnchor::TopLeft,
+                render::FontStyle{render::FontRole::Ui});
+        if (k + 1 == p.rows.size()) break;
+        const float word_w = ui::text_width(style_.measurer, p.rows[k], size, render::FontRole::Ui);
+        dl.text(std::string{header_separator}, Point{X{starts[k] + word_w}, Y{text_y}}, size, theme.line_note, 0.f,
+                render::TextAnchor::TopLeft, render::FontStyle{render::FontRole::Ui});
+    }
+}
+
+// The rows above block i, clipped at the text column's right edge (no wrapping).
+void View::draw_phantoms(render::DrawList& dl, std::size_t i, float top, float width, const ui::Theme& theme,
+                         float dx) const {
+    const auto rows = phantom_rows_at(doc_.phantom_lines(), i);
+    if (rows.empty()) return;
+    const float h = phantom_line_h();
+    const float column = options_.padding + gutter_ + dx;
+    dl.clip_push(Point{X{column}, Y{top}}, Size{Width{width}, Height{h * static_cast<float>(rows.size())}});
+    for (std::size_t k = 0; k < rows.size(); ++k)
+        draw_phantom_row(dl, *rows[k].line, rows[k].row, static_cast<float>(k) * h, width, theme);
+    dl.clip_pop();
+}
+
+std::optional<PhantomHit> View::phantom_at(Point p) {
+    const float y = p.y.raw() - options_.padding + scroll.raw();
+    const std::size_t i = block_at(y);
+    const auto rows = phantom_rows_at(doc_.phantom_lines(), i);
+    const float row = (y - block_top(i)) / phantom_line_h();
+    if (row < 0.f || row >= static_cast<float>(rows.size())) return std::nullopt;
+    const PhantomRow& at = rows[static_cast<std::size_t>(row)];
+    if (at.line->kind != PhantomKind::header) return std::nullopt;
+    const float x = p.x.raw() - options_.padding - gutter_;
+    const std::vector<float> starts = header_starts(*at.line);
+    for (std::size_t k = 0; k < starts.size(); ++k) {
+        const float w = ui::text_width(style_.measurer, at.line->rows[k], phantom_small(), render::FontRole::Ui);
+        if (x >= starts[k] && x < starts[k] + w) return PhantomHit{at.line->tag, k};
+    }
+    return std::nullopt;
 }
 
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
@@ -574,14 +692,15 @@ std::size_t View::line_of(const BlockLayout& l, std::size_t byte) {
 Position View::hit(Point p) {
     const float pad = options_.padding;
     const float y = std::max(0.f, p.y.raw() - pad + scroll.raw());
-    auto at = heights_.seek([](const Heights& h) { return h.height; }, y);
-    if (at.index >= doc_.size()) return doc_.end();
-    const BlockLayout& l = layout(at.index);
-    const float local = y - block_top(at.index);
+    const std::size_t i = block_at(y);
+    if (i >= doc_.size()) return doc_.end();
+    if (y < text_top(i)) return {i, 0};
+    const BlockLayout& l = layout(i);
+    const float local = y - text_top(i);
     std::size_t k = 0;
     while (k + 1 < l.lines.size() && l.lines[k + 1].y <= local) ++k;
     const float x = p.x.raw() - text_left(l);
-    return {at.index, text::byte_at(doc_[at.index], l.lines[k], x, style_)};
+    return {i, text::byte_at(doc_[i], l.lines[k], x, style_)};
 }
 
 float View::caret_x(Position p) {
@@ -594,7 +713,7 @@ Rect View::caret_rect(Position p) {
     const Line& line = l.lines[line_of(l, p.byte)];
     const float pad = options_.padding;
     const float x = text_left(l) + text::x_of(doc_[p.block], line, p.byte, style_);
-    const float y = pad + block_top(p.block) + line.y - scroll.raw();
+    const float y = pad + text_top(p.block) + line.y - scroll.raw();
     return Rect{Point{X{x}, Y{y}}, Size{Width{0.f}, Height{line.height}}};
 }
 
@@ -735,27 +854,27 @@ void View::reveal(Position p) {
         if (x < scroll_x.raw()) scroll_x = DX{x};
         else if (x + 2.f > scroll_x.raw() + text_w_) scroll_x = DX{x + 2.f - text_w_};
     }
-    const float top = block_top(p.block) + line.y;
+    const float top = text_top(p.block) + line.y;
     if (top < scroll.raw()) scroll = DY{top};
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
 }
 
 double View::line_at_top() {
-    auto at = heights_.seek([](const Heights& h) { return h.height; }, scroll.raw());
-    if (at.index >= doc_.size()) return static_cast<double>(doc_.size());
-    const float h = heights_[at.index];
-    const float into = scroll.raw() - block_top(at.index);
-    return static_cast<double>(at.index) + (h > 0.f ? std::clamp(into / h, 0.f, 1.f) : 0.f);
+    const std::size_t i = block_at(scroll.raw());
+    if (i >= doc_.size()) return static_cast<double>(doc_.size());
+    const float h = block_top(i + 1) - block_top(i);
+    const float into = scroll.raw() - block_top(i);
+    return static_cast<double>(i) + (h > 0.f ? std::clamp(into / h, 0.f, 1.f) : 0.f);
 }
 
 void View::scroll_to_line(double line) {
     line = std::clamp(line, 0.0, static_cast<double>(doc_.size()));
     const auto i = static_cast<std::size_t>(line);
     if (i >= doc_.size()) {
-        scroll = DY{heights_.total().height};   // the draw holds it at the end
+        scroll = DY{total_height()};   // the draw holds it at the end
         return;
     }
-    scroll = DY{block_top(i) + static_cast<float>(line - static_cast<double>(i)) * heights_[i]};
+    scroll = DY{block_top(i) + static_cast<float>(line - static_cast<double>(i)) * (block_top(i + 1) - block_top(i))};
 }
 
 double preview_line(const Document& preview, double line) {

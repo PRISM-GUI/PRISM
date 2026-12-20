@@ -44,6 +44,12 @@ struct PeerMark {
     bool operator==(const PeerMark&) const = default;
 };
 
+// A word of a phantom header under a point: the header's tag, and the word's index in its rows.
+struct PhantomHit {
+    std::int64_t tag;
+    std::size_t word;
+};
+
 class PRISM_SHARED_TYPE View {
 public:
     PRISM_SHARED_TYPE_TAG
@@ -111,6 +117,8 @@ public:
     [[nodiscard]] bool in_gutter(core::Point p) const { return gutter_ > 0.f && p.x.raw() < options_.padding + gutter_; }
     [[nodiscard]] bool below_text(core::Point p) const { return p.y.raw() - options_.padding + scroll.raw() >= content_h.raw(); }
     [[nodiscard]] core::Rect caret_rect(Position p);
+    // The header word under p, when p is on a phantom header row (Document::set_phantom_lines).
+    [[nodiscard]] std::optional<PhantomHit> phantom_at(core::Point p);
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
@@ -204,7 +212,18 @@ private:
     }
     void clamp_sideways();
     void draw_minimap(render::DrawList& dl, const ui::Theme& theme);
-    float block_top(std::size_t i) const { return heights_.prefix(i).height; }   // in content coordinates
+    // In content coordinates: where block i's phantom rows begin (its text follows them); block_top
+    // of the block count is where the phantom rows after the last block begin.
+    float block_top(std::size_t i) const;
+    float text_top(std::size_t i) const;
+    float total_height() const;
+    std::size_t block_at(float y) const;   // the block whose rows (phantoms included) hold y
+    float phantom_line_h() const;
+    float phantom_small() const { return 0.85f * style_.size; }
+    std::vector<float> header_starts(const PhantomLine& header) const;   // each word's left, in the row
+    void draw_phantoms(render::DrawList& dl, std::size_t i, float top, float width, const ui::Theme& theme, float dx) const;
+    void draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::size_t row, float y, float width,
+                          const ui::Theme& theme) const;
     static std::size_t line_of(const BlockLayout& l, std::size_t byte);
     // dx: what to add to x inside a clip whose origin is not the view's (the text column's).
     void draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,

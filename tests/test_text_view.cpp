@@ -334,3 +334,81 @@ TEST_CASE("an append before the first draw is laid out when it comes") {
     CHECK(view.content_h.raw() == doctest::Approx(21.f * 50));
     CHECK(view.scroll.raw() == doctest::Approx(view.content_h.raw() - view.viewport_h.raw()));
 }
+
+namespace {
+
+struct PhantomRig {
+    Document doc{"a\nb\nc"};
+    View view;
+    explicit PhantomRig(bool wrap)
+        : view{doc, {.family = render::FontRole::Mono, .wrap = wrap, .padding = 0}} {
+        draw();
+    }
+    void draw() {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+    }
+    void phantoms(std::vector<PhantomLine> p) {
+        doc.set_phantom_lines(std::move(p));
+        draw();
+    }
+    float top_of(std::size_t block) { return view.caret_rect({block, 0}).origin.y.raw(); }
+    core::Point at(float x, float y) { return {core::X{x}, core::Y{y}}; }
+};
+const PhantomLine two_removed{1, PhantomKind::removed, {"x", "y"}, 0};
+const PhantomLine heading{1, PhantomKind::header, {"alpha", "beta"}, 7};
+} // namespace
+
+TEST_CASE("block_top grows by the phantom rows above") {
+    for (const bool wrap : {true, false}) {
+        PhantomRig r{wrap};
+        CHECK(r.top_of(1) == doctest::Approx(21.f));
+        r.phantoms({two_removed, heading});
+        CHECK(r.top_of(0) == doctest::Approx(0.f));
+        CHECK(r.top_of(1) == doctest::Approx(21.f + 3 * 21.f));
+        CHECK(r.top_of(2) == doctest::Approx(42.f + 3 * 21.f));
+        CHECK(r.view.content_h.raw() == doctest::Approx(3 * 21.f + 3 * 21.f));
+    }
+}
+
+TEST_CASE("phantoms after the last block grow the total height") {
+    PhantomRig r{true};
+    r.phantoms({{3, PhantomKind::removed, {"x", "y"}, 0}});
+    CHECK(r.view.content_h.raw() == doctest::Approx(5 * 21.f));
+    CHECK(r.view.hit(r.at(5, 3 * 21.f + 10.f)) == r.doc.end());
+}
+
+TEST_CASE("hit on a phantom row gives its block's start") {
+    for (const bool wrap : {true, false}) {
+        PhantomRig r{wrap};
+        r.phantoms({two_removed});
+        CHECK(r.view.hit(r.at(50, 21.f + 10.f)) == Position{1, 0});
+        CHECK(r.view.hit(r.at(50, 21.f + 30.f)) == Position{1, 0});
+        CHECK(r.view.hit(r.at(0, 21.f + 42.f + 5.f)) == Position{1, 0});
+        CHECK(r.view.hit(r.at(50, 21.f + 42.f + 5.f)) == Position{1, 1});
+    }
+}
+
+TEST_CASE("phantom_at finds a header word and not a removed row") {
+    for (const bool wrap : {true, false}) {
+        PhantomRig r{wrap};
+        r.phantoms({heading, {2, PhantomKind::removed, {"gone"}, 3}});
+        CHECK(r.view.phantom_at(r.at(10, 21.f + 10.f)).value().tag == 7);
+        CHECK(r.view.phantom_at(r.at(10, 21.f + 10.f)).value().word == 0);
+        CHECK(r.view.phantom_at(r.at(100, 21.f + 10.f)).value().word == 1);
+        CHECK_FALSE(r.view.phantom_at(r.at(60, 21.f + 10.f)));   // in the separator
+        CHECK_FALSE(r.view.phantom_at(r.at(10, 21.f + 21.f + 21.f + 10.f)));   // block 1's own text row
+        CHECK_FALSE(r.view.phantom_at(r.at(10, 3 * 21.f + 10.f)));             // the removed row above block 2
+    }
+}
+
+TEST_CASE("a removed row is drawn in the deleted colour") {
+    PhantomRig r{true};
+    r.phantoms({two_removed});
+    render::DrawList dl;
+    r.view.draw(dl, window, theme);
+    bool found = false;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "x") found = t->color == theme.line_deleted;
+    CHECK(found);
+}
