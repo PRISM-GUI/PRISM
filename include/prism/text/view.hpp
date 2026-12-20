@@ -236,6 +236,7 @@ private:
     // A note after the last row of its line, clipped at the text column's right edge.
     void draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                          const ui::Theme& theme, float dx) const;
+    std::optional<render::Color> change_tint(std::size_t i, const ui::Theme& theme) const;
     void draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).

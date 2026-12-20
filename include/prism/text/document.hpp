@@ -365,7 +365,9 @@ public:
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
     // Changed lines, drawn as bars in a gutter; views repaint through on_marks_change.
-    void set_line_changes(std::vector<LineChange> changes);
+    // With tint, added and modified blocks also get a pale full-width background in their bar's colour.
+    void set_line_changes(std::vector<LineChange> changes, bool tint = false);
+    [[nodiscard]] bool line_changes_tinted() const { return line_changes_tinted_; }
     [[nodiscard]] const std::vector<LineChange>& line_changes() const { return line_changes_; }
     core::SenderHub<>& on_marks_change() { return marks_changed_; }
 
@@ -400,6 +402,7 @@ private:
     FindMemory find_memory_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;
+    bool line_changes_tinted_ = false;
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
     std::vector<LineNote> line_notes_;

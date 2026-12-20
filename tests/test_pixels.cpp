@@ -1573,3 +1573,75 @@ TEST_CASE("a grid paints its two cells in exactly its two halves, beside its col
 
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 1x") { check_span_covers_its_range_and_lane(1.f); }
 TEST_CASE("a span covers exactly its x range and its lane's rows, its label inside it, at 2x (HiDPI)") { check_span_covers_its_range_and_lane(2.f); }
+
+namespace {
+
+// A pixel in the text column, right of any text, in the middle of block k's row.
+const std::uint8_t* blank_in_row(const Frame& f, const core::Rect& row, int s) {
+    return f.at(f.w - 8 * s, static_cast<int>((row.origin.y.raw() + 0.5f * row.extent.h.raw()) * static_cast<float>(s)));
+}
+
+void check_tinted_line(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const std::vector<text::LineChange> added{text::LineChange{1, 1, text::LineChangeKind::added}};
+    const Frame plain = rig.render<ChangedLines>(tree, scale, "tint-plain");
+    model.doc.set_line_changes(added);
+    const Frame bar_only = rig.render<ChangedLines>(tree, scale, "tint-bar-only");
+    model.doc.set_line_changes(added, true);
+    const Frame tinted = rig.render<ChangedLines>(tree, scale, "tint-on");
+    const int s = device_scale(tinted);
+    const core::Rect row = model.shown->caret_rect({1, 0});
+    const core::Rect other = model.shown->caret_rect({0, 0});
+    INFO("scale " << scale);
+    CHECK(model.doc.line_changes_tinted());
+    CHECK_FALSE(bar_only.differs(plain, tinted.w - 8 * s,
+                                 static_cast<int>((row.origin.y.raw() + 0.5f * row.extent.h.raw()) * static_cast<float>(s)), 3));
+    const auto* t = blank_in_row(tinted, row, s);
+    const auto* p = blank_in_row(plain, row, s);
+    CHECK(t[1] > p[1] + 3);                                   // greener than before
+    CHECK(t[1] - p[1] > t[0] - p[0]);
+    CHECK(std::abs(t[1] - p[1]) < 60);                        // pale, not the bar's solid colour
+    const auto* o = blank_in_row(tinted, other, s);
+    const auto* op = blank_in_row(plain, other, s);
+    CHECK(std::abs(o[1] - op[1]) <= 1);                       // an unchanged line keeps its background
+}
+
+void check_removed_phantom_row(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const Frame plain = rig.render<ChangedLines>(tree, scale, "phantom-plain");
+    const core::Rect before = model.shown->caret_rect({2, 0});
+    model.doc.set_phantom_lines({text::PhantomLine{2, text::PhantomKind::removed, {"gone"}, 1}});
+    const Frame with = rig.render<ChangedLines>(tree, scale, "phantom-removed");
+    const int s = device_scale(with);
+    const core::Rect after = model.shown->caret_rect({2, 0});
+    const float line_h = model.shown->caret_rect({1, 0}).extent.h.raw();
+    INFO("scale " << scale);
+    CHECK(after.origin.y.raw() - before.origin.y.raw() >= line_h - 1.f);
+    const Color red = classic_dark_theme().line_deleted;
+    const int y0 = static_cast<int>(before.origin.y.raw() * static_cast<float>(s)) + s;
+    const int y1 = static_cast<int>(after.origin.y.raw() * static_cast<float>(s)) - s;
+    int reddish = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = 0; x < with.w; ++x) {
+            const auto* px = with.at(x, y);
+            reddish += px[0] > px[1] + 10 && px[0] > px[2] + 10;
+        }
+    CHECK(reddish > 0);
+    CHECK(pixels_near(with, red, 0, with.w, y0, y1, 90) > 0);
+    int changed_above = 0;
+    for (int y = 0; y < y0 - s; ++y)
+        for (int x = 0; x < with.w; ++x) changed_above += with.differs(plain, x, y, 10);
+    CHECK(changed_above == 0);                                // lines above it did not move
+}
+
+} // namespace
+
+TEST_CASE("a tinted added line has a background, an untinted one has none, at 1x") { check_tinted_line(1.f); }
+TEST_CASE("a tinted added line has a background, an untinted one has none, at 2x (HiDPI)") { check_tinted_line(2.f); }
+TEST_CASE("a removed phantom row is drawn between two real lines, at 1x") { check_removed_phantom_row(1.f); }
+TEST_CASE("a removed phantom row is drawn between two real lines, at 2x (HiDPI)") { check_removed_phantom_row(2.f); }
+

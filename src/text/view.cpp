@@ -488,6 +488,16 @@ void View::draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLay
     }
 }
 
+std::optional<render::Color> View::change_tint(std::size_t i, const ui::Theme& theme) const {
+    if (!doc_.line_changes_tinted()) return std::nullopt;
+    for (const LineChange& c : doc_.line_changes()) {
+        if (c.kind == LineChangeKind::deleted || i < c.first || i >= c.first + c.count) continue;
+        const render::Color bar = c.kind == LineChangeKind::added ? theme.line_added : theme.line_modified;
+        return render::Color::rgba(bar.r, bar.g, bar.b, 40);
+    }
+    return std::nullopt;
+}
+
 std::vector<float> View::header_starts(const PhantomLine& header) const {
     const float size = phantom_small();
     const float gap = ui::text_width(style_.measurer, header_separator, size, render::FontRole::Ui);
@@ -567,6 +577,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     if (doc_.paused_line() == i)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.paused_line);
     if (l.background) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *l.background);
+    if (const auto tint = change_tint(i, theme))
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
     if (l.quote_bar) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
     if (l.rule) dl.filled_rect(Rect{Point{X{left}, Y{top + l.height / 2.f}}, Size{Width{width}, Height{1.f}}}, theme.divider);
     if (l.header_rule) dl.filled_rect(Rect{Point{X{left}, Y{top + l.height - 1.f}}, Size{Width{width}, Height{1.f}}}, theme.divider);

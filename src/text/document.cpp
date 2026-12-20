@@ -626,9 +626,10 @@ void Document::set_paused_line(std::optional<std::size_t> block) {
     if (block) paused_reveal_.emit(*block);
 }
 
-void Document::set_line_changes(std::vector<LineChange> changes) {
-    if (changes == line_changes_) return;
+void Document::set_line_changes(std::vector<LineChange> changes, bool tint) {
+    if (changes == line_changes_ && tint == line_changes_tinted_) return;
     line_changes_ = std::move(changes);
+    line_changes_tinted_ = tint;
     marks_changed_.emit();
 }
 
