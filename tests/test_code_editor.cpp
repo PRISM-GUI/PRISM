@@ -528,7 +528,7 @@ TEST_CASE("a click on a header word calls the phantom click with its tag and wor
     Document doc{"first\nsecond"};
     doc.set_phantom_lines({PhantomLine{1, PhantomKind::header, {"alpha", "beta"}, 7}});
     std::vector<std::pair<std::int64_t, std::size_t>> clicked;
-    doc.set_phantom_click([&](std::int64_t tag, std::size_t word) { clicked.emplace_back(tag, word); });
+    doc.set_phantom_click([&](std::int64_t tag, std::size_t word, const std::string&) { clicked.emplace_back(tag, word); });
     Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
     render::DrawList dl;
     ed.view.draw(dl, window, theme);
@@ -553,6 +553,22 @@ TEST_CASE("a click on a header word calls the phantom click with its tag and wor
     (void)press(10.f, ed.view.caret_rect({1, 0}).origin.y.raw() + 2.f);   // plain text: the caret moves
     CHECK(clicked.size() == 2);
     CHECK(ed.caret().block == 1);
+}
+
+TEST_CASE("a double click on a header word runs the phantom click once and selects nothing") {
+    Document doc{"first\nsecond"};
+    doc.set_phantom_lines({PhantomLine{1, PhantomKind::header, {"alpha", "beta"}, 7}});
+    std::vector<std::string> clicked;
+    doc.set_phantom_click([&](std::int64_t, std::size_t, const std::string& text) { clicked.push_back(text); });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const float header_y = ed.view.caret_rect({0, 0}).origin.y.raw() + 21.f + 10.f;
+    for (const int clicks : {1, 2})
+        (void)ed.handle(input::MouseButton{core::Point{core::X{10.f}, core::Y{header_y}}, input::buttons::left, true, 0, static_cast<std::uint8_t>(clicks)},
+                        nullptr);
+    CHECK(clicked == std::vector<std::string>{"alpha"});
+    CHECK(ed.selection().empty());
 }
 
 TEST_CASE("a press on the gutter below the last line, or a double click, is not a toggle") {

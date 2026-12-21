@@ -185,17 +185,12 @@ inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
 }
 
 inline prism::text::PhantomClick python_phantom_click(SlotDocument* slot) {
-    return [slot](std::int64_t tag, std::size_t word) {
+    return [slot](std::int64_t tag, std::size_t, const std::string& text) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
         if (slot->phantom_click.is_none()) return;
         try {
-            const auto& doc = slot->doc;
-            const auto& lines = doc.phantom_lines();
-            const auto at = std::ranges::find_if(lines, [tag](const auto& p) {
-                return p.kind == prism::text::PhantomKind::header && p.tag == tag;
-            });
-            slot->phantom_click(tag, at != lines.end() && word < at->rows.size() ? at->rows[word] : std::string{});
+            slot->phantom_click(tag, text);
         } catch (...) {
             report_python_callback_error();
         }

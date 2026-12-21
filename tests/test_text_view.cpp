@@ -404,6 +404,38 @@ TEST_CASE("phantom_at finds a header word and not a removed row") {
     }
 }
 
+TEST_CASE("phantom_at follows a header scrolled sideways") {
+    Document doc{std::string(100, 'w') + "\nb"};
+    doc.set_phantom_lines({heading});
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    const auto point = [](float x) { return core::Point{core::X{x}, core::Y{31.f}}; };
+    float beta = 0.f;
+    while (beta < 300.f && !(view.phantom_at(point(beta)) && view.phantom_at(point(beta))->word == 1)) beta += 1.f;
+    REQUIRE(beta < 300.f);
+    view.scroll_sideways(30.f);
+    view.draw(dl, window, theme);
+    CHECK(view.phantom_at(point(beta - 30.f + 1.f)).value().word == 1);
+    CHECK(view.phantom_at(point(beta - 30.f + 1.f)).value().text == "beta");
+    CHECK_FALSE(view.phantom_at(point(beta - 30.f - 4.f)));   // the separator before beta
+}
+
+TEST_CASE("follow_tail keeps the bottom when phantom rows are above and at the end") {
+    Document doc{numbered_lines(100)};
+    doc.set_phantom_lines({{50, PhantomKind::header, {"a"}, 1}, {50, PhantomKind::removed, {"x", "y"}, 0},
+                           {100, PhantomKind::removed, {"z"}, 0}});
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    view.scroll = core::DY{view.content_h.raw() - view.viewport_h.raw()};
+    view.draw(dl, window, theme);
+    doc.append(Tail::lines(5));
+    view.draw(dl, window, theme);
+    CHECK(view.scroll.raw() == doctest::Approx(view.content_h.raw() - view.viewport_h.raw()));
+    CHECK(view.content_h.raw() == doctest::Approx(21.f * (105 + 4)));
+}
+
 TEST_CASE("a removed row is drawn in the deleted colour") {
     PhantomRig r{true};
     r.phantoms({two_removed});

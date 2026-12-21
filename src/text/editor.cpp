@@ -444,10 +444,12 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         dragging_map_ = true;
         return true;
     }
-    if (doc_.phantom_click() && b.clicks <= 1)
+    if (doc_.phantom_click())
         if (const auto hit = view.phantom_at(b.position)) {   // a header word: no caret, no selection
-            const PhantomClick click = doc_.phantom_click();   // a copy: the callback may replace itself
-            click(hit->tag, hit->word);
+            if (b.clicks <= 1) {
+                const PhantomClick click = doc_.phantom_click();   // a copy: the callback may replace itself
+                click(hit->tag, hit->word, hit->text);
+            }
             return true;
         }
     if (doc_.gutter_click() && view.in_gutter(b.position)) {   // a debugger's toggle: no caret, no selection

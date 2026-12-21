@@ -173,8 +173,8 @@ using GutterHoverSource = std::function<std::string(const Document&, std::size_t
 // breakpoint. The press does not move the caret.
 using GutterClick = std::function<void(const Document&, std::size_t block)>;
 // A press on a word of a phantom header (Document::set_phantom_lines): the header's tag and the
-// word's index in its rows. The press does not move the caret.
-using PhantomClick = std::function<void(std::int64_t tag, std::size_t word)>;
+// word's index in its rows and the word itself. The press does not move the caret.
+using PhantomClick = std::function<void(std::int64_t tag, std::size_t word, const std::string& text)>;
 // A click on a link span (Style::link) of an editor with this set: the app follows the target, say
 // by opening a file at a line. The click does not move the caret; a drag over a link selects.
 using LinkClick = std::function<void(const Document&, const std::string& target)>;

@@ -2,9 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <numeric>
-#include <ranges>
 #include <optional>
+#include <ranges>
 #include <span>
 #include <string>
 #include <string_view>
@@ -27,6 +28,12 @@ using core::Y;
 // simplify: the cache is dropped whole when it holds this many layouts (a long scroll), not
 // trimmed least-recently-used first. Upgrade when scrolling back shows the cost.
 constexpr std::size_t cache_cap = 4096;
+
+// Pale enough that the text on it keeps its contrast.
+constexpr std::uint8_t change_tint_alpha = 40;
+// Where, down a line's height, an underline sits and a strike-through runs.
+constexpr float underline_at = 0.85f;
+constexpr float strike_at = 0.5f;
 
 // The highlights lying on block i, found by bisection: they are sorted by where they begin and each
 // lies within one block (brackets, search hits), so a frame costs O(log n + hits on the line)
@@ -496,7 +503,7 @@ std::optional<render::Color> View::change_tint(std::size_t i, const ui::Theme& t
     for (const LineChange& c : doc_.line_changes()) {
         if (c.kind == LineChangeKind::deleted || i < c.first || i >= c.first + c.count) continue;
         const render::Color bar = c.kind == LineChangeKind::added ? theme.line_added : theme.line_modified;
-        return render::Color::rgba(bar.r, bar.g, bar.b, 40);
+        return render::Color::rgba(bar.r, bar.g, bar.b, change_tint_alpha);
     }
     return std::nullopt;
 }
@@ -519,11 +526,11 @@ void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::siz
     const float left = phantom_left();
     if (p.kind == PhantomKind::removed) {
         const render::Color red = theme.line_deleted;
-        dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, 40));
+        dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, change_tint_alpha));
         const std::string& text = p.rows[row];
         dl.text(text, Point{X{left}, Y{y}}, style_.size, red, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
         const float w = ui::text_width(style_.measurer, text, style_.size, style_.family);
-        dl.filled_rect(Rect{Point{X{left}, Y{y + 0.5f * h}}, Size{Width{w}, Height{1.f}}}, red);
+        dl.filled_rect(Rect{Point{X{left}, Y{y + strike_at * h}}, Size{Width{w}, Height{1.f}}}, red);
         return;
     }
     const float size = phantom_small();
@@ -564,7 +571,7 @@ std::optional<PhantomHit> View::phantom_at(Point p) {
     const std::vector<float> starts = header_starts(*at.line);
     for (std::size_t k = 0; k < starts.size(); ++k) {
         const float w = ui::text_width(style_.measurer, at.line->rows[k], phantom_small(), render::FontRole::Ui);
-        if (x >= starts[k] && x < starts[k] + w) return PhantomHit{at.line->tag, k};
+        if (x >= starts[k] && x < starts[k] + w) return PhantomHit{at.line->tag, k, at.line->rows[k]};
     }
     return std::nullopt;
 }
@@ -615,8 +622,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
             if (r.look.background) dl.filled_rect(Rect{Point{x, Y{line_top}}, Size{Width{r.width}, Height{line.height}}}, *r.look.background);
             dl.text(b.text.substr(r.begin, r.end - r.begin), Point{x, Y{run_top}}, r.look.size, r.look.color, 0.f,
                     render::TextAnchor::TopLeft, r.look.font);
-            if (r.look.underline) dl.filled_rect(Rect{Point{x, Y{run_top + 0.85f * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
-            if (r.look.strike) dl.filled_rect(Rect{Point{x, Y{run_top + 0.5f * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
+            if (r.look.underline) dl.filled_rect(Rect{Point{x, Y{run_top + underline_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
+            if (r.look.strike) dl.filled_rect(Rect{Point{x, Y{run_top + strike_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
         }
     }
     draw_line_notes(dl, i, l, top, width, theme, dx);

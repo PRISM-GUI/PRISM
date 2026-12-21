@@ -13,8 +13,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <optional>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -44,10 +44,11 @@ struct PeerMark {
     bool operator==(const PeerMark&) const = default;
 };
 
-// A word of a phantom header under a point: the header's tag, and the word's index in its rows.
+// A word of a phantom header under a point: the header's tag, the word's index in its rows and its text.
 struct PhantomHit {
     std::int64_t tag;
     std::size_t word;
+    std::string text;
 };
 
 class PRISM_SHARED_TYPE View {
@@ -221,7 +222,8 @@ private:
     std::size_t block_at(float y) const;   // the block whose rows (phantoms included) hold y
     float phantom_line_h() const;
     float phantom_left() const { return options_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text
-    float phantom_small() const { return 0.85f * style_.size; }
+    static constexpr float phantom_header_scale = 0.85f;   // header words: smaller than the text, so they read as a label
+    float phantom_small() const { return phantom_header_scale * style_.size; }
     std::vector<float> header_starts(const PhantomLine& header) const;   // each word's left, in the row
     void draw_phantoms(render::DrawList& dl, std::size_t i, float top, float width, const ui::Theme& theme, float dx) const;
     void draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::size_t row, float y, float width,

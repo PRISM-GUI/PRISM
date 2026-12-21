@@ -290,13 +290,13 @@ rows above a block: a `removed` phantom shows lines gone from the text, one row 
 `header` carries the words of a heading row (a file name, "Accept", "Reject"). Phantoms are not
 part of the text: not selected, not copied, and edits move them like gutter marks. `tag` is the
 app's id for the phantom. A press on a header word calls `set_phantom_click` with the tag and the
-word's index (Python gets the word's string); it moves no caret.
+word's index and its text (Python gets the text, not the index); it moves no caret.
 
 ```cpp
 doc.set_line_changes({{.first = 2, .count = 1, .kind = text::LineChangeKind::added}}, true);
 doc.set_phantom_lines({{.block = 2, .kind = text::PhantomKind::removed, .rows = {"old line"}, .tag = 1},
                        {.block = 0, .kind = text::PhantomKind::header, .rows = {"Accept", "Reject"}, .tag = 2}});
-doc.set_phantom_click([&](std::int64_t tag, std::size_t word) { if (tag == 2) word == 0 ? accept() : reject(); });
+doc.set_phantom_click([&](std::int64_t tag, std::size_t word, const std::string&) { if (tag == 2) word == 0 ? accept() : reject(); });
 ```
 
 From Python:

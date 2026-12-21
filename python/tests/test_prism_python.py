@@ -6325,6 +6325,18 @@ def test_phantom_click_reports_the_word():
     assert clicked == [(7, "beta")]
 
 
+def test_phantom_click_gives_the_word_of_the_header_pressed_when_tags_repeat():
+    """Two headers share a tag: a press on the second one's word gives that word, not the first header's."""
+
+    clicked = []
+    m = _phantom_model()
+    m.doc.set_phantom_lines([(1, "header", ["alpha", "beta"], 7), (2, "header", ["gamma", "delta"], 7)])
+    m.doc.set_phantom_click(lambda tag, word: clicked.append((tag, word)))
+    prism._click(m, "gamma")
+    prism._click(m, "delta")
+    assert clicked == [(7, "gamma"), (7, "delta")]
+
+
 def test_set_line_changes_tint():
     m = _phantom_model()
     with prism.headless(m):

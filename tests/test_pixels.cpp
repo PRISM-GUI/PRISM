@@ -1608,6 +1608,25 @@ void check_tinted_line(float scale) {
     CHECK(std::abs(o[1] - op[1]) <= 1);                       // an unchanged line keeps its background
 }
 
+void check_header_row_not_tinted(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const std::vector<text::LineChange> added{text::LineChange{1, 1, text::LineChangeKind::added}};
+    model.doc.set_phantom_lines({text::PhantomLine{1, text::PhantomKind::header, {"Accept"}, 1}});
+    model.doc.set_line_changes(added);
+    const Frame plain = rig.render<ChangedLines>(tree, scale, "header-plain");
+    model.doc.set_line_changes(added, true);
+    const Frame tinted = rig.render<ChangedLines>(tree, scale, "header-tinted");
+    const int s = device_scale(tinted);
+    const core::Rect text_row = model.shown->caret_rect({1, 0});
+    const core::Rect header_row{core::Point{text_row.origin.x, core::Y{text_row.origin.y.raw() - text_row.extent.h.raw()}},
+                                text_row.extent};
+    INFO("scale " << scale);
+    CHECK(blank_in_row(tinted, text_row, s)[1] > blank_in_row(plain, text_row, s)[1] + 3);   // the changed line is tinted
+    CHECK(std::abs(blank_in_row(tinted, header_row, s)[1] - blank_in_row(plain, header_row, s)[1]) <= 1);
+}
+
 void check_removed_phantom_row(float scale) {
     Rig rig;
     ChangedLines model;
@@ -1642,6 +1661,8 @@ void check_removed_phantom_row(float scale) {
 
 TEST_CASE("a tinted added line has a background, an untinted one has none, at 1x") { check_tinted_line(1.f); }
 TEST_CASE("a tinted added line has a background, an untinted one has none, at 2x (HiDPI)") { check_tinted_line(2.f); }
+TEST_CASE("a header row above a tinted line is not tinted, at 1x") { check_header_row_not_tinted(1.f); }
+TEST_CASE("a header row above a tinted line is not tinted, at 2x (HiDPI)") { check_header_row_not_tinted(2.f); }
 TEST_CASE("a removed phantom row is drawn between two real lines, at 1x") { check_removed_phantom_row(1.f); }
 TEST_CASE("a removed phantom row is drawn between two real lines, at 2x (HiDPI)") { check_removed_phantom_row(2.f); }
 
