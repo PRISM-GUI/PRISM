@@ -127,12 +127,25 @@ inline std::string shortcut_text(Shortcut s) {
     return out + shortcut_detail::key_name(s.key);
 }
 
+namespace shortcut_detail {
+// Alt held to type a character: AltGr (the right Alt alone; Windows adds a left Ctrl to it), and
+// on macOS Option without Cmd or Ctrl, which also moves by word.
+inline bool alt_types(std::uint16_t m) {
+    constexpr std::uint16_t left_alt = 0x0100;   // matches SDL_KMOD_LALT
+#ifdef __APPLE__
+    if (!(m & (input::mods::ctrl | input::mods::gui))) return true;
+#endif
+    return (m & left_alt) == 0;
+}
+} // namespace shortcut_detail
+
 // The keys a focused text widget keeps for itself, even when a menu item has the same
-// shortcut: typing (anything without Ctrl), and copy, cut, paste, undo, redo, select all,
-// moving or deleting by word. Function keys still reach the menus.
+// shortcut: typing (anything without Ctrl or Alt, and AltGr), and copy, cut, paste, undo, redo,
+// select all, moving or deleting by word. Function keys still reach the menus.
 inline bool text_widget_keeps(const input::KeyPress& kp) {
     namespace k = input::keys;
     if (kp.key >= k::f1 && kp.key <= k::f12) return false;
+    if (kp.mods & input::mods::alt) return shortcut_detail::alt_types(kp.mods);
     if (!input::mods::shortcut(kp.mods)) return true;
     switch (kp.key) {
     case k::a: case k::c: case k::v: case k::x: case k::y: case k::z:

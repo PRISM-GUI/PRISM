@@ -100,6 +100,42 @@ TEST_CASE("a text field keeps its editing keys; other shortcuts still reach the 
     CHECK(f.menu().chosen == std::optional<std::size_t>{1});
 }
 
+TEST_CASE("a menu's Alt shortcut works while typing, and types nothing") {
+    Fixture f;
+    constexpr std::uint16_t left_alt = 0x0100;   // SDL_KMOD_LALT
+    f.model.file.set({.title = "File", .items = {
+        {.text = "Keep", .shortcut = {keys::k, mods::ctrl | mods::alt}},
+        {.text = "Format", .shortcut = {keys::o, mods::alt | mods::shift}},
+        {.text = "Back", .shortcut = {keys::left, mods::ctrl | mods::alt}},
+    }});
+    f.frame();
+    f.tree.set_focused(f.ids[1]);   // the text field
+    f.key(keys::k, mods::ctrl | left_alt);
+    CHECK(f.menu().chosen == std::optional<std::size_t>{0});
+    route_event(f.tree, f.snap.get(), TextInput{"k"});   // some systems send the letter too
+    CHECK(f.model.editor.get().value.empty());
+    f.key(keys::left, mods::ctrl | left_alt);
+    CHECK(f.menu().chosen == std::optional<std::size_t>{2});
+    route_event(f.tree, f.snap.get(), TextInput{"x"});   // an arrow types nothing: this is a new input
+    CHECK(f.model.editor.get().value == "x");
+#ifndef __APPLE__   // Option+O types a character there
+    f.key(keys::o, left_alt | mods::shift);
+    CHECK(f.menu().chosen == std::optional<std::size_t>{1});
+#endif
+}
+
+TEST_CASE("AltGr types its character rather than choose a Ctrl+Alt item") {
+    Fixture f;
+    constexpr std::uint16_t left_ctrl = 0x0040, right_alt = 0x0200;   // how Windows sends AltGr
+    f.model.file.set({.title = "File", .items = {{.text = "Keep", .shortcut = {keys::k, mods::ctrl | mods::alt}}}});
+    f.frame();
+    f.tree.set_focused(f.ids[1]);
+    f.key(keys::k, left_ctrl | right_alt);
+    CHECK(f.menu().activations == 0);
+    route_event(f.tree, f.snap.get(), TextInput{"\u0142"});
+    CHECK(f.model.editor.get().value == "\u0142");
+}
+
 TEST_CASE("the same Ctrl+C reaches the menu when no text widget has the focus") {
     Fixture f;
     f.tree.set_focused(f.ids[2]);
@@ -245,7 +281,8 @@ TEST_CASE("a button's shortcut presses it from anywhere, and the button shows it
 namespace {
 struct FindApp {
     Field<Menu> edit{{.title = "Edit", .items = {{.text = "Find", .shortcut = {keys::f, mods::ctrl}},
-                                                 {.text = "Replace", .shortcut = {keys::h, mods::ctrl}}}}};
+                                                 {.text = "Replace", .shortcut = {keys::h, mods::ctrl}},
+                                                 {.text = "Find in Files", .shortcut = {keys::f, mods::ctrl | mods::shift}}}}};
     Field<Button> ok{{"OK"}};
     text::Document doc{"ab\nab"};
     std::shared_ptr<text::Editor> editor;
@@ -277,9 +314,13 @@ TEST_CASE("a focused log keeps Ctrl+F and Ctrl+H from the menu; elsewhere the me
     CHECK(model.edit.get().activations == 0);
     model.editor->close_find();
 
+    route_event(tree, snap.get(), KeyPress{keys::f, mods::ctrl | mods::shift});   // another command: the menu's
+    CHECK(model.edit.get().chosen == std::optional<std::size_t>{2});
+    CHECK_FALSE(model.editor->find_bar().has_value());
+
     tree.set_focused(ids[1]);   // the button
     key(keys::f);
     CHECK(model.edit.get().chosen == std::optional<std::size_t>{0});
-    CHECK(model.edit.get().activations == 1);
+    CHECK(model.edit.get().activations == 2);
     CHECK_FALSE(model.editor->find_bar().has_value());
 }

@@ -534,7 +534,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const bool in_box = bar && bar->focus != text::FindBar::Focus::text;
             const bool find_key = k.key == keys::enter || k.key == keys::escape || k.key == keys::f3
                                   || (in_box && k.key == keys::tab);
-            const bool open_find = mods::shortcut(k.mods) && (k.key == keys::f || k.key == keys::h);   // before any menu's
+            const bool open_find = mods::shortcut(k.mods) && !(k.mods & mods::shift) && (k.key == keys::f || k.key == keys::h);   // before any menu's
             return editor->completing() || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
