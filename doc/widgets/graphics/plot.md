@@ -53,6 +53,8 @@ struct PlotShowcase {
 | `add_series(xs, ys, style)` | adds a series from two vectors |
 | `remove_series(index)`, `clear_series()` | removes series |
 | `series_count()`, `series_len(index)` | counts |
+| `set_point_tips({xs, texts})` | names the points or bars: the text whose x is nearest the pointer's shows instead of the coordinates. `clear_series()` forgets them |
+| `point_clicked` | a hub to `connect(f)`: `f(index)` on a click, with the nearest named point |
 | `notify()` | tells the plot its data changed: call it after changing a series |
 | `reset_view()` | back to the full range |
 

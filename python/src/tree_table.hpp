@@ -271,9 +271,17 @@ struct SlotTable : SlotBase {
     Field<std::string> filter{};   // the filter box's text, when the view shows one
     Field<bool> filter_fuzzy{};    // its Fuzzy button
     bool fuzzy_seeded = false;     // vb.table(fuzzy=True) runs on every view build: seed it once
+    Field<std::optional<prism::ui::SortSpec>> sort{};
+    bool sort_seeded = false;      // the same, for sort_column: a rebuilt view keeps the user's sort
+    prism::core::SenderHub<std::size_t> activated;
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
-    void build(ViewBuilder& vb) override { vb.table(data).depends_on(revision).columns(columns); }
+    ViewBuilder::TableBuilder place(ViewBuilder& vb) {
+        auto t = vb.table(data);
+        t.depends_on(revision).columns(columns).sort(sort).on_activate([this](std::size_t row) { activated.emit(row); });
+        return t;
+    }
+    void build(ViewBuilder& vb) override { place(vb); }
     void traverse(visitproc visit, void* arg) override {
         if (py_src_holder) if (PyObject* o = py_src_holder->ptr()) visit(o, arg);
     }
@@ -288,6 +296,28 @@ struct BoundTable {
         if (!slot) return;
         auto* s = slot;
         list_op_dispatch(owner, [s] { s->revision.set(s->revision.get() + 1); });
+    }
+    using Sort = std::optional<std::pair<std::size_t, bool>>;   // the column, descending
+    Sort get_sort() const {
+        if (!slot) return {};
+        auto* s = slot;
+        return dispatch_sync_read<Sort>([s]() -> Sort {
+            const auto spec = s->sort.get();
+            return spec ? Sort{{spec->column, spec->descending}} : std::nullopt;
+        });
+    }
+    void set_sort(Sort by) {
+        if (!slot) return;
+        auto* s = slot;
+        list_op_dispatch(owner, [s, by] {
+            s->sort.set(by ? std::optional{prism::ui::SortSpec{by->first, by->second}} : std::nullopt);
+        });
+    }
+    Connection observe_activate(nb::callable cb) {
+        if (!slot) throw nb::value_error("observe_activate(): handle is not bound to a Model");
+        auto c = slot->activated.connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
     }
     std::vector<std::size_t> get_columns() const {
         if (!slot) return {};

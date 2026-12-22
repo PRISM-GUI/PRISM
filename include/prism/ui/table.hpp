@@ -494,9 +494,13 @@ struct PRISM_SHARED_TYPE TableState {
     std::function<std::vector<Connection>(Field<std::vector<size_t>>&)> follow_rows;
     std::vector<Connection> row_shift_watch;
     std::optional<HeaderDrag> header_drag;
+    // vb.table(...).sort(field): the app's field and `sort` follow each other.
+    Connection app_sort_watch, app_sort_report;
+    std::function<void(size_t)> on_activate;   // vb.table(...).on_activate
 
     std::vector<float> column_widths;  // by source column: user-resized widths; 0 or missing = auto
     float auto_column_w = 120.f;
+    std::optional<size_t> stretch_column;   // the source column taking the width the others leave
     std::optional<ColumnResize> resizing;
 
     TableSource source;

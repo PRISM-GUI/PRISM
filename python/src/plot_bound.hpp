@@ -25,6 +25,15 @@ struct BoundPlot {
         };
         list_op_dispatch(owner, std::move(fn));
     }
+    void set_point_tips(std::vector<double> xs, std::vector<std::string> texts) {
+        if (plot) set_point_tips_dispatch(owner, plot, std::move(xs), std::move(texts));
+    }
+    Connection observe_point_click(nb::callable cb) {
+        if (!plot) throw nb::value_error("observe_point_click(): handle is not bound to a Model");
+        auto c = plot->point_clicked.connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
+    }
     void clear_series() {
         if (!plot) return;
         auto* p = plot;

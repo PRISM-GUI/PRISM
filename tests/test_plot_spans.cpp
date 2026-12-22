@@ -1469,3 +1469,41 @@ TEST_CASE("GraphKind: each kind owns its draw cache, kept across draws")
     auto other = counter.make_cache();
     CHECK(std::any_cast<int&>(other) == 0);
 }
+
+// ---- Point tips ----
+
+TEST_CASE("point tips: the nearest point's text replaces the coordinates, and a click reports it")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{1.0, 2.0, 3.0}, {30.0, 20.0, 10.0}}, SeriesStyle{});
+    plot.set_point_tips({{1.0, 2.0, 3.0}, {"a.c", "b.c", "c.c"}});
+    std::vector<std::size_t> clicked;
+    auto listening = plot.point_clicked.connect([&](std::size_t i) { clicked.push_back(i); });
+    const Point near_b = plot.mapping(rig.bounds).to_pixel(2.2, 12.0);   // above the bar, off its middle
+
+    rig.send(plot, MouseMove{near_b});
+    const auto shown = rig.draw(plot);
+    CHECK(has_text(shown, "b.c"));
+    for (auto* t : texts_of(shown)) CHECK_FALSE(t->text.starts_with("("));
+    rig.click(plot, near_b);
+    CHECK(clicked == std::vector<std::size_t>{1});
+
+    rig.send(plot, MouseButton{near_b, buttons::left, true});   // a pan is no click
+    const Point away{near_b.x + DX{40.f}, near_b.y};
+    rig.send(plot, MouseMove{away, buttons::left});
+    rig.send(plot, MouseButton{away, buttons::left, false});
+    CHECK(clicked.size() == 1);
+}
+
+TEST_CASE("point tips: go with the series, and one that is out of view is not shown")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_series(XYData{{1.0, 2.0}, {1.0, 2.0}}, SeriesStyle{});
+    plot.set_point_tips({{50.0}, {"far"}});
+    rig.send(plot, MouseMove{plot.mapping(rig.bounds).to_pixel(1.5, 1.5)});
+    CHECK_FALSE(has_text(rig.draw(plot), "far"));
+    plot.clear_series();
+    CHECK_FALSE(plot.has_point_tips());
+}

@@ -279,6 +279,12 @@ inline AxisRange click_zoom_range(const SpanHit& h, const PlotMapping& map, doub
     return AxisRange{click_x - 0.125 * view, click_x + 0.125 * view, false};
 }
 
+// What a plot says at its points: texts[i] stands for the point (or bar) at xs[i].
+struct PointTips {
+    std::vector<double> xs;
+    std::vector<std::string> texts;
+};
+
 // The graph kinds of a plot (a PlotModel, each PlotPanel) and the pointer's state over them: the
 // hovered span gets a tooltip, a click selects a span (outlined) or clears the selection.
 class KindLayer {
@@ -297,9 +303,16 @@ class KindLayer {
     bool lane_numbers = true;
     // Called on every click on a span, the selected one included (selected does not change then).
     std::function<void(const SpanHit&)> on_span_click;
+    // The index in the point tips of the point a click was nearest to.
+    core::SenderHub<std::size_t> point_clicked;
     // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
     AutoFitCache autofit_cache{};
 
+    // The tip whose x is nearest the pointer's shows in place of the pointer's coordinates, with a
+    // line at that x: thin bars need no aiming. Clearing the series clears them. Call notify() after.
+    void set_point_tips(PointTips tips);
+    void clear_point_tips() { point_tips_ = {}; }
+    bool has_point_tips() const { return !point_tips_.xs.empty(); }
     // Each returns the spans' slot, the SpanHit::kind of their hits.
     std::size_t add_spans(SpanData data, SpanStyle style = {});
     std::size_t add_spans(std::vector<Span> spans, SpanStyle style = {})
@@ -405,16 +418,21 @@ class KindLayer {
     // Returns the span a click landed on, after on_span_click ran.
     std::optional<SpanHit> route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
                                             Point press_at);
+    void draw_point_tip(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x) const;
+    // Emits point_clicked: the last thing done with an event, a listener may replace the plot's data.
+    void route_point_click(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
 
   private:
     std::optional<KindHit> hit(const PlotMapping& map, Point p) const;
     std::optional<std::size_t> margin_kind() const;
+    std::optional<std::size_t> nearest_point_tip(const PlotMapping& map, double x) const;
     void forget_pointer_state();
     void forget_builder_state();
     bool labels_from_timeline_ = false;
     bool numbers_off_by_flame_ = false;
     std::size_t kinds_lane_count() const;
 
+    PointTips point_tips_;
     std::vector<GraphKind> kinds_;
     std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
     std::vector<char> click_zoom_;        // slot-aligned: a click on this kind's span zooms x to it
@@ -486,7 +504,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         const bool show_cursor = pointer_here || cursor_set_by_app;
         const bool cell_tooltip = pointer_here && kinds && kinds->hovered_cell.get().has_value();
         if (show_cursor && lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
-        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !cell_tooltip);
+        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !cell_tooltip && !(kinds && kinds->has_point_tips()));
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own
@@ -498,6 +516,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
             draw_series_values_at_cursor(dl, local_map, series, c.data_x, t);
     }
     if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_tick_format);
+    if (kinds && pointer_here && cursor.get().visible) kinds->draw_point_tip(dl, local_map, t, cursor.get().data_x);
     dl.clip_pop();
     PRISM_PROFILE_SCOPE("plot labels");
     draw_tick_labels(dl, map, ticks, t, draw_x_axis, x_tick_format);
@@ -724,7 +743,7 @@ struct PlotModel : KindLayer {
         }
     }
 
-    void clear_series() { series_.clear(); draw_caches_.clear(); }
+    void clear_series() { series_.clear(); draw_caches_.clear(); clear_point_tips(); }
     size_t series_count() const { return series_.size(); }
     size_t series_len(size_t index) const { return index < series_.size() ? series_[index].size() : 0; }
 
@@ -814,6 +833,7 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
         v.scale_x = 1.0;
         view.set(v);
     }
+    if (!clicked) route_point_click(ev, map, press_was_here, drag_start_pixel);
 }
 
 class PlotGroup;
@@ -845,7 +865,7 @@ class PlotPanel : public KindLayer {
         add_series(XYData{std::move(xs), std::move(ys)}, style);
     }
 
-    void clear_series() { series_.clear(); draw_caches_.clear(); }
+    void clear_series() { series_.clear(); draw_caches_.clear(); clear_point_tips(); }
     void notify() { revision.set(revision.get() + 1); }
     // KindLayer::set_grid_style, then a repaint.
     bool set_grid_style(std::size_t slot, GridStyle style)
@@ -1121,6 +1141,7 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
         group_->x_range.set(click_zoom_range(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first));
         group_->x_view.set(ViewTransform{});
     }
+    if (!clicked) route_point_click(ev, map, press_was_here, drag_start_pixel);
 }
 
 } // namespace prism::plot

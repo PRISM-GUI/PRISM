@@ -146,3 +146,54 @@ TEST_CASE("a row moved past the others keeps the selection ascending") {
 }
 
 #endif // __cpp_impl_reflection
+
+// ---- Opening a row, the app's sort, a stretched column ----
+
+namespace {
+struct SortedDoc {
+    Cols data;
+    Field<std::optional<SortSpec>> by{SortSpec{0, true}};
+    std::vector<size_t> opened;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.table(data).sort(by).on_activate([this](size_t row) { opened.push_back(row); });
+    }
+};
+void press_twice(WidgetTree& tree, const SceneSnapshot* snap, float y) {
+    click(tree, snap, y);
+    MouseButton second{Point{X{20}, Y{y}}, buttons::left, true};
+    second.clicks = 2;
+    route_event(tree, snap, second);
+}
+} // namespace
+
+TEST_CASE("a double-click or Enter opens the row, by its place in the source") {
+    SortedDoc doc;
+    WidgetTree tree(doc);
+    auto snap = tree.build_snapshot(300, 200, 1);
+    press_twice(tree, snap.get(), 24.f + 5.f);   // the first row shown: "d"
+    CHECK(doc.opened == std::vector<size_t>{3});
+    prism::app::handle_table_input(table_state(tree), KeyPress{keys::down, 0});
+    const auto entered = prism::app::handle_table_input(table_state(tree), KeyPress{keys::enter, 0});
+    CHECK(entered.activated == std::optional<size_t>{2});
+}
+
+TEST_CASE("the app's sort and the headers follow each other") {
+    SortedDoc doc;
+    WidgetTree tree(doc);
+    auto snap = tree.build_snapshot(300, 200, 1);
+    CHECK(table_state(tree).order == std::vector<size_t>{3, 2, 1, 0});
+    click(tree, snap.get(), 5.f);   // the header
+    CHECK(doc.by.get() == SortSpec{0, false});
+    doc.by.set(std::nullopt);
+    CHECK_FALSE(table_state(tree).sort.get().has_value());
+}
+
+TEST_CASE("a stretched column takes what the others leave, and never less than its own width") {
+    TableState ts;
+    ts.column_count = 3;
+    ts.stretch_column = 0;
+    ts.viewport_w = Width{500.f};
+    CHECK(column_edges(ts) == std::vector<float>{0.f, 260.f, 380.f, 500.f});
+    ts.viewport_w = Width{200.f};
+    CHECK(column_edges(ts) == std::vector<float>{0.f, 120.f, 240.f, 360.f});
+}

@@ -597,6 +597,15 @@ static void bind_plot(nb::module_& m) {
                           "are dispatched reads that block until the logic thread answers.")
         .def("add_series", &BoundPlot::add_series, nb::arg("xs"), nb::arg("ys"), nb::arg("color")="", nb::arg("thickness")=2.f, nb::arg("fill")=false,
              "Append a series. color is '#rrggbb' (malformed strings raise ValueError at the call site).")
+        .def("set_point_tips", &BoundPlot::set_point_tips, nb::arg("xs"), nb::arg("texts"),
+             "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
+             "coordinates: name a chart's points or bars. Call it after replace_series(), which "
+             "(like clear_series()) forgets them.")
+        .def("observe_point_click", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundPlot&>(self).observe_point_click(cb), cb);
+        }, nb::arg("callback"),
+           "cb(index) on a click, with the index of the nearest point named by set_point_tips(). "
+           "Subscribe before the app runs. The subscription lives as long as this handle (or its Model) does.")
         .def("clear_series", &BoundPlot::clear_series, "Remove all series.")
         .def("notify", &BoundPlot::notify, "Retrigger a redraw after mutating series in place.")
         .def("replace_series", &BoundPlot::replace_series, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
@@ -616,6 +625,10 @@ static void bind_plot(nb::module_& m) {
         .def(nb::init<>())
         .def("add_series", &PlotHandle::add_series, nb::arg("xs"), nb::arg("ys"), nb::arg("color")="", nb::arg("thickness")=2.f, nb::arg("fill")=false,
              "Append a series. color is '#rrggbb' (malformed strings raise ValueError at the call site).")
+        .def("set_point_tips", &PlotHandle::set_point_tips, nb::arg("xs"), nb::arg("texts"),
+             "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
+             "coordinates: name a chart's points or bars. Call it after replace_series(), which "
+             "(like clear_series()) forgets them.")
         .def("clear_series", &PlotHandle::clear_series, "Remove all series.")
         .def("notify", &PlotHandle::notify, "Retrigger a redraw after mutating series in place.")
         .def("replace_series", &PlotHandle::replace_series, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
@@ -654,7 +667,16 @@ static void bind_tree_table(nb::module_& m) {
                      "word of it, in some shown column, ignoring case. Setting it filters. Any thread.")
         .def_prop_rw("filter_fuzzy", &BoundTable::get_filter_fuzzy, &BoundTable::set_filter_fuzzy,
                      "Whether the filter matches letters in order (\"gw\": get_widget) instead of "
-                     "substrings: the Fuzzy button's state. Any thread.");
+                     "substrings: the Fuzzy button's state. Any thread.")
+        .def_prop_rw("sort", &BoundTable::get_sort, &BoundTable::set_sort, nb::arg("sort").none(),
+                     "What the rows are sorted by: (column, descending), or None for the source's "
+                     "order. A click on a header changes it; setting it sorts. Any thread.")
+        .def("observe_activate", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundTable&>(self).observe_activate(cb), cb);
+        }, nb::arg("callback"),
+           "cb(row) when a row is opened, with its row in the source: double-clicked (a cell that "
+           "can be edited is edited instead), or Enter on the current row. Subscribe before the app "
+           "runs. The subscription lives as long as this handle (or its Model) does.");
 
     nb::class_<BoundTree>(m, "BoundTree", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's tree field. refresh() may be called "
@@ -851,18 +873,19 @@ static void bind_view(nb::module_& m) {
              "(no space, no input). drag: a callable giving the Python object a drag from this "
              "widget carries (None: nothing to drag). drop: callable(value, x, y) for objects "
              "dropped here, of type accepts (a type or tuple of types; any object if None).")
-        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter, bool fuzzy) {
+        .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter, bool fuzzy,
+                        std::optional<std::size_t> stretch) {
                 if (!nb::isinstance<BoundTable>(h)) throw nb::type_error("ViewBuilder.table: needs a prism.table_field() handle");
                 auto* s = nb::cast<BoundTable&>(h).slot;
                 if (!s) throw nb::value_error("ViewBuilder.table: handle is not bound to a Model");
-                auto t = vb.table(s->data);
-                std::move(t).depends_on(s->revision);
-                std::move(t).columns(s->columns);
-                if (!sort_column.is_none()) std::move(t).sort(nb::cast<std::size_t>(sort_column), descending);
+                if (!sort_column.is_none() && !std::exchange(s->sort_seeded, true))
+                    s->sort.set(prism::ui::SortSpec{nb::cast<std::size_t>(sort_column), descending});
+                auto t = s->place(vb);
+                if (stretch) std::move(t).stretch(*stretch);
                 if (fuzzy && !std::exchange(s->fuzzy_seeded, true)) s->filter_fuzzy.set(true);
                 if (filter) std::move(t).filter(s->filter).fuzzy(s->filter_fuzzy);
             }, nb::arg("handle"), nb::arg("sort_column") = nb::none(), nb::arg("descending") = false,
-             nb::arg("filter") = false, nb::arg("fuzzy") = false,
+             nb::arg("filter") = false, nb::arg("fuzzy") = false, nb::arg("stretch") = nb::none(),
              "A table over the handle's Python source; sorted by sort_column if given (the user can "
              "click a header to sort too). filter: a box above the header; the rows shown hold every "
              "word typed there (the handle's filter holds the text). fuzzy: the filter's Fuzzy button "

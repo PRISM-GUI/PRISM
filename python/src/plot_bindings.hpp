@@ -93,6 +93,15 @@ struct SlotPlot : SlotBase {
             .depends_on(plot.revision);
     }
 };
+inline void set_point_tips_dispatch(std::shared_ptr<void> keep, prism::plot::PlotModel* p, std::vector<double> xs,
+                                    std::vector<std::string> texts) {
+    if (xs.size() != texts.size()) throw nb::value_error("set_point_tips(): one text for each x");
+    list_op_dispatch(std::move(keep), [p, tips = prism::plot::PointTips{std::move(xs), std::move(texts)}]() mutable {
+        p->set_point_tips(std::move(tips));
+        p->notify();
+    });
+}
+
 // Standalone Plot handle — state lives behind a shared_ptr (like FieldHandle/ListHandle
 // above) so posted mutation closures can capture it as `keep` and outlive a `del` that
 // races the logic thread draining the post.
@@ -112,6 +121,9 @@ struct PlotHandle {
             p->add_series(std::move(data), style);
         };
         list_op_dispatch(plot, std::move(fn));
+    }
+    void set_point_tips(std::vector<double> xs, std::vector<std::string> texts) {
+        set_point_tips_dispatch(plot, plot.get(), std::move(xs), std::move(texts));
     }
     void clear_series(){ auto* p=plot.get(); list_op_dispatch(plot, [p](){ p->clear_series(); }); }
     void notify(){ auto* p=plot.get(); list_op_dispatch(plot, [p](){ p->notify(); }); }

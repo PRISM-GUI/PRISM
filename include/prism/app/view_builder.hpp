@@ -409,6 +409,29 @@ public:
                 node_ref.table_state->sort.set(SortSpec{column, descending});
             return *this;
         }
+        // The sort kept in the app's `spec` (empty: the source's order): the user's clicks on the
+        // headers land in it, and setting it sorts.
+        TableBuilder& sort(Field<std::optional<SortSpec>>& spec) {
+            placed_ref.insert(&spec);
+            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(spec));
+            if (auto ts = node_ref.table_state) {
+                ts->sort.set(spec.get());
+                ts->app_sort_watch = spec.on_change().connect([raw = ts.get()](const auto& s) { raw->sort.set(s); });
+                ts->app_sort_report = ts->sort.on_change().connect([&spec](const auto& s) { spec.set(s); });
+            }
+            return *this;
+        }
+        // Called with the source row of a row opened: double-clicked (on a cell that is not
+        // editable: that edits it), or Enter on the current row.
+        TableBuilder& on_activate(std::function<void(size_t)> open) {
+            if (node_ref.table_state) node_ref.table_state->on_activate = std::move(open);
+            return *this;
+        }
+        // This source column takes the width the others leave, instead of all sharing it equally.
+        TableBuilder& stretch(size_t column) {
+            if (node_ref.table_state) node_ref.table_state->stretch_column = column;
+            return *this;
+        }
     };
 
     struct CanvasHandle : DependsOnMixin<CanvasHandle> {

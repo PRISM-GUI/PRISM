@@ -14,6 +14,7 @@ namespace prism::app {
 struct TableInputResult {
     bool repaint = false;
     std::optional<ui::CursorShape> cursor;  // set on pointer events
+    std::optional<size_t> activated = std::nullopt;   // the source row opened: vb.table(...).on_activate
 };
 
 namespace table_input_detail {
@@ -194,10 +195,11 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
         toggle_check(ts, row, *c);
         return {true, CursorShape::Default};
     }
-    if (clicks >= 2) {   // a double-click edits the cell
+    if (clicks >= 2) {   // a double-click edits the cell, or opens the row
         select_single(ts, row);
         if (auto pos = column_at(column_edges(ts), content_x(ts, local))) begin_edit(ts, row, shown_columns(ts)[*pos]);
-        return {true, CursorShape::Default};
+        const bool edits = ts.editing || ts.choosing;
+        return {true, CursorShape::Default, edits ? std::nullopt : std::optional{row}};
     }
     if (m & mods::shift)
         select_range_to(ts, pos);
@@ -313,6 +315,7 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
     auto current = ts.selected_row.get();
     auto pos = current ? std::optional{view_position(ts, *current)} : std::nullopt;
     DY page{ts.viewport_h.raw()};
+    if (kp.key == keys::enter && pos && *pos != hidden_row) return {false, std::nullopt, *current};
 
     if (kp.key == keys::a && mods::shortcut(kp.mods)) {
         select_all(ts);

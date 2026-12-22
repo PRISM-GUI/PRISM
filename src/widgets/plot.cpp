@@ -17,6 +17,15 @@ bool is_click(Point press, Point release)
     return std::abs((release.x - press.x).raw()) <= click_slop && std::abs((release.y - press.y).raw()) <= click_slop;
 }
 
+// Where a left click (press and release on the plot, hardly moved) ended.
+std::optional<Point> clicked_at(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at)
+{
+    const auto* mb = std::get_if<MouseButton>(&ev);
+    if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return std::nullopt;
+    if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return std::nullopt;
+    return mb->position;
+}
+
 bool span_in_view(const PlotMapping& map, const Span& s)
 {
     const double a = lane_space(map.y_range.min, map.lane_order), b = lane_space(map.y_range.max, map.lane_order);
@@ -230,6 +239,37 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
     }
 }
 
+void KindLayer::set_point_tips(PointTips tips)
+{
+    const auto n = std::min(tips.xs.size(), tips.texts.size());
+    tips.xs.resize(n);
+    tips.texts.resize(n);
+    point_tips_ = std::move(tips);
+}
+
+std::optional<std::size_t> KindLayer::nearest_point_tip(const PlotMapping& map, double x) const
+{
+    const auto at = std::ranges::min_element(point_tips_.xs, {}, [x](double tip) { return std::abs(tip - x); });
+    if (at == point_tips_.xs.end() || *at < map.x_range.min || *at > map.x_range.max) return std::nullopt;
+    return static_cast<std::size_t>(at - point_tips_.xs.begin());
+}
+
+void KindLayer::draw_point_tip(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x) const
+{
+    const auto i = nearest_point_tip(map, pointer_x);
+    if (!i) return;
+    const X x = map.to_pixel(point_tips_.xs[*i], 0.0).x;
+    dl.line(Point{x, map.top()}, Point{x, map.bottom()}, t.text, 1.f);
+    draw_tooltip(dl, map, point_tips_.texts[*i], Rect{Point{x, map.top()}, Size{Width{0.f}, Height{0.f}}}, x, t);
+}
+
+void KindLayer::route_point_click(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at)
+{
+    const auto at = clicked_at(ev, map, press_was_here, press_at);
+    if (!at) return;
+    if (const auto i = nearest_point_tip(map, map.to_data(*at).first)) point_clicked.emit(*i);
+}
+
 std::optional<KindHit> KindLayer::hit(const PlotMapping& map, Point p) const
 {
     for (std::size_t k = kinds_.size(); k > 0; --k)
@@ -250,10 +290,9 @@ std::optional<SpanHit> KindLayer::route_kind_input(const InputEvent& ev, const P
         hovered_cell.set(alternative_of<CellHit>(h));
         return std::nullopt;
     }
-    auto* mb = std::get_if<MouseButton>(&ev);
-    if (!mb || mb->button != buttons::left || mb->pressed || !press_was_here) return std::nullopt;
-    if (!map.plot_area.contains(mb->position) || !is_click(press_at, mb->position)) return std::nullopt;
-    const auto h = alternative_of<SpanHit>(hit(map, mb->position));
+    const auto at = clicked_at(ev, map, press_was_here, press_at);
+    if (!at) return std::nullopt;
+    const auto h = alternative_of<SpanHit>(hit(map, *at));
     selected.set(h);
     if (h && on_span_click) on_span_click(*h);
     return h;

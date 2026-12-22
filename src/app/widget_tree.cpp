@@ -1294,6 +1294,10 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
             sync_choice_popup(*it->second, *ts);
             if (result.cursor) it->second->visual_state.cursor = *result.cursor;
             if (result.repaint) it->second->dirty = true;
+            if (result.activated && ts->on_activate) {
+                const auto open = ts->on_activate;   // last, from a copy: it may rebuild this table
+                open(*result.activated);
+            }
         })
     );
 }
@@ -1308,7 +1312,7 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     if (ts->choosing && ts->choosing->row >= ts->row_count()) close_table_choice(node.id);   // its row went away
     refresh_order(*ts);
     auto shown = static_cast<float>(shown_columns(*ts).size());
-    ts->auto_column_w = shown > 0 ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;
+    ts->auto_column_w = shown > 0 && !ts->stretch_column ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;
     ts->scroll_x = DX{std::min(ts->scroll_x.raw(), max_scroll_x(*ts))};
     ts->scroll_y = DY{std::min(ts->scroll_y.raw(), table_input_detail::max_scroll_y(*ts).raw())};   // a filter may have narrowed it
     auto edges = column_edges(*ts);
