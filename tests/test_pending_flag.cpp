@@ -51,7 +51,8 @@ TEST_CASE("a push that lands as a batch ends is never left behind") {
     while (!lost && std::chrono::steady_clock::now() < end) {
         post();
         post();
-        for (volatile int spin = 0; spin < sent % 97; spin = spin + 1) {}
+        volatile int spin = 0;
+        while (spin < sent % 97) spin = spin + 1;
         post();
         sent += 3;
         const auto since = std::chrono::steady_clock::now();
