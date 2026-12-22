@@ -147,15 +147,6 @@ TEST_CASE("the tree's Fuzzy button flips the fuzzy filter") {
     CHECK(c.fuzzy_button.get().checked == std::optional<bool>{false});
 }
 
-TEST_CASE("vb.tree with a filter shows the Fuzzy button") {
-    Filtered model;
-    WidgetTree tree{model};
-    static_cast<void>(tree.build_snapshot(400, 300, 1));
-    tree.clear_dirty();
-    auto snap = tree.build_snapshot(400, 300, 2);
-    CHECK(shows(*snap, "Fuzzy"));
-}
-
 namespace {
 WidgetNode* find_filter_box(WidgetNode& node) {
     if (node.access && node.access().role == Role::TextInput) return &node;
@@ -206,10 +197,39 @@ TEST_CASE("the character Option+Z types on a Mac is dropped after the toggle kee
 TEST_CASE("the tree's Fuzzy button is drawn differently while fuzzy is on") {
     Filtered model;
     WidgetTree tree{model};
+    type_filter(model.ctrl, "main");
     static_cast<void>(tree.build_snapshot(400, 300, 1));
     tree.clear_dirty();
     const auto off = fills(*tree.build_snapshot(400, 300, 2));
     model.ctrl.filter_fuzzy.set(true);
     const auto on = fills(*tree.build_snapshot(400, 300, 3));
     CHECK(on != off);
+}
+
+TEST_CASE("the Fuzzy button shows once the box has text, or while fuzzy is on") {
+    Filtered model;
+    WidgetTree tree{model};
+    CHECK_FALSE(shows(*tree.build_snapshot(400, 300, 1), "Fuzzy"));
+    type_filter(model.ctrl, "main");
+    CHECK(shows(*tree.build_snapshot(400, 300, 2), "Fuzzy"));
+    type_filter(model.ctrl, "");
+    CHECK_FALSE(shows(*tree.build_snapshot(400, 300, 3), "Fuzzy"));
+    model.ctrl.filter_fuzzy.set(true);
+    CHECK(shows(*tree.build_snapshot(400, 300, 4), "Fuzzy"));
+}
+
+namespace {
+struct Noted : Files {
+    std::string note(TreeNodeId id) const { return id == 3 ? "src/app" : ""; }
+    Tone tone(TreeNodeId id) const { return id == 3 ? Tone::modified : Tone::normal; }
+};
+}
+
+TEST_CASE("a row's note is filtered on like its label, and reaches the row with its tone") {
+    Noted files;
+    TreeController c(wrap_tree_storage(files));
+    type_filter(c, "app main");
+    CHECK(labels(c) == Labels{"proj", "src", "main.cpp"});
+    CHECK(c.rows[2].note == "src/app");
+    CHECK(c.rows[2].tone == Tone::modified);
 }

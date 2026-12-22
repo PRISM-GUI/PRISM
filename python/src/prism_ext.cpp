@@ -648,7 +648,7 @@ static void bind_tree_table(nb::module_& m) {
     g_tree_row_type = new nb::object(
         nb::module_::import_("collections").attr("namedtuple")(
             "TreeRow",
-            nb::make_tuple("label", "depth", "has_children", "expanded", "selected", "checked")));
+            nb::make_tuple("label", "depth", "has_children", "expanded", "selected", "checked", "note")));
     // namedtuple() infers __module__ from the calling frame — meaningless from
     // C++; point it at the public package instead.
     nb::setattr(*g_tree_row_type, "__module__", nb::str("prism"));
@@ -1843,28 +1843,30 @@ static void bind_app(nb::module_& m) {
     m.def("_set_clipboard_text", [](std::string text) {
         with_headless_clipboard([&text](const HeadlessClipboard& cb) { cb.set_text(std::move(text)); });
     }, nb::arg("text"), "Test-only: puts `text` on the headless clipboard of the running app.");
-    m.def("set_theme", [](std::string name) {
+    m.def("set_theme", [](std::string name, std::optional<bool> compact) {
         if (name != "light" && name != "dark" && name != "system" && name != "classic_dark"
             && name != "classic_light")
             throw nb::value_error("set_theme: 'light', 'dark', 'system', 'classic_dark' or 'classic_light'");
         wait_for_context("prism.set_theme");
         // Posted outside g_handle_mutex: posting takes it too.
-        try_post_any_thread([name] {
+        try_post_any_thread([name, compact] {
             AppContext* ctx = nullptr;
             {
                 std::lock_guard<std::mutex> lk(g_handle_mutex);
                 ctx = g_ctx;
             }
             if (!ctx) return;
+            if (compact) ctx->set_compact(*compact);
             if (name == "system") ctx->follow_system_theme();
             else if (name == "classic_dark") ctx->set_theme(classic_dark_theme());
             else if (name == "classic_light") ctx->set_theme(classic_light_theme());
             else ctx->set_theme(name == "light" ? light_theme() : dark_theme());
         });
-    }, nb::arg("name"),
+    }, nb::arg("name"), nb::kw_only(), nb::arg("compact") = nb::none(),
        "Any thread, while an app runs: 'light', 'dark', or 'system' (follow the OS, also when "
        "it changes); 'classic_dark' or 'classic_light' for the look before the modern one. Every "
-       "window repaints.");
+       "window repaints. compact=True: tighter margins and gaps, for a tool made of panels (None "
+       "leaves them as they are).");
     m.def("_theme", []() -> std::string {
         return dispatch_sync_read<std::string>([] {
             AppContext* ctx = nullptr;

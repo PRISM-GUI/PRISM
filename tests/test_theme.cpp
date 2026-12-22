@@ -431,3 +431,11 @@ TEST_CASE("every terminal colour is readable on the text background, in every th
                           prism::modern_dark_theme(), prism::modern_light_theme()})
         for (const auto& c : t.terminal) CHECK(contrast(c, t.surface) >= 3.0);
 }
+
+TEST_CASE("compact spacing tightens a look's margins and leaves one without any alone") {
+    const auto tight = prism::ui::compact_spacing(prism::ui::modern_dark_theme());
+    CHECK(tight.spacing < prism::ui::modern_dark_theme().spacing);
+    CHECK(tight.page_margin < prism::ui::modern_dark_theme().page_margin);
+    CHECK(tight.text == prism::ui::modern_dark_theme().text);
+    CHECK(prism::ui::compact_spacing(prism::ui::classic_dark_theme()).spacing == 0.f);
+}

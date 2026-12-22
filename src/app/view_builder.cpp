@@ -280,7 +280,7 @@ void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
     vstack([&] {
         hstack([&] {
             toggle_fuzzy_on_alt_z(widget(ctrl.filter).node_ref, ctrl);
-            widget(ctrl.fuzzy_button);
+            visible_if(ctrl.fuzzy_button_shown, [&] { widget(ctrl.fuzzy_button); });
         });
         tree_rows(ctrl, detail);
     });

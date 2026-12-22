@@ -2830,6 +2830,7 @@ def test_tree_rows_return_namedtuples_with_named_fields():
         "expanded",
         "selected",
         "checked",
+        "note",
     )
     assert row.checked is None  # no checkbox
     assert row.label == "n1"
@@ -2839,6 +2840,37 @@ def test_tree_rows_return_namedtuples_with_named_fields():
     assert row.selected is False
     label, depth, *_ = row  # tuple unpacking still works
     assert label == "n1" and depth == 0
+    assert row.note == ""
+
+
+def test_a_tree_source_says_a_rows_note_and_tone():
+    class Files(prism.TreeSource):
+        tones = ["modified"]
+
+        def root_count(self): return 1
+        def root_at(self, i): return 0
+        def child_count(self, nid): return 0
+        def child_at(self, nid, i): return 0
+        def label(self, nid): return "a.py"
+        def has_children(self, nid): return False
+        def icon(self, nid): return "M"
+        def note(self, nid): return "src"
+        def tone(self, nid): return self.tones[0]
+
+    class M(Model):
+        t = prism.tree_field(Files())
+
+        def view(self, vb):
+            vb.tree(self.t, detail=False)
+
+    m = M()
+    assert m.t.rows()[0].note == "src"
+    assert {"M", "a.py", "src"} <= set(prism._texts(m))
+    colors = dict(prism._text_colors(m))
+    assert len({colors["M"], colors["a.py"], colors["src"]}) == 3
+    Files.tones = ["pink"]
+    with pytest.raises(ValueError, match="tone must be one of"):
+        m.t.refresh()
 
 
 def test_tree_source_negative_node_ids_round_trip():

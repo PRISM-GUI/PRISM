@@ -8,13 +8,14 @@
 
 // A TonedText row crosses as a (text, tone_name) tuple; a name it does not know is a ValueError.
 namespace prism_py {
-inline constexpr std::array<std::pair<std::string_view, prism::ui::Tone>, 5> tone_names{{
+inline constexpr std::array<std::pair<std::string_view, prism::ui::Tone>, 8> tone_names{{
     {"normal", prism::ui::Tone::normal}, {"muted", prism::ui::Tone::muted}, {"error", prism::ui::Tone::error},
-    {"warning", prism::ui::Tone::warning}, {"info", prism::ui::Tone::info}}};
+    {"warning", prism::ui::Tone::warning}, {"info", prism::ui::Tone::info},
+    {"added", prism::ui::Tone::added}, {"modified", prism::ui::Tone::modified}, {"deleted", prism::ui::Tone::deleted}}};
 
 inline prism::ui::Tone tone_from_name(std::string_view name) {
     auto it = std::ranges::find(tone_names, name, &decltype(tone_names)::value_type::first);
-    if (it == tone_names.end()) throw nb::value_error("tone must be one of: normal, muted, error, warning, info");
+    if (it == tone_names.end()) throw nb::value_error("tone must be one of: normal, muted, error, warning, info, added, modified, deleted");
     return it->second;
 }
 inline std::string_view name_of_tone(prism::ui::Tone tone) {

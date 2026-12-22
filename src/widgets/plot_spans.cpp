@@ -227,19 +227,7 @@ Rect span_rect(const PlotMapping& map, const Span& span)
 
 std::string fit_label(const TextMeasurer* m, std::string_view label, Width max_width, float font_size)
 {
-    if (label.empty() || !(max_width.raw() > 0.f)) return {};
-    // simplify: only the first 512 code points are measured: no span label is drawn wider than
-    // the plot, which holds far fewer glyphs. Raise it for plots wider than ~2000 em.
-    constexpr std::size_t measured_code_points = 512;
-    const std::string_view head = label.substr(0, core::utf8::offset(label, measured_code_points));
-    if (head.size() == label.size() && text_width(m, label, font_size) <= max_width.raw()) return std::string(label);
-
-    constexpr std::string_view ellipsis = "…";
-    const float room = max_width.raw() - text_width(m, ellipsis, font_size);
-    if (room <= 0.f) return {};
-    const std::size_t bytes = fit_bytes(m, head, font_size, room);
-    if (core::utf8::count_upto(head, bytes) < 2) return {};
-    return std::string(head.substr(0, bytes)).append(ellipsis);
+    return ui::fit_text(m, label, max_width.raw(), font_size);
 }
 
 std::uint32_t label_hash(std::string_view label)

@@ -431,7 +431,10 @@ int severity(ui::Tone tone) {
     switch (tone) {
         case ui::Tone::error: return 4;
         case ui::Tone::warning: return 3;
-        case ui::Tone::info: return 2;
+        case ui::Tone::info:
+        case ui::Tone::added:
+        case ui::Tone::modified:
+        case ui::Tone::deleted: return 2;
         case ui::Tone::normal: return 1;
         case ui::Tone::muted: break;
     }

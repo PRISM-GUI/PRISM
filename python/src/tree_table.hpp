@@ -2,6 +2,7 @@
 // Python-backed tree sources and table data: PythonTreeSource, BoundTree/BoundTable, TreeHandle.
 
 #include "common.hpp"
+#include "bound_handles.hpp"
 
 // Tree support — Python-backed TreeSource
 struct PythonTreeSource {
@@ -75,6 +76,20 @@ struct PythonTreeSource {
             }
             return out;
         };
+        if (nb::hasattr(*held, "note"))
+            src.note = [held](prism::ui::TreeNodeId id) -> std::string {
+                nb::gil_scoped_acquire g;
+                if (!nb::hasattr(*held, "note")) return {};
+                auto v = held->attr("note")(to_py_id(id));
+                return v.is_none() ? std::string{} : nb::cast<std::string>(v);
+            };
+        if (nb::hasattr(*held, "tone"))
+            src.tone = [held](prism::ui::TreeNodeId id) {
+                nb::gil_scoped_acquire g;
+                if (!nb::hasattr(*held, "tone")) return prism::ui::Tone::normal;
+                auto v = held->attr("tone")(to_py_id(id));
+                return v.is_none() ? prism::ui::Tone::normal : prism_py::tone_from_name(nb::cast<std::string>(v));
+            };
         // optional icon
         src.icon = [held](prism::ui::TreeNodeId id) -> std::optional<std::string> {
             nb::gil_scoped_acquire g;
@@ -372,7 +387,7 @@ static nb::list tree_rows_to_pylist(const std::vector<prism::ui::TreeRow>& rows)
         out.append((*g_tree_row_type)(
             nb::str(r.label.c_str()), nb::int_(r.depth), nb::bool_(r.has_children),
             nb::bool_(r.expanded), nb::bool_(r.selected),
-            r.checked ? nb::object(nb::bool_(*r.checked)) : nb::none()));
+            r.checked ? nb::object(nb::bool_(*r.checked)) : nb::none(), nb::str(r.note.c_str())));
     }
     return out;
 }

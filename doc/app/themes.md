@@ -163,3 +163,9 @@ It may be called from any thread while an app runs.
   `vb.gap()` calls keeps its gaps; one that relied on widgets touching gets the spacing. Use a
   classic theme, or set `spacing = 0`, to keep the old layout.
 - `load_image` returns an error rather than throwing: check it before calling `symbolic`.
+
+## Compact spacing
+
+The modern looks leave a margin around each panel and a gap between widgets. A tool made of many
+panels wants less: `ctx.set_compact(true)` tightens both in every window and keeps them tight when
+the theme changes. In Python, `prism.set_theme("dark", compact=True)`.

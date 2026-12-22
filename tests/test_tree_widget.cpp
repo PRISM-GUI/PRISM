@@ -149,3 +149,35 @@ TEST_CASE("a tree source with image(id) gives its rows images") {
     REQUIRE(ctrl.rows.size() == 1);
     CHECK(ctrl.rows[0].image == files.icon);
 }
+
+namespace {
+std::vector<prism::TextCmd> texts_of_row(prism::TreeRow row, float width) {
+    prism::Field<prism::TreeRow> field{std::move(row)};
+    prism::DrawList dl;
+    auto node = make_node();
+    node.canvas_bounds = prism::Rect{{}, prism::Size{prism::Width{width}, prism::Height{22.f}}};
+    prism::Widget<prism::TreeRow>::record(dl, field, node);
+    std::vector<prism::TextCmd> out;
+    for (auto& cmd : dl.commands)
+        if (auto* t = std::get_if<prism::TextCmd>(&cmd)) out.push_back(*t);
+    return out;
+}
+}
+
+TEST_CASE("a row draws its note dimmed after the label, and its icon in the tone's colour") {
+    const auto texts = texts_of_row({.label = "app.py", .icon = "M", .tone = prism::Tone::modified, .note = "src"}, 400.f);
+    REQUIRE(texts.size() == 3);
+    CHECK(texts[0].color == test_theme.line_modified);
+    CHECK(texts[1].text == "app.py");
+    CHECK(texts[1].color == test_theme.text);
+    CHECK(texts[2].text == "src");
+    CHECK(texts[2].color == test_theme.text_muted);
+    CHECK(texts[2].origin.x > texts[1].origin.x);
+}
+
+TEST_CASE("a label too long for the row ends in an ellipsis, and its note goes first") {
+    const auto texts = texts_of_row({.label = "a_rather_long_name.py", .note = "src"}, 140.f);
+    REQUIRE(texts.size() == 1);
+    CHECK(texts[0].text.ends_with("\u2026"));
+    CHECK(texts[0].text.starts_with("a_rather"));
+}

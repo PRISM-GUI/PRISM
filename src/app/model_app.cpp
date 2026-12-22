@@ -194,8 +194,14 @@ void AppContext::open_requested(const WidgetTree::WindowRequest& r) {
 }
 
 void AppContext::apply_theme(const Theme& t) {
-    theme_ = t;
-    registry_->for_each([&](WindowId, WindowRegistry::Entry& e) { e.tree->set_theme(t); });
+    asked_theme_ = t;
+    theme_ = compact_ ? compact_spacing(t) : t;
+    registry_->for_each([&](WindowId, WindowRegistry::Entry& e) { e.tree->set_theme(theme_); });
+}
+
+void AppContext::set_compact(bool on) {
+    compact_ = on;
+    apply_theme(Theme{asked_theme_});
 }
 
 namespace app_run_detail {

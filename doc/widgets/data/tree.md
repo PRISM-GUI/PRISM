@@ -72,6 +72,8 @@ Add any of these methods for more:
 | Method | Gives |
 |---|---|
 | `std::optional<std::string> icon(id)` | a glyph from the icon font before the label |
+| `std::string note(id)` | dimmed text after the label (a file's folder); the filter reads it too |
+| `Tone tone(id)` | the icon's colour: `error`, `warning`, `info`, `added`, `modified`, `deleted`, `muted` or `normal` |
 | `std::shared_ptr<const render::Image> image(id)` | an image before the label; it wins over the glyph |
 | `std::vector<std::pair<std::string, std::string>> attributes(id)` | name and value lines in the detail pane |
 | `std::optional<bool> checked(id)` and `void set_checked(id, bool)` | a checkbox on the node |

@@ -3,6 +3,7 @@
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/tone.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -208,6 +209,9 @@ inline Color tone_color(Tone tone, const Theme& t) {
         case Tone::error: return t.error;
         case Tone::warning: return t.warning;
         case Tone::info: return t.info;
+        case Tone::added: return t.line_added;
+        case Tone::modified: return t.line_modified;
+        case Tone::deleted: return t.line_deleted;
         case Tone::normal: break;
     }
     return t.text;
@@ -340,6 +344,14 @@ inline Theme modern_light_theme() {
     t.idle_boxes = false;
     t.primary_fill = Gradient{c(18, 128, 146), c(37, 99, 235)};
     t.accent_fill = Gradient{c(118, 90, 226), c(84, 54, 196)};
+    return t;
+}
+
+// `t` with tighter margins and gaps, for a tool made of many panels (AppContext::set_compact). A
+// look without any (the classic ones) stays as it is.
+inline Theme compact_spacing(Theme t) {
+    t.spacing = std::min(t.spacing, 6.f);
+    t.page_margin = std::min(t.page_margin, 6.f);
     return t;
 }
 

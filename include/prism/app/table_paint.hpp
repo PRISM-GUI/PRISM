@@ -35,8 +35,10 @@ inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c,
         dl.image(img, Rect{Point{x, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
         x = x + DX{box + 4.f};
     }
-    dl.text(ts.source.cell_text(row, c), Point{x, Y{4.f}}, 14.f, theme.text);
-    if (shows_choice_arrow(ts, row, c))
+    const bool arrow = shows_choice_arrow(ts, row, c);
+    const float room = cw.raw() - x.raw() - (arrow ? 18.f : 4.f);
+    dl.text(fit_text(theme.measurer, ts.source.cell_text(row, c), room, 14.f), Point{x, Y{4.f}}, 14.f, theme.text);
+    if (arrow)
         dl.text("\xe2\x96\xbe", Point{X{cw.raw() - 16.f}, Y{4.f}}, 14.f, theme.text_muted);
 }
 

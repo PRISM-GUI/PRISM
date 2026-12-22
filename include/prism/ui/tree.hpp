@@ -35,6 +35,9 @@ struct TreeSource {
     std::function<TreeNodeId(TreeNodeId, size_t)> child_at;
     std::function<std::string(TreeNodeId)> label;
     std::function<bool(TreeNodeId)> has_children;
+    // More about the node, dimmed after its label (a file's folder); the filter reads it too.
+    std::function<std::string(TreeNodeId)> note{};
+    std::function<Tone(TreeNodeId)> tone{};   // the icon's colour (ui/tone.hpp)
     std::function<std::optional<std::string>(TreeNodeId)> icon{};   // a glyph from the icon font
     // An image icon (render::load_image reads one from a file); it wins over the glyph. Images
     // draw the same everywhere, while the web build ships only a few of the font's glyphs.
@@ -75,6 +78,12 @@ TreeSource wrap_tree_storage(T& data) {
     src.child_at = [&data](TreeNodeId id, size_t i) { return data.child_at(id, i); };
     src.label = [&data](TreeNodeId id) { return data.label(id); };
     src.has_children = [&data](TreeNodeId id) { return data.has_children(id); };
+    if constexpr (requires(const T& t, TreeNodeId id) { { t.note(id) } -> std::convertible_to<std::string>; }) {
+        src.note = [&data](TreeNodeId id) { return data.note(id); };
+    }
+    if constexpr (requires(const T& t, TreeNodeId id) { { t.tone(id) } -> std::same_as<Tone>; }) {
+        src.tone = [&data](TreeNodeId id) { return data.tone(id); };
+    }
     if constexpr (requires(const T& t, TreeNodeId id) { t.icon(id); }) {
         src.icon = [&data](TreeNodeId id) { return data.icon(id); };
     }
@@ -114,7 +123,7 @@ struct TreeRename {
 struct TreeRow {
     TreeNodeId id = 0;
     std::string label;
-    std::optional<std::string> icon;
+    std::optional<std::string> icon{};
     int depth = 0;
     bool has_children = false;
     bool expanded = false;
@@ -123,6 +132,8 @@ struct TreeRow {
     std::optional<bool> checked{};          // the node's checkbox, if it has one
     std::optional<TreeRename> rename{};     // the editor over the label, while renaming
     std::vector<std::string> actions{};     // one-character buttons, left to right
+    Tone tone = Tone::normal;               // the icon's colour
+    std::string note{};                     // dimmed, after the label
 
     bool operator==(const TreeRow&) const = default;
 };
@@ -140,7 +151,7 @@ struct Widget<TreeRow> {
     static constexpr Role access_role = Role::TreeItem;
     static void describe(const Field<TreeRow>& f, AccessInfo& a) {
         const auto& r = f.get();
-        a.name = r.label;
+        a.name = r.note.empty() ? r.label : r.label + ", " + r.note;
         a.selected = r.selected;
         a.checked = r.checked;
         if (r.has_children) a.expanded = r.expanded;
@@ -177,6 +188,17 @@ struct Widget<TreeRow> {
         dl.polyline({at(-reach, -depth), at(0.f, depth), at(reach, -depth)}, color, 1.5f);
     }
 
+    // The label, then the note in what is left of the row; either ends in an ellipsis when cut.
+    static void draw_words(DrawList& dl, const TreeRow& row, X x, Width w, const Theme& t) {
+        constexpr float right_pad = 4.f, note_gap = 8.f;
+        const float room = w.raw() - right_pad - x.raw();
+        std::string label = fit_text(t.measurer, row.label, room, font);
+        const float used = text_width(t.measurer, label, font) + note_gap;
+        dl.text(std::move(label), delegate_detail::make_point(x, Y{4.f}), font, t.text);
+        if (std::string note = fit_text(t.measurer, row.note, room - used, font); !note.empty())
+            dl.text(std::move(note), delegate_detail::make_point(x + DX{used}, Y{4.f}), font, t.text_muted);
+    }
+
     static void record(DrawList& dl, const Field<TreeRow>& field, WidgetNode& node) {
         auto& row = field.get();
         auto& vs = node_vs(node);
@@ -204,10 +226,10 @@ struct Widget<TreeRow> {
             constexpr float image_size = 16.f;
             dl.image(row.image, Rect{delegate_detail::make_point(x, Y{(row_h.raw() - image_size) / 2}),
                                      Size{Width{image_size}, Height{image_size}}},
-                     icon_tint(row.image, t.text));
+                     icon_tint(row.image, tone_color(row.tone, t)));
             x = x + DX{icon_slot};
         } else if (row.icon) {
-            dl.text(*row.icon, delegate_detail::make_point(x, Y{4.f}), font, t.text);
+            dl.text(*row.icon, delegate_detail::make_point(x, Y{4.f}), font, tone_color(row.tone, t));
             x = x + DX{icon_slot};
         }
         if (row.rename)
@@ -215,7 +237,7 @@ struct Widget<TreeRow> {
                              Rect{delegate_detail::make_point(x - DX{4.f}, Y{1.f}), Size{Width{w.raw() - x.raw() + 2.f}, Height{row_h.raw() - 2.f}}},
                              font, t);
         else
-            dl.text(row.label, delegate_detail::make_point(x, Y{4.f}), font, t.text);
+            draw_words(dl, row, x, w, t);
 
         // The row's actions, at the right edge over the label: each glyph centred in its slot,
         // on a background in the row's colour, so a long label never shows through. Shown
@@ -277,6 +299,8 @@ inline TreeRow make_row(const TreeSource& source, TreeNodeId id, int depth,
     TreeRow row;
     row.id = id;
     row.label = source.label(id);
+    if (source.note) row.note = source.note(id);
+    if (source.tone) row.tone = source.tone(id);
     row.icon = source.icon ? source.icon(id) : std::nullopt;
     row.image = source.image ? source.image(id) : nullptr;
     row.depth = depth;
@@ -300,6 +324,8 @@ inline void flatten_node(const TreeSource& source, TreeNodeId id, int depth,
     }
 }
 
+inline std::string words_of(const TreeRow& row) { return row.note.empty() ? row.label : row.label + " " + row.note; }
+
 // Appends `id`'s rows when it matches `words` or holds a node that does; returns whether it did.
 // A node holding a match shows open on its matching rows; a matching node holding none shows as
 // the user left it (open: all its children).
@@ -320,7 +346,7 @@ inline bool flatten_matching(const TreeSource& source, TreeNodeId id, int depth,
         return true;
     }
     out.resize(at + 1);
-    if (!filter_match::holds_words(out[at].label, words, fuzzy)) {
+    if (!filter_match::holds_words(words_of(out[at]), words, fuzzy)) {
         out.pop_back();
         return false;
     }
@@ -371,9 +397,13 @@ public:
             selection.set(s ? std::vector<TreeNodeId>{*s} : std::vector<TreeNodeId>{});
             refresh();
         });
-        follow_filter_ = filter.on_change().connect([this](const TextField<>&) { refresh(); });
+        follow_filter_ = filter.on_change().connect([this](const TextField<>&) {
+            show_fuzzy_button();
+            refresh();
+        });
         follow_fuzzy_ = filter_fuzzy.on_change().connect([this](bool on) {
             if (fuzzy_button.get().checked != std::optional{on}) fuzzy_button.set(fuzzy_toggle(on));
+            show_fuzzy_button();
             refresh();
         });
         follow_fuzzy_button_ = fuzzy_button.on_change().connect([this](const Button& b) {
@@ -393,6 +423,9 @@ public:
     // substrings; fuzzy_button is the Fuzzy toggle beside the box, kept in step with it.
     Field<bool> filter_fuzzy{};
     Field<Button> fuzzy_button{fuzzy_toggle(false)};
+    // The toggle shows once it has something to act on (some text, or fuzzy on): an empty box
+    // takes the whole width.
+    Field<bool> fuzzy_button_shown{false};
     // A double click or Enter on a row: open it (as opposed to selecting it).
     core::SenderHub<TreeNodeId> activated;
     // reveal() asks the view to scroll the row at this index into view.
@@ -822,6 +855,7 @@ private:
     Connection follow_;
     Connection follow_filter_;
     Connection follow_fuzzy_;
+    void show_fuzzy_button() { fuzzy_button_shown.set(filter_fuzzy.get() || !filter.get().value.empty()); }
     Connection follow_fuzzy_button_;
 };
 

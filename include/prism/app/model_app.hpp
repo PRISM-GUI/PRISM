@@ -132,6 +132,9 @@ public:
     void set_theme(const Theme& t);
     // Light or dark as the OS is set (dark until the backend says), now and whenever it changes.
     void follow_system_theme();
+    // Tighter margins and gaps (ui::compact_spacing) in every window, whatever the theme: for a
+    // tool that is mostly panels.
+    void set_compact(bool on);
     [[nodiscard]] bool system_prefers_dark() const { return system_dark_; }
     [[nodiscard]] const Theme& theme() const { return theme_; }   // the windows' current one
 
@@ -280,7 +283,9 @@ private:
     void open_requested(const WidgetTree::WindowRequest& r);
     WindowGeometry* geometry_ = nullptr;
     bool system_dark_ = true;
-    Theme theme_ = dark_theme();   // the windows' current theme, for windows opened later
+    Theme asked_theme_ = dark_theme();
+    bool compact_ = false;
+    Theme theme_ = asked_theme_;   // the windows' current theme, for windows opened later
     void apply_theme(const Theme& t);
     AnimationClock* clock_;
     Window* window_;
