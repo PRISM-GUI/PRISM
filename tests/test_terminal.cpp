@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <memory>
 #include <optional>
 #include <string>
 #include <thread>
@@ -203,6 +204,25 @@ TEST_CASE("a pasted carriage return runs a line too: it asks first") {
     r.event(Paste{"rm a\rrm b\r"});
     CHECK(r.take().empty());
     CHECK(asked == "rm a\rrm b\r");
+}
+
+TEST_CASE("a view built anew stands where the terminal does, scrolled back or at the end") {
+    Rig r;
+    for (int i = 0; i < 30; ++i) r.print("line " + std::to_string(i) + "\r\n");
+    REQUIRE(r.shown(3) == "line 29");
+    const auto rebuild = [&] {   // as a tab shown again does
+        std::destroy_at(&r.tree);
+        std::construct_at(&r.tree, r.model);
+        r.tree.set_text_measurer(&r.fixed);
+        for (int i = 0; i < 3; ++i) r.frame();
+    };
+    rebuild();
+    CHECK(r.shown(3) == "line 29");
+    r.event(MouseScroll{Point{X{50}, Y{50}}, DX{0}, DY{1}});
+    const auto back = r.shown(3);
+    CHECK(back != "line 29");
+    rebuild();
+    CHECK(r.shown(3) == back);
 }
 
 TEST_CASE("a terminal destroyed while its window still shows it calls nothing any more") {

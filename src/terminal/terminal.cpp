@@ -361,6 +361,12 @@ struct Terminal::Shown {
         if (const Colors c = colors_of(theme); c != colors) emulator.set_colors(colors = c);
     }
 
+    void tell_extent(ui::ScrollState& state) const {
+        const auto at = emulator.scroll();
+        state.viewport_h = Height{grid.cell_height * static_cast<float>(at.shown)};
+        state.content_h = Height{grid.cell_height * static_cast<float>(at.total)};
+    }
+
     // The window scrolls in pixels and the emulator in rows: what the window moved since the last
     // drawing goes to the emulator, then where that stands goes back.
     void follow_scroll(ui::ScrollState& state) {
@@ -368,8 +374,7 @@ struct Terminal::Shown {
         emulator.scroll_by(row() - static_cast<std::int64_t>(scrolled_to));
         const auto at = emulator.scroll();
         scrolled_to = at.offset;
-        state.viewport_h = Height{grid.cell_height * static_cast<float>(at.shown)};
-        state.content_h = Height{grid.cell_height * static_cast<float>(at.total)};
+        tell_extent(state);
         if (row() != static_cast<std::int64_t>(at.offset)) state.offset_y = DY{grid.cell_height * static_cast<float>(at.offset)};
         state.event_policy = emulator.full_screen() || emulator.wants_mouse() ? ui::ScrollEventPolicy::ConsumeAlways
                                                                               : ui::ScrollEventPolicy::BubbleAtBounds;
@@ -420,7 +425,9 @@ struct Terminal::Shown {
         // Ctrl and Alt keys are commands here: the letter some systems type besides is dropped.
         wn.key_is_command = [self](const KeyPress& k) { return k.key < 0x80 && !self->is_app_key(k) && !self->emulator.key_bytes(k).empty(); };
         // A view built anew shows where the terminal stands, not its top.
-        wn.get_or_create<ui::ScrollState>().offset_y = DY{grid.cell_height * static_cast<float>(scrolled_to)};
+        auto& scroll = wn.get_or_create<ui::ScrollState>();
+        scroll.offset_y = DY{grid.cell_height * static_cast<float>(scrolled_to)};
+        tell_extent(scroll);   // the first layout keeps the offset within it
         wn.record = [self](ui::WidgetNode& node) { self->draw(node); };
         wn.wire = [self](ui::WidgetNode& node) {
             node.connections.push_back(node.on_input.connect([self, &node](const InputEvent& ev) {

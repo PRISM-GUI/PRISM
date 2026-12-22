@@ -146,6 +146,7 @@ private:
     struct Engine;
     void read_row(std::uint16_t y);
     void read_cursor();
+    void keep_size();
     void read_selection();
 
     std::unique_ptr<Engine> engine_;

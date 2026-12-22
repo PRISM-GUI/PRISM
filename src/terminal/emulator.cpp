@@ -314,6 +314,16 @@ Emulator::~Emulator() = default;
 
 void Emulator::write(std::string_view bytes) {
     ghostty_terminal_vt_write(engine_->terminal.handle, reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size());
+    keep_size();
+}
+
+// A program may ask for 132 columns (DECCOLM). Everything here counts on the window's size.
+void Emulator::keep_size() {
+    std::uint16_t columns = 0, rows = 0;
+    check(ghostty_terminal_get(engine_->terminal.handle, GHOSTTY_TERMINAL_DATA_COLS, &columns));
+    check(ghostty_terminal_get(engine_->terminal.handle, GHOSTTY_TERMINAL_DATA_ROWS, &rows));
+    if (GridSize{columns, rows} != size_)
+        check(ghostty_terminal_resize(engine_->terminal.handle, size_.columns, size_.rows, engine_->cell_width, engine_->cell_height));
 }
 
 void Emulator::resize(GridSize size, float cell_width, float cell_height) {
@@ -540,7 +550,9 @@ std::string Emulator::word_at(Pointer at) const {
     const auto y = static_cast<std::size_t>(std::max(0.f, at.y) / static_cast<float>(engine_->cell_height));
     const auto x = static_cast<std::size_t>(std::max(0.f, at.x) / static_cast<float>(engine_->cell_width));
     if (y >= rows_.size()) return {};
-    std::vector<std::string> cells(size_.columns);   // each cell's text; a wide character's in its first
+    std::size_t width = 0;   // the row's own: it may be from before a resize
+    for (const Run& run : rows_[y]) width = std::max<std::size_t>(width, run.column + run.columns);
+    std::vector<std::string> cells(width);   // each cell's text; a wide character's in its first
     for (const Run& run : rows_[y]) {
         const bool one_a_cell = run.columns == core::utf8::count(run.text);
         if (!one_a_cell) std::fill_n(cells.begin() + run.column, run.columns, std::string{}), cells[run.column] = run.text;

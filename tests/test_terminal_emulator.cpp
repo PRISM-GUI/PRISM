@@ -40,6 +40,23 @@ TEST_CASE("printed lines are rows of runs") {
     CHECK(t.text() == "hello\nworld");
 }
 
+TEST_CASE("a program cannot change the size: the window does") {
+    Emulator t{{80, 2}};
+    t.write("\x1b[?40h\x1b[?3h" + std::string(120, 'x'));   // the 132 columns of a VT100
+    t.update();
+    CHECK(line(t, 0) == std::string(80, 'x'));
+    CHECK(line(t, 1) == std::string(40, 'x'));
+    CHECK(t.word_at({5.f, 0.f}) == std::string(80, 'x'));
+}
+
+TEST_CASE("a word is read from the rows last updated, whatever the size became since") {
+    Emulator t{{80, 2}};
+    t.write(std::string(60, 'x'));
+    t.update();
+    t.resize({10, 2}, 1.f, 1.f);
+    CHECK(t.word_at({5.f, 0.f}) == std::string(60, 'x'));
+}
+
 TEST_CASE("only the rows that changed are read again") {
     Emulator t{{20, 4}};
     t.write("a\r\nb\r\nc");
