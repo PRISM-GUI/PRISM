@@ -511,18 +511,19 @@ public:
         if (focused_edits_text() && text_widget_keeps(kp)) return false;
         const Shortcut pressed{kp.key, kp.mods};
         const auto found = trigger_shortcut_in(root_, pressed);
-        if (found == ShortcutMatch::Started) shortcut_start_ = pressed;
+        if (found == ShortcutMatch::Started) set_shortcut_start(pressed);
         return found != ShortcutMatch::None;
     }
 
     // The first key of a two-key shortcut was pressed: the next key is its second, whoever has the
-    // focus, and does nothing else, even when no shortcut has it.
+    // focus, and does nothing else, even when no shortcut has it. The window says it waits.
     [[nodiscard]] bool shortcut_started() const { return shortcut_start_.key != 0; }
     void finish_shortcut(const KeyPress& kp) {
-        const auto start = std::exchange(shortcut_start_, {});
+        const auto start = shortcut_start_;
+        cancel_shortcut();
         trigger_shortcut_in(root_, {start.key, start.mods, kp.key, kp.mods});
     }
-    void cancel_shortcut() { shortcut_start_ = {}; }
+    void cancel_shortcut() { set_shortcut_start({}); }
 
     // Whether the widget shows its own overlay (an open dropdown list): it takes Escape first.
     [[nodiscard]] bool has_open_overlay(WidgetId id) const {
@@ -639,6 +640,10 @@ private:
     std::uint64_t last_built_version_ = 0;
     std::uint64_t input_frame_ = UINT64_MAX;   // none known: as new as it gets   // shown or hidden since the last publish
 
+    void set_shortcut_start(Shortcut s) {
+        if (s != shortcut_start_) tooltip_dirty_ = true;   // the hint is drawn as a tooltip
+        shortcut_start_ = s;
+    }
     void set_tooltip(TooltipState s) {
         if (s.shown != tooltip_.shown) tooltip_dirty_ = true;
         tooltip_ = s;

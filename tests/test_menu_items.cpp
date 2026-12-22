@@ -149,6 +149,21 @@ TEST_CASE("another second key does nothing at all, and a click cancels") {
     CHECK(f.menu().activations == 1);
 }
 
+TEST_CASE("the window says it waits for the second key") {
+    Fixture f;
+    two_key_items(f);
+    f.tree.clear_dirty();
+    f.key(keys::k, mods::ctrl);
+    CHECK(f.tree.any_dirty());
+    f.frame();
+    CHECK(f.overlay_has("Ctrl+K, then…"));
+    f.tree.clear_dirty();
+    f.key(keys::escape);
+    CHECK(f.tree.any_dirty());
+    f.frame();
+    CHECK_FALSE(f.overlay_has("Ctrl+K, then…"));
+}
+
 TEST_CASE("an item having the first key alone is chosen at once") {
     Fixture f;
     f.model.file.set({.title = "File", .items = {{.text = "Two", .shortcut = *parse_shortcut("Ctrl+K W")},
