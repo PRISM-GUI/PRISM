@@ -127,3 +127,14 @@ TEST_CASE("the program gets none of the app's open files") {
     CHECK(read_all(pty).contains("none"));
     ::close(leaked);
 }
+
+// macOS: a program that ends waits until what it printed was read, or our end is closed.
+TEST_CASE("a program still printing, that nobody reads any more, ends with its terminal") {
+    const auto start = std::chrono::steady_clock::now();
+    {
+        auto pty = started({.command = {"yes"}, .folder = {}, .environment = {}});
+        read_until(pty, "y");
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));   // it fills the terminal
+    }
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+}

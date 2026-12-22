@@ -41,7 +41,7 @@ public:
     explicit Fd(int fd) : fd_{fd} {}
     Fd(Fd&& o) noexcept : fd_{std::exchange(o.fd_, -1)} {}
     Fd& operator=(Fd&& o) noexcept {
-        std::swap(fd_, o.fd_);
+        Fd gone{std::exchange(fd_, std::exchange(o.fd_, -1))};
         return *this;
     }
     ~Fd() { if (fd_ >= 0) ::close(fd_); }
@@ -175,6 +175,9 @@ struct Pty::Impl {
     }
     ~Impl() {
         close();
+        // Nobody reads any more: on macOS a program that ends waits until what it printed was read
+        // or this end is closed, and cannot even be killed meanwhile.
+        terminal = Fd{};
         if (std::unique_lock lock{mutex}; !reaped.wait_for(lock, std::chrono::milliseconds(500), [this] { return code.has_value(); }))
             ::kill(-pid, SIGKILL);
         waiter.join();
