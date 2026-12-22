@@ -1097,6 +1097,21 @@ TEST_CASE("line changes are document state; setting them repaints the views, the
     CHECK(repaints == 1);
 }
 
+TEST_CASE("line coverage follows edits, and an edited line loses its own") {
+    Document doc{"one\ntwo\nthree\nfour"};
+    int repaints = 0;
+    auto conn = doc.on_marks_change().connect([&] { ++repaints; });
+    doc.set_line_coverage({{3, false}, {0, true}, {1, true}});
+    CHECK(doc.line_coverage() == std::vector<LineCoverage>{{0, true}, {1, true}, {3, false}});
+    CHECK(repaints == 1);
+
+    doc.insert({1, 0}, "x");   // line 1 says something else
+    CHECK(doc.line_coverage() == std::vector<LineCoverage>{{0, true}, {3, false}});
+    CHECK(repaints == 2);
+    doc.insert({2, 5}, "\nnew");   // a line more after the third
+    CHECK(doc.line_coverage() == std::vector<LineCoverage>{{0, true}, {4, false}});
+}
+
 TEST_CASE("a caret set before the editor was drawn is in sight at its first draw") {
     std::string text;
     for (int i = 0; i < 100; ++i) text += "line " + std::to_string(i) + "\n";

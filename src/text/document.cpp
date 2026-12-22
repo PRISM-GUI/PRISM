@@ -129,6 +129,14 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
     return out;
 }
 
+std::vector<LineCoverage> shifted_coverage(std::vector<LineCoverage> lines, std::size_t first,
+                                           std::size_t removed, std::size_t inserted) {
+    std::erase_if(lines, [&](const LineCoverage& c) { return c.block >= first && c.block < first + removed; });
+    for (LineCoverage& c : lines)
+        if (c.block >= first) c.block = c.block - removed + inserted;
+    return lines;
+}
+
 std::vector<PhantomLine> shifted_phantom_lines(std::vector<PhantomLine> phantoms, std::size_t first,
                                                std::size_t removed, std::size_t inserted, std::size_t survivor) {
     for (PhantomLine& p : phantoms)
@@ -163,8 +171,11 @@ void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::si
     auto phantoms = shifted_phantom_lines(phantom_lines_, first, removed, inserted, survivor);
     const bool phantoms_moved = phantoms != phantom_lines_;
     phantom_lines_ = std::move(phantoms);
+    auto coverage = shifted_coverage(line_coverage_, first, removed, inserted);
+    const bool coverage_moved = coverage != line_coverage_;
+    line_coverage_ = std::move(coverage);
     if (!gutter_moved && paused == paused_line_) {
-        if (phantoms_moved) marks_changed_.emit();
+        if (phantoms_moved || coverage_moved) marks_changed_.emit();
         return;
     }
     gutter_marks_ = std::move(gutter);
@@ -624,6 +635,13 @@ void Document::set_paused_line(std::optional<std::size_t> block) {
     paused_line_ = block;
     if (changed) marks_changed_.emit();
     if (block) paused_reveal_.emit(*block);
+}
+
+void Document::set_line_coverage(std::vector<LineCoverage> lines) {
+    std::ranges::sort(lines, {}, &LineCoverage::block);
+    if (lines == line_coverage_) return;
+    line_coverage_ = std::move(lines);
+    marks_changed_.emit();
 }
 
 void Document::set_line_changes(std::vector<LineChange> changes, bool tint) {

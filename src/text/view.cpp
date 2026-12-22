@@ -357,15 +357,29 @@ void View::pin_to_bottom() {
     scroll = DY{total_height()};   // clamp_scroll takes it back to the last screenful
 }
 
-// A block's number in the gutter, right-aligned against the text column; the caret's brighter.
+namespace {
+const LineCoverage* coverage_of(const Document& doc, std::size_t block) {
+    const auto& lines = doc.line_coverage();
+    const auto at = std::ranges::lower_bound(lines, block, {}, &LineCoverage::block);
+    return at != lines.end() && at->block == block ? &*at : nullptr;
+}
+} // namespace
+
+// A block's number in the gutter, right-aligned against the text column; the caret's brighter, a
+// covered or missed line's in that colour, with a stripe at the gutter's edge for a missed one.
 void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const {
     const std::string number = std::to_string(i + 1);
     const float left = options_.padding + gutter_;
     const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
     const float w = ui::text_width(style_.measurer, number, style_.size, render::FontRole::Mono);
     const bool caret_here = marks && marks->caret.block == i;
+    const LineCoverage* coverage = coverage_of(doc_, i);
+    const render::Color plain = caret_here ? theme.text : theme.text_muted;
+    const render::Color color = !coverage ? plain : coverage->covered ? theme.line_added : theme.line_deleted;
+    if (coverage && !coverage->covered)
+        dl.filled_rect(Rect{Point{X{options_.padding}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, color);
     dl.text(number, Point{X{left - 1.75f * digit - w}, Y{top + l.lines.front().y}}, style_.size,
-            caret_here ? theme.text : theme.text_muted, 0.f, render::TextAnchor::TopLeft,
+            color, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
     draw_gutter_marks(dl, i, l, top, theme);
 }

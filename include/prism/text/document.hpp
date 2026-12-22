@@ -117,6 +117,13 @@ struct LineChange {
     bool operator==(const LineChange&) const = default;
 };
 
+// Whether a test ran a line: its number is coloured, and a line no test ran has a stripe too.
+struct LineCoverage {
+    std::size_t block = 0;
+    bool covered = false;
+    bool operator==(const LineCoverage&) const = default;
+};
+
 // A debugger's breakpoint in the gutter, on a block. It wins over a diagnostic's dot there. A
 // conditional breakpoint is a dot with a mark inside; a logpoint is a diamond.
 enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled, breakpoint_conditional, logpoint };
@@ -374,6 +381,10 @@ public:
     void set_line_changes(std::vector<LineChange> changes, bool tint = false);
     [[nodiscard]] bool line_changes_tinted() const { return line_changes_tinted_; }
     [[nodiscard]] const std::vector<LineChange>& line_changes() const { return line_changes_; }
+    // Which lines tests ran, for the gutter; lines not given (blanks, comments) stay plain. Edits
+    // move them, and an edited line loses its own: nobody ran what it says now.
+    void set_line_coverage(std::vector<LineCoverage> lines);
+    [[nodiscard]] const std::vector<LineCoverage>& line_coverage() const { return line_coverage_; }   // by block
     core::SenderHub<>& on_marks_change() { return marks_changed_; }
 
 private:
@@ -408,6 +419,7 @@ private:
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;
     bool line_changes_tinted_ = false;
+    std::vector<LineCoverage> line_coverage_;
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
     std::vector<LineNote> line_notes_;

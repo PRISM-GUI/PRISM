@@ -486,6 +486,12 @@ static void bind_plot(nb::module_& m) {
              "code editor's gutter: (first_block, count, \"added\" | \"modified\" | \"deleted\"); a deletion "
              "has count 0 and marks the place before first_block. tint=True shades the changed lines "
              "across the text as well. Any thread: posted.")
+        .def("set_line_coverage", &BoundDocument::set_line_coverage, nb::arg("covered"), nb::arg("missed"),
+             "Lines (from 0) a test ran and lines none did: their numbers are coloured in a code editor's "
+             "gutter, and a missed line has a stripe. Edits move them; an edited line loses its own. "
+             "Any thread: posted.")
+        .def_prop_ro("line_coverage", &BoundDocument::line_coverage,
+                     "[(line, covered)] as set_line_coverage gave and edits left them. Read as caret is.")
         .def_prop_ro("line_changes", &BoundDocument::line_changes, "The changed lines set_line_changes gave.")
         .def_prop_ro("line_changes_tinted", &BoundDocument::line_changes_tinted,
                      "Whether set_line_changes was given tint=True. Read as caret is.")

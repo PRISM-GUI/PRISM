@@ -842,6 +842,41 @@ void check_line_change_bar(float scale) {
 
 } // namespace
 
+// A missed line has a stripe at the gutter's left edge beside that line only; a covered one has none.
+TEST_CASE("a line no test ran has a red stripe at the gutter's edge") {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    const Frame plain = rig.render<ChangedLines>(tree, 1.f, "coverage-plain");
+    model.doc.set_line_coverage({text::LineCoverage{0, true}, text::LineCoverage{1, false}});
+    const Frame marked = rig.render<ChangedLines>(tree, 1.f, "coverage");
+    const int s = device_scale(marked);
+    const auto rows = [&](std::size_t line) {
+        const core::Rect at = model.shown->caret_rect({line, 0});
+        return std::pair{static_cast<int>(at.origin.y.raw()) * s, static_cast<int>(at.origin.y.raw() + at.extent.h.raw()) * s};
+    };
+    const auto red_at_edge = [&](std::size_t line) {
+        const auto [top, bottom] = rows(line);
+        int red = 0;
+        for (int y = top + 1; y < bottom - 1; ++y) red += marked.at(s, y)[0] > marked.at(s, y)[1] + 30;
+        return red;
+    };
+    const auto numbers_changed = [&](std::size_t line) {
+        const auto [top, bottom] = rows(line);
+        const int right = static_cast<int>(model.shown->caret_rect({line, 0}).origin.x.raw()) * s;
+        for (int y = top + 1; y < bottom - 1; ++y)
+            for (int x = 4 * s; x < right; ++x)
+                if (marked.differs(plain, x, y, 10)) return true;
+        return false;
+    };
+    CHECK(red_at_edge(1) > 5);
+    CHECK(red_at_edge(0) == 0);
+    CHECK(red_at_edge(2) == 0);
+    CHECK(numbers_changed(0));
+    CHECK(numbers_changed(1));
+    CHECK_FALSE(numbers_changed(2));
+}
+
 TEST_CASE("an added line shows a green bar in the gutter beside it, at 1x") { check_line_change_bar(1.f); }
 TEST_CASE("an added line shows a green bar in the gutter beside it, at 2x (HiDPI)") { check_line_change_bar(2.f); }
 

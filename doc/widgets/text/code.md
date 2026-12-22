@@ -175,6 +175,18 @@ A deletion has no lines left to mark, so its count is 0 and the notch sits above
 The colours are the theme's `line_added`, `line_modified` and `line_deleted`. From Python:
 `doc.set_line_changes([(4, 2, "added"), (9, 0, "deleted")])`.
 
+## Lines tests ran
+
+Test coverage colours the line numbers: green for a line a test ran, red with a stripe at the
+gutter's edge for one no test did. Lines not given, such as blanks and comments, stay plain.
+
+```cpp
+doc.set_line_coverage({{.block = 3, .covered = true}, {.block = 4, .covered = false}});
+```
+
+Edits move them with their lines, and an edited line loses its own. The colours are the theme's
+`line_added` and `line_deleted`. From Python: `doc.set_line_coverage(covered=[3], missed=[4])`.
+
 ## A preview beside the editor
 
 `vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text

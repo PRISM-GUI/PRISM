@@ -7218,3 +7218,16 @@ def test_text_field_tells_its_caret_and_takes_text_with_one():
         m.query.set_text("é two", 1)
         app.type_text(" one")
         app.wait_until(lambda: m.query.value == "é one two", 5)
+
+
+def test_line_coverage_is_set_and_read_back():
+    class Editor(prism.Model):
+        doc = prism.document("a\nb\nc")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = Editor()
+    with prism.headless(m) as app:
+        m.doc.set_line_coverage(covered=[2], missed=[0])
+        app.wait_until(lambda: m.doc.line_coverage == [(0, False), (2, True)], 5)

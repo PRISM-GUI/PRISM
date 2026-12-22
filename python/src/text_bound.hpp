@@ -507,6 +507,22 @@ struct BoundDocument {
         auto converted = line_changes_from(changes);
         list_op_dispatch(owner, [d, converted = std::move(converted), tint] { d->set_line_changes(converted, tint); });
     }
+    // Any thread: posted. Lines tests ran or missed.
+    void set_line_coverage(const std::vector<std::size_t>& covered, const std::vector<std::size_t>& missed) {
+        auto* d = &bound();
+        std::vector<prism::text::LineCoverage> lines;
+        for (std::size_t block : covered) lines.push_back({block, true});
+        for (std::size_t block : missed) lines.push_back({block, false});
+        list_op_dispatch(owner, [d, lines = std::move(lines)] { d->set_line_coverage(lines); });
+    }
+    std::vector<std::pair<std::size_t, bool>> line_coverage() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<std::pair<std::size_t, bool>>>([d] {
+            std::vector<std::pair<std::size_t, bool>> out;
+            for (const auto& c : d->line_coverage()) out.emplace_back(c.block, c.covered);
+            return out;
+        });
+    }
     bool line_changes_tinted() const {
         auto* d = &bound();
         return dispatch_sync_read<bool>([d] { return d->line_changes_tinted(); });
