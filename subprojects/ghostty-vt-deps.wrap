@@ -1,0 +1,7 @@
+# The Zig packages ghostty-vt builds with, so that its build downloads nothing (see ghostty-vt.wrap).
+[wrap-file]
+directory = libghostty-vt-1.1.0-deps
+source_url = https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0-deps.tar.gz
+source_filename = libghostty-vt-1.1.0-deps.tar.gz
+source_hash = a4165a3ad16193a0740eb77d1b1379d43cfd90f42d42a89bf74ce21794eb5ac8
+patch_directory = ghostty-vt-deps

@@ -1,0 +1,10 @@
+# Ghostty's terminal engine, built with Zig (its build file here says how). Not on WrapDB: to bump,
+# change the version here, in ghostty-vt-deps.wrap, ghostty-vt-windows.wrap and their build files;
+# the hashes are in https://release.files.ghostty.org/libghostty-vt/1.1.0/SHA256SUMS. Each release wants its own Zig (minimum_zig_version in its
+# build.zig.zon): src/meson.build looks for it.
+[wrap-file]
+directory = libghostty-vt-1.1.0
+source_url = https://release.files.ghostty.org/libghostty-vt/1.1.0/libghostty-vt-1.1.0.tar.gz
+source_filename = libghostty-vt-1.1.0.tar.gz
+source_hash = e6bc7f1299b57c74c61fbf8d8a05cc102974d0a848731dae568bb7a362eee570
+patch_directory = ghostty-vt

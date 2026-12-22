@@ -77,6 +77,16 @@ foreach variant : ['dark', 'light']
   )
 endforeach
 
+if prism_terminal_dep.found()
+  terminal_exe = executable('showcase_terminal', 'showcase_terminal.cpp', dependencies : [prism_dep, prism_terminal_dep])
+  custom_target('svg_terminal',
+    output : 'terminal.svg',
+    command : [terminal_exe, '@OUTPUT@'],
+    depends : [terminal_exe] + showcase_libs,
+    build_by_default : true,
+  )
+endif
+
 # The class diagram: one program, both palettes.
 diagram_exe = executable('showcase_diagram', 'showcase_diagram.cpp', dependencies : [prism_dep])
 foreach variant : ['dark', 'light']

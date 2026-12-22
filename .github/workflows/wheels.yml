@@ -27,10 +27,11 @@ jobs:
         run: |
           brew install gcc
           GXX=$(ls $(brew --prefix)/bin/g++-1[0-9] | sort -V | tail -1)
+          # /tmp/zig: Zig, from pyproject.toml's before-all.
           # The wheel bundles Homebrew GCC's libstdc++, built for this runner's macOS: that is
           # the real minimum, so target it rather than claim an older one the dylib can't meet.
           TARGET="$(sw_vers -productVersion | cut -d. -f1).0"
-          echo "CIBW_ENVIRONMENT=CC=clang CXX=$GXX MACOSX_DEPLOYMENT_TARGET=$TARGET" >> "$GITHUB_ENV"
+          echo "CIBW_ENVIRONMENT=CC=clang CXX=$GXX MACOSX_DEPLOYMENT_TARGET=$TARGET PATH=/tmp/zig/ziglang:\$PATH" >> "$GITHUB_ENV"
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.3.5
         env:

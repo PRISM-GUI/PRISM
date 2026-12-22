@@ -257,6 +257,26 @@ if (conn) {
 | `SerialPort::Options::baud` | The speed. Default 115200. Always 8 data bits, no parity, one stop bit, no flow control. |
 | `SerialPort::Options::read_timeout` | How long a read waits. Default 2 s. |
 
+### Local programs
+
+`io::Pty` runs a program of this computer in a pseudo terminal, on Linux and macOS.
+To show one, use a [terminal](../widgets/text/terminal.md): it does all of this for you.
+
+```cpp
+auto shell = io::Pty::start({.command = {"bash"}, .folder = "/tmp"});
+if (shell) (void)shell->write(io::as_bytes("ls\r"));
+```
+
+| Call | What it does |
+|---|---|
+| `Pty::start(options)` | Starts `command`, looked up in `PATH`, or returns why not. |
+| `PtyOptions::environment` | Variables added to the app's own. |
+| `read_some(into)` | Waits for output. 0 once the program ended and everything was read. |
+| `resize(columns, rows)` | Tells the program its new size. |
+| `busy()` | The shell is running a command. |
+| `exit_code()` | The exit code, or 128 plus the signal that ended it. Nothing while it runs. |
+| `close()` | Hangs up, as closing a terminal window does. A program that ignores it is killed. |
+
 ### Pitfalls
 
 - These calls block. On the logic thread they freeze the window. Use a worker.

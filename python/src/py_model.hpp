@@ -201,6 +201,14 @@ struct PyModel {
         slots.push_back(s);
         return {s, p};
     }
+#ifdef PRISM_PYTHON_TERMINAL
+    std::shared_ptr<SlotTerminal> add_terminal_slot(prism::term::TerminalOptions options) {
+        auto s = std::make_shared<SlotTerminal>(std::move(options));
+        std::lock_guard<std::mutex> lk(slots_mutex);
+        slots.push_back(s);
+        return s;
+    }
+#endif
     std::pair<std::shared_ptr<SlotBase>, List<int>*> add_list_int_slot(std::vector<int> v) {
         auto s = std::make_shared<SlotList<int>>(std::move(v));
         auto* p = &s->list;

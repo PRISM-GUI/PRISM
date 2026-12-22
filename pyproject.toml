@@ -71,8 +71,10 @@ dnf install -y gcc-toolset-14 systemd-devel dbus-devel pipewire-devel wayland-de
   xorg-x11-proto-devel xz make
 curl -fsSL https://www.x.org/releases/individual/lib/libXi-1.8.2.tar.xz | tar xJ -C /tmp
 cd /tmp/libXi-1.8.2 && ./configure --prefix=/usr --libdir=/usr/lib64 && make -j"$(nproc)" && make install
+/opt/python/cp312-cp312/bin/python -m pip install --target /tmp/zig "ziglang==0.17.*"
 """
-environment = { PATH = "/opt/rh/gcc-toolset-14/root/usr/bin:$PATH", CC = "gcc", CXX = "g++" }
+# Zig builds the terminal's engine (src/meson.build).
+environment = { PATH = "/tmp/zig/ziglang:/opt/rh/gcc-toolset-14/root/usr/bin:$PATH", CC = "gcc", CXX = "g++" }
 
 [tool.cibuildwheel.macos]
 # C++ with Homebrew GCC (the maintainer's setup; the exact g++-N is exported by the workflow
@@ -80,7 +82,7 @@ environment = { PATH = "/opt/rh/gcc-toolset-14/root/usr/bin:$PATH", CC = "gcc", 
 # Objective-C @available checks need clang's compiler-rt (___isPlatformVersionAtLeast), which a
 # g++-driven link of a static libSDL3.a cannot provide; delocate bundles libSDL3.dylib. SDL3_ttf
 # (plain C, not installed by its subproject) stays static.
-before-all = "brew install gcc pkg-config"
+before-all = "brew install gcc pkg-config && python3 -m pip install --target /tmp/zig 'ziglang==0.17.*'"
 config-settings = { "setup-args" = ["-Dsdl3:default_library=shared"] }
 
 [tool.cibuildwheel.windows]

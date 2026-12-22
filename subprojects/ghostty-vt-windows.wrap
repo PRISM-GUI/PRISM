@@ -1,0 +1,7 @@
+# Ghostty's own Windows build of its terminal engine, a DLL (see ghostty-vt.wrap): no Zig needed.
+[wrap-file]
+directory = ghostty-vt-1.1.0-x86_64-windows-gnu
+source_url = https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-x86_64-windows-gnu.zip
+source_filename = ghostty-vt-1.1.0-x86_64-windows-gnu.zip
+source_hash = 60682358c929102311e06f73581359bbf2f14deeb6aa146ceb56d013755a2d7c
+patch_directory = ghostty-vt-windows

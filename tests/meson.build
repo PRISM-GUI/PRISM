@@ -467,6 +467,19 @@ if prism_markdown_dep.found()
     dependencies : [prism_markdown_dep, doctest_dep]))
 endif
 
+# io::Pty: a real program in a pseudo terminal.
+if host_machine.system() in ['linux', 'darwin'] and not meson.is_cross_build()
+  test('pty', executable('test_pty', files('test_pty.cpp'), dependencies : [prism_core_dep, doctest_dep]))
+endif
+
+# terminal/emulator.hpp: what a program's bytes show, and what its keys send.
+if prism_terminal_dep.found()
+  test('terminal_emulator', executable('test_terminal_emulator', files('test_terminal_emulator.cpp'),
+    dependencies : [prism_terminal_dep, doctest_dep]))
+  test('terminal', executable('test_terminal', files('test_terminal.cpp'),
+    dependencies : [prism_terminal_dep, doctest_dep]))
+endif
+
 # text::syntax: KDE syntax definitions read into the definition model.
 if prism_syntax_dep.found()
   test('syntax_definition', executable('test_syntax_definition', files('test_syntax_definition.cpp'),

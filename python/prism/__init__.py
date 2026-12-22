@@ -66,6 +66,7 @@ from ._prism_ext import (
     fuzzy_rank,
     has_markdown,
     has_syntax,
+    has_terminal,
     syntax_folder,
     syntax_for,
     syntax_names,
@@ -233,8 +234,10 @@ __all__ = [
     "transaction",
     "list_field",
     "document",
+    "terminal",
     "has_markdown",
     "has_syntax",
+    "has_terminal",
     "syntax_folder",
     "syntax_for",
     "syntax_names",
@@ -1551,6 +1554,44 @@ def document(text="", *, markdown=False):
                 vb.code_editor(self.source, "python")
     """
     return _DocumentDescriptor(text, markdown)
+
+
+class _TerminalDescriptor(_Descriptor):
+    def __init__(self, options):
+        super().__init__()
+        self.options = options
+
+    def _allocate(self, instance):
+        cache, h = self._cached(instance)
+        if h is None:
+            h = cache[self.name] = instance.new_terminal(**self.options)
+        return h
+
+
+def terminal(*, scrollback=10_000, font_size=13.0, app_keys=("Ctrl+Shift+P", "Ctrl+`")):
+    """A terminal: it shows the bytes a program prints and gives the bytes its keys and mouse make.
+
+    Show it with ``vb.terminal(h)``. ``h.run(["bash"])`` starts a program of this computer in it
+    (Linux and macOS). For anything else (a remote session, a serial port) feed it yourself:
+    ``h.feed(data)`` from any thread, ``h.on_input(send)`` and ``h.on_resize(fn)``.
+
+    *scrollback*: the lines kept above the screen. *app_keys*: the shortcuts left to the app while
+    the terminal has the keyboard; it takes every other one. One opened at run time comes from
+    ``m.new_terminal()``. ``prism.has_terminal`` tells whether this build has it.
+
+    Usage::
+
+        class Shell(prism.Model):
+            term = prism.terminal()
+
+            def view(self, vb):
+                vb.terminal(self.term)
+
+        m = Shell()
+        m.term.run(["bash"], cwd="/tmp")
+        prism.run(m)
+    """
+    return _TerminalDescriptor({"scrollback": scrollback, "font_size": font_size, "app_keys": list(app_keys)})
 
 
 class _PlotDescriptor(_Descriptor):

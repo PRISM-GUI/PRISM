@@ -1,0 +1,350 @@
+// term::Terminal in a window: what it draws, sends, scrolls and copies. The fake measurer makes
+// every cell 10 x 20 px; the window shows 20 columns and 5 rows.
+#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
+#include <doctest.h>
+
+#include <prism/app/event_routing.hpp>
+#include <prism/app/model_app.hpp>
+#include <prism/app/headless_window.hpp>
+#include <prism/app/widget_tree.hpp>
+#include <prism/terminal/terminal.hpp>
+
+#include <algorithm>
+#include <chrono>
+#include <optional>
+#include <string>
+#include <thread>
+#include <utility>
+#include <vector>
+
+using namespace prism;
+using namespace prism::core;
+using namespace prism::input;
+using term::GridSize;
+using term::Terminal;
+
+namespace {
+struct Fixed : ui::TextMeasurer {
+    // Bold letters are a little wider than a cell, as those of real fonts often are.
+    float width(std::string_view s, float, render::FontStyle f) const override { return (f.bold ? 11.f : 10.f) * static_cast<float>(s.size()); }
+    float line_height(float, render::FontStyle) const override { return 20.f; }
+};
+struct Copied : ui::Clipboard {
+    mutable std::string text;
+    void set_text(std::string utf8) const override { text = std::move(utf8); }
+};
+struct Opened : ui::UrlOpener {
+    mutable std::string url;
+    void open(std::string u) const override { url = std::move(u); }
+};
+
+struct Rig {
+    struct Model {
+        Terminal term{{.scrollback_lines = 100, .padding = 0.f}};
+        void view(app::ViewBuilder& vb) { vb.block(term); }
+    } model;
+    Fixed fixed;
+    Copied clip;
+    Opened opened;
+    std::string sent;
+    std::vector<GridSize> sizes;
+    app::WidgetTree tree{model};
+    std::uint64_t version = 0;
+    std::shared_ptr<const app::SceneSnapshot> snap;
+
+    Terminal& term() { return model.term; }
+    Rig() {
+        term().on_input([this](std::string_view b) { sent += b; });
+        term().on_resize([this](GridSize s) { sizes.push_back(s); });
+        tree.set_text_measurer(&fixed);
+        tree.set_clipboard(&clip);
+        tree.set_url_opener(&opened);
+        frame();
+        tree.set_focused(id());
+        frame();
+    }
+    WidgetId id() { return tree.leaf_ids().front(); }
+    void frame(int w = 200, int h = 100) {
+        snap = tree.build_snapshot(w, h, ++version);
+        tree.clear_dirty();
+    }
+    void print(std::string_view s) { term().feed(s); term().read(); frame(); }
+    void event(const InputEvent& ev) { app::widget_detail::route_event(tree, snap.get(), ev); frame(); }
+    void key(std::int32_t k, std::uint16_t m = 0) { event(KeyPress{k, m}); }
+    void mouse(float x, float y, bool pressed, std::uint16_t m = 0) { event(MouseButton{Point{X{x}, Y{y}}, buttons::left, pressed, m}); }
+    std::string take() { return std::exchange(sent, {}); }
+
+    const std::vector<render::DrawCmd>& commands() {
+        const ui::WidgetNode* n = &tree.root();
+        while (!n->children.empty()) n = &n->children.front();
+        return n->draws.commands;
+    }
+    // The text drawn at each row, left to right.
+    std::string shown(int row) {
+        std::string out;
+        for (const auto& c : commands())
+            if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->origin.y.raw() == 20.f * static_cast<float>(row)) out += t->text;
+        return out.substr(0, out.find_last_not_of(' ') + 1);
+    }
+    template <typename Cmd>
+    int drawn() {
+        return static_cast<int>(std::ranges::count_if(commands(), [](const auto& c) { return std::holds_alternative<Cmd>(c); }));
+    }
+};
+} // namespace
+
+TEST_CASE("the grid fits the space, and the program is told when that changes") {
+    Rig r;
+    REQUIRE(r.sizes.size() == 1);
+    CHECK(r.sizes[0] == GridSize{20, 5});
+    r.frame(100, 60);
+    CHECK(r.sizes.back() == GridSize{10, 3});
+    CHECK(r.term().size() == GridSize{10, 3});
+    r.frame(100, 60);
+    CHECK(r.sizes.size() == 2);
+}
+
+TEST_CASE("what a program prints is drawn; lines are drawn as shapes") {
+    Rig r;
+    r.print("hello\r\n\x1b[31mred\x1b[0m x");
+    CHECK(r.shown(0) == "hello");
+    CHECK(r.shown(1) == "red x");
+    const int before = r.drawn<render::FilledRect>();
+    r.print("\r\n\xE2\x94\x80\xE2\x94\x80z");
+    CHECK(r.shown(2) == "z");
+    CHECK(r.drawn<render::FilledRect>() == before + 4);   // two arms each
+}
+
+TEST_CASE("bold text keeps to its cells") {
+    Rig r;
+    r.print("\x1b[1mbold\x1b[0m: x");
+    for (const auto& c : r.commands())
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "d") {
+            CHECK(t->origin.x.raw() == 30.f);
+            return;
+        }
+    FAIL("the last bold letter is not drawn at its own cell");
+}
+
+TEST_CASE("keys go to the program, Tab, Escape, Ctrl+C and Ctrl+W too") {
+    Rig r;
+    r.event(TextInput{"a"});
+    CHECK(r.take() == "a");
+    r.key(keys::enter);
+    CHECK(r.take() == "\r");
+    r.key(keys::tab);
+    CHECK(r.take() == "\t");
+    CHECK(r.tree.focused_id() == r.id());
+    r.key(keys::escape);
+    CHECK(r.take() == "\x1b");
+    r.key(keys::c, mods::ctrl);
+    CHECK(r.take() == "\x03");
+    r.key('w', mods::ctrl);
+    CHECK(r.take() == "\x17");
+    r.key(keys::up);
+    CHECK(r.take() == "\x1b[A");
+}
+
+TEST_CASE("Alt+b is sent once, though the system also types its letter") {
+    Rig r;
+    r.key('b', 0x0100);   // left Alt
+    r.event(TextInput{"b"});
+    CHECK(r.take() == "\x1b" "b");
+    r.event(TextInput{"b"});
+    CHECK(r.take() == "b");
+}
+
+TEST_CASE("the app's keys are left to it") {
+    Rig r;
+    r.key(keys::p, mods::ctrl | mods::shift);
+    r.key('`', mods::ctrl);
+    r.key('w', mods::gui);
+    CHECK(r.take().empty());
+    r.key(keys::p, mods::ctrl);
+    CHECK(r.take() == "\x10");
+}
+
+TEST_CASE("Ctrl+V is a key; Ctrl+Shift+V pastes") {
+    Rig r;
+    r.key(keys::v, mods::ctrl);
+    r.event(Paste{"text"});   // the window sends one on every Ctrl+V
+    CHECK(r.take() == "\x16");
+    r.event(KeyRelease{keys::v, mods::ctrl});
+    r.key(keys::v, mods::ctrl | mods::shift);
+    r.event(Paste{"text"});
+    CHECK(r.take() == "text");
+}
+
+TEST_CASE("a paste that would run several lines asks first") {
+    Rig r;
+    std::string asked;
+    r.term().on_risky_paste([&](const std::string& t) { asked = t; });
+    r.event(Paste{"rm a\nrm b\n"});
+    CHECK(r.take().empty());
+    CHECK(asked == "rm a\nrm b\n");
+    r.term().paste(asked);
+    CHECK(r.take() == "rm a\rrm b\r");
+    asked.clear();
+    r.print("\x1b[?2004h");   // the shell tells pastes from typing
+    r.event(Paste{"a\nb"});
+    CHECK(asked.empty());
+    CHECK(r.take() == "\x1b[200~a\nb\x1b[201~");
+}
+
+TEST_CASE("dragging selects and Ctrl+Shift+C copies; typing drops the selection") {
+    Rig r;
+    r.print("one two three");
+    r.mouse(41, 10, true);
+    r.event(MouseMove{Point{X{69}, Y{10}}, buttons::left_mask});
+    r.mouse(69, 10, false);
+    CHECK(r.term().selected_text() == "two");
+    r.key(keys::c, mods::ctrl | mods::shift);
+    CHECK(r.clip.text == "two");
+    CHECK(r.take().empty());
+    r.key('x');
+    r.event(TextInput{"x"});
+    CHECK(r.take() == "x");
+    CHECK(r.term().selected_text().empty());
+}
+
+TEST_CASE("the wheel scrolls back, output keeps the place, typing returns to the end") {
+    Rig r;
+    std::string lines;
+    for (int i = 0; i < 30; ++i) lines += "line " + std::to_string(i) + "\r\n";
+    r.print(lines + "$");
+    CHECK(r.shown(4) == "$");
+    r.event(MouseScroll{Point{X{50}, Y{50}}, DX{0}, DY{1}});   // 60 px: three rows
+    CHECK(r.shown(4) == "line 27");
+    r.print("\r\nmore");
+    CHECK(r.shown(4) == "line 27");
+    r.event(TextInput{"x"});
+    CHECK(r.shown(4) == "more");
+}
+
+TEST_CASE("a full-screen program gets the wheel as arrows, one with the mouse as its own") {
+    Rig r;
+    r.print("\x1b[?1049h");
+    r.event(MouseScroll{Point{X{50}, Y{50}}, DX{0}, DY{-1}});
+    CHECK(r.take() == "\x1b[B\x1b[B\x1b[B");
+    r.print("\x1b[?1000h\x1b[?1006h");
+    r.event(MouseScroll{Point{X{25}, Y{45}}, DX{0}, DY{1}});
+    CHECK(r.take() == "\x1b[<64;3;3M");
+    r.mouse(25, 45, true);
+    r.mouse(25, 45, false);
+    CHECK(r.take() == "\x1b[<0;3;3M\x1b[<0;3;3m");
+    r.mouse(25, 45, true, mods::shift);   // Shift keeps the mouse for the selection
+    r.mouse(25, 45, false, mods::shift);
+    CHECK(r.take().empty());
+}
+
+TEST_CASE("Ctrl+click opens a link, the app's way first") {
+    Rig r;
+    r.print("\x1b]8;;https://example.org\x1b\\link\x1b]8;;\x1b\\");
+    r.mouse(15, 10, true, mods::ctrl);
+    r.mouse(15, 10, false, mods::ctrl);
+    CHECK(r.opened.url == "https://example.org");
+    std::string asked;
+    r.opened.url.clear();
+    r.term().on_link([&](const std::string& l) { asked = l; return true; });
+    r.mouse(15, 10, true, mods::ctrl);
+    CHECK(asked == "https://example.org");
+    CHECK(r.opened.url.empty());
+}
+
+TEST_CASE("a program sets the title and the clipboard, never reads it") {
+    Rig r;
+    r.print("\x1b]0;vim\x07\x1b]52;c;aGVsbG8=\x07\x1b]52;c;?\x07");
+    CHECK(r.term().title.get() == "vim");
+    CHECK(r.clip.text == "hello");
+    CHECK(r.take().empty());
+}
+
+TEST_CASE("Alt+F goes to the terminal, not to the File menu") {
+    struct Model {
+        Field<ui::Menu> file{{.title = "&File", .items = {{"Open"}}}};
+        Terminal term{{.padding = 0.f}};
+        void view(app::ViewBuilder& vb) { vb.widget(file); vb.block(term); }
+    } model;
+    std::string sent;
+    model.term.on_input([&](std::string_view b) { sent += b; });
+    app::WidgetTree tree{model};
+    auto snap = tree.build_snapshot(300, 200, 1);
+    const auto alt_f = InputEvent{KeyPress{keys::f, 0x0100}};
+    tree.set_focused(tree.leaf_ids().back());
+    app::widget_detail::route_event(tree, snap.get(), alt_f);
+    CHECK(sent == "\x1b" "f");
+    CHECK(tree.popup_owner() == 0);
+    tree.clear_focus();
+    app::widget_detail::route_event(tree, snap.get(), alt_f);
+    CHECK(tree.popup_owner() == tree.leaf_ids().front());
+}
+
+TEST_CASE("fed from other threads in a running app, everything is read, in order") {
+    struct Model {
+        Terminal term{{.scrollback_lines = 10, .padding = 0.f}};
+        void view(app::ViewBuilder& vb) { vb.block(term); }
+    } model;
+    model.term.feed("early ");   // before the app runs
+    struct Printing final : app::BackendBase {
+        app::HeadlessWindow window{1, {}};
+        Terminal& term;
+        explicit Printing(Terminal& t) : term{t} {}
+        app::Window& create_window(app::WindowConfig cfg) override { return window = app::HeadlessWindow{1, cfg}; }
+        app::Window* request_window(app::WindowConfig) override { return nullptr; }
+        void close_window(app::WindowId) override {}
+        void run(std::function<void(const app::WindowEvent&)> send) override {
+            const std::string chunk(100'000, 'x');
+            const auto start = std::chrono::steady_clock::now();
+            for (int i = 0; i < 100; ++i) term.feed(chunk);   // 10 MB: more than may wait
+            term.feed("\r\nlast");
+            CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(20));
+            send(app::WindowEvent{1, app::WindowClose{}});
+        }
+        void submit(app::WindowId, std::shared_ptr<const app::SceneSnapshot>) override {}
+        void wake() override {}
+        void quit() override {}
+    };
+    app::Backend backend{std::make_unique<Printing>(model.term)};
+    auto& window = backend.create_window({.width = 200, .height = 100});
+    app::model_app(backend, window, model);
+    model.term.read();
+    CHECK(model.term.text().ends_with("last"));
+}
+
+#ifndef _WIN32
+TEST_CASE("a program run in it gets the size, the input and the answers, and says how it ended") {
+    Rig r;
+    std::optional<int> ended;
+    r.term().on_exit([&](int code) { ended = code; });
+    const auto until = [&](auto holds) {
+        for (int i = 0; i < 500 && !holds(); ++i) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            r.term().read();
+            r.frame();
+        }
+        return holds();
+    };
+    REQUIRE(r.term().run({.command = {"sh", "-c", "stty size; echo $TERM; read x; echo got $x; exit 4"}}));
+    CHECK(until([&] { return r.shown(1) == "xterm-256color"; }));
+    CHECK(r.shown(0) == "5 20");
+    CHECK(r.term().running());
+    r.event(TextInput{"abc"});
+    r.key(keys::enter);
+    CHECK(until([&] { return ended.has_value(); }));
+    CHECK(ended == 4);
+    CHECK_FALSE(r.term().running());
+    CHECK(r.term().text().ends_with("got abc"));
+    CHECK(r.take().empty());   // the program's, not the app's
+
+    CHECK(r.term().run({.command = {"no-such-program"}}).error() == std::errc::no_such_file_or_directory);
+
+    ended.reset();
+    REQUIRE(r.term().run({.command = {"sh", "-c", "yes"}}));   // more than anyone reads
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    const auto start = std::chrono::steady_clock::now();
+    r.term().stop();
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(3));
+    r.term().read();
+    CHECK_FALSE(ended);
+}
+#endif

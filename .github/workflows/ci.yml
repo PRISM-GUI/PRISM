@@ -30,7 +30,7 @@ jobs:
             libxss-dev libwayland-dev libxkbcommon-dev libegl1-mesa-dev libgl-dev libdrm-dev libgbm-dev \
             libdbus-1-dev libasound2-dev libpulse-dev libibus-1.0-dev libpipewire-0.3-dev libwayland-bin xvfb \
             mesa-vulkan-drivers
-          pip install 'meson>=1.5' ninja meson-python nanobind pytest pydantic
+          pip install 'meson>=1.5' ninja meson-python nanobind pytest pydantic 'ziglang==0.17.*'
       # -Dwebgpu=enabled: the WebGPU renderer's tests run on Mesa's software Vulkan (lavapipe).
       - name: Setup builddir
         run: meson setup builddir -Dmagic_enum:test=false -Dsdl3:werror=false -Dsdl3:warning_level=0 -Dwebgpu=enabled
@@ -343,7 +343,7 @@ jobs:
       - name: Install deps
         run: |
           brew install gcc meson ninja pkg-config freetype harfbuzz
-          pip install meson-python nanobind pytest pydantic
+          pip install meson-python nanobind pytest pydantic 'ziglang==0.17.*'
       - name: Setup builddir (newest Homebrew GCC)
         run: |
           # SDL3 (C) must be built with Apple clang: the SDK's IOKit headers use Blocks, which GCC lacks.
@@ -358,8 +358,8 @@ jobs:
         run: |
           PYTHONPATH=builddir/python python -c "import prism; print('import ok')"
           meson test -C builddir python_bindings --print-errorlogs
-      - name: Serial port, prism-trace, file watcher and file dialog tests (macOS's own serial, FSEvents and Cocoa dialog code)
-        run: meson test -C builddir io_streams prism_trace file_watcher sdl_mac_file_dialog mac_menu menu_bar menu_rows --print-errorlogs
+      - name: Serial port, terminal, prism-trace, file watcher and file dialog tests (macOS's own serial, pty, FSEvents and Cocoa dialog code)
+        run: meson test -C builddir io_streams pty terminal_emulator terminal prism_trace file_watcher sdl_mac_file_dialog mac_menu menu_bar menu_rows --print-errorlogs
 
   # Windows with MSYS2's UCRT64 GCC: it tracks the newest GCC, so C++26 builds as on Linux.
   # C++ tests only; SDL tests run on the offscreen driver as on Linux.

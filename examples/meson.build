@@ -21,6 +21,7 @@ subdir('crdt_rich')              # the same pair sharing a rich text: the format
 subdir('crdt_review')            # an agent edits a fork of the user's text; the review takes each change
 subdir('crdt_hub')               # one window, its Doc served to the browser peer
 subdir('tour')                   # five short programs, one idea each
+subdir('terminal')               # a shell in a window, through prism-terminal
 if not is_wasm
   subdir('showcase')             # headless SVG capture tools, not apps
 endif

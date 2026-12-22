@@ -42,6 +42,14 @@ if python3.found()
       prism_cpp_args += ['-DPRISM_PYTHON_SYNTAX']
     endif
 
+    # The terminal: prism-terminal and Ghostty's engine linked in statically; without them,
+    # has_terminal is False and prism.terminal() raises.
+    python_terminal_deps = []
+    if prism_terminal_dep.found()
+      python_terminal_deps = [prism_terminal_dep]
+      prism_cpp_args += ['-DPRISM_PYTHON_TERMINAL']
+    endif
+
     # The stable ABI from 3.12 (nanobind's floor): one abi3 wheel per platform serves every later
     # CPython. A free-threaded interpreter has no stable ABI, so it gets its own build.
     prism_limited_api = python3.get_variable('Py_GIL_DISABLED', 0) == 0 ? '3.12' : ''
@@ -49,7 +57,7 @@ if python3.found()
 
     _prism_ext = python3.extension_module('_prism_ext',
       '../src/prism_ext.cpp', python_markdown, python_holds_gil,
-      dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps,
+      dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps + python_terminal_deps,
       link_args : prism_link_args,
       cpp_args : prism_cpp_args,
       subdir : 'prism',
@@ -127,7 +135,7 @@ if python3.found()
     # directory (clang, asan, tsan) would test builddir's extension instead of this one.
     test('python_bindings',
       python3,
-      args : ['-m', 'pytest', meson.project_source_root() / 'python/tests/test_prism_python.py', meson.project_source_root() / 'python/tests/test_diagram.py', '-q', '-ra', '--capture=sys', '--import-mode=importlib',
+      args : ['-m', 'pytest', meson.project_source_root() / 'python/tests/test_prism_python.py', meson.project_source_root() / 'python/tests/test_diagram.py', meson.project_source_root() / 'python/tests/test_terminal.py', '-q', '-ra', '--capture=sys', '--import-mode=importlib',
               '-o', 'pythonpath=' + meson.project_build_root() / 'python'],
       env : python_bindings_env,
       depends : _prism_ext,

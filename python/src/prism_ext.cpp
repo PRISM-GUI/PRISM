@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 #include "plot_bound.hpp"
 #include "text_bound.hpp"
+#include "terminal_bound.hpp"
 #include "fuzzy_bound.hpp"
 #include "diagram_bound.hpp"
 #include "py_view.hpp"
@@ -1089,6 +1090,16 @@ static void bind_view(nb::module_& m) {
              "the end while you look at the end. Ctrl+F opens a find bar (matches, F3, Alt+C case, "
              "Alt+W whole word, Alt+Z fuzzy); fuzzy=True starts its fuzzy toggle on. Feed it with "
              "append(); links call set_link_click().")
+        .def("terminal", [](ViewBuilder& vb, nb::object h) {
+#ifdef PRISM_PYTHON_TERMINAL
+                vb.block(as_terminal(h, "ViewBuilder.terminal").term());
+#else
+                throw nb::value_error("ViewBuilder.terminal: this build has no prism-terminal");
+#endif
+            }, nb::arg("handle"),
+             "Show a terminal field, filling the space it is given. While it has the focus it gets every key, "
+             "Tab, Escape and Ctrl+C included, but Ctrl+Shift+C and Ctrl+Shift+V (copy, paste) and the "
+             "terminal's app_keys. Show it in one place at a time: its grid has one size.")
         .def("diagram", [](ViewBuilder& vb, nb::object h) {
                 if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
                 vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());
@@ -1427,6 +1438,20 @@ static void bind_model(nb::module_& m) {
             }, nb::arg("text") = "", nb::arg("markdown") = false,
              "A new document in this model, with its own undo, for a file opened at run time; show "
              "it with vb.code_editor(...) or as one page of vb.document_tabs(...). Any thread.")
+        .def("new_terminal", [](PyModel& self, std::size_t scrollback, float font_size, std::vector<std::string> app_keys) {
+#ifdef PRISM_PYTHON_TERMINAL
+                prism::term::TerminalOptions options{.scrollback_lines = scrollback, .font_size = font_size, .app_keys = {}};
+                for (const auto& name : app_keys) {
+                    const auto parsed = prism::ui::parse_shortcut(name);
+                    if (!parsed) throw nb::value_error(("app_keys: not a shortcut: \"" + name + "\"").c_str());
+                    options.app_keys.push_back({parsed->key, parsed->mods});
+                }
+                return BoundTerminal{self.add_terminal_slot(std::move(options))};
+#else
+                throw nb::value_error("terminal: this build has no prism-terminal");
+#endif
+            }, nb::arg("scrollback") = 10'000, nb::arg("font_size") = 13.f, nb::arg("app_keys") = std::vector<std::string>{"Ctrl+Shift+P", "Ctrl+`"},
+             "A new terminal in this model, for one opened at run time; prism.terminal() for its options. Any thread.")
         .def("_add_plot_internal", [](PyModel& self){
                 auto [owner, p] = self.add_plot_slot();
                 BoundPlot h; h.owner = std::move(owner); h.plot = p; return h;
@@ -2066,6 +2091,15 @@ static std::vector<std::string> syntax_definition_names() {
 #endif
 }
 
+static void bind_terminals(nb::module_& m) {
+#ifdef PRISM_PYTHON_TERMINAL
+    bind_terminal(m);
+    m.attr("has_terminal") = true;
+#else
+    m.attr("has_terminal") = false;
+#endif
+}
+
 static void bind_syntax(nb::module_& m) {
 #ifdef PRISM_PYTHON_SYNTAX
     // At import, before any app runs: the lookup is a plain pointer the logic thread reads.
@@ -2087,6 +2121,7 @@ static void bind_syntax(nb::module_& m) {
 NB_MODULE(_prism_ext, m) {
     bind_runtime(m);
     bind_syntax(m);
+    bind_terminals(m);
     bind_handles(m);
     bind_plot(m);
     bind_tree_table(m);

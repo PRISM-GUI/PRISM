@@ -21,6 +21,8 @@ option('markdown', type : 'feature', value : 'auto',
        description : 'Build prism-markdown: GitHub-flavoured Markdown into a text::Document, through cmark-gfm')
 option('syntax', type : 'feature', value : 'auto',
        description : 'Build prism-syntax: KDE syntax definitions, through pugixml and PCRE2')
+option('terminal', type : 'feature', value : 'auto',
+       description : 'Build prism-terminal: a terminal emulator widget through libghostty-vt. Needs Zig 0.17 (`pip install ziglang==0.17.*`), but not on Windows')
 option('crdt', type : 'feature', value : 'auto',
        description : 'Build prism-crdt: shared model fields through ycpp, a Yjs-compatible CRDT in plain C++ (doc/design/sync.md)')
 option('profiling', type : 'feature', value : 'disabled',

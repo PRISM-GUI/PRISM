@@ -132,7 +132,8 @@ meson test -C builddir
   would bring theirs back, so keep ours.
   `subprojects/glaze.wrap` is not on WrapDB: bump it by hand (tag, hash), and keep
   `GLZ_REFLECTION26=0` in its build file (`subprojects/packagefiles/glaze/meson.build` says
-  why). A change to a `packagefiles/` build file reaches an existing checkout only after
+  why). `subprojects/ghostty-vt*.wrap` are not on WrapDB either: bump the three together, their hashes
+  against Ghostty's published SHA256SUMS. A change to a `packagefiles/` build file reaches an existing checkout only after
   `meson subprojects purge --confirm <name>` then `meson subprojects download <name>` (Meson has no `--redownload`) or a manual copy.
 - SDL-backed tests run on SDL's offscreen driver (`offscreen_env` in `tests/meson.build`), so
   they need no display. `tests/test_pixels.cpp` renders real widgets through the SDL backend
@@ -143,7 +144,7 @@ meson test -C builddir
 
 ## Module layout (`include/prism/`)
 
-Sixteen namespaced modules: `core` (`Field`/`State`/`Derived`/`Shared`/`Channel`/`List`/
+Seventeen namespaced modules: `core` (`Field`/`State`/`Derived`/`Shared`/`Channel`/`List`/
 `Connection`/reflection), `render` (`DrawList`; `Image` in rgba8888 or rgb565, `image_ops`
 resizing and converting, the registered image decoders), `input` (`InputEvent`/hit testing), `ui`
 (`Widget<T>` delegates, layout, `Node`), `delegates` (built-in widget implementations), `app`
@@ -155,7 +156,9 @@ over the registered device backends, `RenderGate` for a device that outlives one
 `prism-net` over cpp-httplib, `-Dhttp`), `io` (byte streams: the `ByteStream` concept, TCP and
 serial in `prism-io` over Asio, `-Dio`), `text` (documents: `Document` over a `core::SumTree`,
 `View`/`Editor` behind `vb.text_view`/`text_editor`/`code_editor`, syntax highlighting, Markdown in
-`prism-markdown` over cmark-gfm, `-Dmarkdown`; doc/design/text-stack.md), `nodes` (node editors:
+`prism-markdown` over cmark-gfm, `-Dmarkdown`; doc/design/text-stack.md), `terminal` (namespace `term`: `Terminal`, a block, over `Emulator`; `prism-terminal`, static, over
+Ghostty's libghostty-vt, which Zig 0.17 builds: `-Dterminal`, off without Zig; `io::Pty` runs the
+program), `nodes` (node editors:
 `Graph` of app-owned nodes and typed `In`/`Out` ports, shown by `vb.node_board` in `app/node_board`), `raster` (software rasterizer, `prism-raster`),
 `platform` (`frame_app`: the runtime for framebuffer targets, `FrameStats`), `dev` (devices:
 `SpscRing` for now).

@@ -315,7 +315,9 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
         if (kp.key == keys::escape) tree.end_drag(std::nullopt);
         return;
     }
-    if (open_menu_by_mnemonic(tree, kp)) return;
+    // A terminal's Alt+F is its own command, before the File menu's.
+    const bool focus_first = tree.popup_owner() == 0 && tree.focused_runs_command(kp);
+    if (!focus_first && open_menu_by_mnemonic(tree, kp)) return;
     if (tree.open_content_popup() && kp.key == keys::escape) {   // a popup holding widgets
         // An open list inside it (a dropdown) closes first; then the popup itself.
         WidgetId f = tree.focused_id();
