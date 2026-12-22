@@ -12,6 +12,7 @@ namespace prism::ui {
 namespace {
 using SubmitCallback = std::function<void(std::string_view)>;
 using KeyCallback = std::function<bool(const input::KeyPress&)>;
+using CaretCallback = std::function<void(std::string_view, std::size_t)>;
 
 struct SubmitEntry {
     std::uint64_t id = 0;
@@ -23,6 +24,16 @@ struct KeyEntry {
     std::shared_ptr<const KeyCallback> cb;
 };
 
+struct CaretEntry {
+    std::uint64_t id = 0;
+    std::shared_ptr<const CaretCallback> cb;
+};
+
+struct PlacedCaret {
+    std::string text;
+    std::size_t caret = 0;
+};
+
 // Callbacks sit behind shared_ptr so emitting copies no std::function: a copy of one wrapping a
 // Python object would change its reference count, maybe without the GIL.
 struct Registry {
@@ -30,6 +41,8 @@ struct Registry {
     std::uint64_t next_id = 0;
     std::unordered_map<const void*, std::vector<SubmitEntry>> submits;
     std::unordered_map<const void*, std::vector<KeyEntry>> keys;
+    std::unordered_map<const void*, std::vector<CaretEntry>> carets;
+    std::unordered_map<const void*, PlacedCaret> placed;
 };
 
 Registry& registry() {
@@ -74,6 +87,34 @@ core::Connection on_text_submit(const void* field, SubmitCallback cb) {
 
 core::Connection on_text_key(const void* field, KeyCallback cb) {
     return registered(field, registry().keys, std::move(cb));
+}
+
+core::Connection on_text_caret(const void* field, CaretCallback cb) {
+    return registered(field, registry().carets, std::move(cb));
+}
+
+void text_caret_moved(const void* field, std::string_view text, std::size_t caret) {
+    std::vector<CaretEntry> copy;
+    {
+        std::lock_guard<std::mutex> lock(registry().mutex);
+        registry().placed.erase(field);
+        auto it = registry().carets.find(field);
+        if (it == registry().carets.end()) return;
+        copy = it->second;
+    }
+    for (const auto& e : copy) (*e.cb)(text, caret);
+}
+
+void place_text_caret(const void* field, std::string text, std::size_t caret) {
+    std::lock_guard<std::mutex> lock(registry().mutex);
+    registry().placed[field] = PlacedCaret{std::move(text), caret};
+}
+
+std::optional<std::size_t> placed_text_caret(const void* field, std::string_view text) {
+    std::lock_guard<std::mutex> lock(registry().mutex);
+    auto it = registry().placed.find(field);
+    if (it == registry().placed.end() || it->second.text != text) return std::nullopt;
+    return it->second.caret;
 }
 
 bool text_submit(const void* field, std::string_view text) {

@@ -7197,3 +7197,24 @@ def test_reveal_in_a_large_tree_whose_source_tells_parents():
     app.files.reveal(10100)
     assert app.files.selected == 10100
     assert app.files.is_expanded(0) and app.files.is_expanded(100)
+
+
+def test_text_field_tells_its_caret_and_takes_text_with_one():
+    class Form(prism.Model):
+        query = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.query)
+
+    m = Form()
+    told = []
+    m.query.on_caret(lambda text, caret: told.append((text, caret, m.query.value)))
+    with prism.headless(m) as app:
+        app.press_keys(["Tab"])
+        app.type_text("éa")
+        app.press_keys(["Left"])
+        app.wait_until(lambda: told and told[-1][:2] == ("éa", 1), 5)
+        assert told[0][2] == ""   # before .value has it
+        m.query.set_text("é two", 1)
+        app.type_text(" one")
+        app.wait_until(lambda: m.query.value == "é one two", 5)

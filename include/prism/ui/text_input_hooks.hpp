@@ -3,7 +3,10 @@
 #include <prism/core/connection.hpp>
 #include <prism/input/input_event.hpp>
 
+#include <cstddef>
 #include <functional>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace prism::ui {
@@ -22,6 +25,16 @@ bool text_key(const void* field, const input::KeyPress& kp);
 // Whether a key hook is registered for `field`: then its field keeps the hooked keys (the page
 // keys would otherwise scroll the container).
 bool has_text_key_hook(const void* field);
+
+// `cb(text, caret)` after each edit or caret move of the user's, the caret in bytes, just before the
+// field takes the new text: a completion watching the field knows which word is being typed.
+core::Connection on_text_caret(const void* field, std::function<void(std::string_view, std::size_t)> cb);
+void text_caret_moved(const void* field, std::string_view text, std::size_t caret);
+
+// Where the caret goes when the program sets the field to `text`, instead of its end. Call it
+// before setting the field; it holds for that text only, until the user's next edit.
+void place_text_caret(const void* field, std::string text, std::size_t caret);
+std::optional<std::size_t> placed_text_caret(const void* field, std::string_view text);
 
 // The name a key hook receives: "Up", "Down", "PageUp", "PageDown"; empty for any other key.
 std::string_view text_key_name(const input::KeyPress& kp);

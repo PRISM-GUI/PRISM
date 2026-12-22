@@ -905,3 +905,33 @@ TEST_CASE("Up, Down, PageUp and PageDown reach the field's key hooks, other keys
 
     CHECK(names == std::vector<std::string>{"Up", "Down", "PageUp", "PageDown"});
 }
+
+TEST_CASE("a caret hook hears the caret before the field takes the text") {
+    prism::Field<prism::TextField<>> field{{.value = "ab"}};
+    auto node = make_node();
+    std::vector<std::string> told;
+    auto caret = prism::ui::on_text_caret(&field, [&](std::string_view text, std::size_t at) {
+        told.push_back(std::string(text) + "@" + std::to_string(at) + " was " + std::string(field.get().value));
+    });
+
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{prism::keys::left, 0}, node);
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"x"}, node);
+
+    CHECK(told == std::vector<std::string>{"ab@1 was ab", "axb@2 was ab"});
+}
+
+TEST_CASE("text set with a caret is edited there, and only that text") {
+    prism::Field<prism::TextField<>> field{{.value = ""}};
+    auto node = make_node();
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"a"}, node);
+
+    prism::ui::place_text_caret(&field, "one three", 4);
+    field.set({.value = "one three"});
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"two "}, node);
+    CHECK(field.get().value == "one two three");
+
+    prism::ui::place_text_caret(&field, "never set", 0);
+    field.set({.value = "end"});
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"!"}, node);
+    CHECK(field.get().value == "end!");
+}

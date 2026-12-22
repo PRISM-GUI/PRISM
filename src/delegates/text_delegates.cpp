@@ -51,7 +51,7 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
     dl.clip_push(delegate_detail::make_point(X{tf_padding_x.raw()}, Y{0}), Size{text_area_w, tf_widget_h});
 
     auto value = std::string_view(field.value.data(), field.value.size());
-    size_t caret = caret_in(value, es);
+    size_t caret = caret_in(value, es, field.placed_caret);
     // What is drawn: the value, with an input-method preedit inserted at the caret.
     std::string shown = es.preedit.empty() ? std::string(value) : with_preedit(value, caret, es.preedit);
     // Where the text starts on screen: right-aligned right-to-left text, minus the scroll.

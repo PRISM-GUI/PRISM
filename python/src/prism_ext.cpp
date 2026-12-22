@@ -128,6 +128,24 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
     }, nb::arg("callback"),
        "cb(key_name) -> bool for Up, Down, PageUp and PageDown while the field has focus; True "
        "means the field leaves the key alone. Returns a Connection.");
+    cls.def("on_caret", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_caret(): handle is not bound to a Model");
+        auto conn = prism::ui::on_text_caret(h.field, [wc = WeakCallback(cb)](std::string_view text, std::size_t caret) {
+            wc(std::string(text), prism::core::utf8::count_upto(text, caret));
+        });
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(text, caret) after each edit or caret move of the user's, just before .value takes the "
+       "text: the caret as an index in it. Returns a Connection.");
+    cls.def("set_text", [](nb::object self, const std::string& text, std::size_t caret) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("set_text(): handle is not bound to a Model");
+        prism::ui::place_text_caret(h.field, text, prism::core::utf8::offset(text, caret));
+        self.attr("value") = text;
+    }, nb::arg("text"), nb::arg("caret"),
+       "Sets .value and puts the caret at an index in it; setting .value alone puts it at the end.");
 }
 
 // What only a right-click menu offers: on_open answers what its items should be just before each

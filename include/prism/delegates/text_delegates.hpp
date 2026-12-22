@@ -80,6 +80,7 @@ struct TextFieldDraw {
     std::string_view value;
     std::string_view placeholder;
     std::string (*display)(const std::string&);
+    std::optional<std::size_t> placed_caret{};   // where the program put it with this value
 };
 
 void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode& node);
@@ -87,7 +88,8 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
 template <typename Sentinel, typename DisplayFn>
 void text_field_record(DrawList& dl, const Field<Sentinel>& field, const WidgetNode& node,
                        DisplayFn display_fn) {
-    draw_text_field(dl, TextFieldDraw{field.get().value, field.get().placeholder, display_fn}, node);
+    draw_text_field(dl, TextFieldDraw{field.get().value, field.get().placeholder, display_fn,
+                                      ui::placed_text_caret(&field, field.get().value)}, node);
 }
 
 // Keys shared by TextField and TextArea, as edits on a TextEdit. Returns nullopt for keys the
@@ -143,10 +145,11 @@ void remember_text(EditState& es, std::string_view value) {
     if constexpr (requires { es.seen_text; }) es.seen_text = std::hash<std::string_view>{}(value);
 }
 
-// Where the caret is drawn in `value`: at its end when the program set it since the last edit.
+// Where the caret is drawn in `value`: when the program set it since the last edit, at its end, or
+// where the program placed it.
 template <typename EditState>
-std::size_t caret_in(std::string_view value, const EditState& es) {
-    return saw(es, value) ? core::utf8::snap(value, es.cursor) : value.size();
+std::size_t caret_in(std::string_view value, const EditState& es, std::optional<std::size_t> placed = {}) {
+    return core::utf8::snap(value, saw(es, value) ? es.cursor : placed.value_or(value.size()));
 }
 
 // Writes an edit back: the field only if the text changed, the caret and selection always.
@@ -154,6 +157,8 @@ std::size_t caret_in(std::string_view value, const EditState& es) {
 template <typename FieldOf, typename EditState>
 void apply_edit(FieldOf& field, WidgetNode& node, EditState& es,
                 const TextEdit& before, const TextEdit& after) {
+    if (after.text != before.text || after.cursor != before.cursor)
+        ui::text_caret_moved(&field, after.text, after.cursor);
     if (after.text != before.text) {
         auto sf = field.get();
         sf.value = std::remove_cvref_t<decltype(sf.value)>(after.text);
@@ -173,7 +178,7 @@ TextEdit current_edit(const FieldOf& field, EditState& es) {
     TextEdit e{std::string(v.data(), v.size()), 0, 0};
     if (!es.history.tracks(e.text)) es.history.clear();   // changed by the program: steps are stale
     if (!saw(es, e.text)) {
-        es.cursor = e.text.size();
+        es.cursor = ui::placed_text_caret(&field, e.text).value_or(e.text.size());
         es.anchor.reset();
     }
     remember_text(es, e.text);

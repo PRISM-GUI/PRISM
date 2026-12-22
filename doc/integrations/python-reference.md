@@ -138,6 +138,8 @@ Extra members:
 | choice, combobox | `options` | The list; assignable. A choice no longer listed becomes `None`. |
 | text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field. |
 | text_field | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
+| text_field | `on_caret(cb)` | `cb(text, caret)` after each edit or caret move of the user's, just before `.value` takes the text: a completion learns which word is being typed. |
+| text_field | `set_text(text, caret)` | Sets `.value` with the caret at an index in it; setting `.value` alone puts it at the end. |
 | button | `checked` | A toggle's state, or `None` for a plain button. Assignable. |
 | button | `text` | The label; assigning it changes what is drawn. |
 | button | `primary`, `has_icon` | Read-only. `primary`: the filled main button, `False` the quieter one. |
