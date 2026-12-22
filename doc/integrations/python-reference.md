@@ -103,7 +103,7 @@ Each takes `tooltip="..."` as a keyword.
 | `combobox(default="", options=(), placeholder="", validator=None)` | `Field<ComboBox>` | the text, typed or picked |
 | `spinbox(default, min=0, max=100, step=1, validator=None)` | `Field<SpinBox<int64_t>>` or `<double>` | the number, kept in range |
 | `text_field(default="", placeholder="", password=False, max_length=0)` | `Field<TextField<>>`, or `Field<Password<>>` with `password=True` | the text |
-| `text_area(default="", rows=6, read_only=False, placeholder="")` | `Field<TextArea<>>` | the text |
+| `text_area(default="", rows=6, read_only=False, placeholder="", *, max_rows=0, mono=None)` | `Field<TextArea<>>` | the text; with `max_rows` it grows with it |
 | `button(text, icon=None, *, shortcut="", checked=None, primary=True)` | `Field<Button>` | the click count |
 | `link(text, url="")` | `Field<Link>` | the click count |
 | `color(value="#000000")` | `Field<Color>` | `"#RRGGBB"` |
@@ -136,8 +136,9 @@ Extra members:
 | slider | `range` | `(min, max)`; assign a tuple to change it. |
 | slider | `label`, `unit`, `step` | Read-only. |
 | choice, combobox | `options` | The list; assignable. A choice no longer listed becomes `None`. |
-| text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field. |
-| text_field | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
+| text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field; in a text area, Shift+Enter then starts a new line. |
+| text_field, text_area | `on_paste_image(cb)` | `cb(mime, data)` when a picture is pasted: `data` is the bytes of an image file, `mime` its kind (`"image/png"`). |
+| text_field, text_area | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | text_field | `on_caret(cb)` | `cb(text, caret)` after each edit or caret move of the user's, just before `.value` takes the text: a completion learns which word is being typed. |
 | text_field | `set_text(text, caret)` | Sets `.value` with the caret at an index in it; setting `.value` alone puts it at the end. |
 | button | `checked` | A toggle's state, or `None` for a plain button. Assignable. |

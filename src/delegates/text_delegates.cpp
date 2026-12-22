@@ -221,7 +221,14 @@ void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node) {
     const FontRole role = field.font;
     Width w = delegate_detail::widget_w(node);
     Width text_area_w = w - ta_padding_x * 2.f;
-    Height text_area_h{static_cast<float>(field.rows) * ta_line_h(m, role).raw()};
+    auto raw = std::string_view(field.value.data(), field.value.size());
+    size_t caret = caret_in(raw, es, field.placed_caret);
+    // What is drawn: the value, with an input-method preedit inserted at the caret.
+    std::string shown = es.preedit.empty() ? std::string(raw) : with_preedit(raw, caret, es.preedit);
+    std::string_view value = shown;
+    auto wrapped = ui::wrap_lines(value, text_area_w, m, ta_font_size, role);
+    const auto rows = shown_rows(wrapped.size(), field.rows, field.max_rows);
+    Height text_area_h{static_cast<float>(rows) * ta_line_h(m, role).raw()};
     Height widget_h = ta_padding_y * 2.f + text_area_h;
 
     auto& t = *node.theme;
@@ -237,12 +244,6 @@ void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node) {
 
     dl.clip_push(delegate_detail::make_point(X{ta_padding_x.raw()}, Y{ta_padding_y.raw()}), Size{text_area_w, text_area_h});
 
-    auto raw = std::string_view(field.value.data(), field.value.size());
-    size_t caret = core::utf8::snap(raw, es.cursor);
-    // What is drawn: the value, with an input-method preedit inserted at the caret.
-    std::string shown = es.preedit.empty() ? std::string(raw) : with_preedit(raw, caret, es.preedit);
-    std::string_view value = shown;
-    auto wrapped = ui::wrap_lines(value, text_area_w, m, ta_font_size, role);
     publish_scroll(node, es, Height{static_cast<float>(wrapped.size()) * ta_line_h(m, role).raw()}, text_area_w, text_area_h);
 
     // Calls fn(x0, x1, line_top) for the part of [lo, hi) on each visual line: several calls for
@@ -261,7 +262,7 @@ void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node) {
     };
 
     // Focused or not, as in TextField; not while composing (offsets would not match `shown`).
-    if (es.anchor && *es.anchor != es.cursor && es.preedit.empty()) {
+    if (saw(es, raw) && es.anchor && *es.anchor != es.cursor && es.preedit.empty()) {
         auto [lo, hi] = std::minmax(*es.anchor, es.cursor);
         for_each_span(lo, hi, [&](float x0, float x1, Y y) {
             dl.filled_rect(delegate_detail::make_rect(X{x0}, y, Width{x1 - x0}, ta_line_h(m, role)), t.text_selection);

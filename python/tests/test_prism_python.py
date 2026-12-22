@@ -7292,3 +7292,45 @@ def test_what_is_sent_before_the_app_starts_is_delivered():
     m.latest.value = 7
     with prism.headless(m) as app:
         app.wait_until(lambda: got == [5] and told == [7], 5)
+
+
+def test_a_text_area_submits_takes_new_lines_and_pictures():
+    class Chat(prism.Model):
+        message = prism.text_area("", rows=1, max_rows=5, mono=False)
+
+        def view(self, vb):
+            vb.vstack(self.message)
+
+    m = Chat()
+    sent, pasted, carets = [], [], []
+    m.message.on_submit(sent.append)
+    m.message.on_paste_image(lambda mime, data: pasted.append((mime, data)))
+    m.message.on_caret(lambda text, caret: carets.append((text, caret)))
+    with prism.headless(m, timeout=10) as app:
+        app.press_keys(["Tab"])
+        prism._inject_input([], "one")
+        app.press_keys(["Shift+Enter"])
+        prism._inject_input([], "two")
+        app.press_keys(["Enter"])
+        app.wait_until(lambda: sent, 5)
+        assert sent == ["one\ntwo"]
+        assert carets[-1] == ("one\ntwo", 7)
+        prism._set_clipboard_image("image/png", b"\x89PNG\0")
+        prism.paste()
+        app.wait_until(lambda: pasted, 5)
+        assert pasted == [("image/png", b"\x89PNG\0")]
+        assert m.message.value == "one\ntwo"
+
+
+def test_a_tooltip_on_every_text_kind_and_on_a_menu():
+    class Form(prism.Model):
+        title = prism.label("Title", tooltip="t-label")
+        name = prism.text_field("", tooltip="t-field")
+        notes = prism.text_area("", tooltip="t-area")
+        secret = prism.text_field("", password=True, tooltip="t-password")
+        file = prism.menu("File", ["Open"], tooltip="t-menu")
+
+        def view(self, vb):
+            vb.vstack(self.title, self.name, self.notes, self.secret, self.file)
+
+    assert sorted(prism._tooltips(Form())) == ["t-area", "t-field", "t-label", "t-menu", "t-password"]

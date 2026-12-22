@@ -374,7 +374,7 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
 }
 
 inline void route_text_input(WidgetTree& tree, const InputEvent& ev) {
-    if (tree.swallows_paste() && std::holds_alternative<Paste>(ev)) {
+    if (tree.swallows_paste() && (std::holds_alternative<Paste>(ev) || std::holds_alternative<PasteImage>(ev))) {
         tree.swallow_next_paste(false);
         return;
     }
@@ -411,7 +411,8 @@ inline void route_tooltip(WidgetTree& tree, const InputEvent& ev) {
     }
     auto* mb = std::get_if<MouseButton>(&ev);
     bool typing = std::holds_alternative<KeyPress>(ev) || std::holds_alternative<TextInput>(ev)
-               || std::holds_alternative<Paste>(ev) || std::holds_alternative<Composition>(ev);
+               || std::holds_alternative<Paste>(ev) || std::holds_alternative<PasteImage>(ev)
+               || std::holds_alternative<Composition>(ev);
     if (mb && mb->pressed) tree.hover_rest(0, tree.now());   // a click is not also a rest
     if ((mb && mb->pressed) || std::holds_alternative<MouseScroll>(ev) || typing)
         tree.dismiss_tooltip();
@@ -454,7 +455,8 @@ inline void route_event(WidgetTree& tree, const SceneSnapshot* snap,
     if (snap) route_drop(tree, *snap, ev);
     if (auto* kp = std::get_if<KeyPress>(&ev))
         route_key_press(tree, ev, *kp);
-    if (std::get_if<TextInput>(&ev) || std::get_if<Paste>(&ev) || std::get_if<Composition>(&ev))
+    if (std::get_if<TextInput>(&ev) || std::get_if<Paste>(&ev) || std::get_if<PasteImage>(&ev)
+        || std::get_if<Composition>(&ev))
         route_text_input(tree, ev);
     if (std::get_if<KeyRelease>(&ev))
         route_key_release(tree, ev);

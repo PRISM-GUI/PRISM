@@ -11,12 +11,13 @@
 
 namespace prism::ui {
 
-// Extra keys a Python handle can give to a single-line text field. A handle holds the Field, not
+// Extra keys an app can give to a text field or a text area. A handle holds the Field, not
 // the node its delegate edits, so the hooks are keyed by the field's address.
 core::Connection on_text_submit(const void* field, std::function<void(std::string_view)> cb);
 core::Connection on_text_key(const void* field, std::function<bool(const input::KeyPress&)> cb);
 
-// Run the submission hooks; false when none is registered (Enter keeps doing nothing).
+// Run the submission hooks; false when none is registered (Enter does nothing in a field, and a
+// new line in an area).
 bool text_submit(const void* field, std::string_view text);
 
 // True when a hook took the key.
@@ -35,6 +36,11 @@ void text_caret_moved(const void* field, std::string_view text, std::size_t care
 // before setting the field; it holds for that text only, until the user's next edit.
 void place_text_caret(const void* field, std::string text, std::size_t caret);
 std::optional<std::size_t> placed_text_caret(const void* field, std::string_view text);
+
+// A picture pasted into the field, which can only hold text: the app keeps it. False, and nothing
+// happens, when no hook is registered.
+core::Connection on_paste_image(const void* field, std::function<void(const input::PasteImage&)> cb);
+bool image_pasted(const void* field, const input::PasteImage& image);
 
 // The name a key hook receives: "Up", "Down", "PageUp", "PageDown"; empty for any other key.
 std::string_view text_key_name(const input::KeyPress& kp);

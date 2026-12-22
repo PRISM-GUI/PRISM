@@ -53,3 +53,16 @@ TEST_CASE("a paste requested on the headless clipboard lands in the focused text
     cb.request_paste(1);
     CHECK(field.get().value == "abc");
 }
+
+TEST_CASE("a picture on the headless clipboard is pasted as one, until text replaces it") {
+    HeadlessClipboard cb;
+    std::vector<WindowEvent> seen;
+    cb.attach([&](const WindowEvent& we) { seen.push_back(we); });
+    cb.set_image({"image/png", {7}});
+    cb.request_paste(1);
+    cb.set_text("abc");
+    cb.request_paste(1);
+    REQUIRE(seen.size() == 2);
+    CHECK(std::get<PasteImage>(seen[0].event).data == std::vector<std::uint8_t>{7});
+    CHECK(std::get<Paste>(seen[1].event).text == "abc");
+}

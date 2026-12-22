@@ -14,6 +14,8 @@ using SubmitCallback = std::function<void(std::string_view)>;
 using KeyCallback = std::function<bool(const input::KeyPress&)>;
 using CaretCallback = std::function<void(std::string_view, std::size_t)>;
 
+using ImageCallback = std::function<void(const input::PasteImage&)>;
+
 struct SubmitEntry {
     std::uint64_t id = 0;
     std::shared_ptr<const SubmitCallback> cb;
@@ -29,6 +31,11 @@ struct CaretEntry {
     std::shared_ptr<const CaretCallback> cb;
 };
 
+struct ImageEntry {
+    std::uint64_t id = 0;
+    std::shared_ptr<const ImageCallback> cb;
+};
+
 struct PlacedCaret {
     std::string text;
     std::size_t caret = 0;
@@ -42,6 +49,7 @@ struct Registry {
     std::unordered_map<const void*, std::vector<SubmitEntry>> submits;
     std::unordered_map<const void*, std::vector<KeyEntry>> keys;
     std::unordered_map<const void*, std::vector<CaretEntry>> carets;
+    std::unordered_map<const void*, std::vector<ImageEntry>> images;
     std::unordered_map<const void*, PlacedCaret> placed;
 };
 
@@ -145,6 +153,22 @@ bool text_key(const void* field, const input::KeyPress& kp) {
 bool has_text_key_hook(const void* field) {
     std::lock_guard<std::mutex> lock(registry().mutex);
     return registry().keys.contains(field);
+}
+
+core::Connection on_paste_image(const void* field, ImageCallback cb) {
+    return registered(field, registry().images, std::move(cb));
+}
+
+bool image_pasted(const void* field, const input::PasteImage& image) {
+    std::vector<ImageEntry> copy;
+    {
+        std::lock_guard<std::mutex> lock(registry().mutex);
+        auto it = registry().images.find(field);
+        if (it == registry().images.end()) return false;
+        copy = it->second;
+    }
+    for (const auto& e : copy) (*e.cb)(image);
+    return true;
 }
 
 std::string_view text_key_name(const input::KeyPress& kp) {

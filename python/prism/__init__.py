@@ -119,6 +119,7 @@ from ._prism_ext import (
     _window_count,
     _clipboard_text,
     _set_clipboard_text,
+    _set_clipboard_image,
     _is_running,
     _request_quit,
     quit,
@@ -629,7 +630,7 @@ class _FieldDescriptor(_Descriptor):
         elif self.kind == "text_area":
             m = self.meta
             h = instance._add_text_area_internal(
-                self.default, m["rows"], m["read_only"], m["placeholder"]
+                self.default, m["rows"], m["read_only"], m["placeholder"], m["max_rows"], m["mono"]
             )
         elif self.kind == "tabs":
             h = instance._add_tabs_internal(self.default)
@@ -1009,9 +1010,14 @@ def text_field(
     )
 
 
-def text_area(default="", rows=6, read_only=False, placeholder="", *, tooltip=None):
+def text_area(
+    default="", rows=6, read_only=False, placeholder="", *, max_rows=0, mono=None, tooltip=None
+):
     """Several lines of text (C++ ``TextArea``): edited in a monospace font, or, with
-    ``read_only``, shown in the UI font and still selectable and copyable. ``.value`` is the text."""
+    ``read_only``, shown in the UI font and still selectable and copyable. ``.value`` is the text.
+    ``mono`` picks the font whatever ``read_only`` says. With ``max_rows`` above ``rows``, it grows
+    with its text up to that many lines. With an ``on_submit``, Enter submits and Shift+Enter
+    starts a new line."""
     return _tooltipped(
         _FieldDescriptor(
             str(default),
@@ -1020,6 +1026,8 @@ def text_area(default="", rows=6, read_only=False, placeholder="", *, tooltip=No
                 "rows": int(rows),
                 "read_only": bool(read_only),
                 "placeholder": str(placeholder),
+                "max_rows": int(max_rows),
+                "mono": not read_only if mono is None else bool(mono),
             },
         ),
         tooltip,

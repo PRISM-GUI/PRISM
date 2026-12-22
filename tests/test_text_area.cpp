@@ -1196,3 +1196,86 @@ TEST_CASE("Right inside a Hebrew line of a text area moves across the screen") {
     prism::Widget<prism::TextArea<>>::handle_input(field, prism::KeyPress{prism::keys::right, 0}, node);
     CHECK(node.get_or_create<prism::TextAreaEditState>().cursor == 2);
 }
+
+// --- an app's hooks: submit, keys, caret, pasted pictures ---
+
+namespace {
+using Area = prism::Widget<prism::TextArea<>>;
+prism::KeyPress enter(std::uint16_t mods = 0) { return {prism::keys::enter, mods}; }
+}
+
+TEST_CASE("Enter submits an area with a submit hook, and Shift+Enter starts a line") {
+    prism::Field<prism::TextArea<>> field{{.value = ""}};
+    auto node = make_node({.focused = true});
+    Area::handle_input(field, prism::TextInput{"one"}, node);
+    std::string sent;
+    {
+        auto conn = prism::ui::on_text_submit(&field, [&](std::string_view text) { sent = text; });
+        Area::handle_input(field, enter(prism::mods::shift), node);
+        Area::handle_input(field, prism::TextInput{"two"}, node);
+        CHECK(sent.empty());
+        Area::handle_input(field, enter(), node);
+        CHECK(sent == "one\ntwo");
+        CHECK(field.get().value == "one\ntwo");
+    }
+    Area::handle_input(field, enter(), node);   // no hook: a new line, as ever
+    CHECK(field.get().value == "one\ntwo\n");
+}
+
+TEST_CASE("a key hook takes Up from an area only when it says so") {
+    prism::Field<prism::TextArea<>> field{{.value = ""}};
+    auto node = make_node({.focused = true});
+    Area::handle_input(field, prism::TextInput{"a\nb"}, node);
+    bool takes = true;
+    auto conn = prism::ui::on_text_key(&field, [&](const prism::KeyPress&) { return takes; });
+    CHECK(Area::keeps_key(field, {prism::keys::page_up, 0}));
+    const prism::KeyPress up{prism::keys::up, 0};
+    Area::handle_input(field, up, node);
+    CHECK(Area::get_edit_state(node).cursor == 3);
+    takes = false;
+    Area::handle_input(field, up, node);
+    CHECK(Area::get_edit_state(node).cursor == 1);
+}
+
+TEST_CASE("typing goes on where the program put the caret, or at the end of the text it set") {
+    prism::Field<prism::TextArea<>> field{{.value = ""}};
+    auto node = make_node({.focused = true});
+    prism::ui::place_text_caret(&field, "ab cd", 2);
+    field.set({.value = "ab cd"});
+    Area::handle_input(field, prism::TextInput{"X"}, node);
+    CHECK(field.get().value == "abX cd");
+    field.set({.value = "new"});
+    Area::handle_input(field, prism::TextInput{"!"}, node);
+    CHECK(field.get().value == "new!");
+}
+
+TEST_CASE("a pasted picture goes to the app and leaves the text alone") {
+    prism::Field<prism::TextArea<>> field{{.value = "text"}};
+    auto node = make_node({.focused = true});
+    const prism::PasteImage image{"image/png", {1, 2, 3}};
+    Area::handle_input(field, image, node);   // no hook: nothing happens
+    std::vector<std::uint8_t> got;
+    auto conn = prism::ui::on_paste_image(&field, [&](const prism::PasteImage& p) { got = p.data; });
+    Area::handle_input(field, image, node);
+    CHECK(got == image.data);
+    CHECK(field.get().value == "text");
+}
+
+TEST_CASE("an area with max_rows grows with its text, then scrolls to the caret") {
+    prism::Field<prism::TextArea<>> field{{.value = "", .rows = 1, .max_rows = 3}};
+    auto node = make_node({.focused = true});
+    auto height = [&] {
+        prism::DrawList dl;
+        Area::record(dl, field, node);
+        return Area::get_edit_state(node).viewport_h.raw();
+    };
+    const float line = height();
+    Area::handle_input(field, prism::TextInput{"a\nb"}, node);
+    CHECK(Area::get_edit_state(node).scroll_y.raw() == 0.f);
+    CHECK(height() == doctest::Approx(2 * line));
+    Area::handle_input(field, prism::TextInput{"\nc\nd\ne"}, node);
+    CHECK(height() == doctest::Approx(3 * line));
+    CHECK(Area::get_edit_state(node).scroll_y.raw() == doctest::Approx(2 * line));
+    field.set({.value = "", .rows = 1, .max_rows = 3});
+    CHECK(height() == doctest::Approx(line));
+}

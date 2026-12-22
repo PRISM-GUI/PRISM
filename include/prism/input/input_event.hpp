@@ -22,6 +22,8 @@ struct KeyPress    { int32_t key; uint16_t mods; };
 struct KeyRelease  { int32_t key; uint16_t mods; };
 struct TextInput   { std::string text; };
 struct Paste       { std::string text; };   // clipboard contents, read by the backend on Ctrl/Cmd+V
+// A picture on the clipboard (with no text beside it), pasted: the bytes of an image file.
+struct PasteImage  { std::string mime; std::vector<std::uint8_t> data; };   // mime: "image/png"...
 // Input-method preedit (e.g. pinyin before it becomes 你): shown at the caret, not yet text.
 // start/length locate the IME's caret/selection inside it; -1 when the IME gives none.
 struct Composition { std::string text; int32_t start = -1; int32_t length = -1; };
@@ -42,7 +44,8 @@ struct MenuChoice { std::uint64_t menu = 0; std::vector<std::size_t> path; };
 using InputEvent = std::variant<
     MouseMove, MouseButton, MouseScroll,
     KeyPress, KeyRelease, TextInput, Paste, Composition,
-    WindowResize, WindowMove, WindowClose, MouseLeave, FileDrop, TextDrop, SystemTheme, MenuChoice
+    WindowResize, WindowMove, WindowClose, MouseLeave, FileDrop, TextDrop, SystemTheme, MenuChoice,
+    PasteImage
 >;
 
 namespace keys {

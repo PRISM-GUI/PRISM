@@ -5,19 +5,27 @@ namespace prism::app {
 void HeadlessClipboard::set_text(std::string utf8) const {
     std::lock_guard lk(mutex_);
     text_ = std::move(utf8);
+    image_.reset();
+}
+
+void HeadlessClipboard::set_image(input::PasteImage image) const {
+    std::lock_guard lk(mutex_);
+    text_.clear();
+    image_ = std::move(image);
 }
 
 void HeadlessClipboard::request_paste(ui::WindowId window) const {
     std::function<void(const WindowEvent&)> deliver;
-    std::string text;
+    input::InputEvent pasted;
     {
         // Copied out of the lock: delivering may run a handler that copies, which takes it again.
         std::lock_guard lk(mutex_);
-        if (!deliver_ || text_.empty()) return;
+        if (!deliver_ || (text_.empty() && !image_)) return;
         deliver = deliver_;
-        text = text_;
+        if (image_) pasted = *image_;
+        else pasted = input::Paste{text_};
     }
-    deliver(WindowEvent{window, input::Paste{std::move(text)}});
+    deliver(WindowEvent{window, std::move(pasted)});
 }
 
 void HeadlessClipboard::attach(std::function<void(const WindowEvent&)> deliver) {

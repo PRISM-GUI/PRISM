@@ -124,7 +124,8 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
         conn.keep_alive(h.owner);
         return keep_connection(self, std::move(conn), cb);
     }, nb::arg("callback"),
-       "cb(text) when Enter is pressed in the field. Returns a Connection.");
+       "cb(text) when Enter is pressed in the field; in a text area, Shift+Enter then starts a new "
+       "line. Returns a Connection.");
     cls.def("on_key", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("on_key(): handle is not bound to a Model");
@@ -152,6 +153,19 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
         self.attr("value") = text;
     }, nb::arg("text"), nb::arg("caret"),
        "Sets .value and puts the caret at an index in it; setting .value alone puts it at the end.");
+    cls.def("on_paste_image", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_paste_image(): handle is not bound to a Model");
+        auto conn = prism::ui::on_paste_image(h.field, [wc = WeakCallback(cb)](const prism::input::PasteImage& image) {
+            if (!Py_IsInitialized()) return;
+            nb::gil_scoped_acquire acq;
+            wc(image.mime, nb::bytes(image.data.data(), image.data.size()));
+        });
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(mime, data) when a picture is pasted in the field, which only holds text: `data` is the "
+       "bytes of an image file, `mime` its kind (\"image/png\"). Returns a Connection.");
 }
 
 // What only a right-click menu offers: on_open answers what its items should be just before each
@@ -345,9 +359,10 @@ static void bind_handles(nb::module_& m) {
     bind_widget_value<BoundLabel, std::string>(m, "BoundLabel",
         "Bound handle for a Model's label: .value is its text.")
         .def_prop_ro("heading", [](const BoundLabel& h) { return h.state().heading; });
-    bind_widget_value<BoundTextArea, std::string>(m, "BoundTextArea",
-        "Bound handle for a Model's text area: .value is its text.")
-        .def_prop_ro("read_only", [](const BoundTextArea& h) { return h.state().read_only; })
+    auto text_area_cls = bind_widget_value<BoundTextArea, std::string>(m, "BoundTextArea",
+        "Bound handle for a Model's text area: .value is its text.");
+    bind_text_field_hooks(text_area_cls);
+    text_area_cls.def_prop_ro("read_only", [](const BoundTextArea& h) { return h.state().read_only; })
         .def_prop_ro("rows", [](const BoundTextArea& h) { return h.state().rows; });
     auto text_field_cls = bind_widget_value<BoundTextField, std::string>(m, "BoundTextField",
         "Bound handle for a Model's one-line text field: .value is its text.");
@@ -1305,12 +1320,13 @@ static void bind_model(nb::module_& m) {
                 return make_bound_text<BoundLabel>(std::move(owner), p);
             }, nb::arg("text"), nb::arg("heading"), nb::arg("wrap") = false)
         .def("_add_text_area_internal", [](PyModel& self, std::string text, std::size_t rows, bool read_only,
-                                           std::string placeholder){
+                                           std::string placeholder, std::size_t max_rows, bool mono){
                 auto [owner, p] = self.add_widget_slot(TextArea<std::string>{
                     .value = std::move(text), .placeholder = std::move(placeholder), .rows = rows,
-                    .read_only = read_only, .font = read_only ? FontRole::Ui : FontRole::Mono});
+                    .read_only = read_only, .font = mono ? FontRole::Mono : FontRole::Ui, .max_rows = max_rows});
                 return make_bound_text<BoundTextArea>(std::move(owner), p);
-            }, nb::arg("text"), nb::arg("rows"), nb::arg("read_only"), nb::arg("placeholder"))
+            }, nb::arg("text"), nb::arg("rows"), nb::arg("read_only"), nb::arg("placeholder"),
+               nb::arg("max_rows"), nb::arg("mono"))
         .def("_add_text_field_internal", [](PyModel& self, std::string text, std::string placeholder,
                                             std::size_t max_length) {
                 auto [owner, p] = self.add_widget_slot(TextField<std::string>{
@@ -1903,6 +1919,11 @@ static void bind_app(nb::module_& m) {
     m.def("_set_clipboard_text", [](std::string text) {
         with_headless_clipboard([&text](const HeadlessClipboard& cb) { cb.set_text(std::move(text)); });
     }, nb::arg("text"), "Test-only: puts `text` on the headless clipboard of the running app.");
+    m.def("_set_clipboard_image", [](std::string mime, nb::bytes data) {
+        const auto* bytes = static_cast<const std::uint8_t*>(data.data());
+        prism::input::PasteImage image{std::move(mime), {bytes, bytes + data.size()}};
+        with_headless_clipboard([&image](const HeadlessClipboard& cb) { cb.set_image(std::move(image)); });
+    }, nb::arg("mime"), nb::arg("data"), "Test-only: puts a picture on the headless clipboard of the running app.");
     m.def("set_theme", [](std::string name, std::optional<bool> compact) {
         if (name != "light" && name != "dark" && name != "system" && name != "classic_dark"
             && name != "classic_light")

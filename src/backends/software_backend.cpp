@@ -1,5 +1,6 @@
 #include <prism/backends/software_backend.hpp>
 #include <prism/backends/menu_rows.hpp>
+#include <prism/backends/sdl_clipboard.hpp>
 #include "sdl_platform.hpp"
 #include "sdl_webgpu.hpp"
 #include <prism/backends/font_lookup.hpp>
@@ -269,16 +270,11 @@ void SoftwareBackend::show_menu_bar(WindowId window) {
 }
 
 namespace {
-// What Ctrl/Cmd+V and a menu's Paste both do: read the clipboard and give the window its text.
-// Clipboard text comes from other apps: it may hold NULs or invalid UTF-8, so it is sanitized.
+// What Ctrl/Cmd+V and a menu's Paste both do: read the clipboard and give the window what it holds.
 // Must run on the main thread (SDL's clipboard is main-thread only).
 template <typename Deliver>
 void send_clipboard_paste(WindowId window, Deliver&& event_cb) {
-    char* text = SDL_GetClipboardText();
-    if (!text) return;
-    if (auto clean = core::utf8::sanitize(text); !clean.empty())
-        event_cb(WindowEvent{window, Paste{std::move(clean)}});
-    SDL_free(text);
+    if (auto pasted = read_sdl_clipboard()) event_cb(WindowEvent{window, std::move(*pasted)});
 }
 } // namespace
 

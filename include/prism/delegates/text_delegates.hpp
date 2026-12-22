@@ -145,11 +145,19 @@ void remember_text(EditState& es, std::string_view value) {
     if constexpr (requires { es.seen_text; }) es.seen_text = std::hash<std::string_view>{}(value);
 }
 
+// Whether this state's caret was put in this very `value`, not only assumed to be (see saw).
+template <typename EditState>
+bool knows(const EditState& es, std::string_view value) {
+    if constexpr (requires { es.seen_text; }) return es.seen_text && saw(es, value);
+    else return true;
+}
+
 // Where the caret is drawn in `value`: when the program set it since the last edit, at its end, or
 // where the program placed it.
 template <typename EditState>
 std::size_t caret_in(std::string_view value, const EditState& es, std::optional<std::size_t> placed = {}) {
-    return core::utf8::snap(value, saw(es, value) ? es.cursor : placed.value_or(value.size()));
+    if (placed && !knows(es, value)) return core::utf8::snap(value, *placed);
+    return core::utf8::snap(value, saw(es, value) ? es.cursor : value.size());
 }
 
 // Writes an edit back: the field only if the text changed, the caret and selection always.
@@ -177,9 +185,12 @@ TextEdit current_edit(const FieldOf& field, EditState& es) {
     const auto& v = field.get().value;
     TextEdit e{std::string(v.data(), v.size()), 0, 0};
     if (!es.history.tracks(e.text)) es.history.clear();   // changed by the program: steps are stale
-    if (!saw(es, e.text)) {
-        es.cursor = ui::placed_text_caret(&field, e.text).value_or(e.text.size());
-        es.anchor.reset();
+    if (!knows(es, e.text)) {
+        const auto placed = ui::placed_text_caret(&field, e.text);
+        if (placed || !saw(es, e.text)) {
+            es.cursor = placed.value_or(e.text.size());
+            es.anchor.reset();
+        }
     }
     remember_text(es, e.text);
     e.cursor = core::utf8::snap(e.text, es.cursor);   // the value may have changed under us
@@ -221,6 +232,10 @@ SharedTextOutcome shared_text_event(FieldOf& field, const InputEvent& ev, Widget
                                     bool takes_composition, bool allow_copy) {
     if (auto* co = std::get_if<Composition>(&ev)) {
         if (takes_composition) set_composition(es, node, *co);
+        return {SharedText::Done, std::nullopt};
+    }
+    if (auto* image = std::get_if<PasteImage>(&ev)) {
+        if (allow_copy) image_pasted(&field, *image);   // not into a secret field
         return {SharedText::Done, std::nullopt};
     }
     if (std::holds_alternative<TextInput>(ev) || std::holds_alternative<Paste>(ev)) es.preedit.clear();
@@ -389,19 +404,34 @@ struct TextAreaDraw {
     std::span<const TextRange> highlights;
     bool read_only;
     FontRole font;
+    std::size_t max_rows = 0;
+    std::optional<std::size_t> placed_caret{};   // where the program put it with this value
 };
+
+// How many lines tall an area showing `lines` lines of text is.
+inline std::size_t shown_rows(std::size_t lines, std::size_t rows, std::size_t max_rows) {
+    return std::clamp(lines, rows, std::max(rows, max_rows));
+}
 
 void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node);
 
 template <typename Sentinel>
 void text_area_record(DrawList& dl, const Field<Sentinel>& field, WidgetNode& node) {
     draw_text_area(dl, TextAreaDraw{field.get().value, field.get().placeholder, field.get().rows,
-                                    field.get().highlights, field.get().read_only, field.get().font},
+                                    field.get().highlights, field.get().read_only, field.get().font,
+                                    field.get().max_rows, ui::placed_text_caret(&field, field.get().value)},
                    node);
 }
 
 template <typename Sentinel>
 void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, WidgetNode& node) {
+    if (auto* kp = std::get_if<KeyPress>(&ev)) {
+        if (kp->key == keys::enter && !(kp->mods & (mods::shift | mods::alt))) {
+            if (text_submit(&field, field.get().value)) return;
+        } else if (!text_key_name(*kp).empty() && text_key(&field, *kp)) {
+            return;
+        }
+    }
     auto& es = node.get_or_create<TextAreaEditState>();
     const TextMeasurer* m = node.theme ? node.theme->measurer : nullptr;
     const FontRole role = field.get().font;
@@ -409,7 +439,6 @@ void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, Widget
     std::string_view value = before.text;
     Width w = delegate_detail::widget_w(node);
     Width text_area_w = w - ta_padding_x * 2.f;
-    Height text_area_h{static_cast<float>(field.get().rows) * ta_line_h(m, role).raw()};
     auto wrapped = ui::wrap_lines(value, text_area_w, m, ta_font_size, role);
     auto places = place_lines(value, wrapped, text_area_w, m, ta_font_size, role);
     auto [line, col] = cursor_to_line_col(value, before.cursor, wrapped, es.upstream);
@@ -491,6 +520,8 @@ void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, Widget
     auto new_wrapped = ui::wrap_lines(new_value, text_area_w, m, ta_font_size, role);
     auto [cur_line, cur_col] = cursor_to_line_col(new_value, es.cursor, new_wrapped, es.upstream);
     Y cursor_y{static_cast<float>(cur_line) * ta_line_h(m, role).raw()};
+    const auto rows = shown_rows(new_wrapped.size(), field.get().rows, field.get().max_rows);
+    Height text_area_h{static_cast<float>(rows) * ta_line_h(m, role).raw()};
 
     if (cursor_y.raw() - es.scroll_y.raw() > text_area_h.raw() - ta_line_h(m, role).raw())
         es.scroll_y = DY{cursor_y.raw() - text_area_h.raw() + ta_line_h(m, role).raw()};
@@ -633,6 +664,11 @@ void Widget<TextArea<T>>::record(DrawList& dl, const Field<TextArea<T>>& field,
                                    WidgetNode& node) {
     node.visual_state.cursor = CursorShape::Text;
     text_detail::text_area_record(dl, field, node);
+}
+
+template <StringLike T>
+bool Widget<TextArea<T>>::keeps_key(const Field<TextArea<T>>& field, const KeyPress& kp) {
+    return !text_key_name(kp).empty() && has_text_key_hook(&field);
 }
 
 template <StringLike T>

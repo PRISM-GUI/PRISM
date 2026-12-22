@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 
 namespace prism::app {
@@ -20,10 +21,13 @@ public:
     // Where pastes go; an empty callback detaches (run() does so when it returns).
     void attach(std::function<void(const WindowEvent&)> deliver);
     [[nodiscard]] std::string text() const;
+    // A picture instead of the text: what a paste then sends (until the next set_text).
+    void set_image(input::PasteImage image) const;
 
 private:
     mutable std::mutex mutex_;
     mutable std::string text_;
+    mutable std::optional<input::PasteImage> image_;
     std::function<void(const WindowEvent&)> deliver_;
 };
 

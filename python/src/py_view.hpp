@@ -221,6 +221,11 @@ inline std::function<void(ViewBuilder&)> py_tooltip_for(nb::object h, std::strin
     if (nb::isinstance<BoundProgress>(h)) return declare(nb::cast<BoundProgress&>(h).field);
     if (nb::isinstance<BoundButton>(h)) return declare(nb::cast<BoundButton&>(h).field);
     if (nb::isinstance<BoundComboBox>(h)) return declare(nb::cast<BoundComboBox&>(h).field);
+    if (nb::isinstance<BoundMenu>(h)) return declare(nb::cast<BoundMenu&>(h).field);
+    if (nb::isinstance<BoundLabel>(h)) return declare(nb::cast<BoundLabel&>(h).field);
+    if (nb::isinstance<BoundTextArea>(h)) return declare(nb::cast<BoundTextArea&>(h).field);
+    if (nb::isinstance<BoundTextField>(h)) return declare(nb::cast<BoundTextField&>(h).field);
+    if (nb::isinstance<BoundPassword>(h)) return declare(nb::cast<BoundPassword&>(h).field);
     if (nb::isinstance<BoundDerived<int>>(h)) return declare(nb::cast<BoundDerived<int>&>(h).derived);
     if (nb::isinstance<BoundDerived<double>>(h)) return declare(nb::cast<BoundDerived<double>&>(h).derived);
     if (nb::isinstance<BoundDerived<std::string>>(h)) return declare(nb::cast<BoundDerived<std::string>&>(h).derived);

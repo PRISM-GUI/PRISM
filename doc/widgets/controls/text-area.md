@@ -26,6 +26,7 @@ The [text field page](text-field.md) shows a text area in its screenshot.
 | `highlights` | `std::vector<ui::TextRange>` | none | byte ranges drawn behind the text, such as search hits |
 | `read_only` | `bool` | `false` | the user can select and copy, not change |
 | `font` | `render::FontRole` | `Mono` | `Mono` for code, `Ui` for prose |
+| `max_rows` | `std::size_t` | `0` | above `rows`: it grows with its text up to this many lines, then scrolls |
 
 A `ui::TextRange` is `{begin, end}`, in bytes of `value`.
 
@@ -37,6 +38,25 @@ Everything a [text field](text-field.md) does, plus:
 - A paragraph that starts in Hebrew or Arabic is right-aligned, and its wrapped lines keep its
   direction.
 - Every edit notifies.
+
+## A message box
+
+A chat or a comment is sent with Enter. These hooks (`prism/ui/text_input_hooks.hpp`) work on a
+text field and on a text area; each lasts as long as the `Connection` it returns.
+
+```cpp
+core::Field<ui::TextArea<>> message{{.rows = 1, .font = render::FontRole::Ui, .max_rows = 8}};
+
+auto sent = ui::on_text_submit(&message, [](std::string_view text) { send(text); });
+auto pasted = ui::on_paste_image(&message, [](const input::PasteImage& image) {
+    attach(image.mime, image.data);   // "image/png" and the file's bytes
+});
+```
+
+- With `on_text_submit`, Enter calls it and Shift+Enter starts a new line.
+- `on_paste_image` gets a picture copied from another app (a screenshot, say). The area holds only
+  text, so without this hook pasting a picture does nothing. A clipboard with text pastes its text.
+- `on_text_key` sees Up, Down, Page Up and Page Down first: it can drive a list of suggestions.
 
 ## Text area or document?
 

@@ -678,6 +678,12 @@ test_sdl_font_set = executable('test_sdl_font_set',
 )
 test('sdl_font_set', test_sdl_font_set)
 
+test_sdl_clipboard = executable('test_sdl_clipboard',
+  files('test_sdl_clipboard.cpp'),
+  dependencies : [prism_software_backend_dep, sdl3_dep, doctest_dep],
+)
+test('sdl_clipboard', test_sdl_clipboard, env : offscreen_env)
+
 test_sdl_text_measurer = executable('test_sdl_text_measurer',
   files('test_sdl_text_measurer.cpp'),
   dependencies : [prism_software_backend_dep, sdl3_dep, sdl3_ttf_dep, doctest_dep],

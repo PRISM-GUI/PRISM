@@ -133,6 +133,7 @@ struct TextArea {
     std::vector<TextRange> highlights{};   // e.g. search matches; drawn under the text
     bool read_only = false;   // selectable and copyable, but the user cannot change the text
     FontRole font = FontRole::Mono;   // Ui for prose (a dialog's message), Mono for code
+    size_t max_rows = 0;      // above `rows`: it grows with its text up to this many lines
     bool operator==(const TextArea&) const = default;
 };
 
@@ -181,6 +182,7 @@ struct PRISM_SHARED_TYPE TextAreaEditState {
     Height viewport_h{0};
     Height content_h{0};
     std::uint8_t show_ticks = 0;
+    std::optional<std::size_t> seen_text;   // as TextEditState::seen_text
 };
 
 // Ephemeral scroll state (stored in WidgetNode::edit_state)
@@ -1087,6 +1089,7 @@ struct Widget<TextArea<T>> {
     static const TextAreaEditState& get_edit_state(const WidgetNode& node);
     static TextAreaEditState& ensure_edit_state(WidgetNode& node);
     static void record(DrawList& dl, const Field<TextArea<T>>& field, WidgetNode& node);
+    static bool keeps_key(const Field<TextArea<T>>& field, const KeyPress& kp);
     static void handle_input(Field<TextArea<T>>& field, const InputEvent& ev, WidgetNode& node);
 };
 
