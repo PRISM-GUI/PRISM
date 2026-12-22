@@ -468,9 +468,12 @@ inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, s
         auto it = std::ranges::find(names, l.auto_open);
         return it == names.end() ? std::nullopt : std::optional{static_cast<std::size_t>(it - names.begin())};
     };
-    std::vector<std::string> titles;
-    for (auto& name : names) titles.push_back(panel(where.panels, name).title);
-    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .side = side, .open = open_of(layout.get())});
+    std::vector<std::string> titles, icons;
+    for (auto& name : names) {
+        titles.push_back(panel(where.panels, name).title);
+        icons.push_back(panel(where.panels, name).icon);
+    }
+    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get())});
     auto open = [&state, &layout](std::string name) {
         auto l = fitted(layout.get(), state.names);
         if (l.auto_open == name) return;

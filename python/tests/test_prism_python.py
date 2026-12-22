@@ -5233,6 +5233,24 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
         ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
 
 
+def test_a_panel_with_an_icon_shows_it_on_its_side_bar_only():
+    class Ide(prism.Model):
+        text = prism.field("TEXT")
+        layout = prism.dock_layout(prism.dock_group("files", "log"))
+
+        def view(self, vb):
+            vb.dock(self.layout, [
+                ("files", "Files", lambda p: p.widget(self.text), "@"),
+                ("log", "Log", lambda p: p.widget(self.text)),
+            ])
+
+    ide = Ide()
+    assert "@" not in prism._texts(ide)
+    ide.layout.value = prism.dock_group("log")
+    ide.layout.auto_hidden = [{"name": "files", "side": "left"}]
+    assert "@" in prism._texts(ide)
+
+
 def test_floating_panel_places_round_trip_and_stay_for_floating_panels():
     """layout.places: where the floating panels' cards sit, as dicts (an app saves and restores
     them); the dock keeps them while the panel floats."""

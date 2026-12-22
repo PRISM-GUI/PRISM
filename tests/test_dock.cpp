@@ -913,10 +913,42 @@ TEST_CASE("a left side bar's tabs run down it: the tab under a point, and where 
     CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{spans[0].first + 1.f}}) == 0u);
     CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{spans[0].second - 1.f}}) == 1u);
     CHECK(side_tab_slot(bar, theme, Point{X{5}, Y{size.h.raw()}}) == 2u);
+    // An icon makes its own tab longer, and only that one.
+    SideBar with_icon = bar;
+    with_icon.icons = {"F"};
+    auto longer = side_tab_spans(with_icon, theme);
+    CHECK(longer[0].second > spans[0].second);
+    CHECK(longer[1].second - longer[1].first == doctest::Approx(spans[1].second - spans[1].first));
     // A top bar runs across.
     SideBar top{.titles = {"Files"}, .side = DockSide::Top};
     CHECK(side_bar_size(top, theme).h.raw() == doctest::Approx(side_bar_thickness(theme)));
     CHECK(side_tab_at(top, theme, Point{X{mid(side_tab_spans(top, theme)[0])}, Y{5}}) == 0u);
+}
+
+TEST_CASE("a side tab's icon is upright, before its title as that one reads, and inside the tab") {
+    for (const auto side : {DockSide::Left, DockSide::Right, DockSide::Top, DockSide::Bottom}) {
+        CAPTURE(static_cast<int>(side));
+        struct Model {
+            Field<SideBar> bar;
+            void view(WidgetTree::ViewBuilder& vb) { vb.widget(bar); }
+        } model;
+        model.bar.set({.titles = {"Files"}, .icons = {"@"}, .side = side});
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 400, 1);
+        std::optional<TextCmd> icon, title;
+        for (auto& list : snap->draw_lists)
+            for (auto& c : list->commands)
+                if (auto* t = std::get_if<TextCmd>(&c)) (t->text == "@" ? icon : title) = *t;
+        REQUIRE(icon);
+        REQUIRE(title);
+        CHECK(icon->angle == 0.f);
+        const bool down = side == DockSide::Left || side == DockSide::Right;
+        const auto along = [&](const TextCmd& t) { return down ? t.origin.y.raw() : t.origin.x.raw(); };
+        CHECK((side == DockSide::Left ? along(*icon) > along(*title) : along(*icon) < along(*title)));
+        const auto span = side_tab_spans(model.bar.get(), Theme{})[0];
+        CHECK(along(*icon) - 7.f > span.first);
+        CHECK(along(*icon) + 7.f < span.second);
+    }
 }
 
 namespace {

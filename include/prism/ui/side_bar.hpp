@@ -15,6 +15,7 @@ namespace prism::ui {
 
 struct SideBar {
     std::vector<std::string> titles{};
+    std::vector<std::string> icons{};       // a glyph before each title; shorter or empty: none
     DockSide side = DockSide::Left;
     std::optional<std::size_t> open{};      // the tab whose panel is shown
     std::optional<std::size_t> hovered{};   // the tab under the pointer
@@ -24,6 +25,8 @@ struct SideBar {
 namespace side_bar_detail {
 inline constexpr float font_size = 13.f;
 inline constexpr float padding = 12.f;   // before and after a title, along the bar
+inline constexpr float icon_size = 15.f;
+inline constexpr float icon_slot = 22.f; // along the bar: an icon and the room after it
 inline constexpr float gap = 2.f;        // between tabs
 inline constexpr float lead = 4.f;       // before the first tab
 

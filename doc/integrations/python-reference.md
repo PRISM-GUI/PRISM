@@ -181,7 +181,7 @@ class Status(prism.Model):
 | `dialog(title, message="", buttons=("OK",))` | `vb.dialog(h, content=None)` | whether it is open (also `.open`) |
 | `menu(title, items)` | `vb.widget(h)` (menus side by side make a menu bar) | the number of choices |
 | `context_menu(items)` | `vb.context_menu(h)` | the number of choices |
-| `dock_layout(default)` | `vb.dock(h, [(name, title, fn), ...])` | the layout, as nested dicts |
+| `dock_layout(default)` | `vb.dock(h, [(name, title, fn), ...])`, or `(name, title, fn, icon)` with a glyph for the side bars | the layout, as nested dicts |
 
 Each `fn` receives the `ViewBuilder` and places the page's widgets.
 A dock's `tab_menu=fn(name)` gives the app's items for a tab's right-click menu (strings, `"-"` a

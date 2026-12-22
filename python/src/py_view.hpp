@@ -245,17 +245,18 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
 
 // An editor area as a strip of tabs, one per open file: the list's items are the tab titles,
 // `build(vb, name)` places the shown tab's page.
-// A dock panel from a Python (name, title, fn) tuple: fn(vb) places its widgets.
+// A dock panel from a Python (name, title, fn) or (name, title, fn, icon) tuple: fn(vb) places its widgets.
 inline ViewBuilder::DockPanel py_dock_panel(nb::handle item) {
     auto t = nb::cast<nb::tuple>(item);
-    if (t.size() != 3) throw nb::type_error("ViewBuilder.dock: each panel is (name, title, fn)");
+    if (t.size() != 3 && t.size() != 4)
+        throw nb::type_error("ViewBuilder.dock: each panel is (name, title, fn) or (name, title, fn, icon)");
     // Built on the logic thread when the dock (re)builds: take the GIL there.
     auto holder = std::make_shared<PyHolder>(nb::borrow<nb::object>(t[2]));
-    return {nb::cast<std::string>(t[0]), nb::cast<std::string>(t[1]), [holder](ViewBuilder& inner) {
+    return {.name = nb::cast<std::string>(t[0]), .title = nb::cast<std::string>(t[1]), .build = [holder](ViewBuilder& inner) {
                 nb::gil_scoped_acquire gil;
                 try { holder->obj(nb::cast(&inner, nb::rv_policy::reference)); }
                 catch (...) { report_python_callback_error(); }
-            }};
+            }, .icon = t.size() == 4 ? nb::cast<std::string>(t[3]) : std::string{}};
 }
 
 // vb.dock's documents: a list_field() of names, each built by document(vb, name).

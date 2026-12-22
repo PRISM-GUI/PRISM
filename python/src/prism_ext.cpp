@@ -981,8 +981,8 @@ static void bind_view(nb::module_& m) {
             }, nb::arg("handle"), nb::arg("panels"), nb::kw_only(), nb::arg("documents") = nb::none(),
              nb::arg("document") = nb::none(), nb::arg("title") = nb::none(), nb::arg("tooltip") = nb::none(), nb::arg("start") = nb::none(),
              nb::arg("current") = nb::none(), nb::arg("tab_menu") = nb::none(), nb::arg("on_tab_menu") = nb::none(),
-             "A dock: panels, a list of (name, title, fn) where fn(vb) places the panel's widgets, "
-             "arranged as the layout handle says. The user drags tabs to move panels. documents: a "
+             "A dock: panels, a list of (name, title, fn) where fn(vb) places the panel's widgets "
+             "((name, title, fn, icon) puts a glyph before its title on a side bar), arranged as the layout handle says. The user drags tabs to move panels. documents: a "
              "list_field() of names, each a closable panel built by document(vb, name), titled "
              "title(name) (the name if None); closing one removes its name. start: (name, title, fn), "
              "shown in their place while none is open. current: a field(\"\") the dock sets to the "

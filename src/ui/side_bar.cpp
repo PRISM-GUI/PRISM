@@ -10,11 +10,16 @@ using namespace side_bar_detail;
 
 float side_bar_thickness(const Theme& theme) { return line_height(theme.measurer, font_size) + 10.f; }
 
+namespace {
+bool has_icon(const SideBar& bar, std::size_t i) { return i < bar.icons.size() && !bar.icons[i].empty(); }
+} // namespace
+
 std::vector<std::pair<float, float>> side_tab_spans(const SideBar& bar, const Theme& theme) {
     std::vector<std::pair<float, float>> spans;
     float at = lead;
-    for (auto& title : bar.titles) {
-        float length = text_width(theme.measurer, title, font_size) + 2.f * padding;
+    for (std::size_t i = 0; i < bar.titles.size(); ++i) {
+        float length = text_width(theme.measurer, bar.titles[i], font_size) + 2.f * padding +
+                       (has_icon(bar, i) ? icon_slot : 0.f);
         spans.emplace_back(at, at + length);
         at += length + gap;
     }
@@ -52,6 +57,25 @@ Rect accent(DockSide side, Rect f) {
 
 // Left: read from the bottom up; right: from the top down.
 float angle_of(DockSide side) { return side == DockSide::Left ? 90.f : side == DockSide::Right ? -90.f : 0.f; }
+
+// `f`'s centre, moved `by` along the bar towards the end of its title.
+Point centre_moved(DockSide side, const Rect& f, float by) {
+    const Point c = f.center();
+    if (!runs_down(side)) return {c.x + DX{by}, c.y};
+    return {c.x, c.y + DY{side == DockSide::Left ? -by : by}};
+}
+
+// The icon, upright on every side, then the title.
+void draw_label(DrawList& dl, const SideBar& bar, std::size_t i, const Rect& f, Color ink) {
+    const bool icon = has_icon(bar, i);
+    if (icon) {
+        const float along = runs_down(bar.side) ? f.extent.h.raw() : f.extent.w.raw();
+        dl.text(bar.icons[i], centre_moved(bar.side, f, padding + icon_size / 2.f - along / 2.f), icon_size, ink, 0.f,
+                TextAnchor::Center);
+    }
+    dl.text(bar.titles[i], centre_moved(bar.side, f, icon ? icon_slot / 2.f : 0.f), font_size, ink, angle_of(bar.side),
+            TextAnchor::Center);
+}
 } // namespace
 
 std::optional<std::size_t> side_tab_at(const SideBar& bar, const Theme& theme, Point at) {
@@ -92,8 +116,7 @@ void Widget<SideBar>::record(DrawList& dl, const Field<SideBar>& field, WidgetNo
         if (open) dl.filled_rect(f, t.tab_active_bg);
         else if (pointer_on && bar.hovered == i) delegate_detail::fill_box(dl, f, t.surface_hover, t.corner_radius);
         if (open) dl.filled_rect(accent(bar.side, f), t.tab_accent);
-        dl.text(bar.titles[i], f.center(), font_size, open ? t.tab_text_active : t.tab_text, angle_of(bar.side),
-                TextAnchor::Center);
+        draw_label(dl, bar, i, f, open ? t.tab_text_active : t.tab_text);
     }
 }
 

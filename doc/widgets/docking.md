@@ -194,6 +194,9 @@ left and right edges the titles are turned.
   no side bar yet.
 - Drag the inner edge of a shown panel to resize it; the layout keeps its `size`.
 
+A panel's `icon` (a glyph, `DockPanel::icon`; in Python the fourth item of its tuple) shows
+upright before its title on a side bar.
+
 The panel keeps its widgets while hidden: its scroll position, selection and text stay.
 In the layout, each auto-hidden panel is a `ui::AutoHidden`:
 

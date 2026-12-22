@@ -664,6 +664,7 @@ public:
         bool closable = false;
         std::function<void()> on_close{};   // closing runs it instead of keeping the panel aside
         std::string tooltip{};   // its tab's tooltip; none if empty
+        std::string icon{};      // a glyph before its title on a side bar; none if empty
     };
 
     // Panels for a list the app grows and shrinks, an editor's open files: each name is a
