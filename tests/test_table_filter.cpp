@@ -419,6 +419,8 @@ TEST_CASE("the Fuzzy button is drawn, filled with the accent while fuzzy is on")
             return t && t->text == "Fuzzy";
         });
     };
+    CHECK_FALSE(has_label(painted()));   // nothing to match yet
+    filter_field(ts).set("gw");
     CHECK(has_label(painted()));
     CHECK_FALSE(has_accent(painted()));
     ts.filter_fuzzy.set(true);
@@ -429,6 +431,7 @@ TEST_CASE("a table too narrow for the Fuzzy button draws none, and a click there
     Idents data;
     auto ts = idents_state(data);
     ts.viewport_w = Width{60.f};
+    filter_field(ts).set("g");
     DrawList dl;
     app::paint_filter_box(dl, ts, Theme{});
     CHECK(std::ranges::none_of(dl.commands, [](const auto& c) {
@@ -449,6 +452,7 @@ TEST_CASE("the Fuzzy button is as wide as its label") {
     Idents data;
     auto ts = idents_state(data);
     ts.fuzzy_button_w = Width{fuzzy_button_width(&wide)};
+    filter_field(ts).set("gw");
     click(ts, 300 - 24 - 70, 10);
     CHECK(ts.filter_fuzzy.get());
 }
@@ -493,6 +497,8 @@ TEST_CASE("a table narrowed after its first frame stops drawing the Fuzzy button
                 if (auto* t = std::get_if<TextCmd>(&c); t && t->text == "Fuzzy") return true;
         return false;
     };
-    CHECK(draws_fuzzy(*tree.build_snapshot(400, 300, 1)));
-    CHECK_FALSE(draws_fuzzy(*tree.build_snapshot(60, 300, 2)));
+    CHECK_FALSE(draws_fuzzy(*tree.build_snapshot(400, 300, 1)));   // no text yet
+    filter_field(table_of(tree)).set("gw");
+    CHECK(draws_fuzzy(*tree.build_snapshot(400, 300, 2)));
+    CHECK_FALSE(draws_fuzzy(*tree.build_snapshot(60, 300, 3)));
 }

@@ -124,7 +124,7 @@ TEST_CASE("golden: initial publish of a small multi-widget model") {
     CHECK(golden_text(*raw->submitted().back()) == R"GOLDEN([widget 3] rect=(0.0,0.0,300.0,30.0)
     ClipPush rect=(0.0,0.0,300.0,30.0)
     FilledRect rect=(0.0,0.0,300.0,30.0) color=#2d2d37ff
-    Text "0" at=(8.0,7.0) size=14.0 color=#dcdcdcff
+    Text "0" at=(8.0,6.0) size=14.0 color=#dcdcdcff
     FilledRect rect=(282.0,0.0,1.0,30.0) color=#5a5a69ff
     FilledPolygon points=3 color=#dcdcdcff
     FilledPolygon points=3 color=#dcdcdcff
@@ -134,7 +134,7 @@ TEST_CASE("golden: initial publish of a small multi-widget model") {
     FilledRect rect=(0.0,30.0,300.0,30.0) color=#2d2d37ff
     FilledRect rect=(8.0,37.0,16.0,16.0) color=#2d2d37ff
     RectOutline rect=(8.0,37.0,16.0,16.0) color=#5a5a69ff thickness=1.5
-    Text "agree" at=(32.0,37.0) size=14.0 color=#dcdcdcff
+    Text "agree" at=(32.0,36.0) size=14.0 color=#dcdcdcff
     ClipPop
 )GOLDEN");
 }
@@ -160,7 +160,7 @@ TEST_CASE("golden: clicking the checkbox flips its rendered state") {
     CHECK(golden_text(*raw->submitted().back()) == R"GOLDEN([widget 3] rect=(0.0,0.0,300.0,30.0)
     ClipPush rect=(0.0,0.0,300.0,30.0)
     FilledRect rect=(0.0,0.0,300.0,30.0) color=#2d2d37ff
-    Text "0" at=(8.0,7.0) size=14.0 color=#dcdcdcff
+    Text "0" at=(8.0,6.0) size=14.0 color=#dcdcdcff
     FilledRect rect=(282.0,0.0,1.0,30.0) color=#5a5a69ff
     FilledPolygon points=3 color=#dcdcdcff
     FilledPolygon points=3 color=#dcdcdcff
@@ -171,7 +171,7 @@ TEST_CASE("golden: clicking the checkbox flips its rendered state") {
     FilledRect rect=(8.0,37.0,16.0,16.0) color=#008cc8ff
     Text "✓" at=(10.0,38.0) size=13.0 color=#f0f0f0ff
     RectOutline rect=(8.0,37.0,16.0,16.0) color=#5a5a69ff thickness=1.5
-    Text "agree" at=(32.0,37.0) size=14.0 color=#dcdcdcff
+    Text "agree" at=(32.0,36.0) size=14.0 color=#dcdcdcff
     ClipPop
 )GOLDEN");
 }

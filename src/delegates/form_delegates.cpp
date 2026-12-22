@@ -138,13 +138,14 @@ void draw(DrawList& dl, std::string_view shown, bool typing, WidgetNode& node) {
     const auto& t = node_theme(node);
     auto& vs = node_vs(node);
     float w = delegate_detail::widget_w(node).raw();
+    const float widget_h = t.field_h, mid = widget_h / 2;
     delegate_detail::fill_widget_bg(dl, node, Height{widget_h});
-    dl.text(std::string(shown), Point{X{pad}, Y{7}}, font_size, typing ? t.accent : t.text);
+    dl.text(std::string(shown), Point{X{pad}, Y{control_text_top(widget_h)}}, font_size, typing ? t.accent : t.text);
     float sx = w - stepper_w;
     dl.filled_rect(Rect{Point{X{sx}, Y{0}}, Size{Width{1}, Height{widget_h}}}, t.border);
     float cx = sx + stepper_w / 2, a = 4.f;
-    dl.filled_polygon({Point{X{cx - a}, Y{11}}, Point{X{cx + a}, Y{11}}, Point{X{cx}, Y{6}}}, t.text);
-    dl.filled_polygon({Point{X{cx - a}, Y{19}}, Point{X{cx + a}, Y{19}}, Point{X{cx}, Y{24}}}, t.text);
+    dl.filled_polygon({Point{X{cx - a}, Y{mid - 4}}, Point{X{cx + a}, Y{mid - 4}}, Point{X{cx}, Y{mid - 9}}}, t.text);
+    dl.filled_polygon({Point{X{cx - a}, Y{mid + 4}}, Point{X{cx + a}, Y{mid + 4}}, Point{X{cx}, Y{mid + 9}}}, t.text);
     if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, Width{w}, Height{widget_h}, t);
 }
 

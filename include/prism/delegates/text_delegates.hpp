@@ -22,7 +22,6 @@ namespace text_detail {
 
 std::string mask_string(size_t len);
 
-constexpr Height tf_widget_h{30.f};
 constexpr float tf_font_size = 14.f;
 
 // The byte of `shown` matching byte `at` of `value`: they have the same characters, not always
@@ -66,7 +65,7 @@ size_t cursor_at(const TextMeasurer* m, std::string_view value, float x, Display
 // tf_padding is used in both a horizontal (inset from left edge) and vertical
 // (inset from top edge) role below — split rather than force one tag.
 constexpr Width tf_padding_x{8.f};
-constexpr Height tf_padding_y{4.f};
+constexpr Height tf_line_h{22.f};   // of the caret and the selection, centred in the field
 constexpr Width tf_cursor_w{2.f};
 
 // The text as displayed while composing: the preedit inserted at the caret.

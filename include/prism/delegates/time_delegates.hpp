@@ -29,7 +29,7 @@ TimeOfDay step(TimeOfDay t, Part p, int by);
 // waits as `pending`; a part once complete hands the keys to the minutes.
 TimeOfDay type_digit(TimeOfDay t, TimeEditState& es, int digit);
 
-constexpr float box_h = 30.f, text_x = 8.f, font = 14.f;
+constexpr float text_x = 8.f, font = 14.f;
 
 // Where the hour ends and the minutes start, measured in the theme's font.
 float minutes_x(const WidgetNode& node);

@@ -36,7 +36,7 @@ std::string month_title(year_month ym);
 
 // The calendar's geometry, in the widget's own coordinates: a header (‹ title ›), the weekday
 // names, then six weeks of days.
-constexpr float box_h = 30.f, pad = 8.f, cell_w = 28.f, cell_h = 24.f, header_h = 28.f, weekdays_h = 20.f;
+constexpr float pad = 8.f, cell_w = 28.f, cell_h = 24.f, header_h = 28.f, weekdays_h = 20.f;
 constexpr float popup_w = pad + 7 * cell_w + pad;
 constexpr float popup_h = pad + header_h + weekdays_h + 6 * cell_h + pad;
 

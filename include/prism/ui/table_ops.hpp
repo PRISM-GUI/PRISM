@@ -200,15 +200,17 @@ inline float fuzzy_button_width(const TextMeasurer* measurer) {
 }
 // The box keeps at least this much room for typing; a table without it shows no Fuzzy button.
 inline constexpr float filter_box_min_w = 40.f;
-// Where the Fuzzy button starts, or nothing when the table is too narrow for it.
-inline std::optional<float> fuzzy_button_left(const TableState& ts) {
-    const float left = ts.viewport_w.raw() - ts.row_height.raw() - ts.fuzzy_button_w.raw();
-    return left >= filter_box_min_w ? std::optional{left} : std::nullopt;
-}
 // Whether the filter matches letters in order: the app's field when it gave one.
 inline Field<bool>& fuzzy_field(TableState& ts) { return ts.app_fuzzy ? *ts.app_fuzzy : ts.filter_fuzzy; }
 inline bool filter_is_fuzzy(const TableState& ts) {
     return ts.app_fuzzy ? ts.app_fuzzy->get() : ts.filter_fuzzy.get();
+}
+// Where the Fuzzy button starts; nothing while there is no text for it to act on, or when the table
+// is too narrow for it.
+inline std::optional<float> fuzzy_button_left(const TableState& ts) {
+    if (filter_text(ts).empty()) return std::nullopt;
+    const float left = ts.viewport_w.raw() - ts.row_height.raw() - ts.fuzzy_button_w.raw();
+    return left >= filter_box_min_w ? std::optional{left} : std::nullopt;
 }
 
 // The rank of a row the filter hides.

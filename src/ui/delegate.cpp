@@ -22,6 +22,7 @@ void Widget<Checkbox>::record(DrawList& dl, const Field<Checkbox>& field, Widget
     auto& vs = node_vs(node);
     auto& t = node_theme(node);
     auto& cb = field.get();
+    const Height widget_h{t.field_h};
 
     // A rounded theme draws a checkbox as its box and label alone, no surface behind the row; the
     // clear rect still gives the widget its size (a leaf is measured from what it draws).
@@ -32,7 +33,7 @@ void Widget<Checkbox>::record(DrawList& dl, const Field<Checkbox>& field, Widget
     draw_check_box(dl, X{8}, box_y, cb.checked, vs, t);
 
     if (!cb.label.empty())
-        dl.text(cb.label, delegate_detail::make_point(X{32}, Y{7}), 14, t.text);
+        dl.text(cb.label, delegate_detail::make_point(X{32}, Y{control_text_top(t.field_h)}), 14, t.text);
 
     if (vs.focus_visible)
         delegate_detail::draw_focus_ring(dl, delegate_detail::widget_w(node), widget_h, t);
@@ -49,7 +50,7 @@ void Widget<Checkbox>::handle_input(Field<Checkbox>& field, const InputEvent& ev
 void Widget<bool>::record(DrawList& dl, const Field<bool>& field, WidgetNode& node) {
     auto& vs = node_vs(node);
     auto& t = node_theme(node);
-    constexpr Height widget_h{30.f};
+    const Height widget_h{t.field_h};
     constexpr Height box_size{16.f};
 
     if (t.corner_radius == 0.f) delegate_detail::fill_widget_bg(dl, node, widget_h);
@@ -233,12 +234,14 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
     auto& vs = node_vs(node);
     auto& t = node_theme(node);
     Width w = delegate_detail::widget_w(node);
+    const Height h{t.button_h};
+    const Y text_y{control_text_top(t.button_h)};
     const auto& b = field.get();
     bool down = vs.pressed || b.checked.value_or(false);
     const bool on = b.checked.value_or(false);
     Color bg = b.primary ? (down ? t.primary_active : vs.hovered ? t.primary_hover : t.primary)
                          : (down ? t.button_active : vs.hovered ? t.button_hover : t.button);
-    const Rect box = delegate_detail::make_rect(X{0}, Y{0}, w, Height{32});
+    const Rect box = delegate_detail::make_rect(X{0}, Y{0}, w, h);
     // A primary button, and a toggle that is on, are filled with their theme's gradient; a theme
     // without one (the classic looks) keeps the flat colours, and an ordinary button stays plain.
     const Gradient& theme_fill = on ? t.accent_fill : t.primary_fill;
@@ -252,7 +255,7 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
         delegate_detail::fill_box(dl, box, bg, t.corner_radius);
     // Only a primary button is outlined: a border is what marks a text field.
     if (b.primary)
-        delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, Height{31}),
+        delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, h - Height{1.f}),
                                      t.primary_outline, 1.0f, t.corner_radius);
     // In a button wider than its label the label is centred, unless a shortcut takes the right side.
     const float label_w = (b.icon ? icon_size + (b.text.empty() ? 0.f : icon_gap) : 0.f)
@@ -260,18 +263,18 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
     float x = b.shortcut.key ? 8.f : std::max(8.f, (w.raw() - label_w) / 2);
     Color fg = b.primary || gradient ? t.text_on_primary : t.text;
     if (b.icon) {
-        dl.image(b.icon, Rect{Point{X{x}, Y{(32.f - icon_size) / 2}}, Size{Width{icon_size}, Height{icon_size}}},
+        dl.image(b.icon, Rect{Point{X{x}, Y{(h.raw() - icon_size) / 2}}, Size{Width{icon_size}, Height{icon_size}}},
                  icon_tint(b.icon, fg));
         x += icon_size + icon_gap;
     }
-    if (!b.text.empty()) dl.text(b.text, delegate_detail::make_point(X{x}, Y{7}), 14, fg);
+    if (!b.text.empty()) dl.text(b.text, delegate_detail::make_point(X{x}, text_y), 14, fg);
     if (b.shortcut.key) {
         auto keys = shortcut_text(b.shortcut);
         float kx = w.raw() - 8.f - text_width(t.measurer, keys, 14.f);
-        dl.text(keys, delegate_detail::make_point(X{kx}, Y{7}), 14, b.primary ? fg : t.text_muted);
+        dl.text(keys, delegate_detail::make_point(X{kx}, text_y), 14, b.primary ? fg : t.text_muted);
     }
     if (vs.focus_visible)
-        delegate_detail::draw_focus_ring(dl, w, Height{32}, t);
+        delegate_detail::draw_focus_ring(dl, w, h, t);
 }
 
 bool Widget<Button>::try_shortcut(Field<Button>& field, const KeyPress& kp, WidgetNode&) {

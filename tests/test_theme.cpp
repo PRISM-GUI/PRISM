@@ -438,4 +438,6 @@ TEST_CASE("compact spacing tightens a look's margins and leaves one without any 
     CHECK(tight.page_margin < prism::ui::modern_dark_theme().page_margin);
     CHECK(tight.text == prism::ui::modern_dark_theme().text);
     CHECK(prism::ui::compact_spacing(prism::ui::classic_dark_theme()).spacing == 0.f);
+    CHECK(tight.field_h == tight.button_h);   // a field and a button side by side end level
+    CHECK(tight.button_h < prism::ui::modern_dark_theme().button_h);
 }

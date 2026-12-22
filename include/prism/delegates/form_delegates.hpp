@@ -154,7 +154,6 @@ struct PRISM_SHARED_TYPE SpinBoxEditState {
 };
 
 namespace spin_detail {
-constexpr float widget_h = 30.f;
 constexpr float stepper_w = 18.f;
 constexpr float pad = 8.f;
 constexpr float font_size = 14.f;
@@ -269,7 +268,7 @@ std::optional<T> event(const SpinBox<T>& s, const InputEvent& ev, WidgetNode& no
         return stepped_to(s, ms->dy.raw() > 0.f ? 1 : -1);
     if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed && mb->button == buttons::left
                                                     && mb->position.x.raw() >= delegate_detail::widget_w(node).raw() - stepper_w)
-        return stepped_to(s, mb->position.y.raw() < widget_h / 2 ? 1 : -1);
+        return stepped_to(s, mb->position.y.raw() < node_theme(node).field_h / 2 ? 1 : -1);
     return std::nullopt;
 }
 

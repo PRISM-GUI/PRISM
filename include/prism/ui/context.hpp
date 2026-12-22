@@ -158,6 +158,9 @@ struct Theme {
     float spacing         = 0.f;
     // Between a tab page's content and the edges of the page (the window's, for the main tabs).
     float page_margin     = 0.f;
+    // The height of a one-line field (text, drop-down, spin box, check box...), and of a button.
+    float field_h         = 30.f;
+    float button_h        = 32.f;
     // Whether a label and an idle menu title sit on a surface box (classic) or on the page.
     bool idle_boxes       = true;
     // What a control that is primary or "on" is filled with.
@@ -294,7 +297,7 @@ inline Theme modern_dark_theme() {
     t.text_placeholder = c(112, 120, 156); t.text_on_primary = c(255, 255, 255);
     t.border = c(74, 82, 122);            t.border_hover = c(112, 122, 172);    t.focus_ring = c(150, 122, 255);
     t.track = c(70, 78, 116);             t.track_hover = c(84, 92, 134);
-    t.popup_bg = c(34, 39, 63);           t.popup_border = c(74, 82, 122);      t.popup_highlight = c(35, 128, 142);
+    t.popup_bg = c(34, 39, 63);           t.popup_border = c(74, 82, 122);      t.popup_highlight = c(118, 90, 226);
     t.tab_bar_bg = c(30, 34, 56);         t.tab_active_bg = c(40, 46, 74);
     t.tab_text = c(152, 160, 196);        t.tab_text_active = c(236, 238, 250); t.tab_accent = c(150, 122, 255);
     t.table_row_even = c(32, 37, 60);     t.table_row_odd = c(29, 33, 55);      t.table_selected = c(60, 58, 120);
@@ -328,7 +331,7 @@ inline Theme modern_light_theme() {
     t.text_placeholder = c(140, 146, 170); t.text_on_primary = c(255, 255, 255);
     t.border = c(206, 211, 230);          t.border_hover = c(168, 175, 206);    t.focus_ring = c(108, 76, 230);
     t.track = c(220, 224, 240);           t.track_hover = c(204, 210, 232);
-    t.popup_bg = c(255, 255, 255);        t.popup_border = c(206, 211, 230);    t.popup_highlight = c(18, 128, 146);
+    t.popup_bg = c(255, 255, 255);        t.popup_border = c(206, 211, 230);    t.popup_highlight = c(108, 76, 230);
     t.tab_bar_bg = c(234, 237, 247);      t.tab_active_bg = c(255, 255, 255);
     t.tab_text = c(96, 102, 132);         t.tab_text_active = c(26, 29, 48);    t.tab_accent = c(108, 76, 230);
     t.button = c(226, 231, 244);          t.button_hover = c(214, 220, 238);    t.button_active = c(202, 209, 232);
@@ -347,11 +350,16 @@ inline Theme modern_light_theme() {
     return t;
 }
 
-// `t` with tighter margins and gaps, for a tool made of many panels (AppContext::set_compact). A
-// look without any (the classic ones) stays as it is.
+// Where a control `h` tall puts its line of 14 px text.
+constexpr float control_text_top(float h) { return h / 2.f - 9.f; }
+
+// `t` with tighter margins and gaps and lower controls, for a tool made of many panels
+// (AppContext::set_compact). A look without margins (the classic ones) gets none.
 inline Theme compact_spacing(Theme t) {
     t.spacing = std::min(t.spacing, 6.f);
     t.page_margin = std::min(t.page_margin, 6.f);
+    t.field_h = std::min(t.field_h, 26.f);
+    t.button_h = std::min(t.button_h, 26.f);
     return t;
 }
 

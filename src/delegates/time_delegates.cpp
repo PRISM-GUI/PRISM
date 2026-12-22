@@ -61,14 +61,14 @@ void draw(DrawList& dl, TimeOfDay t, const TimeEditState& es, const WidgetNode& 
     auto& vs = node_vs(node);
     auto& th = node_theme(node);
     Width w = delegate_detail::widget_w(node);
-    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{box_h}), vs.hovered ? th.surface_hover : th.surface);
+    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{th.field_h}), vs.hovered ? th.surface_hover : th.surface);
     if (vs.focused) {
         float two = text_width(th.measurer, "00", font);
         float x = es.part == Part::hour ? text_x : minutes_x(node);
-        dl.filled_rect(delegate_detail::make_rect(X{x - 1}, Y{5}, Width{two + 2}, Height{20}), th.text_selection);
+        dl.filled_rect(delegate_detail::make_rect(X{x - 1}, Y{th.field_h / 2 - 10}, Width{two + 2}, Height{20}), th.text_selection);
     }
-    dl.text(to_text(t), delegate_detail::make_point(X{text_x}, Y{7}), font, th.text);
-    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{box_h}, th);
+    dl.text(to_text(t), delegate_detail::make_point(X{text_x}, Y{control_text_top(th.field_h)}), font, th.text);
+    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{th.field_h}, th);
 }
 
 void on_key(TimeEditState& es, int32_t k, Field<TimeOfDay>& field, WidgetNode& node) {

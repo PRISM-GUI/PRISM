@@ -30,7 +30,7 @@ std::optional<Color> parse_hex(std::string_view s);
 
 // The picker's geometry, in the widget's own coordinates: the closed box is a swatch and the hex
 // code; the popup below (or above) it holds the square and, right of it, the hue bar.
-constexpr float box_h = 30.f, swatch = 22.f, pad = 8.f, square_side = 160.f, bar_w = 16.f;
+constexpr float swatch = 22.f, pad = 8.f, square_side = 160.f, bar_w = 16.f;
 constexpr float popup_w = pad + square_side + pad + bar_w + pad;
 constexpr float popup_h = pad + square_side + pad;
 constexpr float nudge = 0.02f;   // an arrow key's step in saturation or value

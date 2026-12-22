@@ -397,3 +397,40 @@ TEST_CASE("a busy bar reports no percentage to assistive tech") {
     CHECK_FALSE(a.numeric_value);
     CHECK(a.value.find('%') == std::string::npos);
 }
+
+namespace {
+struct EveryControl {
+    Field<Button> button{{"Go"}};
+    Field<TextField<>> text{};
+    Field<Dropdown<Orientation>> list{};
+    Field<Checkbox> check{{.checked = true, .label = "On"}};
+    Field<SpinBox<int>> number{};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.widget(button);
+        vb.widget(text);
+        vb.widget(list);
+        vb.widget(check);
+        vb.widget(number);
+    }
+};
+}
+
+TEST_CASE("the theme says how tall buttons and fields are, and their text stays inside") {
+    EveryControl m;
+    WidgetTree tree{m};
+    tree.set_theme(compact_spacing(modern_dark_theme()));
+    (void)tree.build_snapshot(400, 400, 1);
+    auto snap = tree.build_snapshot(400, 400, 2);
+    std::vector<float> heights;
+    for (std::size_t i = 0; i < snap->geometry.size(); ++i) {
+        const Rect box = snap->geometry[i].second;
+        if (!snap->draw_lists[i] || snap->draw_lists[i]->empty()) continue;
+        heights.push_back(box.extent.h.raw());
+        for (auto& cmd : snap->draw_lists[i]->commands)
+            if (auto* t = std::get_if<TextCmd>(&cmd)) {
+                CHECK(t->origin.y >= box.origin.y);
+                CHECK(t->origin.y.raw() + 18.f <= box.origin.y.raw() + box.extent.h.raw());
+            }
+    }
+    CHECK(heights == std::vector<float>(5, 26.f));
+}

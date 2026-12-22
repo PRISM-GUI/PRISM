@@ -37,6 +37,8 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
     Width w = delegate_detail::widget_w(node);
 
     auto& t = *node.theme;
+    const Height tf_widget_h{t.field_h};
+    const Height tf_padding_y{(t.field_h - tf_line_h.raw()) / 2.f};
     auto bg = vs.focused ? t.surface_active
             : vs.hovered ? t.surface_hover
             : t.surface;
@@ -61,16 +63,16 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
         auto [lo, hi] = std::minmax(*es.anchor, es.cursor);
         for (auto [x0, x1] : range_spans(t.measurer, value, lo, hi, field.display))
             dl.filled_rect(delegate_detail::make_rect(X{x0 + shift}, Y{tf_padding_y.raw()},
-                                                      Width{x1 - x0}, tf_widget_h - tf_padding_y * 2.f),
+                                                      Width{x1 - x0}, tf_line_h),
                            t.text_selection);
     }
 
     if (field.value.empty() && !vs.focused) {
-        dl.text(std::string(field.placeholder), delegate_detail::make_point(X{0}, Y{tf_padding_y.raw() + 2.f}),
+        dl.text(std::string(field.placeholder), delegate_detail::make_point(X{0}, Y{control_text_top(t.field_h)}),
                 tf_font_size, t.text_placeholder);
     } else {
         X text_x{shift};
-        dl.text(field.display(shown), delegate_detail::make_point(text_x, Y{tf_padding_y.raw() + 2.f}), tf_font_size,
+        dl.text(field.display(shown), delegate_detail::make_point(text_x, Y{control_text_top(t.field_h)}), tf_font_size,
                 t.text);
     }
 
@@ -84,7 +86,7 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
         size_t shown_caret = caret + (es.preedit.empty() ? 0 : es.preedit_caret);
         X cursor_x{caret_x(t.measurer, shown, shown_caret, field.display) + shift};
         dl.filled_rect(delegate_detail::make_rect(cursor_x, Y{tf_padding_y.raw()}, tf_cursor_w,
-                                 tf_widget_h - tf_padding_y * 2.f),
+                                 tf_line_h),
                        t.cursor);
     }
 
@@ -328,7 +330,7 @@ std::vector<std::size_t> matches(const ComboBox& c) {
 
 // The list's top in the field's popup coordinates: right below the field as it is drawn.
 float list_top(const WidgetNode& node) {
-    return in_popup(node, Point{X{0}, Y{Widget<TextField<>>::widget_h.raw()}}).y.raw();
+    return in_popup(node, Point{X{0}, Y{node_theme(node).field_h}}).y.raw();
 }
 
 // `p` in the field's own coordinates.
@@ -381,7 +383,7 @@ void Widget<ComboBox>::handle_input(Field<ComboBox>& field, const InputEvent& ev
     bool reopen = (down && down->key == keys::down && es.completion_closed)
                || (std::holds_alternative<MouseButton>(ev) && std::get<MouseButton>(ev).pressed && es.completion_closed
                    && !row_at(std::get<MouseButton>(ev).position, 0, node)
-                   && std::get<MouseButton>(ev).position.y.raw() < Widget<TextField<>>::widget_h.raw());
+                   && std::get<MouseButton>(ev).position.y.raw() < node_theme(node).field_h);
     if (reopen) {
         es.completion_closed = false;
         es.completion_index = 0;

@@ -167,5 +167,5 @@ It may be called from any thread while an app runs.
 ## Compact spacing
 
 The modern looks leave a margin around each panel and a gap between widgets. A tool made of many
-panels wants less: `ctx.set_compact(true)` tightens both in every window and keeps them tight when
-the theme changes. In Python, `prism.set_theme("dark", compact=True)`.
+panels wants less: `ctx.set_compact(true)` tightens both in every window, makes buttons and
+one-line fields lower (26 px), and stays on when the theme changes. In Python, `prism.set_theme("dark", compact=True)`.

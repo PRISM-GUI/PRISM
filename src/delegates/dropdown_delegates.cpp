@@ -31,14 +31,16 @@ void dropdown_record(DrawList& dl, WidgetNode& node,
     Width w = delegate_detail::widget_w(node);
 
     auto& t = *node.theme;
+    const Height dd_widget_h{t.field_h};
+    const Y text_y{control_text_top(t.field_h)};
     auto bg = es.open    ? t.surface_active
             : vs.hovered ? t.surface_hover
             : t.surface;
     delegate_detail::draw_field_box(dl, delegate_detail::make_rect(X{0}, Y{0}, w, dd_widget_h), bg, t, vs.hovered);
 
-    dl.text(current_label, delegate_detail::make_point(X{dd_padding.raw()}, Y{7}), dd_font_size, t.text);
+    dl.text(current_label, delegate_detail::make_point(X{dd_padding.raw()}, text_y), dd_font_size, t.text);
 
-    dl.text("\xe2\x96\xbe", delegate_detail::make_point(X{w.raw() - 20.f}, Y{7}), dd_font_size, t.text_muted);
+    dl.text("\xe2\x96\xbe", delegate_detail::make_point(X{w.raw() - 20.f}, text_y), dd_font_size, t.text_muted);
 
     if (vs.focus_visible)
         delegate_detail::draw_focus_ring(dl, w, dd_widget_h, t);
@@ -86,7 +88,7 @@ bool dropdown_handle_input(const InputEvent& ev, WidgetNode& node,
             es.highlighted = current_index;
             Height popup_h{static_cast<float>(count) * dd_option_h.raw()};
             // Default: open below; record() may flip upward
-            es.popup_rect = delegate_detail::make_rect(X{0}, in_popup(node, Point{X{0}, Y{dd_widget_h.raw()}}).y,
+            es.popup_rect = delegate_detail::make_rect(X{0}, in_popup(node, Point{X{0}, Y{node_theme(node).field_h}}).y,
                                                        delegate_detail::widget_w(node), popup_h);
             node.dirty = true;
         }

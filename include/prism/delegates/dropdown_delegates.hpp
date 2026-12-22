@@ -15,7 +15,6 @@ struct DropdownLabelResolver {
     size_t count;
 };
 
-constexpr Height dd_widget_h{30.f};
 constexpr Width dd_padding{8.f}; // used only as a horizontal inset below
 constexpr float dd_font_size = 14.f;
 constexpr Height dd_option_h{28.f};

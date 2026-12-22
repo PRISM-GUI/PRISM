@@ -72,10 +72,10 @@ std::optional<int> cell_at(Point popup, Point at) {
 void draw_box(DrawList& dl, year_month_day d, const WidgetNode& node, const Theme& t) {
     auto& vs = node_vs(node);
     Width w = delegate_detail::widget_w(node);
-    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{box_h}), vs.hovered ? t.surface_hover : t.surface);
-    dl.text(to_iso(d), delegate_detail::make_point(X{8}, Y{7}), 14, t.text);
-    dl.text("\xe2\x96\xbe", delegate_detail::make_point(X{w.raw() - 20.f}, Y{7}), 14, t.text_muted);
-    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{box_h}, t);
+    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{t.field_h}), vs.hovered ? t.surface_hover : t.surface);
+    dl.text(to_iso(d), delegate_detail::make_point(X{8}, Y{control_text_top(t.field_h)}), 14, t.text);
+    dl.text("\xe2\x96\xbe", delegate_detail::make_point(X{w.raw() - 20.f}, Y{control_text_top(t.field_h)}), 14, t.text_muted);
+    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{t.field_h}, t);
 }
 
 void draw_day(DrawList& dl, Rect cell, year_month_day d, bool picked, bool in_month, const Theme& t) {
@@ -167,7 +167,7 @@ void Widget<std::chrono::year_month_day>::record(DrawList& dl, const Field<std::
     node.overlay_draws.clear();
     if (es.open)
         date_detail::draw_calendar(node.overlay_draws, es, field.get(),
-                                   popup_origin(node, Size{Width{date_detail::popup_w}, Height{date_detail::popup_h}}, date_detail::box_h), t);
+                                   popup_origin(node, Size{Width{date_detail::popup_w}, Height{date_detail::popup_h}}, node_theme(node).field_h), t);
 }
 
 void Widget<std::chrono::year_month_day>::handle_input(Field<std::chrono::year_month_day>& field,

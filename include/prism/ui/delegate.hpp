@@ -702,7 +702,6 @@ struct Widget<Checkbox> {
     }
     static constexpr Role access_role = Role::CheckBox;
     static void describe(const Field<Checkbox>& f, AccessInfo& a);
-    static constexpr Height widget_h{30.f};
     static constexpr Height box_size{16.f};
 
     static void record(DrawList& dl, const Field<Checkbox>& field, WidgetNode& node);
@@ -1016,10 +1015,6 @@ struct Widget<TextField<T>> {
     static void describe(const Field<TextField<T>>& f, AccessInfo& a) {
         a.value = std::string(f.get().value.data(), f.get().value.size());
     }
-    static constexpr Height widget_h{30.f};
-    // padding is used in both a horizontal (inset from left edge) and
-    // vertical (inset from top edge) role in text_delegates.hpp — split
-    // rather than force one Scalar<Tag> to serve both axes.
     static constexpr Width padding_x{8.f};
     static constexpr Height padding_y{4.f};
     static constexpr float font_size = 14.f;
@@ -1063,7 +1058,6 @@ struct Widget<Password<T>> {
     static constexpr bool expand = true;
     static constexpr ExpandAxis expand_axis = ExpandAxis::Horizontal;
     static constexpr Role access_role = Role::PasswordInput;   // value deliberately never set
-    static constexpr Height widget_h{30.f};
     static constexpr Width padding_x{8.f};
     static constexpr Height padding_y{4.f};
     static constexpr float font_size = 14.f;

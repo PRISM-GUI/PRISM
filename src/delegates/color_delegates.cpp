@@ -75,12 +75,12 @@ void sync_hsv(ColorEditState& es, Color c) {
 void draw_box(DrawList& dl, Color c, const WidgetNode& node, const Theme& t) {
     auto& vs = node_vs(node);
     Width w = delegate_detail::widget_w(node);
-    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{box_h}), vs.hovered ? t.surface_hover : t.surface);
-    auto chip = delegate_detail::make_rect(X{4}, Y{4}, Width{swatch}, Height{swatch});
+    dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, Height{t.field_h}), vs.hovered ? t.surface_hover : t.surface);
+    auto chip = delegate_detail::make_rect(X{4}, Y{(t.field_h - swatch) / 2}, Width{swatch}, Height{swatch});
     dl.filled_rect(chip, Color::rgba(c.r, c.g, c.b));
     dl.rect_outline(chip, t.border, 1.f);
-    dl.text(to_hex(c), delegate_detail::make_point(X{swatch + 12.f}, Y{7}), 14, t.text);
-    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{box_h}, t);
+    dl.text(to_hex(c), delegate_detail::make_point(X{swatch + 12.f}, Y{control_text_top(t.field_h)}), 14, t.text);
+    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, Height{t.field_h}, t);
 }
 
 void draw_marker(DrawList& dl, Point at, float half) {
@@ -167,7 +167,7 @@ void Widget<Color>::record(DrawList& dl, const Field<Color>& field, WidgetNode& 
     node.overlay_draws.clear();
     if (es.open)
         color_detail::draw_popup(node.overlay_draws, es,
-                                 popup_origin(node, Size{Width{color_detail::popup_w}, Height{color_detail::popup_h}}, color_detail::box_h), t);
+                                 popup_origin(node, Size{Width{color_detail::popup_w}, Height{color_detail::popup_h}}, node_theme(node).field_h), t);
 }
 
 void Widget<Color>::handle_input(Field<Color>& field, const InputEvent& ev, WidgetNode& node) {
