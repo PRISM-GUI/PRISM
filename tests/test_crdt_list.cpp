@@ -445,14 +445,20 @@ double join_seconds(int rows) {
     return seconds;
 }
 
+// The shortest of a few runs: a busy machine only ever makes one longer.
+template <typename Timed>
+double fastest_of_three(Timed timed) {
+    return std::min({timed(), timed(), timed()});
+}
+
 } // namespace
 
 // Four times the rows: linear work takes about 4x as long, a pass over the list per row about 16x.
 // A ratio, so the check means the same in a debug build and a release one; the floor keeps timer
 // noise on tiny runs out of it.
 TEST_CASE("appending to a long shared list is linear") {
-    const double small = append_seconds(2'500);
-    const double large = append_seconds(10'000);
+    const double small = fastest_of_three([] { return append_seconds(2'500); });
+    const double large = fastest_of_three([] { return append_seconds(10'000); });
     CHECK(large < 8 * small + 0.05);
 }
 
@@ -476,8 +482,8 @@ TEST_CASE("a local move travels as one move, not as edits of the shifted rows") 
 
 // A peer joining a long list replays it in linear time.
 TEST_CASE("joining a long shared list is linear") {
-    const double small = join_seconds(2'500);
-    const double large = join_seconds(10'000);
+    const double small = fastest_of_three([] { return join_seconds(2'500); });
+    const double large = fastest_of_three([] { return join_seconds(10'000); });
     CHECK(large < 8 * small + 0.05);
 }
 
