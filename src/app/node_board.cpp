@@ -112,6 +112,7 @@ namespace {
 std::optional<nodes::EdgeId> wire_at(const NodeBoardParts& parts, core::Point p) {
     constexpr float wire_reach = 6.f;
     const auto rect_of = board_coords::window_rects(parts);
+    const float shortest = nodes::min_reach * parts.graph->view().zoom;   // as draw_wires
     std::optional<nodes::EdgeId> best;
     float nearest = wire_reach;
     for (const auto id : parts.graph->edges()) {
@@ -119,7 +120,7 @@ std::optional<nodes::EdgeId> wire_at(const NodeBoardParts& parts, core::Point p)
         const auto from = wire_end(parts, parts.graph->port(e->from), rect_of);
         const auto to = wire_end(parts, parts.graph->port(e->to), rect_of);
         if (!from || !to) continue;
-        if (const float d = nodes::distance_to(nodes::wire_curve(*from, *to), p); d <= nearest) {
+        if (const float d = nodes::distance_to(nodes::wire_curve(*from, *to, nodes::WireAxis::horizontal, shortest), p); d <= nearest) {
             nearest = d;
             best = id;
         }

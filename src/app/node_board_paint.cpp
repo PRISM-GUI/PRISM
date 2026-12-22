@@ -211,7 +211,7 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const core::Point from = on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at));
         const core::Point to = on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at));
         auto around = in_the_way(rects, l.from, l.to);
-        auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken);
+        auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken, nodes::min_reach * scale);
         taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
         out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
                        std::move(route.path), std::move(around)});
@@ -580,7 +580,7 @@ void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
         const auto to = wire_end(parts, graph.port(e->to), rect_of);
         if (!from || !to) continue;
         const Color color = port_color(t, *port);
-        const auto curve = nodes::polyline(nodes::wire_curve(*from, *to));
+        const auto curve = nodes::polyline(nodes::wire_curve(*from, *to, nodes::WireAxis::horizontal, nodes::min_reach * scale));
         if (parts.selected.wire == id || (probe && probe->edge == id))
             dl.polyline(curve, faded(color, wire_under_alpha), zoomed(wire_under, scale, 1.f));
         dl.polyline(curve, color, zoomed(wire_width(*port), scale, 1.f));
@@ -725,9 +725,12 @@ void draw_trail(render::DrawList& dl, const NodeBoardParts& parts, nodes::PortRe
     if (!port) return;
     const auto end = wire_end(parts, port, board_coords::window_rects(parts));
     if (!end) return;
-    const auto curve = port->dir() == nodes::Dir::Out ? nodes::wire_curve(*end, pointer) : nodes::wire_curve(pointer, *end);
+    const float scale = parts.graph->view().zoom;
+    const bool leaves = port->dir() == nodes::Dir::Out;
+    const auto curve = nodes::wire_curve(leaves ? *end : pointer, leaves ? pointer : *end, nodes::WireAxis::horizontal,
+                                         nodes::min_reach * scale);
     dl.polyline(nodes::polyline(curve), port_color(t, *port),
-                zoomed(wire_width(*port), parts.graph->view().zoom, 1.f));
+                zoomed(wire_width(*port), scale, 1.f));
 }
 
 } // namespace prism::app::node_board_detail

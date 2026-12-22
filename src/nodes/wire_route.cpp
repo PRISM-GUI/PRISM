@@ -146,14 +146,14 @@ core::Rect rect_of(const Box& b, bool flip) {
 } // namespace
 
 Route routed_wire(core::Point from, core::Point to, WireAxis axis, std::span<const core::Rect> obstacles,
-                  float margin, std::span<const core::Rect> taken) {
+                  float margin, std::span<const core::Rect> taken, float shortest) {
     const bool flip = axis == WireAxis::vertical;
     const core::Point a = flip ? flipped(from) : from, b = flip ? flipped(to) : to;
-    const Path plain = polyline(wire_curve(from, to, axis));
+    const Path plain = polyline(wire_curve(from, to, axis, shortest));
     if (b.x.raw() <= a.x.raw()) return {plain, {}};
     std::vector<Box> boxes;
     for (const auto& r : obstacles) boxes.push_back(box_of(r, margin, flip));
-    const Path flat_plain = polyline(wire_curve(a, b));
+    const Path flat_plain = polyline(wire_curve(a, b, WireAxis::horizontal, shortest));
     if (!first_hit(flat_plain, boxes, a.x.raw(), b.x.raw())) return {plain, {}};
     std::vector<Box> lanes_before;
     for (const auto& r : taken) lanes_before.push_back(box_of(r, margin / 2.f, flip));

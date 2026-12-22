@@ -142,3 +142,10 @@ TEST_CASE("a card at the target's entry: one lane, no repeated pass, the route e
     CHECK(route.path.back() == pt(400, 50));
     CHECK(route.path.size() < 80);
 }
+
+TEST_CASE("zoomed out, a link between two rows goes down all the way, never back up") {
+    const std::vector<Rect> none;
+    const float zoom = 0.3f;
+    const auto route = routed_wire(pt(0, 0), pt(60, 40.f * zoom), WireAxis::vertical, none, margin * zoom, {}, min_reach * zoom).path;
+    for (std::size_t i = 1; i < route.size(); ++i) CHECK(route[i].y.raw() >= route[i - 1].y.raw() - 0.01f);
+}

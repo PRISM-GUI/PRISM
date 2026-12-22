@@ -11,9 +11,11 @@ namespace prism::nodes {
 
 struct WireCurve { core::Point p0, c0, c1, p1; };
 
-namespace wire_detail {
-
+// How far a wire runs straight on out of its port at least, at zoom 1. A caller drawing in pixels
+// multiplies it by its zoom: longer than the gap between two cards, a wire folds back on itself.
 inline constexpr float min_reach = 40.f;
+
+namespace wire_detail {
 
 inline core::Point at(float x, float y) { return {core::X{x}, core::Y{y}}; }
 
@@ -31,13 +33,14 @@ enum class WireAxis { horizontal, vertical };
 
 // horizontal: leaves `from` rightwards and enters `to` from the left, so a backward wire still
 // loops out of its port. vertical: the same turned a quarter, leaving downwards and entering from above.
-inline WireCurve wire_curve(core::Point from, core::Point to, WireAxis axis = WireAxis::horizontal) {
+inline WireCurve wire_curve(core::Point from, core::Point to, WireAxis axis = WireAxis::horizontal,
+                            float shortest = min_reach) {
     if (axis == WireAxis::vertical) {
-        float reach = std::max(wire_detail::min_reach, std::abs(to.y.raw() - from.y.raw()) / 2.f);
+        float reach = std::max(shortest, std::abs(to.y.raw() - from.y.raw()) / 2.f);
         return {from, wire_detail::at(from.x.raw(), from.y.raw() + reach),
                 wire_detail::at(to.x.raw(), to.y.raw() - reach), to};
     }
-    float reach = std::max(wire_detail::min_reach, std::abs(to.x.raw() - from.x.raw()) / 2.f);
+    float reach = std::max(shortest, std::abs(to.x.raw() - from.x.raw()) / 2.f);
     return {from, wire_detail::at(from.x.raw() + reach, from.y.raw()),
             wire_detail::at(to.x.raw() - reach, to.y.raw()), to};
 }
