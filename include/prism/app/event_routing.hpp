@@ -311,10 +311,19 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
                             const KeyPress& kp) {
     constexpr float page_delta = 200.f;
     tree.swallow_next_text_input(tree.focused_runs_command(kp));   // only the text event right after a popup's or a command's key
+    tree.swallow_next_paste(false);
     if (tree.dragging()) {   // the drag has the keyboard: Escape cancels it, nothing else acts
         if (kp.key == keys::escape) tree.end_drag(std::nullopt);
         return;
     }
+    if (tree.shortcut_started() && tree.popup_owner() == 0) {
+        if (is_modifier_key(kp.key)) return;   // on the way to the second key
+        tree.finish_shortcut(kp);
+        tree.swallow_next_text_input(true);
+        tree.swallow_next_paste(true);   // Ctrl+V brings the clipboard with it
+        return;
+    }
+    tree.cancel_shortcut();   // a dialog came between
     // A terminal's Alt+F is its own command, before the File menu's.
     const bool focus_first = tree.popup_owner() == 0 && tree.focused_runs_command(kp);
     if (!focus_first && open_menu_by_mnemonic(tree, kp)) return;
@@ -365,6 +374,10 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
 }
 
 inline void route_text_input(WidgetTree& tree, const InputEvent& ev) {
+    if (tree.swallows_paste() && std::holds_alternative<Paste>(ev)) {
+        tree.swallow_next_paste(false);
+        return;
+    }
     if (tree.swallows_text_input() && std::holds_alternative<TextInput>(ev)) {
         tree.swallow_next_text_input(false);
         return;
@@ -430,8 +443,10 @@ inline void route_event(WidgetTree& tree, const SceneSnapshot* snap,
     if (snap) {
         if (auto* mm = std::get_if<MouseMove>(&ev))
             route_mouse_move(tree, *snap, *mm);
-        if (auto* mb = std::get_if<MouseButton>(&ev))
+        if (auto* mb = std::get_if<MouseButton>(&ev)) {
+            if (mb->pressed) tree.cancel_shortcut();
             route_mouse_button(tree, *snap, ev, *mb);
+        }
         if (auto* ms = std::get_if<MouseScroll>(&ev))
             route_mouse_scroll(tree, *snap, *ms);
     }

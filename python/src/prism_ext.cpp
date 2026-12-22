@@ -1681,7 +1681,7 @@ static void bind_app(nb::module_& m) {
         for (auto& k : keys) {
             auto s = prism::ui::parse_shortcut(k);
             if (!s) throw nb::value_error(("unknown key: " + k).c_str());
-            prism::app::widget_detail::route_event(tree, snap.get(), KeyPress{s->key, s->mods});
+            for (const auto& press : presses_of(*s)) prism::app::widget_detail::route_event(tree, snap.get(), press);
         }
     }, nb::arg("model"), nb::arg("keys"));
     // Test helper: clicks a widget showing `text` at its text (press then release), as a user
@@ -1778,7 +1778,7 @@ static void bind_app(nb::module_& m) {
             for (auto& k : keys) {
                 auto s = prism::ui::parse_shortcut(k);
                 if (!s) throw std::invalid_argument("_inject_input: unknown key: " + k);
-                ctx->inject_input(KeyPress{s->key, s->mods});
+                for (const auto& press : presses_of(*s)) ctx->inject_input(press);
             }
             if (!text.empty()) ctx->inject_input(prism::input::TextInput{text});
             return true;

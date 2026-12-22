@@ -105,6 +105,8 @@ file.update([](ui::Menu& m) { m.items[1].enabled = false; });   // grey out Save
 - Alt and the title's marked letter opens it: Alt+F for `"&File"`. With Shift as well, the key is left to the shortcuts: Shift+Alt+F can be an item's shortcut.
 - In an open menu: Up and Down move, Right opens a submenu, Left closes it or moves to the
   previous menu; Enter or Space chooses; a marked letter chooses its item; Escape closes.
+- A shortcut may take two keys, one after the other: `{keys::k, mods::ctrl, keys::s, mods::ctrl}`, or `"Ctrl+K Ctrl+S"` in
+  Python. After the first, the next key does nothing else; a click cancels. An item having the first key alone wins.
 - A shortcut chooses its item while the window has the focus. A focused text field keeps
   its own keys: Ctrl+C there copies, even when a menu item has Ctrl+C.
 - Choosing a check item flips its mark, and the field notifies.

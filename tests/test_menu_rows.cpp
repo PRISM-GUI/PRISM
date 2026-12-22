@@ -40,6 +40,8 @@ TEST_CASE("Ctrl shows as Command, except on the system's own keys") {
     CHECK((rows[2].key == "h" && rows[2].control && !rows[2].command));
     CHECK((rows[3].key == "\xEF\x9C\x88" && !rows[3].command));   // U+F708, NSF5FunctionKey
     CHECK(rows[4].key.empty());
+    const auto two = menu_rows({{.id = 1, .title = "Edit", .items = {{.text = "Keys", .shortcut = {keys::k, mods::ctrl, keys::s, mods::ctrl}}}}});
+    CHECK((two[1].key.empty() && two[1].title == "Keys (Ctrl+K Ctrl+S)"));   // the system has no two-key shortcuts
     CHECK(mac_key_equivalent(keys::up) == "\xEF\x9C\x80");
     CHECK(mac_key_equivalent(keys::enter) == "\r");
 }

@@ -14,10 +14,12 @@
 namespace prism::ui {
 
 // A key and its modifiers. mods::ctrl means "Ctrl, or Cmd on macOS", as mods::shortcut does.
-// No key: no shortcut.
+// No key: no shortcut. With a `then_key`, two presses one after the other: Ctrl+K Ctrl+S.
 struct Shortcut {
     std::int32_t key = 0;
     std::uint16_t mods = 0;
+    std::int32_t then_key = 0;
+    std::uint16_t then_mods = 0;
     bool operator==(const Shortcut&) const = default;
 };
 
@@ -89,14 +91,25 @@ inline std::optional<std::uint16_t> modifier_from_name(std::string_view name) {
 }
 } // namespace shortcut_detail
 
-inline bool matches(Shortcut s, const input::KeyPress& kp) {
-    return s.key != 0 && kp.key == s.key
-        && shortcut_detail::normalized(kp.mods) == shortcut_detail::normalized(s.mods);
+// What the keys pressed so far are to a shortcut: nothing, its first of two, or all of it.
+enum class ShortcutMatch { None, Started, Whole };
+
+inline ShortcutMatch match(Shortcut s, Shortcut pressed) {
+    const auto same = [](std::int32_t key, std::uint16_t mods, std::int32_t other, std::uint16_t other_mods) {
+        return key == other && shortcut_detail::normalized(mods) == shortcut_detail::normalized(other_mods);
+    };
+    if (s.key == 0 || !same(s.key, s.mods, pressed.key, pressed.mods)) return ShortcutMatch::None;
+    if (same(s.then_key, s.then_mods, pressed.then_key, pressed.then_mods)) return ShortcutMatch::Whole;
+    return pressed.then_key == 0 ? ShortcutMatch::Started : ShortcutMatch::None;
 }
 
-// Reads "Ctrl+Shift+S", "Cmd+O" or "F5" (any letter case): modifiers, then one key. Nothing for
-// a name it does not know.
-inline std::optional<Shortcut> parse_shortcut(std::string_view text) {
+inline bool matches(Shortcut s, const input::KeyPress& kp) { return match(s, {kp.key, kp.mods}) == ShortcutMatch::Whole; }
+
+// Ctrl, Shift and the like, pressed alone on the way to a key.
+inline bool is_modifier_key(std::int32_t key) { return key >= 0x400000E0 && key <= 0x400000E7; }   // SDLK_LCTRL to SDLK_RGUI
+
+namespace shortcut_detail {
+inline std::optional<Shortcut> parse_press(std::string_view text) {
     Shortcut out;
     while (true) {
         auto plus = text.find('+');
@@ -113,6 +126,20 @@ inline std::optional<Shortcut> parse_shortcut(std::string_view text) {
         text.remove_prefix(plus + 1);
     }
 }
+} // namespace shortcut_detail
+
+// Reads "Ctrl+Shift+S", "Cmd+O" or "F5" (any letter case): modifiers, then one key; or two of
+// them with a space between, "Ctrl+K Ctrl+S". Nothing for a name it does not know.
+inline std::optional<Shortcut> parse_shortcut(std::string_view text) {
+    const auto space = text.find(' ');
+    auto first = shortcut_detail::parse_press(text.substr(0, space));
+    if (!first || space == std::string_view::npos) return first;
+    const auto second = shortcut_detail::parse_press(text.substr(space + 1));
+    if (!second) return std::nullopt;
+    first->then_key = second->key;
+    first->then_mods = second->mods;
+    return first;
+}
 
 // "Ctrl+Shift+S", as shown beside a menu item.
 // simplify: always "Ctrl", also on macOS where the key is Cmd (⌘); the symbols come with a
@@ -124,7 +151,8 @@ inline std::string shortcut_text(Shortcut s) {
     if (m & input::mods::ctrl) out += "Ctrl+";
     if (m & input::mods::alt) out += "Alt+";
     if (m & input::mods::shift) out += "Shift+";
-    return out + shortcut_detail::key_name(s.key);
+    out += shortcut_detail::key_name(s.key);
+    return s.then_key ? out + " " + shortcut_text({s.then_key, s.then_mods}) : out;
 }
 
 namespace shortcut_detail {

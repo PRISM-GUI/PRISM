@@ -998,7 +998,7 @@ struct Widget<Button> {
 
     static void record(DrawList& dl, const Field<Button>& field, WidgetNode& node);
 
-    static bool try_shortcut(Field<Button>& field, const KeyPress& kp, WidgetNode&);
+    static ShortcutMatch try_shortcut(Field<Button>& field, Shortcut pressed, WidgetNode&);
 
     // A click: counted, and a toggle flips.
     static void press(Field<Button>& field);
@@ -1189,7 +1189,7 @@ struct Widget<Menu> {
     static float intrinsic_width(const Field<Menu>& f, const WidgetNode& n);
     static void record(DrawList& dl, const Field<Menu>& field, WidgetNode& node);
     static void handle_input(Field<Menu>& field, const InputEvent& ev, WidgetNode& node);
-    static bool try_shortcut(Field<Menu>& f, const KeyPress& kp, WidgetNode& n);
+    static ShortcutMatch try_shortcut(Field<Menu>& f, Shortcut pressed, WidgetNode& n);
 };
 
 template <>
@@ -1200,7 +1200,7 @@ struct Widget<ContextMenu> {
     static constexpr bool popup_anchor = true;
     static void record(DrawList& dl, const Field<ContextMenu>& field, WidgetNode& node);
     static void handle_input(Field<ContextMenu>& field, const InputEvent& ev, WidgetNode& node);
-    static bool try_shortcut(Field<ContextMenu>& f, const KeyPress& kp, WidgetNode& n);
+    static ShortcutMatch try_shortcut(Field<ContextMenu>& f, Shortcut pressed, WidgetNode& n);
 };
 
 template <>

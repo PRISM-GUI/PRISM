@@ -100,6 +100,63 @@ TEST_CASE("a text field keeps its editing keys; other shortcuts still reach the 
     CHECK(f.menu().chosen == std::optional<std::size_t>{1});
 }
 
+namespace {
+void type(Fixture& f, const char* text) { route_event(f.tree, f.snap.get(), TextInput{text}); }
+// "Keys" has Ctrl+K Ctrl+V, "Word" has Ctrl+K W, and "Save" Ctrl+S.
+void two_key_items(Fixture& f) {
+    f.model.file.set({.title = "File", .items = {{.text = "Keys", .shortcut = *parse_shortcut("Ctrl+K Ctrl+V")},
+                                                 {.text = "More", .items = {{.text = "Word", .shortcut = *parse_shortcut("Ctrl+K W")}}},
+                                                 {.text = "Save", .shortcut = ctrl_s}}});
+    f.frame();
+    f.tree.set_focused(f.ids[1]);   // the text field
+}
+constexpr std::int32_t left_ctrl = 0x400000E0;
+} // namespace
+
+TEST_CASE("a two-key shortcut takes both keys, even those a text field keeps") {
+    Fixture f;
+    two_key_items(f);
+    f.key(left_ctrl, mods::ctrl);
+    f.key(keys::k, mods::ctrl);
+    CHECK(f.menu().activations == 0);
+    f.key(left_ctrl, mods::ctrl);   // Ctrl let go and pressed again on the way
+    f.key(keys::v, mods::ctrl);
+    route_event(f.tree, f.snap.get(), Paste{"clipboard"});   // the window sends it with every Ctrl+V
+    CHECK(f.menu().activations == 1);
+    CHECK(f.menu().chosen == std::optional<std::size_t>{0});
+    f.key(keys::k, mods::ctrl);
+    f.key('w');
+    type(f, "w");
+    CHECK(f.menu().activations == 2);
+    CHECK(f.model.editor.get().value.empty());
+    f.key('w');   // over: the field types again
+    type(f, "w");
+    route_event(f.tree, f.snap.get(), Paste{"!"});
+    CHECK(f.model.editor.get().value == "w!");
+}
+
+TEST_CASE("another second key does nothing at all, and a click cancels") {
+    Fixture f;
+    two_key_items(f);
+    f.key(keys::k, mods::ctrl);
+    f.key(keys::s, mods::ctrl);   // not Save
+    CHECK(f.menu().activations == 0);
+    f.key(keys::s, mods::ctrl);
+    CHECK(f.menu().activations == 1);
+    f.key(keys::k, mods::ctrl);
+    f.click(490, 390);
+    f.key('w');
+    CHECK(f.menu().activations == 1);
+}
+
+TEST_CASE("an item having the first key alone is chosen at once") {
+    Fixture f;
+    f.model.file.set({.title = "File", .items = {{.text = "Two", .shortcut = *parse_shortcut("Ctrl+K W")},
+                                                 {.text = "One", .shortcut = *parse_shortcut("Ctrl+K")}}});
+    f.key(keys::k, mods::ctrl);
+    CHECK(f.menu().chosen == std::optional<std::size_t>{1});
+}
+
 TEST_CASE("a menu's Alt shortcut works while typing, and types nothing") {
     Fixture f;
     constexpr std::uint16_t left_alt = 0x0100;   // SDL_KMOD_LALT
@@ -241,6 +298,9 @@ TEST_CASE("a shortcut parses from the way people write it, and back") {
     CHECK_FALSE(parse_shortcut("Ctrl+"));
     CHECK_FALSE(parse_shortcut("Ctrl+Banana"));
     CHECK_FALSE(parse_shortcut("Hyper+S"));
+    CHECK(parse_shortcut("ctrl+k S") == Shortcut{keys::k, mods::ctrl, keys::s, 0});
+    CHECK(shortcut_text(*parse_shortcut("Ctrl+K Ctrl+S")) == "Ctrl+K Ctrl+S");
+    for (auto s : {"Ctrl+K ", " Ctrl+K", "Ctrl+K Ctrl+S Ctrl+T", "Ctrl+K Banana"}) CHECK_FALSE(parse_shortcut(s));
 }
 
 namespace {

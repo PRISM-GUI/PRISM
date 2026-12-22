@@ -277,10 +277,11 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
         delegate_detail::draw_focus_ring(dl, w, h, t);
 }
 
-bool Widget<Button>::try_shortcut(Field<Button>& field, const KeyPress& kp, WidgetNode&) {
-    if (!matches(field.get().shortcut, kp)) return false;
+ShortcutMatch Widget<Button>::try_shortcut(Field<Button>& field, Shortcut pressed, WidgetNode&) {
+    const auto found = match(field.get().shortcut, pressed);
+    if (found != ShortcutMatch::Whole) return found;
     press(field);
-    return true;
+    return ShortcutMatch::Whole;
 }
 
 void Widget<Button>::press(Field<Button>& field) {

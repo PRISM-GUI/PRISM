@@ -207,6 +207,8 @@ public:
     // or a letter that chose a menu item would also be typed into the focused field.
     void swallow_next_text_input(bool on) { swallow_text_ = on; }
     [[nodiscard]] bool swallows_text_input() const { return swallow_text_; }
+    void swallow_next_paste(bool on) { swallow_paste_ = on; }
+    [[nodiscard]] bool swallows_paste() const { return swallow_paste_; }
 
     // Closes the open menu and opens `to` (menus open on Down), focused.
     void switch_menu(WidgetId to) {
@@ -507,8 +509,20 @@ public:
 
     bool trigger_shortcut(const KeyPress& kp) {
         if (focused_edits_text() && text_widget_keeps(kp)) return false;
-        return trigger_shortcut_in(root_, kp);
+        const Shortcut pressed{kp.key, kp.mods};
+        const auto found = trigger_shortcut_in(root_, pressed);
+        if (found == ShortcutMatch::Started) shortcut_start_ = pressed;
+        return found != ShortcutMatch::None;
     }
+
+    // The first key of a two-key shortcut was pressed: the next key is its second, whoever has the
+    // focus, and does nothing else, even when no shortcut has it.
+    [[nodiscard]] bool shortcut_started() const { return shortcut_start_.key != 0; }
+    void finish_shortcut(const KeyPress& kp) {
+        const auto start = std::exchange(shortcut_start_, {});
+        trigger_shortcut_in(root_, {start.key, start.mods, kp.key, kp.mods});
+    }
+    void cancel_shortcut() { shortcut_start_ = {}; }
 
     // Whether the widget shows its own overlay (an open dropdown list): it takes Escape first.
     [[nodiscard]] bool has_open_overlay(WidgetId id) const {
@@ -621,6 +635,7 @@ private:
     std::vector<WidgetId> changed_while_building_;  // see clear_dirty()
     std::optional<LayoutNode> last_layout_;   // the last publish's layout, kept for the next one
     bool swallow_text_ = false;
+    bool swallow_paste_ = false;
     std::uint64_t last_built_version_ = 0;
     std::uint64_t input_frame_ = UINT64_MAX;   // none known: as new as it gets   // shown or hidden since the last publish
 
@@ -673,7 +688,8 @@ private:
     // Lets go of the focus, hover, press and popups held by `w` or anything below it.
     void release_disabled(WidgetNode& w);
 
-    bool trigger_shortcut_in(WidgetNode& n, const KeyPress& kp);
+    ShortcutMatch trigger_shortcut_in(WidgetNode& n, Shortcut pressed);
+    Shortcut shortcut_start_{};
 
     [[nodiscard]] bool focused_edits_text() const {
         auto it = index_.find(focused_id_);

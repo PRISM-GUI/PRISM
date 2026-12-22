@@ -1043,10 +1043,15 @@ void WidgetTree::release_disabled(WidgetNode& w) {
     });
 }
 
-bool WidgetTree::trigger_shortcut_in(WidgetNode& n, const KeyPress& kp) {
-    if (!is_enabled(n) || (is_hidden(n) && !n.in_system_bar)) return false;
-    if (n.try_shortcut && n.try_shortcut(kp, n)) return true;
-    return std::ranges::any_of(n.children, [&](WidgetNode& c) { return trigger_shortcut_in(c, kp); });
+// A shortcut pressed whole wins over one only started.
+ShortcutMatch WidgetTree::trigger_shortcut_in(WidgetNode& n, Shortcut pressed) {
+    if (!is_enabled(n) || (is_hidden(n) && !n.in_system_bar)) return ShortcutMatch::None;
+    auto found = n.try_shortcut ? n.try_shortcut(pressed, n) : ShortcutMatch::None;
+    for (auto& c : n.children) {
+        if (found == ShortcutMatch::Whole) break;
+        found = std::max(found, trigger_shortcut_in(c, pressed));
+    }
+    return found;
 }
 
 [[nodiscard]] bool WidgetTree::edits_text(const WidgetNode& n) {

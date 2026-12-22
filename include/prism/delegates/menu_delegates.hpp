@@ -77,7 +77,9 @@ std::size_t first_selectable(const Items& items);
 std::optional<std::size_t> item_for_key(const Items& items, std::int32_t key);
 
 // The item a shortcut chooses, submenus included.
-std::optional<Path> path_for_shortcut(const Items& items, const KeyPress& kp);
+std::optional<Path> path_for_shortcut(const Items& items, Shortcut pressed);
+// Whether `pressed` is the first key of an item's two.
+bool starts_shortcut(const Items& items, Shortcut pressed);
 
 // Keeps the highlight path valid for the items as they are now (the app may have changed
 // them), and records where the submenus are, for routing (WidgetNode::popup_more).
@@ -194,11 +196,12 @@ bool open_popup_input(Field<M>& field, const InputEvent& ev, WidgetNode& node) {
 
 // A shortcut chooses its item from anywhere, the menu closed or not.
 template <typename M>
-bool try_shortcut(Field<M>& field, const KeyPress& kp, WidgetNode& node) {
-    auto path = path_for_shortcut(field.get().items, kp);
-    if (!path) return false;
+ShortcutMatch try_shortcut(Field<M>& field, Shortcut pressed, WidgetNode& node) {
+    const auto& items = field.get().items;
+    auto path = path_for_shortcut(items, pressed);
+    if (!path) return starts_shortcut(items, pressed) ? ShortcutMatch::Started : ShortcutMatch::None;
     choose(field, node, *path);
-    return true;
+    return ShortcutMatch::Whole;
 }
 
 } // namespace menu_detail
@@ -247,12 +250,12 @@ Connection on_open(Field<ContextMenu>& menu, F cb) {
     });
 }
 
-inline bool Widget<Menu>::try_shortcut(Field<Menu>& f, const KeyPress& kp, WidgetNode& n) {
-    return menu_detail::try_shortcut(f, kp, n);
+inline ShortcutMatch Widget<Menu>::try_shortcut(Field<Menu>& f, Shortcut pressed, WidgetNode& n) {
+    return menu_detail::try_shortcut(f, pressed, n);
 }
 
-inline bool Widget<ContextMenu>::try_shortcut(Field<ContextMenu>& f, const KeyPress& kp, WidgetNode& n) {
-    return menu_detail::try_shortcut(f, kp, n);
+inline ShortcutMatch Widget<ContextMenu>::try_shortcut(Field<ContextMenu>& f, Shortcut pressed, WidgetNode& n) {
+    return menu_detail::try_shortcut(f, pressed, n);
 }
 
 } // namespace prism::ui

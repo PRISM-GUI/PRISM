@@ -30,6 +30,10 @@ bool is_system_key(std::int32_t key, std::uint16_t mods) {
 }
 
 void add_shortcut(MenuRow& row, const ui::Shortcut& s) {
+    if (s.then_key != 0) {   // AppKit has no two-key shortcuts: PRISM takes the keys, the title tells them
+        row.title += " (" + ui::shortcut_text(s) + ")";
+        return;
+    }
     row.key = mac_key_equivalent(s.key);
     if (row.key.empty()) return;
     const auto mods = ui::shortcut_detail::normalized(s.mods);

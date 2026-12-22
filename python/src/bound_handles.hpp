@@ -385,6 +385,13 @@ BoundWidgetValue<M, std::int64_t> make_bound_menu(std::shared_ptr<SlotBase> owne
     return h;
 }
 
+// The presses of a shortcut, one or two.
+inline std::vector<prism::input::KeyPress> presses_of(const prism::ui::Shortcut& s) {
+    std::vector<prism::input::KeyPress> out{{s.key, s.mods}};
+    if (s.then_key != 0) out.push_back({s.then_key, s.then_mods});
+    return out;
+}
+
 // Menu items from the normalized dicts python/prism/__init__.py builds (_menu_items): text,
 // shortcut ("Ctrl+S", or ""), enabled, checked (None, or the mark), icon (None, or a file),
 // separator, items (a submenu, as these).

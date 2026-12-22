@@ -139,8 +139,9 @@ struct WidgetNode {
     bool in_system_bar = false;  // its menus show in the system's bar: here it takes no room
     bool opens_menu = false;    // a menu title: sibling menus form a bar (arrows, hover switch)
     std::function<std::int32_t()> mnemonic_key;   // a menu title's Alt+key (0: none); read live
-    // A menu's keyboard shortcuts: chooses the item `kp` triggers, if any (see ui/shortcut.hpp).
-    std::function<bool(const KeyPress&, WidgetNode& self)> try_shortcut;
+    // A menu's keyboard shortcuts: chooses the item whose shortcut was pressed whole, if any, and
+    // says when one is only started (see ui/shortcut.hpp).
+    std::function<ShortcutMatch(Shortcut pressed, WidgetNode& self)> try_shortcut;
     // While it says so, the focused widget gets every key first -- Tab and shortcuts included
     // (a table cell being edited owns the keyboard).
     std::function<bool(const KeyPress&)> keeps_keys;
@@ -434,8 +435,8 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
             if constexpr (requires { Widget<T>::opens_menu; })
                 wn.opens_menu = Widget<T>::opens_menu;
             if constexpr (std::same_as<T, Menu>) wn.menu = &field;
-            if constexpr (requires(const KeyPress& kp) { Widget<T>::try_shortcut(field, kp, wn); })
-                wn.try_shortcut = [&field](const KeyPress& kp, WidgetNode& self) { return Widget<T>::try_shortcut(field, kp, self); };
+            if constexpr (requires(Shortcut pressed) { Widget<T>::try_shortcut(field, pressed, wn); })
+                wn.try_shortcut = [&field](Shortcut pressed, WidgetNode& self) { return Widget<T>::try_shortcut(field, pressed, self); };
             if constexpr (requires(const KeyPress& kp) { Widget<T>::keeps_key(field, kp); })
                 wn.keeps_keys = [&field](const KeyPress& kp) { return Widget<T>::keeps_key(field, kp); };
             if constexpr (requires { Widget<T>::mnemonic_key(field); })

@@ -86,19 +86,26 @@ std::optional<std::size_t> item_for_key(const Items& items, std::int32_t key) {
     return std::nullopt;
 }
 
-std::optional<Path> path_for_shortcut(const Items& items, const KeyPress& kp) {
+std::optional<Path> path_for_shortcut(const Items& items, Shortcut pressed) {
     for (std::size_t i = 0; i < items.size(); ++i) {
         if (!selectable(items[i])) continue;
         if (opens_submenu(items[i])) {
-            if (auto sub = path_for_shortcut(items[i].items, kp)) {
+            if (auto sub = path_for_shortcut(items[i].items, pressed)) {
                 sub->insert(sub->begin(), i);
                 return sub;
             }
-        } else if (matches(items[i].shortcut, kp)) {
+        } else if (match(items[i].shortcut, pressed) == ShortcutMatch::Whole) {
             return Path{i};
         }
     }
     return std::nullopt;
+}
+
+bool starts_shortcut(const Items& items, Shortcut pressed) {
+    return std::ranges::any_of(items, [&](const MenuItem& item) {
+        if (!selectable(item)) return false;
+        return opens_submenu(item) ? starts_shortcut(item.items, pressed) : match(item.shortcut, pressed) == ShortcutMatch::Started;
+    });
 }
 
 void sync_panels(const Items& items, WidgetNode& node) {
