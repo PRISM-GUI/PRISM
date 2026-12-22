@@ -99,6 +99,10 @@ public:
     // `pinned_column` keeps that column relative to the others: its callers land to its left.
     void tidy(std::map<CardId, int> pinned_column = {});
     void request_fit() { graph_.request_fit(); }
+    // The extent of the cards and group frames the last fit showed, at natural size; and the board's
+    // zoom and pan now.
+    core::Size fitted_size() const { return graph_.fitted_size(); }
+    BoardView view() const { return graph_.view(); }
     // top_to_bottom: the next tidy() puts callees below their callers, and links leave a card's
     // bottom edge and enter the target's top edge (repainted now, cards move at the next tidy).
     void set_direction(TidyDirection);

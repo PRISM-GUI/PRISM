@@ -162,6 +162,7 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
 | `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |
 | `request_fit()` | shows every card at the board's next layout |
+| `fitted_size()`, `view()` | what the last fit showed, at natural size; the board's zoom and pan now |
 | `on_click`, `on_activate` | a click on a card's header; a double click, or Enter on the selected card |
 
 `family` picks the header's colour, as it does for a node: `ui::set_family_color(name, dark, light)` registers one (from Python, `prism.set_family_color(name, "#rrggbb")`), and a family with no colour is grey. Delete removes nothing: a diagram has

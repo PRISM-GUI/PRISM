@@ -5,6 +5,8 @@
 #include <nanobind/stl/map.h>
 #include <array>
 #include <prism/nodes/diagram.hpp>
+#include <prism/raster/diagram_picture.hpp>
+#include <prism/render/png_encode.hpp>
 #include <string_view>
 
 namespace diagram_names {
@@ -119,6 +121,16 @@ struct PyDiagram {
     }
     void set_direction(const std::string& direction) {
         post([dir = diagram_names::direction(direction)](prism::nodes::Diagram& g) { g.set_direction(dir); });
+    }
+
+    nb::bytes png(int max_side) {
+        if (max_side < 1 || max_side > 8192) throw nb::value_error("Diagram.png: max_side must be from 1 to 8192");
+        auto d = &state->diagram;
+        const auto file = dispatch_sync_read<std::vector<std::uint8_t>>([d, max_side] {
+            const auto picture = prism::raster::draw_diagram(*d, max_side);
+            return prism::render::encode_png(picture.width, picture.height, picture.rgba);
+        });
+        return nb::bytes(file.data(), file.size());
     }
 
     std::vector<prism::nodes::CardId> cards() const {

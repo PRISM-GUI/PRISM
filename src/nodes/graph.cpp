@@ -159,8 +159,23 @@ void Graph::request_tidy() {
     layout.set(layout.get() + 1);
 }
 
+namespace {
+core::Size extent_of(std::span<const core::Rect> cards) {
+    if (cards.empty()) return {};
+    float left = cards[0].origin.x.raw(), top = cards[0].origin.y.raw(), right = left, bottom = top;
+    for (const auto& c : cards) {
+        left = std::min(left, c.origin.x.raw());
+        top = std::min(top, c.origin.y.raw());
+        right = std::max(right, c.origin.x.raw() + c.extent.w.raw());
+        bottom = std::max(bottom, c.origin.y.raw() + c.extent.h.raw());
+    }
+    return {core::Width{right - left}, core::Height{bottom - top}};
+}
+} // namespace
+
 void Graph::fit(std::span<const core::Rect> cards, core::Size board) {
     fit_requested_ = false;
+    fitted_size_ = extent_of(cards);
     set_view(fit_all(cards, board));
 }
 

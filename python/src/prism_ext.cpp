@@ -839,6 +839,10 @@ static void bind_diagram(nb::module_& m) {
              "keeps the column relative to the others, so its callers land to its left.")
         .def("fit", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.request_fit(); }); },
              "Zooms and pans to show every card, at the next layout.")
+        .def("png", &PyDiagram::png, nb::arg("max_side") = 1600,
+             "The whole diagram as a PNG file's bytes, drawn without a window: as small as it fits, "
+             "each side at most max_side pixels. It uses the diagram's own zoom and pan, so draw one "
+             "that no window shows. Latin letters only.")
         .def("on_click", &PyDiagram::on_click, nb::arg("callback"),
              "callback(card_id) when a card is clicked. Called on the logic thread with the GIL; an "
              "exception goes to prism.on_error. Replaces the earlier callback; it lives as long as "

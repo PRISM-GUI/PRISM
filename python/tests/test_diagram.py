@@ -328,3 +328,31 @@ def test_groups_nest_and_direction_stacks_top_to_bottom():
     diagram.tidy()
     prism._settle(board)
     assert pos("main")[0] < pos("parse")[0]
+
+
+def _size_of_png(data):
+    assert data.startswith(b"\x89PNG\r\n\x1a\n")
+    return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+
+
+def _two_cards():
+    diagram = prism.Diagram()
+    diagram.connect(diagram.add(title="one"), diagram.add(title="two"), label="then")
+    diagram.tidy()
+    return diagram
+
+
+def test_png_draws_the_whole_diagram_without_a_window():
+    width, height = _size_of_png(_two_cards().png())
+    assert height < width < 600  # side by side, cropped to them
+    assert max(_size_of_png(_two_cards().png(max_side=200))) == 200
+    with pytest.raises(ValueError):
+        _two_cards().png(max_side=0)
+
+
+def test_png_works_while_an_app_runs_and_leaves_its_board_alone():
+    board, shown, ids = calls()
+    with prism.headless(board, timeout=10):
+        before = shown.position(ids["run"])
+        assert _size_of_png(_two_cards().png())[0] > 100
+        assert shown.position(ids["run"]) == before

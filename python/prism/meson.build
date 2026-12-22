@@ -57,7 +57,7 @@ if python3.found()
 
     _prism_ext = python3.extension_module('_prism_ext',
       '../src/prism_ext.cpp', python_markdown, python_holds_gil,
-      dependencies : [prism_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps + python_terminal_deps,
+      dependencies : [prism_dep, prism_raster_dep, nanobind_dep, python3.dependency()] + python_markdown_deps + python_syntax_deps + python_terminal_deps,
       link_args : prism_link_args,
       cpp_args : prism_cpp_args,
       subdir : 'prism',

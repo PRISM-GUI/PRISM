@@ -323,6 +323,8 @@ class Calls(prism.Model):
 
 `add(title, subtitle, family, at, tooltip, lines, group, emphasis)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
 `position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`.
+`png(max_side=1600)` returns the whole diagram as a PNG file's bytes, drawn without a window, for a
+report or an agent. It uses the diagram's own zoom and pan: draw a diagram that no window shows.
 `connect(from_, to, label="", style="solid", head="arrow", emphasis="normal")` returns a link id
 and, unlike `link()`, makes another link when the pair repeats; `links_between(from_, to)` lists
 the ids (those of `link()` too). `style` is `"solid"`, `"dashed"` or `"thick"`; `head` is

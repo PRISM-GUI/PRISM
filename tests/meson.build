@@ -209,6 +209,7 @@ headless_tests = {
   'frame_pacer' : files('test_frame_pacer.cpp'),
   'damage' : files('test_damage.cpp'),
   'raster_canvas' : files('test_raster_canvas.cpp'),
+  'diagram_picture' : files('test_diagram_picture.cpp'),
   'raster_fonts' : files('test_raster_fonts.cpp'),
   'raster_pixel' : files('test_raster_pixel.cpp'),
   'image_ops' : files('test_image_ops.cpp'),

@@ -227,6 +227,7 @@ else
 endif
 prism_raster_lib = static_library('prism-raster',
   'raster/canvas.cpp',
+  'raster/diagram_picture.cpp',
   'raster/draw_snapshot.cpp',
   'raster/fonts.cpp',
   'raster/paint_image.cpp',
