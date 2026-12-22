@@ -3,6 +3,7 @@
 #include <prism/app/platform_services.hpp>
 #include <prism/core/mpsc_queue.hpp>
 
+#include <atomic>
 #include <functional>
 #include <string>
 #include <variant>
@@ -27,6 +28,11 @@ public:
         std::string text;
     };
 
+    struct MenuBarRequest {
+        app::WindowId window;
+        std::vector<app::MenuBarMenu> menus;
+    };
+
     explicit QueuedPlatformServices(std::function<void()> wake) : wake_(std::move(wake)) {}
 
     void show_file_dialog(app::WindowId parent, app::FileDialog dialog,
@@ -37,21 +43,31 @@ public:
         push(MessageRequest{parent, kind, std::move(title), std::move(text)});
     }
 
-    template <typename OnFile, typename OnMessage>
-    void drain(OnFile&& on_file, OnMessage&& on_message) {
+    // Known once the windowing system is up: set before the logic thread starts.
+    void set_has_menu_bar(bool on) { has_menu_bar_ = on; }
+    bool has_menu_bar() const override { return has_menu_bar_; }
+    void set_menu_bar(app::WindowId window, std::vector<app::MenuBarMenu> menus) override {
+        push(MenuBarRequest{window, std::move(menus)});
+    }
+
+    template <typename OnFile, typename OnMessage, typename OnMenuBar>
+    void drain(OnFile&& on_file, OnMessage&& on_message, OnMenuBar&& on_menu_bar) {
         while (auto r = pending_.pop()) {
             if (auto* f = std::get_if<FileRequest>(&*r)) on_file(*f);
-            else on_message(std::get<MessageRequest>(*r));
+            else if (auto* m = std::get_if<MessageRequest>(&*r)) on_message(*m);
+            else on_menu_bar(std::get<MenuBarRequest>(*r));
         }
     }
 
 private:
-    void push(std::variant<FileRequest, MessageRequest> r) {
+    using Request = std::variant<FileRequest, MessageRequest, MenuBarRequest>;
+    void push(Request r) {
         pending_.push(std::move(r));
         if (wake_) wake_();
     }
 
-    core::mpsc_queue<std::variant<FileRequest, MessageRequest>> pending_;
+    core::mpsc_queue<Request> pending_;
+    std::atomic<bool> has_menu_bar_{false};
     std::function<void()> wake_;
 };
 

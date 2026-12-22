@@ -1,5 +1,6 @@
 #pragma once
 
+#include <prism/app/menu_bar.hpp>
 #include <prism/app/window.hpp>
 
 #include <functional>
@@ -43,6 +44,10 @@ struct PlatformServices {
     // For what the app cannot show in its own window (it may block the platform's UI thread
     // while it is open, as native message boxes do).
     virtual void show_message(WindowId parent, MessageKind kind, std::string title, std::string text) = 0;
+    // Whether the system has a menu bar of its own for the window's menus (vb.menu_bar), and
+    // what it shows while `window` has the focus.
+    virtual bool has_menu_bar() const { return false; }
+    virtual void set_menu_bar(WindowId window, std::vector<MenuBarMenu> menus) { (void) window; (void) menus; }
 };
 
 } // namespace prism::app

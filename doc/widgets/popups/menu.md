@@ -1,6 +1,6 @@
 # Menu
 
-A menu field is a title that opens a list of items. Menus placed side by side form a menu bar.
+A menu field is a title that opens a list of items. `vb.menu_bar(...)` places menus side by side.
 
 ```cpp
 struct MenuShowcase {
@@ -17,7 +17,7 @@ struct MenuShowcase {
     core::Field<ui::Label<>> status{{"Ready"}};
 
     void view(app::ViewBuilder& vb) {
-        vb.hstack([&] { vb.widget(file); vb.widget(edit); vb.spacer(); });
+        vb.menu_bar(file, edit);
         vb.toolbar([&] { vb.widget(open); vb.widget(bold); vb.spacer(); });
         vb.widget(body);
         vb.status_bar([&] { vb.widget(status); vb.spacer(); });
@@ -26,6 +26,19 @@ struct MenuShowcase {
 ```
 
 <img src="../../screenshots/menus.svg" alt="A File and an Edit menu above a toolbar, a text area and a status bar" width="420"/>
+
+## On macOS
+
+The menus of `vb.menu_bar` show in the system's menu bar, at the top of the screen, between the
+application's menu and Window. The row in the window disappears. Callbacks, check marks and greyed
+items work the same, and shortcuts show with ⌘. With several windows, the bar shows the
+menus of the focused one.
+
+- ⌘H, ⌘M and ⌘Q belong to the system. An item with Ctrl+H keeps it as ⌃H.
+- Item icons are not shown there.
+- A menu placed any other way (`vb.widget(menu)` in a row or a panel) stays in the window.
+
+Python: `vb.menu_bar(lambda: (vb.widget(self.file), vb.widget(self.edit)))`.
 
 ## Reacting to a choice
 

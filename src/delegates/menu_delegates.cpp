@@ -243,6 +243,7 @@ void Widget<Menu>::record(DrawList& dl, const Field<Menu>& field, WidgetNode& no
 
 void Widget<Menu>::handle_input(Field<Menu>& field, const InputEvent& ev, WidgetNode& node) {
     using namespace menu_detail;
+    if (auto* chosen = std::get_if<MenuChoice>(&ev)) return choose(field, node, chosen->path);
     const auto& m = field.get();
     auto open = [&] {
         Width w = delegate_detail::widget_w(node);

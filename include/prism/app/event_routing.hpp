@@ -441,6 +441,7 @@ inline void route_event(WidgetTree& tree, const SceneSnapshot* snap,
         route_text_input(tree, ev);
     if (std::get_if<KeyRelease>(&ev))
         route_key_release(tree, ev);
+    if (auto* choice = std::get_if<MenuChoice>(&ev)) tree.choose_menu_item(*choice);
     if (snap) keep_popup_in_window(tree, *snap);
     tree.release_closed_popup();   // a widget inside a popup may have closed it (a dialog's button)
     route_tooltip(tree, ev);

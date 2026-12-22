@@ -1092,6 +1092,9 @@ static void bind_view(nb::module_& m) {
         }, "Row container. hstack(h1, h2, ...) places those handles' widgets side by side; "
            "hstack(fn) with a single callable runs fn() inside the row's scope instead — "
            "for a lambda capturing vb that mixes in further vb.* calls.")
+        .def("menu_bar", [](ViewBuilder& vb, nb::callable fn) { vb.menu_bar([&] { fn(); }); }, nb::arg("fn"),
+             "The window's menus, side by side. On macOS they show in the system's menu bar instead "
+             "and take no room in the window; shortcuts and callbacks work the same.")
         .def("toolbar", [](ViewBuilder& vb, nb::callable fn) { vb.toolbar([&] { fn(); }); }, nb::arg("fn"),
              "A row of tools across the window (buttons, toggles), on the window's chrome colour.")
         .def("spacer", [](ViewBuilder& vb) { vb.spacer(); },

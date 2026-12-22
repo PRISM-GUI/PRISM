@@ -318,6 +318,20 @@ elif get_option('webgpu').enabled()
 endif
 
 # The SDL backend draws with WebGPU when asked (RenderConfig::renderer) if it was built with it.
+# The menus of vb.menu_bar in macOS's own menu bar: AppKit through an Objective-C shim, which
+# needs Apple clang while PRISM's C++ may be GCC there.
+sdl_menu_bar_src = 'backends/sdl_menu_bar_none.cpp'
+sdl_menu_bar_parts = []
+sdl_menu_bar_deps = []
+if host_machine.system() == 'darwin'
+  add_languages('objc', native : false, required : true)
+  appkit = dependency('appleframeworks', modules : ['AppKit'])
+  sdl_menu_bar_src = 'backends/sdl_menu_bar_mac.cpp'
+  sdl_menu_bar_deps += appkit
+  sdl_menu_bar_parts += static_library('prism_mac_menu', 'backends/mac_menu.m',
+    objc_args : ['-fobjc-arc'], dependencies : appkit, pic : true)
+endif
+
 sdl_webgpu_src = prism_webgpu_dep.found() ? 'backends/sdl_webgpu.cpp' : 'backends/sdl_webgpu_stub.cpp'
 
 prism_software_backend_lib = build_target('prism-software-backend',
@@ -334,9 +348,12 @@ prism_software_backend_lib = build_target('prism-software-backend',
   'backends/sdl_audio.cpp',
   sdl_platform_src,
   sdl_webgpu_src,
+  'backends/menu_rows.cpp',
+  sdl_menu_bar_src,
   target_type : prism_lib_type,
+  link_whole : sdl_menu_bar_parts,
   # dl: dladdr() lives in libdl before glibc 2.34; empty dependency elsewhere.
-  dependencies : [prism_core_dep, sdl3_dep, sdl3_ttf_dep, sdl3_image_dep, prism_webgpu_dep,
+  dependencies : [prism_core_dep, sdl3_dep, sdl3_ttf_dep, sdl3_image_dep, prism_webgpu_dep, sdl_menu_bar_deps,
                   meson.get_compiler('cpp').find_library('dl', required : false)],
   cpp_args : ['-DPRISM_SDL_BACKENDS',
               '-DPRISM_UI_FONT_PATH="' + ui_font_path + '"',

@@ -1,4 +1,5 @@
 #include <prism/backends/software_backend.hpp>
+#include <prism/backends/menu_rows.hpp>
 #include "sdl_platform.hpp"
 #include "sdl_webgpu.hpp"
 #include <prism/backends/font_lookup.hpp>
@@ -76,6 +77,7 @@ SoftwareBackend::SoftwareBackend(RenderConfig cfg)
 }
 
 SoftwareBackend::~SoftwareBackend() {
+    if (platform_.has_menu_bar()) platform_show_menu_bar({}, {});   // its callback names this backend
     measurer_.reset();   // closes its fonts: must run before TTF_Quit()
     windows_.clear();    // before the fonts their WebGPU text caches were drawn with, and the context
     destroy_webgpu_context(wgpu_);
@@ -165,6 +167,8 @@ void SoftwareBackend::drain_close_requests() {
         snapshots_.erase(*id_opt);
         last_presented_.erase(*id_opt);
         force_redraw_.erase(*id_opt);
+        menu_bars_.erase(*id_opt);
+        if (menu_bar_window_ == *id_opt) menu_bar_window_ = 0;
     }
 }
 
@@ -246,7 +250,22 @@ void SoftwareBackend::show_platform_requests() {
         return it != windows_.end() ? it->second->sdl_window() : nullptr;
     };
     platform_.drain([&](QueuedPlatformServices::FileRequest& f) { show_file_dialog(parent_of(f.parent), f); },
-                    [&](QueuedPlatformServices::MessageRequest& m) { show_message(parent_of(m.parent), m); });
+                    [&](QueuedPlatformServices::MessageRequest& m) { show_message(parent_of(m.parent), m); },
+                    [&](QueuedPlatformServices::MenuBarRequest& b) {
+                        menu_bars_[b.window] = std::move(b.menus);
+                        if (menu_bar_window_ == 0 || menu_bar_window_ == b.window) show_menu_bar(b.window);
+                    });
+}
+
+// A window without menus (a floating panel) leaves the bar as it is, as Mac apps do.
+void SoftwareBackend::show_menu_bar(WindowId window) {
+    auto it = menu_bars_.find(window);
+    if (it == menu_bars_.end() || (it->second.empty() && window != menu_bar_window_)) return;
+    menu_bar_window_ = window;
+    platform_show_menu_bar(it->second, [this, window](MenuChoice choice) {
+        menu_choices_.push_back(WindowEvent{window, std::move(choice)});
+        wake();   // delivered by run(), from its loop
+    });
 }
 
 namespace {
@@ -274,6 +293,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
         deliver(we);
     };
     SDL_Init(SDL_INIT_VIDEO);
+
+    platform_.set_has_menu_bar(platform_has_menu_bar());
 
     TTF_Init();
     {
@@ -563,6 +584,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     break;
                 }
                 case SDL_EVENT_KEY_DOWN:
+                    if (platform_.has_menu_bar()
+                        && is_mac_system_press({static_cast<int32_t>(ev.key.key), ev.key.mod})) break;
                     event_cb(WindowEvent{wid, KeyPress{static_cast<int32_t>(ev.key.key), ev.key.mod}});
                     // The clipboard is read here, on the main thread, and delivered as an event:
                     // widgets on the logic thread never wait for it.
@@ -595,6 +618,10 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     clipboard_.drain_paste_requests([&](WindowId window) { send_clipboard_paste(window, event_cb); });
                     url_opener_.drain([](const std::string& url) { SDL_OpenURL(url.c_str()); });
                     show_platform_requests();
+                    for (auto& choice : std::exchange(menu_choices_, {})) event_cb(std::move(choice));
+                    break;
+                case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                    show_menu_bar(wid);
                     break;
                 case SDL_EVENT_WINDOW_EXPOSED:
                     // De-occlusion/un-minimize: SDL needs a redraw even though the

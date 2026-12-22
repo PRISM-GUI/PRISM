@@ -787,6 +787,11 @@ public:
 
     WidgetId hstack(std::invocable auto&& fn) { return push_container(LayoutKind::Row, fn).id; }
     void hstack(auto&... args) { push_container(LayoutKind::Row, [&] { (item(args), ...); }); }
+    // The window's menus, side by side. On macOS they show in the system's menu bar instead, and
+    // take no room here; their shortcuts and callbacks work the same. A menu elsewhere (hstack,
+    // a panel's "...") always stays where it is.
+    WidgetId menu_bar(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Row, fn); n.menu_bar = true; return n.id; }
+    void menu_bar(Field<Menu>& first, auto&... more) { menu_bar([&] { item(first); (item(more), ...); }); }
     WidgetId vstack(std::invocable auto&& fn) { return push_container(LayoutKind::Column, fn).id; }
     // A row or column with no spacing between its children: things meant to touch (a card and the
     // grip on its edge).

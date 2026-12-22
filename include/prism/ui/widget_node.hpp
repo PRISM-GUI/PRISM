@@ -134,6 +134,9 @@ struct WidgetNode {
     bool popup_scroll_closes = false;   // a wheel turn anywhere closes the popup and then scrolls as usual (a table's list)
     Width popup_min_width{320.f};   // the card's, narrowed to the window
     bool popup_modal = false;   // outside presses are swallowed instead of closing the popup
+    const Field<Menu>* menu = nullptr;   // the field of a menu title, for the system's menu bar
+    bool menu_bar = false;       // see Node::menu_bar
+    bool in_system_bar = false;  // its menus show in the system's bar: here it takes no room
     bool opens_menu = false;    // a menu title: sibling menus form a bar (arrows, hover switch)
     std::function<std::int32_t()> mnemonic_key;   // a menu title's Alt+key (0: none); read live
     // A menu's keyboard shortcuts: chooses the item `kp` triggers, if any (see ui/shortcut.hpp).
@@ -334,7 +337,7 @@ inline const WidgetVisualState& node_vs(const WidgetNode& n) { return n.visual_s
 inline void set_node_cursor(WidgetNode& n, CursorShape c) { n.visual_state.cursor = c; }
 
 inline bool is_enabled(const WidgetNode& n) { return !n.enabled || n.enabled(); }
-inline bool is_hidden(const WidgetNode& n) { return n.visible && !n.visible(); }
+inline bool is_hidden(const WidgetNode& n) { return n.in_system_bar || (n.visible && !n.visible()); }
 
 inline constexpr float disabled_alpha = 0.4f;
 
@@ -430,6 +433,7 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
                 wn.expand = Widget<T>::expand;
             if constexpr (requires { Widget<T>::opens_menu; })
                 wn.opens_menu = Widget<T>::opens_menu;
+            if constexpr (std::same_as<T, Menu>) wn.menu = &field;
             if constexpr (requires(const KeyPress& kp) { Widget<T>::try_shortcut(field, kp, wn); })
                 wn.try_shortcut = [&field](const KeyPress& kp, WidgetNode& self) { return Widget<T>::try_shortcut(field, kp, self); };
             if constexpr (requires(const KeyPress& kp) { Widget<T>::keeps_key(field, kp); })

@@ -25,6 +25,11 @@ if host_machine.system() == 'darwin' and sdl3_dep.type_name() == 'internal'
             subproject('sdl3').get_variable('sdl_lib')])
 endif
 
+if host_machine.system() == 'darwin' and sdl_enabled
+  test('mac_menu', executable('test_mac_menu', 'test_mac_menu.m', objc_args : ['-fobjc-arc'],
+                              link_with : sdl_menu_bar_parts, dependencies : appkit))
+endif
+
 doctest_dep = declare_dependency(
   dependencies : dependency('doctest', fallback : ['doctest', 'doctest_dep']),
   compile_args : cpp.get_supported_arguments(doctest_clang_args),
@@ -163,6 +168,7 @@ headless_tests = {
   'dialog' : files('test_dialog.cpp'),
   'deadline_timer' : files('test_deadline_timer.cpp'),
   'queued_platform_services' : files('test_queued_platform_services.cpp'),
+  'menu_bar' : files('test_menu_bar.cpp'),
   'form_widgets' : files('test_form_widgets.cpp'),
   'modern_widgets' : files('test_modern_widgets.cpp'),
   'modern_containers' : files('test_modern_containers.cpp'),
@@ -396,6 +402,7 @@ test('data_studio', test_data_studio)
 # Tests that need BackendBase vtable but not SDL
 backend_base_tests = {
   'null_backend' : files('test_null_backend.cpp'),
+  'menu_rows' : files('test_menu_rows.cpp'),
   'test_backend' : files('test_test_backend.cpp'),
   'ui' : files('test_ui.cpp'),
   'model_app' : files('test_model_app.cpp'),

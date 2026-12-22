@@ -16,7 +16,7 @@ struct MenuShowcase {
     core::Field<ui::Label<>> status{{"Ready"}};
 
     void view(app::ViewBuilder& vb) {
-        vb.hstack([&] { vb.widget(file); vb.widget(edit); vb.spacer(); });
+        vb.menu_bar(file, edit);
         vb.toolbar([&] { vb.widget(open); vb.widget(bold); vb.spacer(); });
         vb.widget(body);
         vb.status_bar([&] { vb.widget(status); vb.spacer(); });

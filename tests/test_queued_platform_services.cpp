@@ -17,12 +17,14 @@ TEST_CASE("requests from any thread queue up, wake the owning thread, and drain 
     });
     t.join();
     q.show_message(7, MessageKind::Warning, "Careful", "text");
-    CHECK(wakes == 2);
+    q.set_menu_bar(7, {{.id = 3, .title = "File", .items = {}}});
+    CHECK(wakes == 3);
     std::vector<std::string> seen;
     q.drain([&](QueuedPlatformServices::FileRequest& f) { seen.push_back("file:" + f.dialog.title); },
-            [&](QueuedPlatformServices::MessageRequest& m) { seen.push_back("message:" + m.title); });
-    CHECK(seen == std::vector<std::string>{"file:Save", "message:Careful"});
+            [&](QueuedPlatformServices::MessageRequest& m) { seen.push_back("message:" + m.title); },
+            [&](QueuedPlatformServices::MenuBarRequest& b) { seen.push_back("menus:" + b.menus.front().title); });
+    CHECK(seen == std::vector<std::string>{"file:Save", "message:Careful", "menus:File"});
     std::size_t again = 0;
-    q.drain([&](auto&) { ++again; }, [&](auto&) { ++again; });
+    q.drain([&](auto&) { ++again; }, [&](auto&) { ++again; }, [&](auto&) { ++again; });
     CHECK(again == 0);
 }

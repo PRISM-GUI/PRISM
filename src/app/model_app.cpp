@@ -275,7 +275,19 @@ void AppRun::on_inspector_hotkey(const KeyPress& kp) {
 }
 #endif
 
+// simplify: every publish copies the menus to compare them; have the tree say when one changed if
+// a long menu ever shows in a profile (macOS only).
+void AppRun::publish_menu_bar(WindowId id, WindowRegistry::Entry& entry) {
+    auto* services = backend_.platform_services();
+    if (!services || !services->has_menu_bar()) return;
+    auto menus = entry.tree->menu_bar();
+    if (menus == entry.menu_bar) return;
+    entry.menu_bar = menus;
+    services->set_menu_bar(id, std::move(menus));
+}
+
 void AppRun::publish_entry(WindowId id, WindowRegistry::Entry& entry) {
+    if (auto* services = backend_.platform_services()) entry.tree->set_system_menu_bar(services->has_menu_bar());
     {
         PRISM_PROFILE_SCOPE("snapshot");
         entry.current_snap = std::shared_ptr<const SceneSnapshot>(
@@ -283,6 +295,7 @@ void AppRun::publish_entry(WindowId id, WindowRegistry::Entry& entry) {
                                         static_cast<float>(entry.height),
                                         ++entry.version));
     }
+    publish_menu_bar(id, entry);
     backend_.submit(id, entry.current_snap);
     backend_.wake();
     // A field set while the frame was built (a board's fit, made in its layout) gets the next

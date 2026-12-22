@@ -373,6 +373,7 @@ private:
 #endif
 
     void publish_entry(WindowId id, WindowRegistry::Entry& entry);
+    void publish_menu_bar(WindowId id, WindowRegistry::Entry& entry);
 
     void publish_dirty();
 

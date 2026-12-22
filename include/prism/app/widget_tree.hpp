@@ -12,6 +12,7 @@
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/core/traits.hpp>
 #include <prism/ui/widget_node.hpp>
+#include <prism/app/menu_bar.hpp>
 #include <prism/app/widget_tree_traversal.hpp>
 #include <prism/app/handle_drag.hpp>
 #include <prism/app/table_input.hpp>
@@ -139,6 +140,13 @@ public:
     }
 
     void dispatch(WidgetId id, const InputEvent& ev);
+
+    // The system shows this window's menu bars (vb.menu_bar) itself: they take no room here.
+    void set_system_menu_bar(bool on);
+    // What it shows: the menus of every bar, in order.
+    [[nodiscard]] std::vector<MenuBarMenu> menu_bar() const;
+    // An item chosen there, as if in the window's own menu.
+    void choose_menu_item(const MenuChoice& choice);
 
     // The widget whose popup is on top (0 = none): it gets the input. Popups stack: one opened
     // inside another (a menu in a dialog) goes on top, and closing it returns to the one below.
@@ -568,6 +576,8 @@ private:
     // when the field is placed, however it is placed.
     std::unordered_map<const void*, std::string> field_tooltips_;
     WidgetId next_id_ = 1;
+    std::vector<WidgetId> menu_bars_;     // the containers made by vb.menu_bar
+    bool system_menu_bar_ = false;
     std::vector<WidgetId> popup_stack_;   // open popups, bottom to top (see popup_owner())
     WidgetId hovered_id_ = 0;
     // Resting hover: the container waited on, and when its on_rest is due (none: fired or idle).

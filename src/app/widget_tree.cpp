@@ -202,15 +202,53 @@ void WidgetTree::release_closed_popup() {
     if (popup_owner() != 0 && it != index_.end() && !it->second->popup_area) close_popup();
 }
 
+// The first menu of that letter in the window: one under a hidden node has nowhere to open.
+static const WidgetNode* shown_menu(const WidgetNode& node, std::int32_t key) {
+    if (is_hidden(node)) return nullptr;
+    if (!node.is_container) return node.opens_menu && node.mnemonic_key && node.mnemonic_key() == key ? &node : nullptr;
+    for (const auto& c : node.children)
+        if (const auto* menu = shown_menu(c, key)) return menu;
+    return nullptr;
+}
+
 [[nodiscard]] std::optional<WidgetId> WidgetTree::menu_for_key(std::int32_t key) const {
-    if (key == 0) return std::nullopt;
-    for (WidgetId id : leaf_ids()) {
-        auto it = index_.find(id);
-        if (it == index_.end()) continue;
-        const WidgetNode& n = *it->second;
-        if (n.opens_menu && n.mnemonic_key && n.mnemonic_key() == key) return id;
-    }
-    return std::nullopt;
+    const auto* menu = key == 0 ? nullptr : shown_menu(root_, key);
+    return menu ? std::optional{menu->id} : std::nullopt;
+}
+
+void WidgetTree::set_system_menu_bar(bool on) {
+    if (std::exchange(system_menu_bar_, on) == on) return;
+    for (auto id : menu_bars_)
+        if (auto it = index_.find(id); it != index_.end()) {
+            it->second->in_system_bar = on;
+            mark_relayout(*it->second);
+        }
+}
+
+std::vector<MenuBarMenu> WidgetTree::menu_bar() const {
+    // A dialog over the window takes every click: the menus behind it are greyed.
+    const auto* popup = popup_node();
+    const bool blocked = popup && popup->popup_modal;
+    std::vector<MenuBarMenu> out;
+    const auto collect = [&](auto& self, const WidgetNode& n, bool enabled) -> void {
+        enabled = enabled && is_enabled(n);
+        if (n.menu) {
+            const auto& m = n.menu->get();
+            out.push_back({n.id, menu_text(m.title), m.items, enabled});
+        }
+        for (const auto& c : n.children)
+            if (!is_hidden(c)) self(self, c, enabled);
+    };
+    for (auto id : menu_bars_)
+        if (auto it = index_.find(id); it != index_.end() && !(it->second->visible && !it->second->visible()))
+            collect(collect, *it->second, !blocked);
+    return out;
+}
+
+void WidgetTree::choose_menu_item(const MenuChoice& choice) {
+    const auto menus = menu_bar();
+    if (std::ranges::any_of(menus, [&](const MenuBarMenu& m) { return m.id == choice.menu && m.enabled; }))
+        dispatch(choice.menu, choice);
 }
 
 void WidgetTree::drop_closed_popups() {
@@ -752,6 +790,12 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.tooltip = node.tooltip;
     wn.frame = node.frame;
     wn.flush = node.flush;
+    wn.menu_bar = node.menu_bar;
+    if (node.menu_bar) {
+        std::erase_if(menu_bars_, [this](WidgetId id) { return !index_.contains(id); });   // rebuilt since
+        menu_bars_.push_back(node.id);
+    }
+    wn.in_system_bar = node.menu_bar && system_menu_bar_;
     wn.form = node.form;
     wn.focus_on_open = node.focus_on_open;
     wn.popup_builder = node.popup_builder;
@@ -958,7 +1002,7 @@ void WidgetTree::release_disabled(WidgetNode& w) {
 }
 
 bool WidgetTree::trigger_shortcut_in(WidgetNode& n, const KeyPress& kp) {
-    if (!is_enabled(n) || is_hidden(n)) return false;
+    if (!is_enabled(n) || (is_hidden(n) && !n.in_system_bar)) return false;
     if (n.try_shortcut && n.try_shortcut(kp, n)) return true;
     return std::ranges::any_of(n.children, [&](WidgetNode& c) { return trigger_shortcut_in(c, kp); });
 }

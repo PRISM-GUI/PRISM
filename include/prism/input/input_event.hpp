@@ -36,11 +36,13 @@ struct FileDrop { Point position; std::vector<std::string> paths; };
 struct TextDrop { Point position; std::string text; };
 // The OS's light or dark preference: sent once at start, then whenever the user changes it.
 struct SystemTheme { bool dark = true; };
+// An item chosen in the system's own menu bar (macOS): which menu widget, and the path to the item.
+struct MenuChoice { std::uint64_t menu = 0; std::vector<std::size_t> path; };
 
 using InputEvent = std::variant<
     MouseMove, MouseButton, MouseScroll,
     KeyPress, KeyRelease, TextInput, Paste, Composition,
-    WindowResize, WindowMove, WindowClose, MouseLeave, FileDrop, TextDrop, SystemTheme
+    WindowResize, WindowMove, WindowClose, MouseLeave, FileDrop, TextDrop, SystemTheme, MenuChoice
 >;
 
 namespace keys {

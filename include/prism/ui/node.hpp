@@ -143,6 +143,7 @@ struct Node {
     std::optional<std::string> block;   // placed with vb.block(): the block's type name
     LayoutKind layout_kind = LayoutKind::Default;
     float spacer_size = 0.f;   // a Spacer: 0 stretches, more is a fixed gap of that many points
+    bool menu_bar = false;   // a Row of menus: moves to the system's menu bar where there is one
     bool flush = false;   // a Row/Column: no spacing between its children (a card and the grip on its edge)
     bool form = false;    // a Column: its rows' first cells (labels) all take the widest one's width
     std::vector<Node> children;

@@ -67,6 +67,12 @@ private:
     QueuedUrlOpener url_opener_{[this] { wake(); }};
     // SDL's dialogs and message boxes start on the main thread too: requests queue here.
     QueuedPlatformServices platform_{[this] { wake(); }};
+    // The menus each window gave the system's menu bar, which shows those of the focused window.
+    // Render thread only, as is everything the system's bar calls.
+    std::unordered_map<WindowId, std::vector<MenuBarMenu>> menu_bars_;
+    WindowId menu_bar_window_ = 0;
+    std::vector<WindowEvent> menu_choices_;
+    void show_menu_bar(WindowId window);
     void show_platform_requests();   // run(): shows what platform_ queued   // logic thread's own font; see the class
     std::atomic<bool> running_{true};
     std::atomic<bool> ready_{false};
