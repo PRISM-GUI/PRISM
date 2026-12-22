@@ -25,7 +25,7 @@ prism::WidgetNode make_node(prism::WidgetVisualState vs = {}) {
 // --- wrap_lines tests ---
 
 TEST_CASE("wrap_lines: empty string produces one empty span") {
-    prism::Width text_w{200.f - 2 * 4.f};  // widget_w - 2*padding
+    prism::Width text_w{200.f - 2 * 8.f};  // widget_w - 2*padding
     auto lines = prism::text_detail::wrap_lines("", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 1);
     CHECK(lines[0].start == 0);
@@ -33,7 +33,7 @@ TEST_CASE("wrap_lines: empty string produces one empty span") {
 }
 
 TEST_CASE("wrap_lines: short string fits in one line") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 1);
     CHECK(lines[0].start == 0);
@@ -41,7 +41,7 @@ TEST_CASE("wrap_lines: short string fits in one line") {
 }
 
 TEST_CASE("wrap_lines: newline splits into two lines") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("ab\ncd", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].start == 0);
@@ -51,7 +51,7 @@ TEST_CASE("wrap_lines: newline splits into two lines") {
 }
 
 TEST_CASE("wrap_lines: trailing newline produces empty last line") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("ab\n", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].length == 2);
@@ -60,7 +60,7 @@ TEST_CASE("wrap_lines: trailing newline produces empty last line") {
 }
 
 TEST_CASE("wrap_lines: consecutive newlines produce empty lines") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("a\n\nb", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 3);
     CHECK(lines[0].length == 1);  // "a"
@@ -89,7 +89,7 @@ TEST_CASE("wrap_lines: exact fit does not wrap") {
 }
 
 TEST_CASE("wrap_lines: bare newline produces two empty spans") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("\n", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 2);
     CHECK(lines[0].start == 0);
@@ -99,7 +99,7 @@ TEST_CASE("wrap_lines: bare newline produces two empty spans") {
 }
 
 TEST_CASE("wrap_lines: two bare newlines produce three empty spans") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("\n\n", text_w, nullptr, 14.f);
     REQUIRE(lines.size() == 3);
     CHECK(lines[0].length == 0);
@@ -159,7 +159,7 @@ TEST_CASE("wrap_lines: spans stay contiguous, so every byte is on exactly one li
 // --- cursor helper tests ---
 
 TEST_CASE("cursor_to_line_col: cursor at start") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello\nworld", text_w, nullptr, 14.f);
     auto [line, col] = prism::text_detail::cursor_to_line_col("hello\nworld", 0, lines);
     CHECK(line == 0);
@@ -167,7 +167,7 @@ TEST_CASE("cursor_to_line_col: cursor at start") {
 }
 
 TEST_CASE("cursor_to_line_col: cursor mid first line") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello\nworld", text_w, nullptr, 14.f);
     auto [line, col] = prism::text_detail::cursor_to_line_col("hello\nworld", 3, lines);
     CHECK(line == 0);
@@ -175,7 +175,7 @@ TEST_CASE("cursor_to_line_col: cursor mid first line") {
 }
 
 TEST_CASE("cursor_to_line_col: cursor at start of second line (after newline)") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello\nworld", text_w, nullptr, 14.f);
     // cursor=6 is after "hello\n" -> start of "world"
     auto [line, col] = prism::text_detail::cursor_to_line_col("hello\nworld", 6, lines);
@@ -184,7 +184,7 @@ TEST_CASE("cursor_to_line_col: cursor at start of second line (after newline)") 
 }
 
 TEST_CASE("cursor_to_line_col: cursor at end of text") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello\nworld", text_w, nullptr, 14.f);
     // cursor=11 is at end of "world"
     auto [line, col] = prism::text_detail::cursor_to_line_col("hello\nworld", 11, lines);
@@ -203,7 +203,7 @@ TEST_CASE("cursor_to_line_col: cursor on wrapped line") {
 }
 
 TEST_CASE("line_col_to_cursor: round-trip") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("hello\nworld", text_w, nullptr, 14.f);
 
     for (size_t cursor = 0; cursor <= 11; ++cursor) {
@@ -214,7 +214,7 @@ TEST_CASE("line_col_to_cursor: round-trip") {
 }
 
 TEST_CASE("line_col_to_cursor: clamps col to line length") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("ab\ncd", text_w, nullptr, 14.f);
     // Line 0 has length 2; asking col=10 should clamp to 2
     size_t cursor = prism::text_detail::line_col_to_cursor("ab\ncd", 0, 10, lines);
@@ -222,7 +222,7 @@ TEST_CASE("line_col_to_cursor: clamps col to line length") {
 }
 
 TEST_CASE("line_col_to_cursor: empty line returns start") {
-    prism::Width text_w{200.f - 2 * 4.f};
+    prism::Width text_w{200.f - 2 * 8.f};
     auto lines = prism::text_detail::wrap_lines("a\n\nb", text_w, nullptr, 14.f);
     // Line 1 is empty (start=2, length=0)
     size_t cursor = prism::text_detail::line_col_to_cursor("a\n\nb", 1, 0, lines);
@@ -589,7 +589,7 @@ std::optional<prism::Rect> drawn_caret(prism::Field<prism::TextArea<>>& field, p
     return std::nullopt;
 }
 std::vector<prism::text_detail::LineSpan> wrapped_lines(const std::string& text, prism::WidgetNode& node) {
-    auto w = prism::delegate_detail::widget_w(node) - prism::Width{2 * 4.f};
+    auto w = prism::delegate_detail::widget_w(node) - prism::Width{2 * 8.f};
     return prism::text_detail::wrap_lines(text, w, nullptr, 14.f);
 }
 }
@@ -767,7 +767,7 @@ TEST_CASE("TextArea: mouse click positions cursor") {
     constexpr float line_h = 14.f * 1.4f;
 
     // 1.6, not 1.5: an exact halfway click is decided by float rounding, not by the code.
-    float click_x = padding + 1.6f * cw.raw();
+    float click_x = 8.f + 1.6f * cw.raw();
     float click_y = padding + 1.0f * line_h + line_h * 0.5f;
     prism::InputEvent ev = prism::MouseButton{
         .position = prism::Point{prism::X{click_x}, prism::Y{click_y}}, .button = 1, .pressed = true};
@@ -982,7 +982,7 @@ TEST_CASE("TextArea draws and measures its text in the mono font") {
             caret_x = r->rect.origin.x.raw();
     }
     CHECK(mono_text);
-    CHECK(caret_x == doctest::Approx(4.f + 20.f));   // padding + mono width("ab")
+    CHECK(caret_x == doctest::Approx(8.f + 20.f));   // padding + mono width("ab")
 }
 
 namespace {
@@ -1089,7 +1089,7 @@ TEST_CASE("TextArea draws its highlighted ranges, one rect per line they cover")
         if (auto* r = std::get_if<prism::FilledRect>(&cmd); r && r->color == test_theme.text_match)
             spans.push_back({r->rect.origin.x.raw(), r->rect.extent.w.raw()});
     REQUIRE(spans.size() == 3);   // "bc"; "f" at the end of line 1; "gh" on line 2
-    CHECK(spans[0].first == doctest::Approx(4.f + cw));
+    CHECK(spans[0].first == doctest::Approx(8.f + cw));
     CHECK(spans[0].second == doctest::Approx(2.f * cw));
     CHECK(spans[2].second == doctest::Approx(2.f * cw));
 }
@@ -1107,7 +1107,7 @@ TEST_CASE("TextArea: a caret among hanging spaces stays inside the visible area"
         if (auto* fr = std::get_if<prism::FilledRect>(&cmd); fr && fr->rect.extent.w.raw() == doctest::Approx(2.f))
             caret = fr->rect;
     REQUIRE(caret);
-    float text_right = 4.f + 200.f - 2 * 4.f;   // clip origin x + text width (absolute)
+    float text_right = 8.f + 200.f - 2 * 8.f;   // clip origin x + text width (absolute)
     CHECK(caret->origin.x.raw() + caret->extent.w.raw() <= text_right + 0.01f);
 }
 
@@ -1162,8 +1162,8 @@ TEST_CASE("a right-to-left paragraph's lines are right-aligned") {
     prism::Widget<prism::TextArea<>>::record(dl, field, node);
     auto t = texts(dl);
     REQUIRE(t.size() == 1);
-    float area_w = 200.f - 2 * 4.f, cw = prism::char_width(14.f).raw();
-    CHECK(t[0]->origin.x.raw() == doctest::Approx(4.f + area_w - 4 * cw));   // padding, then the line flush right
+    float area_w = 200.f - 2 * 8.f, cw = prism::char_width(14.f).raw();
+    CHECK(t[0]->origin.x.raw() == doctest::Approx(8.f + area_w - 4 * cw));   // padding, then the line flush right
 }
 
 TEST_CASE("a wrapped line keeps its paragraph's direction, even when it starts with English") {

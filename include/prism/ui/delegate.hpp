@@ -286,6 +286,7 @@ struct Dialog {
 struct Popup {
     bool open = false;
     bool modal = true;
+    Width min_width{320.f};   // the card's, narrowed to the window
     bool operator==(const Popup&) const = default;
 };
 
@@ -1019,7 +1020,7 @@ struct Widget<TextField<T>> {
     // padding is used in both a horizontal (inset from left edge) and
     // vertical (inset from top edge) role in text_delegates.hpp — split
     // rather than force one Scalar<Tag> to serve both axes.
-    static constexpr Width padding_x{4.f};
+    static constexpr Width padding_x{8.f};
     static constexpr Height padding_y{4.f};
     static constexpr float font_size = 14.f;
     static constexpr Width cursor_w{2.f};
@@ -1063,7 +1064,7 @@ struct Widget<Password<T>> {
     static constexpr ExpandAxis expand_axis = ExpandAxis::Horizontal;
     static constexpr Role access_role = Role::PasswordInput;   // value deliberately never set
     static constexpr Height widget_h{30.f};
-    static constexpr Width padding_x{4.f};
+    static constexpr Width padding_x{8.f};
     static constexpr Height padding_y{4.f};
     static constexpr float font_size = 14.f;
     static constexpr Width cursor_w{2.f};
@@ -1083,7 +1084,7 @@ struct Widget<TextArea<T>> {
     static void describe(const Field<TextArea<T>>& f, AccessInfo& a) {
         a.value = std::string(f.get().value.data(), f.get().value.size());
     }
-    static constexpr Width padding_x{4.f};
+    static constexpr Width padding_x{8.f};
     static constexpr Height padding_y{4.f};
     static constexpr float font_size = 14.f;
     static constexpr Height line_height{font_size * 1.4f};

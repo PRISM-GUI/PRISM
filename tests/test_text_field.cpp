@@ -359,7 +359,7 @@ TEST_CASE("TextField click positions cursor") {
     prism::Widget<prism::TextField<>>::ensure_edit_state(node);
 
     prism::Width cw = prism::char_width(14.f);
-    float click_x = 4.f + 2.5f * cw.raw();
+    float click_x = 8.f + 2.5f * cw.raw();
     prism::Widget<prism::TextField<>>::handle_input(
         field, prism::MouseButton{P(click_x, 15), 1, true}, node);
     auto cursor = std::any_cast<prism::TextEditState>(node.edit_state).cursor;
@@ -376,7 +376,7 @@ TEST_CASE("TextField scroll_offset adjusts when cursor moves past right edge") {
         field, prism::KeyPress{prism::keys::end, 0}, node);
 
     prism::Width cw = prism::char_width(14.f);
-    float text_area_w = 200.f - 2 * 4.f;
+    float text_area_w = 200.f - 2 * 8.f;
     CHECK(std::any_cast<prism::TextEditState>(node.edit_state).scroll_offset.raw() > 0.f);
     float cursor_px = 36 * cw.raw(); // end key moves cursor to len=36
     CHECK(std::any_cast<prism::TextEditState>(node.edit_state).scroll_offset.raw() ==
@@ -482,7 +482,7 @@ TEST_CASE("TextField caret x follows the character column, not the byte offset")
     for (auto& cmd : dl.commands)
         if (auto* r = std::get_if<prism::FilledRect>(&cmd); r && r->rect.extent.w.raw() <= 3.f)
             caret_x = r->rect.origin.x.raw();
-    float expected = 4.f + 2.f * prism::char_width(14.f).raw();   // padding + 2 columns
+    float expected = 8.f + 2.f * prism::char_width(14.f).raw();   // padding + 2 columns
     CHECK(caret_x == doctest::Approx(expected));
 }
 
@@ -513,7 +513,7 @@ TEST_CASE("TextField caret x uses the theme's text measurer") {
     for (auto& cmd : dl.commands)
         if (auto* r = std::get_if<prism::FilledRect>(&cmd); r && r->rect.extent.w.raw() <= 3.f)
             caret_x = r->rect.origin.x.raw();
-    CHECK(caret_x == doctest::Approx(4.f + 12.f));   // padding + width("mi")
+    CHECK(caret_x == doctest::Approx(8.f + 12.f));   // padding + width("mi")
 }
 
 TEST_CASE("TextField click maps x to the nearest measured character boundary") {
@@ -525,7 +525,7 @@ TEST_CASE("TextField click maps x to the nearest measured character boundary") {
     node.theme = &theme;
     node.visual_state.focused = true;
     prism::Widget<prism::TextField<>>::handle_input(
-        field, prism::MouseButton{P(4.f + 11.5f, 10.f), 1, true}, node);   // between "mi" (12) and "m" (10)
+        field, prism::MouseButton{P(8.f + 11.5f, 10.f), 1, true}, node);   // between "mi" (12) and "m" (10)
     CHECK(std::any_cast<prism::TextEditState>(node.edit_state).cursor == 2);
 }
 
@@ -582,7 +582,7 @@ TEST_CASE("the selection is highlighted from its start to its end") {
     bool found = false;
     for (auto& cmd : dl.commands)
         if (auto* r = std::get_if<prism::FilledRect>(&cmd); r && r->color == test_theme.text_selection) {
-            CHECK(r->rect.origin.x.raw() == doctest::Approx(4.f + cw));
+            CHECK(r->rect.origin.x.raw() == doctest::Approx(8.f + cw));
             CHECK(r->rect.extent.w.raw() == doctest::Approx(2.f * cw));
             found = true;
         }
@@ -593,12 +593,12 @@ TEST_CASE("dragging the mouse selects") {
     prism::Field<prism::TextField<>> field{{.value = "hello"}};
     auto node = make_node({.focused = true});
     float cw = prism::char_width(14.f).raw();
-    TF::handle_input(field, prism::MouseButton{P(4.f, 10.f), 1, true}, node);
-    TF::handle_input(field, prism::MouseMove{P(4.f + 3.f * cw, 10.f), prism::buttons::left_mask}, node);
-    TF::handle_input(field, prism::MouseButton{P(4.f + 3.f * cw, 10.f), 1, false}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f, 10.f), 1, true}, node);
+    TF::handle_input(field, prism::MouseMove{P(8.f + 3.f * cw, 10.f), prism::buttons::left_mask}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f + 3.f * cw, 10.f), 1, false}, node);
     CHECK(state(node).anchor == std::optional<size_t>{0});
     CHECK(state(node).cursor == 3);
-    TF::handle_input(field, prism::MouseMove{P(4.f + 5.f * cw, 10.f)}, node);   // released: no change
+    TF::handle_input(field, prism::MouseMove{P(8.f + 5.f * cw, 10.f)}, node);   // released: no change
     CHECK(state(node).cursor == 3);
 }
 
@@ -607,7 +607,7 @@ TEST_CASE("shift+click extends the selection") {
     auto node = make_node({.focused = true});
     TF::ensure_edit_state(node).cursor = 1;
     float cw = prism::char_width(14.f).raw();
-    TF::handle_input(field, prism::MouseButton{P(4.f + 4.f * cw, 10.f), 1, true, prism::mods::shift}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f + 4.f * cw, 10.f), 1, true, prism::mods::shift}, node);
     CHECK(state(node).anchor == std::optional<size_t>{1});
     CHECK(state(node).cursor == 4);
 }
@@ -711,7 +711,7 @@ TEST_CASE("only the left button places the caret or starts a selection") {
     auto& es = TF::ensure_edit_state(node);
     es.anchor = 1;
     es.cursor = 4;
-    TF::handle_input(field, prism::MouseButton{P(4.f, 10.f), prism::buttons::right, true}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f, 10.f), prism::buttons::right, true}, node);
     CHECK(state(node).anchor == std::optional<size_t>{1});
     CHECK(state(node).cursor == 4);
 }
@@ -720,9 +720,9 @@ TEST_CASE("a move without the left button held ends a drag that lost its release
     prism::Field<prism::TextField<>> field{{.value = "hello"}};
     auto node = make_node({.focused = true});
     float cw = prism::char_width(14.f).raw();
-    TF::handle_input(field, prism::MouseButton{P(4.f, 10.f), 1, true}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f, 10.f), 1, true}, node);
     // the release went elsewhere; a later hover move (no button held) must not select
-    TF::handle_input(field, prism::MouseMove{P(4.f + 3.f * cw, 10.f), 0}, node);
+    TF::handle_input(field, prism::MouseMove{P(8.f + 3.f * cw, 10.f), 0}, node);
     CHECK_FALSE(state(node).anchor.has_value());
     CHECK(state(node).cursor == 0);
 }
@@ -757,7 +757,7 @@ TEST_CASE("a composition is shown at the caret, underlined, but not written to t
     for (auto& cmd : dl.commands) {
         if (auto* t = std::get_if<prism::TextCmd>(&cmd)) shown |= t->text == "anib";
         if (auto* l = std::get_if<prism::Line>(&cmd))
-            underlined |= l->from.x.raw() == doctest::Approx(4.f + cw) && l->to.x.raw() == doctest::Approx(4.f + 3.f * cw);
+            underlined |= l->from.x.raw() == doctest::Approx(8.f + cw) && l->to.x.raw() == doctest::Approx(8.f + 3.f * cw);
     }
     CHECK(shown);
     CHECK(underlined);
@@ -798,9 +798,9 @@ TEST_CASE("a selection crossing into a Hebrew word is highlighted where each par
             spans.emplace_back(r->rect.origin.x.raw(), r->rect.extent.w.raw());
     std::sort(spans.begin(), spans.end());
     REQUIRE(spans.size() == 2);
-    CHECK(spans[0].first == doctest::Approx(4.f + cw));       // "b "
+    CHECK(spans[0].first == doctest::Approx(8.f + cw));       // "b "
     CHECK(spans[0].second == doctest::Approx(2.f * cw));
-    CHECK(spans[1].first == doctest::Approx(4.f + 6.f * cw)); // the first letter, drawn last
+    CHECK(spans[1].first == doctest::Approx(8.f + 6.f * cw)); // the first letter, drawn last
     CHECK(spans[1].second == doctest::Approx(cw));
 }
 
@@ -809,8 +809,8 @@ TEST_CASE("a click on the rightmost Hebrew letter puts the caret before it in th
     prism::Field<prism::TextField<>> field{{.value = "ab " + hebrew}};
     auto node = make_node({.focused = true});
     float cw = prism::char_width(14.f).raw();
-    TF::handle_input(field, prism::MouseButton{P(4.f + 6.8f * cw, 10.f), 1, true}, node);
-    TF::handle_input(field, prism::MouseButton{P(4.f + 6.8f * cw, 10.f), 1, false}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f + 6.8f * cw, 10.f), 1, true}, node);
+    TF::handle_input(field, prism::MouseButton{P(8.f + 6.8f * cw, 10.f), 1, false}, node);
     CHECK(state(node).cursor == 3);   // the first Hebrew letter starts at byte 3
 }
 
@@ -833,11 +833,11 @@ TEST_CASE("a field whose text starts right to left sits on the right") {
     auto node = make_node({.focused = true});
     prism::DrawList dl;
     TF::record(dl, field, node);
-    float cw = prism::char_width(14.f).raw(), area_w = 200.f - 2 * 4.f;
+    float cw = prism::char_width(14.f).raw(), area_w = 200.f - 2 * 8.f;
     bool found = false;
     for (auto& cmd : dl.commands)
         if (auto* t = std::get_if<prism::TextCmd>(&cmd); t && t->text == hebrew) {
-            CHECK(t->origin.x.raw() == doctest::Approx(4.f + area_w - 4 * cw));
+            CHECK(t->origin.x.raw() == doctest::Approx(8.f + area_w - 4 * cw));
             found = true;
         }
     CHECK(found);

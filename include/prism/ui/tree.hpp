@@ -50,6 +50,10 @@ struct TreeSource {
     // run_action(id, i). Shown at the row's right edge while it is hovered (or selected).
     std::function<std::vector<std::string>(TreeNodeId)> actions{};
     std::function<void(TreeNodeId, std::size_t)> run_action{};
+    // The node above `id`; nullopt for a root, and for an id the tree does not hold. With it,
+    // expand() and reveal() go straight up from the node; without, they search down from the roots
+    // and give up on a large tree.
+    std::function<std::optional<TreeNodeId>(TreeNodeId)> parent{};
 };
 
 template <typename T>
@@ -76,6 +80,9 @@ TreeSource wrap_tree_storage(T& data) {
     }
     if constexpr (requires(const T& t, TreeNodeId id) { t.image(id); }) {
         src.image = [&data](TreeNodeId id) { return data.image(id); };
+    }
+    if constexpr (requires(const T& t, TreeNodeId id) { { t.parent(id) } -> std::convertible_to<std::optional<TreeNodeId>>; }) {
+        src.parent = [&data](TreeNodeId id) { return data.parent(id); };
     }
     if constexpr (requires(const T& t, TreeNodeId id) { t.attributes(id); }) {
         src.attributes = [&data](TreeNodeId id) { return data.attributes(id); };
@@ -162,12 +169,22 @@ struct Widget<TreeRow> {
         return static_cast<std::size_t>((x - left) / action_w);
     }
 
+    static void draw_chevron(DrawList& dl, Point c, bool open, Color color) {
+        constexpr float reach = 4.f, depth = 2.f;   // half its length, half its thickness
+        auto at = [&](float along, float across) {
+            return open ? Point{c.x + DX{along}, c.y + DY{across}} : Point{c.x + DX{across}, c.y + DY{along}};
+        };
+        dl.polyline({at(-reach, -depth), at(0.f, depth), at(reach, -depth)}, color, 1.5f);
+    }
+
     static void record(DrawList& dl, const Field<TreeRow>& field, WidgetNode& node) {
         auto& row = field.get();
         auto& vs = node_vs(node);
         auto& t = node_theme(node);
         bool highlight = vs.hovered || row.selected;
-        auto bg = highlight ? t.surface_hover : t.surface;
+        // An ordinary row is clear, so the rows do not end in a visible edge; still drawn, as what a
+        // widget draws is what takes the clicks.
+        auto bg = highlight ? t.surface_hover : Color::rgba(0, 0, 0, 0);
         auto w = delegate_detail::widget_w(node);
         dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, w, row_h), bg);
 
@@ -177,7 +194,7 @@ struct Widget<TreeRow> {
         constexpr float icon_slot = 1.6f * font;
         X x = X{8.f} + DX{static_cast<float>(row.depth) * 16.f};
         if (row.has_children)
-            dl.text(row.expanded ? "v" : ">", delegate_detail::make_point(x, Y{4.f}), font, t.text);
+            draw_chevron(dl, Point{x + DX{4.f}, Y{row_h.raw() / 2 + 1.f}}, row.expanded, t.text_muted);
         x = x + DX{marker_slot};
         if (row.checked) {
             draw_check_box(dl, x, Y{(row_h.raw() - box) / 2}, *row.checked, WidgetVisualState{}, t);
@@ -425,10 +442,10 @@ public:
     // Opens the nodes above `id`, so it shows, and `id` itself when it has children; the children
     // are pulled from the source the way a click pulls them. A leaf only gets its ancestors opened
     // (reveal a file). An unknown id does nothing. It does not scroll.
-    // simplify: finds the ancestors by walking the source from the roots until `id` turns up,
-    // visiting each node once and giving up after expand_search_budget nodes (then it does nothing),
-    // so a cycle or a huge lazy source costs a bounded number of pulls. Add a parent callback to
-    // the source to make it exact and cheap.
+    // The source's `parent` gives the ancestors. Without one they are found by walking the source
+    // from the roots until `id` turns up, visiting each node once and giving up after
+    // expand_search_budget nodes (then it does nothing), so a cycle or a huge lazy source costs a
+    // bounded number of pulls.
     void expand(TreeNodeId id) {
         auto path = path_to(id);
         if (path.empty()) return;
@@ -718,10 +735,25 @@ private:
     }
 
     std::vector<TreeNodeId> path_to(TreeNodeId id) const {
+        if (source_.parent) return path_up(id);
         std::set<TreeNodeId> seen;
         size_t budget = expand_search_budget;
         for (size_t i = 0; i < source_.root_count() && budget > 0; ++i)
             if (auto p = path_below(source_.root_at(i), id, seen, budget); !p.empty()) return p;
+        return {};
+    }
+
+    // From the root down to `id`; empty when what is reached going up is no root, or on a cycle.
+    std::vector<TreeNodeId> path_up(TreeNodeId id) const {
+        std::vector<TreeNodeId> path{id};
+        std::set<TreeNodeId> seen{id};
+        for (auto up = source_.parent(id); up; up = source_.parent(*up)) {
+            if (!seen.insert(*up).second) return {};
+            path.push_back(*up);
+        }
+        std::ranges::reverse(path);
+        for (size_t i = 0; i < source_.root_count(); ++i)
+            if (source_.root_at(i) == path.front()) return path;
         return {};
     }
 

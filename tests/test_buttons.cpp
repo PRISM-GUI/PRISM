@@ -75,3 +75,23 @@ TEST_CASE("a pressed toggle looks pressed, and says so to assistive tech") {
     Widget<Button>::describe(f.m.bold, a);
     CHECK(a.checked == std::optional<bool>{true});
 }
+
+namespace {
+struct Stretched {
+    Field<Button> commit{{"Commit"}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.vstack(commit); }
+};
+}
+
+TEST_CASE("a button wider than its label centres it") {
+    Stretched m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(400, 100, 1);
+    const float w = snap->geometry.front().second.extent.w.raw();
+    REQUIRE(w > 300.f);
+    for (auto& c : snap->draw_lists.front()->commands)
+        if (auto* t = std::get_if<TextCmd>(&c)) {
+            const float label = text_width(tree.theme().measurer, t->text, 14.f);
+            CHECK(t->origin.x.raw() == doctest::Approx((w - label) / 2).epsilon(0.02));
+        }
+}

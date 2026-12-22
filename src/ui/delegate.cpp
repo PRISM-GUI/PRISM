@@ -254,7 +254,10 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
     if (b.primary)
         delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, Height{31}),
                                      t.primary_outline, 1.0f, t.corner_radius);
-    float x = 8.f;
+    // In a button wider than its label the label is centred, unless a shortcut takes the right side.
+    const float label_w = (b.icon ? icon_size + (b.text.empty() ? 0.f : icon_gap) : 0.f)
+                        + text_width(t.measurer, b.text, 14.f);
+    float x = b.shortcut.key ? 8.f : std::max(8.f, (w.raw() - label_w) / 2);
     Color fg = b.primary || gradient ? t.text_on_primary : t.text;
     if (b.icon) {
         dl.image(b.icon, Rect{Point{X{x}, Y{(32.f - icon_size) / 2}}, Size{Width{icon_size}, Height{icon_size}}},

@@ -47,6 +47,7 @@ void Widget<Popup>::record(DrawList&, const Field<Popup>& field, WidgetNode& nod
     node.overlay_draws.clear();
     node.popup_content_open = field.get().open;
     node.popup_modal = field.get().modal;
+    node.popup_min_width = field.get().min_width;
     if (!field.get().open) node.popup_area.reset();
 }
 

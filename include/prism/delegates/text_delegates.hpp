@@ -65,7 +65,7 @@ size_t cursor_at(const TextMeasurer* m, std::string_view value, float x, Display
 }
 // tf_padding is used in both a horizontal (inset from left edge) and vertical
 // (inset from top edge) role below — split rather than force one tag.
-constexpr Width tf_padding_x{4.f};
+constexpr Width tf_padding_x{8.f};
 constexpr Height tf_padding_y{4.f};
 constexpr Width tf_cursor_w{2.f};
 
@@ -364,7 +364,7 @@ size_t line_col_to_cursor(std::string_view text, size_t line, size_t col,
 
 // ta_padding is used in both a horizontal and vertical role below — split
 // rather than force one tag, same reasoning as tf_padding_x/y above.
-constexpr Width ta_padding_x{4.f};
+constexpr Width ta_padding_x{8.f};
 constexpr Height ta_padding_y{4.f};
 constexpr float ta_font_size = 14.f;
 inline Height ta_line_h(const TextMeasurer* m, FontRole role = ta_font_role) {

@@ -7132,3 +7132,26 @@ def test_quit_without_a_running_app_does_nothing_to_the_next_run():
     with prism.headless(M(), timeout=30) as app:
         app.wait_until(lambda: app.is_running, timeout=5)
         assert app.is_running
+
+
+def test_reveal_in_a_large_tree_whose_source_tells_parents():
+    class Files:
+        def root_count(self): return 1
+        def root_at(self, i): return 0
+        def child_count(self, nid): return 100 if nid <= 100 else 0
+        def child_at(self, nid, i): return 1 + i if nid == 0 else 101 + (nid - 1) * 100 + i
+        def label(self, nid): return f"n{nid}"
+        def has_children(self, nid): return nid <= 100
+        def parent(self, nid): return None if nid == 0 else 0 if nid <= 100 else 1 + (nid - 101) // 100
+
+    class App(prism.Model):
+        files = prism.tree_field(Files())
+        ask = prism.popup(width=500)
+
+        def view(self, vb):
+            vb.tree(self.files, detail=False)
+
+    app = App()
+    app.files.reveal(10100)
+    assert app.files.selected == 10100
+    assert app.files.is_expanded(0) and app.files.is_expanded(100)

@@ -56,13 +56,11 @@ TEST_CASE("Widget<TreeRow> shows an expand marker only when has_children is true
     auto branch_node = make_node();
     prism::Widget<prism::TreeRow>::record(branch_dl, branch_field, branch_node);
 
-    auto text_of = [](const prism::DrawList& dl) {
-        for (auto& cmd : dl.commands)
-            if (auto* t = std::get_if<prism::TextCmd>(&cmd)) return std::string(t->text);
-        return std::string{};
+    auto arrows = [](const prism::DrawList& dl) {
+        return std::ranges::count_if(dl.commands, [](auto& cmd) { return std::holds_alternative<prism::Polyline>(cmd); });
     };
-    CHECK(text_of(leaf_dl).find(">") == std::string::npos);
-    CHECK(text_of(branch_dl).find(">") != std::string::npos);
+    CHECK(arrows(leaf_dl) == 0);
+    CHECK(arrows(branch_dl) == 1);
 }
 
 TEST_CASE("Widget<std::optional<TreeDetail>> shows 'No selection' when empty") {

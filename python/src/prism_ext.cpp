@@ -1282,10 +1282,10 @@ static void bind_model(nb::module_& m) {
                 h.write = [](DockLayout& l, const DockLayout& v) { l = v; };
                 return h;
             }, nb::arg("value"))
-        .def("_add_popup_internal", [](PyModel& self, bool modal){
-                auto [owner, p] = self.add_widget_slot(Popup{.open = false, .modal = modal});
+        .def("_add_popup_internal", [](PyModel& self, bool modal, float width){
+                auto [owner, p] = self.add_widget_slot(Popup{.open = false, .modal = modal, .min_width = Width{width}});
                 return make_bound_popup(std::move(owner), p);
-            }, nb::arg("modal"))
+            }, nb::arg("modal"), nb::arg("width"))
         // Shared internal allocators
         .def("_add_shared_int_internal", [](PyModel& self, int v){
                 auto [owner, p] = self.add_shared_int_slot(v);

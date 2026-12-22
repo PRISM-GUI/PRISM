@@ -426,3 +426,30 @@ TEST_CASE("reveal clears a filter that hides the node, and ignores an unknown id
     model.ctrl.reveal(99);   // not in the tree: nothing changes
     CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{3});
 }
+
+namespace {
+// 100 folders of 100 files: more than the search from the roots visits.
+struct ManyFiles {
+    size_t root_count() const { return 1; }
+    prism::TreeNodeId root_at(size_t) const { return 0; }
+    size_t child_count(prism::TreeNodeId id) const { return id <= 100 ? 100 : 0; }
+    prism::TreeNodeId child_at(prism::TreeNodeId id, size_t i) const { return id == 0 ? 1 + i : 101 + (id - 1) * 100 + i; }
+    std::string label(prism::TreeNodeId id) const { return std::to_string(id); }
+    bool has_children(prism::TreeNodeId id) const { return id <= 100; }
+    std::optional<prism::TreeNodeId> parent(prism::TreeNodeId id) const {
+        if (id == 0 || id > 10100) return std::nullopt;
+        return id <= 100 ? 0 : 1 + (id - 101) / 100;
+    }
+};
+}
+
+TEST_CASE("reveal finds a node anywhere in a large tree whose source tells parents") {
+    ManyFiles files;
+    prism::ui::TreeController ctrl{prism::ui::wrap_tree_storage(files)};
+    ctrl.reveal(10100);
+    CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{10100});
+    CHECK(ctrl.is_expanded(0));
+    CHECK(ctrl.is_expanded(100));
+    ctrl.reveal(99999);   // unknown: no root above it
+    CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{10100});
+}

@@ -158,6 +158,7 @@ class TreeSource(Protocol):
             def rename(self, nid: TreeNodeId, name: str) -> bool | None: ...   # False refuses
             def actions(self, nid: TreeNodeId) -> list[str] | None: ...   # None: no buttons
             def run_action(self, nid: TreeNodeId, index: int) -> None: ...
+            def parent(self, nid: TreeNodeId) -> TreeNodeId | None: ...   # None: a root; reveal() and expand() need it on a large tree
     """
 
     def root_count(self) -> int: ...
@@ -603,7 +604,7 @@ class _FieldDescriptor(_Descriptor):
                 self.default, self.meta["options"], self.meta["placeholder"]
             )
         elif self.kind == "popup":
-            h = instance._add_popup_internal(self.meta["modal"])
+            h = instance._add_popup_internal(self.meta["modal"], self.meta["width"])
         elif self.kind == "label":
             h = instance._add_label_internal(
                 self.default, self.meta["heading"], self.meta["wrap"]
@@ -1130,13 +1131,16 @@ def context_menu(items):
     return _FieldDescriptor(0, kind="context_menu", meta={"items": _menu_items(items)})
 
 
-def popup(modal=True):
+def popup(modal=True, *, width=320):
     """A popup that holds widgets (C++ ``Popup``): place them with
     ``vb.popup(handle, lambda p: ...)`` in ``view``. ``.open`` (or ``.value``)
     shows or hides it. A modal popup keeps the focus and the clicks until it
     closes; Escape closes either kind, and a click outside closes a non-modal one.
+    ``width`` is the least it takes, in a window that has the room.
     """
-    return _FieldDescriptor(False, kind="popup", meta={"modal": bool(modal)})
+    return _FieldDescriptor(
+        False, kind="popup", meta={"modal": bool(modal), "width": float(width)}
+    )
 
 
 class _SharedDescriptor(_Descriptor):

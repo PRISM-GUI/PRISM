@@ -28,7 +28,6 @@ struct PopupLayout {
 
 inline constexpr float popup_pad = 16.f;      // between the card's edge and its content
 inline constexpr float popup_margin = 24.f;   // kept free between the card and the window edge
-inline constexpr float popup_min_w = 320.f;
 
 // Never in a subtree whose layout was kept (link_layout_cache).
 inline WidgetNode* find_open_popup(WidgetNode& node) {
@@ -84,7 +83,7 @@ inline std::optional<PopupLayout> layout_popup(WidgetNode& root, const LayoutNod
     layout_measure(p.content, LayoutAxis::Vertical);
     float max_w = std::max(0.f, window.w.raw() - 2 * popup_margin);
     float max_h = std::max(0.f, window.h.raw() - 2 * popup_margin);
-    Size size{Width{std::min(max_w, std::max(popup_min_w, p.content.hint.cross + 2 * popup_pad))},
+    Size size{Width{std::min(max_w, std::max(anchor->popup_min_width.raw(), p.content.hint.cross + 2 * popup_pad))},
               Height{std::min(max_h, p.content.hint.preferred + rows_height(p.content) + 2 * popup_pad)}};
     // The card is at natural size even next to an anchor in a zoomed card, as everything that
     // pops up from a widget is (WidgetNode's in_popup).

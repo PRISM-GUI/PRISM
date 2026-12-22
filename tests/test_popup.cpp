@@ -516,3 +516,14 @@ TEST_CASE("a widget partly scrolled out of a scroll area inside a popup takes cl
     route_event(tree, snap.get(), TextInput{"X"});
     CHECK(model.text.get().value.substr(0, 4) == "l0\nl");   // the caret is not on the first line
 }
+
+TEST_CASE("a popup is as wide as asked, within the window") {
+    Fixture f;
+    f.open();
+    f.model.prefs.update([](Popup& p) { p.min_width = Width{360.f}; });
+    f.frame();
+    CHECK(f.tree.popup_node()->popup_area->extent.w.raw() == 360.f);
+    f.model.prefs.update([](Popup& p) { p.min_width = Width{5000.f}; });
+    f.frame();
+    CHECK(f.tree.popup_node()->popup_area->extent.w.raw() < 5000.f);
+}

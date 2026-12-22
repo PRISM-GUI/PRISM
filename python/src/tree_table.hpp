@@ -108,6 +108,14 @@ struct PythonTreeSource {
                 if (nb::hasattr(o, "set_checked")) o.attr("set_checked")(to_py_id(id), on);
             };
         }
+        if (has("parent")) {
+            src.parent = [held](prism::ui::TreeNodeId id) -> std::optional<prism::ui::TreeNodeId> {
+                nb::gil_scoped_acquire g;
+                auto v = held->attr("parent")(to_py_id(id));
+                if (v.is_none()) return std::nullopt;
+                return static_cast<prism::ui::TreeNodeId>(nb::cast<int64_t>(v));
+            };
+        }
         if (has("rename")) {
             src.rename = [held](prism::ui::TreeNodeId id, std::string_view text) -> bool {
                 nb::gil_scoped_acquire g;
