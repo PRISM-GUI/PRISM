@@ -411,6 +411,13 @@ inline std::vector<MenuItem> py_menu_items(const std::vector<nb::dict>& items) {
     return out;
 }
 
+// Items as prism.menu() and prism.context_menu() take them, converted by the same Python function
+// they use, so they cannot drift. The caller holds the GIL.
+inline std::vector<MenuItem> python_menu_items(nb::handle items) {
+    nb::object normalized = nb::module_::import_("prism").attr("_menu_items")(items);
+    return py_menu_items(nb::cast<std::vector<nb::dict>>(normalized));
+}
+
 // Whether `label` names the item: as written ("&Save") or as shown ("Save").
 inline bool names_item(const MenuItem& item, const std::string& label) {
     return !item.separator && (item.text == label || prism::ui::menu_text(item) == label);

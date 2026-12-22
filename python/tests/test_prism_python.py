@@ -4222,6 +4222,27 @@ def test_menu_items_can_be_greyed_out_and_read_back():
     assert e.edit.items == ["Copy", "Paste"]
 
 
+def test_a_menus_items_and_their_shortcuts_can_be_replaced():
+    class Bar(prism.Model):
+        file = prism.menu("&File", [{"text": "Save", "shortcut": "Ctrl+S"}, "Close"])
+
+        def view(self, vb):
+            vb.widget(self.file)
+
+    bar = Bar()
+    chosen = []
+    bar.file.on_choice(chosen.append)
+    bar.file.items = [{"text": "Save", "shortcut": "Ctrl+Alt+S"}, "-", "Quit"]
+    assert bar.file.items == ["Save", "Quit"]
+    prism._press_keys(bar, ["Ctrl+S"])
+    assert chosen == []
+    prism._press_keys(bar, ["Ctrl+Alt+S"])
+    assert chosen == ["Save"]
+    with pytest.raises(ValueError, match="unknown shortcut"):
+        bar.file.items = [{"text": "Save", "shortcut": "Ctrl+Banana"}]
+    assert bar.file.items == ["Save", "Quit"]
+
+
 def test_context_menu_items_can_be_replaced():
     e = _editor_with_menu()
     e.edit.items = ["Stage", "-", {"text": "Discard", "enabled": False}]

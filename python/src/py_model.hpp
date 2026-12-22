@@ -514,11 +514,17 @@ nb::class_<H> bind_widget_value(nb::module_& m, const char* name, const char* do
 template <typename H>
 nb::class_<H> bind_menu(nb::module_& m, const char* name, const char* doc) {
     return bind_widget_value<H, std::int64_t>(m, name, doc)
-        .def_prop_ro("items", [](const H& h) {
-            std::vector<std::string> out;
-            for (auto& it : h.state().items) if (!it.separator) out.push_back(prism::ui::menu_text(it));
-            return out;
-        }, "The items' labels, as shown; separators left out.")
+        .def_prop_rw("items",
+            [](const H& h) {
+                std::vector<std::string> out;
+                for (auto& it : h.state().items) if (!it.separator) out.push_back(prism::ui::menu_text(it));
+                return out;
+            },
+            [](H& h, nb::object items) {
+                h.modify([converted = python_menu_items(items)](auto& menu) { menu.items = converted; });
+            },
+            "The items' labels, as shown; separators left out. Assign a list (strings, \"-\", or "
+            "dicts as prism.menu takes) to replace them, shortcuts included. Any thread; posted.")
         .def_prop_ro("chosen", [](const H& h) -> std::optional<std::string> {
             auto s = h.state();
             auto* item = item_at_path(s.items, s.chosen_path);

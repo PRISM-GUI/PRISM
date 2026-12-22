@@ -130,28 +130,9 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
        "means the field leaves the key alone. Returns a Connection.");
 }
 
-// Items as prism.context_menu() takes them, converted by the same Python function it uses, so
-// the two cannot drift. The caller holds the GIL.
-static std::vector<MenuItem> context_menu_items(nb::handle items) {
-    nb::object normalized = nb::module_::import_("prism").attr("_menu_items")(items);
-    return py_menu_items(nb::cast<std::vector<nb::dict>>(normalized));
-}
-
-// What only a right-click menu offers: its items can be replaced, and on_open answers what they
-// should be just before each open.
+// What only a right-click menu offers: on_open answers what its items should be just before each
+// open.
 static void bind_context_menu_extras(nb::class_<BoundContextMenu>& cls) {
-    cls.def_prop_rw("items",
-        [](const BoundContextMenu& h) {
-            std::vector<std::string> out;
-            for (auto& it : h.state().items) if (!it.separator) out.push_back(prism::ui::menu_text(it));
-            return out;
-        },
-        [](BoundContextMenu& h, nb::object items) {
-            auto converted = context_menu_items(items);
-            h.modify([converted = std::move(converted)](ContextMenu& m) { m.items = converted; });
-        },
-        "The items' labels, as shown; separators left out. Assign a list (strings, \"-\", or dicts "
-        "as prism.context_menu takes) to replace them. Any thread; posted.");
     cls.def("on_open", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<BoundContextMenu&>(self);
         if (!h.field) throw nb::value_error("on_open(): handle is not bound to a Model");
@@ -162,7 +143,7 @@ static void bind_context_menu_extras(nb::class_<BoundContextMenu>& cls) {
             try {
                 nb::object answer = source();
                 if (answer.is_none()) return f->get().items;
-                return context_menu_items(answer);
+                return python_menu_items(answer);
             } catch (...) {
                 report_python_callback_error();
                 return f->get().items;
