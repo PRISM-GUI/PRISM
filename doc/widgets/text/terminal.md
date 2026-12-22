@@ -81,7 +81,8 @@ While it has the focus the terminal gets every key, Tab, Escape, Ctrl+C and Ctrl
 - Dragging selects. A double click selects a word, a triple click a line.
 - The wheel scrolls back through the last 10,000 lines (`scrollback_lines`).
   Typing returns to the end.
-- Ctrl+click opens a link. `on_link(fn)` gets it first; answer `false` to let the browser have it.
+- Ctrl+click opens a web address. `on_link(fn)` gets what was clicked first, a link or the word there,
+  to open a file name for instance. Answer `false` for what is not yours.
 - A program that asks for the mouse gets it. Shift keeps it for the selection.
 
 ## What a program says

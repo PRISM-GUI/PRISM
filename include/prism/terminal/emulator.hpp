@@ -139,6 +139,8 @@ public:
 
     // The link a program put on the text at `at` (OSC 8), or nothing.
     [[nodiscard]] std::string link_at(Pointer at) const;
+    // The characters around `at` up to a blank, on its row; nothing on a blank. As of the last update().
+    [[nodiscard]] std::string word_at(Pointer at) const;
 
 private:
     struct Engine;

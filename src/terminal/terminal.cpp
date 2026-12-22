@@ -235,8 +235,23 @@ struct Terminal::Shown {
     bool drop_paste = false;         // the window pastes on every Ctrl+V; a terminal's is a key
     Emulator emulator;
 
-    Shown(TerminalOptions o, EmulatorEvents events)
-        : options{std::move(o)}, emulator{{}, options.scrollback_lines, std::move(events)} {}
+    Shown(TerminalOptions o, Terminal& owner)
+        : options{std::move(o)}, emulator{{}, options.scrollback_lines, events_for(owner)} {}
+
+    // `gone` first: a callback may destroy the owner with output left to read.
+    EmulatorEvents events_for(Terminal& owner) {
+        EmulatorEvents events;
+        events.reply = [this](std::string_view bytes) { send(bytes); };
+        events.title = [this, &owner](const std::string& t) { if (!gone) owner.title.set(t); };
+        events.status = [this, &owner](const ProgramStatus& s) { if (!gone) owner.status.set(s); };
+        events.bell = [this] { if (!gone && on_bell) on_bell(); };
+        events.copy = [this](const std::string& text) {
+            if (gone) return;
+            if (clipboard) clipboard->set_text(text);
+            if (on_copy) on_copy(text);
+        };
+        return events;
+    }
 
     void send(std::string_view bytes);
     void read_inbox();
@@ -276,8 +291,9 @@ struct Terminal::Shown {
     }
     [[nodiscard]] bool program_has_mouse(std::uint16_t held) const { return emulator.wants_mouse() && !(held & mods::shift); }
 
-    void open_link(const std::string& link, const ui::Theme* theme) {
-        if (link.empty() || (on_link && on_link(link))) return;
+    void open_link(std::string link, const ui::Theme* theme) {
+        if (on_link && on_link(link)) return;
+        link.resize(link.find_last_not_of(".,;:)]}>'\"") + 1);   // what ends the sentence it is in
         const bool web = link.starts_with("https://") || link.starts_with("http://");
         if (web && theme && theme->url_opener) theme->url_opener->open(link);
     }
@@ -287,8 +303,10 @@ struct Terminal::Shown {
             selecting = false;
             return emulator.select_release(at);
         }
-        if (b.pressed && b.button == buttons::left && mods::shortcut(b.mods))
-            if (const auto link = emulator.link_at(at); !link.empty()) return open_link(link, theme);
+        if (b.pressed && b.button == buttons::left && mods::shortcut(b.mods)) {
+            const auto link = emulator.link_at(at);
+            if (const auto target = link.empty() ? emulator.word_at(at) : link; !target.empty()) return open_link(target, theme);
+        }
         if (program_has_mouse(b.mods))
             return send(emulator.mouse_bytes(b.pressed ? MouseAction::press : MouseAction::release, button_of(b.button), at, b.mods));
         if (!b.pressed || b.button != buttons::left) return;
@@ -321,6 +339,7 @@ struct Terminal::Shown {
     }
 
     void handle(const InputEvent& ev, const ui::Theme* theme) {
+        if (gone) return;
         if (auto* k = std::get_if<KeyPress>(&ev)) key(*k);
         else if (std::get_if<KeyRelease>(&ev)) drop_paste = false;
         else if (auto* t = std::get_if<TextInput>(&ev)) type(t->text);
@@ -358,6 +377,7 @@ struct Terminal::Shown {
 
     void draw(ui::WidgetNode& node) {
         static const ui::Theme fallback{};
+        if (gone) return;
         const ui::Theme& theme = node.theme ? *node.theme : fallback;
         const Size extent = node.canvas_bounds.extent;
         node.draws.clear();
@@ -475,7 +495,7 @@ struct Terminal::Running {
 };
 
 void Terminal::Shown::send(std::string_view bytes) {
-    if (bytes.empty()) return;
+    if (gone || bytes.empty()) return;
     if (running) running->send(bytes);
     else if (on_input) on_input(bytes);
 }
@@ -490,7 +510,7 @@ void Terminal::Shown::read_inbox() {
     const auto taken = inbox.take();
     if (!taken.bytes.empty()) emulator.write(taken.bytes);
     if (!taken.bytes.empty() || taken.exit) changed.emit();
-    if (taken.exit && on_exit) on_exit(*taken.exit);
+    if (taken.exit && !gone && on_exit) on_exit(*taken.exit);
 }
 
 // Any thread: read_inbox() on the logic thread, once an app runs.
@@ -506,19 +526,7 @@ auto subscribe(Hub& hub) {
 }
 } // namespace
 
-Terminal::Terminal(TerminalOptions options) {
-    EmulatorEvents events;
-    // `this` holds the emulator that calls these.
-    events.reply = [this](std::string_view bytes) { shown_->send(bytes); };
-    events.title = [this](const std::string& t) { title.set(t); };
-    events.status = [this](const ProgramStatus& s) { status.set(s); };
-    events.bell = [this] { if (shown_->on_bell) shown_->on_bell(); };
-    events.copy = [this](const std::string& text) {
-        if (shown_->clipboard) shown_->clipboard->set_text(text);
-        if (shown_->on_copy) shown_->on_copy(text);
-    };
-    shown_ = std::make_shared<Shown>(std::move(options), std::move(events));
-}
+Terminal::Terminal(TerminalOptions options) : shown_{std::make_shared<Shown>(std::move(options), *this)} {}
 
 Terminal::~Terminal() {
     stop();
@@ -560,7 +568,10 @@ void Terminal::on_exit(std::function<void(int)> ended) { shown_->on_exit = std::
 bool Terminal::running() const { return running_ && !running_->pty.exit_code(); }
 bool Terminal::busy() const { return running_ && running_->pty.busy(); }
 
-void Terminal::read() { shown_->read_inbox(); }
+void Terminal::read() {
+    const auto kept = shown_;   // a callback may destroy this terminal
+    kept->read_inbox();
+}
 
 void Terminal::attach(app::AppContext& ctx) {
     {

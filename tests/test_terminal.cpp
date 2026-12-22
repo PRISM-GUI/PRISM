@@ -38,6 +38,11 @@ struct Opened : ui::UrlOpener {
     void open(std::string u) const override { url = std::move(u); }
 };
 
+struct Closable {
+    std::optional<Terminal> term{std::in_place, term::TerminalOptions{.padding = 0.f}};
+    void view(app::ViewBuilder& vb) { vb.block(*term); }
+};
+
 struct Rig {
     struct Model {
         Terminal term{{.scrollback_lines = 100, .padding = 0.f}};
@@ -191,6 +196,37 @@ TEST_CASE("a paste that would run several lines asks first") {
     CHECK(r.take() == "\x1b[200~a\nb\x1b[201~");
 }
 
+TEST_CASE("a pasted carriage return runs a line too: it asks first") {
+    Rig r;
+    std::string asked;
+    r.term().on_risky_paste([&](const std::string& t) { asked = t; });
+    r.event(Paste{"rm a\rrm b\r"});
+    CHECK(r.take().empty());
+    CHECK(asked == "rm a\rrm b\r");
+}
+
+TEST_CASE("a terminal destroyed while its window still shows it calls nothing any more") {
+    Closable model;
+    Fixed fixed;
+    int inputs = 0, resizes = 0;
+    model.term->on_input([&](std::string_view) { ++inputs; });
+    model.term->on_resize([&](GridSize) { ++resizes; });
+    model.term->on_bell([&] { model.term.reset(); });
+    app::WidgetTree tree{model};
+    tree.set_text_measurer(&fixed);
+    auto snap = tree.build_snapshot(200, 100, 1);
+    tree.set_focused(tree.leaf_ids().front());
+    // Resizes are answered from here on; then the bell destroys it, with a title and a question left.
+    model.term->feed("\x1b[?2048h\a\x1b]0;late\a\x1b[6n");
+    model.term->read();
+    REQUIRE_FALSE(model.term.has_value());
+    inputs = resizes = 0;
+    app::widget_detail::route_event(tree, snap.get(), KeyPress{'a', mods::ctrl});
+    snap = tree.build_snapshot(300, 200, 2);
+    CHECK(inputs == 0);
+    CHECK(resizes == 0);
+}
+
 TEST_CASE("dragging selects and Ctrl+Shift+C copies; typing drops the selection") {
     Rig r;
     r.print("one two three");
@@ -249,6 +285,23 @@ TEST_CASE("Ctrl+click opens a link, the app's way first") {
     r.mouse(15, 10, true, mods::ctrl);
     CHECK(asked == "https://example.org");
     CHECK(r.opened.url.empty());
+}
+
+TEST_CASE("Ctrl+click on plain text gives the word, and opens a web address without what ends its sentence") {
+    Rig r;
+    std::vector<std::string> asked;
+    r.term().on_link([&](const std::string& l) { asked.push_back(l); return l.starts_with("src/"); });
+    r.print("é src/a.c:12: no\r\nhttp://a.org/b).");
+    r.mouse(55, 10, true, mods::ctrl);
+    r.mouse(55, 10, false, mods::ctrl);
+    CHECK(asked == std::vector<std::string>{"src/a.c:12:"});
+    CHECK(r.opened.url.empty());
+    r.mouse(15, 30, true, mods::ctrl);
+    CHECK(r.opened.url == "http://a.org/b");
+    asked.clear();
+    r.mouse(175, 10, true, mods::ctrl);   // a blank
+    r.mouse(175, 10, false, mods::ctrl);
+    CHECK(asked.empty());
 }
 
 TEST_CASE("a program sets the title and the clipboard, never reads it") {

@@ -2,6 +2,8 @@
 
 #include <ghostty/vt.h>
 
+#include <prism/core/utf8.hpp>
+
 #include <algorithm>
 #include <stdexcept>
 #include <utility>
@@ -459,7 +461,7 @@ std::string Emulator::paste_bytes(std::string_view text) const {
 }
 
 bool Emulator::paste_runs_lines(std::string_view text) const {
-    return !engine_->mode(GHOSTTY_MODE_BRACKETED_PASTE) && text.find('\n') != std::string_view::npos;
+    return !engine_->mode(GHOSTTY_MODE_BRACKETED_PASTE) && text.find_first_of("\r\n") != std::string_view::npos;
 }
 
 void Emulator::read_selection() {
@@ -531,6 +533,31 @@ std::string Emulator::link_at(Pointer at) const {
     std::string link(size, '\0');
     if (ghostty_grid_ref_hyperlink_uri(&*ref, reinterpret_cast<std::uint8_t*>(link.data()), link.size(), &size) != GHOSTTY_SUCCESS) return {};
     return link;
+}
+
+// simplify: a word the terminal wrapped is cut at the row's end.
+std::string Emulator::word_at(Pointer at) const {
+    const auto y = static_cast<std::size_t>(std::max(0.f, at.y) / static_cast<float>(engine_->cell_height));
+    const auto x = static_cast<std::size_t>(std::max(0.f, at.x) / static_cast<float>(engine_->cell_width));
+    if (y >= rows_.size()) return {};
+    std::vector<std::string> cells(size_.columns);   // each cell's text; a wide character's in its first
+    for (const Run& run : rows_[y]) {
+        const bool one_a_cell = run.columns == core::utf8::count(run.text);
+        if (!one_a_cell) std::fill_n(cells.begin() + run.column, run.columns, std::string{}), cells[run.column] = run.text;
+        for (std::size_t byte = 0, cell = run.column; one_a_cell && byte < run.text.size(); ++cell) {
+            const auto next = core::utf8::next(run.text, byte);
+            if (run.text[byte] != ' ') cells[cell] = run.text.substr(byte, next - byte);
+            byte = next;
+        }
+    }
+    const auto blank = [&](std::size_t i) { return i >= cells.size() || cells[i].empty(); };
+    if (blank(x)) return {};
+    std::size_t from = x, to = x;
+    while (from > 0 && !blank(from - 1)) --from;
+    while (!blank(to)) ++to;
+    std::string word;
+    for (; from < to; ++from) word += cells[from];
+    return word;
 }
 
 } // namespace prism::term

@@ -75,7 +75,8 @@ public:
     // Asked before a paste that would run several lines at once; paste() it if the answer is yes.
     // Without it such a paste goes through.
     void on_risky_paste(std::function<void(const std::string&)> ask);
-    // Ctrl+click (Cmd on a Mac) on a link; without it, or when it answers false, web links open.
+    // Ctrl+click (Cmd on a Mac): gets the link a program put there, else the word up to a blank (a file
+    // name, say). Without it, or when it answers false, a web address opens in the browser.
     void on_link(std::function<bool(const std::string&)> open);
 
     core::State<std::string> title;       // as the program set it

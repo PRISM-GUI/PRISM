@@ -176,8 +176,8 @@ inline void bind_terminal(nb::module_& m) {
     on("on_copy", TerminalEvent::copy, "Call fn(text) after the program set the clipboard.");
     on("on_risky_paste", TerminalEvent::risky_paste, "Call fn(text) in place of a paste that would run several lines at once: ask, "
        "then paste(text). Without it such a paste goes through.");
-    on("on_link", TerminalEvent::link, "Call fn(link) on Ctrl+click (Cmd on a Mac) on a link; when it answers False, a web link opens "
-       "in the browser, as without it.");
+    on("on_link", TerminalEvent::link, "Call fn(target) on Ctrl+click (Cmd on a Mac): the link a program put there, else the word up to "
+       "a blank (a file name, say). When it answers False, a web address opens in the browser, as without it.");
 }
 
 #endif
