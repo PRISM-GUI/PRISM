@@ -128,6 +128,24 @@ public:
     // The selected columns of each row, as of the last update().
     [[nodiscard]] const std::vector<std::optional<Columns>>& selected() const { return selected_; }
 
+    // Finds `query` in the scrollback and the screen, letters in either case, and shows its newest
+    // match; "" ends it. The matches follow what is printed meanwhile, as of the last update().
+    void find(std::string_view query);
+    void find_older();   // the match above the current one, shown; round to the newest from the oldest
+    void find_newer();
+    struct Found {
+        std::size_t count = 0;
+        std::optional<std::size_t> current{};   // 0: the newest
+    };
+    [[nodiscard]] Found found() const;
+    struct FoundCells {
+        std::uint16_t row = 0;
+        Columns columns;
+        bool current = false;
+        bool operator==(const FoundCells&) const = default;
+    };
+    [[nodiscard]] const std::vector<FoundCells>& found_cells() const { return found_cells_; }   // those in view
+
     // The program asked for the mouse: clicks and the wheel are its own (mouse_bytes).
     [[nodiscard]] bool wants_mouse() const;
     enum class MouseAction : std::uint8_t { press, release, move };
@@ -148,6 +166,7 @@ private:
     void read_cursor();
     void keep_size();
     void read_selection();
+    void read_found();
 
     std::unique_ptr<Engine> engine_;
     GridSize size_;
@@ -155,6 +174,7 @@ private:
     std::vector<std::uint16_t> changed_;
     std::optional<Cursor> cursor_;
     std::vector<std::optional<Columns>> selected_;
+    std::vector<FoundCells> found_cells_;
 };
 
 } // namespace prism::term

@@ -47,6 +47,16 @@ def test_the_program_is_answered_and_told_what_is_sent():
     assert sent == [b"\x1b[1;1R", b"ls\r", b"a\rb"]
 
 
+def test_while_the_find_bar_is_open_the_keys_are_its_own():
+    m = Shell()
+    sent = []
+    m.term.on_input(sent.append)
+    prism._prism_ext._press_keys(m, ["Tab", "Ctrl+Shift+F", "Ctrl+C", "Enter"])
+    assert sent == []
+    prism._prism_ext._press_keys(m, ["Tab", "Escape", "Ctrl+C"])
+    assert sent == [b"\x03"]
+
+
 def test_the_status_a_program_reports():
     m = Shell()
     said = []

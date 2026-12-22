@@ -27,6 +27,53 @@ std::string line(const Emulator& t, std::size_t y) {
 }
 }
 
+TEST_CASE("finds text in the scrollback, the newest first, and shows it") {
+    Emulator t{{10, 3}, 100};
+    for (int i = 0; i < 20; ++i) t.write("line " + std::to_string(i) + "\r\n");
+    t.write("Line end");
+    t.update();
+    t.find("LINE");
+    t.update();
+    CHECK(t.found().count == 21);
+    CHECK(t.found().current == 0u);
+    REQUIRE(t.found_cells().size() == 3);   // the rows in view
+    CHECK(std::ranges::count_if(t.found_cells(), &Emulator::FoundCells::current) == 1);
+    t.find("line 4");
+    t.update();
+    CHECK(t.found().count == 1);
+    REQUIRE(t.found_cells().size() == 1);   // scrolled there
+    const auto at = t.found_cells()[0];
+    CHECK(line(t, at.row) == "line 4");
+    CHECK(at.columns == Emulator::Columns{0, 5});
+    CHECK(at.current);
+    t.find("nowhere");
+    t.update();
+    CHECK(t.found().count == 0);
+    CHECK_FALSE(t.found().current);
+    t.find("line");
+    t.find_older();
+    CHECK(t.found().current == 1u);
+    t.find_newer();
+    t.find_newer();
+    CHECK(t.found().current == 20u);   // round to the oldest
+    t.find("");
+    t.update();
+    CHECK(t.found().count == 0);
+    CHECK(t.found_cells().empty());
+}
+
+TEST_CASE("a match over two rows, and one printed while finding") {
+    Emulator t{{10, 4}, 100};
+    t.write("12345678needle");
+    t.find("needle");
+    t.update();
+    CHECK(t.found_cells() == std::vector<Emulator::FoundCells>{{0, {8, 9}, true}, {1, {0, 3}, true}});
+    t.write("\r\nneedle");
+    t.update();
+    CHECK(t.found().count == 2);
+    CHECK(t.found_cells().size() == 3);
+}
+
 TEST_CASE("printed lines are rows of runs") {
     Emulator t{{20, 4}};
     t.write("hello\r\nworld");

@@ -70,13 +70,16 @@ struct Rig {
         frame();
     }
     WidgetId id() { return tree.leaf_ids().front(); }
-    void frame(int w = 200, int h = 100) {
+    int wide = 200;
+    void frame() { frame(wide, 100); }
+    void frame(int w, int h) {
         snap = tree.build_snapshot(w, h, ++version);
         tree.clear_dirty();
     }
     void print(std::string_view s) { term().feed(s); term().read(); frame(); }
     void event(const InputEvent& ev) { app::widget_detail::route_event(tree, snap.get(), ev); frame(); }
     void key(std::int32_t k, std::uint16_t m = 0) { event(KeyPress{k, m}); }
+    void type(const std::string& text) { key(text.back()); event(TextInput{text}); }   // a key comes before its letter
     void mouse(float x, float y, bool pressed, std::uint16_t m = 0) { event(MouseButton{Point{X{x}, Y{y}}, buttons::left, pressed, m}); }
     std::string take() { return std::exchange(sent, {}); }
 
@@ -98,6 +101,85 @@ struct Rig {
     }
 };
 } // namespace
+
+TEST_CASE("Ctrl+Shift+F finds; the keys are the bar's until it closes or the terminal is clicked") {
+    constexpr std::uint16_t ctrl_shift = mods::ctrl | mods::shift;
+    Rig r;
+    r.wide = 400;
+    for (int i = 0; i < 30; ++i) r.print("row " + std::to_string(i) + "\r\n");
+    const auto draws = [&](std::string_view text) {
+        return std::ranges::any_of(r.commands(), [&](const auto& c) {
+            const auto* t = std::get_if<render::TextCmd>(&c);
+            return t && t->text == text;
+        });
+    };
+    r.key(keys::f, ctrl_shift);
+    r.type("row 1");
+    CHECK(draws("11 of 11"));   // 1 and 10 to 19
+    CHECK(draws("row 19"));     // scrolled to it
+    r.key(keys::enter);
+    CHECK(draws("10 of 11"));
+    r.key(keys::enter, mods::shift);
+    CHECK(draws("11 of 11"));
+    r.event(Paste{"8\nmore"});   // its first line
+    CHECK(draws("1 of 1"));
+    r.key(keys::backspace);
+    CHECK(draws("11 of 11"));
+    CHECK(r.take().empty());
+    r.mouse(5, 90, true);   // the terminal, beside the bar
+    r.mouse(5, 90, false);
+    r.type("x");
+    CHECK(r.take() == "x");
+    CHECK(draws("11 of 11"));   // still open
+    r.key(keys::f, ctrl_shift);
+    r.key(keys::escape);
+    CHECK_FALSE(draws("11 of 11"));
+    CHECK(r.take().empty());
+    r.key(keys::escape);
+    CHECK(r.take() == "\x1b");
+    r.term().open_find();
+    r.frame();
+    CHECK(draws("11 of 11"));   // the last query again
+}
+
+TEST_CASE("the find bar's buttons, which a program having the mouse does not get") {
+    Rig r;
+    r.wide = 400;
+    r.frame();
+    r.print("a1 a2 a3\x1b[?1000h\x1b[?1006h");
+    r.key(keys::f, mods::ctrl | mods::shift);
+    r.type("a");
+    r.take();
+    const auto count = [&] {
+        for (const auto& c : r.commands())
+            if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text.contains(" of ")) return t->text;
+        return std::string{"closed"};
+    };
+    const auto click = [&](float from_right) {
+        r.mouse(400.f - from_right, 24, true);
+        r.mouse(400.f - from_right, 24, false);
+    };
+    CHECK(count() == "3 of 3");
+    click(80);
+    CHECK(count() == "2 of 3");
+    click(52);
+    CHECK(count() == "3 of 3");
+    click(24);
+    CHECK(count() == "closed");
+    CHECK(r.take().empty());
+    click(24);
+    CHECK_FALSE(r.take().empty());
+}
+
+TEST_CASE("a narrow terminal's find bar keeps its buttons") {
+    Rig r;   // 200 wide
+    r.key(keys::f, mods::ctrl | mods::shift);
+    r.type("a");
+    r.mouse(176, 24, true);   // the cross
+    r.mouse(176, 24, false);
+    r.type("b");
+    CHECK(r.take() == "b");
+}
 
 TEST_CASE("the grid fits the space, and the program is told when that changes") {
     Rig r;

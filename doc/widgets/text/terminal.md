@@ -70,7 +70,10 @@ Do not call it with a lock your callbacks need.
 While it has the focus the terminal gets every key, Tab, Escape, Ctrl+C and Ctrl+W included.
 
 - Copy and paste are Ctrl+Shift+C and Ctrl+Shift+V. On a Mac they are Cmd+C and Cmd+V,
-  and every key with Cmd stays the app's.
+  and every other key with Cmd stays the app's.
+- Ctrl+Shift+F finds text in the scrollback and the screen (Cmd+F on a Mac).
+  Enter goes to the match above, Shift+Enter to the one below, Escape closes.
+  `open_find()` does the same from your code.
 - `TerminalOptions::app_keys` lists the other keys left to the app.
   By default: Ctrl+Shift+P and Ctrl+\`.
 

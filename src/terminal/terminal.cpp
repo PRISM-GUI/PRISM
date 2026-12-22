@@ -1,10 +1,12 @@
 #include <prism/terminal/terminal.hpp>
 
 #include "box_drawing.hpp"
+#include "find_box.hpp"
 
 #include <prism/app/model_app.hpp>
 #include <prism/app/view_builder.hpp>
 #include <prism/core/utf8.hpp>
+#include <prism/delegates/text_delegates.hpp>
 #include <prism/io/pty.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/url_opener.hpp>
@@ -118,7 +120,8 @@ std::uint16_t kinds(std::uint16_t m) {   // without left and right, or Caps Lock
     return out;
 }
 
-bool is_copy_or_paste(const KeyPress& k, std::int32_t letter) {
+// Copy, paste and find: Ctrl+Shift and a letter, as Ctrl and the letter is the program's; Cmd on a Mac.
+bool is_own_key(const KeyPress& k, std::int32_t letter) {
     const auto held = kinds(k.mods);
     return k.key == letter && (held == mods::gui || held == (mods::ctrl | mods::shift));
 }
@@ -232,6 +235,9 @@ struct Terminal::Shown {
     Colors colors;
     std::uint64_t scrolled_to = 0;   // the row the scroll state was last set to
     bool selecting = false;
+    std::optional<FindBox> find;     // while the find bar is open
+    ui::TextEdit last_query;         // what it had when it was closed
+    bool bar_pressed = false;        // the button went down on it, so its release is no click below
     bool drop_paste = false;         // the window pastes on every Ctrl+V; a terminal's is a key
     Emulator emulator;
 
@@ -267,20 +273,62 @@ struct Terminal::Shown {
     void copy_selection() {
         if (auto text = emulator.selected_text(); clipboard && !text.empty()) clipboard->set_text(std::move(text));
     }
+    void open_find() {
+        if (!find) find.emplace().query = last_query;
+        const auto selected = emulator.selected_text();
+        if (!selected.empty() && selected.size() <= 200 && !selected.contains('\n')) find->query.text = selected;
+        find->query.anchor = 0;
+        find->query.cursor = find->query.text.size();
+        find->typing = true;
+        emulator.find(find->query.text);
+    }
+    void close_find() {
+        last_query = std::exchange(find, std::nullopt)->query;
+        emulator.find({});
+    }
+    void edit_query(ui::TextEdit edited) {
+        const bool changed_text = edited.text != find->query.text;
+        find->query = std::move(edited);
+        if (changed_text) emulator.find(find->query.text);
+    }
+    void find_key(const KeyPress& k) {
+        if (k.key == keys::escape) return close_find();
+        if (k.key == keys::up || (k.key == keys::enter && !(k.mods & mods::shift))) return emulator.find_older();
+        if (k.key == keys::down || k.key == keys::enter) return emulator.find_newer();
+        auto after = ui::text_detail::clipboard_key(find->query, k, clipboard, true);
+        if (!after) after = ui::text_detail::common_edit_key(find->query, k);
+        if (after) edit_query(std::move(*after));
+    }
+    void find_type(std::string_view text) { edit_query(ui::text_edit::insert(find->query, text.substr(0, text.find_first_of("\r\n")), 0)); }
+    void find_press(FindBox::Part part, Point at) {
+        using enum FindBox::Part;
+        if (part == older) emulator.find_older();
+        else if (part == newer) emulator.find_newer();
+        else if (part == close) close_find();
+        else if (part == query) {
+            find->place_caret(at);
+            find->typing = true;
+        }
+    }
+    [[nodiscard]] FindBox::Part bar_part(Point at) const { return find ? find->part_at(at) : FindBox::Part::none; }
+
     void pasted(const std::string& text) {
+        if (find && find->typing) return find_type(text);
         if (std::exchange(drop_paste, false)) return;
         if (on_risky_paste && emulator.paste_runs_lines(text)) return on_risky_paste(text);
         type(emulator.paste_bytes(text));
     }
 
     [[nodiscard]] bool is_app_key(const KeyPress& k) const {
-        return (k.mods & mods::gui)
+        return ((k.mods & mods::gui) && !is_own_key(k, keys::f))
                || std::ranges::any_of(options.app_keys, [&](const KeyPress& a) { return a.key == k.key && kinds(a.mods) == kinds(k.mods); });
     }
     void key(const KeyPress& k) {
         drop_paste = false;
-        if (is_copy_or_paste(k, keys::c)) return copy_selection();
-        if (is_copy_or_paste(k, keys::v) || is_app_key(k)) return;   // the window sends the Paste
+        if (is_own_key(k, keys::f) && !is_app_key(k)) return open_find();
+        if (find && find->typing) return find_key(k);
+        if (is_own_key(k, keys::c)) return copy_selection();
+        if (is_own_key(k, keys::v) || is_app_key(k)) return;   // the window sends the Paste
         drop_paste = k.key == keys::v && mods::shortcut(k.mods);
         type(emulator.key_bytes(k));
     }
@@ -298,6 +346,12 @@ struct Terminal::Shown {
         if (web && theme && theme->url_opener) theme->url_opener->open(link);
     }
     void button(const MouseButton& b, const ui::Theme* theme) {
+        if (!b.pressed && std::exchange(bar_pressed, false)) return;
+        if (const auto part = bar_part(b.position); b.pressed && part != FindBox::Part::none) {
+            bar_pressed = true;
+            return b.button == buttons::left ? find_press(part, b.position) : void();
+        }
+        if (find && b.pressed) find->typing = false;
         const auto at = pointer(b.position);
         if (selecting && !b.pressed && b.button == buttons::left) {
             selecting = false;
@@ -322,6 +376,7 @@ struct Terminal::Shown {
             if (at.y > bottom) emulator.scroll_by(1);
             return emulator.select_drag(at);
         }
+        if (bar_pressed || bar_part(m.position) != FindBox::Part::none) return;
         if (program_has_mouse(m.mods)) send(emulator.mouse_bytes(MouseAction::move, button_held(m.buttons), at, m.mods));
     }
     // A program's mouse gets the wheel, and a full-screen program that has none its arrow keys. The
@@ -342,7 +397,7 @@ struct Terminal::Shown {
         if (gone) return;
         if (auto* k = std::get_if<KeyPress>(&ev)) key(*k);
         else if (std::get_if<KeyRelease>(&ev)) drop_paste = false;
-        else if (auto* t = std::get_if<TextInput>(&ev)) type(t->text);
+        else if (auto* t = std::get_if<TextInput>(&ev)) find && find->typing ? find_type(t->text) : type(t->text);
         else if (auto* p = std::get_if<Paste>(&ev)) pasted(p->text);
         else if (auto* b = std::get_if<MouseButton>(&ev)) button(*b, theme);
         else if (auto* m = std::get_if<MouseMove>(&ev)) move(*m);
@@ -398,11 +453,17 @@ struct Terminal::Shown {
         for (int y = 0; y < static_cast<int>(rows.size()); ++y) {
             const auto row = static_cast<std::size_t>(y);
             for (const auto& run : rows[row]) draw_background(node.draws, run, y, grid);
+            for (const auto& found : emulator.found_cells())
+                if (found.row == y)
+                    node.draws.filled_rect(grid.cells(y, found.columns.first, found.columns.last - found.columns.first + 1),
+                                           found.current ? theme.accent : theme.text_match);
             if (const auto& s = emulator.selected()[row])
                 node.draws.filled_rect(grid.cells(y, s->first, s->last - s->first + 1), theme.text_selection);
             for (const auto& run : rows[row]) draw_text(pen, run, y);
         }
-        if (emulator.cursor()) draw_cursor(node.draws, *emulator.cursor(), grid, theme.cursor, node.visual_state.focused);
+        const bool has_keys = node.visual_state.focused && !(find && find->typing);
+        if (emulator.cursor()) draw_cursor(node.draws, *emulator.cursor(), grid, theme.cursor, has_keys);
+        if (find) find->draw(node.draws, extent, emulator.found(), theme);
         if (scroll.content_h.raw() > scroll.viewport_h.raw())
             node.inner_scroll = ui::WidgetNode::InnerScroll{{Point{X{grid.padding}, Y{grid.padding}},
                                                              Size{Width{extent.w.raw() - 2.f * grid.padding}, scroll.viewport_h}},
@@ -611,6 +672,11 @@ void Terminal::paste(std::string_view text) {
     shown_->changed.emit();
 }
 void Terminal::focus() { shown_->focus_asked.emit(); }
+void Terminal::open_find() {
+    shown_->open_find();
+    shown_->changed.emit();
+    focus();
+}
 
 void Terminal::view(app::ViewBuilder& vb) {
     auto& node = vb.canvas(*shown_).node_ref;

@@ -123,6 +123,8 @@ struct Emulator::Engine {
     Owned<GhosttyKeyEvent, ghostty_key_event_free> key;
     Owned<GhosttyMouseEncoder, ghostty_mouse_encoder_free> mouse;
     Owned<GhosttyMouseEvent, ghostty_mouse_event_free> mouse_event;
+    Owned<GhosttySearch, ghostty_search_free> search;
+    bool searching = false;
     GhosttySelectionGesture gesture{};   // freed with the terminal it selects in
     EmulatorEvents events;
     Colors colors;
@@ -138,6 +140,7 @@ struct Emulator::Engine {
         check(ghostty_mouse_encoder_new(nullptr, &mouse.handle));
         check(ghostty_mouse_event_new(nullptr, &mouse_event.handle));
         check(ghostty_selection_gesture_new(nullptr, &gesture));
+        check(ghostty_search_new(nullptr, &search.handle, terminal.handle));
         set(GHOSTTY_TERMINAL_OPT_SCROLLBACK_MAX_LINES, &scrollback_lines);
         // simplify: images are not drawn, so a program is told there are none. Draw the render
         // state's placements as ImageCmds, and drop this, when they are wanted.
@@ -167,6 +170,26 @@ struct Emulator::Engine {
         GhosttyGridRef ref{};
         if (ghostty_terminal_grid_ref(terminal.handle, point, &ref) != GHOSTTY_SUCCESS) return std::nullopt;
         return ref;
+    }
+
+    // Rows of `s` from the top of the scrollback; it reads from its first corner to its last.
+    struct Span { GhosttyPointCoordinate first, last; };
+    [[nodiscard]] std::optional<Span> span_of(const GhosttySelection& s) const {
+        Span span{};
+        const auto place = [&](const GhosttyGridRef& ref, GhosttyPointCoordinate& out) {
+            return ghostty_terminal_point_from_grid_ref(terminal.handle, &ref, GHOSTTY_POINT_TAG_SCREEN, &out) == GHOSTTY_SUCCESS;
+        };
+        if (!place(s.start, span.first) || !place(s.end, span.last)) return std::nullopt;
+        return span;
+    }
+    [[nodiscard]] std::vector<GhosttySelection> matches_in_view() const {
+        GhosttySelectionBuffer buffer{};
+        (void)ghostty_search_get(search.handle, GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES, &buffer);
+        std::vector<GhosttySelection> matches(buffer.len);
+        buffer = {matches.data(), matches.size(), 0};
+        if (matches.empty() || ghostty_search_get(search.handle, GHOSTTY_SEARCH_DATA_VIEWPORT_MATCHES, &buffer) != GHOSTTY_SUCCESS) return {};
+        matches.resize(buffer.len);
+        return matches;
     }
 
     // Sends the gesture one event, and shows the selection it makes.
@@ -361,6 +384,7 @@ std::span<const std::uint16_t> Emulator::update() {
     (void)ghostty_render_state_clean(e.screen.handle);
     read_cursor();
     read_selection();
+    read_found();
     return changed_;
 }
 
@@ -483,6 +507,52 @@ void Emulator::read_selection() {
         auto range = GHOSTTY_INIT_SIZED(GhosttyRenderStateRowSelection);
         if (ghostty_render_state_row_get(e.row.handle, GHOSTTY_RENDER_STATE_ROW_DATA_SELECTION, &range) == GHOSTTY_SUCCESS)
             row = Columns{range.start_x, range.end_x};
+    }
+}
+
+void Emulator::find(std::string_view query) {
+    auto& e = *engine_;
+    const GhosttyString needle{reinterpret_cast<const std::uint8_t*>(query.data()), query.size()};
+    e.searching = !query.empty()
+               && ghostty_search_set(e.search.handle, GHOSTTY_SEARCH_OPT_NEEDLE, &needle) == GHOSTTY_SUCCESS;
+    if (!e.searching) {
+        (void)ghostty_search_set(e.search.handle, GHOSTTY_SEARCH_OPT_NEEDLE, nullptr);
+        return;
+    }
+    (void)ghostty_search_run(e.search.handle);
+    if (!found().current) find_older();   // the first step is to the newest
+}
+
+void Emulator::find_older() { (void)ghostty_search_select_next(engine_->search.handle); }
+void Emulator::find_newer() { (void)ghostty_search_select_prev(engine_->search.handle); }
+
+Emulator::Found Emulator::found() const {
+    Found found;
+    if (!engine_->searching) return found;
+    (void)ghostty_search_get(engine_->search.handle, GHOSTTY_SEARCH_DATA_TOTAL_MATCHES, &found.count);
+    std::size_t index = 0;
+    if (ghostty_search_get(engine_->search.handle, GHOSTTY_SEARCH_DATA_SELECTED_INDEX, &index) == GHOSTTY_SUCCESS) found.current = index;
+    return found;
+}
+
+void Emulator::read_found() {
+    auto& e = *engine_;
+    found_cells_.clear();
+    if (!e.searching) return;
+    (void)ghostty_search_run(e.search.handle);   // only what was printed since is read again
+    GhosttySelection selected{};
+    std::optional<Engine::Span> current;
+    if (ghostty_search_get(e.search.handle, GHOSTTY_SEARCH_DATA_SELECTED_MATCH, &selected) == GHOSTTY_SUCCESS) current = e.span_of(selected);
+    const auto top = scroll().offset;
+    for (const auto& match : e.matches_in_view()) {
+        const auto span = e.span_of(match);
+        if (!span) continue;
+        const bool is_current = current && current->first.x == span->first.x && current->first.y == span->first.y;
+        for (std::uint64_t y = std::max<std::uint64_t>(span->first.y, top); y <= span->last.y && y < top + size_.rows; ++y) {
+            const auto first = y == span->first.y ? span->first.x : std::uint16_t{0};
+            const auto last = y == span->last.y ? span->last.x : static_cast<std::uint16_t>(size_.columns - 1);
+            found_cells_.push_back({static_cast<std::uint16_t>(y - top), {first, last}, is_current});
+        }
     }
 }
 

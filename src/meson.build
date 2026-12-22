@@ -493,7 +493,7 @@ if terminal_on and host_machine.system() != 'emscripten' and not meson.is_cross_
     endif
   endif
   if terminal_engine_found
-    prism_terminal_lib = static_library('prism-terminal', ['terminal/emulator.cpp', 'terminal/terminal.cpp', 'terminal/box_drawing.cpp'],
+    prism_terminal_lib = static_library('prism-terminal', ['terminal/emulator.cpp', 'terminal/terminal.cpp', 'terminal/box_drawing.cpp', 'terminal/find_box.cpp'],
       dependencies : [prism_core_dep, ghostty_vt_dep],
       install : true,
     )

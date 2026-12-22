@@ -149,6 +149,8 @@ inline void bind_terminal(nb::module_& m) {
              "Send text to the program as a paste, without asking on_risky_paste.")
         .def("clear", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.clear(); }); }, "Empty the scrollback and the screen.")
         .def("focus", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.focus(); }); }, "Give it the keyboard.")
+        .def("open_find", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.open_find(); }); },
+             "Open the find bar, as Ctrl+Shift+F does (Cmd+F on a Mac).")
         .def_prop_ro("text", [](BoundTerminal& t) { return t.read<std::string>([](Terminal& term) { return term.text(); }); },
                      "The scrollback and the screen, as text. Any thread: waits for the logic thread's answer.")
         .def_prop_ro("selected_text", [](BoundTerminal& t) { return t.read<std::string>([](Terminal& term) { return term.selected_text(); }); })

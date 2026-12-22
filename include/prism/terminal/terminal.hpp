@@ -29,8 +29,8 @@ struct TerminalOptions {
     float font_size = 13.f;
     float padding = 6.f;
     // Keys left to the app while the terminal has the focus: it gets every other one, Tab, Escape
-    // and Ctrl+W included. Copy and paste are Ctrl+Shift+C and Ctrl+Shift+V, on a Mac Cmd+C and
-    // Cmd+V; every key with Cmd is the app's.
+    // and Ctrl+W included. Copy and paste are Ctrl+Shift+C and Ctrl+Shift+V, find Ctrl+Shift+F, on
+    // a Mac Cmd+C, Cmd+V and Cmd+F; every other key with Cmd is the app's.
     std::vector<input::KeyPress> app_keys = {{input::keys::p, input::mods::ctrl | input::mods::shift},
                                              {'`', input::mods::ctrl}};
 };
@@ -89,6 +89,7 @@ public:
     void send(std::string_view bytes);                 // to the program, as if typed
     void paste(std::string_view text);                 // to the program, as a paste
     void focus();
+    void open_find();                                  // the find bar, as Ctrl+Shift+F (Cmd+F on a Mac)
 
     void view(app::ViewBuilder& vb);
     void attach(app::AppContext& ctx);
