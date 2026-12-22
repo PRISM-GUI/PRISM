@@ -493,6 +493,31 @@ TEST_CASE("a nested group's frame keeps its padding clear of the card beside it 
     for (const NodeId outsider : {1, 5}) CHECK_FALSE(parent_frame.overlaps(box_of(laid, {outsider})));
 }
 
+namespace {
+float middle(const std::map<NodeId, Point>& at, const std::map<NodeId, Size>& sizes, NodeId id) {
+    return at.at(id).x.raw() + sizes.at(id).w.raw() / 2.f;
+}
+} // namespace
+
+TEST_CASE("a card sits over the middle of those it links to, and a lone follower right under its card") {
+    TidyInput in{.nodes = {1, 2, 3, 4}, .links = {{1, 2}, {1, 3}, {3, 4}}, .sizes = {}, .direction = TidyDirection::top_to_bottom};
+    for (NodeId id : in.nodes) in.sizes[id] = Size{Width{id == 4 ? 60.f : 200.f}, Height{40}};
+    const auto at = tidy_layout(in);
+    CHECK(middle(at, in.sizes, 1) == doctest::Approx((middle(at, in.sizes, 2) + middle(at, in.sizes, 3)) / 2.f));
+    CHECK(middle(at, in.sizes, 4) == doctest::Approx(middle(at, in.sizes, 3)));
+}
+
+TEST_CASE("cards that want the same place keep their gap") {
+    TidyInput in{.nodes = {1, 2, 3, 4, 5, 6}, .links = {{1, 6}, {2, 6}, {3, 6}, {4, 6}, {1, 5}}, .sizes = {}};
+    for (NodeId id : in.nodes) in.sizes[id] = Size{Width{100}, Height{30.f + 10.f * static_cast<float>(id)}};
+    const TidySpacing spacing;
+    const auto at = tidy_layout(in, spacing);
+    for (NodeId a : in.nodes)
+        for (NodeId b : in.nodes)
+            if (a != b && at.at(a).x == at.at(b).x && at.at(a).y < at.at(b).y)
+                CHECK(at.at(b).y.raw() - at.at(a).y.raw() >= in.sizes[a].h.raw() + spacing.row_gap - 0.01f);
+}
+
 TEST_CASE("a cycle in parent_of, or a group its own parent, leaves its cards ungrouped and placed") {
     TidyInput input = five_cards();
     input.links = {{1, 2}, {2, 3}};

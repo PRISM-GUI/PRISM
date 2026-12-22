@@ -60,8 +60,8 @@ std::map<NodeId, core::Point> tidy_layout(const TidyInput& input, TidySpacing sp
 // Where each node of `graph` goes, as a layered drawing
 // (https://en.wikipedia.org/wiki/Layered_graph_drawing): a node's column is its longest path from
 // a source, the cards of a column are ordered to cross fewer wires, x starts a column after the
-// widest card of the one before it, y stacks the cards of a column, and the whole result is moved
-// so its bounding box starts where the cards' did. A node with no wires goes to the first column,
+// widest card of the one before it, y puts each card of a column by the middle of those it is wired
+// to (in order, row_gap apart at least), and the whole result is moved so its bounding box starts where the cards' did. A node with no wires goes to the first column,
 // after the wired ones. `sizes`: each node's card size; a node left out of it is a point.
 std::map<NodeId, core::Point> tidy_layout(const Graph& graph,
                                           const std::map<NodeId, core::Size>& sizes,

@@ -271,14 +271,91 @@ std::vector<core::X> column_x(const Columns& columns, std::span<const core::Size
     return out;
 }
 
-// Stacks `cards` from `top` down at `x`, returns the y under the last one.
-core::Y stack(std::span<const std::size_t> cards, core::X x, core::Y top,
+// Stacks `cards` from `top` down at `x`.
+void stack(std::span<const std::size_t> cards, core::X x, core::Y top,
               std::span<const core::Size> sizes, float gap, std::vector<core::Point>& out) {
     for (const std::size_t node : cards) {
         out[node] = core::Point{x, top};
         top = top + core::DY{sizes[node].h.raw() + gap};
     }
-    return top;
+}
+
+float middle(core::Point at, core::Size size) { return at.y.raw() + size.h.raw() / 2.f; }
+
+// The y that puts the middle of card `node` at the mean of its neighbours' middles, its own y when
+// it has none.
+float wanted_y(std::size_t node, const Neighbours& neighbours, std::span<const core::Size> sizes,
+               std::span<const core::Point> at) {
+    if (neighbours[node].empty()) return at[node].y.raw();
+    float sum = 0.f;
+    for (const std::size_t other : neighbours[node]) sum += middle(at[other], sizes[other]);
+    return sum / static_cast<float>(neighbours[node].size()) - sizes[node].h.raw() / 2.f;
+}
+
+// The non-decreasing values nearest to `wanted` in least squares: neighbours out of order are
+// pooled at their mean (https://en.wikipedia.org/wiki/Isotonic_regression).
+std::vector<float> nearest_in_order(std::span<const float> wanted) {
+    struct Pool {
+        float sum;
+        std::size_t count;
+        float mean() const { return sum / static_cast<float>(count); }
+    };
+    std::vector<Pool> pools;
+    for (const float value : wanted) {
+        pools.push_back({value, 1});
+        while (pools.size() > 1 && pools[pools.size() - 2].mean() > pools.back().mean()) {
+            const Pool last = pools.back();
+            pools.pop_back();
+            pools.back().sum += last.sum;
+            pools.back().count += last.count;
+        }
+    }
+    std::vector<float> out;
+    for (const Pool& pool : pools) out.insert(out.end(), pool.count, pool.mean());
+    return out;
+}
+
+// Moves the cards of a column toward their neighbours, in their order and `gap` apart at least:
+// taking what is above each card off its y leaves only the order to keep.
+void align(std::span<const std::size_t> column, const Neighbours& neighbours, std::span<const core::Size> sizes,
+           float gap, std::vector<core::Point>& at) {
+    std::vector<float> above, wanted;
+    float used = 0.f;
+    for (const std::size_t node : column) {
+        above.push_back(used);
+        wanted.push_back(wanted_y(node, neighbours, sizes, at) - used);
+        used += sizes[node].h.raw() + gap;
+    }
+    const std::vector<float> placed = nearest_in_order(wanted);
+    for (std::size_t i = 0; i < column.size(); ++i) at[column[i]].y = core::Y{placed[i] + above[i]};
+}
+
+// Straightens the wires: each column in turn moves toward the columns before it, then toward those
+// after it. The cards with no wires follow their column's last wired one.
+void align_columns(const Columns& columns, const Wiring& wiring, std::span<const core::Size> sizes,
+                   TidySpacing spacing, std::vector<core::Point>& at) {
+    const std::size_t count = columns.cards.size();
+    const auto wired = [&](std::size_t c) { return std::span{columns.cards[c]}.first(columns.wired[c]); };
+    for (int sweep = 0; sweep < 4; ++sweep) {
+        for (std::size_t c = 1; c < count; ++c) align(wired(c), wiring.ins, sizes, spacing.row_gap, at);
+        for (std::size_t c = count; c-- > 0;) align(wired(c), wiring.outs, sizes, spacing.row_gap, at);
+    }
+    for (std::size_t c = 0; c < count; ++c) {
+        if (columns.wired[c] == 0) continue;
+        const std::size_t last = wired(c).back();
+        stack(staying(columns, c, spacing).subspan(columns.wired[c]), at[last].x,
+              at[last].y + core::DY{sizes[last].h.raw() + spacing.row_gap}, sizes, spacing.row_gap, at);
+    }
+}
+
+// Under the lowest card that stays in a column, a gap further.
+core::Y bottom_of(const Columns& columns, std::span<const core::Size> sizes, TidySpacing spacing,
+                  std::span<const core::Point> at) {
+    core::Y out{};
+    for (std::size_t c = 0; c < columns.cards.size(); ++c)
+        for (const std::size_t node : staying(columns, c, spacing))
+            out = std::max(out, at[node].y + core::DY{sizes[node].h.raw() + spacing.row_gap});
+    return out;
 }
 
 // `cards` in a grid from `top`, a row at a time, so their order reads left to right, top down.
@@ -293,15 +370,14 @@ void grid(std::span<const std::size_t> cards, core::Y top, std::span<const core:
     }
 }
 
-std::vector<core::Point> places(const Columns& columns, std::span<const core::Size> sizes,
+std::vector<core::Point> places(const Columns& columns, const Wiring& wiring, std::span<const core::Size> sizes,
                                 TidySpacing spacing) {
     const std::vector<core::X> x = column_x(columns, sizes, spacing);
     std::vector<core::Point> out(sizes.size());
-    core::Y bottom{};
     for (std::size_t c = 0; c < columns.cards.size(); ++c)
-        bottom = std::max(bottom, stack(staying(columns, c, spacing), x[c], core::Y{}, sizes,
-                                        spacing.row_gap, out));
-    grid(loose(columns, spacing), bottom, sizes, spacing, out);
+        stack(staying(columns, c, spacing), x[c], core::Y{}, sizes, spacing.row_gap, out);
+    align_columns(columns, wiring, sizes, spacing, out);
+    grid(loose(columns, spacing), bottom_of(columns, sizes, spacing, out), sizes, spacing, out);
     return out;
 }
 
@@ -335,7 +411,7 @@ std::map<NodeId, core::Point> flat_layout(const TidyInput& input, TidySpacing sp
 
     std::vector<core::Size> cards;
     for (const NodeId id : input.nodes) cards.push_back(size_of(input.sizes, id));
-    const std::vector<core::Point> placed = anchored(places(columns, cards, spacing), core::Point{});
+    const std::vector<core::Point> placed = anchored(places(columns, wiring, cards, spacing), core::Point{});
 
     std::map<NodeId, core::Point> out;
     for (std::size_t i = 0; i < input.nodes.size(); ++i) out[input.nodes[i]] = placed[i];
