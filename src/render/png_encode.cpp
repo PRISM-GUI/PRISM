@@ -1,7 +1,9 @@
 #include <prism/render/png_encode.hpp>
 
+#include <cstdint>
 #include <cstdlib>
 #include <memory>
+#include <utility>
 
 #define STB_IMAGE_WRITE_STATIC
 #define STBI_WRITE_NO_STDIO
@@ -10,7 +12,14 @@
 
 namespace prism::render {
 
+namespace {
+constexpr std::int64_t max_bytes = 1 << 30;   // an image of 16384 x 16384 is already past it
+}
+
 std::vector<std::uint8_t> encode_png(int width, int height, std::span<const std::uint8_t> rgba) {
+    // stb counts bytes in an int.
+    const auto bytes = std::int64_t{width} * 4 * height;
+    if (width <= 0 || height <= 0 || bytes + height > max_bytes || std::cmp_less(rgba.size(), bytes)) return {};
     int size = 0;
     // stb allocates with malloc; a lambda, since the standard library's functions are not addressable.
     const auto release = [](unsigned char* p) { std::free(p); };

@@ -1279,3 +1279,13 @@ TEST_CASE("an area with max_rows grows with its text, then scrolls to the caret"
     field.set({.value = "", .rows = 1, .max_rows = 3});
     CHECK(height() == doctest::Approx(line));
 }
+
+TEST_CASE("a submit hook that sets the field leaves the text of the next hook alone") {
+    prism::Field<prism::TextArea<>> field{{.value = std::string(100, 'a')}};
+    auto node = make_node({.focused = true});
+    std::string second;
+    auto one = prism::ui::on_text_submit(&field, [&](std::string_view) { field.set({.value = std::string(5000, 'b')}); });
+    auto two = prism::ui::on_text_submit(&field, [&](std::string_view text) { second = text; });
+    Area::handle_input(field, enter(), node);
+    CHECK(second == std::string(100, 'a'));
+}

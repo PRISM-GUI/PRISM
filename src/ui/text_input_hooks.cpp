@@ -133,7 +133,8 @@ bool text_submit(const void* field, std::string_view text) {
         if (it == registry().submits.end()) return false;
         copy = it->second;
     }
-    for (const auto& e : copy) (*e.cb)(text);
+    const std::string submitted{text};   // `text` is the field's own: a hook may set the field
+    for (const auto& e : copy) (*e.cb)(submitted);
     return true;
 }
 

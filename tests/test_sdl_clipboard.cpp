@@ -84,3 +84,16 @@ TEST_CASE("a bitmap, all Windows offers, is pasted as a PNG; a broken one is not
     CHECK_FALSE(backends::read_sdl_clipboard());
     SDL_ClearClipboardData();
 }
+
+TEST_CASE("a small bitmap that says it is huge is not pasted") {
+    Video video;
+    auto bmp = small_bmp();
+    const auto claim = [&](std::size_t at, std::int32_t value) {
+        for (std::size_t i = 0; i < 4; ++i) bmp[at + i] = static_cast<std::uint8_t>(value >> (8 * i));
+    };
+    claim(18, 23'200);   // width, height: 4 bytes a pixel overflows 32 bits
+    claim(22, -23'200);  // negative: rows top to bottom
+    copy("image/bmp", bmp);
+    CHECK_FALSE(backends::read_sdl_clipboard());
+    SDL_ClearClipboardData();
+}

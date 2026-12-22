@@ -10,7 +10,8 @@
 // (src/render/png_encode.cpp): filtered and deflated, so a waterfall capture stays small.
 namespace prism::render {
 
-// `rgba`: width x height pixels, 4 bytes each (straight alpha), rows top to bottom.
+// `rgba`: width x height pixels, 4 bytes each (straight alpha), rows top to bottom. Empty for an
+// image with no pixels, more than a GiB of them, or fewer than its size says.
 std::vector<std::uint8_t> encode_png(int width, int height, std::span<const std::uint8_t> rgba);
 
 // RFC 4648 base64, for data: URIs.

@@ -7,6 +7,7 @@
 #include <SDL3/SDL_surface.h>
 
 #include <array>
+#include <cstdlib>
 #include <memory>
 #include <string>
 
@@ -35,7 +36,23 @@ std::vector<std::uint8_t> clipboard_bytes(const char* mime) {
     return {bytes, bytes + size};
 }
 
+std::int64_t int32_at(const std::vector<std::uint8_t>& bytes, std::size_t at) {
+    std::uint32_t value = 0;
+    for (std::size_t i = 0; i < 4; ++i) value |= std::uint32_t{bytes[at + i]} << (8 * i);
+    return static_cast<std::int32_t>(value);
+}
+
+// Read before decoding: a few bytes from another app can claim an image of gigabytes.
+bool fits(const std::vector<std::uint8_t>& bmp) {
+    constexpr std::int64_t most_pixels = 64 << 20;   // twice an 8K screen
+    constexpr std::size_t info_header = 40, width_at = 18, height_at = 22;
+    if (bmp.size() < 14 + info_header || int32_at(bmp, 14) < static_cast<std::int64_t>(info_header)) return false;
+    const auto width = int32_at(bmp, width_at), height = std::abs(int32_at(bmp, height_at));
+    return width > 0 && height > 0 && width <= most_pixels / height;
+}
+
 std::vector<std::uint8_t> png_of_bmp(const std::vector<std::uint8_t>& bmp) {
+    if (!fits(bmp)) return {};
     const Surface read{SDL_LoadBMP_IO(SDL_IOFromConstMem(bmp.data(), bmp.size()), true)};
     if (!read) return {};
     const Surface rgba{SDL_ConvertSurface(read.get(), SDL_PIXELFORMAT_RGBA32)};
