@@ -20,12 +20,15 @@
 #include <termios.h>
 #include <unistd.h>
 #ifdef __APPLE__
+#include <crt_externs.h>
 #include <util.h>
 #else
 #include <pty.h>
 #endif
 
+#ifndef __APPLE__
 extern char** environ;
+#endif
 
 namespace prism::io {
 namespace {
@@ -60,9 +63,17 @@ std::expected<Pipe, std::error_code> make_pipe() {
     return made;
 }
 
+char** own_environment() {
+#ifdef __APPLE__
+    return *::_NSGetEnviron();   // a Mac library has no direct access to `environ`
+#else
+    return environ;
+#endif
+}
+
 std::vector<std::string> environment_with(const std::map<std::string, std::string>& added) {
     std::vector<std::string> out;
-    for (char** e = environ; *e; ++e) {
+    for (char** e = own_environment(); *e; ++e) {
         const std::string_view entry{*e};
         if (!added.contains(std::string{entry.substr(0, entry.find('='))})) out.emplace_back(entry);
     }
@@ -131,7 +142,7 @@ struct Launch {
     }
     close_from(4);
     sigset_t none;
-    ::sigemptyset(&none);
+    (void)sigemptyset(&none);   // a macro on macOS: no `::`
     ::sigprocmask(SIG_SETMASK, &none, nullptr);
     for (int s = 1; s < NSIG; ++s) ::signal(s, SIG_DFL);   // an ignored one would stay ignored
     if (l.folder && ::chdir(l.folder) != 0) fail(failure);
@@ -229,7 +240,7 @@ std::expected<Pty, std::error_code> Pty::start(const PtyOptions& options) {
 
     // A signal handler of the app must not run in the child: all are blocked until it resets them.
     sigset_t all, before;
-    ::sigfillset(&all);
+    (void)sigfillset(&all);
     ::pthread_sigmask(SIG_SETMASK, &all, &before);
     const pid_t pid = ::fork();
     if (pid == 0)
