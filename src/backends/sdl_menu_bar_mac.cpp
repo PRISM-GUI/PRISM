@@ -27,8 +27,8 @@ void on_chosen(size_t row) {
 }
 
 unsigned modifiers(const MenuRow& row) {
-    return (row.command ? PRISM_MENU_COMMAND : 0u) | (row.control ? PRISM_MENU_CONTROL : 0u)
-         | (row.shift ? PRISM_MENU_SHIFT : 0u) | (row.option ? PRISM_MENU_OPTION : 0u);
+    return (row.command ? unsigned{PRISM_MENU_COMMAND} : 0u) | (row.control ? unsigned{PRISM_MENU_CONTROL} : 0u)
+         | (row.shift ? unsigned{PRISM_MENU_SHIFT} : 0u) | (row.option ? unsigned{PRISM_MENU_OPTION} : 0u);
 }
 
 } // namespace
