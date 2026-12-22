@@ -108,8 +108,13 @@ public:
     // Closes a window open_window opened (not the main one: closing that ends the app).
     void close_window(WindowId id);
 
-    // Ends the app exactly as if the user closed the main window: AppRun routes this to its
-    // WindowClose handling of the primary window. Logic thread.
+    // Asked when the user closes the main window or quits the app (Cmd+Q, a termination signal);
+    // false keeps it open: show a question, then close_main_window(). Logic thread.
+    void on_close_request(std::function<bool()> may_close) { may_close_ = std::move(may_close); }
+    [[nodiscard]] bool may_close() const { return !may_close_ || may_close_(); }
+
+    // Ends the app, without asking on_close_request: AppRun routes this to its end of the
+    // primary window. Logic thread.
     void close_main_window();
 
     // How close_main_window() ends the app; AppRun installs its primary-window close path.
@@ -275,6 +280,7 @@ private:
     void run_publish_tail();
     scheduler_type sched_;
     std::function<void(const FileDrop&)> file_drop_;
+    std::function<bool()> may_close_;
     std::function<void(const InputEvent&)> input_injector_;
     bool follow_system_theme_ = false;
     // What a widget asked a window to show (WidgetTree::request_window), as that window's model.
@@ -344,9 +350,9 @@ public:
                                                    mutation_queue_, mutation_scheduled_,
                                                    mutation_closed_, mutation_drain_publish_,
                                                    logic_wrapper_holder_);
-        // close_main_window() (app::run's quit_after, a Quit menu item) ends the app through
-        // the same path as the user closing the primary window.
-        ctx_holder_->set_main_window_close_handler([this] { handle_close(primary_id_); });
+        // close_main_window() (app::run's quit_after, a Quit menu item) ends the app as the user
+        // closing the primary window does, once on_close_request agreed.
+        ctx_holder_->set_main_window_close_handler([this] { end(); });
         ctx_holder_->set_input_injector([this](const InputEvent& event) {
             drain_publish();   // as in a frame: a popup opened just before the key has its focus
             dispatch(event, primary_id_, nullptr);
@@ -409,6 +415,7 @@ private:
     void dispatch(const InputEvent& ev, WindowId wid, const std::shared_ptr<const SceneSnapshot>& shown);
 
     void handle_close(WindowId wid);
+    void end();
 
     // Resize and move before the event reaches the widgets: they set the tree's size and the
     // size the app remembers. True when the frame must be published even if nothing is dirty.

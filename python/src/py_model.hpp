@@ -804,10 +804,10 @@ static std::atomic<bool> g_headless_quit_requested{false};
 // Runs the same drain a mutation-queue post/tick already does (drain_queue_loop,
 // whose tail is AppContext's shared drain_publish — WidgetTree::drain_shared(),
 // which calls model.drain(), then publish_dirty/schedule_tick) on the logic
-// thread, and blocks the caller until it completes. Called right before
-// WindowClose fires so a post/Shared-write made just before quit() is not
-// dropped (WindowClose sets the mutation queue's closed flag, after which any
-// later post is a silent no-op).
+// thread, and blocks the caller until it completes. Called right before the
+// run ends so a post/Shared-write made just before quit() is not dropped (the
+// end sets the mutation queue's closed flag, after which any later post is a
+// silent no-op).
 static void final_drain_before_close() {
     std::optional<AppContext::PostHandle> hopt;
     {

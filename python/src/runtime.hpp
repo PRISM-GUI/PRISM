@@ -56,6 +56,9 @@ static std::shared_ptr<struct PyHolder> g_file_drop;
 static std::mutex g_window_models_mutex;
 static std::vector<std::shared_ptr<struct PyHolder>> g_window_models;
 static void call_file_drop(const prism::input::FileDrop& drop);
+static std::mutex g_close_request_mutex;
+static std::shared_ptr<struct PyHolder> g_close_request;
+static bool python_may_close();
 
 struct RunGuardReset {
     // Runs as run()/_run_headless() return, with the GIL held again: the windows are gone, so
@@ -401,6 +404,20 @@ static bool wait_for_app() {
 static void wait_for_context(const char* who) {
     if (!wait_for_app())
         throw std::runtime_error(std::string(who) + " needs a running app (prism.run or prism.headless)");
+}
+
+// Only False keeps the window open: a callback that raises, or forgets to answer, traps nobody.
+static bool python_may_close() {
+    std::shared_ptr<PyHolder> fn;
+    {
+        std::lock_guard<std::mutex> lk(g_close_request_mutex);
+        fn = g_close_request;
+    }
+    if (!fn || !Py_IsInitialized()) return true;
+    nb::gil_scoped_acquire gil;
+    try { return !fn->obj().is(nb::bool_(false)); }
+    catch (...) { report_python_callback_error(); }
+    return true;
 }
 
 static void call_file_drop(const prism::input::FileDrop& drop) {

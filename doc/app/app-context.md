@@ -120,6 +120,7 @@ struct Clock {
 |---|---|
 | `choose_files(dialog, done)` | Shows the system's file dialog and returns at once. `done(result)` runs on the logic thread. |
 | `show_message(kind, title, text)` | The system's message box: `MessageKind::Info`, `Warning` or `Error`. Ignored where there is none. |
+| `on_close_request(fn)` | `fn()` runs on the logic thread when the user closes the main window or quits the app. Return `false` to keep it open: show a question, then call `close_main_window()`, which asks nobody. |
 | `on_file_drop(fn)` | `fn(drop)` runs on the logic thread for each file dropped on a window, after the widget under it saw it. `drop.paths` lists the files, `drop.position` is where. |
 | `set_global_key_handler(fn)` | `fn(key)` sees every key press, shortcuts included, before the focused widget. It does not consume them. |
 

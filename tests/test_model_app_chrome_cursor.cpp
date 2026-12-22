@@ -6,6 +6,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <atomic>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -87,4 +88,27 @@ TEST_CASE("model_app's cursor reclaims client content after a chrome-edge excurs
     prism::model_app(backend, window, model);
     step("app returned");
     driver.join();
+}
+
+TEST_CASE("the system's quit asks the app, which may go on") {
+    SimpleModel model;
+    auto backend = prism::Backend{std::make_unique<prism::backends::SoftwareBackend>(prism::RenderConfig{})};
+    auto& window = backend.create_window({.width = 300, .height = 300});
+    std::atomic<int> asked{0};
+    std::thread driver([&] {
+        backend.wait_ready();
+        const auto quit = [&](int times) {
+            SDL_Event ev{};
+            ev.type = SDL_EVENT_QUIT;
+            SDL_PushEvent(&ev);
+            for (int i = 0; i < 1000 && asked < times; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        };
+        quit(1);
+        quit(2);
+    });
+    prism::model_app(backend, window, model, [&](prism::AppContext& ctx) {
+        ctx.on_close_request([&] { return ++asked > 1; });
+    });
+    driver.join();
+    CHECK(asked == 2);
 }

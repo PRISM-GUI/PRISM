@@ -4131,6 +4131,35 @@ def test_show_message_is_accepted_headless():
         prism.show_message("too late")
 
 
+def test_on_close_request_may_keep_the_window_open():
+    class M(Model):
+        x = prism.field(0)
+
+    answers, asked = [False, True], []
+
+    def may_close():
+        asked.append(prism.is_logic_thread())
+        return answers.pop(0)
+
+    prism.on_close_request(may_close)
+    try:
+        m = M()
+        with prism.headless(m) as app:
+            prism._simulate_close_request()
+            app.wait_until(lambda: len(asked) == 1, timeout=5)
+            m.x.value = 5
+            app.wait_until(lambda: m.x.value == 5, timeout=5)  # it goes on
+            prism._simulate_close_request()
+            app.wait_until(lambda: len(asked) == 2, timeout=5)
+            with pytest.raises(RuntimeError, match="quit"):
+                app.wait_until(lambda: False, timeout=5)
+        with prism.headless(M()):
+            pass  # the end of a run asks nobody
+    finally:
+        prism.on_close_request(None)
+    assert asked == [True, True]
+
+
 def test_on_file_drop_gets_the_paths_and_the_point():
     class M(Model):
         x = prism.field(0)

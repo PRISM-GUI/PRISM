@@ -292,6 +292,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
             if (auto it = last_presented_.find(we.window); it != last_presented_.end()) we.shown = it->second;
         deliver(we);
     };
+    // Closing the last window sends a quit too: the app would be asked twice.
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     SDL_Init(SDL_INIT_VIDEO);
 
     platform_.set_has_menu_bar(platform_has_menu_bar());
@@ -447,8 +449,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
 
                 switch (ev.type) {
                 case SDL_EVENT_QUIT:
-                    event_cb(WindowEvent{wid, WindowClose{}});
-                    running_.store(false, std::memory_order_relaxed);
+                    event_cb(WindowEvent{0, WindowClose{}});   // the app calls quit(), or goes on
                     break;
                 case SDL_EVENT_DROP_BEGIN:
                     pending_drop.reset();

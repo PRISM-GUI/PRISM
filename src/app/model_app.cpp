@@ -225,6 +225,10 @@ void AppRun::run(std::function<void(AppContext&)> setup) {
     logic_thread_ = std::thread([this, setup = std::move(setup)] { logic_main(std::move(setup)); });
 
     backend_.run([this](const WindowEvent& we) { pump_event(we); });
+    // The window is gone, even when the app refused to close.
+    exec::start_detached(stdexec::schedule(sched_) | stdexec::then([this, wrapper = logic_wrapper_holder_] {
+        AppContext::apply_wrapper(wrapper, [this] { end(); });
+    }));
 
     // Finish only after the pump returned: it keeps dispatching already-queued OS events
     // after quit(), and each one schedules onto this loop (see app.hpp). Close the gate
@@ -471,12 +475,18 @@ void AppRun::dispatch(const InputEvent& ev, WindowId wid, const std::shared_ptr<
     deliver(*entry, ev, wid, shown, needs_publish);
 }
 
+void AppRun::end() {
+    if (mutation_closed_->load(std::memory_order_acquire)) return;
+    if (publish_queued_) publish_dirty();   // the frame input still owes
+    anim_clock_.clear();
+    mutation_closed_->store(true, std::memory_order_release);
+    backend_.quit();
+}
+
 void AppRun::handle_close(WindowId wid) {
-    if (wid == primary_id_) {
-        if (publish_queued_) publish_dirty();   // the frame input still owes
-        anim_clock_.clear();
-        mutation_closed_->store(true, std::memory_order_release);
-        backend_.quit();
+    if (wid == primary_id_ || wid == 0) {   // 0: the whole app was asked to quit
+        if (ctx_holder_->may_close()) end();
+        else publish_dirty();   // the question it shows, say
     } else {
         registry_.remove(wid);
         backend_.close_window(wid);

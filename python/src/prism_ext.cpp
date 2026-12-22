@@ -73,13 +73,18 @@ struct DelayHeadlessBackend final : BackendBase {
             g_headless_cv.wait_for(lk, std::chrono::milliseconds(delay_ms_),
                                     [] { return g_headless_quit_requested.load(std::memory_order_acquire); });
         }
-        final_drain_before_close();
-        cb(WindowEvent{window_.id(), WindowClose{}});
+        final_drain_before_close();   // returning ends the app, without asking on_close_request
         clipboard_.attach({});
     }
     void submit(WindowId, std::shared_ptr<const SceneSnapshot>) override {}
     void wake() override {}
-    void quit() override {}
+    void quit() override {
+        {
+            std::lock_guard<std::mutex> lk(g_headless_cv_mutex);
+            g_headless_quit_requested.store(true, std::memory_order_release);
+        }
+        g_headless_cv.notify_all();
+    }
     const prism::ui::Clipboard* clipboard() const override { return &clipboard_; }
 };
 
@@ -1520,7 +1525,7 @@ static void bind_app(nb::module_& m) {
             }
             if (ctx) ctx->close_main_window();
         });
-    }, "Any thread. Ends the running app as closing its main window would: run() returns. "
+    }, "Any thread. Ends the running app, without asking on_close_request: run() returns. "
        "Without a running app, does nothing.");
     // Test helper: the tooltips of the widgets the model's view builds, in layout order.
     m.def("_tooltips", [](PyModel& model) {
@@ -1977,6 +1982,25 @@ static void bind_app(nb::module_& m) {
     }, nb::arg("callback").none(),
        "callback(paths, x, y) runs on the logic thread for every file dropped on the window; "
        "None removes it. Set it before prism.run or while it runs.");
+    m.def("on_close_request", [](nb::object fn) {
+        auto holder = fn.is_none() ? nullptr : std::make_shared<PyHolder>(std::move(fn));
+        std::lock_guard<std::mutex> lk(g_close_request_mutex);
+        g_close_request.swap(holder);
+    }, nb::arg("callback").none(),
+       "callback() runs on the logic thread when the user closes the main window or quits the app; "
+       "returning False keeps it open: show a question, then call quit(), which asks nobody. "
+       "None removes it. Set it before prism.run or while it runs.");
+    m.def("_simulate_close_request", []() {
+        wait_for_context("_simulate_close_request");
+        (void)try_post_any_thread([] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->inject_input(WindowClose{});
+        });
+    }, "Test-only: the user closes the main window.");
     m.def("_simulate_file_drop", [](std::vector<std::string> paths, float x, float y) {
         wait_for_context("_simulate_file_drop");
         // Posted outside g_handle_mutex: posting takes it too.
@@ -2008,6 +2032,7 @@ static void bind_app(nb::module_& m) {
                 fn();
             });
             ctx.on_file_drop(&call_file_drop);
+            ctx.on_close_request(&python_may_close);
             std::lock_guard<std::mutex> lk(g_handle_mutex);
             g_post_handle = ctx.post_handle();
             g_ctx = &ctx;
@@ -2046,6 +2071,7 @@ static void bind_app(nb::module_& m) {
                 fn();
             });
             ctx.on_file_drop(&call_file_drop);
+            ctx.on_close_request(&python_may_close);
             std::lock_guard<std::mutex> lk(g_handle_mutex);
             g_post_handle = ctx.post_handle();
             g_ctx = &ctx;

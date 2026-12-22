@@ -185,6 +185,38 @@ TEST_CASE("a file drop reaches the app's drop handler on the logic thread") {
     CHECK(on_logic_thread);
 }
 
+TEST_CASE("an app asked to close may refuse, until it agrees or closes itself") {
+    Form model;
+    auto impl = std::make_unique<DropBackend>();
+    // Window 0: the whole app was asked to quit (Cmd+Q, a termination signal).
+    impl->events = {WindowClose{}, TextDrop{Point{X{20}, Y{10}}, "still here"}};
+    Backend backend{std::move(impl)};
+    auto& window = backend.create_window({});
+    int asked = 0;
+    model_app(backend, window, model, [&](AppContext& ctx) {
+        ctx.on_close_request([&asked] { return ++asked > 1; });
+    });
+    CHECK(asked == 2);
+    CHECK(model.name.get().value == "still here");
+}
+
+TEST_CASE("the app's own close asks nobody, and a run whose window is gone ends whatever the app says") {
+    Form model;
+    Backend backend{std::make_unique<DropBackend>()};
+    auto& window = backend.create_window({});
+    int asked = 0;
+    model_app(backend, window, model, [&](AppContext& ctx) {
+        ctx.on_close_request([&asked] { ++asked; return false; });
+        ctx.close_main_window();
+    });
+    CHECK(asked == 0);
+    Form other;
+    Backend again{std::make_unique<DropBackend>()};
+    auto& second = again.create_window({});
+    model_app(again, second, other, [&](AppContext& ctx) { ctx.on_close_request([&asked] { ++asked; return false; }); });
+    CHECK(asked == 1);   // and the run returned
+}
+
 TEST_CASE("text dropped on a text field is typed into it") {
     Form model;
     auto impl = std::make_unique<DropBackend>();
