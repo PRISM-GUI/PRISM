@@ -474,11 +474,12 @@ if terminal_on and host_machine.system() != 'emscripten' and not meson.is_cross_
         'import pathlib, ziglang; print(pathlib.Path(ziglang.__file__).with_name("zig"))', check : false)
       if zig_in_python.returncode() == 0
         zig = find_program(zig_in_python.stdout().strip(), version : zig_version, version_argument : 'version', required : false)
+        if zig.found()
+          meson.override_find_program('zig', zig)   # Meson refuses this for one it found as 'zig'
+        endif
       endif
     endif
-    if zig.found()
-      meson.override_find_program('zig', zig)
-    elif get_option('terminal').enabled()
+    if not zig.found() and get_option('terminal').enabled()
       error('terminal: Zig 0.17 not found (`pip install "ziglang==0.17.*"` is enough)')
     endif
   endif
