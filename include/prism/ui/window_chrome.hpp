@@ -11,10 +11,19 @@ namespace prism::ui {
 using namespace prism::render;
 
 
+// A title bar that has room for the window's menus: its height, and the width at its right end
+// they must leave (the window's buttons, and a part to drag the window by).
+struct TitleBand {
+    Height height;
+    Width kept_free;
+    bool operator==(const TitleBand&) const = default;
+};
+
 struct WindowChrome {
     static constexpr Height title_bar_h{32.f};
     static constexpr float resize_edge = 6.f; // hit_test() is a raw-int SDL boundary function
     static constexpr Width button_w{46.f};
+    static constexpr TitleBand menu_band{title_bar_h, Width{3.f * button_w.raw() + 60.f}};
     static constexpr int min_width = 200;
     static constexpr int min_height = 100;
 
@@ -26,7 +35,8 @@ struct WindowChrome {
         ResizeNE, ResizeNW, ResizeSE, ResizeSW
     };
 
-    static HitZone hit_test(int x, int y, int w, int h) {
+    // `menus_right`: the right edge of the menus shown in the title bar (0: none); they are the page's.
+    static HitZone hit_test(int x, int y, int w, int h, float menus_right = 0.f) {
         auto e = static_cast<int>(resize_edge);
 
         // Corners first (overlap of two edges)
@@ -43,6 +53,7 @@ struct WindowChrome {
 
         // Title bar region
         if (y < static_cast<int>(title_bar_h.raw())) {
+            if (x < menus_right) return HitZone::Client;
             float bx = static_cast<float>(w);
             // Buttons are right-aligned: Close | Maximize | Minimize
             if (x >= bx - button_w.raw())              return HitZone::Close;
@@ -114,7 +125,8 @@ struct WindowChrome {
         return {w, h, x, y};
     }
 
-    static void render(DrawList& dl, int w, std::string_view title, const Theme& t) {
+    static void render(DrawList& dl, int w, std::string_view title, const Theme& t,
+                       float menus_right = 0.f) {
         Width fw{static_cast<float>(w)};
 
         // Title bar background
@@ -127,8 +139,14 @@ struct WindowChrome {
             Rect{Point{X{0}, Y{title_bar_h.raw() - 1.f}}, Size{fw, Height{1}}},
             t.chrome_border);
 
-        // Title text (left-aligned with padding)
-        if (!title.empty()) {
+        // The title: at the left, or centred in what the menus and the buttons leave.
+        if (!title.empty() && menus_right > 0.f) {
+            const float room = fw.raw() - 3.f * button_w.raw() - menus_right;
+            dl.clip_push(Point{X{menus_right}, Y{0}}, Size{Width{room}, title_bar_h});
+            dl.text(std::string(title), Point{X{room / 2.f}, Y{title_bar_h.raw() / 2.f}}, 14.f, t.chrome_icon, 0.f,
+                    TextAnchor::Center);
+            dl.clip_pop();
+        } else if (!title.empty()) {
             dl.text(std::string(title), Point{X{12.f}, Y{7.f}}, 15.f,
                     t.chrome_text);
         }

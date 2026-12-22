@@ -5,6 +5,7 @@
 #include <prism/input/input_event.hpp>
 #include <prism/render/scene_snapshot.hpp>
 #include <prism/ui/cursor.hpp>
+#include <prism/ui/window_chrome.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -65,6 +66,8 @@ public:
 
     virtual void set_decoration_mode(DecorationMode mode) = 0;
     virtual DecorationMode decoration_mode() const = 0;
+    // The title bar the window draws itself, when the page's menus can go in it (vb.menu_bar).
+    virtual std::optional<ui::TitleBand> menu_band() const { return std::nullopt; }
 
     virtual void set_resizable(bool r) = 0;
     virtual bool is_resizable() const = 0;

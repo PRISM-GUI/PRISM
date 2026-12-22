@@ -499,10 +499,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                             break;
                         }
                         if (win && win->decoration_mode() == DecorationMode::Custom) {
-                            int ww, wh;
-                            SDL_GetWindowSize(win->sdl_window(), &ww, &wh);
-                            auto zone = WindowChrome::hit_test(
-                                static_cast<int>(ev.motion.x), static_cast<int>(ev.motion.y), ww, wh);
+                            auto zone = win->zone_at(static_cast<int>(ev.motion.x), static_cast<int>(ev.motion.y));
                             if (zone != WindowChrome::HitZone::Client) {
                                 win->set_cursor(WindowChrome::cursor_for(zone));
                                 flush_pending_motion();   // the last content move, then the leave
@@ -523,10 +520,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     std::lock_guard<std::mutex> lk(windows_mutex_);
                     auto* win = find_window(wid);
                     if (win && win->decoration_mode() == DecorationMode::Custom) {
-                        int ww, wh;
-                        SDL_GetWindowSize(win->sdl_window(), &ww, &wh);
-                        auto zone = WindowChrome::hit_test(
-                            static_cast<int>(ev.button.x), static_cast<int>(ev.button.y), ww, wh);
+                        auto zone = win->zone_at(static_cast<int>(ev.button.x), static_cast<int>(ev.button.y));
                         if (zone == WindowChrome::HitZone::Close) {
                             event_cb(WindowEvent{wid, WindowClose{}});
                             break;

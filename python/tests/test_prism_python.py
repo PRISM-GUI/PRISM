@@ -2843,6 +2843,16 @@ def test_tree_rows_return_namedtuples_with_named_fields():
     assert row.note == ""
 
 
+def test_a_button_can_stop_standing_out():
+    class M(Model):
+        go = prism.button("Go")
+
+    m = M()
+    assert m.go.primary is True
+    m.go.primary = False
+    assert m.go.primary is False
+
+
 def test_a_tree_source_says_a_rows_note_and_tone():
     class Files(prism.TreeSource):
         tones = ["modified"]

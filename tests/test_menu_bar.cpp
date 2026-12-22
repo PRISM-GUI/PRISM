@@ -4,6 +4,7 @@
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
+#include <prism/ui/window_chrome.hpp>
 
 using namespace prism;
 using namespace prism::core;
@@ -131,4 +132,73 @@ TEST_CASE("Alt and a letter do not open a menu the app hid") {
     m.shown.set(true);
     press(2);
     CHECK(tree.popup_node() != nullptr);
+}
+
+namespace {
+struct Page {
+    Editor m;
+    WidgetTree tree{m};
+    std::unique_ptr<SceneSnapshot> snap;
+    uint64_t v = 0;
+    float w;
+    explicit Page(float width) : w(width) {
+        tree.set_title_band(WindowChrome::menu_band);
+        frame();
+    }
+    void frame() { snap = tree.build_snapshot(w, 200.f, ++v); }
+    void click(Point at) {
+        for (bool pressed : {true, false}) {
+            route_event(tree, snap.get(), MouseButton{at, buttons::left, pressed});
+            frame();
+        }
+    }
+};
+
+bool draws(const DrawList& dl, std::string_view text) {
+    return std::ranges::any_of(dl.commands, [&](const auto& c) {
+        auto* t = std::get_if<TextCmd>(&c);
+        return t && t->text == text;
+    });
+}
+
+// The page's own widgets start here (its top is 0, a title bar above it is negative).
+float top_of(const SceneSnapshot& snap, std::string_view text) {
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        if (snap.draw_lists[i] && draws(*snap.draw_lists[i], text)) return snap.geometry[i].second.origin.y.raw();
+    return -1000.f;
+}
+}
+
+TEST_CASE("in a window that draws its title bar the menus go in it, and the page takes their row") {
+    Page p{600.f};
+    CHECK(draws(p.snap->title_bar, "File"));
+    CHECK(draws(p.snap->title_bar, "View"));
+    CHECK_FALSE(draws(p.snap->title_bar, "Body"));
+    CHECK(top_of(*p.snap, "Body") >= 0.f);
+    CHECK(top_of(*p.snap, "Body") < 10.f);
+    CHECK(p.snap->menus_right > 50.f);
+    CHECK(p.snap->menus_right < 200.f);
+    p.click(Point{X{15.f}, Y{-16.f}});   // on File, in the middle of the title bar
+    CHECK(p.tree.popup_node() != nullptr);
+    CHECK(draws(p.snap->overlay, "Save"));
+}
+
+TEST_CASE("a window too narrow for its menus and its buttons keeps the menus in a row of their own") {
+    Page p{200.f};
+    CHECK(p.snap->title_bar.empty());
+    CHECK(p.snap->menus_right == 0.f);
+    CHECK(top_of(*p.snap, "File") == 0.f);
+    CHECK(top_of(*p.snap, "Body") > 25.f);
+    p.w = 600.f;
+    p.frame();
+    CHECK(draws(p.snap->title_bar, "File"));
+}
+
+TEST_CASE("the part of the title bar the menus take is the page's, the rest moves the window") {
+    using Zone = WindowChrome::HitZone;
+    CHECK(WindowChrome::hit_test(50, 16, 600, 400, 100.f) == Zone::Client);
+    CHECK(WindowChrome::hit_test(150, 16, 600, 400, 100.f) == Zone::TitleBar);
+    CHECK(WindowChrome::hit_test(50, 2, 600, 400, 100.f) == Zone::ResizeN);
+    CHECK(WindowChrome::hit_test(590, 16, 600, 400, 100.f) == Zone::Close);
+    CHECK(WindowChrome::hit_test(50, 16, 600, 400) == Zone::TitleBar);
 }

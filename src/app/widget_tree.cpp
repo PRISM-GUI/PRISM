@@ -225,6 +225,46 @@ void WidgetTree::set_system_menu_bar(bool on) {
         }
 }
 
+void WidgetTree::set_title_band(std::optional<TitleBand> band) {
+    if (std::exchange(title_band_, band) != band) mark_relayout(root_);
+}
+
+static float right_edge(const LayoutNode& node) {
+    float right = node.children.empty() && node.kind != LayoutNode::Kind::Spacer
+                ? node.allocated.origin.x.raw() + node.allocated.extent.w.raw() : 0.f;
+    for (const auto& c : node.children) right = std::max(right, right_edge(c));
+    return right;
+}
+
+// How far above the window's top the page starts, so that its menu bar lies in the title bar.
+Height WidgetTree::lift_menus(LayoutNode& page, Width w) {
+    title_menus_.reset();
+    if (!title_band_ || page.kind != LayoutNode::Kind::Column) return Height{0};
+    const auto first = std::ranges::find_if(root_.children, [](const WidgetNode& c) { return !is_hidden(c); });
+    if (first == root_.children.end() || !first->menu_bar) return Height{0};
+    const auto bar = std::ranges::find(page.children, first->id, &LayoutNode::id);
+    if (bar == page.children.end()) return Height{0};
+    const float bar_h = bar->hint.preferred;
+    const float lift = (title_band_->height.raw() + bar_h) / 2.f;   // centred in the title bar
+    layout_arrange(*bar, Rect{Point{X{0}, Y{-lift}}, Size{w, Height{bar_h}}});
+    const float right = right_edge(*bar);
+    if (right > w.raw() - title_band_->kept_free.raw()) return Height{0};
+    title_menus_ = {first->id, right};
+    return Height{lift};
+}
+
+// The window draws nothing of the page over its title bar: the menus there go in a list of their own.
+void WidgetTree::emit_title_bar(SceneSnapshot& snap) const {
+    if (!title_menus_) return;
+    snap.menus_right = title_menus_->right;
+    for (auto i : snap.z_order) {
+        if (!within(snap.geometry[i].first, title_menus_->id)) continue;
+        DrawList moved = *snap.draw_lists[i];
+        layout_detail::translate_draw_list(moved, DX{0}, DY{title_band_->height.raw()});
+        std::ranges::move(moved.commands, std::back_inserter(snap.title_bar.commands));
+    }
+}
+
 std::vector<MenuBarMenu> WidgetTree::menu_bar() const {
     // A dialog over the window takes every click: the menus behind it are greyed.
     const auto* popup = popup_node();
@@ -670,7 +710,8 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
             if (!widget_detail::orphan_handle(root_.children, i)) build_layout(root_.children[i], layout, /*keep=*/true);
 
         layout_measure(layout, LayoutAxis::Vertical);
-        layout_arrange(layout, {Point{X{0}, Y{0}}, Size{Width{w}, Height{h}}});
+        const Height lift = lift_menus(layout, Width{w});
+        layout_arrange(layout, {Point{X{0}, Y{-lift.raw()}}, Size{Width{w}, Height{h} + lift}});
         viewport_moved = update_scroll_state(layout);
         viewport_moved |= update_split_state(layout);   // panes resized: the layout is stale
         drop_areas_.clear();
@@ -725,6 +766,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         layout_flatten(layout, *snap);
         resolve_clips(*snap, clip_scratch_);
         if (popup) flatten_popup(*popup, *snap, theme_);
+        emit_title_bar(*snap);
     }
     if (highlight_id_) {
         for (auto& [id, rect] : snap->geometry) {
@@ -1322,6 +1364,7 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
     // A re-sort moves the rows, whether a header click or the app set it.
     node.connections.push_back(
         ts->sort.on_change().connect([ts, this](const auto&) { ts->shifted_at = next_frame_version(); }));
+    node.tooltip_at = [ts, this](const WidgetNode&, Point p) { return cut_cell_text(*ts, p, theme_); };
     node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value() || ts->choosing.has_value(); };
     node.key_is_command = [ts](const KeyPress& kp) {
         return ts->filter_edit && kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl);

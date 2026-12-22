@@ -292,7 +292,9 @@ static void bind_handles(nb::module_& m) {
         .def_prop_rw("text", [](const BoundButton& h) { return h.state().text; },
                      [](BoundButton& h, std::string v) { h.modify([v = std::move(v)](Button& b) { b.text = std::move(v); }); },
                      "The label. Assignable; any thread, posted.")
-        .def_prop_ro("primary", [](const BoundButton& h) { return h.state().primary; })
+        .def_prop_rw("primary", [](const BoundButton& h) { return h.state().primary; },
+                     [](BoundButton& h, bool v) { h.modify([v](Button& b) { b.primary = v; }); },
+                     "Whether the button stands out as the main action. Any thread; posted.")
         .def_prop_ro("has_icon", [](const BoundButton& h) { return h.state().icon != nullptr; })
         .def_prop_rw("checked", [](const BoundButton& h) { return h.state().checked; },
                      [](BoundButton& h, std::optional<bool> v) { h.modify([v](Button& b) { b.checked = v; }); },

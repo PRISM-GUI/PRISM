@@ -44,6 +44,7 @@ public:
 
     void set_decoration_mode(DecorationMode mode) override;
     DecorationMode decoration_mode() const override { return decoration_; }
+    std::optional<ui::TitleBand> menu_band() const override;
 
     void set_resizable(bool r) override;
     bool is_resizable() const override;
@@ -83,6 +84,9 @@ public:
     // Best-effort vsync (tear guard on top of the backend's frame clock).
     void enable_vsync();
 
+    // What of the window's own title bar and edges is at a point of the window.
+    WindowChrome::HitZone zone_at(int x, int y) const;
+
     // Manual resize tracking for custom chrome
     bool begin_resize(int mouse_x, int mouse_y);
     bool update_resize(int mouse_x, int mouse_y);
@@ -90,6 +94,8 @@ public:
     bool in_resize() const { return resize_zone_ != WindowChrome::HitZone::Client; }
 
 private:
+    void own_title_bar();
+
     WindowId id_;
     SDL_Window* sdl_window_ = nullptr;
     SDL_Renderer* renderer_ = nullptr;
@@ -97,6 +103,7 @@ private:
     std::string title_;
     WindowConfig config_;
     std::vector<SDL_Rect> clip_stack_;
+    float menus_right_ = 0.f;   // of the frame on screen (SceneSnapshot::menus_right)
 
     // Manual resize tracking
     WindowChrome::HitZone resize_zone_ = WindowChrome::HitZone::Client;

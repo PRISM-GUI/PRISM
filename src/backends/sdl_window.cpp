@@ -22,10 +22,8 @@ SDL_FRect to_sdl(Rect r) {
     return {r.origin.x.raw(), r.origin.y.raw(), r.extent.w.raw(), r.extent.h.raw()};
 }
 
-SDL_HitTestResult sdl_hit_test_callback(SDL_Window* win, const SDL_Point* area, void*) {
-    int w, h;
-    SDL_GetWindowSize(win, &w, &h);
-    auto zone = WindowChrome::hit_test(area->x, area->y, w, h);
+SDL_HitTestResult sdl_hit_test_callback(SDL_Window*, const SDL_Point* area, void* window) {
+    auto zone = static_cast<const SdlWindow*>(window)->zone_at(area->x, area->y);
     if (zone == WindowChrome::HitZone::TitleBar)
         return SDL_HITTEST_DRAGGABLE;
     // East/South/SE are handled manually in the event loop for reliable live
@@ -72,6 +70,7 @@ SdlWindow::SdlWindow(SdlWindow&& other) noexcept
     other.sdl_window_ = nullptr;
     other.renderer_ = nullptr;
     other.gpu_ = nullptr;
+    own_title_bar();
 }
 
 SdlWindow& SdlWindow::operator=(SdlWindow&& other) noexcept {
@@ -89,6 +88,7 @@ SdlWindow& SdlWindow::operator=(SdlWindow&& other) noexcept {
         other.sdl_window_ = nullptr;
         other.renderer_ = nullptr;
         other.gpu_ = nullptr;
+        own_title_bar();
     }
     return *this;
 }
@@ -148,8 +148,13 @@ void SdlWindow::create_sdl_window() {
     if (renderer_) SDL_SetRenderDrawBlendMode(renderer_, SDL_BLENDMODE_BLEND);
     // device_scale_ itself is (re-)read from SDL every frame in render_snapshot().
 
-    if (decoration_ == DecorationMode::Custom)
-        SDL_SetWindowHitTest(sdl_window_, sdl_hit_test_callback, nullptr);
+    own_title_bar();
+}
+
+// SDL asks this window what is under the pointer: again after a move, as it holds the address.
+void SdlWindow::own_title_bar() {
+    if (sdl_window_ && decoration_ == DecorationMode::Custom)
+        SDL_SetWindowHitTest(sdl_window_, sdl_hit_test_callback, this);
 }
 
 void SdlWindow::enable_vsync() {
@@ -298,7 +303,18 @@ Theme window_theme(const WindowColors& c) {
 }
 } // namespace
 
+std::optional<TitleBand> SdlWindow::menu_band() const {
+    return decoration_ == DecorationMode::Custom ? std::optional{WindowChrome::menu_band} : std::nullopt;
+}
+
+WindowChrome::HitZone SdlWindow::zone_at(int x, int y) const {
+    int w = 0, h = 0;
+    SDL_GetWindowSize(sdl_window_, &w, &h);
+    return WindowChrome::hit_test(x, y, w, h, menus_right_);
+}
+
 void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bool present) {
+    menus_right_ = snap.menus_right;
     const Theme theme = window_theme(snap.window);
     if (gpu_) {
         float density = forced_scale_ > 0.f ? forced_scale_ : SDL_GetWindowPixelDensity(sdl_window_);
@@ -345,8 +361,9 @@ void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bo
             int w, h;
             SDL_GetWindowSize(sdl_window_, &w, &h);
             DrawList chrome_dl;
-            WindowChrome::render(chrome_dl, w, title_, theme);
+            WindowChrome::render(chrome_dl, w, title_, theme, snap.menus_right);
             render_draw_list(chrome_dl, fonts);
+            render_draw_list(snap.title_bar, fonts);
         }
 
         // Text shown in neither this frame nor the previous one is released.
@@ -617,17 +634,14 @@ void SdlWindow::render_cmd(const FilledPolygon& cmd) {
 
 bool SdlWindow::begin_resize(int mouse_x, int mouse_y) {
     if (decoration_ != DecorationMode::Custom || !sdl_window_) return false;
-    int w, h;
-    SDL_GetWindowSize(sdl_window_, &w, &h);
-    auto zone = WindowChrome::hit_test(mouse_x, mouse_y, w, h);
+    auto zone = zone_at(mouse_x, mouse_y);
     bool is_edge = zone >= WindowChrome::HitZone::ResizeN
                 && zone <= WindowChrome::HitZone::ResizeSW;
     if (!is_edge) return false;
     resize_zone_ = zone;
     // Use global mouse position so deltas work even when cursor leaves the window
     SDL_GetGlobalMouseState(&resize_start_x_, &resize_start_y_);
-    resize_start_w_ = w;
-    resize_start_h_ = h;
+    SDL_GetWindowSize(sdl_window_, &resize_start_w_, &resize_start_h_);
     SDL_GetWindowPosition(sdl_window_, &resize_start_pos_x_, &resize_start_pos_y_);
     return true;
 }

@@ -224,6 +224,12 @@ struct PyTableData {
         if (!nb::hasattr(o, "set_cell") || o.attr("set_cell").is_none()) return false;
         return !nb::hasattr(o, "editable") || nb::cast<bool>(o.attr("editable")(c));
     }
+    // align_right(col): the column's text ends at its right edge (numbers); no such method, none.
+    bool align_right(size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        return nb::hasattr(o, "align_right") && !o.attr("align_right").is_none() && nb::cast<bool>(o.attr("align_right")(c));
+    }
     // cell_check(row, col): True or False draws a checkbox (a click hands set_cell "true" or
     // "false"); None, or no such method, a plain cell.
     std::optional<bool> cell_check(size_t r, size_t c) const {

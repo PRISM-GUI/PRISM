@@ -196,11 +196,11 @@ bool render_webgpu(WebGpuTarget& t, const render::SceneSnapshot& snap, SdlFontSe
     if (custom) {
         int pw = 0, ph = 0;
         SDL_GetWindowSize(t.window, &pw, &ph);
-        ui::WindowChrome::render(chrome, pw, title, theme);
+        ui::WindowChrome::render(chrome, pw, title, theme, snap.menus_right);
     }
-    Layer layers[2] = {{&snap, nullptr, custom ? ui::WindowChrome::title_bar_h.raw() : 0.f},
-                       {nullptr, &chrome, 0.f}};
-    t.renderer->render(std::span{layers, custom ? 2u : 1u}, view, w, h, scale, theme.canvas_bg);
+    Layer layers[3] = {{&snap, nullptr, custom ? ui::WindowChrome::title_bar_h.raw() : 0.f},
+                       {nullptr, &chrome, 0.f}, {nullptr, &snap.title_bar, 0.f}};
+    t.renderer->render(std::span{layers, custom ? 3u : 1u}, view, w, h, scale, theme.canvas_bg);
 
     wgpuTextureViewRelease(view);
     wgpuSurfacePresent(t.surface);

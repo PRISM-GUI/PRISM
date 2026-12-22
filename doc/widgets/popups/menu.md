@@ -27,6 +27,13 @@ struct MenuShowcase {
 
 <img src="../../screenshots/menus.svg" alt="A File and an Edit menu above a toolbar, a text area and a status bar" width="420"/>
 
+## In the title bar
+
+On Linux and Windows, PRISM draws the window's title bar. A `vb.menu_bar` that comes first in the page's
+top column shows in that bar, left of the title, and the page gets its row. The rest of the bar still
+moves the window. When the window is too narrow for the menus and its buttons, the menus go back
+to a row of their own. A page starting with anything else keeps its menus where they are placed.
+
 ## On macOS
 
 The menus of `vb.menu_bar` show in the system's menu bar, at the top of the screen, between the

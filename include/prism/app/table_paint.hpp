@@ -23,6 +23,39 @@ inline void paint_cell_editor(DrawList& dl, const CellEdit& e, Size cell, const 
     draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, 14.f, theme);
 }
 
+inline bool aligns_right(const TableState& ts, size_t c) { return ts.source.align_right && ts.source.align_right(c); }
+
+// Where a column's text starts: at `left`, or so that it ends at `right`.
+inline X column_text_x(const TableState& ts, size_t c, std::string_view text, X left, float right, const Theme& theme) {
+    if (!aligns_right(ts, c)) return left;
+    return X{std::max(left.raw(), right - text_width(theme.measurer, text, 14.f))};
+}
+
+// The width a cell leaves its text, which starts at `x`.
+inline float cell_text_room(const TableState& ts, size_t row, size_t c, Width cw, X x) {
+    return cw.raw() - x.raw() - (shows_choice_arrow(ts, row, c) ? 18.f : 4.f);
+}
+
+inline X cell_text_left(const TableState& ts, size_t row, size_t c) {
+    const bool image = ts.source.cell_image && ts.source.cell_image(row, c);
+    return X{image ? 24.f : 4.f};   // after a 16 px icon and its gap
+}
+
+// The whole text of the cell at `local` (the table's coordinates) when the cell cuts it, else empty.
+inline std::string cut_cell_text(const TableState& ts, Point local, const Theme& theme) {
+    const float y = local.y.raw() - header_height(ts).raw();
+    if (y < 0.f || ts.editing || ts.row_height.raw() <= 0.f) return {};
+    const auto view_pos = static_cast<size_t>((y + ts.scroll_y.raw()) / ts.row_height.raw());
+    const auto edges = column_edges(ts);
+    const auto pos = column_at(edges, local.x.raw() + ts.scroll_x.raw());
+    if (!pos || view_pos >= view_count(ts)) return {};
+    const size_t row = source_row(ts, view_pos), c = shown_columns(ts)[*pos];
+    if (ts.source.cell_check && ts.source.cell_check(row, c)) return {};
+    auto text = ts.source.cell_text(row, c);
+    const float room = cell_text_room(ts, row, c, Width{edges[*pos + 1] - edges[*pos]}, cell_text_left(ts, row, c));
+    return fit_text(theme.measurer, text, room, 14.f) == text ? std::string{} : text;
+}
+
 // A cell's content (clip-relative, `cw` wide): its box, or its icon and text, and the arrow of a
 // choice cell at its right end.
 inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c, Width cw, const Theme& theme) {
@@ -30,15 +63,15 @@ inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c,
     Y mid{(ts.row_height.raw() - box) / 2};
     if (auto on = ts.source.cell_check ? ts.source.cell_check(row, c) : std::nullopt)
         return draw_check_box(dl, X{4.f}, mid, *on, WidgetVisualState{}, theme);
-    X x{4.f};
+    const X x = cell_text_left(ts, row, c);
     if (auto img = ts.source.cell_image ? ts.source.cell_image(row, c) : nullptr) {
-        dl.image(img, Rect{Point{x, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
-        x = x + DX{box + 4.f};
+        dl.image(img, Rect{Point{X{4.f}, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
     }
-    const bool arrow = shows_choice_arrow(ts, row, c);
-    const float room = cw.raw() - x.raw() - (arrow ? 18.f : 4.f);
-    dl.text(fit_text(theme.measurer, ts.source.cell_text(row, c), room, 14.f), Point{x, Y{4.f}}, 14.f, theme.text);
-    if (arrow)
+    const float room = cell_text_room(ts, row, c, cw, x);
+    auto text = fit_text(theme.measurer, ts.source.cell_text(row, c), room, 14.f);
+    const X at = column_text_x(ts, c, text, x, x.raw() + room, theme);
+    dl.text(std::move(text), Point{at, Y{4.f}}, 14.f, theme.text);
+    if (shows_choice_arrow(ts, row, c))
         dl.text("\xe2\x96\xbe", Point{X{cw.raw() - 16.f}, Y{4.f}}, 14.f, theme.text_muted);
 }
 
@@ -167,9 +200,12 @@ inline void render_table_header(WidgetNode& node, const TableState& ts, const st
         X right{edges[pos + 1] + dx};
         Width cw{edges[pos + 1] - edges[pos]};
         node.overlay_draws.clip_push(Point{cx, Y{top}}, Size{cw, ts.row_height});  // origin moves to (cx, top)
-        node.overlay_draws.text(std::string(ts.column_header(c)), Point{X{4.f}, Y{4.f}},
-                                14.f, theme.table_header_text);
-        if (sort && sort->column == c)
+        const bool sorted = sort && sort->column == c;
+        const float text_right = cw.raw() - (sorted ? 20.f : 4.f);   // the sort arrow's room
+        auto title = fit_text(theme.measurer, ts.column_header(c), text_right - 4.f, 14.f);
+        const X at = column_text_x(ts, c, title, X{4.f}, text_right, theme);
+        node.overlay_draws.text(std::move(title), Point{at, Y{4.f}}, 14.f, theme.table_header_text);
+        if (sorted)
             draw_sort_arrow(node.overlay_draws, X{cw.raw()}, sort->descending, theme.table_header_text);
         node.overlay_draws.clip_pop();
         node.overlay_draws.filled_rect(Rect{Point{right, Y{top + 4.f}},

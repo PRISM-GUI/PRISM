@@ -17,6 +17,7 @@
 #include <prism/app/handle_drag.hpp>
 #include <prism/app/table_input.hpp>
 #include <prism/ui/tooltip.hpp>
+#include <prism/ui/window_chrome.hpp>
 #if __cpp_impl_reflection
 #include <prism/core/reflect.hpp>
 #include <prism/core/reflect_annotations.hpp>
@@ -145,6 +146,9 @@ public:
     void set_system_menu_bar(bool on);
     // What it shows: the menus of every bar, in order.
     [[nodiscard]] std::vector<MenuBarMenu> menu_bar() const;
+    // The window's own title bar, when it takes menus: a vb.menu_bar at the top of the page shows in
+    // it while there is room, and the page gets its row.
+    void set_title_band(std::optional<TitleBand> band);
     // An item chosen there, as if in the window's own menu.
     void choose_menu_item(const MenuChoice& choice);
 
@@ -578,6 +582,12 @@ private:
     WidgetId next_id_ = 1;
     std::vector<WidgetId> menu_bars_;     // the containers made by vb.menu_bar
     bool system_menu_bar_ = false;
+    std::optional<TitleBand> title_band_;
+    // The menu bar placed in the title bar by the last layout, and where its menus end there.
+    struct TitleMenus { WidgetId id; float right; };
+    std::optional<TitleMenus> title_menus_;
+    [[nodiscard]] Height lift_menus(LayoutNode& page, Width w);
+    void emit_title_bar(SceneSnapshot& snap) const;
     std::vector<WidgetId> popup_stack_;   // open popups, bottom to top (see popup_owner())
     WidgetId hovered_id_ = 0;
     // Resting hover: the container waited on, and when its on_rest is due (none: fired or idle).

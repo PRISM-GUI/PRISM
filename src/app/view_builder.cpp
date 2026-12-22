@@ -326,6 +326,9 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                 node.overlay_draws.clear();
                 Widget<TreeRow>::record(node.draws, *field_ptr, node);
             };
+            wn.tooltip_at = [field_ptr](const WidgetNode& node, core::Point) {
+                return Widget<TreeRow>::cut_words(field_ptr->get(), delegate_detail::widget_w(node), node_theme(node));
+            };
             wn.record(wn);
             wn.wire = [field_ptr, &ctrl, index, container_id, &tree](WidgetNode& node) {
                 node.connections.push_back(

@@ -158,6 +158,7 @@ struct Widget<TreeRow> {
     }
     static constexpr Height row_h{22.f};
     static constexpr float font = 13.f, marker_slot = 14.f, check_slot = 20.f, box = 16.f;
+    static constexpr float icon_slot = 1.6f * font, right_pad = 4.f, note_gap = 8.f;
     static constexpr float action_w = 22.f, action_margin = 4.f;   // one action's square slot
 
     // Where a row's checkbox starts, and whether a click at `x` (row-local) lands on it.
@@ -188,9 +189,25 @@ struct Widget<TreeRow> {
         dl.polyline({at(-reach, -depth), at(0.f, depth), at(reach, -depth)}, color, 1.5f);
     }
 
+    // Where the label starts, after the indent, the marker, the check box and the icon.
+    static X words_x(const TreeRow& row) {
+        float x = 8.f + static_cast<float>(row.depth) * 16.f + marker_slot;
+        if (row.checked) x += check_slot;
+        if (row.image || row.icon) x += icon_slot;
+        return X{x};
+    }
+
+    // The label and the note in full when a row `w` wide cuts one of them, else empty.
+    static std::string cut_words(const TreeRow& row, Width w, const Theme& t) {
+        const float room = w.raw() - right_pad - words_x(row).raw();
+        const float label_w = text_width(t.measurer, row.label, font);
+        const float note_w = row.note.empty() ? 0.f : note_gap + text_width(t.measurer, row.note, font);
+        if (label_w + note_w <= room) return {};
+        return row.note.empty() ? row.label : row.label + "\n" + row.note;
+    }
+
     // The label, then the note in what is left of the row; either ends in an ellipsis when cut.
     static void draw_words(DrawList& dl, const TreeRow& row, X x, Width w, const Theme& t) {
-        constexpr float right_pad = 4.f, note_gap = 8.f;
         const float room = w.raw() - right_pad - x.raw();
         std::string label = fit_text(t.measurer, row.label, room, font);
         const float used = text_width(t.measurer, label, font) + note_gap;
@@ -213,7 +230,6 @@ struct Widget<TreeRow> {
         // Marker, icon and label are separate commands in fixed slots: icon glyphs (Nerd Font,
         // via the mono fallback) ink wider than their advance, so in one string they ran into
         // the label once the UI font's space was narrower than the mono font's.
-        constexpr float icon_slot = 1.6f * font;
         X x = X{8.f} + DX{static_cast<float>(row.depth) * 16.f};
         if (row.has_children)
             draw_chevron(dl, Point{x + DX{4.f}, Y{row_h.raw() / 2 + 1.f}}, row.expanded, t.text_muted);
@@ -227,11 +243,10 @@ struct Widget<TreeRow> {
             dl.image(row.image, Rect{delegate_detail::make_point(x, Y{(row_h.raw() - image_size) / 2}),
                                      Size{Width{image_size}, Height{image_size}}},
                      icon_tint(row.image, tone_color(row.tone, t)));
-            x = x + DX{icon_slot};
         } else if (row.icon) {
             dl.text(*row.icon, delegate_detail::make_point(x, Y{4.f}), font, tone_color(row.tone, t));
-            x = x + DX{icon_slot};
         }
+        x = words_x(row);
         if (row.rename)
             draw_line_editor(dl, row.rename->text, row.rename->rejected,
                              Rect{delegate_detail::make_point(x - DX{4.f}, Y{1.f}), Size{Width{w.raw() - x.raw() + 2.f}, Height{row_h.raw() - 2.f}}},

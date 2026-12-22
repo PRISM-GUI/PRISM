@@ -44,6 +44,10 @@ struct SceneSnapshot {
     // out from under another snapshot still holding it.
     std::vector<std::shared_ptr<const DrawList>> draw_lists;
     std::vector<uint32_t> z_order; // uint32_t: a uint16_t silently wraps past 65535 entries
+    // The menus shown in the window's own title bar, in the window's coordinates, drawn over that
+    // bar; their geometry is above the page, at negative y. menus_right: where they end (0: none).
+    DrawList title_bar;
+    float menus_right = 0.f;
     DrawList overlay;  // rendered last, on top of everything, no clip
     std::vector<std::pair<WidgetId, Rect>> overlay_geometry;  // hit-test regions for overlays
     // The whole rect of each widget of an open popup (its overlay_geometry entry is only the
@@ -70,6 +74,8 @@ struct SceneSnapshot {
         keep(geometry); keep(visible); keep(scale); keep(draw_lists); keep(z_order);
         keep(overlay_geometry); keep(overlay_placed); keep(scrollbar_geometry);
         overlay.clear();
+        title_bar.clear();
+        menus_right = 0.f;
         version = 0;
         window = {};
         viewport = Size{Width{0}, Height{0}};

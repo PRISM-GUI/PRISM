@@ -47,6 +47,8 @@ struct TableSource {
     // The values an editable cell takes (empty: free text). Editing such a cell opens a drop-down
     // list of them, the current text highlighted; picking one goes through set_cell.
     std::function<std::vector<std::string>(size_t row, size_t col)> cell_choices{};
+    // The columns whose text ends at their right edge (numbers, so their digits line up); unset: none.
+    std::function<bool(size_t col)> align_right{};
 };
 
 template <typename T>
@@ -71,6 +73,15 @@ template <ColumnStorage T>
 std::function<bool(size_t)> column_editable_of(T& data) {
     if constexpr (requires(size_t c) { { data.editable(c) } -> std::convertible_to<bool>; })
         return [d = &data](size_t c) { return static_cast<bool>(d->editable(c)); };
+    else
+        return {};
+}
+
+// The source's align_right(col), if it has one.
+template <ColumnStorage T>
+std::function<bool(size_t)> column_align_right_of(T& data) {
+    if constexpr (requires(size_t c) { { data.align_right(c) } -> std::convertible_to<bool>; })
+        return [d = &data](size_t c) { return static_cast<bool>(d->align_right(c)); };
     else
         return {};
 }
@@ -116,6 +127,7 @@ TableSource wrap_column_storage(T& data) {
         .cell_check = column_cell_check(data),
         .cell_image = column_cell_image(data),
         .cell_choices = column_cell_choices(data),
+        .align_right = column_align_right_of(data),
     };
 }
 

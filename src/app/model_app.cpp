@@ -294,6 +294,7 @@ void AppRun::publish_menu_bar(WindowId id, WindowRegistry::Entry& entry) {
 
 void AppRun::publish_entry(WindowId id, WindowRegistry::Entry& entry) {
     if (auto* services = backend_.platform_services()) entry.tree->set_system_menu_bar(services->has_menu_bar());
+    entry.tree->set_title_band(entry.window->menu_band());
     {
         PRISM_PROFILE_SCOPE("snapshot");
         entry.current_snap = std::shared_ptr<const SceneSnapshot>(

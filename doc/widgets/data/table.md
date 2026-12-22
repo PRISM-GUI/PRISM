@@ -64,6 +64,9 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `std::optional<bool> cell_check(row, col)` | a checkbox in the cell; a click hands `set_cell` `"true"` or `"false"` |
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
+| `bool align_right(col)` | the column's text and title end at its right edge, so the digits of numbers line up |
+
+A text too long for its cell ends in "…", and rests as a tooltip under the pointer.
 
 A cell with choices shows a small arrow. Editing it (double-click or F2, as for text) opens a list of its
 values under the cell, the current one highlighted, instead of the text editor. The arrows move,

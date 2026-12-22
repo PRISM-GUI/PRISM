@@ -145,3 +145,63 @@ TEST_CASE("a bool member of a List row is a checkbox column") {
     CHECK(chores[0].done);
 }
 #endif
+
+namespace {
+struct Times {
+    size_t column_count() const { return 2; }
+    size_t row_count() const { return 1; }
+    std::string cell_text(size_t, size_t c) const { return c == 0 ? "a file with quite a long name.cpp" : "12"; }
+    std::string_view header(size_t c) const { return c == 0 ? "File" : "Seconds"; }
+    bool align_right(size_t c) const { return c == 1; }
+};
+
+struct TimesPage {
+    Times times;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(times); }
+};
+
+// The place of a text on screen, from every layer.
+std::optional<float> text_x(const SceneSnapshot& snap, std::string_view text) {
+    for (auto& dl : snap.draw_lists)
+        for (auto& cmd : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&cmd); t && t->text == text) return t->origin.x.raw();
+    return std::nullopt;
+}
+
+bool shows(const SceneSnapshot& snap, std::string_view text) {
+    return std::ranges::any_of(snap.overlay.commands, [&](auto& cmd) {
+        auto* t = std::get_if<TextCmd>(&cmd);
+        return t && t->text == text;
+    });
+}
+
+// The pointer rests on `at` for a second; whether `text` shows in a tooltip.
+bool rests_showing(WidgetTree& tree, Point at, std::string_view text, uint64_t version) {
+    auto snap = tree.build_snapshot(300, 200, version);
+    route_event(tree, snap.get(), MouseMove{at});
+    tree.tick(std::chrono::steady_clock::now() + std::chrono::seconds{1});
+    return shows(*tree.build_snapshot(300, 200, version + 1), text);
+}
+}
+
+TEST_CASE("a column aligned right ends its text and its title at its right edge") {
+    TimesPage page;
+    WidgetTree tree{page};
+    auto snap = tree.build_snapshot(300, 200, 1);
+    snap = tree.build_snapshot(300, 200, 2);
+    const auto cell = text_x(*snap, "12"), title = text_x(*snap, "Seconds"), first = text_x(*snap, "File");
+    REQUIRE(cell);
+    REQUIRE(title);
+    REQUIRE(first);
+    CHECK(*cell > *title);   // the shorter text starts further right
+    CHECK(*title > 150.f + 20.f);
+    CHECK(*first < 20.f);
+}
+
+TEST_CASE("resting on a cell that cuts its text shows the whole of it, and nothing on one that fits") {
+    TimesPage page;
+    WidgetTree tree{page};
+    const float row = 24.f * 1.5f;
+    CHECK(rests_showing(tree, Point{X{40.f}, Y{row}}, "a file with quite a long name.cpp", 1));
+    CHECK_FALSE(rests_showing(tree, Point{X{280.f}, Y{row}}, "12", 3));
+}

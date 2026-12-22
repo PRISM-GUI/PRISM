@@ -181,3 +181,10 @@ TEST_CASE("a label too long for the row ends in an ellipsis, and its note goes f
     CHECK(texts[0].text.ends_with("\u2026"));
     CHECK(texts[0].text.starts_with("a_rather"));
 }
+
+TEST_CASE("only a row that cuts its words has them for a tooltip") {
+    using Rows = prism::Widget<prism::TreeRow>;
+    const prism::TreeRow row{.label = "a_rather_long_name.py", .icon = "M", .note = "src"};
+    CHECK(Rows::cut_words(row, prism::Width{600.f}, test_theme).empty());
+    CHECK(Rows::cut_words(row, prism::Width{140.f}, test_theme) == "a_rather_long_name.py\nsrc");
+}
