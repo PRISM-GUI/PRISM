@@ -7231,3 +7231,17 @@ def test_line_coverage_is_set_and_read_back():
     with prism.headless(m) as app:
         m.doc.set_line_coverage(covered=[2], missed=[0])
         app.wait_until(lambda: m.doc.line_coverage == [(0, False), (2, True)], 5)
+
+
+def test_what_is_sent_before_the_app_starts_is_delivered():
+    class Early(prism.Model):
+        events = prism.channel(0)
+        latest = prism.shared(0)
+
+    m, got, told = Early(), [], []
+    m.events.observe(got.append)
+    m.latest.observe(told.append)
+    m.events.send(5)
+    m.latest.value = 7
+    with prism.headless(m) as app:
+        app.wait_until(lambda: got == [5] and told == [7], 5)

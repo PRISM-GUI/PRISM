@@ -23,6 +23,7 @@
 #include <memory>
 #include <mutex>
 #include <prism/core/mpsc_queue.hpp>
+#include <prism/core/pending_flag.hpp>
 
 namespace prism::app {
 using namespace prism::core;
@@ -47,7 +48,7 @@ public:
                          WindowRegistry& r, std::function<void(const KeyPress&)>& key_handler,
                          std::function<void()>& post_dispatch_hook,
                          std::shared_ptr<mpsc_queue<std::function<void()>>> q,
-                         std::shared_ptr<std::atomic<bool>> scheduled,
+                         std::shared_ptr<core::PendingFlag> scheduled,
                          std::shared_ptr<std::atomic<bool>> closed,
                          std::shared_ptr<std::function<void()>> drain_publish,
                          std::shared_ptr<std::function<void(std::function<void()>)>> logic_wrapper = nullptr)
@@ -64,7 +65,7 @@ public:
                          std::function<void()>& post_dispatch_hook)
         : AppContext(s, c, w, b, r, key_handler, post_dispatch_hook,
                      std::make_shared<mpsc_queue<std::function<void()>>>(),
-                     std::make_shared<std::atomic<bool>>(false),
+                     std::make_shared<core::PendingFlag>(),
                      std::make_shared<std::atomic<bool>>(false),
                      std::make_shared<std::function<void()>>()) {}
 
@@ -176,7 +177,7 @@ public:
 
     struct PostHandle {
         std::weak_ptr<mpsc_queue<std::function<void()>>> queue;
-        std::weak_ptr<std::atomic<bool>> scheduled;
+        std::weak_ptr<core::PendingFlag> scheduled;
         std::weak_ptr<std::atomic<bool>> closed;
         std::weak_ptr<std::function<void()>> drain_publish;
         scheduler_type sched;
@@ -191,6 +192,9 @@ public:
     // Goes through the wake gate, so once close_waker() ran it is a no-op -- no enqueue can
     // reach a finished run_loop, whichever thread calls it.
     void post_deferred(std::function<void()> fn) { wake_gate_->post(std::move(fn)); }
+
+    // Drains every Shared/Channel and publishes, now. Logic thread.
+    void deliver_pending();
 
     // A runtime whose loop is not a stdexec run_loop (a board's frame loop, platform/run.hpp)
     // drains the queue itself each turn, so nothing may be scheduled on the never-run scheduler.
@@ -294,7 +298,7 @@ private:
     std::function<void(const KeyPress&)>* key_handler_;
     std::function<void()>* post_dispatch_hook_;
     std::shared_ptr<mpsc_queue<std::function<void()>>> queue_;
-    std::shared_ptr<std::atomic<bool>> scheduled_;
+    std::shared_ptr<core::PendingFlag> scheduled_;
     std::shared_ptr<std::atomic<bool>> closed_;
     std::shared_ptr<std::function<void()>> drain_publish_;
     std::shared_ptr<std::function<void(std::function<void()>)>> logic_wrapper_;
@@ -442,7 +446,7 @@ private:
     // Destroyed by run() with the GIL released — queued closures must never capture nb::object.
     std::shared_ptr<mpsc_queue<std::function<void()>>> mutation_queue_ =
         std::make_shared<mpsc_queue<std::function<void()>>>();
-    std::shared_ptr<std::atomic<bool>> mutation_scheduled_ = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<core::PendingFlag> mutation_scheduled_ = std::make_shared<core::PendingFlag>();
     std::shared_ptr<std::atomic<bool>> mutation_closed_ = std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::function<void()>> mutation_drain_publish_ = std::make_shared<std::function<void()>>();
 

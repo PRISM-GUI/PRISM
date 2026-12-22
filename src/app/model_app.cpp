@@ -133,8 +133,7 @@ void AppContext::enqueue(std::function<void()> fn) {
 void AppContext::schedule_drain() {
     if (loop_drains_posts_)   // the runtime's own loop calls drain_posted() each turn
         return;
-    bool expected = false;
-    if (scheduled_->compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+    if (scheduled_->raise()) {
         exec::start_detached(stdexec::schedule(sched_)
                              | stdexec::then([this] {
                                    PRISM_PROFILE_SCOPE("logic loop"); // one block per loop turn
@@ -150,7 +149,7 @@ void AppContext::drain_queue() {
             run_mutations(take_queued());
         }
         run_publish_tail();
-        scheduled_->store(false, std::memory_order_release);
+        scheduled_->lower();
         if (!queue_->empty()) schedule_drain();
     });
 }
@@ -171,6 +170,10 @@ void AppContext::run_mutations(std::vector<std::function<void()>> batch) {
         }
     }
     detail_in_mutation_batch() = false;
+}
+
+void AppContext::deliver_pending() {
+    run_wrapped([this] { run_publish_tail(); });
 }
 
 void AppContext::run_publish_tail() {
@@ -418,6 +421,10 @@ void AppRun::logic_main(std::function<void(AppContext&)> setup) {
         publish_dirty();   // what setup changed or opened (a theme, a second window)
         schedule_tick();
     }
+    // A Shared or Channel written before its waker was bound, or before setup() let other threads
+    // post, woke nobody. Delivered here and not by a queued turn, which a post made meanwhile
+    // would join, ahead of the input sent before it.
+    ctx.deliver_pending();
 
     // Each turn the loop runs is one "logic loop" block (marked where the turn is scheduled:
     // the queue drain, input dispatch, the tick, publish-after-input), so a block ends before

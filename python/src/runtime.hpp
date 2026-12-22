@@ -80,7 +80,7 @@ struct RunGuardReset {
 enum class PostResult { Posted, NoApp, Closed };
 
 static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void()>>>& q,
-                             const std::shared_ptr<std::atomic<bool>>& sf,
+                             const std::shared_ptr<prism::core::PendingFlag>& sf,
                              const std::shared_ptr<std::function<void()>>& tp) {
     do {
         prism::app::detail_in_mutation_batch() = true;
@@ -99,10 +99,9 @@ static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void
                 prism::core::report_unhandled_error(std::current_exception());
             }
         }
-        sf->store(false, std::memory_order_release);
+        sf->lower();
         if (q->empty()) break;
-        bool exp = false;
-        if (!sf->compare_exchange_strong(exp, true, std::memory_order_acq_rel)) break;
+        if (!sf->raise()) break;
     } while (true);
 }
 
@@ -145,8 +144,7 @@ static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
     if (!sched_flag) return PostResult::Closed;
     auto tail = h.drain_publish.lock();
     q->push(std::move(fn));
-    bool expected = false;
-    if (sched_flag->compare_exchange_strong(expected, true, std::memory_order_acq_rel)) {
+    if (sched_flag->raise()) {
         auto qq = q;
         auto sf = sched_flag;
         auto tp = tail;

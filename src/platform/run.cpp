@@ -1,6 +1,7 @@
 #include <prism/platform/run.hpp>
 
 #include <prism/core/mpsc_queue.hpp>
+#include <prism/core/pending_flag.hpp>
 #include <prism/ui/animation.hpp>
 
 #include "frame_backend.hpp"
@@ -34,6 +35,7 @@ struct FrameRun {
             tree_->drain_shared();
         };
         tree_->attach_blocks(*ctx_);   // the model's attach(): once, before the first frame
+        ctx_->post_deferred([] {});    // what was sent before the waker was bound woke nobody
     }
 
     // A poster may outlive the run (worker threads often do): closing the gate first makes it a
@@ -65,7 +67,7 @@ private:
     std::function<void()> post_dispatch_hook_;
     std::shared_ptr<core::mpsc_queue<std::function<void()>>> queue_ =
         std::make_shared<core::mpsc_queue<std::function<void()>>>();
-    std::shared_ptr<std::atomic<bool>> scheduled_ = std::make_shared<std::atomic<bool>>(false);
+    std::shared_ptr<core::PendingFlag> scheduled_ = std::make_shared<core::PendingFlag>();
     std::shared_ptr<std::atomic<bool>> closed_ = std::make_shared<std::atomic<bool>>(false);
     std::shared_ptr<std::function<void()>> drain_ = std::make_shared<std::function<void()>>();
     app::WidgetTree* tree_;

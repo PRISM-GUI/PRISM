@@ -175,6 +175,7 @@ headless_tests = {
   'modern_chrome' : files('test_modern_chrome.cpp'),
   'tessellate' : files('test_tessellate.cpp'),
   'channel' : files('test_channel.cpp'),
+  'pending_flag' : files('test_pending_flag.cpp'),
   'field_mirror' : files('test_field_mirror.cpp'),
   'inspector' : files('test_inspector.cpp'),
   'fixed_string' : files('test_fixed_string.cpp'),
