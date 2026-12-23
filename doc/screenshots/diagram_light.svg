@@ -115,79 +115,67 @@
 </g>
 <rect x="176.963" y="137.733" width="545.845" height="598.267" rx="6.23195" fill="rgba(86,92,122,0.0784314)"/>
 <rect x="176.963" y="137.733" width="545.845" height="598.267" rx="6.23195" stroke="rgba(86,92,122,0.34902)" fill="none" stroke-width="1"/>
-<rect x="189.427" y="167.335" width="419.099" height="286.67" rx="6.23195" fill="rgba(86,92,122,0.0784314)"/>
-<rect x="189.427" y="167.335" width="419.099" height="286.67" rx="6.23195" stroke="rgba(86,92,122,0.34902)" fill="none" stroke-width="1"/>
+<rect x="276.284" y="167.335" width="419.098" height="286.67" rx="6.23195" fill="rgba(86,92,122,0.0784314)"/>
+<rect x="276.284" y="167.335" width="419.098" height="286.67" rx="6.23195" stroke="rgba(86,92,122,0.34902)" fill="none" stroke-width="1"/>
 <rect x="189.427" y="516.324" width="330.293" height="207.212" rx="6.23195" fill="rgba(86,92,122,0.0784314)"/>
 <rect x="189.427" y="516.324" width="330.293" height="207.212" rx="6.23195" stroke="rgba(86,92,122,0.34902)" fill="none" stroke-width="1"/>
 <rect x="550.88" y="516.324" width="159.464" height="93.4792" rx="6.23195" fill="rgba(86,92,122,0.0784314)"/>
 <rect x="550.88" y="516.324" width="159.464" height="93.4792" rx="6.23195" stroke="rgba(86,92,122,0.34902)" fill="none" stroke-width="1"/>
-<polyline points="251.746,248.35 251.637,253.676 251.321,258.577 250.817,263.093 250.145,267.262 249.322,271.123 248.368,274.714 247.302,278.074 246.142,281.241 244.906,284.254 243.615,287.151 242.286,289.971 240.938,292.753 239.59,295.534 238.26,298.354 236.969,301.252 235.734,304.265 234.573,307.432 233.507,310.791 232.553,314.382 231.73,318.243 231.058,322.412 230.554,326.928 230.239,331.83 230.129,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="230.129,337.155 226.768,330.074 233.778,330.218" fill="rgba(245,244,240,1)"/>
-<polyline points="230.129,337.155 226.768,330.074 233.778,330.218 230.129,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
-<polyline points="379.112,248.35 378.5,253.676 376.736,258.577 373.923,263.093 370.168,267.262 365.573,271.123 360.245,274.714 354.288,278.074 347.808,281.241 340.907,284.254 333.693,287.151 326.269,289.971 318.74,292.753 311.211,295.534 303.786,298.354 296.572,301.252 289.672,304.265 283.191,307.432 277.234,310.791 271.906,314.382 267.312,318.243 263.556,322.412 260.743,326.928 258.979,331.83 258.368,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="258.368,337.155 255.685,329.79 262.65,330.59" fill="rgba(245,244,240,1)"/>
-<polyline points="258.368,337.155 255.685,329.79 262.65,330.59 258.368,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
-<polyline points="503.101,274.836 502.005,279.544 498.842,283.701 493.799,287.357 487.065,290.563 478.827,293.369 469.274,295.823 458.593,297.978 446.973,299.882 434.601,301.585 421.665,303.139 408.353,304.592 394.854,305.996 381.354,307.399 368.042,308.852 355.107,310.406 342.734,312.11 331.114,314.014 320.434,316.168 310.88,318.623 302.643,321.428 295.909,324.634 290.866,328.29 287.702,332.447 286.606,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="286.606,337.155 284.782,329.532 291.61,331.122" fill="rgba(47,111,222,1)"/>
-<polyline points="258.368,441.54 258.419,447.8 258.567,453.562 258.803,458.87 259.118,463.771 259.503,468.309 259.95,472.53 260.45,476.479 260.993,480.202 261.572,483.743 262.177,487.149 262.8,490.463 263.431,493.733 264.063,497.003 264.685,500.318 265.29,503.723 265.869,507.264 266.413,510.987 266.912,514.936 267.359,519.157 267.744,523.695 268.059,528.596 268.295,533.904 268.443,539.666 268.495,545.926" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="268.495,545.926 264.932,538.944 271.942,538.886" fill="rgba(47,111,222,1)"/>
-<polyline points="268.495,597.339 268.36,602.047 267.971,606.204 267.351,609.861 266.523,613.066 265.51,615.872 264.336,618.327 263.023,620.481 261.594,622.385 260.073,624.089 258.483,625.642 256.846,627.096 255.187,628.499 253.527,629.902 251.891,631.356 250.3,632.909 248.779,634.613 247.351,636.517 246.038,638.671 244.863,641.126 243.85,643.931 243.023,647.137 243.001,647.265" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="241.879,659.659 238.164,653.318 245.951,653.541" fill="rgba(47,111,222,1)"/>
-<polygon points="238.164,653.318 245.951,653.541 242.236,647.2" fill="rgba(47,111,222,1)"/>
-<polyline points="436.757,597.339 435.973,602.047 433.71,606.204 430.102,609.861 425.284,613.066 419.39,615.872 412.556,618.327 404.914,620.481 396.6,622.385 387.749,624.089 378.494,625.642 368.97,627.096 359.312,628.499 349.654,629.902 340.13,631.356 330.875,632.909 322.024,634.613 313.71,636.517 306.069,638.671 299.234,641.126 293.341,643.931 288.523,647.137 284.915,650.794 282.652,654.951 281.867,659.659" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="281.867,659.659 279.562,652.167 286.477,653.319" fill="rgba(245,244,240,1)"/>
-<polyline points="281.867,659.659 279.562,652.167 286.477,653.319 281.867,659.659" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
-<polyline points="549.581,274.836 549.923,291.093 550.91,306.055 552.482,319.841 554.582,332.568 557.151,344.354 560.13,355.316 563.461,365.572 567.085,375.239 570.943,384.437 574.977,393.281 579.128,401.89 583.338,410.381 587.547,418.872 591.699,427.481 595.733,436.325 599.591,445.522 603.214,455.19 606.545,465.446 609.524,476.408 612.093,488.194 614.193,500.92 615.766,514.706 616.752,529.669 617.094,545.926" stroke="rgba(47,111,222,1)" fill="none" stroke-width="3.11597"/>
-<polygon points="617.094,545.926 613.442,538.99 620.451,538.843" fill="rgba(47,111,222,1)"/>
-<polyline points="252.525,75.4136 253.399,80.0052" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="254.102,83.0203 256.497,87.0343" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="258.165,89.6531 261.522,92.9055" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="263.76,95.0738 264.291,95.5883 267.56,97.778" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="270.149,99.5122 272.808,101.293 274.122,101.96" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="276.901,103.369 281.069,105.483" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="283.873,106.839 288.202,108.6" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="291.089,109.774 295.309,111.491 295.421,111.529" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="298.37,112.533 302.795,114.039" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="305.745,115.042 308.818,116.088 310.187,116.492" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="313.176,117.374 317.659,118.695" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="320.648,119.577 323.514,120.422 325.144,120.851" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="328.157,121.645 332.677,122.836" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="335.69,123.63 339.162,124.545 340.215,124.8" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="343.244,125.534 347.786,126.635" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="350.814,127.369 355.357,128.469" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="358.394,129.168 362.949,130.212" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="365.987,130.908 370.542,131.952" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="373.581,132.641 378.143,133.658" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="381.185,134.336 385.747,135.353" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="388.788,136.031 389.433,136.175 393.35,137.048" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="396.391,137.726 400.953,138.743" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="403.994,139.421 406.507,139.981 408.554,140.451" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="411.591,141.147 416.147,142.191" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="419.184,142.887 423.343,143.841 423.739,143.936" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="426.767,144.67 431.309,145.771" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="434.338,146.505 438.88,147.606" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="441.897,148.383 446.417,149.574" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="449.43,150.368 453.95,151.559" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="456.95,152.399 461.433,153.721" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="464.422,154.603 468.905,155.925" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="471.87,156.882 476.295,158.387" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="479.244,159.391 483.558,160.859 483.667,160.904" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="486.553,162.078 490.883,163.839" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="493.769,165.012 495.64,165.773 498.007,166.974" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="500.786,168.383 504.955,170.497" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="507.619,172.102 511.503,174.703" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="514.091,176.437 514.576,176.762 517.514,179.609" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="519.752,181.777 520.954,182.942 522.491,185.518" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="524.087,188.194 524.955,189.649 525.512,192.576" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polyline points="526.094,195.637 526.341,196.937" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
-<polygon points="526.341,196.937 521.587,190.704 528.475,189.394" fill="rgba(47,111,222,1)"/>
+<polyline points="338.604,248.35 339.139,253.676 340.685,258.577 343.148,263.093 346.437,267.262 350.461,271.123 355.127,274.714 360.344,278.074 366.02,281.241 372.063,284.254 378.382,287.151 384.884,289.971 391.478,292.753 398.072,295.534 404.574,298.354 410.893,301.252 416.936,304.265 422.612,307.432 427.829,310.791 432.495,314.382 436.519,318.243 439.808,322.412 442.272,326.928 443.817,331.83 444.352,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="444.352,337.155 440.163,330.53 447.139,329.829" fill="rgba(245,244,240,1)"/>
+<polyline points="444.352,337.155 440.163,330.53 447.139,329.829 444.352,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
+<polyline points="465.969,248.35 466.003,253.676 466.1,258.577 466.254,263.093 466.46,267.262 466.712,271.123 467.004,274.714 467.331,278.074 467.686,281.241 468.064,284.254 468.46,287.151 468.867,289.971 469.28,292.753 469.693,295.534 470.1,298.354 470.496,301.252 470.874,304.265 471.23,307.432 471.556,310.791 471.848,314.382 472.1,318.243 472.306,322.412 472.461,326.928 472.557,331.83 472.591,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="472.591,337.155 469.041,330.167 476.052,330.122" fill="rgba(245,244,240,1)"/>
+<polyline points="472.591,337.155 469.041,330.167 476.052,330.122 472.591,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
+<polyline points="589.959,274.836 589.508,278.573 588.205,282.013 586.129,285.182 583.357,288.108 579.966,290.817 576.033,293.337 571.635,295.695 566.851,297.917 561.758,300.031 556.432,302.065 550.952,304.044 545.394,305.996 539.837,307.948 534.356,309.927 529.031,311.96 523.937,314.074 519.153,316.297 514.756,318.654 510.823,321.174 507.432,323.884 504.659,326.809 502.583,329.979 501.281,333.418 500.829,337.155" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="500.829,337.155 498.19,329.775 505.15,330.615" fill="rgba(47,111,222,1)"/>
+<polyline points="472.591,441.54 471.557,447.8 468.575,453.562 463.821,458.87 457.473,463.771 449.707,468.309 440.701,472.53 430.632,476.479 419.677,480.202 408.013,483.743 395.818,487.149 383.269,490.463 370.543,493.733 357.816,497.003 345.267,500.318 333.072,503.723 321.408,507.264 310.454,510.987 300.385,514.936 291.379,519.157 283.613,523.695 277.264,528.596 272.51,533.904 269.528,539.666 268.495,545.926" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="268.495,545.926 266.178,538.437 273.095,539.579" fill="rgba(47,111,222,1)"/>
+<polyline points="268.495,597.339 268.819,601.076 269.757,604.516 271.25,607.685 273.245,610.611 275.686,613.32 278.516,615.84 281.68,618.198 285.123,620.42 288.788,622.535 292.62,624.568 296.564,626.547 300.563,628.499 304.562,630.451 308.506,632.43 312.338,634.463 316.004,636.577 319.446,638.8 322.61,641.158 325.44,643.677 327.881,646.387 328.95,647.954" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="332.632,659.659 328.212,653.787 335.972,653.113" fill="rgba(47,111,222,1)"/>
+<polygon points="328.212,653.787 335.972,653.113 331.553,647.242" fill="rgba(47,111,222,1)"/>
+<polyline points="436.757,597.339 436.432,601.076 435.495,604.516 434.001,607.685 432.006,610.611 429.566,613.32 426.736,615.84 423.572,618.198 420.129,620.42 416.464,622.535 412.631,624.568 408.688,626.547 404.689,628.499 400.689,630.451 396.746,632.43 392.913,634.463 389.248,636.577 385.806,638.8 382.641,641.158 379.811,643.677 377.371,646.387 375.376,649.313 373.882,652.482 372.945,655.921 372.62,659.659" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="372.62,659.659 369.735,652.37 376.719,652.978" fill="rgba(245,244,240,1)"/>
+<polyline points="372.62,659.659 369.735,652.37 376.719,652.978 372.62,659.659" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1"/>
+<polyline points="636.439,274.836 636.341,291.093 636.059,306.055 635.608,319.841 635.006,332.568 634.27,344.354 633.416,355.316 632.462,365.572 631.424,375.239 630.318,384.437 629.162,393.281 627.973,401.89 626.767,410.381 625.56,418.872 624.371,427.481 623.215,436.325 622.109,445.522 621.071,455.19 620.117,465.446 619.263,476.408 618.527,488.194 617.925,500.92 617.475,514.706 617.192,529.669 617.094,545.926" stroke="rgba(47,111,222,1)" fill="none" stroke-width="3.11597"/>
+<polygon points="617.094,545.926 613.631,538.894 620.642,538.936" fill="rgba(47,111,222,1)"/>
+<polyline points="442.405,75.4136 442.956,80.055" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="443.427,83.124 445.057,87.5046" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="446.352,90.3204 448.882,94.2504" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="450.783,96.7042 453.968,100.125" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="456.235,102.252 459.862,105.2" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="462.337,107.087 466.252,109.64" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="468.862,111.341 469.091,111.491 472.954,113.598" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="475.69,115.091 477.517,116.088 479.861,117.196" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="482.678,118.528 486.685,120.422 486.907,120.516" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="489.778,121.729 494.083,123.547" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="496.96,124.745 501.317,126.437" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="504.221,127.566 506.65,128.51 508.591,129.223" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="511.516,130.298 515.903,131.91" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="518.833,132.97 523.235,134.543" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="526.169,135.591 527.802,136.175 530.57,137.164" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="533.504,138.213 537.906,139.786" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="540.832,140.856 545.219,142.468" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="548.144,143.543 548.954,143.841 552.506,145.221" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="555.411,146.349 559.159,147.805 559.76,148.059" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="562.631,149.272 566.936,151.09" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="569.79,152.34 574.016,154.337" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="576.833,155.669 578.086,156.262 580.972,157.836" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="583.707,159.329 586.512,160.859 587.751,161.667" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="590.361,163.369 594.049,165.773 594.26,165.945" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="596.677,167.91 600.304,170.859" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="602.457,173.107 605.642,176.528" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="607.374,179.113 609.839,182.942 609.881,183.055" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="610.967,185.975 612.334,189.649 612.423,190.398" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polyline points="612.79,193.492 613.199,196.937" stroke="rgba(47,111,222,1)" fill="none" stroke-width="1.55799"/>
+<polygon points="613.199,196.937 608.892,190.388 615.854,189.561" fill="rgba(47,111,222,1)"/>
 <rect x="180.079" y="141.628" width="53.2319" height="13" rx="3.11597" fill="rgba(245,244,240,1)"/>
 <rect x="180.079" y="141.628" width="53.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
 <text xml:space="preserve" x="183.195" y="141.628" font-family="Noto Sans, sans-serif" font-size="9.34792" fill="rgba(86,92,122,1)" dominant-baseline="hanging">Editor core</text>
-<rect x="192.543" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(245,244,240,1)"/>
-<rect x="192.543" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
-<rect x="192.543" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
-<text xml:space="preserve" x="195.659" y="171.23" font-family="Noto Sans, sans-serif" font-size="9.34792" fill="rgba(86,92,122,1)" dominant-baseline="hanging">Model</text>
+<rect x="279.4" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(245,244,240,1)"/>
+<rect x="279.4" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
+<rect x="279.4" y="171.23" width="33.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
+<text xml:space="preserve" x="282.516" y="171.23" font-family="Noto Sans, sans-serif" font-size="9.34792" fill="rgba(86,92,122,1)" dominant-baseline="hanging">Model</text>
 <rect x="192.543" y="520.219" width="51.2319" height="13" rx="3.11597" fill="rgba(245,244,240,1)"/>
 <rect x="192.543" y="520.219" width="51.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
 <rect x="192.543" y="520.219" width="51.2319" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
@@ -196,130 +184,130 @@
 <rect x="553.996" y="520.219" width="153.232" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
 <rect x="553.996" y="520.219" width="153.232" height="13" rx="3.11597" fill="rgba(86,92,122,0.0784314)"/>
 <text xml:space="preserve" x="557.112" y="520.219" font-family="Noto Sans, sans-serif" font-size="9.34792" fill="rgba(86,92,122,1)" dominant-baseline="hanging">Persistence and caching adapters</text>
-<rect x="367.68" y="286.985" width="54.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
-<text xml:space="preserve" x="372.354" y="288.543" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">shapes 1..*</text>
-<rect x="243.257" y="474.722" width="40.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
-<text xml:space="preserve" x="247.931" y="476.28" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">accept()</text>
-<rect x="240.013" y="609.488" width="30.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
-<text xml:space="preserve" x="244.687" y="611.046" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">owns</text>
-<rect x="567.164" y="391.37" width="32.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
-<text xml:space="preserve" x="571.838" y="392.928" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">save()</text>
-<rect x="371.259" y="117.164" width="36.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
-<text xml:space="preserve" x="375.933" y="118.722" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">maybe</text>
-<clipPath id="clip-2"><rect x="201.891" y="196.937" width="99.7112" height="51.4136"/></clipPath>
+<rect x="518.22" y="286.985" width="54.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="522.894" y="288.543" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">shapes 1..*</text>
+<rect x="350.369" y="474.722" width="40.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="355.043" y="476.28" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">accept()</text>
+<rect x="285.389" y="609.488" width="30.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="290.063" y="611.046" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">owns</text>
+<rect x="610.593" y="391.37" width="32.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="615.267" y="392.928" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">save()</text>
+<rect x="509.628" y="117.164" width="36.3479" height="15.116" rx="6.23195" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="514.302" y="118.722" font-family="Noto Sans, sans-serif" font-size="8.56893" fill="rgba(26,29,48,1)" dominant-baseline="hanging">maybe</text>
+<clipPath id="clip-2"><rect x="288.748" y="196.937" width="99.7112" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-2)">
-<rect x="201.891" y="196.937" width="99.7112" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="202.28" y="197.326" width="98.9322" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="288.748" y="196.937" width="99.7112" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="289.138" y="197.326" width="98.9322" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-3"><rect x="202.67" y="197.716" width="98.1532" height="23.3698"/></clipPath>
+<clipPath id="clip-3"><rect x="289.527" y="197.716" width="98.1532" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-3)">
-<rect x="202.67" y="197.716" width="98.1532" height="23.3698" rx="7.78993" fill="rgba(247,230,213,1)"/>
-<rect x="202.67" y="209.4" width="98.1532" height="11.6849" fill="rgba(247,230,213,1)"/>
-<circle cx="212.017" cy="209.4" r="3.11597" fill="rgba(217,130,43,1)"/>
-<text xml:space="preserve" x="272" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(141,90,45,1)" dominant-baseline="hanging">MATH</text>
+<rect x="289.527" y="197.716" width="98.1532" height="23.3698" rx="7.78993" fill="rgba(247,230,213,1)"/>
+<rect x="289.527" y="209.4" width="98.1532" height="11.6849" fill="rgba(247,230,213,1)"/>
+<circle cx="298.875" cy="209.4" r="3.11597" fill="rgba(217,130,43,1)"/>
+<text xml:space="preserve" x="358.858" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(141,90,45,1)" dominant-baseline="hanging">MATH</text>
 </g>
-<clipPath id="clip-4"><rect x="218.249" y="197.716" width="39.7287" height="23.3698"/></clipPath>
+<clipPath id="clip-4"><rect x="305.107" y="197.716" width="39.7287" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-4)">
-<rect x="218.249" y="197.716" width="39.7287" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="221.365" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Circle</text>
+<rect x="305.107" y="197.716" width="39.7287" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="308.223" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Circle</text>
 </g>
-<clipPath id="clip-5"><rect x="265.768" y="197.716" width="27.2648" height="23.3698"/></clipPath>
+<clipPath id="clip-5"><rect x="352.626" y="197.716" width="27.2648" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-5)">
 </g>
-<clipPath id="clip-6"><rect x="202.67" y="228.875" width="98.1532" height="18.6958"/></clipPath>
+<clipPath id="clip-6"><rect x="289.527" y="228.875" width="98.1532" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-6)">
-<rect x="202.67" y="228.875" width="98.1532" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="205.786" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- radius: float</text>
+<rect x="289.527" y="228.875" width="98.1532" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="292.643" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- radius: float</text>
 </g>
-<clipPath id="clip-7"><rect x="332.761" y="196.937" width="92.7002" height="51.4136"/></clipPath>
+<clipPath id="clip-7"><rect x="419.619" y="196.937" width="92.7002" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-7)">
-<rect x="332.761" y="196.937" width="92.7002" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="333.151" y="197.326" width="91.9212" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="419.619" y="196.937" width="92.7002" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="420.009" y="197.326" width="91.9212" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-8"><rect x="333.54" y="197.716" width="91.1422" height="23.3698"/></clipPath>
+<clipPath id="clip-8"><rect x="420.398" y="197.716" width="91.1422" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-8)">
-<rect x="333.54" y="197.716" width="91.1422" height="23.3698" rx="7.78993" fill="rgba(247,230,213,1)"/>
-<rect x="333.54" y="209.4" width="91.1422" height="11.6849" fill="rgba(247,230,213,1)"/>
-<circle cx="342.888" cy="209.4" r="3.11597" fill="rgba(217,130,43,1)"/>
-<text xml:space="preserve" x="395.86" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(141,90,45,1)" dominant-baseline="hanging">MATH</text>
+<rect x="420.398" y="197.716" width="91.1422" height="23.3698" rx="7.78993" fill="rgba(247,230,213,1)"/>
+<rect x="420.398" y="209.4" width="91.1422" height="11.6849" fill="rgba(247,230,213,1)"/>
+<circle cx="429.746" cy="209.4" r="3.11597" fill="rgba(217,130,43,1)"/>
+<text xml:space="preserve" x="482.718" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(141,90,45,1)" dominant-baseline="hanging">MATH</text>
 </g>
-<clipPath id="clip-9"><rect x="349.12" y="197.716" width="32.7177" height="23.3698"/></clipPath>
+<clipPath id="clip-9"><rect x="435.978" y="197.716" width="32.7177" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-9)">
-<rect x="349.12" y="197.716" width="32.7177" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="352.236" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Rect</text>
+<rect x="435.978" y="197.716" width="32.7177" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="439.094" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Rect</text>
 </g>
-<clipPath id="clip-10"><rect x="389.628" y="197.716" width="27.2648" height="23.3698"/></clipPath>
+<clipPath id="clip-10"><rect x="476.486" y="197.716" width="27.2648" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-10)">
 </g>
-<clipPath id="clip-11"><rect x="333.54" y="228.875" width="91.1422" height="18.6958"/></clipPath>
+<clipPath id="clip-11"><rect x="420.398" y="228.875" width="91.1422" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-11)">
-<rect x="333.54" y="228.875" width="91.1422" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="336.656" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- size: Size</text>
+<rect x="420.398" y="228.875" width="91.1422" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="423.514" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- size: Size</text>
 </g>
-<clipPath id="clip-12"><rect x="201.891" y="337.155" width="112.954" height="104.385"/></clipPath>
+<clipPath id="clip-12"><rect x="416.114" y="337.155" width="112.954" height="104.385"/></clipPath>
 <g clip-path="url(#clip-12)">
-<rect x="201.891" y="337.155" width="112.954" height="104.385" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="202.28" y="337.545" width="112.175" height="103.606" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="416.114" y="337.155" width="112.954" height="104.385" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="416.503" y="337.545" width="112.175" height="103.606" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-13"><rect x="202.67" y="337.934" width="111.396" height="23.3698"/></clipPath>
+<clipPath id="clip-13"><rect x="416.893" y="337.934" width="111.396" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-13)">
-<rect x="202.67" y="337.934" width="111.396" height="23.3698" rx="7.78993" fill="rgba(209,236,233,1)"/>
-<rect x="202.67" y="349.619" width="111.396" height="11.6849" fill="rgba(209,236,233,1)"/>
-<circle cx="212.017" cy="349.619" r="3.11597" fill="rgba(26,158,143,1)"/>
-<text xml:space="preserve" x="276.674" y="345.724" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(26,106,105,1)" dominant-baseline="hanging">SOURCE</text>
+<rect x="416.893" y="337.934" width="111.396" height="23.3698" rx="7.78993" fill="rgba(209,236,233,1)"/>
+<rect x="416.893" y="349.619" width="111.396" height="11.6849" fill="rgba(209,236,233,1)"/>
+<circle cx="426.241" cy="349.619" r="3.11597" fill="rgba(26,158,143,1)"/>
+<text xml:space="preserve" x="490.897" y="345.724" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(26,106,105,1)" dominant-baseline="hanging">SOURCE</text>
 </g>
-<clipPath id="clip-14"><rect x="218.249" y="337.934" width="44.4026" height="23.3698"/></clipPath>
+<clipPath id="clip-14"><rect x="432.473" y="337.934" width="44.4026" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-14)">
-<rect x="218.249" y="337.934" width="44.4026" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="221.365" y="341.05" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Shape</text>
+<rect x="432.473" y="337.934" width="44.4026" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="435.589" y="341.05" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Shape</text>
 </g>
-<clipPath id="clip-15"><rect x="270.442" y="337.934" width="35.8337" height="23.3698"/></clipPath>
+<clipPath id="clip-15"><rect x="484.665" y="337.934" width="35.8337" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-15)">
 </g>
-<clipPath id="clip-16"><rect x="202.67" y="369.094" width="111.396" height="18.6958"/></clipPath>
+<clipPath id="clip-16"><rect x="416.893" y="369.094" width="111.396" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-16)">
-<rect x="202.67" y="369.094" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="205.786" y="372.21" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">abstract</text>
+<rect x="416.893" y="369.094" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="420.009" y="372.21" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">abstract</text>
 </g>
-<clipPath id="clip-17"><rect x="202.67" y="395.58" width="111.396" height="18.6958"/></clipPath>
+<clipPath id="clip-17"><rect x="416.893" y="395.58" width="111.396" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-17)">
-<rect x="202.67" y="395.58" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="205.786" y="398.696" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ bounds(): Rect</text>
+<rect x="416.893" y="395.58" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="420.009" y="398.696" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ bounds(): Rect</text>
 </g>
-<clipPath id="clip-18"><rect x="202.67" y="422.066" width="111.396" height="18.6958"/></clipPath>
+<clipPath id="clip-18"><rect x="416.893" y="422.066" width="111.396" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-18)">
-<rect x="202.67" y="422.066" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="205.786" y="425.182" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ accept(Renderer&amp;)</text>
+<rect x="416.893" y="422.066" width="111.396" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="420.009" y="425.182" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ accept(Renderer&amp;)</text>
 </g>
-<clipPath id="clip-19"><rect x="456.621" y="196.937" width="139.44" height="77.8993"/></clipPath>
+<clipPath id="clip-19"><rect x="543.479" y="196.937" width="139.44" height="77.8993"/></clipPath>
 <g clip-path="url(#clip-19)">
-<rect x="456.621" y="196.937" width="139.44" height="77.8993" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="457.011" y="197.326" width="138.661" height="77.1203" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="543.479" y="196.937" width="139.44" height="77.8993" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="543.869" y="197.326" width="138.661" height="77.1203" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-20"><rect x="457.4" y="197.716" width="137.882" height="23.3698"/></clipPath>
+<clipPath id="clip-20"><rect x="544.258" y="197.716" width="137.882" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-20)">
-<rect x="457.4" y="197.716" width="137.882" height="23.3698" rx="7.78993" fill="rgba(209,236,233,1)"/>
-<rect x="457.4" y="209.4" width="137.882" height="11.6849" fill="rgba(209,236,233,1)"/>
-<circle cx="466.748" cy="209.4" r="3.11597" fill="rgba(26,158,143,1)"/>
-<text xml:space="preserve" x="557.891" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(26,106,105,1)" dominant-baseline="hanging">SOURCE</text>
+<rect x="544.258" y="197.716" width="137.882" height="23.3698" rx="7.78993" fill="rgba(209,236,233,1)"/>
+<rect x="544.258" y="209.4" width="137.882" height="11.6849" fill="rgba(209,236,233,1)"/>
+<circle cx="553.606" cy="209.4" r="3.11597" fill="rgba(26,158,143,1)"/>
+<text xml:space="preserve" x="644.748" y="205.505" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(26,106,105,1)" dominant-baseline="hanging">SOURCE</text>
 </g>
-<clipPath id="clip-21"><rect x="472.98" y="197.716" width="70.8884" height="23.3698"/></clipPath>
+<clipPath id="clip-21"><rect x="559.838" y="197.716" width="70.8884" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-21)">
-<rect x="472.98" y="197.716" width="70.8884" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="476.096" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Document</text>
+<rect x="559.838" y="197.716" width="70.8884" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="562.954" y="200.832" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Document</text>
 </g>
-<clipPath id="clip-22"><rect x="551.659" y="197.716" width="35.8337" height="23.3698"/></clipPath>
+<clipPath id="clip-22"><rect x="638.516" y="197.716" width="35.8337" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-22)">
 </g>
-<clipPath id="clip-23"><rect x="457.4" y="228.875" width="137.882" height="18.6958"/></clipPath>
+<clipPath id="clip-23"><rect x="544.258" y="228.875" width="137.882" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-23)">
-<rect x="457.4" y="228.875" width="137.882" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="460.516" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- shapes: vector</text>
+<rect x="544.258" y="228.875" width="137.882" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="547.374" y="231.991" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">- shapes: vector</text>
 </g>
-<clipPath id="clip-24"><rect x="457.4" y="255.361" width="137.882" height="18.6958"/></clipPath>
+<clipPath id="clip-24"><rect x="544.258" y="255.361" width="137.882" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-24)">
-<rect x="457.4" y="255.361" width="137.882" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="460.516" y="258.477" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ save()</text>
+<rect x="544.258" y="255.361" width="137.882" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="547.374" y="258.477" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ save()</text>
 </g>
 <clipPath id="clip-25"><rect x="201.891" y="545.926" width="133.208" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-25)">
@@ -371,30 +359,30 @@
 <rect x="367.037" y="577.864" width="139.44" height="18.6958" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="370.153" y="580.98" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">deprecated</text>
 </g>
-<clipPath id="clip-35"><rect x="201.891" y="659.659" width="119.965" height="51.4136"/></clipPath>
+<clipPath id="clip-35"><rect x="292.643" y="659.659" width="119.965" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-35)">
-<rect x="201.891" y="659.659" width="119.965" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="202.28" y="660.048" width="119.186" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="292.643" y="659.659" width="119.965" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="293.033" y="660.048" width="119.186" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-36"><rect x="202.67" y="660.438" width="118.407" height="23.3698"/></clipPath>
+<clipPath id="clip-36"><rect x="293.422" y="660.438" width="118.407" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-36)">
-<rect x="202.67" y="660.438" width="118.407" height="23.3698" rx="7.78993" fill="rgba(210,228,218,1)"/>
-<rect x="202.67" y="672.122" width="118.407" height="11.6849" fill="rgba(210,228,218,1)"/>
-<circle cx="212.017" cy="672.122" r="3.11597" fill="rgba(31,122,69,1)"/>
-<text xml:space="preserve" x="282.906" y="668.228" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(29,85,61,1)" dominant-baseline="hanging">DISPLAY</text>
+<rect x="293.422" y="660.438" width="118.407" height="23.3698" rx="7.78993" fill="rgba(210,228,218,1)"/>
+<rect x="293.422" y="672.122" width="118.407" height="11.6849" fill="rgba(210,228,218,1)"/>
+<circle cx="302.77" cy="672.122" r="3.11597" fill="rgba(31,122,69,1)"/>
+<text xml:space="preserve" x="373.659" y="668.228" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(29,85,61,1)" dominant-baseline="hanging">DISPLAY</text>
 </g>
-<clipPath id="clip-37"><rect x="218.249" y="660.438" width="50.6346" height="23.3698"/></clipPath>
+<clipPath id="clip-37"><rect x="309.002" y="660.438" width="50.6346" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-37)">
-<rect x="218.249" y="660.438" width="50.6346" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="221.365" y="663.554" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Canvas</text>
+<rect x="309.002" y="660.438" width="50.6346" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="312.118" y="663.554" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">Canvas</text>
 </g>
-<clipPath id="clip-38"><rect x="276.674" y="660.438" width="36.6127" height="23.3698"/></clipPath>
+<clipPath id="clip-38"><rect x="367.427" y="660.438" width="36.6127" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-38)">
 </g>
-<clipPath id="clip-39"><rect x="202.67" y="691.597" width="118.407" height="18.6959"/></clipPath>
+<clipPath id="clip-39"><rect x="293.422" y="691.597" width="118.407" height="18.6959"/></clipPath>
 <g clip-path="url(#clip-39)">
-<rect x="202.67" y="691.597" width="118.407" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="205.786" y="694.713" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ line(), fill()</text>
+<rect x="293.422" y="691.597" width="118.407" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="296.538" y="694.713" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ line(), fill()</text>
 </g>
 <clipPath id="clip-40"><rect x="563.344" y="545.926" width="107.501" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-40)">
@@ -421,45 +409,45 @@
 <rect x="564.122" y="577.864" width="105.943" height="18.6958" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="567.238" y="580.98" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">+ write(bytes)</text>
 </g>
-<clipPath id="clip-45"><rect x="176.963" y="24" width="151.125" height="51.4136"/></clipPath>
+<clipPath id="clip-45"><rect x="366.842" y="24" width="151.125" height="51.4136"/></clipPath>
 <g clip-path="url(#clip-45)">
-<rect x="176.963" y="24" width="151.125" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
-<rect x="177.352" y="24.3895" width="150.346" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
+<rect x="366.842" y="24" width="151.125" height="51.4136" rx="7.78993" fill="rgba(255,255,255,1)"/>
+<rect x="367.232" y="24.3895" width="150.346" height="50.6346" rx="7.78993" stroke="rgba(20,22,30,0.121569)" fill="none" stroke-width="0.778993"/>
 </g>
-<clipPath id="clip-46"><rect x="177.742" y="24.779" width="149.567" height="23.3698"/></clipPath>
+<clipPath id="clip-46"><rect x="367.621" y="24.779" width="149.567" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-46)">
-<rect x="177.742" y="24.779" width="149.567" height="23.3698" rx="7.78993" fill="rgba(210,228,218,1)"/>
-<rect x="177.742" y="36.4639" width="149.567" height="11.6849" fill="rgba(210,228,218,1)"/>
-<circle cx="187.09" cy="36.4639" r="3.11597" fill="rgba(31,122,69,1)"/>
-<text xml:space="preserve" x="289.138" y="32.5689" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(29,85,61,1)" dominant-baseline="hanging">DISPLAY</text>
+<rect x="367.621" y="24.779" width="149.567" height="23.3698" rx="7.78993" fill="rgba(210,228,218,1)"/>
+<rect x="367.621" y="36.4639" width="149.567" height="11.6849" fill="rgba(210,228,218,1)"/>
+<circle cx="376.969" cy="36.4639" r="3.11597" fill="rgba(31,122,69,1)"/>
+<text xml:space="preserve" x="479.017" y="32.5689" font-family="Noto Sans, sans-serif" font-size="7.78993" fill="rgba(29,85,61,1)" dominant-baseline="hanging">DISPLAY</text>
 </g>
-<clipPath id="clip-47"><rect x="193.322" y="24.779" width="81.7943" height="23.3698"/></clipPath>
+<clipPath id="clip-47"><rect x="383.201" y="24.779" width="81.7943" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-47)">
-<rect x="193.322" y="24.779" width="81.7943" height="23.3698" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="196.438" y="27.895" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">SvgExporter</text>
+<rect x="383.201" y="24.779" width="81.7943" height="23.3698" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="386.317" y="27.895" font-family="Noto Sans, sans-serif" font-size="13.2429" fill="rgba(26,29,48,1)" dominant-baseline="hanging">SvgExporter</text>
 </g>
-<clipPath id="clip-48"><rect x="282.906" y="24.779" width="36.6127" height="23.3698"/></clipPath>
+<clipPath id="clip-48"><rect x="472.786" y="24.779" width="36.6127" height="23.3698"/></clipPath>
 <g clip-path="url(#clip-48)">
 </g>
-<clipPath id="clip-49"><rect x="177.742" y="55.9387" width="149.567" height="18.6958"/></clipPath>
+<clipPath id="clip-49"><rect x="367.621" y="55.9387" width="149.567" height="18.6958"/></clipPath>
 <g clip-path="url(#clip-49)">
-<rect x="177.742" y="55.9387" width="149.567" height="18.6958" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="180.858" y="59.0547" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">fails on gradients</text>
+<rect x="367.621" y="55.9387" width="149.567" height="18.6958" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="370.737" y="59.0547" font-family="Noto Sans, sans-serif" font-size="10.9059" fill="rgba(86,92,122,1)" dominant-baseline="hanging">fails on gradients</text>
 </g>
 <rect x="366.258" y="545.926" width="140.998" height="51.4136" rx="7.78993" fill="rgba(245,244,240,0.54902)"/>
-<polygon points="177.742,32.5689 177.742,48.1488 178.007,30.5527" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="177.742,48.1488 178.007,30.5527 327.309,48.1488" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="178.007,30.5527 327.309,48.1488 178.785,28.674" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="327.309,48.1488 178.785,28.674 327.309,32.5689" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="178.785,28.674 327.309,32.5689 180.023,27.0606" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="327.309,32.5689 180.023,27.0606 327.043,30.5527" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="180.023,27.0606 327.043,30.5527 181.637,25.8226" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="327.043,30.5527 181.637,25.8226 326.265,28.674" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="181.637,25.8226 326.265,28.674 183.516,25.0444" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="326.265,28.674 183.516,25.0444 325.027,27.0606" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="183.516,25.0444 325.027,27.0606 185.532,24.779" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="325.027,27.0606 185.532,24.779 323.414,25.8226" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="185.532,24.779 323.414,25.8226 319.519,24.779" fill="rgba(200,40,40,0.34902)"/>
-<polygon points="323.414,25.8226 319.519,24.779 321.535,25.0444" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="367.621,32.5689 367.621,48.1488 367.887,30.5527" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="367.621,48.1488 367.887,30.5527 517.188,48.1488" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="367.887,30.5527 517.188,48.1488 368.665,28.674" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="517.188,48.1488 368.665,28.674 517.188,32.5689" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="368.665,28.674 517.188,32.5689 369.903,27.0606" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="517.188,32.5689 369.903,27.0606 516.923,30.5527" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="369.903,27.0606 516.923,30.5527 371.516,25.8226" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="516.923,30.5527 371.516,25.8226 516.145,28.674" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="371.516,25.8226 516.145,28.674 373.395,25.0444" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="516.145,28.674 373.395,25.0444 514.907,27.0606" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="373.395,25.0444 514.907,27.0606 375.411,24.779" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="514.907,27.0606 375.411,24.779 513.293,25.8226" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="375.411,24.779 513.293,25.8226 509.398,24.779" fill="rgba(200,40,40,0.34902)"/>
+<polygon points="513.293,25.8226 509.398,24.779 511.414,25.0444" fill="rgba(200,40,40,0.34902)"/>
 </g>
 </svg>
