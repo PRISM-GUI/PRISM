@@ -555,11 +555,33 @@ void WidgetTree::step_focus(int dir) {
     if (it == ring.end()) {
         std::vector<WidgetId> in_tree;
         widget_detail::for_each_node(root_, [&](const WidgetNode& n) { in_tree.push_back(n.id); });
-        return set_focused(next_in_ring(in_tree, ring, focused_id_, dir));
+        set_focused(next_in_ring(in_tree, ring, focused_id_, dir));
+        return reveal_focused();
     }
     auto i = static_cast<std::ptrdiff_t>(it - ring.begin()) + dir;
     auto n = static_cast<std::ptrdiff_t>(ring.size());
     set_focused(ring[static_cast<std::size_t>((i % n + n) % n)]);
+    reveal_focused();
+}
+
+// Where the last layout put it: each scroll area around it moves as little as shows it.
+void WidgetTree::reveal_focused() {
+    const auto found = index_.find(focused_id_);
+    if (found == index_.end()) return;
+    const WidgetNode& widget = *found->second;
+    float y = widget.absolute_y.raw();
+    for (auto id = parent_of(focused_id_); id; id = parent_of(*id)) {
+        const auto it = index_.find(*id);
+        auto* area = it == index_.end() ? nullptr : it->second->find_state<ScrollState>();
+        if (!area || area->viewport_h.raw() <= 0.f) continue;
+        const float scale = it->second->view_scale;
+        const DY top{(y - it->second->absolute_y.raw()) / scale + area->offset_y.raw()};
+        const DY offset = reveal_row_offset(top, widget.arranged_extent.h, area->offset_y, area->viewport_h,
+                                            max_scroll(area->content_h, area->viewport_h));
+        if (offset == area->offset_y) continue;
+        y -= (offset - area->offset_y).raw() * scale;
+        scroll_to(*id, offset);
+    }
 }
 
 bool WidgetTree::start_drag_at(Point p) {
@@ -623,10 +645,14 @@ void WidgetTree::end_drag(std::optional<DropPlace> place) {
     if (it == index_.end()) return;
     if (it->second->drag.slot) place->slot = it->second->drag.slot(*it->second, place->at);
     if (it->second->drag.drop) it->second->drag.drop(d.value, *place);
-    else if (d.value.type() == typeid(std::string)) {   // a text widget: typed in, as a drop from the OS
-        set_focused(d.target);
-        dispatch(d.target, Paste{std::any_cast<const std::string&>(d.value)});
-    }
+    else if (d.value.type() == typeid(std::string))   // a text widget: typed in, as a drop from the OS
+        drop_text(d.target, {place->at, std::any_cast<const std::string&>(d.value)});
+}
+
+void WidgetTree::drop_text(WidgetId id, const TextDrop& drop) {
+    set_focused(id);
+    dispatch(id, drop);
+    dispatch(id, Paste{drop.text});
 }
 
 [[nodiscard]] bool WidgetTree::within(WidgetId id, WidgetId ancestor) const {

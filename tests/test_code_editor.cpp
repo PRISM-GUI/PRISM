@@ -1629,3 +1629,51 @@ TEST_CASE("the line a debugger stops on and the next search hit land in the midd
     CHECK(ed.caret().block == 150);
     CHECK(top_of(150) == doctest::Approx((210.f - 21.f) / 2.f).epsilon(0.02));
 }
+
+TEST_CASE("a bracket in a string or a comment does not pair with one of the code") {
+    Document doc{"f(\")\", ')', // )\n  a);\n// (x) (\ng();  // )\n/* (one\n two) */"};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .highlighter = &language("cpp")},
+                    .match_brackets = true}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const auto pair_at = [&](Position p) {
+        ed.set_caret(p);
+        std::vector<Position> found;
+        for (const Range& r : ed.view.marks->highlights) found.push_back(r.begin);
+        return found;
+    };
+    CHECK(pair_at({0, 1}) == std::vector<Position>{{0, 1}, {1, 3}});   // over the three in quotes
+    CHECK(pair_at({1, 3}) == std::vector<Position>{{0, 1}, {1, 3}});   // and back
+    CHECK(pair_at({2, 3}) == std::vector<Position>{{2, 3}, {2, 5}});   // within a comment
+    CHECK(pair_at({2, 7}).empty());                                    // another comment's is not its match
+    CHECK(pair_at({4, 3}) == std::vector<Position>{{4, 3}, {5, 4}});   // one comment over two lines
+}
+
+TEST_CASE("the wheel scrolls a hover card longer than it shows; a short one leaves it to the text") {
+    std::string lines = "first";
+    for (int i = 0; i < 100; ++i) lines += "\nline " + std::to_string(i);
+    Document doc{"hello world"};
+    std::string answer = lines + "\nlast";
+    doc.set_hover([&](const Document&, Position) { return answer; });
+    doc.set_hover_format([](std::string_view text) { return Document{std::string{text}}; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    render::DrawList dl;
+    ed.draw_hover(dl, window, theme);
+    CHECK(text_cmd(dl, "first"));
+    CHECK_FALSE(text_cmd(dl, "last"));
+    REQUIRE(ed.hover_scrolls());
+    CHECK(ed.handle(input::MouseScroll{core::Point{core::X{21.f}, core::Y{5.f}}, core::DX{0}, core::DY{-1000}}, nullptr));
+    for (int frame = 0; frame < 2; ++frame) {   // and it stays there
+        dl.clear();
+        ed.draw_hover(dl, window, theme);
+        CHECK(text_cmd(dl, "last"));
+        CHECK_FALSE(text_cmd(dl, "first"));
+    }
+    ed.hover_clear();
+    answer = "short";
+    rest(ed);
+    dl.clear();
+    ed.draw_hover(dl, window, theme);
+    CHECK_FALSE(ed.hover_scrolls());
+}

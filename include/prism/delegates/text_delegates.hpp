@@ -199,7 +199,7 @@ TextEdit current_edit(const FieldOf& field, EditState& es) {
 }
 
 // Mouse: press places the caret (shift extends) and starts a drag; moves extend while dragging. A double click
-// selects the word (a secret's is all of it), a third one everything.
+// selects the word (a secret's is all of it), a third one everything. A drop only places the caret.
 template <typename EditState, typename HitFn>
 std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const InputEvent& ev, HitFn hit, bool secret = false) {
     if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->button == buttons::left) {
@@ -214,6 +214,7 @@ std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const Input
         if (!(mm->buttons & buttons::left_mask)) { es.dragging = false; return std::nullopt; }
         return text_edit::move_to(e, hit(mm->position), true);
     }
+    if (auto* drop = std::get_if<TextDrop>(&ev)) return text_edit::move_to(e, hit(drop->position), false);
     return std::nullopt;
 }
 

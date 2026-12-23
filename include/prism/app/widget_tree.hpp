@@ -402,7 +402,8 @@ public:
     void focus_next() { step_focus(+1); }
     void focus_prev() { step_focus(-1); }
 
-    void step_focus(int dir);
+    void step_focus(int dir);   // the widget it goes to is scrolled into sight
+    void reveal_focused();
 
     // --- windows of the app's own, asked for by widgets (a dock's floating panels) ---
     // AppContext installs the opener; without one (tests, the browser) nothing opens.
@@ -490,6 +491,9 @@ public:
 
     // Ends the drag: drops on the target (at `place`), or nothing.
     void end_drag(std::optional<DropPlace> place);
+    // Text dropped on a widget, the place in its coordinates: the drop moves a text widget's caret there, then the
+    // text comes as a paste, which is all other widgets know of it.
+    void drop_text(WidgetId id, const TextDrop& drop);
 
     // Chooses the menu item whose shortcut `kp` is, unless the focused text widget keeps the
     // key (Ctrl+C copies there). Disabled menus and items never match.
@@ -499,6 +503,12 @@ public:
     [[nodiscard]] bool focused_keeps(const KeyPress& kp) const {
         auto it = index_.find(focused_id_);
         return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
+    }
+
+    // Whether widget `id` keeps this wheel turn to itself: nothing around it scrolls.
+    [[nodiscard]] bool keeps_wheel(WidgetId id, const input::MouseScroll& ms) const {
+        auto it = index_.find(id);
+        return it != index_.end() && it->second->keeps_wheel && it->second->keeps_wheel(ms);
     }
 
     // Whether the focused widget runs this key as a command, so the text it also types is not typed.

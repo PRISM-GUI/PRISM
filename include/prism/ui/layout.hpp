@@ -26,6 +26,14 @@ namespace scrollbar {
         return Height{std::max(min_thumb_h.raw(), viewport_h.raw() * (viewport_h.raw() / content_h.raw()))};
     }
 
+    inline Rect thumb(Rect viewport, Height content_h, DY scroll_offset) {
+        const Height h = thumb_height(viewport.extent.h, content_h);
+        const float most = content_h.raw() - viewport.extent.h.raw();
+        const float y = most > 0 ? scroll_offset.raw() * (viewport.extent.h.raw() - h.raw()) / most : 0.f;
+        const X x{viewport.origin.x.raw() + viewport.extent.w.raw() - track_inset.raw()};
+        return Rect{Point{x, viewport.origin.y + DY{y}}, Size{track_width, h}};
+    }
+
     // The thumb, drawn as an entry of the scroll view's own, right after its content: whatever
     // lies over the view (a side panel's card, a later layer) covers it, and is hit before it.
     // The entry is the track, under the view's id, so a press on it reaches the view.
@@ -39,16 +47,8 @@ namespace scrollbar {
                            std::optional<Rect> clip = std::nullopt) {
         Height viewport_h = viewport.extent.h;
         if (content_h.raw() <= viewport_h.raw()) return;
-        Height thumb_h = thumb_height(viewport_h, content_h);
-        float max_scroll = content_h.raw() - viewport_h.raw();
-        float thumb_y = max_scroll > 0
-            ? scroll_offset.raw() * (viewport_h.raw() - thumb_h.raw()) / max_scroll
-            : 0.f;
-        X track_x{viewport.origin.x.raw() + viewport.extent.w.raw() - track_inset.raw()};
-        Rect thumb_rect{
-            Point{track_x, viewport.origin.y + DY{thumb_y}},
-            Size{Width{track_width}, thumb_h}};
-        Rect track_rect{Point{track_x, viewport.origin.y}, Size{Width{track_inset}, viewport_h}};
+        Rect thumb_rect = thumb(viewport, content_h, scroll_offset);
+        Rect track_rect{Point{thumb_rect.origin.x, viewport.origin.y}, Size{Width{track_inset}, viewport_h}};
         auto visible = [&](Rect r) { return clip ? clip->intersect(r) : r; };
         auto empty = [](Rect r) { return r.extent.w.raw() <= 0.f || r.extent.h.raw() <= 0.f; };
         thumb_rect = visible(thumb_rect);

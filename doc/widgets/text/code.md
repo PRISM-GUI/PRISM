@@ -73,7 +73,7 @@ doc.jump_to({{block, byte}, {block, end}});   // go-to-definition: every editor 
 Both sources are asked when the editor needs them: the completer when completion opens (typing a
 word or Ctrl+Space), the hover source once the pointer has rested on text for half a second. The gutter has a hover
 source of its own, asked with the line's block when the pointer rests on the line numbers (a line's
-diagnostics); it is shown the same way. They
+diagnostics); it is shown the same way. A hover card longer than it shows scrolls with the wheel. They
 must answer at once, so a client that asks a server asynchronously returns what its cache holds
 and calls `doc.refresh_completion()` or `doc.refresh_hover()` when the answer arrives; an open
 completion list then updates, and the hover is asked again. `doc.caret()` and

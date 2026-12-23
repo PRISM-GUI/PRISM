@@ -554,6 +554,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
+        wn.keeps_wheel = [editor](const MouseScroll& ms) { return ms.dy.raw() != 0.f && editor->hover_scrolls(); };
         wn.record = [editor](WidgetNode& node) {
             static const Theme fallback{};
             const Theme& theme = node.theme ? *node.theme : fallback;

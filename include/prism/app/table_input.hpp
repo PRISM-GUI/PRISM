@@ -385,6 +385,10 @@ inline TableInputResult handle_table_input(ui::TableState& ts, const input::Inpu
     if (auto* mm = std::get_if<input::MouseMove>(&ev)) return on_move(ts, *mm);
     if (auto* ms = std::get_if<input::MouseScroll>(&ev)) return on_scroll(ts, *ms);
     if (auto* kp = std::get_if<input::KeyPress>(&ev)) return on_key(ts, *kp);
+    if (std::holds_alternative<input::TextDrop>(ev)) {
+        edit_with_mouse(ts, ev);
+        return {ts.filter_edit || ts.editing, std::nullopt};
+    }
     auto text = typed_text(ev);
     if (!text) return {};
     if (ts.filter_edit) {   // typed or pasted text goes into the box, the cell being edited, or the open list

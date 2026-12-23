@@ -266,6 +266,18 @@ TEST_CASE("text dropped on a text field is typed into it") {
     CHECK(model.name.get().value == "dropped");
 }
 
+TEST_CASE("text dropped between two words of a field goes there, whatever was selected") {
+    Form model;
+    model.name.set({.value = "ab"});
+    auto impl = std::make_unique<DropBackend>();
+    impl->events = {KeyPress{keys::tab, 0}, KeyPress{'a', mods::ctrl}, TextDrop{Point{X{1}, Y{10}}, "1"},
+                    TextDrop{Point{X{390}, Y{10}}, "2"}};
+    Backend backend{std::move(impl)};
+    auto& window = backend.create_window({});
+    model_app(backend, window, model);
+    CHECK(model.name.get().value == "1ab2");
+}
+
 // --- the OS's light or dark preference ---------------------------------------------------
 
 TEST_CASE("an app following the system theme turns light when the OS says so") {

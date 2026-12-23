@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 
 // The content of a popup that holds widgets (doc/design/popup-content.md): laid out on a card
 // of its own and drawn into the window's overlay. WidgetTree::build_snapshot calls these.
@@ -67,6 +68,23 @@ inline float rows_height(const LayoutNode& n) {
     return n.kind == K::Column ? sum : n.kind == K::Row ? most : 0.f;
 }
 
+// Content that needs more than `room` scrolls in it, the popup's content node keeping how far; less shows as it is.
+inline void scroll_if_taller(LayoutNode& content, WidgetNode& kept, float room) {
+    if (content.hint.preferred <= room) {
+        if (auto* ss = kept.find_state<ScrollState>()) *ss = {};
+        return;
+    }
+    LayoutNode column = std::move(content);
+    content = {};
+    content.kind = LayoutNode::Kind::Scroll;
+    content.id = std::exchange(column.id, 0);
+    content.source = std::exchange(column.source, nullptr);
+    content.theme = column.theme;
+    content.hint = column.hint;
+    content.scroll_offset = ensure_scroll_state(kept).offset_y;
+    content.children.push_back(std::move(column));
+}
+
 // The open popup's content, measured, given a card (a modal one centred, a non-modal one
 // next to its anchor, both within the window) and arranged in it. Also sets the anchor's
 // popup_area, which routing reads.
@@ -85,6 +103,7 @@ inline std::optional<PopupLayout> layout_popup(WidgetNode& root, const LayoutNod
     float max_h = std::max(0.f, window.h.raw() - 2 * popup_margin);
     Size size{Width{std::min(max_w, std::max(anchor->popup_min_width.raw(), p.content.hint.cross + 2 * popup_pad))},
               Height{std::min(max_h, p.content.hint.preferred + rows_height(p.content) + 2 * popup_pad)}};
+    scroll_if_taller(p.content, content_wn, size.h.raw() - 2 * popup_pad);
     // The card is at natural size even next to an anchor in a zoomed card, as everything that
     // pops up from a widget is (WidgetNode's in_popup).
     const Point at = anchor_place(main, anchor->id).value_or(input::Placed{}).rect.origin;

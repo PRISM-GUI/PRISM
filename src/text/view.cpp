@@ -282,6 +282,21 @@ Highlighter::State View::state_before(std::size_t i) {
     return ends_[i - 1];
 }
 
+bool View::in_comment_or_string(Position p) {
+    if (!highlighter_) return false;
+    const Block& b = doc_[p.block];
+    const Key key{b.version, state_before(p.block)};
+    if (!quoted_ || quoted_->key != key) {
+        std::vector<Span> spans;
+        highlighter_->highlight(b.text, key.before, spans);
+        quoted_ = Quoted{key, {}};
+        for (const Span& s : spans)
+            if (s.style == Style::comment || s.style == Style::string)
+                quoted_->ranges.push_back({{0, s.begin}, {0, s.end}});
+    }
+    return std::ranges::any_of(quoted_->ranges, [&](const Range& r) { return r.begin.byte <= p.byte && p.byte < r.end.byte; });
+}
+
 const BlockLayout& View::layout(std::size_t i) {
     const Block& b = doc_[i];
     const Key key{b.version, state_before(i)};

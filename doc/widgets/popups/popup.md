@@ -46,6 +46,7 @@ so put it next to the widget that opens it.
 ## Using it
 
 - The focus moves into it when it opens; Tab stays inside.
+- Content taller than the window scrolls, with the wheel, the scrollbar or Tab.
 - Escape closes it, and so does a click outside a non-modal one.
 - When it closes, the focus goes back where it was.
 

@@ -39,7 +39,7 @@ outlined. Escape cancels.
 | `size` | `core::Size` | the target's size |
 | `slot` | `std::size_t` | for targets with items (a tab bar), the gap between which items |
 
-A dragged `std::string` dropped on a text field is typed into it, with no code.
+A dragged `std::string` dropped on a text field is typed into it where it is dropped, with no code.
 
 ## Built-in drags
 

@@ -45,6 +45,7 @@ as a web page does. `ConsumeAlways` keeps every turn.
 
 - The wheel and the scrollbar scroll.
 - Page Up and Page Down scroll the area holding the focused widget.
+- Tab scrolls the widget it goes to into sight.
 
 ## See also
 

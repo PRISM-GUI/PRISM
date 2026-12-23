@@ -3,6 +3,7 @@
 #include <prism/core/utf8.hpp>
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/text/fuzzy.hpp>
+#include <prism/ui/layout.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
 #include <prism/ui/text_segmentation.hpp>
@@ -42,6 +43,7 @@ std::size_t skip_back(std::string_view t, std::size_t i, bool word) {
 }
 // How long the pointer stays still before the hover source is asked.
 constexpr auto hover_delay = std::chrono::milliseconds(500);
+constexpr float hover_wheel_step = 60.f;   // pixels a wheel notch scrolls its card
 
 std::optional<std::string_view> typed_or_pasted(const input::InputEvent& ev) {
     if (const auto* t = std::get_if<input::TextInput>(&ev)) return t->text;
@@ -141,7 +143,7 @@ Range Editor::word_at(Position p) const {
     return {{p.block, skip_back(t, p.byte, true)}, {p.block, skip_forward(t, p.byte, true)}};
 }
 
-View::Marks Editor::marks() const {
+View::Marks Editor::marks() {
     auto brackets = options_.match_brackets ? bracket_pair() : std::vector<Range>{};
     std::ranges::sort(brackets, {}, &Range::begin);
     const std::span<const Range> hits = find_ ? std::span<const Range>{find_->matches} : std::span<const Range>{};
@@ -166,8 +168,9 @@ void Editor::tell_caret() {
 }
 
 // The bracket at the caret (else just before it) and its match, counting nesting across blocks.
+// Those in comments and strings pair among themselves, within one comment or string that goes on over the lines.
 // simplify: gives up after a fixed number of blocks, as editors do on huge files.
-std::vector<Range> Editor::bracket_pair() const {
+std::vector<Range> Editor::bracket_pair() {
     constexpr std::string_view open = "([{", close = ")]}";
     constexpr std::size_t max_blocks = 5000;
     for (const Position p : {caret_, prev_char(caret_)}) {
@@ -178,22 +181,23 @@ std::vector<Range> Editor::bracket_pair() const {
         if (o == std::string_view::npos && cl == std::string_view::npos) continue;
         const bool forward = o != std::string_view::npos;
         const char mine = c, other = forward ? close[o] : open[cl];
+        const bool quoted = view.in_comment_or_string(p);
         int depth = 0;
         Position q = p;
         for (std::size_t blocks = 0; blocks < max_blocks;) {
             const auto& s = doc_[q.block].text;
-            if (q.byte < s.size()) {
+            if (q.byte < s.size() && (s[q.byte] == mine || s[q.byte] == other) && view.in_comment_or_string(q) == quoted) {
                 if (s[q.byte] == mine) ++depth;
-                else if (s[q.byte] == other && --depth == 0)
+                else if (--depth == 0)
                     return {{p, {p.block, p.byte + 1}}, {q, {q.block, q.byte + 1}}};
             }
             if (forward) {
                 if (q.byte + 1 < s.size()) ++q.byte;
-                else if (q.block + 1 < doc_.size()) { q = {q.block + 1, 0}; ++blocks; }
+                else if (q.block + 1 < doc_.size() && (!quoted || view.continues(q.block + 1))) { q = {q.block + 1, 0}; ++blocks; }
                 else break;
             } else {
                 if (q.byte > 0) --q.byte;
-                else if (q.block > 0) { --q.block; q.byte = doc_[q.block].text.empty() ? 0 : doc_[q.block].text.size() - 1; ++blocks; }
+                else if (q.block > 0 && (!quoted || view.continues(q.block))) { --q.block; q.byte = doc_[q.block].text.empty() ? 0 : doc_[q.block].text.size() - 1; ++blocks; }
                 else break;
             }
         }
@@ -555,6 +559,13 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         doc_.break_undo_group();
         return !options_.read_only;
     }
+    if (auto* drop = std::get_if<input::TextDrop>(&ev)) {   // the text follows as a Paste
+        if (options_.read_only || in_find_box()) return false;
+        completing_.reset();
+        preedit_.clear();
+        move(view.hit(drop->position), false);
+        return true;
+    }
     if (auto* b = std::get_if<input::MouseButton>(&ev)) {
         hover_clear();   // a click is not a rest
         if (completion_click(*b)) return true;
@@ -562,6 +573,11 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         if (find_click(*b)) return true;
         if (find_ && b->pressed) find_->focus = FindBar::Focus::text;
         return mouse_button(*b);
+    }
+    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && hover_scrolls()) {
+        auto& scroll = hover_card_->view.scroll;   // drawing it keeps it within the text
+        scroll = core::DY{std::max(0.f, scroll.raw() - w->dy.raw() * hover_wheel_step)};
+        return true;
     }
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !options_.view.wrap) {
         view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
@@ -847,8 +863,7 @@ Editor::HoverCard::HoverCard(const HoverFormat& format, std::string_view text)
     : doc(format(text)), view(doc, {.size = ui::tooltip_metrics::font_size, .padding = 0.f}) {}
 
 namespace {
-// A docstring is wider than a one-line tooltip; taller than this, it is cut.
-// simplify: no scrolling in the card; add it when a long docstring needs reading in full.
+// A docstring is wider than a one-line tooltip; taller than this, it scrolls.
 constexpr float card_max_width = 520.f;
 constexpr float card_max_height_share = 0.6f;
 
@@ -871,6 +886,7 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
     using namespace ui::tooltip_metrics;
     auto& card_view = hover_card_->view;
     const float widest = std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x));
+    const core::DY scrolled = card_view.scroll;   // measuring shows it whole, scrolled back
     // Laid out as wide as allowed, then again as wide as what was drawn: the height follows.
     render::DrawList measuring;
     card_view.draw(measuring, core::Size{core::Width{widest}, window.h}, theme);
@@ -882,8 +898,19 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
     const auto r = ui::tooltip_rect(hover_pointer_, text, window);
     ui::draw_tooltip_card(dl, r, theme);
     dl.clip_push(core::Point{r.origin.x + core::DX{pad_x}, r.origin.y + core::DY{pad_y}}, text);
+    card_view.scroll = scrolled;
     card_view.draw(dl, text, theme);
     dl.clip_pop();
+    if (hover_scrolls())
+        dl.filled_rect(ui::scrollbar::thumb(core::Rect{core::Point{r.origin.x, r.origin.y + core::DY{pad_y}},
+                                                       core::Size{r.extent.w, text.h}},
+                                            card_view.content_h, card_view.scroll),
+                       theme.scrollbar_thumb);
+}
+
+bool Editor::hover_scrolls() const {
+    return hover_card_ && hover_card_->view.viewport_h.raw() > 0.f
+        && hover_card_->view.content_h.raw() > hover_card_->view.viewport_h.raw() + 0.5f;
 }
 
 std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {

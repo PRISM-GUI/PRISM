@@ -289,7 +289,9 @@ inline void route_mouse_scroll(WidgetTree& tree, const SceneSnapshot& snap,
     if (auto to = id && tree.popup_owner() == 0 ? tree.claimed(*id, ms) : std::nullopt) {   // claimed: a board's Ctrl+wheel
         tree.dispatch(*to, local_to(snap, *to, ms));
     } else if (id) {
+        const bool kept = tree.keeps_wheel(*id, ms);   // asked first: the turn may change the answer
         tree.dispatch(*id, local_to(snap, *id, ms));
+        if (kept) return;
         WidgetId stop = tree.open_content_popup() ? tree.popup_owner() : 0;   // stays in the popup
         tree.scroll_at(*id, DY{-ms.dy.raw() * wheel_multiplier}, stop);   // wheel down: further down
     }
@@ -418,23 +420,16 @@ inline void route_tooltip(WidgetTree& tree, const InputEvent& ev) {
         tree.dismiss_tooltip();
 }
 
-// A drop goes to the widget under it. Dropped text is typed there, as a paste is: a text
-// field or text area inserts it (at its caret). Dropped files reach the widget too; the app
-// sees them through AppContext::on_file_drop.
-// simplify: dropped text goes in at the caret, not where it was dropped; moving the caret to
-// the drop point needs each text widget to map a point to an offset on a drop.
+// A drop goes to the widget under it (WidgetTree::drop_text for text). Dropped files reach the
+// widget too; the app sees them through AppContext::on_file_drop.
 inline void route_drop(WidgetTree& tree, const SceneSnapshot& snap, const InputEvent& ev) {
     auto* file = std::get_if<FileDrop>(&ev);
     auto* text = std::get_if<TextDrop>(&ev);
     if (!file && !text) return;
     auto id = hit_test(snap, file ? file->position : text->position);
     if (!id) return;
-    if (file) {
-        tree.dispatch(*id, local_to(snap, *id, ev));
-        return;
-    }
-    tree.set_focused(*id);
-    tree.dispatch(*id, Paste{text->text});
+    if (file) tree.dispatch(*id, local_to(snap, *id, ev));
+    else tree.drop_text(*id, std::get<TextDrop>(local_to(snap, *id, ev)));
 }
 
 inline void route_event(WidgetTree& tree, const SceneSnapshot* snap,

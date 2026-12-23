@@ -125,6 +125,10 @@ public:
     [[nodiscard]] core::Rect caret_rect(Position p);
     // The header word under p, when p is on a phantom header row (Document::set_phantom_lines).
     [[nodiscard]] std::optional<PhantomHit> phantom_at(core::Point p);
+    // Whether the character at p is in a comment or a string, as the language colours them.
+    [[nodiscard]] bool in_comment_or_string(Position p);
+    // Whether a comment or a string (or another of the language's multi-line parts) runs from the block before into block i.
+    [[nodiscard]] bool continues(std::size_t i) { return state_before(i) != 0; }
     // The fold whose row is under p (Document::set_folds): its first block.
     [[nodiscard]] std::optional<std::size_t> fold_row_at(core::Point p) const;
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
@@ -200,6 +204,11 @@ private:
         float strength = 1.f;
     };
     std::optional<Glow> glow_;
+    struct Quoted {
+        Key key;
+        std::vector<Range> ranges;
+    };
+    std::optional<Quoted> quoted_;   // the last block in_comment_or_string looked at
     void centre(Position p);
     void age_glow();
     // follow_tail: the bottom was in sight at the last draw (drawn_scroll_), or an append wants it.

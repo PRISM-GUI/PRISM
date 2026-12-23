@@ -527,3 +527,48 @@ TEST_CASE("a popup is as wide as asked, within the window") {
     f.frame();
     CHECK(f.tree.popup_node()->popup_area->extent.w.raw() < 5000.f);
 }
+
+namespace {
+// A dialog of 30 fields and a button, in a window that shows about ten.
+struct TallDialog {
+    Field<Popup> pop{{.open = true, .modal = true}};
+    Field<TextField<>> fields[30] = {};
+    Field<Button> ok{{"OK"}};
+    bool pressed = false;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.popup(pop, [&](WidgetTree::ViewBuilder& p) {
+            for (auto& f : fields) p.widget(f);
+            p.widget(ok);
+        });
+    }
+};
+}
+
+TEST_CASE("a popup taller than the window scrolls: the wheel and Tab reach its last rows") {
+    TallDialog model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    uint64_t v = 0;
+    auto snap = tree.build_snapshot(500, 400, ++v);
+    snap = tree.build_snapshot(500, 400, ++v);
+    const auto shown = [&](WidgetId id) {
+        const Rect card = *prism::app::widget_detail::popup_area(tree, *snap);
+        for (auto& [oid, r] : snap->overlay_geometry)
+            if (oid == id) return r.extent.h.raw() > 20.f && card.contains(r.origin);
+        return false;
+    };
+    const auto first = tree.focused_id();
+    CHECK(shown(first));
+    route_event(tree, snap.get(), KeyPress{keys::tab, mods::shift});   // round to the button, at the very end
+    const auto last = tree.focused_id();
+    REQUIRE(last != first);
+    snap = tree.build_snapshot(500, 400, ++v);
+    CHECK(shown(last));
+    CHECK_FALSE(shown(first));
+    for (int i = 0; i < 40; ++i) route_event(tree, snap.get(), MouseScroll{Point{X{250}, Y{200}}, DX{0}, DY{1}});
+    snap = tree.build_snapshot(500, 400, ++v);
+    CHECK(shown(first));
+    CHECK_FALSE(shown(last));
+    snap = tree.build_snapshot(500, 2000, ++v);   // room for all of it: nothing is scrolled
+    CHECK(shown(first));
+}

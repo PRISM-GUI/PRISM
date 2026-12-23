@@ -1326,3 +1326,18 @@ TEST_CASE("an editor made on a document with its first lines folded leaves them 
     CHECK(doc.folds().size() == 1);
     CHECK(ed.caret() == Position{4, 0});
 }
+
+TEST_CASE("a drop moves the caret to where it is, and does not click there") {
+    Document doc{"one two"};
+    int clicked = 0;
+    doc.set_gutter_click([&](const Document&, std::size_t) { ++clicked; });
+    Editor ed{doc, {.view = {.padding = 0, .line_numbers = true}}};
+    render::DrawList dl;
+    ed.view.draw(dl, core::Size{core::Width{400}, core::Height{100}}, ui::Theme{});
+    const auto at = ed.view.caret_rect({0, 4}).center();
+    ed.handle(input::TextDrop{at, "x"}, nullptr);
+    ed.handle(input::Paste{"x"}, nullptr);
+    CHECK(doc.text() == "one xtwo");
+    ed.handle(input::TextDrop{core::Point{core::X{2}, core::Y{5}}, "y"}, nullptr);   // on the gutter
+    CHECK(clicked == 0);
+}

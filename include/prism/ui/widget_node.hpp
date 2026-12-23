@@ -145,6 +145,9 @@ struct WidgetNode {
     // While it says so, the focused widget gets every key first -- Tab and shortcuts included
     // (a table cell being edited owns the keyboard).
     std::function<bool(const KeyPress&)> keeps_keys;
+    // While it says so, a wheel turn over the widget is its own: neither it nor what is around it scrolls with it
+    // (an editor's hover card, longer than it shows).
+    std::function<bool(const MouseScroll&)> keeps_wheel;
     // The keys it runs as commands while it has the focus, though a Mac also types a character for
     // them (Option+Z sends an "Ω"): that text is dropped, as after a menu's mnemonic.
     std::function<bool(const KeyPress&)> key_is_command;

@@ -34,8 +34,6 @@
 // Tab switches box, Alt+C / Alt+W / Alt+Z toggle case, whole word and fuzzy, Ctrl+Alt+Enter
 // replaces all, Ctrl+Shift+1 replaces one. The current match is the selection; every match is
 // highlighted. The editor keeps the bar's state; drawing it is the node's job.
-// simplify: a bracket inside a string or a comment still counts; add when a language's rules
-// track them.
 namespace prism::text {
 
 struct EditorOptions {
@@ -134,6 +132,8 @@ public:
     void hover_clear();
     // The tooltip, at the pointer: the text, or the document the hover format made of it.
     void draw_hover(render::DrawList& dl, core::Size window, const ui::Theme& theme);
+    // The tooltip is up and longer than it shows: the wheel scrolls it, not the text.
+    [[nodiscard]] bool hover_scrolls() const;
 
 private:
     Document& doc_;
@@ -207,7 +207,7 @@ private:
     Position next_word(Position p) const;
     Position prev_word(Position p) const;
     Range word_at(Position p) const;
-    std::vector<Range> bracket_pair() const;
+    std::vector<Range> bracket_pair();
     void toggle(Style s);
     void markdown_shortcut();
     bool leave_block();          // Backspace at the start of a heading, quote or list item
@@ -219,7 +219,7 @@ private:
     std::string ask_gutter_hover() const;
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
     void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
-    View::Marks marks() const;
+    View::Marks marks();
     Position word_start() const;          // where the word ending at the caret starts
     void complete(bool asked);            // the list for the word at the caret (asked: even for none)
     bool completion_key(const input::KeyPress& k);

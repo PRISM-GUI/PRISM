@@ -3,6 +3,7 @@
 
 #include <prism/ui/layout.hpp>
 #include <prism/input/hit_test.hpp>
+#include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
@@ -358,4 +359,28 @@ TEST_CASE("a scrollbar drawn at zoom 0.5 scrolls as far for 10 window px as one 
     REQUIRE((at_one && at_half));
     CHECK(at_one->raw() > 0.f);
     CHECK(at_half->raw() == doctest::Approx(at_one->raw()));
+}
+
+namespace {
+struct FieldsInScroll {
+    prism::Field<prism::TextField<>> fields[30] = {};
+    void view(prism::app::WidgetTree::ViewBuilder& vb) {
+        vb.scroll([&] { for (auto& f : fields) vb.widget(f); });
+    }
+};
+}
+
+TEST_CASE("Tab to a field out of sight scrolls it into sight") {
+    using namespace prism;
+    FieldsInScroll model;
+    app::WidgetTree tree{model};
+    auto snap = tree.build_snapshot(300, 200, 1);
+    for (int i = 0; i < 20; ++i) {
+        app::widget_detail::route_event(tree, snap.get(), KeyPress{keys::tab, 0});
+        snap = tree.build_snapshot(300, 200, static_cast<uint64_t>(i) + 2);
+        const auto r = tree.laid_out_at(tree.focused_id());
+        REQUIRE(r);
+        CHECK(r->origin.y.raw() >= -0.5f);
+        CHECK(r->origin.y.raw() + r->extent.h.raw() <= 200.5f);
+    }
 }

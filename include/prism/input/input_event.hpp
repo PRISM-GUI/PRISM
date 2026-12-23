@@ -35,6 +35,7 @@ struct WindowClose {};
 struct MouseLeave {};   // the pointer left the window's content (or went onto its title bar)
 // Dropped from another app: the files of one drop together, or text. Where the pointer was.
 struct FileDrop { Point position; std::vector<std::string> paths; };
+// Text comes to the widget twice: this, to move its caret there, then a Paste to insert it.
 struct TextDrop { Point position; std::string text; };
 // The OS's light or dark preference: sent once at start, then whenever the user changes it.
 struct SystemTheme { bool dark = true; };
