@@ -1,14 +1,30 @@
 #include <prism/delegates/dropdown_delegates.hpp>
 
 #include <prism/ui/popup_place.hpp>
+#include <prism/ui/text_metrics.hpp>
 #include <prism/ui/widget_node.hpp>
 
+#include <algorithm>
 #include <functional>
 #include <string>
 
 namespace prism::ui {
 
 namespace dropdown_detail {
+
+namespace {
+constexpr float arrow_room = 24.f;   // the arrow, at the box's right end, and a gap before it
+
+// Where the open list goes: as wide as its longest option and at least as the box, within the window.
+Rect list_rect(const WidgetNode& node, const DropdownLabelResolver& resolver, Width box_w, const Theme& t) {
+    float w = box_w.raw();
+    for (size_t i = 0; i < resolver.count; ++i)
+        w = std::max(w, text_width(t.measurer, resolver.label_at(i), dd_font_size) + 2.f * dd_padding.raw());
+    if (node.viewport_width.raw() > 0) w = std::min(w, std::max(box_w.raw(), node.viewport_width.raw()));
+    const Size size{Width{w}, Height{static_cast<float>(resolver.count) * dd_option_h.raw()}};
+    return Rect{popup_origin(node, size, t.field_h), size};
+}
+} // namespace
 
 void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resolver, size_t highlighted,
                       const Theme& t) {
@@ -18,7 +34,7 @@ void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resol
         Y y{box.origin.y.raw() + static_cast<float>(i) * dd_option_h.raw()};
         if (i == highlighted)
             dl.filled_rect(delegate_detail::make_rect(box.origin.x, y, box.extent.w, dd_option_h), t.popup_highlight);
-        dl.text(resolver.label_at(i), delegate_detail::make_point(box.origin.x + DX{dd_padding.raw()}, y + DY{6.f}),
+        dl.text(fit_text(t.measurer, resolver.label_at(i), box.extent.w.raw() - 2.f * dd_padding.raw(), dd_font_size), delegate_detail::make_point(box.origin.x + DX{dd_padding.raw()}, y + DY{6.f}),
                 dd_font_size, i == highlighted ? t.text_on_primary : t.text);
     }
 }
@@ -38,7 +54,9 @@ void dropdown_record(DrawList& dl, WidgetNode& node,
             : t.surface;
     delegate_detail::draw_field_box(dl, delegate_detail::make_rect(X{0}, Y{0}, w, dd_widget_h), bg, t, vs.hovered);
 
-    dl.text(current_label, delegate_detail::make_point(X{dd_padding.raw()}, text_y), dd_font_size, t.text);
+    const float label_w = w.raw() - dd_padding.raw() - arrow_room;
+    dl.text(fit_text(t.measurer, current_label, label_w, dd_font_size), delegate_detail::make_point(X{dd_padding.raw()}, text_y),
+            dd_font_size, t.text);
 
     dl.text("\xe2\x96\xbe", delegate_detail::make_point(X{w.raw() - 20.f}, text_y), dd_font_size, t.text_muted);
 
@@ -47,21 +65,8 @@ void dropdown_record(DrawList& dl, WidgetNode& node,
 
     node.overlay_draws.clear();
     if (es.open) {
-        Height popup_h{static_cast<float>(resolver.count) * dd_option_h.raw()};
-
-        // Below the box, above it when only that fits, else the roomier side, inside the window.
-        // In its popup coordinates: natural size, below the box as it is drawn (in_popup).
-        const float box_h = in_popup(node, Point{X{0}, Y{dd_widget_h.raw()}}).y.raw();
-        Y popup_y{box_h};
-        if (node.viewport_height.raw() > 0) {
-            const float top = node.absolute_y.raw();
-            popup_y = Y{place_on_axis(popup_h.raw(), top, top + box_h, node.viewport_height.raw()) - top};
-        }
-
-        draw_option_list(node.overlay_draws, delegate_detail::make_rect(X{0}, popup_y, w, popup_h), resolver,
-                         es.highlighted, t);
-
-        es.popup_rect = delegate_detail::make_rect(X{0}, popup_y, w, popup_h);
+        es.popup_rect = list_rect(node, resolver, w, t);   // below the box, or above it: in its popup coordinates
+        draw_option_list(node.overlay_draws, es.popup_rect, resolver, es.highlighted, t);
     }
 }
 
@@ -76,7 +81,8 @@ bool dropdown_handle_input(const InputEvent& ev, WidgetNode& node,
             const Point at = in_popup(node, mb->position);
             DY rel_y = at.y - es.popup_rect.origin.y;
             if (rel_y.raw() >= 0 && rel_y.raw() < static_cast<float>(count) * dd_option_h.raw()
-                && at.x.raw() >= 0 && at.x.raw() < delegate_detail::widget_w(node).raw()) {
+                && at.x.raw() >= es.popup_rect.origin.x.raw()
+                && at.x.raw() < es.popup_rect.origin.x.raw() + es.popup_rect.extent.w.raw()) {
                 size_t idx = static_cast<size_t>(rel_y.raw() / dd_option_h.raw());
                 select(idx);
                 changed = true;

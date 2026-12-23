@@ -560,3 +560,71 @@ TEST_CASE("close_overlays resets open dropdown") {
     auto snap2 = tree.build_snapshot(800, 600, 2);
     CHECK(snap2->overlay.empty());
 }
+
+namespace {
+const std::string long_label = "can you make a diagram explaining the cache algorithm?  (vibe, 23 Dec 01:03)";
+
+// A choice of one short and one long label, open and drawn in a field 200 wide at x in a window.
+prism::WidgetNode open_choice(prism::Field<prism::Choice>& field, float x, float window_w) {
+    auto node = make_node({.focused = true});
+    node.canvas_bounds = prism::Rect{P(0, 0), prism::Size{prism::Width{200}, prism::Height{30}}};
+    node.arranged_extent = node.canvas_bounds.extent;
+    node.viewport_width = prism::Width{window_w};
+    node.viewport_height = prism::Height{600};
+    node.absolute_x = prism::X{x};
+    prism::Widget<prism::Choice>::handle_input(field, prism::MouseButton{P(10, 10), 1, true}, node);
+    prism::DrawList dl;
+    prism::Widget<prism::Choice>::record(dl, field, node);
+    return node;
+}
+prism::Rect list_of(prism::WidgetNode& node) { return std::any_cast<prism::DropdownEditState>(&node.edit_state)->popup_rect; }
+bool drawn(const prism::DrawList& dl, std::string_view text) {
+    return std::ranges::any_of(dl.commands, [&](const auto& c) { const auto* t = std::get_if<prism::TextCmd>(&c); return t && t->text == text; });
+}
+float right_end_of_text(const prism::DrawList& dl) {
+    float end = 0.f;
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<prism::TextCmd>(&c)) end = std::max(end, t->origin.x.raw() + prism::text_width(test_theme.measurer, t->text, t->size));
+    return end;
+}
+} // namespace
+
+TEST_CASE("a list is as wide as its longest option, and a click on the part past the field takes it") {
+    prism::Field<prism::Choice> field{prism::Choice{{"New", long_label}, 0}};
+    auto node = open_choice(field, 50, 2000);
+    const auto box = list_of(node);
+    CHECK(box.extent.w.raw() > 200.f);
+    CHECK(drawn(node.overlay_draws, long_label));
+    CHECK(right_end_of_text(node.overlay_draws) <= box.origin.x.raw() + box.extent.w.raw());
+    prism::Widget<prism::Choice>::handle_input(field, prism::MouseButton{P(box.extent.w.raw() - 5.f, box.origin.y.raw() + 28.f + 14.f), 1, true}, node);
+    CHECK(field.get().selected == 1);
+}
+
+TEST_CASE("a list of short options is as wide as its field") {
+    prism::Field<prism::Choice> field{prism::Choice{{"New", "Old"}, 0}};
+    auto node = open_choice(field, 50, 2000);
+    CHECK(list_of(node).extent.w.raw() == 200.f);
+}
+
+TEST_CASE("a wide list slides left to stay in the window; in a narrow window its options end in an ellipsis") {
+    prism::Field<prism::Choice> field{prism::Choice{{"New", long_label}, 0}};
+    auto slid = open_choice(field, 700, 1000);
+    CHECK(list_of(slid).origin.x.raw() < 0.f);
+    CHECK(700.f + list_of(slid).origin.x.raw() + list_of(slid).extent.w.raw() <= 1000.f);
+    CHECK(drawn(slid.overlay_draws, long_label));
+
+    auto cut = open_choice(field, 20, 300);
+    CHECK(list_of(cut).extent.w.raw() <= 300.f);
+    CHECK_FALSE(drawn(cut.overlay_draws, long_label));
+    CHECK(right_end_of_text(cut.overlay_draws) <= list_of(cut).origin.x.raw() + list_of(cut).extent.w.raw());
+}
+
+TEST_CASE("a chosen label too long for the field does not run over its arrow") {
+    prism::Field<prism::Choice> field{prism::Choice{{"New", long_label}, 1}};
+    auto node = make_node();
+    node.canvas_bounds = prism::Rect{P(0, 0), prism::Size{prism::Width{200}, prism::Height{30}}};
+    prism::DrawList dl;
+    prism::Widget<prism::Choice>::record(dl, field, node);
+    CHECK_FALSE(drawn(dl, long_label));
+    CHECK(right_end_of_text(dl) <= 200.f);
+}
