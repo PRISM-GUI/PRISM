@@ -935,3 +935,69 @@ TEST_CASE("text set with a caret is edited there, and only that text") {
     prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"!"}, node);
     CHECK(field.get().value == "end!");
 }
+
+namespace {
+// A field the keys and clicks go to, one after the other.
+struct Typed {
+    prism::Field<prism::TextField<>> field{{.value = "one two three"}};
+    prism::WidgetNode node = make_node();
+    void key(int32_t k, uint16_t m = 0) { prism::Widget<prism::TextField<>>::handle_input(field, prism::KeyPress{k, m}, node); }
+    void press(float x, uint8_t clicks) {
+        prism::Widget<prism::TextField<>>::handle_input(field, prism::MouseButton{P(x, 10), 1, true, 0, clicks}, node);
+        prism::Widget<prism::TextField<>>::handle_input(field, prism::MouseButton{P(x, 10), 1, false, 0, clicks}, node);
+    }
+    void type(std::string s) { prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{std::move(s)}, node); }
+    const std::string& text() { return field.get().value; }
+};
+}
+
+TEST_CASE("Ctrl moves and deletes by word in a text field, and Option on a Mac") {
+    using namespace prism;
+    for (const uint16_t by_word : {uint16_t{0x40}, uint16_t{0x100}}) {
+        Typed f;
+        f.key(keys::end);
+        f.key(keys::backspace, by_word);
+        CHECK(f.text() == "one two ");
+        f.key(keys::left, by_word);
+        f.type("x");
+        CHECK(f.text() == "one xtwo ");
+        f.key(keys::home);
+        f.key(keys::delete_, by_word);
+        CHECK(f.text() == " xtwo ");
+    }
+}
+
+TEST_CASE("Cmd+Left, Cmd+Right and Cmd+Backspace reach the line's ends") {
+    using namespace prism;
+    Typed f;
+    f.key(keys::left, 0x400);
+    f.type("a");
+    f.key(keys::right, 0x400);
+    f.type("z");
+    CHECK(f.text() == "aone two threez");
+    f.key(keys::backspace, 0x400);
+    CHECK(f.text().empty());
+}
+
+TEST_CASE("a double click selects the word, a triple click everything") {
+    Typed f;
+    const float in_two = 12.f + prism::ui::text_width(nullptr, "one tw", 14.f);
+    f.press(in_two, 1);
+    f.press(in_two, 2);
+    f.type("2");
+    CHECK(f.text() == "one 2 three");
+    f.press(in_two, 1);
+    f.press(in_two, 2);
+    f.press(in_two, 3);
+    f.type("all");
+    CHECK(f.text() == "all");
+}
+
+TEST_CASE("a secret's words are not told apart") {
+    using namespace prism;
+    Field<Password<>> field{{.value = "one two three"}};
+    auto node = make_node();
+    Widget<Password<>>::handle_input(field, KeyPress{keys::end, 0}, node);
+    Widget<Password<>>::handle_input(field, KeyPress{keys::backspace, 0x40}, node);
+    CHECK(field.get().value.empty());
+}

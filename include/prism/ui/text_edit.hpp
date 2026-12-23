@@ -50,6 +50,34 @@ inline TextEdit select_all(TextEdit e) {
     return e;
 }
 
+namespace word_detail {
+inline bool word_at(std::string_view t, std::size_t i) { return is_word_character(t.substr(i, core::utf8::next(t, i) - i)); }
+inline std::size_t forward(std::string_view t, std::size_t i, bool word) {
+    while (i < t.size() && word_at(t, i) == word) i = core::utf8::next(t, i);
+    return i;
+}
+inline std::size_t back(std::string_view t, std::size_t i, bool word) {
+    while (i > 0 && word_at(t, core::utf8::prev(t, i)) == word) i = core::utf8::prev(t, i);
+    return i;
+}
+}
+
+// The end of the next word, and the start of the one before: what lies between words is skipped first.
+inline std::size_t next_word(std::string_view t, std::size_t i) {
+    return word_detail::forward(t, word_detail::forward(t, i, false), true);
+}
+inline std::size_t prev_word(std::string_view t, std::size_t i) {
+    return word_detail::back(t, word_detail::back(t, i, false), true);
+}
+
+// The word at byte `i` selected, as a double click does.
+inline TextEdit select_word(TextEdit e, std::size_t i) {
+    i = core::utf8::snap(e.text, i);
+    e.anchor = word_detail::back(e.text, i, true);
+    e.cursor = word_detail::forward(e.text, i, true);
+    return e;
+}
+
 inline TextEdit replace_selection(TextEdit e, std::string_view with) {
     auto [lo, hi] = selection(e);
     e.text.replace(lo, hi - lo, with);

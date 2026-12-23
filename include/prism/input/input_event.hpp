@@ -106,6 +106,30 @@ namespace mods {
     inline constexpr bool shortcut(uint16_t m) { return (m & (ctrl | gui)) != 0 && (m & alt) == 0; }
 }
 
+// A key as a text editor reads it, a Mac's keys told in the others' terms: Option moves and deletes by word as Ctrl
+// does; Cmd+Left and Right are Home and End, Cmd+Up and Down the text's start and end (Ctrl+Home, Ctrl+End).
+constexpr KeyPress editing_key(KeyPress k) {
+    const auto with = [&](std::int32_t key, std::uint16_t extra) {
+        k.key = key;
+        k.mods = static_cast<std::uint16_t>((k.mods & mods::shift) | extra);
+        return k;
+    };
+    constexpr std::uint16_t control = mods::ctrl & 0x40;   // the left Ctrl key
+    if ((k.mods & mods::gui) != 0 && (k.mods & (mods::ctrl | mods::alt)) == 0) {
+        switch (k.key) {
+        case keys::left: return with(keys::home, 0);
+        case keys::right: return with(keys::end, 0);
+        case keys::up: return with(keys::home, control);
+        case keys::down: return with(keys::end, control);
+        default: return k;
+        }
+    }
+    if ((k.mods & mods::alt) != 0 && (k.mods & (mods::ctrl | mods::gui)) == 0
+        && (k.key == keys::left || k.key == keys::right || k.key == keys::backspace || k.key == keys::delete_))
+        return with(k.key, control);
+    return k;
+}
+
 // A Ctrl+wheel notch zooms by this factor (nodes::zoom_per_notch).
 inline constexpr float zoom_per_notch = 1.1f;
 

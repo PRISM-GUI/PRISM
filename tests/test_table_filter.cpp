@@ -644,3 +644,15 @@ TEST_CASE("a table whose rows grow while it is filtered and sorted keeps to one 
     ts.filter.set("");
     for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); }
 }
+
+TEST_CASE("a click in the filter's text puts the caret there; a double click selects the word") {
+    Names data;
+    auto ts = boxed(data);
+    ts.filter.set("alpha one");
+    const auto at = [&](std::string_view before) { return 4.f + line_editor_pad + text_width(nullptr, before, table_font); };
+    click(ts, at("al"), 12.f);
+    REQUIRE(ts.filter_edit);
+    CHECK(*ts.filter_edit == TextEdit{"alpha one", 2, 2});
+    handle_table_input(ts, MouseButton{Point{X{at("alp")}, Y{12.f}}, buttons::left, true, 0, 2});
+    CHECK(*ts.filter_edit == TextEdit{"alpha one", 5, 0});
+}

@@ -203,6 +203,12 @@ struct Widget<TreeRow> {
         return X{x};
     }
 
+    // The editor's box, in a row `w` wide.
+    static Rect rename_box(const TreeRow& row, Width w) {
+        const X x = words_x(row);
+        return Rect{delegate_detail::make_point(x - DX{4.f}, Y{1.f}), Size{Width{w.raw() - x.raw() + 2.f}, Height{row_h.raw() - 2.f}}};
+    }
+
     // The label and the note in full when a row `w` wide cuts one of them, else empty.
     static std::string cut_words(const TreeRow& row, Width w, const Theme& t) {
         const float room = w.raw() - right_pad - words_x(row).raw();
@@ -255,7 +261,7 @@ struct Widget<TreeRow> {
         x = words_x(row);
         if (row.rename)
             draw_line_editor(dl, row.rename->text, row.rename->rejected,
-                             Rect{delegate_detail::make_point(x - DX{4.f}, Y{1.f}), Size{Width{w.raw() - x.raw() + 2.f}, Height{row_h.raw() - 2.f}}},
+                             rename_box(row, w),
                              font, t);
         else
             draw_words(dl, row, x, w, t);
@@ -551,12 +557,25 @@ public:
     // activates the node (double_click_activates) and opens or closes it, or renames it when the
     // source can; anything else selects (on_row_clicked), like Qt's QTreeView. A click on another
     // row ends a rename first.
-    // simplify: a click inside the editor does not move the caret; it is ignored.
     // A right press on row `index`: selects it, unless it is selected already (one of several),
     // so the tree's context menu acts on the rows the user sees selected.
     void on_row_context(size_t index) {
         if (index >= rows.size() || std::ranges::contains(selection.get(), rows[index].id)) return;
         on_row_clicked(index, rows[index], 0);
+    }
+
+    // The mouse over row `index`: in the editor of the row being renamed it places the caret and selects, and the
+    // row hears nothing of it.
+    bool rename_mouse(size_t index, const InputEvent& ev, Width row_w, const TextMeasurer* m) {
+        if (!rename_ || index >= rows.size() || rows[index].id != rename_->first) return false;
+        if (!std::holds_alternative<MouseButton>(ev) && !std::holds_alternative<MouseMove>(ev)) return false;
+        const Rect box = Widget<TreeRow>::rename_box(rows[index], row_w);
+        if (auto after = text_detail::line_editor_mouse(m, rename_->second.text, rename_drag_, ev, box.origin.x.raw(),
+                                                        box.extent.w.raw(), Widget<TreeRow>::font)) {
+            rename_->second.text = *after;
+            show_rename();
+        }
+        return true;
     }
 
     void on_row_click(size_t index, const MouseButton& mb, Width row_w) {
@@ -606,6 +625,7 @@ public:
 
     void begin_rename(TreeNodeId id) {
         if (!source_.rename) return;
+        rename_drag_ = false;
         rename_.emplace(id, TreeRename{text_edit::select_all(TextEdit{source_.label(id)})});
         refresh();
     }
@@ -761,10 +781,7 @@ private:
         auto& e = rename_->second.text;
         if (kp.key == keys::enter) commit_rename();
         else if (kp.key == keys::escape) cancel_rename();
-        else if (kp.key == keys::home || kp.key == keys::end) {
-            e = text_edit::move_to(e, kp.key == keys::home ? 0 : e.text.size(), (kp.mods & mods::shift) != 0);
-            show_rename();
-        } else if (auto after = text_detail::common_edit_key(e, kp)) {
+        else if (auto after = text_detail::common_edit_key(e, kp)) {
             e = *after;
             show_rename();
         }
@@ -884,6 +901,7 @@ private:
     std::set<TreeNodeId> expanded_;
     std::optional<size_t> anchor_;   // the row a Shift-click or Shift+arrow range starts from
     std::optional<std::pair<TreeNodeId, TreeRename>> rename_;
+    bool rename_drag_ = false;   // a press in the rename editor is held
     bool setting_current_ = false;
     Connection follow_;
     Connection follow_filter_;

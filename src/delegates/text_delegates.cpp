@@ -93,14 +93,34 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
     dl.clip_pop();
 }
 
-std::optional<TextEdit> common_edit_key(const TextEdit& e, const KeyPress& kp) {
+std::optional<TextEdit> common_edit_key(const TextEdit& e, const KeyPress& pressed, bool secret) {
     namespace te = text_edit;
+    const KeyPress kp = input::editing_key(pressed);
     bool shift = (kp.mods & mods::shift) != 0;
     auto [lo, hi] = te::selection(e);
+    if (kp.key == keys::backspace && (kp.mods & mods::gui) != 0 && !te::has_selection(e)) {   // Cmd: to the line's start
+        const std::size_t newline = std::string_view(e.text).substr(0, e.cursor).rfind('\n');
+        const std::size_t start = newline == std::string_view::npos ? 0 : newline + 1;
+        if (start < e.cursor) return te::erase_back(te::move_to(e, start, true));
+    }
+    // By word with Ctrl. A secret is one word: its words are not to be told apart.
+    if ((kp.mods & mods::ctrl) != 0) {
+        const std::size_t before = secret ? 0 : te::prev_word(e.text, e.cursor);
+        const std::size_t after = secret ? e.text.size() : te::next_word(e.text, e.cursor);
+        switch (kp.key) {
+        case keys::left: return te::move_to(e, before, shift);
+        case keys::right: return te::move_to(e, after, shift);
+        case keys::backspace: return te::erase_back(te::has_selection(e) ? e : te::move_to(e, before, true));
+        case keys::delete_: return te::erase_forward(te::has_selection(e) ? e : te::move_to(e, after, true));
+        default: break;
+        }
+    }
     switch (kp.key) {
     case keys::a: if (mods::shortcut(kp.mods)) return te::select_all(e); break;
     case keys::backspace: return te::erase_back(e);
     case keys::delete_: return te::erase_forward(e);
+    case keys::home: return te::move_to(e, 0, shift);
+    case keys::end: return te::move_to(e, e.text.size(), shift);
     case keys::left:
         if (te::has_selection(e) && !shift) return te::move_to(e, lo, false);
         return te::move_to(e, prev_grapheme(e.text, e.cursor), shift);
@@ -115,7 +135,7 @@ std::optional<std::size_t> visual_arrow(std::string_view line, std::size_t at, c
                                         const KeyPress& kp, const TextMeasurer* m, float size,
                                         FontRole role, TextDirection dir) {
     if (kp.key != keys::left && kp.key != keys::right) return std::nullopt;
-    if (mods::shortcut(kp.mods) || (text_edit::has_selection(e) && !(kp.mods & mods::shift))) return std::nullopt;
+    if ((kp.mods & (mods::ctrl | mods::alt | mods::gui)) != 0 || (text_edit::has_selection(e) && !(kp.mods & mods::shift))) return std::nullopt;
     if (is_plain_ltr(bidi_runs(line, dir))) return std::nullopt;
     return visual_step(m, line, at, size, kp.key == keys::right ? +1 : -1, role, dir).value_or(at);
 }

@@ -189,3 +189,17 @@ TEST_CASE("typing inside a run of the same letter is still one step") {
     }
     CHECK(h.undo(e)->text == "aaaa");
 }
+
+TEST_CASE("a word's ends, and the word at a byte") {
+    const std::string t = "int  main_loop(argc)";
+    CHECK(te::next_word(t, 0) == 3);
+    CHECK(te::next_word(t, 3) == 14);   // the spaces, then the word
+    CHECK(te::next_word(t, 14) == 19);
+    CHECK(te::next_word(t, 19) == 20);
+    CHECK(te::prev_word(t, 20) == 15);
+    CHECK(te::prev_word(t, 15) == 5);
+    CHECK(te::prev_word(t, 2) == 0);
+    CHECK(te::selected(te::select_word({t, 0, 0}, 8)) == "main_loop");
+    CHECK(te::selected(te::select_word({t, 0, 0}, 14)) == "main_loop");   // at its end
+    CHECK(te::selected(te::select_word({"d\u00e9j\u00e0 vu", 0, 0}, 1)) == "d\u00e9j\u00e0");
+}

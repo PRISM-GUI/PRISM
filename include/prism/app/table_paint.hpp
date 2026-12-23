@@ -20,7 +20,7 @@ using namespace prism::ui;
 // The editor over a cell being edited (clip-relative): a field, the selection, the text and the
 // caret; outlined in the error colour when the source refused the last commit.
 inline void paint_cell_editor(DrawList& dl, const CellEdit& e, Size cell, const Theme& theme) {
-    draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, 14.f, theme);
+    draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, table_font, theme);
 }
 
 inline bool aligns_right(const TableState& ts, size_t c) { return ts.source.align_right && ts.source.align_right(c); }
@@ -178,11 +178,10 @@ inline void paint_fuzzy_button(DrawList& dl, const TableState& ts, const Theme& 
 // button, and an x at the right end that clears it (table_input_detail::on_clear_button).
 inline void paint_filter_box(DrawList& dl, const TableState& ts, const Theme& theme) {
     float h = ts.row_height.raw();
-    const float right = fuzzy_button_left(ts).value_or(ts.viewport_w.raw() - h);
-    Rect box{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, right - 4.f)}, Height{h - 4.f}}};
+    const Rect box = filter_text_box(ts);
     const auto& text = filter_text(ts);
     if (ts.filter_edit) {
-        draw_line_editor(dl, *ts.filter_edit, false, box, 14.f, theme);
+        draw_line_editor(dl, *ts.filter_edit, false, box, table_font, theme);
     } else {
         delegate_detail::fill_box(dl, box, theme.surface, theme.corner_radius);
         dl.text(text.empty() ? std::string("Filter") : text, Point{X{8.f}, Y{4.f}}, 14.f,

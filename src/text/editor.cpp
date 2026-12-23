@@ -351,7 +351,8 @@ bool Editor::copy(const ui::Clipboard* clipboard) const {
     return false;
 }
 
-bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
+bool Editor::key(const input::KeyPress& pressed, const ui::Clipboard* clipboard) {
+    const input::KeyPress k = input::editing_key(pressed);
     const bool shift = (k.mods & mods::shift) != 0;
     const bool word = (k.mods & mods::ctrl) != 0;
     const bool has_selection = caret_ != anchor_;
@@ -398,6 +399,7 @@ bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
     case keys::backspace:
         if (options_.rich && !options_.read_only && leave_block()) return true;
         if (has_selection) erase(selection());
+        else if ((k.mods & mods::gui) != 0 && caret_.byte > 0) erase_beside({{caret_.block, 0}, caret_});   // Cmd: to the line's start
         else erase_beside({word ? prev_word(caret_) : prev_char(caret_), caret_});
         return true;
     case keys::delete_:

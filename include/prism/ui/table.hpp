@@ -490,6 +490,8 @@ struct PRISM_SHARED_TYPE TableState {
 
     DX scroll_x{0};
     Width viewport_w{0};
+    const TextMeasurer* measurer = nullptr;   // the theme's, set when the table is painted: where a click lands in a text
+    bool text_drag = false;                   // a press in the filter box's or a cell's editor is held
     Width fuzzy_button_w{filter_fuzzy_button_w};   // set from the label's measured width when the table is painted
     Width total_columns_w{0};
 

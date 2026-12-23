@@ -94,7 +94,7 @@ void text_field_record(DrawList& dl, const Field<Sentinel>& field, const WidgetN
 
 // Keys shared by TextField and TextArea, as edits on a TextEdit. Returns nullopt for keys the
 // widget handles itself (home/end, up/down, enter).
-std::optional<TextEdit> common_edit_key(const TextEdit& e, const KeyPress& kp);
+std::optional<TextEdit> common_edit_key(const TextEdit& e, const KeyPress& kp, bool secret = false);
 
 // Left/Right on a line holding right-to-left text move across the screen (visual_step), not
 // through memory: the caret's new offset in `line`, or `at` itself at the line's edge on screen.
@@ -198,12 +198,15 @@ TextEdit current_edit(const FieldOf& field, EditState& es) {
     return e;
 }
 
-// Mouse: press places the caret (shift extends) and starts a drag; moves extend while dragging.
+// Mouse: press places the caret (shift extends) and starts a drag; moves extend while dragging. A double click
+// selects the word (a secret's is all of it), a third one everything.
 template <typename EditState, typename HitFn>
-std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const InputEvent& ev, HitFn hit) {
+std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const InputEvent& ev, HitFn hit, bool secret = false) {
     if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->button == buttons::left) {
         if (!mb->pressed) { es.dragging = false; return std::nullopt; }
-        es.dragging = true;
+        es.dragging = mb->clicks <= 1;
+        if (mb->clicks >= 3 || (mb->clicks == 2 && secret)) return text_edit::select_all(e);
+        if (mb->clicks == 2) return text_edit::select_word(e, hit(mb->position));
         return text_edit::move_to(e, hit(mb->position), (mb->mods & mods::shift) != 0);
     }
     if (auto* mm = std::get_if<MouseMove>(&ev); mm && es.dragging) {
@@ -212,6 +215,21 @@ std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const Input
         return text_edit::move_to(e, hit(mm->position), true);
     }
     return std::nullopt;
+}
+
+// The mouse in a one-line editor over a cell or a row (draw_line_editor): `left` is where its box starts, in the
+// event's coordinates, `dragging` whether a press in it is still held.
+// simplify: the text of a box scrolled sideways moves under the pointer when the caret does, so a press there
+// starts no drag (Shift+click selects). Upgrade: the box keeps its scroll, as TextField does.
+inline std::optional<TextEdit> line_editor_mouse(const TextMeasurer* m, const TextEdit& e, bool& dragging, const InputEvent& ev,
+                                                 float left, float box_w, float size) {
+    struct { bool dragging; } held{dragging};
+    const float scroll = line_editor_scroll(m, e, box_w, size);
+    auto after = mouse_edit(e, held, ev, [&](Point p) {
+        return logical_index_at(m, e.text, size, p.x.raw() - left - line_editor_pad + scroll);
+    });
+    dragging = held.dragging && (!after || line_editor_scroll(m, *after, box_w, size) == scroll);
+    return after;
 }
 
 // `takes_composition`: false when the widget refuses an IME composition (a secret field, a
@@ -273,6 +291,8 @@ template <typename FieldOf, typename DisplayFn>
 void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& node,
                              DisplayFn display_fn, bool allow_copy) {
     if (auto* kp = std::get_if<KeyPress>(&ev)) {
+        if (const KeyPress read = input::editing_key(*kp); read.key != kp->key || read.mods != kp->mods)
+            return text_field_handle_input(field, read, node, display_fn, allow_copy);
         if (kp->key == keys::enter) {
             if (text_submit(&field, field.get().value)) return;
         } else if (!text_key_name(*kp).empty() && text_key(&field, *kp)) {
@@ -299,14 +319,14 @@ void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& n
                                                          FontRole::Ui, TextDirection::Auto)
                                           : std::nullopt)
                 after = text_edit::move_to(before, *to, shift);
-            else after = common_edit_key(before, *kp);
+            else after = common_edit_key(before, *kp, !allow_copy);
         } else {
             Width area_w = delegate_detail::widget_w(node) - tf_padding_x * 2.f;
             float x0 = text_x0(m, before.text, area_w, display_fn);
             after = mouse_edit(before, es, ev, [&](Point p) {
                 return cursor_at(m, before.text, p.x.raw() - tf_padding_x.raw() + es.scroll_offset.raw() - x0,
                                  display_fn);
-            });
+            }, !allow_copy);
         }
     }
     if (after) record_and_apply(field, node, es, before, *after, ev);
@@ -426,6 +446,8 @@ void text_area_record(DrawList& dl, const Field<Sentinel>& field, WidgetNode& no
 template <typename Sentinel>
 void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, WidgetNode& node) {
     if (auto* kp = std::get_if<KeyPress>(&ev)) {
+        if (const KeyPress read = input::editing_key(*kp); read.key != kp->key || read.mods != kp->mods)
+            return text_area_handle_input(field, read, node);
         if (kp->key == keys::enter && !(kp->mods & (mods::shift | mods::alt))) {
             if (text_submit(&field, field.get().value)) return;
         } else if (!text_key_name(*kp).empty() && text_key(&field, *kp)) {
@@ -474,8 +496,11 @@ void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, Widget
         bool shift = (kp->mods & mods::shift) != 0;
         switch (kp->key) {
         case keys::enter: after = text_edit::insert(before, "\n", field.get().max_length); break;
-        case keys::home: after = text_edit::move_to(before, line_col_to_cursor(value, line, 0, wrapped), shift); break;
+        case keys::home:
+            after = text_edit::move_to(before, (kp->mods & mods::ctrl) ? 0 : line_col_to_cursor(value, line, 0, wrapped), shift);
+            break;
         case keys::end:
+            if (kp->mods & mods::ctrl) { after = text_edit::move_to(before, value.size(), shift); break; }
             after = text_edit::move_to(before, wrapped[line].start + wrapped[line].length, shift);
             upstream_after = soft_wrap_after(wrapped, line);
             break;

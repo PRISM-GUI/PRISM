@@ -221,3 +221,21 @@ TEST_CASE("editing a cell out of view scrolls the table to it") {
     begin_edit(ts, 0, 0);
     CHECK(ts.scroll_x.raw() == doctest::Approx(0.f));
 }
+
+TEST_CASE("the mouse in a cell's editor places the caret and selects, instead of ending the edit") {
+    Fixture f;
+    f.double_click(f.col_x(0), f.row_y(0));
+    REQUIRE(f.ts().editing);
+    const float left = column_edges(f.ts())[0] + line_editor_pad;
+    const auto at = [&](std::string_view before) { return Point{X{left + text_width(nullptr, before, table_font)}, Y{f.row_y(0)}}; };
+    route_event(f.tree, f.snap.get(), MouseButton{at("app"), buttons::left, true, 0, 1});
+    route_event(f.tree, f.snap.get(), MouseButton{at("app"), buttons::left, false, 0, 1});
+    REQUIRE(f.ts().editing);
+    CHECK(f.ts().editing->text == TextEdit{"apples", 3, 3});
+    route_event(f.tree, f.snap.get(), MouseButton{at("a"), buttons::left, true, 0, 1});
+    route_event(f.tree, f.snap.get(), MouseMove{.position = at("appl"), .buttons = buttons::left_mask});
+    route_event(f.tree, f.snap.get(), MouseButton{at("appl"), buttons::left, false, 0, 1});
+    CHECK(f.ts().editing->text == TextEdit{"apples", 4, 1});
+    route_event(f.tree, f.snap.get(), MouseButton{Point{X{f.col_x(0)}, Y{f.row_y(1)}}, buttons::left, true, 0, 1});
+    CHECK_FALSE(f.ts().editing);   // a press elsewhere still ends it
+}

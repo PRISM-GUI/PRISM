@@ -78,7 +78,7 @@ void unbind_vlist_row(WidgetNode& wn) {
 DragRole tree_row_drag(TreeController& ctrl, std::size_t i) {
     if (!ctrl.on_move || i >= ctrl.rows.size()) return {};
     return {
-        .source = [&ctrl, i](const WidgetNode&, Point) { return std::any(TreeRowDrag{&ctrl, i}); },
+        .source = [&ctrl, i](const WidgetNode&, Point) { return ctrl.renaming() ? std::any{} : std::any(TreeRowDrag{&ctrl, i}); },
         .accepts = [&ctrl, i](const std::any& v) {
             auto* r = std::any_cast<TreeRowDrag>(&v);
             return r && r->tree == &ctrl && ctrl.can_move(r->row, i);
@@ -343,6 +343,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
             wn.wire = [field_ptr, &ctrl, index, container_id, &tree](WidgetNode& node) {
                 node.connections.push_back(
                     node.on_input.connect([&ctrl, index, container_id, &tree, &node](const InputEvent& ev) {
+                        if (ctrl.rename_mouse(index, ev, delegate_detail::widget_w(node), node_theme(node).measurer)) return;
                         if (delegate_detail::is_activation_event(ev, node) && std::holds_alternative<MouseButton>(ev)
                             && index < ctrl.rows.size()) {
                             tree.set_focused(container_id);

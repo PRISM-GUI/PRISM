@@ -108,7 +108,17 @@ inline void set_filter(TableState& ts, TextEdit edit) {
     ts.filter_edit = std::move(edit);
 }
 
-inline TableInputResult filter_press(TableState& ts, Point local) {
+// The mouse in the editor being typed in, the filter's or a cell's: the caret, the selection.
+inline void edit_with_mouse(TableState& ts, const input::InputEvent& ev) {
+    TextEdit* e = ts.filter_edit ? &*ts.filter_edit : ts.editing ? &ts.editing->text : nullptr;
+    if (!e) { ts.text_drag = false; return; }
+    const Rect box = ts.filter_edit ? filter_text_box(ts) : cell_rect(ts, ts.editing->row, ts.editing->column);
+    if (auto after = text_detail::line_editor_mouse(ts.measurer, *e, ts.text_drag, ev, box.origin.x.raw(), box.extent.w.raw(), table_font))
+        *e = *after;
+}
+
+inline TableInputResult filter_press(TableState& ts, const MouseButton& mb) {
+    const Point local = mb.position;
     if (on_fuzzy_button(ts, local)) {
         toggle_fuzzy(ts);
         return {true, CursorShape::Default};
@@ -118,7 +128,8 @@ inline TableInputResult filter_press(TableState& ts, Point local) {
         if (ts.filter_edit) ts.filter_edit = TextEdit{};
         return {true, CursorShape::Default};
     }
-    begin_filter_edit(ts);
+    if (!ts.filter_edit) begin_filter_edit(ts);
+    edit_with_mouse(ts, mb);
     return {true, CursorShape::Default};
 }
 
@@ -142,8 +153,6 @@ inline TableInputResult filter_key(TableState& ts, const KeyPress& kp) {
         toggle_fuzzy(ts);
     } else if (kp.key == keys::down || kp.key == keys::enter) {
         leave_filter_for_rows(ts);
-    } else if (kp.key == keys::home || kp.key == keys::end) {
-        e = text_edit::move_to(e, kp.key == keys::home ? 0 : e.text.size(), (kp.mods & mods::shift) != 0);
     } else if (auto after = text_detail::common_edit_key(e, kp)) {
         set_filter(ts, *after);
     } else {
@@ -228,14 +237,19 @@ inline TableInputResult on_button(TableState& ts, const MouseButton& mb) {
     if (mb.button != buttons::left) return {};
     if (!mb.pressed && ts.header_drag) return header_release(ts);
     if (!mb.pressed) {
+        ts.text_drag = false;
         bool was_resizing = ts.resizing.has_value();
         ts.resizing.reset();
         return {was_resizing, hover_cursor(ts, mb.position)};
     }
     if (ts.choosing)
         if (auto picked = choice_press(ts, mb.position)) return *picked;
-    if (in_filter_box(ts, mb.position)) return filter_press(ts, mb.position);
+    if (in_filter_box(ts, mb.position)) return filter_press(ts, mb);
     ts.filter_edit.reset();   // a press elsewhere leaves the box; its text stays
+    if (ts.editing && in_body(ts, mb.position) && cell_rect(ts, ts.editing->row, ts.editing->column).contains(mb.position)) {
+        edit_with_mouse(ts, mb);
+        return {true, CursorShape::Default};
+    }
     return in_header(ts, mb.position) ? header_press(ts, mb.position) : body_press(ts, mb.position, mb.mods, mb.clicks);
 }
 
@@ -244,6 +258,10 @@ inline TableInputResult on_move(TableState& ts, const MouseMove& mm) {
         bool moved = ts.choosing->highlighted != *i;
         ts.choosing->highlighted = *i;
         return {moved, CursorShape::Default};
+    }
+    if (ts.text_drag) {
+        edit_with_mouse(ts, mm);
+        return {true, CursorShape::Default};
     }
     if (!(mm.buttons & buttons::left)) ts.header_drag.reset();             // release was lost
     if (ts.header_drag) {
@@ -287,8 +305,6 @@ inline TableInputResult edit_key(TableState& ts, const KeyPress& kp) {
         size_t row = e.row, col = e.column;
         auto next = next_editable_column(ts, col, (kp.mods & mods::shift) ? -1 : +1, row);
         if (commit_edit(ts) && next) begin_edit(ts, row, *next);
-    } else if (kp.key == keys::home || kp.key == keys::end) {
-        e.text = text_edit::move_to(e.text, kp.key == keys::home ? 0 : e.text.text.size(), (kp.mods & mods::shift) != 0);
     } else if (auto after = text_detail::common_edit_key(e.text, kp)) {
         e.text = *after;
     } else {

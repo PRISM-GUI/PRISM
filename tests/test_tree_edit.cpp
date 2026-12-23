@@ -212,3 +212,24 @@ TEST_CASE("a tree without rename opens no editor") {
     c.on_key(KeyPress{keys::f2, 0});
     CHECK_FALSE(c.renaming());
 }
+
+TEST_CASE("the mouse in the rename editor places the caret, selects, and drags no row") {
+    Fixture f;
+    f.click(100.f, Fixture::row_y(0));
+    f.key(keys::f2);
+    REQUIRE(f.p.ctrl.renaming());
+    const auto row = [&] { return f.p.ctrl.rows[0]; };
+    const float left = Widget<TreeRow>::rename_box(row(), Width{300}).origin.x.raw() + line_editor_pad;
+    const auto at = [&](std::string_view before) { return left + text_width(nullptr, before, Widget<TreeRow>::font); };
+    f.click(at("wa"), Fixture::row_y(0));
+    CHECK(row().rename->text == TextEdit{"wash", 2, 2});
+    const auto press = MouseButton{Point{X{at("w")}, Y{Fixture::row_y(0)}}, buttons::left, true, 0, 1};
+    route_event(f.tree, f.snap.get(), press);
+    route_event(f.tree, f.snap.get(), MouseMove{.position = Point{X{at("was")}, Y{Fixture::row_y(0)}}, .buttons = buttons::left_mask});
+    f.frame();
+    CHECK(row().rename->text == TextEdit{"wash", 3, 1});
+    route_event(f.tree, f.snap.get(), MouseButton{Point{X{at("was")}, Y{Fixture::row_y(0)}}, buttons::left, false, 0, 1});
+    f.type("e");
+    f.key(keys::enter);
+    CHECK(f.p.tasks.names.at(1) == "weh");
+}

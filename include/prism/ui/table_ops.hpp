@@ -198,11 +198,18 @@ inline const std::string& filter_text(const TableState& ts) {
 }
 // The Fuzzy toggle's width: its label, measured, and padding; the clear button, one row wide, is right of it.
 inline constexpr float filter_fuzzy_label_size = 12.f;
+inline constexpr float table_font = 14.f;   // the cells' and the filter's text
 inline float fuzzy_button_width(const TextMeasurer* measurer) {
     return text_width(measurer, "Fuzzy", filter_fuzzy_label_size) + 10.f;
 }
 // The box keeps at least this much room for typing; a table without it shows no Fuzzy button.
 inline constexpr float filter_box_min_w = 40.f;
+// The box the filter's text is typed in, left of its buttons.
+inline std::optional<float> fuzzy_button_left(const TableState& ts);
+inline Rect filter_text_box(const TableState& ts) {
+    const float h = ts.row_height.raw(), right = fuzzy_button_left(ts).value_or(ts.viewport_w.raw() - h);
+    return Rect{Point{X{4.f}, Y{2.f}}, Size{Width{std::max(0.f, right - 4.f)}, Height{h - 4.f}}};
+}
 // Whether the filter matches letters in order: the app's field when it gave one.
 inline Field<bool>& fuzzy_field(TableState& ts) { return ts.app_fuzzy ? *ts.app_fuzzy : ts.filter_fuzzy; }
 inline bool filter_is_fuzzy(const TableState& ts) {
@@ -602,15 +609,15 @@ inline void jump_choice(TableState& ts, char letter) {
 inline constexpr float choice_option_h = 28.f;
 
 // The cell the open list hangs from, in the table's coordinates.
-inline Rect choice_cell_rect(const TableState& ts) {
-    const auto& c = *ts.choosing;
+inline Rect cell_rect(const TableState& ts, size_t row, size_t column) {
     auto edges = column_edges(ts);
-    auto pos = screen_position(ts, c.column);
+    auto pos = screen_position(ts, column);
     float left = pos ? edges[*pos] - ts.scroll_x.raw() : 0.f;
     float width = pos ? edges[*pos + 1] - edges[*pos] : 80.f;
-    float top = header_height(ts).raw() + static_cast<float>(view_position(ts, c.row)) * ts.row_height.raw() - ts.scroll_y.raw();
+    float top = header_height(ts).raw() + static_cast<float>(view_position(ts, row)) * ts.row_height.raw() - ts.scroll_y.raw();
     return Rect{Point{X{left}, Y{top}}, Size{Width{width}, ts.row_height}};
 }
+inline Rect choice_cell_rect(const TableState& ts) { return cell_rect(ts, ts.choosing->row, ts.choosing->column); }
 
 // The open list where it starts, under its cell and as wide as the column (at least 80 px); the
 // tree then moves it inside the window, above the cell if there is no room below.

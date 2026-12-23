@@ -48,12 +48,14 @@ Put `ui::TextField<>` in the field when it needs a placeholder or a length limit
 - Typing, Backspace and Delete edit. The caret steps over whole characters: an accent typed
   as a second code point goes with its letter.
 - Shift with the arrows, Home or End selects; so do a drag and Shift+click. Ctrl+A selects all.
+  A double click selects a word, a triple click everything.
+- Ctrl with Left, Right, Backspace or Delete works by word.
 - Ctrl+C, Ctrl+X and Ctrl+V copy, cut and paste. Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes.
-  On macOS, Cmd takes Ctrl's place.
+  On macOS, Cmd takes Ctrl's place, Option works by word, and Cmd+Left and Cmd+Right reach the line's ends.
 - Input methods for Chinese, Japanese and Korean work, with the text being composed shown
   in place.
 - Hebrew and Arabic read right to left; a field holding such text sits on the right.
-- A password field never puts its text on the clipboard.
+- A password field never puts its text on the clipboard, and is one word to these keys and clicks.
 - The first key typed in a field lands after its text. When the program sets the value, the caret
   moves to its end, so typing continues what the program wrote (a palette's `>` prompt).
 - Every edit notifies.
