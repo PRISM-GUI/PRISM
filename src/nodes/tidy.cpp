@@ -97,7 +97,7 @@ Wiring read(const TidyInput& input) {
         outs[from->second].push_back(to->second);
         if (link.span <= 1) continue;
         auto& span = out.spans[std::minmax(from->second, to->second)];
-        span = std::max(span, static_cast<std::size_t>(link.span));
+        span = std::max(span, static_cast<std::size_t>(std::min(link.span, max_span)));
     }
     out.outs = without_cycles(outs);
     out.ins = reversed(out.outs);

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <map>
 #include <string>
 #include <vector>
@@ -579,4 +580,13 @@ TEST_CASE("a span in a cycle ends, and holds for the link that is turned around"
     input.links = {{1, 2}, {2, 1, 1, 3}};
     const auto laid = tidy_layout(input);
     CHECK(x_of(laid, 2) >= x_of(laid, 1) + 3 * 80.f);
+}
+
+TEST_CASE("a span out of all proportion is cut, not laid out") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2, 1, std::numeric_limits<int>::max()}, {2, 3, 1, std::numeric_limits<int>::max()}, {3, 4, 1, std::numeric_limits<int>::min()}};
+    const auto laid = tidy_layout(input);
+    REQUIRE(laid.size() == 5);
+    CHECK(x_of(laid, 2) - x_of(laid, 1) == Approx(static_cast<float>(max_span) * 80.f + CARD_W));
+    CHECK(x_of(laid, 4) == Approx(x_of(laid, 3) + CARD_W + 80.f));
 }
