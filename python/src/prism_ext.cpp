@@ -554,6 +554,11 @@ static void bind_plot(nb::module_& m) {
              "Move the caret of every editor showing this document and scroll it into view "
              "(go-to-definition). extend=True keeps the anchor where the caret was: a selection. "
              "Any thread: posted to the logic thread.")
+        .def("jump_to", &BoundDocument::jump_to, nb::arg("block"), nb::arg("byte"), nb::arg("end") = nb::none(),
+             "Go to a place the user asked for (a definition, a search hit, an error): every editor "
+             "showing this document brings its line to the middle, unless it is near it already, and "
+             "lights it for a moment. `end`, a (block, byte): the text up to there is selected. "
+             "Any thread: posted to the logic thread.")
         .def("observe_caret", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
         }, nb::arg("callback"),

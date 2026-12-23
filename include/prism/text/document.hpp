@@ -198,6 +198,7 @@ struct CaretHost {
     [[nodiscard]] virtual Position caret() const = 0;
     [[nodiscard]] virtual Position anchor() const = 0;   // the selection's other end
     virtual void set_caret(Position at, bool extend) = 0;
+    virtual void jump_to(Range target) = 0;   // Document::jump_to
     virtual void open_find(std::optional<std::string> query, bool replace) = 0;   // its find bar
     virtual void step_find(int direction) = 0;
     virtual void close_find() = 0;
@@ -300,6 +301,10 @@ public:
     // Between the caret and its anchor, in document order: empty when nothing is selected.
     [[nodiscard]] std::optional<Range> selection() const;
     void set_caret(Position at, bool extend = false);
+    // Goes to a place the user asked for (a definition, a search hit, an error): every view showing
+    // the document selects `target`, its caret at the start, brings the line to the middle unless it
+    // is near it already, and lights it for a moment. Waits for a view as set_caret does.
+    void jump_to(Range target);
     core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
 
     // The find bar of the view showing this document that was last used (typed in, clicked), else
@@ -411,6 +416,7 @@ private:
     [[nodiscard]] CaretHost* find_host() const;
     struct WaitingCaret {
         Position anchor, caret;
+        bool jump = false;
     };
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;

@@ -67,7 +67,7 @@ that touches a mark clears it, since its range no longer means anything.
 doc.set_completer([&cache](const text::Document&, text::Position at) { return cache.completions(at); });
 doc.set_hover([&cache](const text::Document&, text::Position at) { return cache.hover(at); });
 doc.set_gutter_hover([&cache](const text::Document&, std::size_t block) { return cache.line_warnings(block); });
-doc.set_caret({block, byte});   // go-to-definition: every editor moves and scrolls it into view
+doc.jump_to({{block, byte}, {block, end}});   // go-to-definition: every editor selects the name and shows its line
 ```
 
 Both sources are asked when the editor needs them: the completer when completion opens (typing a
@@ -80,10 +80,14 @@ completion list then updates, and the hover is asked again. `doc.caret()` and
 `doc.set_caret(...)` move every editor showing the document, and `doc.on_caret()` reports each
 move.
 
+`doc.jump_to(range)` is for a place the user asked for: a definition, a search hit, an error. It selects the
+range, brings its line to the middle of the view (a line already near the middle stays where it is) and
+lights it for about a second. `set_caret` only scrolls as far as needed, as typing does.
+
 An F12 menu item needs nothing new: a `vb.menu` entry with `"shortcut": "F12"` runs while the
 editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
 `doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.set_gutter_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
-`doc.set_caret(block, byte)`, `doc.observe_caret(cb)`.
+`doc.set_caret(block, byte)`, `doc.jump_to(block, byte, end=(block, byte))`, `doc.observe_caret(cb)`.
 
 ## Breakpoints and a paused line
 

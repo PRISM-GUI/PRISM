@@ -478,6 +478,13 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, block, byte, extend] { d->set_caret({block, byte}, extend); });
     }
+    // Any thread: posted.
+    void jump_to(std::size_t block, std::size_t byte, std::optional<BlockByte> end) {
+        auto* d = &bound();
+        const prism::text::Position from{block, byte}, to = end ? prism::text::Position{end->first, end->second} : from;
+        if (to < from) throw nb::value_error("jump_to: the target ends before it begins");
+        list_op_dispatch(owner, [d, from, to] { d->jump_to({from, to}); });
+    }
     void open_find(std::optional<std::string> query, bool replace) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, query = std::move(query), replace] { d->open_find(query, replace); });

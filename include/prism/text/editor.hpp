@@ -71,6 +71,7 @@ public:
     [[nodiscard]] std::string selected_text() const { return doc_.text(selection()); }
     [[nodiscard]] const EditorOptions& options() const { return options_; }
     void set_caret(Position p, bool extend = false) override;
+    void jump_to(Range target) override;
     void select_all();
     // Publishes {anchor, caret} to a field whenever either moves: what a peer's presence reads.
     // Read as it is, so a backwards selection keeps its direction.

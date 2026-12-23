@@ -533,6 +533,7 @@ void Document::add_caret_host(CaretHost* host) {
     if (!host || std::ranges::find(caret_hosts_, host) != caret_hosts_.end()) return;
     caret_hosts_.push_back(host);
     if (auto waiting = std::exchange(waiting_caret_, std::nullopt)) {
+        if (waiting->jump) return host->jump_to({waiting->caret, waiting->anchor});
         host->set_caret(waiting->anchor, false);
         if (waiting->caret != waiting->anchor) host->set_caret(waiting->caret, true);
     }
@@ -566,6 +567,16 @@ void Document::set_caret(Position at, bool extend) {
     }
     auto hosts = caret_hosts_;   // a host may leave, or join, while it moves
     for (CaretHost* host : hosts) host->set_caret(at, extend);
+}
+
+void Document::jump_to(Range target) {
+    if (caret_hosts_.empty()) {
+        waiting_caret_ = WaitingCaret{target.end, target.begin, true};
+        return;
+    }
+    auto hosts = caret_hosts_;   // a host may leave, or join, while it moves
+    for (CaretHost* host : hosts) host->jump_to(target);
+    marks_changed_.emit();   // the caret may have been there already: the light is drawn all the same
 }
 
 CaretHost* Document::find_host() const {

@@ -202,6 +202,12 @@ void Editor::set_caret(Position p, bool extend) {
     show();
 }
 
+void Editor::jump_to(Range target) {
+    set_caret(target.end);
+    set_caret(target.begin, true);   // the name shows selected, the caret at its start
+    view.show_jump(caret_);
+}
+
 void Editor::publish_caret(core::Field<Range>& caret) {
     caret_field_ = &caret;
     caret.set(Range{anchor_, caret_});
@@ -625,6 +631,7 @@ void Editor::find_search() {
 void Editor::select_match() {
     if (find_->current) {
         const Range m = find_->matches[*find_->current];
+        view.reveal_centred(m.end);
         anchor_ = m.begin;
         caret_ = m.end;
         column_x_ = -1.f;

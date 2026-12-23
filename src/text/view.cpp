@@ -148,7 +148,7 @@ View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     highlighter_ = resolve_highlighter();
     if (highlighter_) ends_.assign(doc_.size(), unknown);
     follow_ = doc_.on_change().connect([this](const Change& c) { follow(c); });
-    paused_ = doc_.on_paused_reveal().connect([this](std::size_t block) { reveal({block, 0}); });
+    paused_ = doc_.on_paused_reveal().connect([this](std::size_t block) { reveal_centred({block, 0}); });
     language_ = doc_.on_language_change().connect([this] { follow_language(); });
     definitions_ = highlighters_changed().connect([this] { follow_language(); });
 }
@@ -198,6 +198,7 @@ float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
 }
 
 void View::follow(const Change& c) {
+    glow_.reset();   // its line may be another now
     const Tail tail = options_.follow_tail ? tail_before(c) : Tail{};
     heights_.erase(c.first, c.first + c.removed);
     std::vector<float> fresh;
@@ -289,7 +290,11 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     }
     text_w_ = width;
     viewport_h = Height{std::max(0.f, size.h.raw() - 2.f * pad)};
-    if (auto p = std::exchange(reveal_at_draw_, std::nullopt); p && p->block < doc_.size()) reveal(*p);
+    if (auto p = std::exchange(reveal_at_draw_, std::nullopt); p && p->at.block < doc_.size()) {
+        reveal(p->at);
+        if (p->centred) centre(p->at);
+    }
+    age_glow();
     const auto clamp_scroll = [&] {
         content_h = Height{total_height()};
         scroll = DY{std::clamp(scroll.raw(), 0.f, std::max(0.f, content_h.raw() - viewport_h.raw()))};
@@ -603,6 +608,12 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.current_line);
     if (doc_.paused_line() == i)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.paused_line);
+    if (glow_ && glow_->block == i) {
+        constexpr float strongest = 90.f;   // of 255: the text stays readable over it
+        const auto k = theme.primary;
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}},
+                       render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
+    }
     if (l.background) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
@@ -892,7 +903,7 @@ void View::clamp_sideways() {
 
 void View::reveal(Position p) {
     if (viewport_h.raw() <= 0.f) {   // not drawn yet: the first draw brings it into sight
-        reveal_at_draw_ = p;
+        reveal_at_draw_ = Pending{p};
         return;
     }
     const BlockLayout& l = layout(p.block);
@@ -906,6 +917,41 @@ void View::reveal(Position p) {
     const bool first_line = &line == &l.lines.front();
     if (top < scroll.raw()) scroll = DY{first_line ? block_top(p.block) : top};
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
+}
+
+void View::centre(Position p) {
+    const BlockLayout& l = layout(p.block);
+    const Line& line = l.lines[line_of(l, p.byte)];
+    const float middle = text_top(p.block) + line.y + line.height / 2.f;
+    const float half = viewport_h.raw() / 2.f;
+    if (std::abs(middle - scroll.raw() - half) > half / 2.f) scroll = DY{std::max(0.f, middle - half)};
+}
+
+void View::reveal_centred(Position p) {
+    const auto before = scroll;
+    reveal(p);
+    if (reveal_at_draw_) reveal_at_draw_->centred = true;
+    else if (scroll != before) centre(p);
+}
+
+void View::show_jump(Position p) {
+    glow_ = Glow{p.block};
+    if (viewport_h.raw() <= 0.f) reveal_at_draw_ = Pending{p, true};
+    else centre(p);
+}
+
+void View::age_glow() {
+    if (!glow_) return;
+    const auto now = std::chrono::steady_clock::now();
+    if (!glow_->since) glow_->since = now;
+    glow_->strength = jump_glow(now - *glow_->since);
+    if (glow_->strength <= 0.f) glow_.reset();
+}
+
+float jump_glow(std::chrono::steady_clock::duration since) {
+    using seconds = std::chrono::duration<float>;
+    constexpr float hold = 0.35f, fade = 0.75f;
+    return std::clamp(1.f - (seconds(since).count() - hold) / fade, 0.f, 1.f);
 }
 
 double View::line_at_top() {

@@ -11,6 +11,7 @@
 #include <prism/text/layout.hpp>
 #include <prism/ui/context.hpp>
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -50,6 +51,9 @@ struct PhantomHit {
     std::size_t word;
     std::string text;
 };
+
+// How strongly the line of a jump is lit, 1 to 0, this long after it was first drawn.
+[[nodiscard]] float jump_glow(std::chrono::steady_clock::duration since);
 
 class PRISM_SHARED_TYPE View {
 public:
@@ -124,6 +128,10 @@ public:
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
     void reveal(Position p);                                        // scrolls p into sight
+    void reveal_centred(Position p);                                // the same, but a line out of sight lands in the middle
+    // Brings p's line to the middle, unless it is in the middle half already, and lights it.
+    void show_jump(Position p);
+    [[nodiscard]] bool glowing() const { return glow_.has_value(); }   // draw again soon: the light fades
     // The scroll as a line: the block at the view's top and how far into it (12.5: halfway down
     // block 12), and back. What a preview following an editor goes by (preview_line).
     [[nodiscard]] double line_at_top();
@@ -176,7 +184,19 @@ private:
     std::size_t last_drawn_ = 0;
     float text_w_ = 0.f;   // the text's column at the last draw
     std::size_t first_drawn_ = 0;
-    std::optional<Position> reveal_at_draw_;   // asked before the view had a size
+    struct Pending {
+        Position at;
+        bool centred = false;
+    };
+    std::optional<Pending> reveal_at_draw_;   // asked before the view had a size
+    struct Glow {
+        std::size_t block;
+        std::optional<std::chrono::steady_clock::time_point> since{};   // its first draw
+        float strength = 1.f;
+    };
+    std::optional<Glow> glow_;
+    void centre(Position p);
+    void age_glow();
     // follow_tail: the bottom was in sight at the last draw (drawn_scroll_), or an append wants it.
     // Unmoved since, the next draw measures the last screenful and pins it to the bottom: wrapped
     // blocks are taller than their estimates, and a resize re-estimates them all.

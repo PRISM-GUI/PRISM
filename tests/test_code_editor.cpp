@@ -1517,3 +1517,115 @@ TEST_CASE("without close_find a view built again keeps the bar open") {
     Editor again{doc};
     CHECK(again.find_bar().has_value());
 }
+
+namespace {
+// The strongest wash of the primary colour across a line whose top is at `y`; 0 without one.
+int glow_at(const render::DrawList& dl, float y) {
+    int most = 0;
+    for (const auto& c : dl.commands)
+        if (const auto* r = std::get_if<render::FilledRect>(&c); r && r->rect.origin.y.raw() == doctest::Approx(y) && r->rect.extent.w.raw() > 100.f)
+            if (const auto k = r->color; k.r == theme.primary.r && k.g == theme.primary.g && k.b == theme.primary.b) most = std::max<int>(most, k.a);
+    return most;
+}
+constexpr ViewOptions code_look{.family = render::FontRole::Mono, .wrap = false, .padding = 0};
+} // namespace
+
+TEST_CASE("a jump puts its line in the middle of the view and selects the target") {
+    Document doc{many_lines(200)};
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);   // ten lines of 21
+    for (const std::size_t line : {std::size_t{100}, std::size_t{20}}) {   // down, then up
+        doc.jump_to({{line, 4}, {line, 6}});
+        dl.clear();
+        ed.view.draw(dl, window, theme);
+        const float top = ed.view.caret_rect({line, 0}).origin.y.raw();
+        CHECK(top == doctest::Approx((210.f - 21.f) / 2.f).epsilon(0.02));
+        CHECK(ed.caret() == Position{line, 4});   // at its start
+        CHECK(ed.anchor() == Position{line, 6});
+    }
+}
+
+TEST_CASE("a jump to a line near the middle leaves the view where it is; one at the edge moves it") {
+    Document doc{many_lines(200)};
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    ed.view.scroll = core::DY{21.f * 50.f};   // lines 50 to 59
+    doc.jump_to({{56, 0}, {56, 0}});
+    CHECK(ed.view.scroll.raw() == doctest::Approx(21.f * 50.f));
+    doc.jump_to({{59, 0}, {59, 0}});
+    CHECK(ed.view.scroll.raw() > 21.f * 53.f);
+}
+
+TEST_CASE("a jump made before an editor shows the document centres and lights its line once shown") {
+    Document doc{many_lines(200)};
+    doc.jump_to({{100, 4}, {100, 6}});
+    CHECK(doc.caret() == Position{100, 4});
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const float top = ed.view.caret_rect({100, 0}).origin.y.raw();
+    CHECK(top == doctest::Approx((210.f - 21.f) / 2.f).epsilon(0.02));
+    CHECK(glow_at(dl, top) > 0);
+    CHECK(ed.view.glowing());
+}
+
+TEST_CASE("a jump lights its line, not another; a caret that moves, or an edit, does not") {
+    Document doc{many_lines(200)};
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    doc.set_caret({3, 0});
+    CHECK_FALSE(ed.view.glowing());
+    doc.jump_to({{5, 0}, {5, 0}});
+    dl.clear();
+    ed.view.draw(dl, window, theme);
+    CHECK(glow_at(dl, 5.f * 21.f) > 0);
+    CHECK(glow_at(dl, 4.f * 21.f) == 0);
+    doc.insert({0, 0}, "new\n");   // the line is elsewhere now
+    CHECK_FALSE(ed.view.glowing());
+}
+
+TEST_CASE("the light holds, fades, and ends") {
+    using namespace std::chrono_literals;
+    CHECK(jump_glow(0ms) == 1.f);
+    CHECK(jump_glow(300ms) == 1.f);
+    CHECK(jump_glow(700ms) > 0.f);
+    CHECK(jump_glow(700ms) < 1.f);
+    CHECK(jump_glow(2s) == 0.f);
+}
+
+TEST_CASE("a jump past the end of the document goes to its end") {
+    Document doc{"one\ntwo"};
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    doc.jump_to({{90, 4}, {91, 0}});
+    ed.view.draw(dl, window, theme);
+    CHECK(ed.caret() == Position{1, 3});
+}
+
+TEST_CASE("a jump to where the caret already is still draws the editor, and again until the light ends") {
+    Document doc{"one\ntwo"};
+    int drawn = 0;
+    auto conn = doc.on_marks_change().connect([&] { ++drawn; });
+    Editor ed{doc};
+    doc.jump_to({{0, 0}, {0, 0}});
+    CHECK(drawn == 1);
+}
+
+TEST_CASE("the line a debugger stops on and the next search hit land in the middle when they were out of sight") {
+    Document doc{many_lines(200)};
+    Editor ed{doc, {.view = code_look}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    const auto top_of = [&](std::size_t line) { return ed.view.caret_rect({line, 0}).origin.y.raw(); };
+    doc.set_paused_line(9);   // in sight, the last line: stepping does not move the text
+    CHECK(ed.view.scroll.raw() == 0.f);
+    doc.set_paused_line(100);
+    CHECK(top_of(100) == doctest::Approx((210.f - 21.f) / 2.f).epsilon(0.02));
+    ed.open_find("v150 ");
+    CHECK(ed.caret().block == 150);
+    CHECK(top_of(150) == doctest::Approx((210.f - 21.f) / 2.f).epsilon(0.02));
+}

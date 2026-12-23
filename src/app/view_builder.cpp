@@ -492,10 +492,11 @@ Node text_view_node(text::Document& doc, std::shared_ptr<text::View> view, Widge
 }
 
 // A code view's highlighting moves on past the screen a batch a frame (~3 ms), the tree's tick
-// drawing it again until it is done.
+// drawing it again until it is done. The light on a jump's line fades by the same tick.
 void highlight_in_idle_time(WidgetNode& node, text::View& view) {
     constexpr std::size_t batch = 4000;
-    if (view.highlight_ahead(batch)) node.redraw_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
+    const bool behind = view.highlight_ahead(batch);
+    if (behind || view.glowing()) node.redraw_at = std::chrono::steady_clock::now() + std::chrono::milliseconds(16);
     else node.redraw_at.reset();
 }
 

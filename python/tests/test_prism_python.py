@@ -6257,6 +6257,24 @@ def test_document_set_caret_extend_selects_from_the_last_caret():
         assert m.doc.selection == ((0, 4), (0, 8))
 
 
+def test_document_jump_to_selects_its_target_before_and_after_an_editor_shows_it():
+    class M(Model):
+        doc = prism.document("\n".join(f"line {i}" for i in range(200)))
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = M()
+    m.doc.jump_to(100, 5, end=(100, 8))
+    with prism.headless(m) as app:
+        app.wait_until(lambda: m.doc.selection == ((100, 5), (100, 8)))
+        m.doc.jump_to(20, 0)
+        app.wait_until(lambda: m.doc.caret == (20, 0))
+        assert m.doc.selection == ((20, 0), (20, 0))
+        with pytest.raises(ValueError):
+            m.doc.jump_to(5, 3, end=(5, 1))
+
+
 def test_document_hover_takes_markdown_and_ctrl_click_is_observable():
     """set_hover(fn, markdown=True) and observe_follow(): the drawing and the Ctrl+click are covered
     by the C++ editor tests; here the binding takes them and a connection comes back."""
