@@ -165,6 +165,7 @@ class TreeSource(Protocol):
             def tone(self, nid: TreeNodeId) -> str | None: ...   # the icon's colour: "error", "warning", "info", "added", "modified", "deleted", "muted"
             def checked(self, nid: TreeNodeId) -> bool | None: ...   # None: no checkbox
             def set_checked(self, nid: TreeNodeId, on: bool) -> None: ...
+            def partly_checked(self, nid: TreeNodeId) -> bool: ...   # not ticked, but some nodes under it are: a dash
             def rename(self, nid: TreeNodeId, name: str) -> bool | None: ...   # False refuses
             def actions(self, nid: TreeNodeId) -> list[str] | None: ...   # None: no buttons
             def run_action(self, nid: TreeNodeId, index: int) -> None: ...

@@ -77,6 +77,7 @@ Add any of these methods for more:
 | `std::shared_ptr<const render::Image> image(id)` | an image before the label; it wins over the glyph |
 | `std::vector<std::pair<std::string, std::string>> attributes(id)` | name and value lines in the detail pane |
 | `std::optional<bool> checked(id)` and `void set_checked(id, bool)` | a checkbox on the node |
+| `bool partly_checked(id)` | a dash in the box of a node that is not ticked, when some of what is under it is |
 | `bool rename(id, std::string_view name)` | renaming in place; return false to refuse the name |
 | `std::vector<std::string> actions(id)` and `void run_action(id, std::size_t)` | small action buttons at the row's right edge |
 | `std::optional<TreeNodeId> parent(id)` | the node above, none for a root: `reveal` and `expand` then find a node in a tree of any size (without it they give up after 4096 nodes) |

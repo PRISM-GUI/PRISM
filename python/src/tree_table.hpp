@@ -123,6 +123,13 @@ struct PythonTreeSource {
                 if (nb::hasattr(o, "set_checked")) o.attr("set_checked")(to_py_id(id), on);
             };
         }
+        if (has("partly_checked")) {
+            src.partly_checked = [held](prism::ui::TreeNodeId id) {
+                nb::gil_scoped_acquire g;
+                auto o = *held;
+                return nb::hasattr(o, "partly_checked") && nb::cast<bool>(nb::bool_(o.attr("partly_checked")(to_py_id(id))));
+            };
+        }
         if (has("parent")) {
             src.parent = [held](prism::ui::TreeNodeId id) -> std::optional<prism::ui::TreeNodeId> {
                 nb::gil_scoped_acquire g;

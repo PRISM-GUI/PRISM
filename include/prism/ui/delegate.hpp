@@ -652,20 +652,25 @@ struct Checkbox {
 };
 
 // Shared checkbox box rendering for Widget<bool> and Widget<Checkbox>
-inline void draw_check_box(DrawList& dl, X x, Y y, bool checked,
+enum class CheckMark : std::uint8_t { none, some, all };   // some: a dash, for a box standing for several
+
+inline void draw_check_box(DrawList& dl, X x, Y y, CheckMark mark,
                            const WidgetVisualState& vs, const Theme& t) {
     constexpr Width box_w{16.f};
     constexpr Height box_h{16.f};
     constexpr float border = 1.5f;
 
-    if (checked) {
+    if (mark != CheckMark::none) {
         auto fill = vs.pressed  ? t.accent_active
                   : vs.hovered  ? t.accent_hover
                   :               t.accent;
         delegate_detail::fill_gradient(dl, delegate_detail::make_rect(x, y, box_w, box_h),
                                        delegate_detail::gradient_state(t.accent_fill, fill, vs.pressed || vs.hovered),
                                        std::min(t.corner_radius, 4.f));
-        dl.text("\xe2\x9c\x93", delegate_detail::make_point(x + DX{2.f}, y + DY{1.f}), 13, t.text_on_primary);
+        if (mark == CheckMark::some)
+            dl.rounded_rect(delegate_detail::make_rect(x + DX{4.f}, y + DY{7.f}, Width{8.f}, Height{2.f}), t.text_on_primary, 1.f);
+        else
+            dl.text("\xe2\x9c\x93", delegate_detail::make_point(x + DX{2.f}, y + DY{1.f}), 13, t.text_on_primary);
     } else {
         auto fill = vs.pressed  ? t.surface_active
                   : vs.hovered  ? t.surface_hover
@@ -674,6 +679,9 @@ inline void draw_check_box(DrawList& dl, X x, Y y, bool checked,
     }
     delegate_detail::outline_box(dl, delegate_detail::make_rect(x, y, box_w, box_h),
                                  vs.hovered ? t.border_hover : t.border, border, std::min(t.corner_radius, 4.f));
+}
+inline void draw_check_box(DrawList& dl, X x, Y y, bool checked, const WidgetVisualState& vs, const Theme& t) {
+    draw_check_box(dl, x, y, checked ? CheckMark::all : CheckMark::none, vs, t);
 }
 
 inline constexpr float line_editor_pad = 4.f;

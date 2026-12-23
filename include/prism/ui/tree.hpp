@@ -45,8 +45,9 @@ struct TreeSource {
     std::function<std::shared_ptr<const Image>(TreeNodeId)> image{};
     std::function<std::vector<std::pair<std::string, std::string>>(TreeNodeId)> attributes{};
     // A checkbox on the node (nullopt: none), and what a click on it does.
-    // simplify: two states only; a parent showing "some children ticked" needs a third.
     std::function<std::optional<bool>(TreeNodeId)> checked{};
+    // A node not ticked, but some of what is under it is: its box holds a dash. A click ticks it.
+    std::function<bool(TreeNodeId)> partly_checked{};
     std::function<void(TreeNodeId, bool)> set_checked{};
     // Renames the node in place (F2, double-click); false refuses the name and keeps the editor.
     std::function<bool(TreeNodeId, std::string_view)> rename{};
@@ -100,6 +101,8 @@ TreeSource wrap_tree_storage(T& data) {
     if constexpr (requires(T& t, TreeNodeId id) { t.checked(id); t.set_checked(id, true); }) {
         src.checked = [&data](TreeNodeId id) { return data.checked(id); };
         src.set_checked = [&data](TreeNodeId id, bool on) { data.set_checked(id, on); };
+        if constexpr (requires(T& t, TreeNodeId id) { { t.partly_checked(id) } -> std::convertible_to<bool>; })
+            src.partly_checked = [&data](TreeNodeId id) { return static_cast<bool>(data.partly_checked(id)); };
     }
     if constexpr (requires(T& t, TreeNodeId id, std::string_view s) { { t.rename(id, s) } -> std::convertible_to<bool>; }) {
         src.rename = [&data](TreeNodeId id, std::string_view s) { return data.rename(id, s); };
@@ -135,6 +138,7 @@ struct TreeRow {
     std::vector<std::string> actions{};     // one-character buttons, left to right
     Tone tone = Tone::normal;               // the icon's colour
     std::string note{};                     // dimmed, after the label
+    bool partly_checked = false;            // not ticked, but something under it is: a dash in the box
 
     bool operator==(const TreeRow&) const = default;
 };
@@ -155,6 +159,7 @@ struct Widget<TreeRow> {
         a.name = r.note.empty() ? r.label : r.label + ", " + r.note;
         a.selected = r.selected;
         a.checked = r.checked;
+        if (r.partly_checked) a.name += ", partly checked";   // no third state in AccessInfo::checked
         if (r.has_children) a.expanded = r.expanded;
     }
     static constexpr Height row_h{22.f};
@@ -236,7 +241,7 @@ struct Widget<TreeRow> {
             draw_chevron(dl, Point{x + DX{4.f}, Y{row_h.raw() / 2 + 1.f}}, row.expanded, t.text_muted);
         x = x + DX{marker_slot};
         if (row.checked) {
-            draw_check_box(dl, x, Y{(row_h.raw() - box) / 2}, *row.checked, WidgetVisualState{}, t);
+            draw_check_box(dl, x, Y{(row_h.raw() - box) / 2}, row.partly_checked ? CheckMark::some : *row.checked ? CheckMark::all : CheckMark::none, WidgetVisualState{}, t);
             x = x + DX{check_slot};
         }
         if (row.image) {
@@ -324,6 +329,7 @@ inline TreeRow make_row(const TreeSource& source, TreeNodeId id, int depth,
     row.expanded = expanded.contains(id);
     row.selected = selected.contains(id);
     row.checked = source.checked ? source.checked(id) : std::nullopt;
+    row.partly_checked = row.checked == std::optional{false} && source.partly_checked && source.partly_checked(id);
     if (source.actions) row.actions = source.actions(id);
     return row;
 }

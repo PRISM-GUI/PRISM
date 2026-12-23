@@ -94,6 +94,23 @@ TEST_CASE("rows carry their checkbox state; a node without one has none") {
     CHECK_FALSE(p.ctrl.rows[2].checked.has_value());
 }
 
+TEST_CASE("a node with some of its children ticked shows a dash, and a click ticks it") {
+    Fixture f;
+    f.p.ctrl.refresh();
+    bool some = true;
+    auto source = f.p.tasks.source();
+    source.partly_checked = [&](TreeNodeId id) { return some && id > 0; };
+    CHECK(tree_detail::make_row(source, 1, 0, {}, {}).partly_checked);
+    CHECK_FALSE(tree_detail::make_row(source, 2, 0, {}, {}).partly_checked);   // ticked: that says it all
+    CHECK_FALSE(tree_detail::make_row(source, 3, 0, {}, {}).partly_checked);   // no box
+    Field<TreeRow> row{tree_detail::make_row(source, 1, 0, {}, {})};
+    AccessInfo said;
+    Widget<TreeRow>::describe(row, said);
+    CHECK(said.name == "wash, partly checked");
+    f.click(Widget<TreeRow>::check_x(row.get()) + 4.f, Fixture::row_y(0));
+    CHECK(f.p.ctrl.rows[0].checked == std::optional<bool>{true});
+}
+
 TEST_CASE("rows carry their source's actions; a node without any has none") {
     Page p;
     CHECK(p.ctrl.rows[0].actions == std::vector<std::string>{"+", "x"});
