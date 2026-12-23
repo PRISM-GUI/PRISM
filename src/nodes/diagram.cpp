@@ -56,6 +56,7 @@ GroupId Diagram::add_group(std::string title, GroupId parent, std::optional<Tidy
 
 void Diagram::link(CardId from, CardId to, int weight) {
     if (!cards_.contains(from) || !cards_.contains(to)) return;
+    roles_.reset();
     weight = std::max(weight, 1);
     const auto mine = std::ranges::find_if(links_, [&](const LinkRecord& l) { return l.by_link && l.from == from && l.to == to; });
     if (mine == links_.end())
@@ -69,6 +70,7 @@ void Diagram::link(CardId from, CardId to, int weight) {
 
 LinkId Diagram::connect(CardId from, CardId to, LinkOptions opt) {
     if (!cards_.contains(from) || !cards_.contains(to)) return 0;
+    roles_.reset();
     links_.push_back({next_link_, from, to, 1, std::move(opt), false});
     add_step({.link = next_link_, .from = from, .to = to, .text = links_.back().opt.label});
     return next_link_++;
@@ -97,6 +99,8 @@ void Diagram::copy_from(const Diagram& from) {
         steps_.push_back(std::move(step));
     }
     sequence_ = from.sequence_;
+    dependencies_ = from.dependencies_;
+    roles_.reset();
     direction_ = from.direction_;
     graph_.layout.set(graph_.layout.get() + 1);
 }
@@ -110,6 +114,26 @@ void Diagram::set_sequence(bool on) {
     if (on == sequence_) return;
     sequence_ = on;
     graph_.layout.set(graph_.layout.get() + 1);
+}
+
+void Diagram::set_dependencies(bool on) {
+    if (on == dependencies_) return;
+    dependencies_ = on;
+    roles_.reset();
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
+const std::map<LinkId, LinkRole>& Diagram::link_roles() const {
+    if (roles_) return *roles_;
+    roles_.emplace();
+    if (!dependencies_) return *roles_;
+    std::map<CardId, std::size_t> index;
+    for (const CardId id : graph_.nodes()) index.emplace(id, index.size());
+    std::vector<Dependency> uses;
+    for (const auto& l : links_) uses.push_back({index.at(l.from), index.at(l.to), l.weight});
+    const auto roles = dependency_roles(dependency_ranks(index.size(), uses), uses);
+    for (std::size_t i = 0; i < links_.size(); ++i) roles_->emplace(links_[i].id, roles[i]);
+    return *roles_;
 }
 
 void Diagram::add_note(std::string text, CardId from, CardId to, NoteSide side) {
@@ -184,6 +208,7 @@ void Diagram::clear() {
     for (const auto id : graph_.nodes()) graph_.remove(id);
     cards_.clear();
     links_.clear();
+    roles_.reset();
     groups_.clear();
     steps_.clear();
     selected_.reset();
@@ -202,6 +227,7 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
 std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
     // A folder of files that do not import each other would be one long column: a grid instead.
     TidyInput input{graph_.nodes(), tidy_links(), sizes, pinned_, direction_};
+    input.dependencies = dependencies_;
     for (const auto& [id, card] : cards_) input.group_of[id] = card.group;
     for (const auto& [id, group] : groups_) input.parent_of[id] = group.parent;
     for (const auto& [id, group] : groups_)

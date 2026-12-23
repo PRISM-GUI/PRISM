@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/core/types.hpp>
+#include <prism/nodes/dependency_order.hpp>
 #include <prism/nodes/graph.hpp>
 #include <prism/nodes/sequence.hpp>
 #include <prism/nodes/tidy.hpp>
@@ -118,6 +119,14 @@ public:
     void set_direction(TidyDirection);
     TidyDirection direction() const { return direction_; }
 
+    // A map of what uses what: tidy() cuts a circle at its lightest links, so that the heavy ones all run
+    // forward. A link that others imply (a uses b, b uses c, a uses c) is faint, one that closes a circle is in
+    // the error colour, unless its own emphasis says otherwise.
+    void set_dependencies(bool on);
+    bool dependencies() const { return dependencies_; }
+    // By link; empty when set_dependencies is off.
+    const std::map<LinkId, LinkRole>& link_roles() const;
+
     // A sequence diagram: the cards are its heads, in the order they were added, with a lifeline
     // under each; the links made by connect(), self-links too, are its messages, one row each in
     // that order, and what follows goes between them. The direction does not count. A tidy() places the heads.
@@ -131,7 +140,7 @@ public:
     void add_section(std::string title);
     void close_frame();
 
-    // The card last clicked, outlined until a link or the background is clicked or the diagram is
+    // The card last clicked, outlined, its links in full and the others faint, until a link or the background is clicked or the diagram is
     // cleared; nullopt when none. At most one of selected_card() and selected_link() is set.
     std::optional<CardId> selected_card() const { return selected_card_; }
     // The link last clicked, drawn in the accent colour until a card or the background is clicked
@@ -161,6 +170,8 @@ private:
     std::map<CardId, CardOptions> cards_;
     std::vector<LinkRecord> links_;
     std::map<GroupId, GroupRecord> groups_;
+    bool dependencies_ = false;
+    mutable std::optional<std::map<LinkId, LinkRole>> roles_;   // of the links as they are; nothing: not worked out yet
     std::vector<SequenceStep> steps_;   // what a sequence diagram shows, top to bottom
     bool sequence_ = false;
     LinkId next_link_ = 1;

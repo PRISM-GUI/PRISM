@@ -128,6 +128,18 @@ its header with the theme's error colour, `muted` veils it so it recedes. Use `f
 agent or a test found wrong, `muted` for what is deprecated or out of scope. Emphasis is paint only:
 no card moves and no tidy runs.
 
+## What uses what
+
+`set_dependencies(true)` is for a map of modules, folders or packages, where the links' weights say how much one uses
+another. Three things change:
+
+- `tidy()` cuts a circle at its lightest links. The base that everything uses goes last, however the cards were added.
+- A link that others imply is faint: `app` uses `ui`, `ui` uses `core`, so `app` to `core` tells little.
+- A link that closes a circle is in the error colour.
+
+`link_roles()` says which is which. A link's own emphasis, when it has one, wins. In every diagram, selecting a card
+makes the links it has no part in faint; there, its implied links show in full.
+
 ## Groups
 
 `add_group(title, parent)` returns a `GroupId`; give it to `CardOptions::group` and the cards of

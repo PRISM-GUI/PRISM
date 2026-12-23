@@ -590,3 +590,12 @@ TEST_CASE("a span out of all proportion is cut, not laid out") {
     CHECK(x_of(laid, 2) - x_of(laid, 1) == Approx(static_cast<float>(max_span) * 80.f + CARD_W));
     CHECK(x_of(laid, 4) == Approx(x_of(laid, 3) + CARD_W + 80.f));
 }
+
+TEST_CASE("among dependencies the base that all use goes last, even when it is named first") {
+    TidyInput input = five_cards();   // 1 is the base: it uses 3 once, and is used by all
+    input.links = {{1, 3, 1}, {2, 1, 9}, {3, 1, 30}, {4, 1, 12}, {4, 3, 5}};
+    input.dependencies = true;
+    const auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 4) < x_of(laid, 3));
+    CHECK(x_of(laid, 3) < x_of(laid, 1));
+}

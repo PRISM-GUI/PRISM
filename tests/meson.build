@@ -95,6 +95,7 @@ headless_tests = {
   'node_board' : files('test_node_board.cpp'),
   'node_snap' : files('test_node_snap.cpp'),
   'node_tidy' : files('test_node_tidy.cpp'),
+  'dependency_order' : files('test_dependency_order.cpp'),
   'diagram' : files('test_diagram.cpp'),
   'sequence' : files('test_sequence.cpp'),
   'wire_geometry' : files('test_wire_geometry.cpp'),

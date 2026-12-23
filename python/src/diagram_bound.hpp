@@ -134,6 +134,9 @@ struct PyDiagram {
     void set_link_emphasis(prism::nodes::LinkId id, const std::string& emphasis) {
         post([id, e = diagram_names::emphasis(emphasis)](prism::nodes::Diagram& g) { g.set_link_emphasis(id, e); });
     }
+    void set_dependencies(bool on) {
+        post([on](prism::nodes::Diagram& g) { g.set_dependencies(on); });
+    }
     void set_direction(const std::string& direction) {
         post([dir = diagram_names::direction(direction)](prism::nodes::Diagram& g) { g.set_direction(dir); });
     }

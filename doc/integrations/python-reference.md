@@ -340,7 +340,8 @@ and `set_link_emphasis(link, e)`. An unknown string raises `ValueError` naming t
 `add_group(title, parent=0, direction=None)` returns a group id; cards added with `group=id` are framed
 together, and groups nest; a `direction` is the way that group alone runs. `connect(..., span=2)` puts the
 target two ranks further, and `style="hidden"` makes a link that only `tidy()` sees. `set_direction("left_to_right" | "top_to_bottom")` sets the way
-`tidy()` lays the cards out. `on_link_click(callback)` calls `callback(link_id)` when a link
+`tidy()` lays the cards out. `set_dependencies(True)` is for a map of what uses what: `tidy()`
+puts what everything uses last, implied links are faint, those that close a circle are in the error colour. `on_link_click(callback)` calls `callback(link_id)` when a link
 or its label is clicked, and `selected_link()` returns that id (`None` when none). `selected_card()`
 returns the id of the card last clicked (`None` when none); a click on the background clears both.
 

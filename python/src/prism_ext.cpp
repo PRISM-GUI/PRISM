@@ -895,6 +895,9 @@ static void bind_diagram(nb::module_& m) {
              "A titled frame around the cards added with group=its id; parent nests it in another "
              "group (0: top level); direction, as set_direction()'s, is the way tidy() lays out what is "
              "inside (None: as around it). Returns its id.")
+        .def("set_dependencies", &PyDiagram::set_dependencies, nb::arg("on"),
+             "For a map of what uses what: tidy() cuts circles at their lightest links, so what everything uses goes "
+             "last; a link others imply is faint, one that closes a circle is in the error colour.")
         .def("set_direction", &PyDiagram::set_direction, nb::arg("direction"),
              "\"left_to_right\" (default) or \"top_to_bottom\": the way tidy() lays the cards out.")
         .def("set_sequence", [](PyDiagram& d, bool on) { d.post([on](prism::nodes::Diagram& g) { g.set_sequence(on); }); },

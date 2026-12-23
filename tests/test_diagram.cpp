@@ -1303,3 +1303,72 @@ TEST_CASE("a link goes round the frame of a group that holds neither of its ends
     for (const auto& p : wires[0].points) CHECK_FALSE(strictly_in(*frame, p));
     CHECK(strictly_in(*frame, wires[1].points[wires[1].points.size() - 2]));   // its own target's group is no obstacle
 }
+
+namespace {
+struct Uses {
+    nodes::Diagram diagram;
+    nodes::CardId app = diagram.add({.title = "app", .at = P(20, 20)});
+    nodes::CardId core = diagram.add({.title = "core", .at = P(300, 120)});
+    nodes::CardId ui = diagram.add({.title = "ui", .at = P(300, 260)});
+    Uses() {
+        diagram.set_dependencies(true);
+        diagram.link(app, ui, 5);
+        diagram.link(ui, core, 9);
+        diagram.link(app, core, 7);   // through ui already
+        diagram.link(core, app, 1);   // closes a circle
+    }
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(diagram); }
+};
+}
+
+TEST_CASE("in a map of dependencies an implied link is faint, one that closes a circle in the error colour") {
+    using nodes::LinkRole;
+    Uses m;
+    const auto role = [&](nodes::CardId a, nodes::CardId b) { return m.diagram.link_roles().at(m.diagram.links_between(a, b).front()); };
+    CHECK(role(m.app, m.ui) == LinkRole::needed);
+    CHECK(role(m.app, m.core) == LinkRole::implied);
+    CHECK(role(m.core, m.app) == LinkRole::backward);
+    WidgetTree tree{m};
+    const auto count = [&](Color c) {
+        const auto snap = tree.build_snapshot(800, 600, 1);
+        std::size_t n = 0;
+        for (auto& dl : snap->draw_lists)
+            for (auto& cmd : dl->commands)
+                if (auto* line = std::get_if<render::Polyline>(&cmd); line && line->color == c) ++n;
+        return n;
+    };
+    CHECK(count(tree.theme().error) == 1);
+    CHECK(count(tree.theme().node_wires[0]) == 2);
+    float faint = 0.f, least = 1e9f;   // the implied link weighs more than app to ui, and is drawn thinner
+    const auto drawn = tree.build_snapshot(800, 600, 2);
+    for (auto& dl : drawn->draw_lists)
+        for (auto& cmd : dl->commands)
+            if (auto* line = std::get_if<render::Polyline>(&cmd)) {
+                if (line->color == tree.theme().node_wires[0]) least = std::min(least, line->thickness);
+                else if (line->color != tree.theme().error) faint = std::max(faint, line->thickness);
+            }
+    CHECK(faint > 0.f);
+    CHECK(faint < least);
+    m.diagram.link(m.ui, m.app, 40);   // now the heavy way round
+    CHECK(role(m.app, m.ui) == LinkRole::backward);
+    m.diagram.set_dependencies(false);
+    CHECK(m.diagram.link_roles().empty());
+}
+
+TEST_CASE("with a card selected the links it has no part in are faint") {
+    Fixture f;
+    f.m.diagram.link(f.m.main, f.m.parse);
+    f.m.diagram.link(f.m.load, f.m.run);
+    f.frame();
+    const auto strong = [&] {
+        std::size_t n = 0;
+        for (auto& line : f.all<render::Polyline>())
+            if (line.color == f.tree.theme().node_wires[0]) ++n;
+        return n;
+    };
+    CHECK(strong() == 2);
+    f.click(f.on_title("main"));
+    CHECK(strong() == 1);
+    f.click(P(500, 500));
+    CHECK(strong() == 2);
+}

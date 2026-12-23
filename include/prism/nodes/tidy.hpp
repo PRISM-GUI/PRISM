@@ -32,7 +32,7 @@ inline constexpr int max_span = 64;   // each column a link skips costs room and
 
 struct TidyLink {
     NodeId from, to;
-    int weight = 1;   // how thick the board draws the link; the layout ignores it
+    int weight = 1;   // how thick the board draws the link; the layout ignores it, but among dependencies
     int span = 1;     // the least number of columns from `from` to `to`, from 1 to max_span
 };
 
@@ -53,6 +53,9 @@ struct TidyInput {
     std::map<NodeId, GroupId> group_of = {};
     std::map<GroupId, GroupId> parent_of = {};
     std::map<GroupId, TidyDirection> direction_of = {};   // a group left out runs as what holds it does
+    // The links say what uses what (dependency_order.hpp): a circle is cut where the links weigh the least,
+    // not where the search met it, and a link the others imply moves no card.
+    bool dependencies = false;
 };
 
 // Where each node of `input` goes, as `tidy_layout(graph, ...)` below, except that self-links are

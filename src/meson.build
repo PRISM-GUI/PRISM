@@ -80,6 +80,7 @@ prism_lib_sources = [
   'nodes/wire_route.cpp',
   'nodes/back_route.cpp',
   'nodes/diagram.cpp',
+  'nodes/dependency_order.cpp',
   'nodes/sequence.cpp',
   'delegates/color_delegates.cpp',
   'delegates/date_delegates.cpp',

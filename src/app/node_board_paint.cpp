@@ -584,6 +584,20 @@ std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, c
     return out;
 }
 
+// How a link stands out: with a card selected, those it does not touch are faint; else as its own emphasis says,
+// or its part in a map of dependencies.
+nodes::Emphasis shown_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l) {
+    using nodes::Emphasis, nodes::LinkRole;
+    const auto selected = diagram.selected_card();
+    const bool touches = selected && (l.from == *selected || l.to == *selected);
+    if (selected && !touches) return Emphasis::muted;
+    if (l.opt.emphasis != Emphasis::normal) return l.opt.emphasis;
+    const auto role = diagram.link_roles().find(l.id);
+    if (role == diagram.link_roles().end()) return Emphasis::normal;
+    if (role->second == LinkRole::backward) return Emphasis::flagged;
+    return role->second == LinkRole::implied && !touches ? Emphasis::muted : Emphasis::normal;
+}
+
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
 std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
     const auto* measurer = parts.tree->theme().measurer;
@@ -598,6 +612,12 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
     std::vector<nodes::LinkRecord> links;
     std::ranges::copy_if(nodes::DiagramBoard::links(*parts.diagram), std::back_inserter(links),
                          [](const nodes::LinkRecord& l) { return l.opt.style != nodes::LinkStyle::hidden; });
+    for (auto& l : links) {
+        const bool own = l.opt.emphasis == nodes::Emphasis::muted;
+        l.opt.emphasis = shown_emphasis(*parts.diagram, l);
+        // On a map of dependencies most links are faint: thin too, or their weights hide those that count.
+        if (parts.diagram->dependencies() && !own && l.opt.emphasis == nodes::Emphasis::muted) l.weight = 1;
+    }
     const auto axis_of = [&](const nodes::LinkRecord& l) {
         const auto direction = nodes::DiagramBoard::direction_between(*parts.diagram, l.from, l.to);
         return direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal;
@@ -654,7 +674,9 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     draw_sequence_back(dl, sequence, scale, t);
     const auto runs = link_runs(parts, rect_of, scale);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
-    for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
+    for (const bool faint : {true, false})   // what stands out goes over what does not
+        for (const auto& run : runs)
+            if ((run.opt.emphasis == nodes::Emphasis::muted) == faint) draw_link(dl, run, run.id == selected, scale, t);
     draw_group_titles(dl, nodes::DiagramBoard::groups(*parts.diagram), frames, scale, t);
     for (const auto& run : runs)
         if (!run.opt.label.empty()) draw_label(dl, run, scale, t, label_text_color(run.opt.emphasis, t));

@@ -1,3 +1,4 @@
+#include <prism/nodes/dependency_order.hpp>
 #include <prism/nodes/tidy.hpp>
 
 #include <algorithm>
@@ -84,22 +85,37 @@ Neighbours without_cycles(const Neighbours& outs) {
     return out;
 }
 
+// The links that run forward and that no others imply, and those cut from a circle turned around.
+Neighbours by_dependency(std::size_t count, const std::vector<Dependency>& links) {
+    const auto ranks = dependency_ranks(count, links);
+    const auto roles = dependency_roles(ranks, links);
+    Neighbours out(count);
+    for (std::size_t i = 0; i < links.size(); ++i) {
+        const auto& [from, to, weight] = links[i];
+        if (roles[i] == LinkRole::needed) out[from].push_back(to);
+        if (roles[i] == LinkRole::backward) out[to].push_back(from);
+    }
+    return out;
+}
+
 Wiring read(const TidyInput& input) {
     std::map<NodeId, std::size_t> index;
     for (std::size_t i = 0; i < input.nodes.size(); ++i) index[input.nodes[i]] = i;
 
     Wiring out;
     Neighbours outs(input.nodes.size());
+    std::vector<Dependency> uses;
     for (const TidyLink& link : input.links) {
         const auto from = index.find(link.from);
         const auto to = index.find(link.to);
         if (from == index.end() || to == index.end() || link.from == link.to) continue;
         outs[from->second].push_back(to->second);
+        uses.push_back({from->second, to->second, link.weight});
         if (link.span <= 1) continue;
         auto& span = out.spans[std::minmax(from->second, to->second)];
         span = std::max(span, static_cast<std::size_t>(std::min(link.span, max_span)));
     }
-    out.outs = without_cycles(outs);
+    out.outs = input.dependencies ? by_dependency(input.nodes.size(), uses) : without_cycles(outs);
     out.ins = reversed(out.outs);
     return out;
 }
@@ -560,7 +576,7 @@ Block block_of(const Scope& scope, GroupId level, TidyDirection direction) {
     const std::vector<NodeId> members = members_of(scope, level);
     const std::map<NodeId, Block> children = child_blocks(scope, members, direction);
     const std::map<NodeId, core::Size> sizes = member_sizes(scope, members, children);
-    TidyInput flat{.nodes = members, .links = lift_links(scope, level), .sizes = sizes, .direction = direction};
+    TidyInput flat{.nodes = members, .links = lift_links(scope, level), .sizes = sizes, .direction = direction, .dependencies = scope.input.dependencies};
     for (const auto& [card, column] : scope.input.pinned_column)
         if (sizes.contains(card)) flat.pinned_column[card] = column;
     const auto placed = flat_layout(flat, scope.spacing);
