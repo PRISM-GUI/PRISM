@@ -226,6 +226,7 @@ struct BoundWidgetValue {
     V (*read)(const S&) = nullptr;
     void (*write)(S&, const V&) = nullptr;
     void (*check)(const S&, const V&) = nullptr;
+    bool counts_clicks = false;   // observers hear of a new count only: a new text is no click
     V get() const {
         if (!field) throw nb::value_error("handle is not bound to a Model");
         Field<S>* p = field;
@@ -257,8 +258,13 @@ struct BoundWidgetValue {
     Connection observe(nb::callable cb) {
         if (!field) throw nb::value_error("observe(): handle is not bound to a Model");
         auto owner_copy = owner;
-        auto r = read;
-        auto conn = field->on_change().connect([wc = WeakCallback(cb), r](const S& s) { wc(r(s)); });
+        auto conn = field->on_change().connect(
+            [wc = WeakCallback(cb), r = read, counts = counts_clicks, last = std::make_shared<V>(get())](const S& s) {
+                auto v = r(s);
+                if (counts && v == *last) return;
+                *last = v;
+                wc(v);
+            });
         if (owner_copy) conn.keep_alive(owner_copy);
         return conn;
     }
@@ -456,6 +462,7 @@ inline BoundButton make_bound_button(std::shared_ptr<SlotBase> owner, Field<Butt
     h.owner = std::move(owner);
     h.field = f;
     h.read = [](const Button& b) { return static_cast<std::int64_t>(b.click_count); };
+    h.counts_clicks = true;
     h.write = [](Button& b, const std::int64_t& v) { b.click_count = static_cast<std::uint64_t>(std::max<std::int64_t>(0, v)); };
     return h;
 }
@@ -522,6 +529,7 @@ inline BoundLink make_bound_link(std::shared_ptr<SlotBase> owner, Field<Link>* f
     h.owner = std::move(owner);
     h.field = f;
     h.read = [](const Link& l) { return static_cast<std::int64_t>(l.click_count); };
+    h.counts_clicks = true;
     h.write = [](Link& l, const std::int64_t& v) { l.click_count = static_cast<std::uint64_t>(std::max<std::int64_t>(0, v)); };
     return h;
 }

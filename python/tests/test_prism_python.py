@@ -2853,6 +2853,23 @@ def test_a_button_can_stop_standing_out():
     assert m.go.primary is False
 
 
+def test_changing_a_button_or_a_link_is_no_click():
+    class M(Model):
+        go = prism.button("Go")
+        more = prism.link("More", "https://a.example")
+
+    m, clicks = M(), []
+    m.go.observe(clicks.append)
+    m.more.observe(clicks.append)
+    m.go.text = "Go (3)"
+    m.go.primary = False
+    m.more.url = "https://b.example"
+    assert clicks == []
+    m.go.value += 1
+    m.more.value += 1
+    assert clicks == [1, 1]
+
+
 def test_a_tree_source_says_a_rows_note_and_tone():
     class Files(prism.TreeSource):
         tones = ["modified"]
