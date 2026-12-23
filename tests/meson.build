@@ -99,6 +99,7 @@ headless_tests = {
   'sequence' : files('test_sequence.cpp'),
   'wire_geometry' : files('test_wire_geometry.cpp'),
   'wire_route' : files('test_wire_route.cpp'),
+  'back_route' : files('test_back_route.cpp'),
   'derived' : files('test_derived.cpp'),
   'derived_sources' : files('test_derived_sources.cpp'),
   'derived_tracking' : files('test_derived_tracking.cpp'),

@@ -2,6 +2,7 @@
 
 #include <numbers>
 #include <prism/app/widget_tree.hpp>
+#include <prism/nodes/back_route.hpp>
 #include <prism/nodes/wire_geometry.hpp>
 #include <prism/nodes/wire_route.hpp>
 #include <prism/ui/text_metrics.hpp>
@@ -13,6 +14,7 @@
 #include <iterator>
 #include <limits>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace prism::app::node_board_detail {
@@ -161,7 +163,8 @@ struct LinkRun {
     std::size_t rank, siblings;   // among the links of the same pair, in link order
     std::vector<core::Point> path;   // drawn, labelled and hit: round the cards between its ends
     std::vector<core::Rect> around;  // the other cards, which its label keeps off
-    bool label_beside = false;       // the label goes right of the path's furthest point
+    std::optional<core::Point> label_at{};   // where its label goes, beside; else along the path
+    bool label_before = false;       // on the left of label_at, or above it
 };
 
 bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
@@ -187,19 +190,16 @@ std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& re
 
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
 // (bottom to top when top_to_bottom), spread along each edge as `spread` says, round the other cards
-// (routed_wire). A link to a card with no rect, or to its own, is left out.
+// (routed_wire). A link to a card with no rect, or one that goes back (loop_runs), is left out.
 // simplify: every link ranks against its card's other links and is routed against every card on
 // every paint (and every link click), O(links * (links + cards)) with a list of the other cards
 // per link; a call graph of tens of cards is nothing, but hundreds want the ends and routes kept
 // until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::TidyDirection direction,
-                               float scale) {
-    const auto axis = direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
-                                                                      : nodes::WireAxis::horizontal;
+                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::WireAxis axis, float scale) {
     std::vector<nodes::LinkRecord> kept;
     std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
-        return l.from != l.to && rects.contains(l.from) && rects.contains(l.to);
+        return rects.contains(l.from) && rects.contains(l.to) && !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis);
     });
     std::vector<LinkRun> out;
     std::vector<core::Rect> taken;   // the lanes of the links routed so far: the next one runs beside them
@@ -387,13 +387,16 @@ bool rects_overlap(const core::Rect& a, const core::Rect& b) {
            a.origin.y.raw() < b.origin.y.raw() + b.extent.h.raw() && b.origin.y.raw() < a.origin.y.raw() + a.extent.h.raw();
 }
 
+core::Size label_size(const std::string& label, float scale, const ui::TextMeasurer* measurer) {
+    const float size = label_text_size * scale;
+    return {core::Width{ui::text_width(measurer, label, size) + 2.f * label_pad_x * scale},
+            core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
+}
+
 // A pill on its usual side moves to the other when it would cover a card the link goes round.
 core::Rect label_rect(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
-    const float size = label_text_size * scale;
-    const core::Size box{core::Width{ui::text_width(measurer, run.opt.label, size) + 2.f * label_pad_x * scale},
-                         core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
-    if (run.label_beside)
-        return pill_beside(lerp(run.path[1], run.path[2], 0.5f), box, label_gap * scale, true, false);
+    const core::Size box = label_size(run.opt.label, scale, measurer);
+    if (run.label_at) return pill_beside(*run.label_at, box, label_gap * scale, run.axis == nodes::WireAxis::vertical, run.label_before);
     const core::Point at = along(run.path, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
     const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
     const bool first_half = 2 * run.rank < run.siblings;
@@ -435,23 +438,59 @@ void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float sc
     draw_head(dl, curve, scale, width, run.opt.head, color, t);
 }
 
+constexpr float loop_gap = 16.f;   // from a card to a loop's lane, at zoom 1
+
+// The links that go back, and those of connect() from a card to itself (link() keeps a recursion undrawn).
+std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, const std::map<nodes::NodeId, core::Rect>& rects,
+                               nodes::WireAxis axis, float scale, const ui::TextMeasurer* measurer) {
+    std::vector<core::Rect> cards;
+    std::map<nodes::NodeId, std::size_t> place;
+    for (const auto& [id, r] : rects) {
+        place.emplace(id, cards.size());
+        cards.push_back(r);
+    }
+    std::vector<nodes::LinkRecord> kept;
+    std::vector<nodes::BackLink> loops;
+    for (const auto& l : links) {
+        if (!rects.contains(l.from) || !rects.contains(l.to) || (l.by_link && l.from == l.to)) continue;
+        if (!nodes::goes_back(rects.at(l.from), rects.at(l.to), axis)) continue;
+        const auto size = label_size(l.opt.label, scale, measurer);
+        const float room = l.opt.label.empty() ? 0.f : axis == nodes::WireAxis::vertical ? size.w.raw() : size.h.raw();
+        kept.push_back(l);
+        loops.push_back({place.at(l.from), place.at(l.to), room});
+    }
+    auto routes = nodes::back_routes(loops, cards, axis, loop_gap * scale);
+    std::vector<LinkRun> out;
+    for (std::size_t i = 0; i < kept.size(); ++i) {
+        const auto &l = kept[i];
+        const core::Point from = routes[i].path.front(), to = routes[i].path.back();
+        out.push_back({l.id, from, to, l.weight, l.opt, axis, 0, 1, std::move(routes[i].path), {}, routes[i].middle, routes[i].before});
+    }
+    return out;
+}
+
 // A sequence diagram's messages, drawn and hit as links are.
 std::vector<LinkRun> message_runs(const SequenceShape& shape, const nodes::Diagram& diagram) {
     std::vector<LinkRun> out;
     for (const auto& m : shape.messages)
-        out.push_back({m.link, m.path.front(), m.path.back(), 1, diagram.link_options(m.link), nodes::WireAxis::horizontal, 0, 1, m.path, {}, m.self});
+        out.push_back({m.link, m.path.front(), m.path.back(), 1, diagram.link_options(m.link), m.self ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal, 0, 1, m.path, {},
+                       m.self ? std::optional{lerp(m.path[1], m.path[2], 0.5f)} : std::nullopt});
     return out;
 }
 
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
-std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of) {
-    if (parts.diagram->sequence())
-        return message_runs(sequence_shape(parts, rect_of, parts.graph->view().zoom, parts.tree->theme().measurer), *parts.diagram);
+std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+    const auto* measurer = parts.tree->theme().measurer;
+    if (parts.diagram->sequence()) return message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    return link_ends(nodes::DiagramBoard::links(*parts.diagram), rects, nodes::DiagramBoard::direction(*parts.diagram),
-                     parts.graph->view().zoom);
+    const auto& links = nodes::DiagramBoard::links(*parts.diagram);
+    const auto axis = nodes::DiagramBoard::direction(*parts.diagram) == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
+                                                                                                         : nodes::WireAxis::horizontal;
+    auto out = link_ends(links, rects, axis, scale);
+    std::ranges::move(loop_runs(links, rects, axis, scale, measurer), std::back_inserter(out));
+    return out;
 }
 
 constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
@@ -533,7 +572,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     draw_group_frames(dl, frames, scale, t);
     const auto sequence = parts.diagram->sequence() ? sequence_shape(parts, rect_of, scale, t.measurer) : SequenceShape{};
     draw_sequence_back(dl, sequence, scale, t);
-    const auto runs = link_runs(parts, rect_of);
+    const auto runs = link_runs(parts, rect_of, scale);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
     draw_group_titles(dl, nodes::DiagramBoard::groups(*parts.diagram), frames, scale, t);
@@ -557,6 +596,10 @@ std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std
     for (const auto& [id, frame] : group_frames(parts, rect_of, 1.f, parts.tree->theme().measurer)) out.push_back(frame);
     if (parts.diagram->sequence())
         std::ranges::copy(sequence_rects(sequence_shape(parts, rect_of, 1.f, parts.tree->theme().measurer)), std::back_inserter(out));
+    for (const auto& run : link_runs(parts, rect_of, 1.f)) {   // a loop's lane and its label lie outside the cards
+        std::ranges::transform(run.path, std::back_inserter(out), [](core::Point p) { return core::Rect{p, {}}; });
+        if (!run.opt.label.empty()) out.push_back(label_rect(run, 1.f, parts.tree->theme().measurer));
+    }
     return out;
 }
 
@@ -573,8 +616,8 @@ float distance_to_path(const std::vector<core::Point>& path, core::Point p) {
 
 // A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
-    const auto runs = link_runs(parts, rect_of);
     const float scale = parts.graph->view().zoom;
+    const auto runs = link_runs(parts, rect_of, scale);
     for (const auto& run : runs)
         if (!run.opt.label.empty() && label_rect(run, scale, parts.tree->theme().measurer).contains(p)) return run.id;
     std::optional<nodes::LinkId> best;

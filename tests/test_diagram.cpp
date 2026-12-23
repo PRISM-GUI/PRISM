@@ -169,6 +169,34 @@ TEST_CASE("a self-link is kept and not drawn") {
     CHECK(f.all<prism::render::Polyline>().empty());
 }
 
+TEST_CASE("a link of connect() from a card to itself, and one that goes back, run beside the cards") {
+    Fixture f;
+    f.m.diagram.connect(f.m.load, f.m.load, {.label = "retry"});
+    f.m.diagram.connect(f.m.run, f.m.main, {.label = "again"});
+    f.frame();
+    CHECK(f.all<prism::render::Polyline>().size() == 2);
+    const Point load = *f.text_at("load"), run = *f.text_at("run");
+    CHECK(f.text_at("retry")->y > load.y);
+    CHECK(f.text_at("again")->y > run.y);
+    std::optional<nodes::LinkId> pressed;
+    f.m.diagram.on_link_click = [&](nodes::LinkId id) { pressed = id; };
+    f.click(f.on_title("again"));
+    CHECK(pressed == f.m.diagram.links_between(f.m.run, f.m.main).front());
+}
+
+TEST_CASE("a fit shows a loop's lane and its label") {
+    Fixture f;
+    f.m.diagram.connect(f.m.run, f.m.main, {.label = "again"});
+    f.m.diagram.request_fit();
+    for (int i = 0; i < 5; ++i) f.frame();
+    const auto at = f.text_at("again");
+    REQUIRE(at);
+    CHECK(at->y.raw() > 0.f);
+    CHECK(at->y.raw() < 600.f);
+    for (const auto& w : f.all<prism::render::Polyline>())
+        for (const Point p : w.points) CHECK((p.y.raw() > 0.f && p.y.raw() < 600.f));
+}
+
 TEST_CASE("a click on a card calls on_click with its id; a double click calls on_activate") {
     Fixture f;
     f.click(f.on_title("parse"));
@@ -852,15 +880,15 @@ TEST_CASE("clear inside on_link_click does not touch the gone link") {
 TEST_CASE("in top_to_bottom a link leaves the bottom edge and its arrowhead tip is on the target's top edge") {
     Fixture f;
     f.m.diagram.set_direction(prism::nodes::TidyDirection::top_to_bottom);
-    f.m.diagram.link(f.m.main, f.m.parse);
+    f.m.diagram.link(f.m.main, f.m.load);
     f.frame();
     const auto wires = f.all<prism::render::Polyline>();
     REQUIRE(wires.size() == 1);
     const Point start = wires[0].points.front(), end = wires[0].points.back();
-    const Point main_title = *f.text_at("main"), parse_title = *f.text_at("parse");
+    const Point main_title = *f.text_at("main"), load_title = *f.text_at("load");
     CHECK(start.y.raw() > main_title.y.raw());                        // under the header: the card's bottom edge
-    CHECK(end.y.raw() < parse_title.y.raw());                         // above the header: the card's top edge
-    CHECK(end.y.raw() > parse_title.y.raw() - 40.f);
+    CHECK(end.y.raw() < load_title.y.raw());                         // above the header: the card's top edge
+    CHECK(end.y.raw() > load_title.y.raw() - 40.f);
     const auto heads = f.all<FilledPolygon>();
     REQUIRE(heads.size() == 1);
     CHECK(heads[0].points[0].x.raw() == doctest::Approx(end.x.raw()));

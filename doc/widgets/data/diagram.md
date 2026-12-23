@@ -25,8 +25,10 @@ still shows which way it points. When several links meet at one card they arrive
 edge, ordered by the height of the card at their other end. A link that would cross another card
 goes round it, through the nearest gap of that card's column, and its label keeps off the card,
 so a link never seems to pass through a card it does not join. This holds after a card is moved
-by hand too: the route is worked out each time the board is drawn. A link from a card to itself, a
-recursion, is kept but not drawn; a link naming an unknown card is ignored.
+by hand too: the route is worked out each time the board is drawn. A link that goes back, to a card on
+its left or in its own column, runs along a lane under the cards instead (on their right when top to bottom), and
+loops within loops take lanes side by side. A `link()` from a card to itself, a
+recursion, is kept but not drawn, while a `connect()` draws it as a small loop; a link naming an unknown card is ignored.
 
 ```cpp
 struct CallGraph {
