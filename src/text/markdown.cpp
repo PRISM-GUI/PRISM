@@ -23,22 +23,47 @@ std::string literal(cmark_node* n) {
     return s ? s : "";
 }
 
+// Calls `take` on what is below `n`, in order, without recursion: a document nests as deep as it likes.
+// True from it: nothing below that one.
+void each_below(cmark_node* n, auto take) {
+    std::unique_ptr<cmark_iter, decltype(&cmark_iter_free)> it{cmark_iter_new(n), &cmark_iter_free};
+    for (auto event = cmark_iter_next(it.get()); event != CMARK_EVENT_DONE; event = cmark_iter_next(it.get())) {
+        cmark_node* c = cmark_iter_get_node(it.get());
+        if (event == CMARK_EVENT_ENTER && c != n && take(c) && cmark_node_first_child(c))
+            cmark_iter_reset(it.get(), c, CMARK_EVENT_EXIT);
+    }
+}
+
+// Appends a node that holds no other. False for one that does.
+bool words(cmark_node* c, Block& b, html::Styles& styles) {
+    const std::size_t from = b.text.size();
+    switch (cmark_node_get_type(c)) {
+    case CMARK_NODE_TEXT: b.text += literal(c); return true;
+    case CMARK_NODE_HTML_INLINE: html::inline_tag(literal(c), b, styles); return true;
+    case CMARK_NODE_SOFTBREAK: b.text += ' '; return true;
+    case CMARK_NODE_LINEBREAK: b.text += '\n'; return true;
+    case CMARK_NODE_FOOTNOTE_REFERENCE: b.text += "[" + literal(c) + "]"; return true;
+    case CMARK_NODE_CODE: b.text += literal(c); html::mark(b, from, Style::code); return true;
+    default: return false;
+    }
+}
+
+void words_below(cmark_node* n, Block& b, html::Styles& styles) {
+    each_below(n, [&](cmark_node* c) { return words(c, b, styles); });
+}
+
 // The inline content of `n` appended to the block: its text, and its styles as spans. A line break is
 // a '\n': html::Page makes a block of each line.
 void inlines(cmark_node* n, Block& b, html::Styles& styles, std::size_t depth = 0) {
+    if (depth > html::deepest) return words_below(n, b, styles);
     const auto within = [&](cmark_node* c, std::size_t from, Style s, std::string target = {}) {
         inlines(c, b, styles, depth + 1);
-        if (depth < html::deepest) html::mark(b, from, s, std::move(target));
+        html::mark(b, from, s, std::move(target));
     };
     for (cmark_node* c = cmark_node_first_child(n); c; c = cmark_node_next(c)) {
+        if (words(c, b, styles)) continue;
         const std::size_t from = b.text.size();
         switch (cmark_node_get_type(c)) {
-        case CMARK_NODE_TEXT: b.text += literal(c); break;
-        case CMARK_NODE_HTML_INLINE: html::inline_tag(literal(c), b, styles); break;
-        case CMARK_NODE_SOFTBREAK: b.text += ' '; break;
-        case CMARK_NODE_LINEBREAK: b.text += '\n'; break;
-        case CMARK_NODE_FOOTNOTE_REFERENCE: b.text += "[" + literal(c) + "]"; break;
-        case CMARK_NODE_CODE: b.text += literal(c); html::mark(b, from, Style::code); break;
         case CMARK_NODE_EMPH: within(c, from, Style::emphasis); break;
         case CMARK_NODE_STRONG: within(c, from, Style::strong); break;
         case CMARK_NODE_LINK: within(c, from, Style::link, cmark_node_get_url(c)); break;
@@ -76,12 +101,26 @@ std::pair<std::size_t, std::string> alert(std::string_view text) {
 struct Walker {
     html::Page page;
     int footnotes = 0;
+    std::size_t depth = 0;
 
+    // Quotes and lists one in the other; past `deepest`, their blocks alone.
     void children(cmark_node* n, Place place) {
+        if (depth >= html::deepest) {
+            each_below(n, [&](cmark_node* c) {
+                const auto type = cmark_node_get_type(c);
+                const bool holds = type == CMARK_NODE_BLOCK_QUOTE || type == CMARK_NODE_LIST || type == CMARK_NODE_ITEM
+                                || type_name(c) == "tasklist";
+                if (!holds) block(c, place);
+                return !holds;
+            });
+            return;
+        }
+        ++depth;
         for (cmark_node* c = cmark_node_first_child(n); c; c = cmark_node_next(c)) {
             block(c, place);
             place.marker.clear();   // only the first block of an item carries its marker
         }
+        --depth;
     }
 
     void block(cmark_node* n, const Place& place) {

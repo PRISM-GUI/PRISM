@@ -241,6 +241,25 @@ TEST_CASE("a hostile document costs time and memory in proportion to its size") 
     CHECK(weight(times(2'000, "*a **b ") + times(5'000, "c\\\n") + times(2'000, "d** e*")) < 20'000'000);
 }
 
+TEST_CASE("a document nested deeper than any stack is read") {
+    constexpr int levels = 100'000;
+    std::string emphasis;
+    for (int i = 0; i < levels / 2; ++i) emphasis += "*a **b ";
+    emphasis += "end";
+    for (int i = 0; i < levels / 2; ++i) emphasis += "** *";
+    const auto text = markdown(emphasis);
+    REQUIRE(text.size() == 1);
+    CHECK(text[0].text.contains("end"));
+    const auto links = markdown(times(20'000, "![") + "deep" + times(20'000, "](x)"));
+    CHECK(links[0].text == "deep");
+    const auto quotes = markdown(times(5'000, "> ") + "deep");
+    REQUIRE(quotes.size() == 1);
+    CHECK(quotes[0].text == "deep");
+    CHECK(quotes[0].kind == BlockKind::quote);
+    const auto lists = markdown(times(2'000, "- ") + "deep");
+    CHECK(lists[lists.size() - 1].text.ends_with("deep"));   // cmark nests lists to a depth, the rest is text
+}
+
 TEST_CASE("a tag opened twice, and a link opened in another") {
     auto doc = markdown("<b>a <b>b</b> c</b> d <a href=\"x\">e <a href=\"y\">f</a>");
     CHECK(std::ranges::contains(doc[0].spans, Span{0, 5, Style::strong}));   // "a b c"
