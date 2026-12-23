@@ -210,24 +210,33 @@ inline DragRole dock_outer_role(DockState& state, Field<DockLayout>& layout) {
             .claims = [](DropPlace at) { return dock_edge_zone(at).has_value() || dock_side_bar_zone(at).has_value(); }};
 }
 
+// The places in `names` of the panels that have news.
+inline std::vector<std::size_t> news_among(const DockLayout& layout, const std::vector<std::string>& names) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (std::ranges::contains(layout.news, names[i])) out.push_back(i);
+    return out;
+}
+
 // A group: its panels as tabs, every group a lone panel too, since a tab is what the user drags
 // to move a panel. A panel is kept under the dock and its name, so a moved one keeps its widgets;
 // a tab let go outside the window floats its panel.
 inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& node) {
-    auto& bar = where.state.tabs.emplace_back(TabBar<>{.selected = node.active});
+    auto& bar = where.state.tabs.emplace_back(TabBar<>{.selected = node.active, .news = news_among(fitted(where.layout.get(), where.state.names), node.panels)});
     auto names = node.panels;
     where.state.links.push_back(bar.on_change().connect([where, names](const TabBar<>& b) {
+        auto now = fitted(where.layout.get(), where.state.names);
+        if (node_at(now.root, where.path).active == b.selected) return;   // its dots only
         where.write_back([&](DockNode& n) { n.active = b.selected; });
         if (where.state.shown && b.selected < names.size()) where.state.shown(names[b.selected]);
     }));
     // The app shows a panel (the layout's active tab changed, not its structure): the tabs follow.
-    where.state.links.push_back(where.layout.on_change().connect([&bar, where](const DockLayout& l) {
+    where.state.links.push_back(where.layout.on_change().connect([&bar, where, names](const DockLayout& l) {
         auto fit = fitted(l, where.state.names);
         if (!same_structure(fit.root, where.state.built)) return;   // rebuilt next frame anyway
         auto active = node_at(fit.root, where.path).active;
-        if (bar.get().selected == active) return;
-        auto b = bar.get();
-        b.selected = active;
+        TabBar<> b{.selected = active, .news = news_among(fit, names)};
+        if (bar.get() == b) return;
         bar.set(b);
     }));
     const void* dock_id = &where.state;
@@ -473,7 +482,7 @@ inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, s
         titles.push_back(panel(where.panels, name).title);
         icons.push_back(panel(where.panels, name).icon);
     }
-    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get())});
+    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get()), .news = news_among(fitted(layout.get(), state.names), names)});
     auto open = [&state, &layout](std::string name) {
         auto l = fitted(layout.get(), state.names);
         if (l.auto_open == name) return;
@@ -485,10 +494,11 @@ inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, s
         if (b.open) open(names[*b.open]);
         else if (mine) open({});   // its own tab closed it (not a hover, nor another side's panel)
     }));
-    state.links.push_back(layout.on_change().connect([&bar, open_of](const DockLayout& l) {
-        if (bar.get().open == open_of(l)) return;
+    state.links.push_back(layout.on_change().connect([&bar, &state, names, open_of](const DockLayout& l) {
         auto b = bar.get();
         b.open = open_of(l);
+        b.news = news_among(fitted(l, state.names), names);
+        if (bar.get() == b) return;
         bar.set(std::move(b));
     }));
     state.side_bar_ids.push_back(vb.rests([&bar, names, open] {

@@ -44,6 +44,10 @@ struct PlatformServices {
     // For what the app cannot show in its own window (it may block the platform's UI thread
     // while it is open, as native message boxes do).
     virtual void show_message(WindowId parent, MessageKind kind, std::string title, std::string text) = 0;
+    // The window's icon blinks (Linux, Windows) or bounces (macOS) until the user comes to it.
+    virtual void request_attention(WindowId window) { (void) window; }
+    // Whether one of the app's windows is the one the user works in. Any thread.
+    virtual bool in_front() const { return true; }
     // Whether the system has a menu bar of its own for the window's menus (vb.menu_bar), and
     // what it shows while `window` has the focus.
     virtual bool has_menu_bar() const { return false; }

@@ -19,6 +19,7 @@ struct SideBar {
     DockSide side = DockSide::Left;
     std::optional<std::size_t> open{};      // the tab whose panel is shown
     std::optional<std::size_t> hovered{};   // the tab under the pointer
+    std::vector<std::size_t> news{};        // the tabs with a dot: their panel has something unseen
     bool operator==(const SideBar&) const = default;
 };
 

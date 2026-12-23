@@ -134,6 +134,31 @@ TEST_CASE("show_message reaches the platform") {
     CHECK(services.messages == std::vector<std::string>{"Could not save"});
 }
 
+TEST_CASE("the app asks for attention, and knows whether it is in front") {
+    struct Services final : PlatformServices {
+        int asked = 0;
+        void show_file_dialog(WindowId, FileDialog, std::function<void(FileDialogResult)>) override {}
+        void show_message(WindowId, MessageKind, std::string, std::string) override {}
+        void request_attention(WindowId) override { ++asked; }
+        bool in_front() const override { return false; }
+    } services;
+    auto owner = std::make_unique<ScriptBackend>();
+    auto* b = owner.get();
+    b->services = &services;
+    std::atomic<bool> sent{false}, front{true};
+    b->script = [&](AppContext& ctx) {
+        ctx.post([&] {
+            ctx.request_attention();
+            front = ctx.in_front();
+            sent = true;
+        });
+        REQUIRE(wait_for(sent));
+    };
+    run_app(b, std::move(owner));
+    CHECK(services.asked == 1);
+    CHECK_FALSE(front.load());
+}
+
 // --- drag and drop -----------------------------------------------------------------------
 
 namespace {

@@ -2,6 +2,8 @@
 
 #include <prism/ui/widget_node.hpp>
 
+#include <algorithm>
+
 namespace prism::ui {
 
 namespace tabs_detail {
@@ -56,7 +58,7 @@ void draw_underline(DrawList& dl, X x0, Width label_w, const Theme& t) {
 } // namespace
 
 void tabs_record(DrawList& dl, WidgetNode& node,
-                 size_t selected, const std::vector<std::string>& names) {
+                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news) {
     auto& vs = node_vs(node);
     auto& es = node.get_or_create<TabBarEditState>();
     auto& t = *node.theme;
@@ -92,6 +94,11 @@ void tabs_record(DrawList& dl, WidgetNode& node,
 
         auto text_color = is_selected ? t.tab_text_active : t.tab_text;
         dl.text(names[i], delegate_detail::make_point(x + DX{tab_padding.raw()}, Y{8}), tab_font_size, text_color);
+
+        if (std::ranges::contains(news, i)) {   // in the padding: the tab keeps its width
+            const float end = x.raw() + tab_padding.raw() + text_width(t.measurer, names[i], tab_font_size);
+            dl.circle(Point{X{end + 5.f}, Y{11.f}}, 3.f, t.tab_accent);
+        }
 
         if (has_close(es, i)) {
             const X cx0 = x + DX{w.raw() - tab_padding.raw() / 2.f - close_w};
@@ -218,7 +225,7 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
 void Widget<TabBar<>>::record(DrawList& dl, const Field<TabBar<>>& field,
                                        WidgetNode& node) {
     if (node.tab_names && !node.tab_names->empty())
-        tabs_detail::tabs_record(dl, node, field.get().selected, *node.tab_names);
+        tabs_detail::tabs_record(dl, node, field.get().selected, *node.tab_names, field.get().news);
 }
 
 void Widget<TabBar<>>::handle_input(Field<TabBar<>>& field, const InputEvent& ev,

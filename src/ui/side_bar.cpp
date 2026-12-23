@@ -66,12 +66,17 @@ Point centre_moved(DockSide side, const Rect& f, float by) {
 }
 
 // The icon, upright on every side, then the title.
-void draw_label(DrawList& dl, const SideBar& bar, std::size_t i, const Rect& f, Color ink) {
+void draw_label(DrawList& dl, const SideBar& bar, std::size_t i, const Rect& f, Color ink, Color dot) {
     const bool icon = has_icon(bar, i);
     if (icon) {
         const float along = runs_down(bar.side) ? f.extent.h.raw() : f.extent.w.raw();
         dl.text(bar.icons[i], centre_moved(bar.side, f, padding + icon_size / 2.f - along / 2.f), icon_size, ink, 0.f,
                 TextAnchor::Center);
+    }
+    if (std::ranges::contains(bar.news, i)) {   // on the icon's corner; without one, before the title
+        const float size = runs_down(bar.side) ? f.extent.h.raw() : f.extent.w.raw();
+        const Point at = centre_moved(bar.side, f, (icon ? padding + icon_size / 2.f : padding / 2.f) - size / 2.f);
+        dl.circle(icon ? Point{at.x + DX{7.f}, at.y - DY{6.f}} : at, 3.f, dot);
     }
     dl.text(bar.titles[i], centre_moved(bar.side, f, icon ? icon_slot / 2.f : 0.f), font_size, ink, angle_of(bar.side),
             TextAnchor::Center);
@@ -116,7 +121,7 @@ void Widget<SideBar>::record(DrawList& dl, const Field<SideBar>& field, WidgetNo
         if (open) dl.filled_rect(f, t.tab_active_bg);
         else if (pointer_on && bar.hovered == i) delegate_detail::fill_box(dl, f, t.surface_hover, t.corner_radius);
         if (open) dl.filled_rect(accent(bar.side, f), t.tab_accent);
-        draw_label(dl, bar, i, f, open ? t.tab_text_active : t.tab_text);
+        draw_label(dl, bar, i, f, open ? t.tab_text_active : t.tab_text, t.tab_accent);
     }
 }
 

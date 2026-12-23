@@ -231,7 +231,7 @@ Dock layouts are built from:
 |---|---|
 | `dock_group(*panels, active=0)` | Panels, by name, as tabs; `active` shown. |
 | `dock_split(*parts, vertical=False, sizes=None)` | Groups or splits side by side, or stacked if `vertical`. |
-| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
+| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.news` the panels with something not seen yet, a dot on their tab until they are shown (`.add_news(name)` adds one, unless it is shown now); `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
 
 ```python
 layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"),
@@ -551,6 +551,8 @@ These need a running app; call them from any thread.
 | `set_theme(name)` | `"light"`, `"dark"` or `"system"`. |
 | `open_window(model, title="PRISM", width=480, height=360)` | Shows another model in a window of its own (desktop only). |
 | `choose_files(on_done, kind="open", title="", filters=[], start="")` | The system's file dialog. `on_done(paths, error)` on the logic thread. `kind`: `"open"`, `"open_many"`, `"save"`, `"folder"`. `filters`: `[("Text", "txt;md")]`. |
+| `request_attention()` | Calls the user to the window while they work in another app: its icon blinks (bounces on macOS) until they come. |
+| `in_front()` | Whether one of the app's windows is the one the user works in. |
 | `show_message(text, title="", kind="info")` | The system's message box: `"info"`, `"warning"` or `"error"`. |
 | `copy_text(text)` | Puts `text` on the clipboard. Does nothing when no app runs or the backend has no clipboard. |
 | `paste()` | Pastes the clipboard into the focused widget of the main window, as Ctrl/Cmd+V does. Does nothing when no app runs. |

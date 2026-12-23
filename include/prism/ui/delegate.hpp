@@ -372,6 +372,7 @@ struct PRISM_SHARED_TYPE ColorEditState {
 template <typename S = void>
 struct TabBar {
     size_t selected = 0;
+    std::vector<size_t> news{};   // tabs with a dot after their title: something there is not seen yet
     bool operator==(const TabBar&) const = default;
 };
 

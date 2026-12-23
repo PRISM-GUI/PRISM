@@ -5265,6 +5265,22 @@ def test_auto_hidden_panels_round_trip_and_stay_out_of_the_dock():
         ide.layout.auto_hidden = [{"name": "log", "side": "middle"}]
 
 
+def test_news_of_a_panel_stay_until_it_is_shown():
+    ide = _ide()
+    ide.layout.value = prism.dock_group("editor", "log")
+    ide.layout.auto_hidden = [{"name": "files", "side": "left"}]
+    for name in ("files", "log", "editor", "log"):
+        ide.layout.add_news(name)
+    assert ide.layout.news == ["files", "log"]  # the editor is shown
+    ide.layout.auto_open = "files"
+    ide.layout.auto_open = ""
+    assert ide.layout.news == ["log"]
+    ide.layout.value = prism.dock_group("editor", "log", active=1)
+    assert ide.layout.news == []
+    assert prism.in_front() is False  # no app runs
+    prism.request_attention()
+
+
 def test_a_panel_with_an_icon_shows_it_on_its_side_bar_only():
     class Ide(prism.Model):
         text = prism.field("TEXT")

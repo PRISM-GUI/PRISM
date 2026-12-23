@@ -271,6 +271,9 @@ void SoftwareBackend::show_platform_requests() {
                     [&](QueuedPlatformServices::MenuBarRequest& b) {
                         menu_bars_[b.window] = std::move(b.menus);
                         if (menu_bar_window_ == 0 || menu_bar_window_ == b.window) show_menu_bar(b.window);
+                    },
+                    [&](QueuedPlatformServices::AttentionRequest& a) {
+                        if (auto* window = parent_of(a.window)) SDL_FlashWindow(window, SDL_FLASH_UNTIL_FOCUSED);
                     });
 }
 
@@ -629,7 +632,11 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     for (auto& choice : std::exchange(menu_choices_, {})) event_cb(std::move(choice));
                     break;
                 case SDL_EVENT_WINDOW_FOCUS_GAINED:
+                    platform_.set_in_front(true);
                     show_menu_bar(wid);
+                    break;
+                case SDL_EVENT_WINDOW_FOCUS_LOST:   // maybe to another of the app's windows
+                    platform_.set_in_front(SDL_GetKeyboardFocus() != nullptr);
                     break;
                 case SDL_EVENT_WINDOW_EXPOSED:
                     // De-occlusion/un-minimize: SDL needs a redraw even though the

@@ -57,6 +57,7 @@ struct DockLayout {
     std::vector<PanelPlace> places{};      // floating panels' cards, once moved
     std::vector<AutoHidden> auto_hidden{}; // panels on the side bars
     std::string auto_open{};               // the auto-hidden panel shown over the dock, if any
+    std::vector<std::string> news{};       // panels with something the user has not seen: a dot on their tab
     bool operator==(const DockLayout&) const = default;
 };
 
@@ -106,6 +107,20 @@ inline bool prune(DockNode& n, const std::vector<std::string>& names, std::vecto
 inline DockNode& first_group(DockNode& n) { return is_group(n) ? n : first_group(n.parts.front()); }
 } // namespace dock_detail
 
+// The panel is in the user's sight: its group's tab shown, open over the dock, or in its own window.
+inline bool shows(const DockNode& n, const std::string& name) {
+    if (is_group(n)) return n.active < n.panels.size() && n.panels[n.active] == name;
+    return std::ranges::any_of(n.parts, [&](const DockNode& part) { return shows(part, name); });
+}
+inline bool shows(const DockLayout& layout, const std::string& name) {
+    return layout.auto_open == name || std::ranges::contains(layout.floating, name) || shows(layout.root, name);
+}
+
+// What a panel shown had to tell is no news any more.
+inline void forget_seen(DockLayout& layout) {
+    std::erase_if(layout.news, [&](const std::string& name) { return shows(layout, name); });
+}
+
 namespace dock_detail {
 // The panels of `list` the app has, not already in `taken`, once each; each kept is taken.
 inline std::vector<std::string> known(const std::vector<std::string>& list, const std::vector<std::string>& names,
@@ -140,6 +155,7 @@ inline DockLayout fitted(DockLayout layout, const std::vector<std::string>& name
     auto& first = dock_detail::first_group(layout.root);
     for (const auto& name : names)
         if (!std::ranges::contains(seen, name)) first.panels.push_back(name);
+    forget_seen(layout);
     return layout;
 }
 

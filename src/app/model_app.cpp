@@ -100,6 +100,15 @@ void AppContext::show_message(MessageKind kind, std::string title, std::string t
         services->show_message(window_->id(), kind, std::move(title), std::move(text));
 }
 
+void AppContext::request_attention() const {
+    if (auto* services = backend_->platform_services()) services->request_attention(window_->id());
+}
+
+bool AppContext::in_front() const {
+    auto* services = backend_->platform_services();
+    return !services || services->in_front();
+}
+
 void AppContext::set_logic_wrapper(std::function<void(std::function<void()>)> w) {
     if (logic_wrapper_) *logic_wrapper_ = std::move(w);
     else logic_wrapper_ = std::make_shared<std::function<void(std::function<void()>)>>(std::move(w));

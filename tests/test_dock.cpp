@@ -1672,6 +1672,46 @@ TEST_CASE("open_documents leaves an auto-hidden document on its side bar") {
     CHECK(opened.root == expect);
 }
 
+namespace {
+std::size_t dots(const SceneSnapshot& snap) {
+    std::size_t n = 0;
+    for (auto& dl : snap.draw_lists)
+        for (auto& cmd : dl->commands)
+            if (auto* c = std::get_if<Circle>(&cmd); c && c->radius == 3.f) ++n;
+    return n;
+}
+} // namespace
+
+TEST_CASE("a panel with news has a dot on its tab until it is shown") {
+    Edges model;
+    auto l = auto_hide_panel(model.layout.get(), "search");
+    l.news = {"search"};
+    model.layout.set(l);
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    CHECK(dots(*snap) == 1);
+    press(tree, *snap, *tab_text_center(*snap, "Search"));
+    snap = tree.build_snapshot(900, 400, 2);
+    CHECK(dots(*snap) == 0);
+    press(tree, *snap, *tab_text_center(*snap, "Search"));   // closed again: it was seen
+    snap = tree.build_snapshot(900, 400, 3);
+    CHECK(dots(*snap) == 0);
+    CHECK(model.layout.get().news.empty());
+}
+
+TEST_CASE("a tab behind another has the dot, the one shown has none; showing it keeps the user's choice") {
+    DockLayout l{dock_group({"a", "b"})};
+    l.news = {"a", "b", "gone"};
+    auto fit = fitted(l, {"a", "b"});
+    CHECK(std::ranges::contains(fit.news, std::string{"b"}));
+    CHECK_FALSE(std::ranges::contains(fit.news, std::string{"a"}));
+    CHECK(fitted(show_docked(fit, "b"), {"a", "b"}).news == std::vector<std::string>{"gone"});
+    l.floating = {"gone"};
+    forget_seen(l);
+    CHECK(l.news == std::vector<std::string>{"b"});
+}
+
 TEST_CASE("a closed auto-hidden panel keeps no focus, and Tab skips it") {
     Edges model;
     model.layout.set(auto_hide_panel(model.layout.get(), "search"));

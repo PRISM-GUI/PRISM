@@ -19,7 +19,7 @@ constexpr Height tab_accent_h{2.f};
 
 // Defined in src/delegates/tabs_delegates.cpp.
 void tabs_record(DrawList& dl, WidgetNode& node,
-                 size_t selected, const std::vector<std::string>& names);
+                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news = {});
 
 // The tab under x (in the bar's coordinates), as last drawn.
 std::optional<size_t> tab_at(const WidgetNode& bar, X x);

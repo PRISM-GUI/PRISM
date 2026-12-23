@@ -162,6 +162,11 @@ public:
     // A message box, for what the app cannot show in its own window. Ignored when the
     // platform has none.
     void show_message(MessageKind kind, std::string title, std::string text);
+    // Calls the user to the window while they work in another app: its icon blinks, or bounces on
+    // macOS, until they come. Nothing where the platform cannot. Any thread.
+    void request_attention() const;
+    // Whether one of the app's windows is the one the user works in. Any thread.
+    [[nodiscard]] bool in_front() const;
 
     // The app's clipboard (the backend's; ignored when it has none). Any thread: set_text does not
     // block. request_paste sends `window` the Paste that Ctrl/Cmd+V would.

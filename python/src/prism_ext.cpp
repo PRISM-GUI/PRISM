@@ -405,7 +405,10 @@ static void bind_handles(nb::module_& m) {
         .def_prop_rw("value", [](const BoundDockLayout& h) { return dock_to_py(h.get().root); },
                      [](BoundDockLayout& h, nb::handle v) {
                          auto root = dock_from_py(v);
-                         h.modify([root = std::move(root)](DockLayout& l) { l.root = root; });   // floating stays
+                         h.modify([root = std::move(root)](DockLayout& l) {   // floating stays
+                             forget_seen(l);
+                             l.root = root;
+                         });
                      },
                      "The docked panels' arrangement. Any thread. Writes are posted to the logic thread.")
         .def_prop_rw("floating", [](const BoundDockLayout& h) { return h.get().floating; },
@@ -447,9 +450,32 @@ static void bind_handles(nb::module_& m) {
                      "saved layout is reconciled. Any thread; writes are posted.")
         .def_prop_rw("auto_open", [](const BoundDockLayout& h) { return h.get().auto_open; },
                      [](BoundDockLayout& h, std::string v) {
-                         h.modify([v = std::move(v)](DockLayout& l) { l.auto_open = v; });
+                         h.modify([v = std::move(v)](DockLayout& l) {
+                             forget_seen(l);   // the one shown until now
+                             l.auto_open = v;
+                         });
                      },
-                     "The auto-hidden panel shown over the dock, or \"\". Any thread; writes are posted.");
+                     "The auto-hidden panel shown over the dock, or \"\". Any thread; writes are posted.")
+        .def_prop_rw("news", [](const BoundDockLayout& h) {
+                         auto l = h.get();
+                         forget_seen(l);
+                         return l.news;
+                     },
+                     [](BoundDockLayout& h, std::vector<std::string> v) {
+                         h.modify([v = std::move(v)](DockLayout& l) {
+                             l.news = v;
+                             forget_seen(l);
+                         });
+                     },
+                     "The panels with something the user has not seen: a dot on their tab, until it is "
+                     "shown. One shown now takes none. Any thread; writes are posted.")
+        .def("add_news", [](BoundDockLayout& h, std::string name) {
+                 h.modify([name = std::move(name)](DockLayout& l) {
+                     if (!std::ranges::contains(l.news, name)) l.news.push_back(name);
+                     forget_seen(l);
+                 });
+             }, nb::arg("name"),
+             "Marks a panel in .news, unless it is shown now. Any thread; posted.");
 
     bind_list<int>(m, "Int");
     bind_list<double>(m, "Float");
@@ -1990,6 +2016,16 @@ static void bind_app(nb::module_& m) {
         g_ctx->show_message(k->second, std::move(title), std::move(text));
     }, nb::arg("text"), nb::arg("title") = "", nb::arg("kind") = "info",
        "Any thread, while an app runs. The platform's message box (ignored where there is none).");
+    m.def("request_attention", []() {
+        if (!wait_for_app()) return;
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        if (g_ctx) g_ctx->request_attention();
+    }, "Any thread: calls the user to the window while they work in another app: its icon blinks, or "
+       "bounces on macOS, until they come. Does nothing when no app runs, or where the system cannot.");
+    m.def("in_front", []() {
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        return g_ctx && g_ctx->in_front();
+    }, "Any thread: whether one of the running app's windows is the one the user works in.");
     m.def("copy_text", [](std::string text) {
         if (!wait_for_app()) return;
         std::lock_guard<std::mutex> lk(g_handle_mutex);
