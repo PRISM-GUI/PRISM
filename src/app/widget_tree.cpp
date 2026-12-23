@@ -1104,6 +1104,11 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
             if (node.vlist_on_remove) wn.connections.push_back(node.vlist_on_remove(0, [changed] { changed(true); }));
             for (auto& dep : node.dependencies)
                 wn.connections.push_back(dep(data_changed));
+            for (auto& dep : node.view_dependencies)
+                wn.connections.push_back(dep([this, id] {
+                    close_table_choice(id);
+                    set_dirty(id);
+                }));
             return;
         }
 
@@ -1370,9 +1375,11 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
     if (node.table_input_wired) return;
     node.table_input_wired = true;
     auto node_id = node.id;
-    // A re-sort moves the rows, whether a header click or the app set it.
-    node.connections.push_back(
-        ts->sort.on_change().connect([ts, this](const auto&) { ts->shifted_at = next_frame_version(); }));
+    // Sorting and filtering move the rows, whether the user or the app does it.
+    const auto rows_move = [ts, this](const auto&) { ts->shifted_at = next_frame_version(); };
+    node.connections.push_back(ts->sort.on_change().connect(rows_move));
+    node.connections.push_back(filter_field(*ts).on_change().connect(rows_move));
+    node.connections.push_back(fuzzy_field(*ts).on_change().connect(rows_move));
     node.tooltip_at = [ts, this](const WidgetNode&, Point p) { return cut_cell_text(*ts, p, theme_); };
     node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value() || ts->choosing.has_value(); };
     node.key_is_command = [ts](const KeyPress& kp) {

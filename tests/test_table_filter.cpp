@@ -502,3 +502,114 @@ TEST_CASE("a table narrowed after its first frame stops drawing the Fuzzy button
     CHECK(draws_fuzzy(*tree.build_snapshot(400, 300, 2)));
     CHECK_FALSE(draws_fuzzy(*tree.build_snapshot(60, 300, 3)));
 }
+
+namespace {
+// A source whose calls are slow: it hands a whole column over, and counts what is asked of it.
+struct SlowNames : Names {
+    mutable int cells = 0, columns = 0;
+    std::string cell_text(size_t r, size_t c) const { ++cells; return Names::cell_text(r, c); }
+    std::vector<std::string> column_texts(size_t c) const { ++columns; return c == 0 ? name : size; }
+    bool set_cell(size_t r, size_t c, std::string_view t) { (c == 0 ? name : size)[r] = t; return true; }
+};
+}
+
+TEST_CASE("typing in the filter reads a slow source once, column by column") {
+    SlowNames data;
+    TableState ts;
+    ts.source = wrap_column_storage(data);
+    for (const char* typed : {"a", "al", "alp"}) {
+        ts.filter.set(typed);
+        refresh_order(ts);
+    }
+    CHECK(shown(ts) == std::vector<size_t>{0});
+    CHECK(data.cells == 0);
+    CHECK(data.columns == 2);
+    ts.sort.set(SortSpec{.column = 1, .descending = true});
+    ts.filter.set("a");
+    CHECK(shown(ts) == std::vector<size_t>{4, 3, 2, 1, 0});   // sorted from the same texts
+    CHECK(data.columns == 2);
+}
+
+TEST_CASE("what the filter kept of a slow source goes when the data does") {
+    SlowNames data;
+    TableState ts;
+    ts.source = wrap_column_storage(data);
+    ts.filter.set("alpha");
+    CHECK(shown(ts) == std::vector<size_t>{0});
+    data.name = {"x", "alpha two", "alphabet"};
+    data.size = {"1", "2", "3"};
+    CHECK(shown(ts) == std::vector<size_t>{1, 2});   // fewer rows: seen without being told
+    data.name[0] = "alpha again";
+    ts.order_stale = true;                            // told
+    CHECK(shown(ts) == std::vector<size_t>{0, 1, 2});
+    REQUIRE(write_cell(ts, 2, 0, "omega"));           // edited in the table
+    ts.filter.set("omega");
+    CHECK(shown(ts) == std::vector<size_t>{2});
+    ts.filter.set("");
+    CHECK(shown(ts).size() == 3);
+    CHECK(ts.kept_texts.empty());
+}
+
+namespace {
+struct SlowPage {
+    SlowNames data;
+    Field<int> generation{0};
+    Field<std::string> text{};
+    Field<std::vector<size_t>> selection{};
+    Field<std::optional<SortSpec>> sort{SortSpec{.column = 0}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).depends_on(generation).filter(text).selection(selection).sort(sort); }
+};
+}
+
+TEST_CASE("typing in the filter, selecting a row and sorting again do not read a slow source again") {
+    SlowPage page;
+    WidgetTree tree(page);
+    std::uint64_t frame = 1;
+    const auto draw = [&] { for (int i = 0; i < 2; ++i) (void)tree.build_snapshot(400, 300, frame++); };
+    draw();
+    const int at_first = page.data.columns;
+    page.selection.set({1});
+    draw();
+    CHECK(page.data.columns == at_first);   // a click on a row of a sorted table
+    for (const char* typed : {"a", "al", "alp"}) { page.text.set(typed); draw(); }
+    page.sort.set(SortSpec{.column = 1, .descending = true});
+    draw();
+    CHECK(page.data.columns == at_first + 2);   // each column once
+    page.data.name[1] = "alpine";
+    page.generation.set(1);
+    draw();
+    CHECK(page.data.columns == at_first + 4);   // the data changed: read again
+}
+
+TEST_CASE("hiding a column while filtering drops the rows that matched in it only") {
+    Names data;
+    auto ts = state_of(data);
+    ts.filter.set("3");
+    CHECK(shown(ts) == std::vector<size_t>{2});
+    ts.own_columns.set({0});
+    CHECK(shown(ts).empty());
+    ts.own_columns.set({});
+    CHECK(shown(ts) == std::vector<size_t>{2});
+}
+
+TEST_CASE("only what moves the rows makes a click on the frame before stale: the filter does, a selection does not") {
+    SlowPage page;
+    page.sort.set(std::nullopt);
+    WidgetTree tree(page);
+    for (std::uint64_t f = 1; f < 3; ++f) (void)tree.build_snapshot(400, 300, f);
+    WidgetNode* table = nullptr;
+    for (auto& c : tree.root().children)
+        if (c.layout_kind == LayoutKind::Table) table = &c;
+    if (!table) table = &tree.root();
+    auto& ts = **std::any_cast<std::shared_ptr<TableState>>(&table->edit_state);
+    page.sort.set(SortSpec{.column = 0});
+    for (std::uint64_t f = 3; f < 5; ++f) (void)tree.build_snapshot(400, 300, f);
+    const auto sorted_at = ts.shifted_at;
+    page.selection.set({1});
+    CHECK(ts.shifted_at == sorted_at);
+    page.sort.set(std::nullopt);
+    for (std::uint64_t f = 5; f < 9; ++f) (void)tree.build_snapshot(400, 300, f);
+    const auto before = ts.shifted_at;
+    page.text.set("a");
+    CHECK(ts.shifted_at > before);
+}

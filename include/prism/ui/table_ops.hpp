@@ -57,6 +57,11 @@ inline std::vector<SortKey> sort_keys(const TableSource& src, size_t column) {
     size_t n = src.row_count();
     std::vector<SortKey> keys;
     keys.reserve(n);
+    if (src.column_texts) {
+        for (std::string& text : src.column_texts(column)) keys.push_back(make_sort_key(std::move(text)));
+        keys.resize(n);
+        return keys;
+    }
     for (size_t r = 0; r < n; ++r) keys.push_back(make_sort_key(src.cell_text(r, column)));
     return keys;
 }
@@ -121,7 +126,7 @@ inline std::vector<size_t> matching_rows(const TableSource& src, std::span<const
         std::iota(rows.begin(), rows.end(), size_t{0});
         return rows;
     }
-    for (size_t r = 0; r < src.row_count(); ++r)
+    for (size_t r = 0, n = src.row_count(); r < n; ++r)
         if (table_detail::row_matches(src, r, columns, words, fuzzy)) rows.push_back(r);
     return rows;
 }
@@ -222,11 +227,33 @@ inline void rank_order(TableState& ts, size_t hidden) {
     for (size_t pos = 0; pos < ts.order.size(); ++pos) ts.rank[ts.order[pos]] = pos;
 }
 
+// What the filter and its sort read: the source itself, or, when a call to it is slow (column_texts), the texts of
+// `columns` kept from the last time. Valid while `ts` is.
+inline TableSource filter_source(TableState& ts, std::vector<size_t> columns) {
+    if (!ts.source.column_texts) return ts.source;
+    const size_t rows = ts.row_count();
+    if (ts.order_stale || !ts.changed_rows.empty() || ts.rank.size() != rows) ts.kept_texts.clear();
+    for (const size_t c : columns) {
+        if (ts.kept_texts.size() <= c) ts.kept_texts.resize(c + 1);
+        if (ts.kept_texts[c]) continue;
+        ts.kept_texts[c] = ts.source.column_texts(c);
+        ts.kept_texts[c]->resize(rows);
+    }
+    TableSource kept;
+    kept.row_count = [rows] { return rows; };
+    kept.cell_text = [&texts = ts.kept_texts](size_t r, size_t c) { return (*texts[c])[r]; };
+    return kept;
+}
+
 // The matching rows, in sort order when sorted: the view of a filtered table.
 inline void filter_order(TableState& ts, std::optional<SortSpec> spec) {
-    ts.order = matching_rows(ts.source, shown_columns(ts), filter_text(ts), filter_is_fuzzy(ts));
+    const auto shown = shown_columns(ts);
+    auto read = shown;
+    if (spec) read.push_back(spec->column);
+    const TableSource source = filter_source(ts, std::move(read));
+    ts.order = matching_rows(source, shown, filter_text(ts), filter_is_fuzzy(ts));
     if (spec) {
-        ts.keys = sort_keys(ts.source, spec->column);
+        ts.keys = sort_keys(source, spec->column);
         std::ranges::stable_sort(ts.order, row_less(ts.keys, spec->descending));
     }
     ts.changed_rows.clear();
@@ -249,13 +276,14 @@ inline void refresh_order(TableState& ts) {
     if (spec && spec->column >= ts.columns()) spec.reset();
     if (!table_detail::filter_words(filter_text(ts)).empty()) {
         if (ts.filtered && !ts.order_stale && ts.order_spec == spec && ts.order_filter == filter_text(ts)
-            && ts.order_fuzzy == filter_is_fuzzy(ts)
+            && ts.order_fuzzy == filter_is_fuzzy(ts) && ts.order_columns == shown_columns(ts)
             && ts.changed_rows.empty() && ts.rank.size() == ts.row_count())
             return;
         table_detail::filter_order(ts, spec);
         ts.order_spec = spec;
         ts.order_filter = filter_text(ts);
         ts.order_fuzzy = filter_is_fuzzy(ts);
+        ts.order_columns = shown_columns(ts);
         ts.order_stale = false;
         table_detail::keep_current_shown(ts);
         return;
@@ -265,6 +293,7 @@ inline void refresh_order(TableState& ts) {
         ts.order_filter.clear();
         ts.order.clear();
         ts.keys.clear();
+        ts.kept_texts.clear();
         ts.order_stale = true;
     }
     if (!spec) {
@@ -453,6 +482,11 @@ inline void select_all(TableState& ts) {
 
 // ---- Editing cells ----------------------------------------------------------
 
+// Hands the source a cell's new text; false: it refuses it.
+inline bool write_cell(TableState& ts, size_t row, size_t column, std::string_view text) {
+    ts.kept_texts.clear();
+    return ts.source.set_cell(row, column, text);
+}
 inline bool editable(const TableState& ts) { return static_cast<bool>(ts.source.set_cell); }
 
 inline bool column_editable(const TableState& ts, size_t column) {
@@ -499,7 +533,7 @@ inline std::optional<size_t> first_editable_column(const TableState& ts, std::op
 // edits, or the source refuses.
 inline bool toggle_check(TableState& ts, size_t row, size_t column) {
     if (!column_editable(ts, column) || !is_check_cell(ts, row, column)) return false;
-    return ts.source.set_cell(row, column, *ts.source.cell_check(row, column) ? "false" : "true");
+    return write_cell(ts, row, column, *ts.source.cell_check(row, column) ? "false" : "true");
 }
 
 // Scrolls sideways just enough to show column `c` (its left edge, if it is wider than the view).
@@ -540,7 +574,7 @@ inline bool pick_choice(TableState& ts, size_t index) {
     if (!ts.choosing) return false;
     auto c = std::move(*ts.choosing);
     ts.choosing.reset();
-    return index < c.options.size() && ts.source.set_cell(c.row, c.column, c.options[index]);
+    return index < c.options.size() && write_cell(ts, c.row, c.column, c.options[index]);
 }
 
 inline void move_choice(TableState& ts, int step) {
@@ -596,7 +630,7 @@ inline bool shows_choice_arrow(const TableState& ts, size_t row, size_t column) 
 inline bool commit_edit(TableState& ts) {
     if (!ts.editing) return true;
     auto& e = *ts.editing;
-    if (!ts.source.set_cell(e.row, e.column, e.text.text)) {
+    if (!write_cell(ts, e.row, e.column, e.text.text)) {
         e.rejected = true;
         return false;
     }

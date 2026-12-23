@@ -361,7 +361,7 @@ public:
         // List<T> keeps them on the same items as rows come and go (the list's own selection rules).
         TableBuilder& selection(Field<std::vector<size_t>>& rows) {
             placed_ref.insert(&rows);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(rows));
+            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(rows));
             if (auto ts = node_ref.table_state) {
                 ts->app_selection = &rows;
                 ts->app_selection_watch = rows.on_change().connect([raw = ts.get()](const std::vector<size_t>& r) {
@@ -388,7 +388,7 @@ public:
         // call comes first.
         TableBuilder& filter(Field<std::string>& text, bool fuzzy = false) {
             placed_ref.insert(&text);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(text));
+            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(text));
             if (auto ts = node_ref.table_state) {
                 ts->filter_shown = true;
                 ts->app_filter = &text;
@@ -399,7 +399,7 @@ public:
         // The Fuzzy button's state kept in the app's `on`: setting it switches the filter.
         TableBuilder& fuzzy(Field<bool>& on) {
             placed_ref.insert(&on);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(on));
+            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(on));
             if (auto ts = node_ref.table_state) ts->app_fuzzy = &on;
             return *this;
         }
@@ -413,7 +413,7 @@ public:
         // headers land in it, and setting it sorts.
         TableBuilder& sort(Field<std::optional<SortSpec>>& spec) {
             placed_ref.insert(&spec);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(spec));
+            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(spec));
             if (auto ts = node_ref.table_state) {
                 ts->sort.set(spec.get());
                 ts->app_sort_watch = spec.on_change().connect([raw = ts.get()](const auto& s) { raw->sort.set(s); });

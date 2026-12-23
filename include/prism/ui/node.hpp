@@ -160,6 +160,8 @@ struct Node {
 
     // Multiple dependencies for canvas nodes with depends_on()
     std::vector<std::function<Connection(std::function<void()>)>> dependencies;
+    // A table's fields that change what is shown of its data, not the data: its selection, filter and sort.
+    std::vector<std::function<Connection(std::function<void()>)>> view_dependencies;
 
     // Scroll container metadata (only meaningful when layout_kind == Scroll)
     ScrollBarPolicy scroll_bar_policy = ScrollBarPolicy::Auto;

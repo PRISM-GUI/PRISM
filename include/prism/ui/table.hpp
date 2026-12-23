@@ -55,6 +55,9 @@ struct TableSource {
     // A column's width until the user drags its edge (the least one of the stretched column); 0, or unset: the
     // table's own choice.
     std::function<float(size_t col)> column_width{};
+    // Every cell's text of a column in one go, for a source where a call costs more than the text (Python's). What
+    // the filter reads through it is kept until the source says it changed: typing a word reads the cells once.
+    std::function<std::vector<std::string>(size_t col)> column_texts{};
 };
 
 template <typename T>
@@ -70,6 +73,15 @@ template <ColumnStorage T>
 std::function<bool(size_t, size_t, std::string_view)> column_set_cell(T& data) {
     if constexpr (requires(size_t r, std::string_view t) { { data.set_cell(r, r, t) } -> std::convertible_to<bool>; })
         return [d = &data](size_t r, size_t c, std::string_view t) { return static_cast<bool>(d->set_cell(r, c, t)); };
+    else
+        return {};
+}
+
+// The source's column_texts(col), if it has one.
+template <ColumnStorage T>
+std::function<std::vector<std::string>(size_t)> column_all_texts(T& data) {
+    if constexpr (requires(size_t c) { { data.column_texts(c) } -> std::convertible_to<std::vector<std::string>>; })
+        return [d = &data](size_t c) -> std::vector<std::string> { return d->column_texts(c); };
     else
         return {};
 }
@@ -153,6 +165,7 @@ TableSource wrap_column_storage(T& data) {
         .cell_choices = column_cell_choices(data),
         .align_right = column_align_right_of(data),
         .column_width = column_width_of(data),
+        .column_texts = column_all_texts(data),
     };
 }
 
@@ -517,6 +530,9 @@ struct PRISM_SHARED_TYPE TableState {
     bool filtered = false;
     std::string order_filter;
     bool order_fuzzy = false;
+    std::vector<size_t> order_columns;   // the columns it was matched in
+    // By source column, the texts read for the filter (TableSource::column_texts), until the data changes.
+    std::vector<std::optional<std::vector<std::string>>> kept_texts;
 
     // The columns shown, by source index, in screen order; empty: all of them, in the source's
     // order. vb.table(...).columns(field) makes the app's field the one used.
