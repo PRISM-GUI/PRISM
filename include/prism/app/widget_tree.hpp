@@ -404,6 +404,8 @@ public:
 
     void step_focus(int dir);   // the widget it goes to is scrolled into sight
     void reveal_focused();
+    // The model asks for widget `id`'s focus (ui::focus_text); a one-line field's text is selected.
+    void focus_asked(WidgetId id);
 
     // --- windows of the app's own, asked for by widgets (a dock's floating panels) ---
     // AppContext installs the opener; without one (tests, the browser) nothing opens.
@@ -619,6 +621,7 @@ private:
     WidgetId resting_id_ = 0;
     std::optional<TooltipState::clock::time_point> rest_due_;
     WidgetId focused_id_ = 0;
+    WidgetId focus_wanted_ = 0;   // see focus_asked()
     bool focus_shown_ = false;   // see show_focus()
     WidgetId captured_id_ = 0;
     std::uint8_t captured_button_ = input::buttons::left;

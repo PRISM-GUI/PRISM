@@ -502,6 +502,25 @@ void WidgetTree::set_focused(WidgetId id) {
     flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, focus_shown_);
 }
 
+namespace {
+bool has_one_line(const WidgetNode& n) {
+    const Role role = n.access ? n.access().role : Role::GenericContainer;
+    return role == Role::TextInput || role == Role::PasswordInput || role == Role::ComboBox;
+}
+}
+
+void WidgetTree::focus_asked(WidgetId id) {
+    if (!index_.contains(id)) {   // being built: focused once the tree knows it
+        focus_wanted_ = id;
+        return;
+    }
+    set_focused(id);
+    if (focused_id_ != id) return;
+    reveal_focused();
+    WidgetNode& node = *index_.at(id);
+    if (has_one_line(node)) node.on_input.emit(KeyPress{keys::a, mods::ctrl});
+}
+
 void WidgetTree::show_focus(bool on) {
     focus_shown_ = on;
     flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, on);
@@ -696,6 +715,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         materialize_all_virtual_lists(root_);
     }
 
+    if (const WidgetId wanted = std::exchange(focus_wanted_, 0); index_.contains(wanted)) focus_asked(wanted);
     if (focused_id_ != 0 && !shown(focused_id_)) clear_focus();   // its layer closed under it
     std::optional<PopupLayout> popup;   // the open popup's content, laid out by do_layout
     bool viewport_moved = false;   // a list's viewport, which its rows were materialized for
@@ -1103,7 +1123,7 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
         connect_on_change_dirty(node, wn);
         connect_deps_dirty(node, wn);
         if (node.on_focus_request)
-            wn.connections.push_back(node.on_focus_request([this, id = wn.id] { set_focused(id); }));
+            wn.connections.push_back(node.on_focus_request([this, id = wn.id] { focus_asked(id); }));
     } else {
         // Scroll containers with Field<ScrollArea> have their own on_change
         connect_on_change_dirty(node, wn);

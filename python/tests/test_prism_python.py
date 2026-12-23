@@ -7416,6 +7416,22 @@ def test_text_field_tells_its_caret_and_takes_text_with_one():
         app.wait_until(lambda: m.query.value == "é one two", 5)
 
 
+def test_a_field_takes_the_keyboard_when_asked():
+    class Form(prism.Model):
+        first = prism.text_field("first")
+        query = prism.text_field("old")
+
+        def view(self, vb):
+            vb.vstack(self.first, self.query)
+
+    m = Form()
+    with prism.headless(m) as app:
+        m.query.focus()
+        app.type_text("new")
+        app.wait_until(lambda: m.query.value == "new", 5)
+        assert m.first.value == "first"
+
+
 def test_line_coverage_is_set_and_read_back():
     class Editor(prism.Model):
         doc = prism.document("a\nb\nc")

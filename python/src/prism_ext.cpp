@@ -153,6 +153,12 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
         self.attr("value") = text;
     }, nb::arg("text"), nb::arg("caret"),
        "Sets .value and puts the caret at an index in it; setting .value alone puts it at the end.");
+    cls.def("focus", [](nb::object self) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("focus(): handle is not bound to a Model");
+        list_op_dispatch(h.owner, [field = h.field, owner = h.owner] { prism::ui::focus_text(field); });
+    }, "Puts the keyboard in the field, a one-line field's text selected; when its panel is not "
+       "shown yet, as soon as it is. Posted to the logic thread.");
     cls.def("on_paste_image", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("on_paste_image(): handle is not bound to a Model");

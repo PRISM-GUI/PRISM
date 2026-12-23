@@ -1001,3 +1001,33 @@ TEST_CASE("a secret's words are not told apart") {
     Widget<Password<>>::handle_input(field, KeyPress{keys::backspace, 0x40}, node);
     CHECK(field.get().value.empty());
 }
+
+namespace {
+struct Search {
+    prism::Field<bool> shown{true};
+    prism::Field<prism::TextField<>> other{{.value = "other"}}, query{{.value = "old"}};
+    void view(prism::ViewBuilder& vb) {
+        vb.widget(other);
+        vb.visible_if(shown, [&] { vb.widget(query); });
+    }
+};
+}
+
+TEST_CASE("a program puts the keyboard in a field, its text selected") {
+    Search model;
+    prism::WidgetTree tree(model);
+    (void)tree.build_snapshot(400, 300, 1);
+    prism::ui::focus_text(&model.query);
+    tree.dispatch(tree.focused_id(), prism::TextInput{"new"});
+    CHECK(model.query.get().value == "new");
+}
+
+TEST_CASE("a field asked for before it exists has the keyboard when it appears") {
+    Search model;
+    prism::ui::focus_text(&model.query);
+    prism::WidgetTree tree(model);
+    (void)tree.build_snapshot(400, 300, 1);
+    tree.dispatch(tree.focused_id(), prism::TextInput{"new"});
+    CHECK(model.query.get().value == "new");
+    CHECK(model.other.get().value == "other");
+}

@@ -37,6 +37,12 @@ void text_caret_moved(const void* field, std::string_view text, std::size_t care
 void place_text_caret(const void* field, std::string text, std::size_t caret);
 std::optional<std::size_t> placed_text_caret(const void* field, std::string_view text);
 
+// Gives the keyboard focus to the widget showing `field`; the text of a one-line field is selected,
+// so typing replaces it. Asked before the widget exists (its panel is being opened), it is done
+// when the widget appears.
+void focus_text(const void* field);
+core::Connection on_text_focus(const void* field, std::function<void()> cb);
+
 // A picture pasted into the field, which can only hold text: the app keeps it. False, and nothing
 // happens, when no hook is registered.
 core::Connection on_paste_image(const void* field, std::function<void(const input::PasteImage&)> cb);

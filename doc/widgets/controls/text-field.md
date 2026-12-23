@@ -56,6 +56,8 @@ Put `ui::TextField<>` in the field when it needs a placeholder or a length limit
   in place.
 - Hebrew and Arabic read right to left; a field holding such text sits on the right.
 - A password field never puts its text on the clipboard, and is one word to these keys and clicks.
+- `ui::focus_text(&name)` puts the keyboard in the field, its text selected, from a menu item or a
+  shortcut. Called while the field's panel is still closed, it works as soon as the panel shows.
 - The first key typed in a field lands after its text. When the program sets the value, the caret
   moves to its end, so typing continues what the program wrote (a palette's `>` prompt).
 - Every edit notifies.

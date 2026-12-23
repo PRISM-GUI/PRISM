@@ -10,6 +10,7 @@
 #include <prism/core/shared.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/ui/node.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 #include <prism/core/reflect.hpp>
 #include <prism/core/visibility.hpp>
 
@@ -420,6 +421,14 @@ AccessInfo access_info(const Field<T>& field) {
 
 // --- Node factory functions (need complete WidgetNode) ---
 
+namespace widget_node_detail {
+template <typename T>
+consteval bool types_text() {
+    if constexpr (is_widget_v<T> && (StringLike<T> || TextEditable<T>)) return Widget<T>::focus_policy != FocusPolicy::none;
+    else return false;
+}
+}
+
 template <typename T>
 Node node_leaf(Field<T>& field, WidgetId& next_id) {
     Node n;
@@ -472,6 +481,9 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
     n.on_change = [&field](std::function<void()> cb) -> Connection {
         return field.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
     };
+
+    if constexpr (widget_node_detail::types_text<T>())
+        n.on_focus_request = [&field](std::function<void()> cb) { return on_text_focus(&field, std::move(cb)); };
 
     return n;
 }

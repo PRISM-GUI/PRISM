@@ -5,6 +5,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -36,6 +37,11 @@ struct ImageEntry {
     std::shared_ptr<const ImageCallback> cb;
 };
 
+struct FocusEntry {
+    std::uint64_t id = 0;
+    std::shared_ptr<const std::function<void()>> cb;
+};
+
 struct PlacedCaret {
     std::string text;
     std::size_t caret = 0;
@@ -50,6 +56,8 @@ struct Registry {
     std::unordered_map<const void*, std::vector<KeyEntry>> keys;
     std::unordered_map<const void*, std::vector<CaretEntry>> carets;
     std::unordered_map<const void*, std::vector<ImageEntry>> images;
+    std::unordered_map<const void*, std::vector<FocusEntry>> focuses;
+    std::unordered_set<const void*> focus_waits;   // asked while no widget showed the field
     std::unordered_map<const void*, PlacedCaret> placed;
 };
 
@@ -111,6 +119,29 @@ void text_caret_moved(const void* field, std::string_view text, std::size_t care
         copy = it->second;
     }
     for (const auto& e : copy) (*e.cb)(text, caret);
+}
+
+void focus_text(const void* field) {
+    std::vector<FocusEntry> copy;
+    {
+        std::lock_guard<std::mutex> lock(registry().mutex);
+        auto it = registry().focuses.find(field);
+        if (it == registry().focuses.end()) {
+            registry().focus_waits.insert(field);
+            return;
+        }
+        copy = it->second;
+    }
+    for (const auto& e : copy) (*e.cb)();
+}
+
+core::Connection on_text_focus(const void* field, std::function<void()> cb) {
+    const bool waited = [&] {
+        std::lock_guard<std::mutex> lock(registry().mutex);
+        return registry().focus_waits.erase(field) > 0;
+    }();
+    if (waited) cb();
+    return registered(field, registry().focuses, std::move(cb));
 }
 
 void place_text_caret(const void* field, std::string text, std::size_t caret) {
