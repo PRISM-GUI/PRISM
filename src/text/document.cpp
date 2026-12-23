@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cassert>
 #include <iterator>
+#include <string_view>
 #include <utility>
 
 namespace prism::text {
@@ -81,13 +82,18 @@ Block like(const Block& b, std::string text) {
     out.info = b.info;
     out.inside = b.inside;
     out.loose = b.loose;
+    out.columns = b.columns;
     return out;
+}
+
+bool same_columns(const Block& a, const Block& b) {
+    return a.columns == b.columns || (a.columns && b.columns && *a.columns == *b.columns);
 }
 
 // Two blocks saying the same thing: a version differs at every write and says nothing.
 bool same_format(const Block& a, const Block& b) {
     return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info
-        && a.inside == b.inside && a.loose == b.loose;
+        && a.inside == b.inside && a.loose == b.loose && a.space_after == b.space_after && same_columns(a, b);
 }
 
 // Blocks [first, first + removed) replaced by `inserted` blocks: a mark on a later block moves
@@ -251,6 +257,7 @@ Position Document::insert(Position at, std::string_view text) {
     for (std::size_t k = 1; k + 1 < lines.size(); ++k) out.push_back(like(b, std::string(lines[k])));
     Block tail = like(b, std::string(lines.back()) + b.text.substr(at.byte));
     tail.spans = spans_from(b.spans, at.byte, lines.back().size());
+    tail.space_after = b.space_after;
     out.push_back(std::move(tail));
     const Position end_at{at.block + lines.size() - 1, lines.back().size()};
     carets(at, end_at);
@@ -273,6 +280,7 @@ void Document::erase(Range r) {
     const Block& last = blocks_[r.end.block];
     Block joined = like(first, first.text.substr(0, r.begin.byte) + last.text.substr(r.end.byte));
     joined.spans = spans_before(first.spans, r.begin.byte);
+    joined.space_after = last.space_after;
     auto rest = spans_from(last.spans, r.end.byte, r.begin.byte);
     joined.spans.insert(joined.spans.end(), rest.begin(), rest.end());
     normalize(joined.spans);
@@ -413,6 +421,8 @@ void Document::set_kind(std::size_t block, BlockKind kind, int level, std::strin
     blocks[0].info = std::move(info);
     blocks[0].inside = 0;
     blocks[0].loose = false;
+    blocks[0].space_after = false;
+    blocks[0].columns = nullptr;
     rewrite(block, std::move(blocks));
 }
 
@@ -737,6 +747,58 @@ void Document::set_line_changes(std::vector<LineChange> changes, bool tint) {
     line_changes_ = std::move(changes);
     line_changes_tinted_ = tint;
     marks_changed_.emit();
+}
+
+namespace {
+// The columns a text takes, roughly: a character past the alphabets (CJK, emoji) counts for two.
+int characters(std::string_view text) {
+    int n = 0;
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if ((byte & 0xC0) != 0x80) n += byte >= 0xE2 ? 2 : 1;
+    }
+    return n;
+}
+
+// Lets each cell of `row` be the widest of its column.
+void widen(std::vector<std::string>& columns, std::string_view row) {
+    std::size_t c = 0;
+    for (std::size_t start = 0; start != std::string_view::npos; ++c) {
+        const std::size_t tab = row.find('\t', start);
+        const auto cell = row.substr(start, tab == std::string_view::npos ? tab : tab - start);
+        if (c == columns.size()) columns.emplace_back();
+        if (characters(cell) > characters(columns[c])) columns[c] = cell;
+        start = tab == std::string_view::npos ? tab : tab + 1;
+    }
+}
+}
+
+namespace {
+bool in_group(const Block& b) { return b.kind != BlockKind::paragraph && b.kind != BlockKind::heading && b.kind != BlockKind::rule; }
+
+// Whether `b` goes on with what `a` is part of: the same table or code block, or anything inside the same item.
+bool goes_on(const Block& a, const Block& b) {
+    const auto item = [](const Block& x) { return x.kind == BlockKind::bullet || x.kind == BlockKind::ordered; };
+    if (item(b) || b.inside > 0) return item(a) || a.inside > 0;
+    return a.inside == 0 && a.kind == b.kind;
+}
+}
+
+void space_groups(std::vector<Block>& blocks) {
+    for (std::size_t i = 0; i + 1 < blocks.size(); ++i)
+        blocks[i].space_after = in_group(blocks[i]) && !goes_on(blocks[i], blocks[i + 1]);
+}
+
+void size_tables(std::vector<Block>& blocks) {
+    for (std::size_t first = 0; first < blocks.size();) {
+        if (blocks[first].kind != BlockKind::table_row) { ++first; continue; }
+        std::vector<std::string> columns;
+        std::size_t last = first;
+        for (; last < blocks.size() && blocks[last].kind == BlockKind::table_row && (last == first || blocks[last].level != 1); ++last)
+            widen(columns, blocks[last].text);
+        const auto shared = std::make_shared<const std::vector<std::string>>(std::move(columns));
+        for (; first < last; ++first) blocks[first].columns = shared;
+    }
 }
 
 } // namespace prism::text

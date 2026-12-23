@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <numeric>
 
 namespace prism::text {
 
@@ -104,19 +106,17 @@ std::size_t trim_spaces(const std::string& s, std::size_t from, std::size_t to) 
     return to;
 }
 
-// Greedy wrapping: each line takes the most words that fit; its spaces hang past the edge. A word
+// Greedy wrapping of the bytes [start, n): each line takes the most words that fit; its spaces hang past the edge. A word
 // longer than the whole line is cut between characters.
-std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std::vector<Piece>& pieces,
-                                                      float avail, const LayoutStyle& st) {
-    const std::size_t n = b.text.size();
-    if (!st.wrap || avail <= 0.f || n == 0) return {{0, n}};
+std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std::vector<Piece>& pieces, std::size_t start,
+                                                      std::size_t n, float avail, const LayoutStyle& st) {
+    if (!st.wrap || avail <= 0.f || start == n) return {{start, n}};
     const auto can_start = ui::line_break_opportunities(b.text);
     std::vector<std::pair<std::size_t, std::size_t>> lines;
-    std::size_t start = 0;
     while (start < n) {
         std::size_t fit = start;
         for (std::size_t q = start + 1; q <= n; ++q) {
-            if (!can_start[q]) continue;
+            if (q < n && !can_start[q]) continue;
             if (measure(b, pieces, start, trim_spaces(b.text, start, q), st) > avail) break;
             fit = q;
         }
@@ -136,9 +136,9 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
 
 float line_height_of(const Look& l, const LayoutStyle& st) { return ui::line_height(st.measurer, l.size, l.font); }
 
-Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, const LayoutStyle& st) {
-    Line line{.begin = from, .end = to};
-    float x = 0.f;
+Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, const LayoutStyle& st,
+           float x = 0.f) {
+    Line line{.begin = from, .end = to, .x = x};
     for (const auto& p : pieces) {
         if (p.end <= from || p.begin >= to) {
             if (from == to && p.begin <= from && p.end >= to) line.height = std::max(line.height, line_height_of(p.look, st));
@@ -181,36 +181,68 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
     out.indent += out.margin;
 }
 
-// A table row: its cells (apart by tabs) in equal columns, one line, the tabs themselves in no run.
-// simplify: equal columns, and a cell longer than its column runs into the next one. Columns
-// sized from the whole table need the rows laid out together; add when tables hold more than
-// a few words a cell.
-void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st) {
-    std::vector<std::pair<std::size_t, std::size_t>> cells;
+using Bytes = std::pair<std::size_t, std::size_t>;
+
+std::vector<Bytes> cells_of(const std::string& row) {
+    std::vector<Bytes> out;
     for (std::size_t start = 0;;) {
-        const std::size_t tab = b.text.find('\t', start);
-        cells.push_back({start, tab == std::string::npos ? b.text.size() : tab});
-        if (tab == std::string::npos) break;
+        const std::size_t tab = row.find('\t', start);
+        out.push_back({start, tab == std::string::npos ? row.size() : tab});
+        if (tab == std::string::npos) return out;
         start = tab + 1;
     }
-    const float avail = st.width - out.indent;
-    const float column = avail > 0.f ? avail / static_cast<float>(cells.size()) : 8.f * st.size;
-    Line line{.begin = 0, .end = b.text.size()};
-    for (std::size_t c = 0; c < cells.size(); ++c) {
-        const float cell_x = column * static_cast<float>(c);
-        out.columns.push_back(cell_x);
-        float x = cell_x;
-        for (const auto& p : pieces) {
-            const std::size_t a = std::max(cells[c].first, p.begin), z = std::min(cells[c].second, p.end);
-            if (a >= z) continue;
-            Run r{a, z, x, measure(b, p, a, z, st), p.look};
-            x += r.width;
-            line.height = std::max(line.height, line_height_of(p.look, st));
-            line.runs.push_back(r);
-        }
+}
+
+// The width of each of `n` columns, the gap after its text included. As wide as their widest cell when that fits
+// `avail`; else the narrow ones keep that and the others share the rest, which their cells wrap in. Equal
+// ones for a row whose table was not measured (Block::columns).
+std::vector<float> column_widths(const Block& b, std::size_t n, float avail, const LayoutStyle& st) {
+    if (!b.columns || b.columns->size() < n) return std::vector(n, avail > 0.f ? avail / static_cast<float>(n) : 8.f * st.size);
+    std::vector<float> wanted;
+    const auto width_in = [&](const std::string& s, render::FontStyle font) { return ui::text_width(st.measurer, s, st.size, font); };
+    for (const std::string& widest : std::span(*b.columns).first(n))   // as a header or as code: whichever is wider
+        wanted.push_back(std::ceil(std::max(width_in(widest, render::FontStyle{st.family, true}), width_in(widest, render::FontStyle{render::FontRole::Mono}))) + st.size);
+    if (avail <= 0.f || !st.wrap) return wanted;
+    if (const float all = std::accumulate(wanted.begin(), wanted.end(), 0.f); all <= avail) {
+        const float slack = std::min(1.25f, avail / all);   // the widest cell is the one of the most characters: another may be a little wider
+        for (float& w : wanted) w *= slack;
+        return wanted;
     }
-    if (line.height == 0.f) line.height = line_height_of(pieces.front().look, st);
-    out.lines.push_back(std::move(line));
+    std::vector<float> sorted = wanted;
+    std::ranges::sort(sorted);
+    float left = avail, share = 0.f;
+    for (std::size_t k = 0; k < n; ++k) {
+        share = left / static_cast<float>(n - k);
+        if (sorted[k] > share) break;
+        left -= sorted[k];
+        share = sorted[k];
+    }
+    for (float& w : wanted) w = std::min(w, share);
+    return wanted;
+}
+
+// Between a paragraph and the next, and after a table or a list.
+float space_between(const LayoutStyle& st) { return 0.4f * st.size; }
+
+// A table row: each cell wrapped in its column, the tabs between them in no run.
+void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st, float above) {
+    const auto cells = cells_of(b.text);
+    const auto widths = column_widths(b, cells.size(), st.width - out.indent, st);
+    float x = 0.f;
+    for (std::size_t c = 0; c < cells.size(); ++c) {
+        const float gap = c + 1 < cells.size() ? st.size : 0.f;
+        float y = above;
+        for (const auto [from, to] : wrap(b, pieces, cells[c].first, cells[c].second, std::max(widths[c] - gap, st.size), st)) {
+            Line line = place(b, pieces, from, to, st, x);
+            line.y = y;
+            line.cell = c;
+            y += line.height;
+            out.lines.push_back(std::move(line));
+        }
+        out.columns.push_back(x);
+        out.height = std::max(out.height, y);
+        x += widths[c];
+    }
 }
 
 } // namespace
@@ -219,25 +251,24 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     BlockLayout out;
     float above = 0.f, below = 0.f;
     frame(out, block, st, above, below);
+    if (block.space_after && !block.loose) out.after = space_between(st);
     const auto pieces = pieces_of(block, computed, st);
     if (block.kind == BlockKind::table_row) {
-        layout_row(out, block, pieces, st);
-        out.lines.front().y = above;
-        out.height = above + out.lines.front().height + below;
+        layout_row(out, block, pieces, st, above);
+        out.height += below + out.after;
         return out;
     }
     float y = above;
-    for (auto [from, to] : wrap(block, pieces, st.width - out.indent, st)) {
+    for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), st.width - out.indent, st)) {
         Line line = place(block, pieces, from, to, st);
         line.y = y;
         y += line.height;
         out.lines.push_back(std::move(line));
     }
-    out.height = y + below;
+    out.height = y + below + out.after;
     return out;
 }
 
-// A byte between runs (a table row's tab) sits at the end of the run before it.
 float x_of(const Block& block, const Line& line, std::size_t byte, const LayoutStyle& st) {
     for (const auto& r : line.runs)
         if (byte <= r.end || &r == &line.runs.back()) {
@@ -245,7 +276,7 @@ float x_of(const Block& block, const Line& line, std::size_t byte, const LayoutS
             return r.x + ui::text_width(st.measurer, std::string_view(block.text).substr(r.begin, at - r.begin),
                                         r.look.size, r.look.font);
         }
-    return 0.f;
+    return line.x;
 }
 
 std::size_t byte_at(const Block& block, const Line& line, float x, const LayoutStyle& st) {

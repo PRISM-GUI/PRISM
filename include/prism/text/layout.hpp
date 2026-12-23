@@ -45,12 +45,15 @@ struct Run {
 struct Line {
     std::size_t begin = 0, end = 0;   // a wrapped line keeps its hanging spaces
     float y = 0.f, height = 0.f;      // from the block's top
+    float x = 0.f;                    // where it starts: 0, or its cell's column
+    std::size_t cell = 0;             // of a table's row: the lines of a cell follow each other, then those of the next
     std::vector<Run> runs{};
 };
 
 struct BlockLayout {
     std::vector<Line> lines{};        // at least one, even for an empty block
     float height = 0.f;               // the lines and the space around them
+    float after = 0.f;                // of the height, the space below that is not the block's: no background, no rule
     float indent = 0.f;               // the text's left margin (quotes, list items)
     float margin = 0.f;               // of the indent, what the list items around take: the background starts after it
     std::string marker{};             // drawn in the margin: a bullet, "3."

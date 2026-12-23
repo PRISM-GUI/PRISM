@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numeric>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <span>
@@ -190,7 +191,7 @@ float View::estimate(const Block& b) const {
     float lines = 1.f;
     if (style_.wrap && style_.width > 0.f)
         lines = std::max(1.f, std::ceil(0.55f * style_.size * static_cast<float>(b.text.size()) / style_.width));
-    const float gap = style_.family == render::FontRole::Ui && (b.kind == BlockKind::paragraph || b.loose) ? 0.4f * style_.size : 0.f;
+    const float gap = style_.family == render::FontRole::Ui && (b.kind == BlockKind::paragraph || b.loose || b.space_after) ? 0.4f * style_.size : 0.f;
     const float scale = b.kind == BlockKind::heading ? 1.6f : 1.f;
     return lines * line * scale + gap;
 }
@@ -685,15 +686,19 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}},
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
-    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{l.height}}}, *l.background);
+    const float box = l.height - l.after;
+    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
-        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{box}}}, *tint);
     draw_changed_words(dl, i, l, top, theme, dx);
-    if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
-    if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
-    if (l.header_rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
+    if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{box}}}, theme.divider);
+    if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
+    if (l.header_rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
+    if (!l.columns.empty() && !l.header_rule)   // fainter than the header's: where a row of wrapped cells ends
+        dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}},
+                       render::Color::rgba(theme.divider.r, theme.divider.g, theme.divider.b, static_cast<std::uint8_t>(theme.divider.a / 2)));
     for (std::size_t c = 1; c < l.columns.size(); ++c)   // between a table's cells
-        dl.filled_rect(Rect{Point{X{text_x + l.columns[c] - 0.5f * style_.size}, Y{top}}, Size{Width{1.f}, Height{l.height}}}, theme.divider);
+        dl.filled_rect(Rect{Point{X{text_x + l.columns[c] - 0.5f * style_.size}, Y{top}}, Size{Width{1.f}, Height{box}}}, theme.divider);
     if (!l.marker.empty()) {
         const float w = ui::text_width(style_.measurer, l.marker, style_.size, style_.family);
         dl.text(l.marker, Point{X{text_x - w - 0.4f * style_.size}, Y{top + l.lines.front().y}}, style_.size,
@@ -820,6 +825,20 @@ std::size_t View::line_of(const BlockLayout& l, std::size_t byte) {
     return k;
 }
 
+namespace {
+// The line of a block nearest `y` (from the block's top): in a table's row, of the cell at `x`.
+std::size_t line_at(const BlockLayout& l, float x, float y, float half_gap) {
+    std::size_t cell = 0;
+    while (cell + 1 < l.columns.size() && l.columns[cell + 1] - half_gap <= x) ++cell;
+    std::size_t k = 0;
+    while (l.lines[k].cell < cell) ++k;
+    while (k + 1 < l.lines.size() && l.lines[k + 1].cell == cell && l.lines[k + 1].y <= y) ++k;
+    return k;
+}
+
+constexpr float past_the_end = std::numeric_limits<float>::max();
+}
+
 Position View::hit(Point p) {
     const float pad = options_.padding;
     const float y = std::max(0.f, p.y.raw() - pad + scroll.raw());
@@ -831,9 +850,8 @@ Position View::hit(Point p) {
     if (y < text_top(i)) return {i, 0};
     const BlockLayout& l = layout(i);
     const float local = y - text_top(i);
-    std::size_t k = 0;
-    while (k + 1 < l.lines.size() && l.lines[k + 1].y <= local) ++k;
     const float x = p.x.raw() - text_left(l);
+    const std::size_t k = line_at(l, x, local, 0.5f * style_.size);
     return {i, text::byte_at(doc_[i], l.lines[k], x, style_)};
 }
 
@@ -855,13 +873,15 @@ Position View::step_lines(Position from, int lines, float x) {
     std::size_t block = from.block;
     std::size_t k = line_of(layout(block), from.byte);
     for (; lines > 0; --lines) {
-        if (k + 1 < layout(block).lines.size()) ++k;
-        else if (const auto next = doc_.shown_after(block)) { block = *next; k = 0; }
+        const auto& lines_here = layout(block).lines;
+        if (k + 1 < lines_here.size() && lines_here[k + 1].cell == lines_here[k].cell) ++k;
+        else if (const auto next = doc_.shown_after(block)) { block = *next; k = line_at(layout(block), x, 0.f, 0.5f * style_.size); }
         else return {block, doc_[block].text.size()};
     }
     for (; lines < 0; ++lines) {
-        if (k > 0) --k;
-        else if (const auto before = doc_.shown_before(block)) { block = *before; k = layout(block).lines.size() - 1; }
+        const auto& lines_here = layout(block).lines;
+        if (k > 0 && lines_here[k - 1].cell == lines_here[k].cell) --k;
+        else if (const auto before = doc_.shown_before(block)) { block = *before; k = line_at(layout(block), x, past_the_end, 0.5f * style_.size); }
         else return {0, 0};
     }
     return {block, text::byte_at(doc_[block], layout(block).lines[k], x, style_)};

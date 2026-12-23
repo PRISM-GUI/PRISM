@@ -309,3 +309,21 @@ TEST_CASE("a tag opened twice, and a link opened in another") {
     CHECK(spanned(doc[0], Style::link) == "e ");
     CHECK(doc[0].spans.back().target == "y");
 }
+
+TEST_CASE("a table knows its widest cells, and what ends has space after it") {
+    const auto doc = markdown("| a | b |\n|---|---|\n| **long** one | 2 |\n\n```\nx\ny\n```\n\nafter");
+    REQUIRE(doc.size() == 5);
+    REQUIRE(doc[0].columns);
+    CHECK(*doc[0].columns == std::vector<std::string>{"long one", "b"});
+    CHECK(doc[1].columns == doc[0].columns);
+    CHECK_FALSE(doc[0].space_after);
+    CHECK(doc[1].space_after);
+    CHECK_FALSE(doc[2].space_after);
+    CHECK(doc[3].space_after);
+}
+
+TEST_CASE("an HTML table is measured too") {
+    const auto doc = markdown("<table><tr><td>a</td><td>bbb</td></tr><tr><td>cc</td><td>d</td></tr></table>");
+    REQUIRE(doc[0].columns);
+    CHECK(*doc[0].columns == std::vector<std::string>{"cc", "bbb"});
+}

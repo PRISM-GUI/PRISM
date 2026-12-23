@@ -16,7 +16,7 @@
 // strikethrough become spans. A hard line break starts a new block of the same kind. GitHub's alerts
 // and footnotes too, and the HTML it lets a document use (headings, lists, tables, <details>, links,
 // <br>, <kbd>...), without attributes such as align; an unknown tag stays as text.
-// simplify: a table row is one line of cells, an image shows its alt text, <details> is always open.
+// simplify: an image shows its alt text, <details> is always open.
 // Each when a document needs it.
 namespace prism::text {
 

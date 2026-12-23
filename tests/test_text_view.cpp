@@ -639,3 +639,29 @@ TEST_CASE("a line brought into the middle stays there when the first height was 
     draw(420.f);   // the user makes the window taller: the text stays where it is
     CHECK(view.caret_rect({40, 0}).origin.y.raw() == doctest::Approx(105.f - 10.5f));
 }
+
+TEST_CASE("in a table whose cells wrap, a click lands in the cell under it, and up and down stay in the column") {
+    std::vector<Block> rows{{.text = "aaaa bbbb cccc\tone two six", .kind = BlockKind::table_row},
+                            {.text = "x\tyy", .kind = BlockKind::table_row}};
+    Document doc{rows};   // no columns measured: equal ones, 100 px each
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    const core::Size narrow{core::Width{200}, core::Height{200}};
+    view.draw(dl, narrow, theme);
+    CHECK(draws_text(dl, "aaaa bbbb ") == false);   // 100 px less the gap: a word a line
+    CHECK(draws_text(dl, "bbbb "));
+    const auto at = [](float x, float y) { return core::Point{core::X{x}, core::Y{y}}; };
+    CHECK(view.hit(at(2, 30)) == Position{0, 5});      // "bbbb", second line of the first cell
+    CHECK(view.hit(at(101, 30)).byte >= 15);            // the second cell
+    const Position in_second = view.hit(at(101, 10));
+    CHECK(in_second == Position{0, 15});
+    Position p = in_second;
+    while (p.block == 0) {
+        const Position next = view.step_lines(p, 1, 101);
+        REQUIRE(next > p);
+        if (next.block == 0) CHECK(next.byte >= 15);
+        p = next;
+    }
+    CHECK(p == Position{1, 2});                         // "yy", under it
+    CHECK(view.step_lines(p, -1, 101).byte > 15);       // back up to the cell's last line
+}

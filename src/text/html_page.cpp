@@ -346,6 +346,8 @@ std::vector<Block> Page::blocks() && {
     end_code();
     end_row();
     end_line();
+    size_tables(out_);
+    space_groups(out_);
     return std::move(out_);
 }
 

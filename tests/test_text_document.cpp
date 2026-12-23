@@ -536,3 +536,14 @@ TEST_CASE("changed words move with their line, and go when it is edited") {
     d.insert({2, 0}, "x");
     CHECK(d.changed_words() == std::vector<Range>{{{3, 0}, {3, 1}}});
 }
+
+TEST_CASE("a split block leaves the space after it to its last part, and a new kind drops it") {
+    Document doc{std::vector<Block>{{.text = "one two", .kind = BlockKind::code, .space_after = true}, {.text = "after"}}};
+    doc.insert({0, 3}, "\n");
+    CHECK_FALSE(doc[0].space_after);
+    CHECK(doc[1].space_after);
+    doc.erase({{0, 3}, {1, 0}});
+    CHECK(doc[0].space_after);
+    doc.set_kind(0, BlockKind::paragraph);
+    CHECK_FALSE(doc[0].space_after);
+}

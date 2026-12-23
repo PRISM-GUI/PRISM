@@ -126,14 +126,14 @@ TEST_CASE("x of a byte, and the byte at an x, within a laid out line") {
 TEST_CASE("a table row puts its cells in equal columns") {
     Block row{.text = "a\tbb\tccc", .kind = BlockKind::table_row};
     auto out = layout_block(row, {}, prose(300));
-    REQUIRE(out.lines.size() == 1);
-    REQUIRE(out.lines[0].runs.size() == 3);
+    REQUIRE(out.lines.size() == 3);   // one a cell
     CHECK(out.lines[0].runs[0].x == doctest::Approx(0));
-    CHECK(out.lines[0].runs[1].x == doctest::Approx(100));
-    CHECK(out.lines[0].runs[2].x == doctest::Approx(200));
+    CHECK(out.lines[1].runs[0].x == doctest::Approx(100));
+    CHECK(out.lines[2].runs[0].x == doctest::Approx(200));
     CHECK(out.columns.size() == 3);
-    CHECK(x_of(row, out.lines[0], 3, prose(300)) == doctest::Approx(100 + 10));   // inside "bb"
-    CHECK(byte_at(row, out.lines[0], 205, prose(300)) == 5);                      // start of "ccc"
+    CHECK(out.height == doctest::Approx(21.f + 0.4f * 14.f));
+    CHECK(x_of(row, out.lines[1], 3, prose(300)) == doctest::Approx(100 + 10));   // inside "bb"
+    CHECK(byte_at(row, out.lines[2], 205, prose(300)) == 5);                      // start of "ccc"
 }
 
 TEST_CASE("an ansi_red span takes the theme's terminal[1]") {
@@ -161,4 +161,54 @@ TEST_CASE("underline underlines") {
     Block b{.text = "under", .spans = {{0, 5, Style::underline}}};
     auto out = layout_block(b, {}, prose(500));
     CHECK(out.lines[0].runs[0].look.underline);
+}
+
+TEST_CASE("a table's columns are as wide as their widest cell when they fit, and long cells wrap in theirs") {
+    std::vector<Block> rows{{.text = "id\twhat", .kind = BlockKind::table_row, .level = 1},
+                            {.text = "1\taaaa bbbb cccc dddd eeee", .kind = BlockKind::table_row},
+                            {.text = "after"},
+                            {.text = "x\ty", .kind = BlockKind::table_row}};
+    size_tables(rows);
+    REQUIRE(rows[0].columns);
+    CHECK(*rows[0].columns == std::vector<std::string>{"id", "aaaa bbbb cccc dddd eeee"});
+    CHECK(rows[1].columns == rows[0].columns);
+    CHECK_FALSE(rows[2].columns);
+    CHECK(*rows[3].columns == std::vector<std::string>{"x", "y"});   // another table
+
+    const auto wide = layout_block(rows[1], {}, prose(1000));
+    CHECK(wide.lines.size() == 2);   // one a cell
+    CHECK(wide.columns[1] < 60.f);
+    const auto narrow = layout_block(rows[1], {}, prose(150));
+    REQUIRE(narrow.lines.size() == 4);
+    CHECK(narrow.columns[1] >= 22.f + 14.f);             // the short column gives nothing up
+    CHECK(narrow.lines[0].cell == 0);
+    CHECK(line_text(rows[1], narrow.lines[1]) == "aaaa bbbb ");
+    CHECK(line_text(rows[1], narrow.lines[3]) == "eeee");
+    for (const auto& line : narrow.lines)
+        for (const auto& run : line.runs) CHECK(run.x + run.width <= 160.f);
+    CHECK(narrow.lines[1].y == narrow.lines[0].y);      // the cells start side by side
+    CHECK(narrow.lines[3].y == doctest::Approx(narrow.lines[1].y + 42.f));
+    CHECK(narrow.height > 63.f);
+}
+
+TEST_CASE("an empty cell keeps its place: a caret in it stands in its column") {
+    const Block row{.text = "a\t\tc", .kind = BlockKind::table_row};
+    const auto out = layout_block(row, {}, prose(300));
+    REQUIRE(out.lines.size() == 3);
+    CHECK(x_of(row, out.lines[1], 2, prose(300)) == doctest::Approx(100));
+    CHECK(byte_at(row, out.lines[1], 150, prose(300)) == 2);
+}
+
+TEST_CASE("a table, a code block and a list are apart from what follows, and hold together") {
+    std::vector<Block> blocks{{.text = "a\tb", .kind = BlockKind::table_row}, {.text = "c\td", .kind = BlockKind::table_row},
+                              {.text = "one", .kind = BlockKind::bullet}, {.text = "code", .kind = BlockKind::code, .inside = 1},
+                              {.text = "two", .kind = BlockKind::bullet}, {.text = "x", .kind = BlockKind::code},
+                              {.text = "y", .kind = BlockKind::code}, {.text = "after"}, {.text = "end", .kind = BlockKind::quote}};
+    space_groups(blocks);
+    std::vector<bool> spaced;
+    for (const Block& b : blocks) spaced.push_back(b.space_after);
+    CHECK(spaced == std::vector<bool>{false, true, false, false, true, false, true, false, false});
+    const auto out = layout_block(blocks[6], {}, prose(300));
+    CHECK(out.after > 0.f);
+    CHECK(out.height == doctest::Approx(21.f + out.after));
 }

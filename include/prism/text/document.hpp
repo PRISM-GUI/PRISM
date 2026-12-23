@@ -84,8 +84,17 @@ struct Block {
     int source_line = -1;        // made from a source's line (text::markdown's, from 0); -1: not
     int inside = 0;              // the list items a code line, table row, quote... stands in; an item has its level
     bool loose = false;          // an item of a list written with blank lines between: shown with space
+    bool space_after = false;    // the last of a table, a code block, a list or a quote: space before what follows
+    // A table row's: the text of the widest cell of each column, shared by the table's rows (size_tables).
+    std::shared_ptr<const std::vector<std::string>> columns{};
     std::uint64_t version = 0;   // new at each change: what a layout cache keys on
 };
+
+// Marks the block each table, code block, list and quote in `blocks` ends on (space_after).
+void space_groups(std::vector<Block>& blocks);
+
+// Gives the rows of each table in `blocks` (table_row blocks in a row, a header starting one) their `columns`.
+void size_tables(std::vector<Block>& blocks);
 
 struct Position {
     std::size_t block = 0, byte = 0;
