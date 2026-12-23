@@ -149,6 +149,14 @@ TEST_CASE("dim draws in text_muted") {
     CHECK(out.lines[0].runs[0].look.color == theme.text_muted);
 }
 
+TEST_CASE("a quote reads like the text around it: the bar beside it tells it apart") {
+    Block b{.text = "said", .kind = BlockKind::quote};
+    auto out = layout_block(b, {}, prose(500));
+    CHECK(out.quote_bar);
+    CHECK_FALSE(out.lines[0].runs[0].look.font.italic);
+    CHECK(out.lines[0].runs[0].look.color == theme.text);
+}
+
 TEST_CASE("underline underlines") {
     Block b{.text = "under", .spans = {{0, 5, Style::underline}}};
     auto out = layout_block(b, {}, prose(500));

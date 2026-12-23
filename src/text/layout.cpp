@@ -27,7 +27,6 @@ Look base_look(const Block& b, const LayoutStyle& st) {
     Look l{.font = {st.family}, .size = st.size, .color = t.text};
     switch (b.kind) {
     case BlockKind::heading: l.font.bold = true; l.size = st.size * heading_scale(b.level); break;
-    case BlockKind::quote: l.color = t.text_muted; l.font.italic = true; break;
     case BlockKind::code: l.font.family = render::FontRole::Mono; break;
     case BlockKind::table_row: l.font.bold = b.level == 1; break;
     default: break;
