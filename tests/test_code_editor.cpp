@@ -1527,7 +1527,7 @@ int glow_at(const render::DrawList& dl, float y) {
             if (const auto k = r->color; k.r == theme.primary.r && k.g == theme.primary.g && k.b == theme.primary.b) most = std::max<int>(most, k.a);
     return most;
 }
-constexpr ViewOptions code_look{.family = render::FontRole::Mono, .wrap = false, .padding = 0};
+const ViewOptions code_look{.family = render::FontRole::Mono, .wrap = false, .padding = 0};
 } // namespace
 
 TEST_CASE("a jump puts its line in the middle of the view and selects the target") {
