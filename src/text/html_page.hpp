@@ -47,7 +47,7 @@ public:
     void html(std::string_view source, int first_line);
     void paragraph(Block b);   // Markdown's: in the HTML cell, item or quote it stands in
     void add(Block b);         // a finished block: one per line of its text
-    void code(std::string_view text, const std::string& language, int first_line);
+    void code(std::string_view text, const std::string& language, int first_line, int inside = 0);
 
     [[nodiscard]] std::size_t size() const { return out_.size(); }
     Block& operator[](std::size_t i) { return out_[i]; }

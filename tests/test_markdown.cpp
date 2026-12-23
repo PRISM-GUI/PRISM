@@ -3,11 +3,14 @@
 #include <doctest.h>
 
 #include <prism/text/markdown.hpp>
+#include <prism/text/to_markdown.hpp>
 
 #include <algorithm>
 #include <chrono>
 #include <string>
 #include <string_view>
+#include <tuple>
+#include <vector>
 
 using namespace prism::text;
 
@@ -66,6 +69,39 @@ TEST_CASE("lists: bullets, numbers, nesting, and task boxes") {
     CHECK(doc[5].text == "done");
     CHECK(doc[5].info == "\xE2\x96\xA0");   // checked box: a filled square
     CHECK(doc[6].info == "\xE2\x96\xA1");   // empty box
+}
+
+TEST_CASE("what stands in a list item says so: code, a table, a heading, a quote, a rule") {
+    const auto doc = markdown("- a\n\n  ```py\n  x\n  y\n  ```\n  - b\n\n    | t |\n    |---|\n    | 1 |\n\n    > said\n\n"
+                              "    ## head\n\n    ***\n\nafter\n\n> quoted\n> - its item\n");
+    std::vector<std::tuple<BlockKind, std::string, int>> got;
+    for (std::size_t i = 0; i < doc.size(); ++i) got.emplace_back(doc[i].kind, doc[i].text, doc[i].inside);
+    using enum BlockKind;
+    CHECK(got == std::vector<std::tuple<BlockKind, std::string, int>>{
+        {bullet, "a", 0}, {code, "x", 1}, {code, "y", 1}, {bullet, "b", 0}, {table_row, "t", 2}, {table_row, "1", 2},
+        {quote, "said", 2}, {heading, "head", 2}, {rule, "", 2}, {paragraph, "after", 0}, {quote, "quoted", 0},
+        {bullet, "its item", 0}});
+}
+
+TEST_CASE("a list written with blank lines between its items is loose") {
+    const auto tight = markdown("- a\n- b"), loose = markdown("- a\n\n- b\n  - c");
+    CHECK_FALSE(tight[0].loose);
+    CHECK(loose[0].loose);
+    CHECK(loose[1].loose);
+    CHECK_FALSE(loose[2].loose);
+}
+
+TEST_CASE("code and tables in a list item come back from Markdown in it") {
+    for (const std::string source : {"- a\n\n  ```py\n  x\n  ```\n\n- b\n", "1. a\n   - b\n\n     | t |\n     | --- |\n     | 1 |\n"}) {
+        const auto doc = markdown(source), again = markdown(prism::text::to_markdown(doc));
+        REQUIRE(again.size() == doc.size());
+        for (std::size_t i = 0; i < doc.size(); ++i) {
+            CHECK(again[i].text == doc[i].text);
+            CHECK(again[i].kind == doc[i].kind);
+            CHECK(again[i].level == doc[i].level);
+            CHECK(again[i].inside == doc[i].inside);
+        }
+    }
 }
 
 TEST_CASE("a fenced code block is one block per line, with its language") {

@@ -111,7 +111,8 @@ std::vector<Block> split(const Block& b) {
     std::vector<Block> out;
     for (const Range r : ranges)
         out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
-                       .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line});
+                       .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line, .inside = b.inside,
+                       .loose = b.loose});
     for (const Span& s : b.spans)
         for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
             out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
@@ -295,7 +296,7 @@ void Page::end_code() {
     const Block done = std::exchange(line_, {});
     std::string_view text = done.text;
     if (text.starts_with('\n')) text.remove_prefix(1);
-    code(text, {}, done.source_line);
+    code(text, {}, done.source_line, static_cast<int>(lists_.size()));
 }
 
 void Page::in_place(Block& b) {
@@ -331,13 +332,13 @@ void Page::add(Block b) {
     std::ranges::move(split(b), std::back_inserter(out_));
 }
 
-void Page::code(std::string_view text, const std::string& language, int first_line) {
+void Page::code(std::string_view text, const std::string& language, int first_line, int inside) {
     if (!in_row_) end_line();
     if (text.ends_with('\n')) text.remove_suffix(1);
     for (std::size_t from = 0, end = 0; from <= text.size(); from = end + 1) {
         end = std::min(text.find('\n', from), text.size());
         out_.push_back(Block{.text = std::string{text.substr(from, end - from)}, .kind = BlockKind::code, .info = language,
-                             .source_line = first_line++});
+                             .source_line = first_line++, .inside = inside});
     }
 }
 

@@ -174,7 +174,7 @@ float View::estimate(const Block& b) const {
     float lines = 1.f;
     if (style_.wrap && style_.width > 0.f)
         lines = std::max(1.f, std::ceil(0.55f * style_.size * static_cast<float>(b.text.size()) / style_.width));
-    const float gap = style_.family == render::FontRole::Ui && b.kind == BlockKind::paragraph ? 0.4f * style_.size : 0.f;
+    const float gap = style_.family == render::FontRole::Ui && (b.kind == BlockKind::paragraph || b.loose) ? 0.4f * style_.size : 0.f;
     const float scale = b.kind == BlockKind::heading ? 1.6f : 1.f;
     return lines * line * scale + gap;
 }
@@ -614,12 +614,12 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}},
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
-    if (l.background) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *l.background);
+    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{l.height}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
-    if (l.quote_bar) dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
-    if (l.rule) dl.filled_rect(Rect{Point{X{left}, Y{top + l.height / 2.f}}, Size{Width{width}, Height{1.f}}}, theme.divider);
-    if (l.header_rule) dl.filled_rect(Rect{Point{X{left}, Y{top + l.height - 1.f}}, Size{Width{width}, Height{1.f}}}, theme.divider);
+    if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
+    if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
+    if (l.header_rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
     for (std::size_t c = 1; c < l.columns.size(); ++c)   // between a table's cells
         dl.filled_rect(Rect{Point{X{text_x + l.columns[c] - 0.5f * style_.size}, Y{top}}, Size{Width{1.f}, Height{l.height}}}, theme.divider);
     if (!l.marker.empty()) {

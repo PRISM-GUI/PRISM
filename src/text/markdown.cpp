@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -78,11 +79,12 @@ void inlines(cmark_node* n, Block& b, html::Styles& styles, std::size_t depth = 
 // The source line a node starts on, from 0 (cmark counts from 1).
 int line_of(cmark_node* n) { return cmark_node_get_start_line(n) - 1; }
 
-// Where a block sits: inside quotes, inside list items (depth), and the marker its first
-// paragraph takes when it opens a list item.
+// Where a block sits: inside list items (depth), inside a quote (its own depth), and the marker its
+// first paragraph takes when it opens a list item.
 struct Place {
-    bool quote = false;
     int depth = -1;
+    std::optional<int> quote{};
+    bool loose = false;
     BlockKind item_kind = BlockKind::bullet;
     std::string marker{};
 };
@@ -127,17 +129,20 @@ struct Walker {
         switch (cmark_node_get_type(n)) {
         case CMARK_NODE_PARAGRAPH: paragraph(n, place); break;
         case CMARK_NODE_HEADING: {
-            Block b{.kind = BlockKind::heading, .level = cmark_node_get_heading_level(n), .source_line = line_of(n)};
+            Block b{.kind = BlockKind::heading, .level = cmark_node_get_heading_level(n), .source_line = line_of(n),
+                    .inside = place.depth + 1};
             all_inlines(n, b);
             page.add(std::move(b));
             break;
         }
-        case CMARK_NODE_CODE_BLOCK: code(literal(n), cmark_node_get_fence_info(n), first_code_line(n)); break;
+        case CMARK_NODE_CODE_BLOCK: code(literal(n), cmark_node_get_fence_info(n), first_code_line(n), place.depth + 1); break;
         case CMARK_NODE_HTML_BLOCK: page.html(literal(n), line_of(n)); break;
-        case CMARK_NODE_THEMATIC_BREAK: page.add(Block{.kind = BlockKind::rule, .source_line = line_of(n)}); break;
+        case CMARK_NODE_THEMATIC_BREAK: 
+            page.add(Block{.kind = BlockKind::rule, .source_line = line_of(n), .inside = place.depth + 1});
+            break;
         case CMARK_NODE_BLOCK_QUOTE: {
             Place inner = place;
-            inner.quote = true;
+            inner.quote = place.depth;
             const std::size_t first = page.size();
             children(n, inner);
             title_alert(first);
@@ -148,7 +153,7 @@ struct Walker {
             break;
         case CMARK_NODE_LIST: list(n, place); break;
         default:
-            if (type_name(n) == "table") table(n);
+            if (type_name(n) == "table") table(n, place.depth + 1);
             else children(n, place);
         }
     }
@@ -175,12 +180,14 @@ struct Walker {
         Block b{.source_line = line_of(n)};
         all_inlines(n, b);
         if (place.depth < 0 && !place.quote) return page.paragraph(std::move(b));
-        if (place.depth >= 0) {
+        if (place.quote == place.depth) {
+            b.kind = BlockKind::quote;
+            b.inside = place.depth + 1;
+        } else {
+            b.loose = place.loose;
             b.kind = place.item_kind;
             b.level = place.depth;
             b.info = place.marker;   // empty for an item's later paragraphs: indented, no marker
-        } else {
-            b.kind = BlockKind::quote;
         }
         page.add(std::move(b));
     }
@@ -192,7 +199,9 @@ struct Walker {
         return line_of(n) + (cmark_node_get_fenced(n, &length, &offset, &fence) ? 1 : 0);
     }
 
-    void code(const std::string& text, const char* info, int first_line) { page.code(text, info ? info : "", first_line); }
+    void code(const std::string& text, const char* info, int first_line, int inside) {
+        page.code(text, info ? info : "", first_line, inside);
+    }
 
     void list(cmark_node* n, const Place& place) {
         const bool ordered = cmark_node_get_list_type(n) == CMARK_ORDERED_LIST;
@@ -200,6 +209,7 @@ struct Walker {
         for (cmark_node* item = cmark_node_first_child(n); item; item = cmark_node_next(item), ++number) {
             Place inner = place;
             inner.depth = place.depth + 1;
+            inner.loose = !cmark_node_get_list_tight(n);
             inner.item_kind = ordered ? BlockKind::ordered : BlockKind::bullet;
             if (type_name(item) == "tasklist")
                 // ■ and □: the bundled mono font has them (☑ and ☐ are in neither bundled font)
@@ -211,17 +221,17 @@ struct Walker {
             cmark_node* first = cmark_node_first_child(item);
             if (!first || cmark_node_get_type(first) != CMARK_NODE_PARAGRAPH) {
                 page.add(Block{.kind = inner.item_kind, .level = inner.depth, .info = inner.marker,
-                                    .source_line = line_of(item)});
+                                    .source_line = line_of(item), .loose = inner.loose});
                 inner.marker.clear();
             }
             children(item, inner);
         }
     }
 
-    void table(cmark_node* n) {
+    void table(cmark_node* n, int inside) {
         for (cmark_node* row = cmark_node_first_child(n); row; row = cmark_node_next(row)) {
             Block b{.kind = BlockKind::table_row, .level = cmark_gfm_extensions_get_table_row_is_header(row) ? 1 : 0,
-                    .source_line = line_of(row)};
+                    .source_line = line_of(row), .inside = inside};
             for (cmark_node* cell = cmark_node_first_child(row); cell; cell = cmark_node_next(cell)) {
                 if (cell != cmark_node_first_child(row)) b.text += '\t';
                 all_inlines(cell, b);

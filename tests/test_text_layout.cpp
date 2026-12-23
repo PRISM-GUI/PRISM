@@ -80,6 +80,15 @@ TEST_CASE("a heading is bold and larger; a code block is mono on a background") 
 
     Block code{.text = "int x;", .kind = BlockKind::code};
     auto c = layout_block(code, {}, prose(500));
+    CHECK(c.margin == 0.f);
+    code.inside = 2;   // in two list items: all of it further, its background too
+    const auto inner = layout_block(code, {}, prose(500));
+    CHECK(inner.margin == doctest::Approx(3.f * 14.f));
+    CHECK(inner.indent == doctest::Approx(c.indent + inner.margin));
+    Block item{.text = "item", .kind = BlockKind::bullet, .level = 0};
+    const float tight = layout_block(item, {}, prose(500)).height;
+    item.loose = true;
+    CHECK(layout_block(item, {}, prose(500)).height > tight);
     CHECK(c.lines[0].runs[0].look.font.family == render::FontRole::Mono);
     CHECK(c.background.has_value());
 }

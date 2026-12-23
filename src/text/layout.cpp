@@ -160,16 +160,23 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
     const auto& t = theme_of(st);
     const float em = st.size;
     above = below = 0.f;
+    const auto items = [&](int n) { return 1.5f * em * static_cast<float>(n); };
     switch (b.kind) {
     case BlockKind::heading: above = 0.6f * em; below = 0.3f * em; break;
     case BlockKind::quote: out.indent = 1.2f * em; out.quote_bar = true; break;
     case BlockKind::bullet:
-    case BlockKind::ordered: out.indent = 1.5f * em * static_cast<float>(b.level + 1); out.marker = b.info; break;
+    case BlockKind::ordered: 
+        out.indent = items(b.level + 1);
+        out.marker = b.info;
+        if (b.loose) below = 0.4f * em;
+        return;
     case BlockKind::code: out.background = t.code_bg; out.indent = 0.6f * em; break;
     case BlockKind::rule: out.rule = true; above = below = 0.5f * em; break;
     case BlockKind::paragraph: if (prose(st)) below = 0.4f * em; break;
     case BlockKind::table_row: above = below = 0.2f * em; out.header_rule = b.level == 1; break;
     }
+    out.margin = items(b.inside);
+    out.indent += out.margin;
 }
 
 // A table row: its cells (apart by tabs) in equal columns, one line, the tabs themselves in no run.

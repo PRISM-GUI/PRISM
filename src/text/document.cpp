@@ -79,12 +79,15 @@ Block like(const Block& b, std::string text) {
     out.kind = b.kind;
     out.level = b.level;
     out.info = b.info;
+    out.inside = b.inside;
+    out.loose = b.loose;
     return out;
 }
 
 // Two blocks saying the same thing: a version differs at every write and says nothing.
 bool same_format(const Block& a, const Block& b) {
-    return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info;
+    return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info
+        && a.inside == b.inside && a.loose == b.loose;
 }
 
 // Blocks [first, first + removed) replaced by `inserted` blocks: a mark on a later block moves
@@ -391,6 +394,8 @@ void Document::set_kind(std::size_t block, BlockKind kind, int level, std::strin
     blocks[0].kind = kind;
     blocks[0].level = level;
     blocks[0].info = std::move(info);
+    blocks[0].inside = 0;
+    blocks[0].loose = false;
     rewrite(block, std::move(blocks));
 }
 

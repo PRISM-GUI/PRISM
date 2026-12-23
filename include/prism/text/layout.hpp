@@ -52,6 +52,7 @@ struct BlockLayout {
     std::vector<Line> lines{};        // at least one, even for an empty block
     float height = 0.f;               // the lines and the space around them
     float indent = 0.f;               // the text's left margin (quotes, list items)
+    float margin = 0.f;               // of the indent, what the list items around take: the background starts after it
     std::string marker{};             // drawn in the margin: a bullet, "3."
     std::optional<render::Color> background;   // a code block's
     bool quote_bar = false;
