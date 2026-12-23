@@ -97,6 +97,19 @@ TEST_CASE("a click on a box toggles it through set_cell; each click of a double-
     CHECK_FALSE(f.ts().editing);              // never a text editor on a box
 }
 
+TEST_CASE("Space flips the box of the current row") {
+    Fixture f;
+    f.key(keys::space);                       // no current row yet
+    CHECK(f.p.todo.done == std::vector<bool>{false, true});
+    f.click(300, f.row_y(0));
+    f.key(keys::space);
+    CHECK(f.p.todo.done == std::vector<bool>{true, true});
+    f.key(keys::down);
+    f.key(keys::space);
+    CHECK(f.p.todo.done == std::vector<bool>{true, false});
+    CHECK_FALSE(f.ts().editing);
+}
+
 TEST_CASE("F2 and Tab skip check cells: the editor goes to the text") {
     Fixture f;
     f.click(300, f.row_y(0));                 // selects the row, on the Task cell

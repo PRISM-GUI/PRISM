@@ -171,3 +171,35 @@ TEST_CASE("heading for the open submenu across another item keeps it open") {
     f.click(edge + 10, 100);   // todo.txt
     CHECK(f.chosen == std::vector<Path>{{1, 1}});
 }
+
+namespace {
+// The same menu at the right edge of a window 200 px wide.
+struct AtTheEdge {
+    Field<Label<>> filler{{"............................................"}};
+    Field<Menu> file{{.title = "File", .items = {{.text = "Recent", .items = {{.text = "notes.txt"}, {.text = "todo.txt"}}}}}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.hstack([&] { vb.spacer(); vb.widget(file); });
+    }
+};
+}
+
+TEST_CASE("a submenu with no room to the right opens to the left, and the pointer reaches it") {
+    AtTheEdge model;
+    WidgetTree tree{model};
+    uint64_t v = 0;
+    auto snap = tree.build_snapshot(400, 300, ++v);
+    auto send = [&](const InputEvent& ev) { route_event(tree, snap.get(), ev); snap = tree.build_snapshot(400, 300, ++v); };
+    send(MouseButton{Point{X{390}, Y{10}}, buttons::left, true});
+    send(MouseButton{Point{X{390}, Y{10}}, buttons::left, false});
+    REQUIRE(tree.popup_node());
+    const auto popup = [&] { return *tree.popup_node()->popup_area; };
+    const float x0 = tree.popup_node()->absolute_x.raw() + popup().origin.x.raw();
+    send(MouseMove{Point{X{x0 + 20.f}, Y{44.f}}});
+    REQUIRE(tree.popup_node()->popup_more.size() == 1);
+    const Rect sub = tree.popup_node()->popup_more.front();
+    const float sub_x = tree.popup_node()->absolute_x.raw() + sub.origin.x.raw();
+    CHECK(sub_x >= 0.f);
+    CHECK(sub_x + sub.extent.w.raw() <= x0 + 1.f);
+    send(MouseButton{Point{X{sub_x + 20.f}, Y{44.f}}, buttons::left, true});
+    CHECK(model.file.get().chosen_path == Path{0, 0});
+}

@@ -57,8 +57,7 @@ const Items& panel_items(const Items& items, const Path& path, std::size_t level
 
 // Each open panel's place, in the owner's coordinates: the popup where it is (it may have been
 // moved to stay inside the window), each submenu to the right of its item.
-// simplify: a submenu always opens to the right, even past the window's edge; flip it to the
-// left (as place_popup flips the popup) when a deep menu at the right edge needs it.
+// A submenu opens to the right of its panel, or to its left when only that side has room.
 std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path& path);
 
 // The panel and selectable item under a point; the panel alone when the point is on one of
@@ -167,6 +166,13 @@ inline bool popup_key(auto& field, const KeyPress& kp, WidgetNode& node) {
     return true;
 }
 
+// Whether item `i` of the panel at `level` is highlighted with its submenu, if any, open. A menu opens
+// with its first item highlighted and that one's submenu closed.
+inline bool shows_as_pointed(const Items& items, const Path& path, std::size_t level, std::size_t i) {
+    if (level >= path.size() || path[level] != i) return false;
+    return path.size() > level + 1 || !opens_submenu(panel_items(items, path, level)[i]);
+}
+
 // Input for an open popup: hover highlights (and opens a submenu), a left press on an item or
 // Enter/Space chooses, Up/Down move past separators and disabled items, Right and Left open and
 // close submenus. Returns false when the event is not the popup's.
@@ -185,7 +191,7 @@ bool open_popup_input(Field<M>& field, const InputEvent& ev, WidgetNode& node) {
         auto& es = node.get_or_create<MenuEditState>();
         auto from = std::exchange(es.pointer, at);
         bool on_the_way = h && from && heading_for_submenu(panels(items, node, path), *h, *from, at);
-        if (h && h->item && !on_the_way && !(h->level < path.size() && path[h->level] == *h->item))
+        if (h && h->item && !on_the_way && !shows_as_pointed(items, path, h->level, *h->item))
             highlight(items, node, h->level, *h->item);
     } else if (auto* kp = std::get_if<KeyPress>(&ev)) {
         return popup_key(field, *kp, node);

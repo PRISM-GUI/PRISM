@@ -42,13 +42,28 @@ const Items& panel_items(const Items& items, const Path& path, std::size_t level
     return *at;
 }
 
+namespace {
+// Where a submenu of `size` opens from the panel `up`, level with `row`: to its right, to its left when
+// only that side has room, and moved up when it would pass the window's bottom.
+Point submenu_origin(const WidgetNode& node, const Rect& up, float row, Size size) {
+    const float right = up.origin.x.raw() + up.extent.w.raw(), left = up.origin.x.raw() - size.w.raw();
+    const float window_w = node.viewport_width.raw(), window_h = node.viewport_height.raw();
+    if (window_w <= 0.f) return Point{X{right}, Y{row}};
+    const bool fits_right = node.absolute_x.raw() + right + size.w.raw() <= window_w;
+    const bool fits_left = node.absolute_x.raw() + left >= 0.f;
+    const float lowest = window_h - size.h.raw() - node.absolute_y.raw();
+    return Point{X{fits_right || !fits_left ? right : left}, Y{std::max(std::min(row, lowest), -node.absolute_y.raw())}};
+}
+}
+
 std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path& path) {
     std::vector<Rect> out{*node.popup_area};
     for (std::size_t level = 1; level < path.size(); ++level) {
         const Rect& up = out.back();
         const auto& above = panel_items(items, path, level - 1);
-        Point at{up.origin.x + DX{up.extent.w.raw()}, up.origin.y + DY{row_top(above, path[level - 1]) - edge}};
-        out.push_back(Rect{at, popup_size(panel_items(items, path, level), node, 0.f)});
+        const Size size = popup_size(panel_items(items, path, level), node, 0.f);
+        const float row = up.origin.y.raw() + row_top(above, path[level - 1]) - edge;
+        out.push_back(Rect{submenu_origin(node, up, row, size), size});
     }
     return out;
 }
@@ -211,7 +226,8 @@ bool heading_for_submenu(const std::vector<Rect>& rects, const Hit& h, Point fro
     if (rects.size() < 2 || h.level != rects.size() - 2) return false;
     const Rect& sub = rects.back();
     float ax = from.x.raw(), ay = from.y.raw();
-    float bx = sub.origin.x.raw(), by = sub.origin.y.raw();
+    const bool on_the_left = sub.origin.x < rects[rects.size() - 2].origin.x;
+    float bx = sub.origin.x.raw() + (on_the_left ? sub.extent.w.raw() : 0.f), by = sub.origin.y.raw();
     float cy = by + sub.extent.h.raw();
     auto side = [&](float x1, float y1, float x2, float y2) {
         return (x2 - x1) * (to.y.raw() - y1) - (y2 - y1) * (to.x.raw() - x1);

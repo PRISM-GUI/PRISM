@@ -7539,3 +7539,17 @@ def test_a_table_source_gives_its_columns_their_widths():
 
     assert "cpu" in prism._texts(Page())
     assert {0, 1} <= set(asked)
+
+
+def test_a_menu_has_a_tooltip():
+    class Bar(prism.Model):
+        more = prism.menu("More", ["One", "Two"], tooltip="Other things to do")
+
+        def view(self, vb):
+            vb.hstack(self.more)
+
+    class Alone(prism.Model):
+        more = prism.menu("More", ["One", "Two"], tooltip="Other things to do")
+
+    assert prism._tooltips(Bar()) == ["Other things to do"]
+    assert prism._tooltips(Alone()) == ["Other things to do"]

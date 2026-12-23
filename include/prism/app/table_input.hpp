@@ -315,6 +315,10 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
     auto current = ts.selected_row.get();
     auto pos = current ? std::optional{view_position(ts, *current)} : std::nullopt;
     DY page{ts.viewport_h.raw()};
+    if (kp.key == keys::space && pos && *pos != hidden_row) {   // the row's first box that takes the change
+        const bool flipped = std::ranges::any_of(shown_columns(ts), [&](size_t c) { return toggle_check(ts, *current, c); });
+        return {flipped, std::nullopt};
+    }
     if (kp.key == keys::enter && pos && *pos != hidden_row) return {false, std::nullopt, *current};
 
     if (kp.key == keys::a && mods::shortcut(kp.mods)) {
