@@ -402,6 +402,11 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
             layout_detail::measure_linear(node.children[1], LayoutAxis::Vertical, parent_axis);
         node.hint.expand = true;
         node.hint.preferred = 0;
+        node.hint.cross = 0;
+        if (parent_axis == LayoutAxis::Vertical) {   // for what is as wide as its content: a card, a popup
+            if (node.children.size() >= 1) node.hint.cross = node.children[0].hint.preferred;
+            if (node.children.size() >= 2) node.hint.cross = std::max(node.hint.cross, node.children[1].hint.cross);
+        }
         return;
     }
     }

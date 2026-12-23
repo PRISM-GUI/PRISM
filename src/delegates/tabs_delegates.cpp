@@ -34,6 +34,43 @@ void draw_auto_hide(DrawList& dl, X x0, Color ink) {
     dl.rect_outline(Rect{Point{x0 + DX{5.f}, Y{y0}}, Size{Width{10.f}, Height{10.f}}}, ink, 1.f);
     dl.filled_rect(Rect{Point{x0 + DX{5.f}, Y{y0}}, Size{Width{3.f}, Height{10.f}}}, ink);
 }
+// The arrow that moves the tabs of a crowded bar; `side`: -1 points left, 1 right.
+void draw_arrow(DrawList& dl, X x0, float side, Color ink) {
+    const float cx = x0.raw() + detach_w / 2.f, cy = tab_h.raw() / 2.f;
+    const Point tip{X{cx + side * 2.5f}, Y{cy}};
+    dl.line(Point{X{cx - side * 2.f}, Y{cy - 4.5f}}, tip, ink, 1.5f);
+    dl.line(tip, Point{X{cx - side * 2.f}, Y{cy + 4.5f}}, ink, 1.5f);
+}
+
+// How far the tabs are moved: no further than their ends, and with the selected one in sight
+// when it, the tabs or the room for them changed since the last time.
+void keep_in_sight(TabBarEditState& es, size_t selected, const std::vector<Width>& widths, float tabs, float strip) {
+    es.tabs_w = tabs;
+    es.max_scroll = std::max(0.f, tabs - strip);
+    const TabBarEditState::InSight now{selected, strip, tabs};
+    float scroll = es.scroll.raw();
+    if (es.kept_in_sight != now && selected < widths.size()) {
+        float left = 0.f;
+        for (size_t i = 0; i < selected; ++i) left += widths[i].raw();
+        const float right = left + widths[selected].raw(), next = tab_padding.raw();   // a bit of the next tab: there is more
+        scroll = std::max(std::min(scroll, left - next), std::min(right + next, tabs) - strip);
+    }
+    es.kept_in_sight = now;
+    es.scroll = DX{std::clamp(scroll, 0.f, es.max_scroll)};
+}
+
+bool within(std::pair<X, X> range, X x) { return x >= range.first && x < range.second; }
+
+constexpr float wheel_step = 60.f;
+
+bool scroll_tabs(WidgetNode& node, TabBarEditState& es, float by) {
+    const DX to{std::clamp(es.scroll.raw() + by, 0.f, es.max_scroll)};
+    if (to == es.scroll) return false;
+    es.scroll = to;
+    es.hovered_tab.reset();
+    node.dirty = true;
+    return true;
+}
 constexpr float underline_h = 3.f;
 
 // The line the modern bar sits on, the whole width of the widget.
@@ -78,10 +115,18 @@ void tabs_record(DrawList& dl, WidgetNode& node,
     if (underline) draw_hairline(dl, std::max(total_w, delegate_detail::widget_w(node)), t);
     else dl.filled_rect(bar, t.tab_bar_bg);
 
+    const float room = node_allocated(node).w.raw();   // 0 before the first layout
+    const float corner = detach_margin + (es.detach ? detach_w : 0.f) + (es.auto_hide ? detach_w : 0.f);
+    const bool crowded = room > 0.f && total_w.raw() + (es.detach || es.auto_hide ? corner : 0.f) > room;
+    const float strip = crowded ? std::max(0.f, room - corner - 2.f * detach_w) : total_w.raw();
+    keep_in_sight(es, selected, widths, total_w.raw(), strip);
+    es.strip_end = crowded ? std::optional{X{strip}} : std::nullopt;
+    if (crowded) dl.clip_push(Point{X{0}, Y{0}}, Size{Width{strip}, tab_h});
+
     es.header_x_ranges.clear();
     es.header_x_ranges.reserve(names.size());
     es.close_x_ranges.assign(names.size(), {X{0}, X{0}});
-    X x{0};
+    X x{-es.scroll.raw()};
     for (size_t i = 0; i < names.size(); ++i) {
         Width w = widths[i];
         es.header_x_ranges.push_back({x, x + DX{w.raw()}});
@@ -114,27 +159,39 @@ void tabs_record(DrawList& dl, WidgetNode& node,
         x += DX{w.raw()};
     }
 
-    X end{std::max(total_w.raw(), delegate_detail::widget_w(node).raw() - detach_margin)};
+    if (crowded) dl.clip_pop();
+
+    const float after_tabs = crowded ? strip : total_w.raw();
+    X end{std::max(after_tabs, delegate_detail::widget_w(node).raw() - detach_margin)};
     if (es.detach) {
-        const X x0{std::max(total_w.raw(), end.raw() - detach_w)};
+        const X x0{std::max(after_tabs, end.raw() - detach_w)};
         es.detach_x_range = {x0, x0 + DX{detach_w}};
         draw_detach(dl, x0, t.tab_text);
         end = x0;
     }
     if (es.auto_hide) {
-        const X x0{std::max(total_w.raw(), end.raw() - detach_w)};
+        const X x0{std::max(after_tabs, end.raw() - detach_w)};
         es.auto_hide_x_range = {x0, x0 + DX{detach_w}};
         draw_auto_hide(dl, x0, t.tab_text);
     }
+    es.back_x_range = es.forward_x_range = {};
+    if (crowded) {
+        const X back{strip}, forward{strip + detach_w};
+        es.back_x_range = {back, forward};
+        es.forward_x_range = {forward, forward + DX{detach_w}};
+        draw_arrow(dl, back, -1.f, es.scroll.raw() > 0.f ? t.tab_text : t.divider);
+        draw_arrow(dl, forward, 1.f, es.scroll.raw() < es.max_scroll ? t.tab_text : t.divider);
+    }
 
     if (vs.focus_visible)
-        delegate_detail::draw_focus_ring(dl, total_w, tab_h, t);
+        delegate_detail::draw_focus_ring(dl, Width{after_tabs}, tab_h, t);
 }
 
 std::optional<size_t> tab_at(const WidgetNode& bar, X x) {
-    const auto& ranges = bar.peek<TabBarEditState>().header_x_ranges;
-    for (size_t i = 0; i < ranges.size(); ++i)
-        if (x >= ranges[i].first && x < ranges[i].second) return i;
+    const auto& es = bar.peek<TabBarEditState>();
+    if (es.strip_end && x >= *es.strip_end) return std::nullopt;
+    for (size_t i = 0; i < es.header_x_ranges.size(); ++i)
+        if (within(es.header_x_ranges[i], x)) return i;
     return std::nullopt;
 }
 
@@ -159,55 +216,52 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
 
     if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed) {
         X mx = mb->position.x;
-        for (size_t i = 0; i < es.header_x_ranges.size(); ++i) {   // a close button, or a middle click
-            auto [x0, x1] = es.header_x_ranges[i];
-            auto [c0, c1] = es.close_x_ranges.size() > i ? es.close_x_ranges[i] : std::pair{X{0}, X{0}};
-            bool on_button = mb->button == buttons::left && mx >= c0 && mx < c1;
-            bool middle = mb->button == buttons::middle && mx >= x0 && mx < x1;
-            if ((on_button || middle) && has_close(es, i)) {
-                es.close(i);
+        const auto tab = tab_at(node, mx);
+        if (tab && has_close(es, *tab)) {   // a close button, or a middle click
+            bool on_button = mb->button == buttons::left && *tab < es.close_x_ranges.size() && within(es.close_x_ranges[*tab], mx);
+            if (on_button || mb->button == buttons::middle) {
+                es.close(*tab);
                 node.dirty = true;
                 return true;
             }
         }
         if (mb->button == buttons::right && es.menu_tab) {
-            es.menu_tab(tab_at(node, mx));
+            es.menu_tab(tab);
             return true;
         }
         if (mb->button != buttons::left) return false;
-        if (es.detach && mx >= es.detach_x_range.first && mx < es.detach_x_range.second && count > 0) {
+        if (es.strip_end && (within(es.back_x_range, mx) || within(es.forward_x_range, mx))) {
+            const float most_of_it = std::max(wheel_step, es.strip_end->raw() * 0.8f);
+            return scroll_tabs(node, es, within(es.back_x_range, mx) ? -most_of_it : most_of_it);
+        }
+        if (es.detach && within(es.detach_x_range, mx) && count > 0) {
             es.detach(selected);
             return true;
         }
-        if (es.auto_hide && mx >= es.auto_hide_x_range.first && mx < es.auto_hide_x_range.second && count > 0) {
+        if (es.auto_hide && within(es.auto_hide_x_range, mx) && count > 0) {
             es.auto_hide(selected);
             return true;
         }
-        if (auto i = tab_at(node, mx); i && mb->clicks == 2 && es.detach) {
-            es.detach(*i);
+        if (tab && mb->clicks == 2 && es.detach) {
+            es.detach(*tab);
             return true;
         }
-        for (size_t i = 0; i < es.header_x_ranges.size(); ++i) {
-            auto [x0, x1] = es.header_x_ranges[i];
-            if (mx >= x0 && mx < x1 && i != selected) {
-                select(i);
-                return true;
-            }
+        if (tab && *tab != selected) {
+            select(*tab);
+            return true;
         }
     } else if (auto* mm = std::get_if<MouseMove>(&ev)) {
-        std::optional<size_t> hover;
-        X mx = mm->position.x;
-        for (size_t i = 0; i < es.header_x_ranges.size(); ++i) {
-            auto [x0, x1] = es.header_x_ranges[i];
-            if (mx >= x0 && mx < x1) { hover = i; break; }
-        }
-        bool on_close = hover && es.close_x_ranges.size() > *hover && mx >= es.close_x_ranges[*hover].first
-                        && mx < es.close_x_ranges[*hover].second;
+        const X mx = mm->position.x;
+        const auto hover = tab_at(node, mx);
+        bool on_close = hover && es.close_x_ranges.size() > *hover && within(es.close_x_ranges[*hover], mx);
         if (hover != es.hovered_tab || on_close != es.close_hovered) {
             es.hovered_tab = hover;
             es.close_hovered = on_close;
             node.dirty = true;
         }
+    } else if (auto* ms = std::get_if<MouseScroll>(&ev)) {   // down, or to the right: the later tabs
+        const float turned = ms->dx.raw() != 0.f ? ms->dx.raw() : -ms->dy.raw();
+        return scroll_tabs(node, es, turned * wheel_step);
     } else if (auto* kp = std::get_if<KeyPress>(&ev)) {
         if (kp->key == keys::right) {
             select((selected + 1) % count);
@@ -221,6 +275,10 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
 }
 
 } // namespace tabs_detail
+
+float Widget<TabBar<>>::intrinsic_width(const Field<TabBar<>>&, const WidgetNode& node) {
+    return node.peek<TabBarEditState>().tabs_w;
+}
 
 void Widget<TabBar<>>::record(DrawList& dl, const Field<TabBar<>>& field,
                                        WidgetNode& node) {

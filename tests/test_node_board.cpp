@@ -1431,6 +1431,17 @@ std::vector<Rect> overlay_rects(const SceneSnapshot& snap, Color c) {
 }
 }
 
+TEST_CASE("a node's card is as wide as the tabs it holds") {
+    BasicFixture<TabbedBoard> f;
+    f.frame();
+    const auto three = f.text_at("three");
+    REQUIRE(three);
+    const auto under = hit_test(*f.snap, *three + Offset{DX{2}, DY{5}});
+    REQUIRE(under);
+    const Rect bar = laid_out(f, *under);   // as wide as the card
+    CHECK(three->x.raw() + text_width(f.tree.theme().measurer, "three", 14.f) <= bar.origin.x.raw() + bar.extent.w.raw());
+}
+
 TEST_CASE("at zoom 2 a tab dragged along a node's bar shows the insertion bar between the tabs under the pointer, zoomed") {
     BasicFixture<TabbedBoard> f;
     at_zoom(f, 2.f);

@@ -44,6 +44,9 @@ Keep it in the settings to reopen on the same page.
 
 `pages` suits a detail view that follows a selection, or the steps of a wizard.
 
+More tabs than the bar has room for move under the mouse wheel or with the two arrows at its end. The
+selected tab is brought in sight when it changes.
+
 ## Tabs over a list
 
 When the tabs stand for the items of a list, such as an editor's open files, give `tabs`

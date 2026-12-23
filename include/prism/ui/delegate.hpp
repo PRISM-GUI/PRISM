@@ -403,6 +403,15 @@ struct PRISM_SHARED_TYPE TabBarEditState {
     // Auto-hiding (a dock's tab onto a side bar): the button left of the detach one, for the tab shown.
     std::function<void(size_t)> auto_hide{};
     std::pair<X, X> auto_hide_x_range{};
+    // More tabs than room: how far they are moved to the left, where their strip ends, and the two
+    // arrows there. `kept_in_sight`: what the bar was when it last moved to show the selected tab.
+    DX scroll{0};
+    float max_scroll = 0.f;
+    float tabs_w = 0.f;   // all the tabs side by side
+    std::optional<X> strip_end{};
+    std::pair<X, X> back_x_range{}, forward_x_range{};
+    struct InSight { size_t selected; float room, tabs; bool operator==(const InSight&) const = default; };
+    std::optional<InSight> kept_in_sight{};
     // A right press in the bar: the tab under it, none past the last one (its menu, see vb.tabs).
     std::function<void(std::optional<size_t>)> menu_tab{};
 };
@@ -1231,6 +1240,7 @@ struct Widget<TabBar<>> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::TabList;
 
+    static float intrinsic_width(const Field<TabBar<>>& field, const WidgetNode& node);   // room for every tab
     static void record(DrawList& dl, const Field<TabBar<>>& field, WidgetNode& node);
     static void handle_input(Field<TabBar<>>& field, const InputEvent& ev, WidgetNode& node);
 };

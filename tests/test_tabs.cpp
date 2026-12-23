@@ -330,3 +330,95 @@ TEST_CASE("pages show only the selected page, with no tab header") {
     // the page starts at the top: no room left for a header
     for (auto& [id, r] : snap->geometry) if (id != 0) CHECK(r.origin.y.raw() < 2.f);
 }
+
+namespace {
+// Twelve tabs in a bar with room for about four.
+struct CrowdedBar {
+    prism::Field<prism::TabBar<>> field{{.selected = 0}};
+    prism::WidgetNode node = make_node();
+    static constexpr float width = 400.f;
+
+    CrowdedBar() {
+        node.tab_names = std::make_shared<std::vector<std::string>>(12, "Some panel");
+        node.canvas_bounds.extent = prism::Size{prism::Width{width}, prism::Height{32.f}};
+        draw();
+    }
+    void draw() {
+        prism::DrawList dl;
+        prism::Widget<prism::TabBar<>>::record(dl, field, node);
+    }
+    void select(size_t i) {
+        field.set({.selected = i});
+        draw();
+    }
+    void send(const prism::InputEvent& ev) {
+        prism::Widget<prism::TabBar<>>::handle_input(field, ev, node);
+        draw();
+    }
+    void press(float x) {
+        send(prism::MouseButton{.position = prism::Point{prism::X{x}, prism::Y{10.f}}, .button = 1, .pressed = true});
+    }
+    std::pair<float, float> tab(size_t i) const {
+        auto [x0, x1] = node.peek<prism::TabBarEditState>().header_x_ranges[i];
+        return {x0.raw(), x1.raw()};
+    }
+    bool in_sight(size_t i) const { return tab(i).first >= 0.f && tab(i).second <= width; }
+};
+}
+
+TEST_CASE("in a crowded bar the selected tab is brought in sight") {
+    CrowdedBar bar;
+    CHECK(bar.in_sight(0));
+    CHECK_FALSE(bar.in_sight(11));
+    bar.select(11);
+    CHECK(bar.in_sight(11));
+    bar.select(5);
+    CHECK(bar.in_sight(5));
+    bar.select(0);
+    CHECK(bar.tab(0).first == 0.f);
+}
+
+TEST_CASE("the wheel moves a crowded bar's tabs, to its ends and no further") {
+    CrowdedBar bar;
+    const prism::MouseScroll down{.position = prism::Point{prism::X{10.f}, prism::Y{10.f}}, .dx = prism::DX{0.f}, .dy = prism::DY{-1.f}};
+    bar.send(down);
+    CHECK(bar.tab(0).first < 0.f);
+    CHECK(bar.field.get().selected == 0);   // looked at, not picked
+    for (int i = 0; i < 100; ++i) bar.send(down);
+    CHECK(bar.in_sight(11));
+    CHECK(bar.tab(11).second > CrowdedBar::width / 2.f);
+    auto up = down;
+    up.dy = prism::DY{1.f};
+    for (int i = 0; i < 100; ++i) bar.send(up);
+    CHECK(bar.tab(0).first == 0.f);
+}
+
+TEST_CASE("the arrows at a crowded bar's end move its tabs, and no tab is picked through them") {
+    CrowdedBar bar;
+    bar.press(CrowdedBar::width - 12.f);
+    CHECK(bar.field.get().selected == 0);
+    const float moved = bar.tab(0).first;
+    CHECK(moved < 0.f);
+    bar.press(CrowdedBar::width - 32.f);
+    CHECK(bar.tab(0).first > moved);
+    CHECK(bar.field.get().selected == 0);
+}
+
+TEST_CASE("a bar with room for its tabs has no arrows and does not move") {
+    CrowdedBar bar;
+    bar.node.tab_names = std::make_shared<std::vector<std::string>>(2, "Some panel");
+    bar.draw();
+    bar.press(CrowdedBar::width - 12.f);
+    bar.send(prism::MouseScroll{.position = prism::Point{prism::X{10.f}, prism::Y{10.f}}, .dx = prism::DX{0.f}, .dy = prism::DY{-1.f}});
+    CHECK(bar.tab(0).first == 0.f);
+    CHECK(bar.field.get().selected == 0);
+}
+
+TEST_CASE("a crowded bar given more room shows its tabs from the first one") {
+    CrowdedBar bar;
+    bar.select(11);
+    bar.node.canvas_bounds.extent.w = prism::Width{3000.f};
+    bar.draw();
+    CHECK(bar.tab(0).first == 0.f);
+    CHECK(bar.in_sight(0));
+}
