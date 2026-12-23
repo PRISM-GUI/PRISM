@@ -834,6 +834,19 @@ static void bind_diagram(nb::module_& m) {
              "group (0: top level). Returns its id.")
         .def("set_direction", &PyDiagram::set_direction, nb::arg("direction"),
              "\"left_to_right\" (default) or \"top_to_bottom\": the way tidy() lays the cards out.")
+        .def("set_sequence", [](PyDiagram& d, bool on) { d.post([on](prism::nodes::Diagram& g) { g.set_sequence(on); }); },
+             nb::arg("on") = true,
+             "A sequence diagram: the cards are its heads, in the order added, a lifeline under each; "
+             "the links of connect(), a card's to itself too, are its messages, one row each in "
+             "that order. note(), open_frame() and section() go between them.")
+        .def("note", &PyDiagram::note, nb::arg("text"), nb::arg("from_"), nb::arg("to") = nb::none(), nb::arg("side") = "over",
+             "In a sequence diagram, a note over the lifelines from_ to to (None: from_ alone), or at "
+             "its \"left\" or \"right\". A line end starts a new line. An unknown side raises ValueError.")
+        .def("open_frame", [](PyDiagram& d, std::string title) { d.post([title = std::move(title)](prism::nodes::Diagram& g) { g.open_frame(title); }); },
+             nb::arg("title"), "In a sequence diagram, a frame round the steps until close_frame(): a loop, say. It may hold others.")
+        .def("section", [](PyDiagram& d, std::string title) { d.post([title = std::move(title)](prism::nodes::Diagram& g) { g.add_section(title); }); },
+             nb::arg("title"), "Cuts the innermost open frame in two: an alternative's \"else\".")
+        .def("close_frame", [](PyDiagram& d) { d.post([](prism::nodes::Diagram& g) { g.close_frame(); }); }, "Ends the innermost open frame.")
         .def("selected_card", &PyDiagram::selected_card,
              "The id of the card last clicked, None when there is none (a click on the background or "
              "on a link clears it).")

@@ -31,6 +31,10 @@ inline constexpr std::pair<std::string_view, LinkHead> heads[] = {
 inline constexpr std::pair<std::string_view, TidyDirection> directions[] = {
     {"left_to_right", TidyDirection::left_to_right}, {"top_to_bottom", TidyDirection::top_to_bottom}};
 
+inline constexpr std::pair<std::string_view, NoteSide> sides[] = {
+    {"over", NoteSide::over}, {"left", NoteSide::left}, {"right", NoteSide::right}};
+
+inline NoteSide side(const std::string& s) { return parse("side", sides, s); }
 inline Emphasis emphasis(const std::string& s) { return parse("emphasis", emphases, s); }
 inline LinkStyle style(const std::string& s) { return parse("style", styles, s); }
 inline LinkHead head(const std::string& s) { return parse("head", heads, s); }
@@ -101,6 +105,10 @@ struct PyDiagram {
     prism::nodes::GroupId add_group(std::string title, prism::nodes::GroupId parent) {
         auto d = &state->diagram;
         return dispatch_sync_read<prism::nodes::GroupId>([=, title = std::move(title)] { return d->add_group(title, parent); });
+    }
+
+    void note(std::string text, prism::nodes::CardId from, std::optional<prism::nodes::CardId> to, const std::string& side) {
+        post([text = std::move(text), from, to = to.value_or(from), s = diagram_names::side(side)](prism::nodes::Diagram& g) { g.add_note(text, from, to, s); });
     }
 
     std::optional<prism::nodes::CardId> selected_card() const {

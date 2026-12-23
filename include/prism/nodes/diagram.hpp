@@ -2,6 +2,7 @@
 
 #include <prism/core/types.hpp>
 #include <prism/nodes/graph.hpp>
+#include <prism/nodes/sequence.hpp>
 #include <prism/nodes/tidy.hpp>
 
 #include <cstdint>
@@ -108,6 +109,19 @@ public:
     void set_direction(TidyDirection);
     TidyDirection direction() const { return direction_; }
 
+    // A sequence diagram: the cards are its heads, in the order they were added, with a lifeline
+    // under each; the links made by connect(), self-links too, are its messages, one row each in
+    // that order, and what follows goes between them. The direction does not count. A tidy() places the heads.
+    void set_sequence(bool on);
+    bool sequence() const { return sequence_; }
+    // Over the lifelines from `from` to `to`, or beside one (`from` == `to`); "\n" ends a line.
+    void add_note(std::string text, CardId from, CardId to, NoteSide side = NoteSide::over);
+    // A frame round the steps until close_frame() (a loop, say); it may hold others. A section cuts
+    // the innermost one in two (an alternative's "else"). A frame never closed runs to the end.
+    void open_frame(std::string title);
+    void add_section(std::string title);
+    void close_frame();
+
     // The card last clicked, outlined until a link or the background is clicked or the diagram is
     // cleared; nullopt when none. At most one of selected_card() and selected_link() is set.
     std::optional<CardId> selected_card() const { return selected_card_; }
@@ -126,6 +140,7 @@ private:
     const std::map<GroupId, GroupRecord>& groups() const { return groups_; }
     std::vector<TidyLink> tidy_links() const;
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
+    void add_step(SequenceStep step);
     void pressed(CardId id, int clicks) const;
     void activate(CardId id) const;
     void link_pressed(LinkId id) const;
@@ -134,6 +149,8 @@ private:
     std::map<CardId, CardOptions> cards_;
     std::vector<LinkRecord> links_;
     std::map<GroupId, GroupRecord> groups_;
+    std::vector<SequenceStep> steps_;   // what a sequence diagram shows, top to bottom
+    bool sequence_ = false;
     LinkId next_link_ = 1;
     std::optional<LinkId> selected_;
     std::optional<CardId> selected_card_;

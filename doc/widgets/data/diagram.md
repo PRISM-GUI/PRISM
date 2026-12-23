@@ -128,6 +128,33 @@ blocks sit side by side.
 and links leave a card's bottom edge and enter the target's top edge (`left_to_right` is the
 default). Class and dependency diagrams usually read better top to bottom.
 
+## Sequence diagrams
+
+`set_sequence(true)` draws who says what to whom, in order. The cards become the heads, in the order you
+added them, with a lifeline under each. Every `connect()` is a message on a row of its own, from the top down;
+a message from a card to itself loops back beside its lifeline.
+
+```cpp
+nodes::Diagram login;
+login.set_sequence(true);
+const auto user = login.add({.title = "User"});
+const auto app = login.add({.title = "App"});
+const auto store = login.add({.title = "Store"});
+login.connect(user, app, {.label = "name, password"});
+login.connect(app, store, {.label = "find the user"});
+login.open_frame("alt found");
+login.connect(app, user, {.label = "welcome", .style = nodes::LinkStyle::dashed});
+login.add_section("else");
+login.add_note("Never say which\nof the two is wrong", user, app);
+login.connect(app, user, {.label = "try again", .style = nodes::LinkStyle::dashed});
+login.close_frame();
+login.tidy();
+login.request_fit();
+```
+
+`tidy()` puts the heads far enough apart for the labels between them. Messages are links like the others:
+they have the same looks, and a click selects them. The direction and the plain links of `link()` do not count.
+
 ## Link clicks and the selection
 
 `on_link_click` runs when the pointer presses within a few pixels of a link, or on a link's label,
@@ -157,6 +184,9 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `add_group(title, parent)` | a framed set of cards; see [groups](#groups) |
 | `set_card_emphasis`, `set_link_emphasis` | repaint a card or link as flagged or muted |
 | `set_direction(dir)` | left to right (default) or top to bottom |
+| `set_sequence(on)` | a [sequence diagram](#sequence-diagrams) |
+| `add_note(text, from, to, side)` | there, a note over lifelines, or `NoteSide::left` or `right` of one |
+| `open_frame(title)`, `add_section(title)`, `close_frame()` | there, a frame round the steps between: a loop, an alternative and its other cases |
 | `on_link_click`, `selected_link()`, `selected_card()` | a press near a link or on a label; the link last clicked; the card last clicked |
 | `clear()` | removes every card and link |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |

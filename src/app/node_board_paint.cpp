@@ -161,6 +161,7 @@ struct LinkRun {
     std::size_t rank, siblings;   // among the links of the same pair, in link order
     std::vector<core::Point> path;   // drawn, labelled and hit: round the cards between its ends
     std::vector<core::Rect> around;  // the other cards, which its label keeps off
+    bool label_beside = false;       // the label goes right of the path's furthest point
 };
 
 bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
@@ -389,6 +390,8 @@ core::Rect label_rect(const LinkRun& run, float scale, const ui::TextMeasurer* m
     const float size = label_text_size * scale;
     const core::Size box{core::Width{ui::text_width(measurer, run.opt.label, size) + 2.f * label_pad_x * scale},
                          core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
+    if (run.label_beside)
+        return pill_beside(lerp(run.path[1], run.path[2], 0.5f), box, label_gap * scale, true, false);
     const core::Point at = along(run.path, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
     const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
     const bool first_half = 2 * run.rank < run.siblings;
@@ -430,8 +433,18 @@ void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float sc
     draw_head(dl, curve, scale, width, run.opt.head, color, t);
 }
 
+// A sequence diagram's messages, drawn and hit as links are.
+std::vector<LinkRun> message_runs(const SequenceShape& shape, const nodes::Diagram& diagram) {
+    std::vector<LinkRun> out;
+    for (const auto& m : shape.messages)
+        out.push_back({m.link, m.path.front(), m.path.back(), 1, diagram.link_options(m.link), nodes::WireAxis::horizontal, 0, 1, m.path, {}, m.self});
+    return out;
+}
+
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
 std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of) {
+    if (parts.diagram->sequence())
+        return message_runs(sequence_shape(parts, rect_of, parts.graph->view().zoom, parts.tree->theme().measurer), *parts.diagram);
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
@@ -516,12 +529,15 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
                 const ui::Theme& t) {
     const auto frames = group_frames(parts, rect_of, scale, t.measurer);
     draw_group_frames(dl, frames, scale, t);
+    const auto sequence = parts.diagram->sequence() ? sequence_shape(parts, rect_of, scale, t.measurer) : SequenceShape{};
+    draw_sequence_back(dl, sequence, scale, t);
     const auto runs = link_runs(parts, rect_of);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const auto& run : runs) draw_link(dl, run, run.id == selected, scale, t);
     draw_group_titles(dl, nodes::DiagramBoard::groups(*parts.diagram), frames, scale, t);
     for (const auto& run : runs)
         if (!run.opt.label.empty()) draw_label(dl, run, scale, t, label_text_color(run.opt.emphasis, t));
+    draw_sequence_front(dl, sequence, scale, t);
 }
 
 } // namespace
@@ -537,6 +553,8 @@ std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std
     };
     std::vector<core::Rect> out;
     for (const auto& [id, frame] : group_frames(parts, rect_of, 1.f, parts.tree->theme().measurer)) out.push_back(frame);
+    if (parts.diagram->sequence())
+        std::ranges::copy(sequence_rects(sequence_shape(parts, rect_of, 1.f, parts.tree->theme().measurer)), std::back_inserter(out));
     return out;
 }
 

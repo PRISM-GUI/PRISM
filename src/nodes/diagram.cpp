@@ -69,9 +69,28 @@ void Diagram::link(CardId from, CardId to, int weight) {
 LinkId Diagram::connect(CardId from, CardId to, LinkOptions opt) {
     if (!cards_.contains(from) || !cards_.contains(to)) return 0;
     links_.push_back({next_link_, from, to, 1, std::move(opt), false});
-    graph_.layout.set(graph_.layout.get() + 1);
+    add_step({.link = next_link_, .from = from, .to = to, .text = links_.back().opt.label});
     return next_link_++;
 }
+
+void Diagram::add_step(SequenceStep step) {
+    steps_.push_back(std::move(step));
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
+void Diagram::set_sequence(bool on) {
+    if (on == sequence_) return;
+    sequence_ = on;
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
+void Diagram::add_note(std::string text, CardId from, CardId to, NoteSide side) {
+    add_step({.kind = SequenceStep::Kind::note, .from = from, .to = to, .text = std::move(text), .side = side});
+}
+
+void Diagram::open_frame(std::string title) { add_step({.kind = SequenceStep::Kind::frame, .text = std::move(title)}); }
+void Diagram::add_section(std::string title) { add_step({.kind = SequenceStep::Kind::section, .text = std::move(title)}); }
+void Diagram::close_frame() { add_step({.kind = SequenceStep::Kind::end}); }
 
 const LinkOptions& Diagram::link_options(LinkId id) const {
     const auto it = std::ranges::find(links_, id, &LinkRecord::id);
@@ -125,6 +144,7 @@ void Diagram::clear() {
     cards_.clear();
     links_.clear();
     groups_.clear();
+    steps_.clear();
     selected_.reset();
     selected_card_.reset();
     pinned_.clear();
@@ -143,7 +163,7 @@ std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::
     TidyInput input{graph_.nodes(), tidy_links(), sizes, pinned_, direction_};
     for (const auto& [id, card] : cards_) input.group_of[id] = card.group;
     for (const auto& [id, group] : groups_) input.parent_of[id] = group.parent;
-    const auto placed = tidy_layout(input, TidySpacing{.wrap_aspect = 1.f});
+    const auto placed = sequence_ ? sequence_heads(input.nodes, sizes, steps_) : tidy_layout(input, TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));
     const core::Offset shift = top_left(now) - core::Point{};

@@ -3,6 +3,7 @@
 // What node_board.cpp, node_board_paint.cpp and node_board_drag.cpp share. Private to src/app.
 
 #include <prism/app/node_board.hpp>
+#include <prism/nodes/sequence.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/context.hpp>
 
@@ -15,6 +16,7 @@ struct DiagramBoard {
     static Graph& graph(Diagram& d) { return d.graph(); }
     static const std::vector<LinkRecord>& links(const Diagram& d) { return d.links(); }
     static const std::map<GroupId, GroupRecord>& groups(const Diagram& d) { return d.groups(); }
+    static const std::vector<SequenceStep>& steps(const Diagram& d) { return d.steps_; }
     static TidyDirection direction(const Diagram& d) { return d.direction(); }
     static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
         return d.tidy_places(sizes);
@@ -75,6 +77,22 @@ constexpr float link_reach = 5.f;
 // The diagram's link nearest `p` (in `rect_of`'s coordinates) within link_reach, if any.
 // The frames of a diagram's groups where its cards lie in `card_rects` (graph units); none for a plain graph.
 std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std::map<nodes::NodeId, core::Rect>& card_rects);
+
+// A sequence diagram (Diagram::set_sequence) between its heads, in `rect_of`'s coordinates.
+struct SequenceShape {
+    struct Message { nodes::LinkId link; std::vector<core::Point> path; bool self; };
+    struct Note { core::Rect box; std::vector<std::string> lines; };
+    struct Frame { core::Rect box; std::string title; std::vector<std::pair<float, std::string>> sections; };   // a section: its y, its title
+    std::vector<std::pair<core::Point, core::Point>> lifelines;
+    std::vector<Message> messages;
+    std::vector<Note> notes;
+    std::vector<Frame> frames;   // an outer one before those inside it
+};
+SequenceShape sequence_shape(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale, const ui::TextMeasurer* measurer);
+std::vector<core::Rect> sequence_rects(const SequenceShape& shape);   // what a fit has to show of it
+void draw_sequence_back(render::DrawList& dl, const SequenceShape& shape, float scale, const ui::Theme& t);
+void draw_sequence_front(render::DrawList& dl, const SequenceShape& shape, float scale, const ui::Theme& t);
+
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p);
 
 void draw_grid(render::DrawList& dl, core::Size extent, const ui::Theme& t, const nodes::BoardView& view);

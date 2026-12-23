@@ -356,3 +356,27 @@ def test_png_works_while_an_app_runs_and_leaves_its_board_alone():
         before = shown.position(ids["run"])
         assert _size_of_png(_two_cards().png())[0] > 100
         assert shown.position(ids["run"]) == before
+
+
+def test_a_sequence_diagram_draws_its_messages_notes_and_frames():
+    diagram = prism.Diagram()
+    diagram.set_sequence()
+    user, app = diagram.add(title="User"), diagram.add(title="App")
+    first = diagram.connect(user, app, label="a rather long question to ask")
+    diagram.open_frame("loop")
+    diagram.note("one\ntwo", app, side="right")
+    diagram.connect(app, app, label="think")
+    diagram.section("else")
+    diagram.note("both", user, app)
+    diagram.close_frame()
+    diagram.tidy()
+    assert first and diagram.png().startswith(b"\x89PNG")
+    with pytest.raises(ValueError):
+        diagram.note("?", user, side="under")
+
+    class Board(prism.Model):
+        def view(self, vb):
+            vb.diagram(diagram)
+
+    texts = prism._texts(Board())
+    assert {"User", "loop", "one", "two", "think", "else", "both"} <= set(texts)
