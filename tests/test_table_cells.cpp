@@ -205,3 +205,61 @@ TEST_CASE("resting on a cell that cuts its text shows the whole of it, and nothi
     CHECK(rests_showing(tree, Point{X{40.f}, Y{row}}, "a file with quite a long name.cpp", 1));
     CHECK_FALSE(rests_showing(tree, Point{X{280.f}, Y{row}}, "12", 3));
 }
+
+namespace {
+// Three commits: a merge, its second parent, and the first one, on two lanes.
+struct History {
+    size_t column_count() const { return 1; }
+    size_t row_count() const { return 3; }
+    std::string cell_text(size_t r, size_t) const { return "commit " + std::to_string(r); }
+    std::string_view header(size_t) const { return "Commit"; }
+    CellGraph cell_graph(size_t r, size_t) const {
+        using enum LaneSpan;
+        if (r == 0) return {.dot = 0, .lines = {{0, 0, below, 0}, {0, 1, below, 1}}, .labels = {{"main", 0}}};
+        if (r == 1) return {.dot = 1, .color = 1, .hollow = true, .lines = {{0, 0, through, 0}, {1, 1, above, 1}, {1, 0, below, 1}}};
+        return {};
+    }
+};
+
+const TextCmd* text_at(const SceneSnapshot& snap, std::string_view text) {
+    for (auto& dl : snap.draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t;
+    return nullptr;
+}
+} // namespace
+
+TEST_CASE("a cell's graph is drawn before its text: lanes, a dot and labels") {
+    struct HistoryPage {
+        History history;
+        void view(WidgetTree::ViewBuilder& vb) { vb.table(history); }
+    } page;
+    WidgetTree tree{page};
+    const auto snap = tree.build_snapshot(400, 300, 1);
+    std::size_t circles = 0, bends = 0, straight = 0;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands) {
+            circles += std::holds_alternative<Circle>(c);
+            bends += std::holds_alternative<Polyline>(c);
+            straight += std::holds_alternative<Line>(c);
+        }
+    CHECK(circles == 3);   // two dots, one with a hole
+    CHECK(bends == 2);
+    CHECK(straight == 3);
+    const auto *merge = text_at(*snap, "commit 0"), *side = text_at(*snap, "commit 1"), *plain = text_at(*snap, "commit 2");
+    REQUIRE((merge && side && plain));
+    REQUIRE(text_at(*snap, "main"));
+    CHECK(plain->origin.x < side->origin.x);
+    CHECK(side->origin.x < text_at(*snap, "main")->origin.x + DX{40});
+    CHECK(text_at(*snap, "main")->origin.x < merge->origin.x);
+}
+
+TEST_CASE("a graph of many lanes leaves room for the text, and any colour number is one") {
+    const Theme theme;
+    CellGraph wide{.dot = 0, .color = -7, .lines = {{0, 500, LaneSpan::below, 1000}}};
+    CHECK(cell_graph_width(wide, theme) < 200.f);
+    CHECK(cell_graph_width({}, theme) == 0.f);
+    DrawList dl;
+    draw_cell_graph(dl, wide, X{4}, Height{24}, theme);
+    CHECK(!dl.commands.empty());
+}

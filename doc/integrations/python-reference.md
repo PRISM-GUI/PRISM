@@ -268,6 +268,7 @@ class App(prism.Model):
 | `editable(col)` | Limits editing to some columns. |
 | `cell_check(row, col)` | A checkbox in that cell: `True`, `False`, or `None` for none. |
 | `cell_image(row, col)` | An icon's file path, or `None`. |
+| `cell_graph(row, col)` | A history before the text, or `None`: `{"dot": 0, "color": 0, "hollow": False, "lines": [(0, 1, "below", 1)], "labels": [("main", 0)]}`. A line goes from a lane to a lane; its span is `"through"`, `"above"` (to the dot) or `"below"` (from it). |
 | `cell_choices(row, col)` | The values an editable cell takes, as a list of `str`, or `None` for free text. Editing the cell (double-click or F2) opens a drop-down of them; picking one calls `set_cell`. Asked when an edit starts, and once per cell for the arrow until the data changes (`refresh()`). |
 
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order

@@ -7,6 +7,7 @@
 #include <prism/core/reflect_annotations.hpp>
 #include <prism/core/reflect_leaf.hpp>
 #include <prism/core/visibility.hpp>
+#include <prism/ui/cell_graph.hpp>
 #include <prism/ui/text_edit.hpp>
 #include <prism/ui/widget_node.hpp>
 
@@ -44,6 +45,8 @@ struct TableSource {
     std::function<std::optional<bool>(size_t row, size_t col)> cell_check{};
     // An icon drawn before the cell's text (nullptr: none).
     std::function<std::shared_ptr<const Image>(size_t row, size_t col)> cell_image{};
+    // A history drawn before the cell's text: lanes, a dot, labels (an empty one: nothing).
+    std::function<CellGraph(size_t row, size_t col)> cell_graph{};
     // The values an editable cell takes (empty: free text). Editing such a cell opens a drop-down
     // list of them, the current text highlighted; picking one goes through set_cell.
     std::function<std::vector<std::string>(size_t row, size_t col)> cell_choices{};
@@ -104,6 +107,14 @@ std::function<std::shared_ptr<const Image>(size_t, size_t)> column_cell_image(T&
 }
 
 template <ColumnStorage T>
+std::function<CellGraph(size_t, size_t)> column_cell_graph(T& data) {
+    if constexpr (requires(size_t r) { { data.cell_graph(r, r) } -> std::convertible_to<CellGraph>; })
+        return [d = &data](size_t r, size_t c) -> CellGraph { return d->cell_graph(r, c); };
+    else
+        return {};
+}
+
+template <ColumnStorage T>
 std::function<std::vector<std::string>(size_t, size_t)> column_cell_choices(T& data) {
     if constexpr (requires(size_t r) { { data.cell_choices(r, r) } -> std::convertible_to<std::vector<std::string>>; })
         return [d = &data](size_t r, size_t c) -> std::vector<std::string> { return d->cell_choices(r, c); };
@@ -126,6 +137,7 @@ TableSource wrap_column_storage(T& data) {
         .column_editable = column_editable_of(data),
         .cell_check = column_cell_check(data),
         .cell_image = column_cell_image(data),
+        .cell_graph = column_cell_graph(data),
         .cell_choices = column_cell_choices(data),
         .align_right = column_align_right_of(data),
     };

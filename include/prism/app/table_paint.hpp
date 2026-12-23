@@ -36,9 +36,14 @@ inline float cell_text_room(const TableState& ts, size_t row, size_t c, Width cw
     return cw.raw() - x.raw() - (shows_choice_arrow(ts, row, c) ? 18.f : 4.f);
 }
 
-inline X cell_text_left(const TableState& ts, size_t row, size_t c) {
+inline CellGraph cell_graph(const TableState& ts, size_t row, size_t c) {
+    return ts.source.cell_graph ? ts.source.cell_graph(row, c) : CellGraph{};
+}
+
+// After a 16 px icon and its gap, then the graph.
+inline X cell_text_left(const TableState& ts, size_t row, size_t c, const CellGraph& graph, const Theme& theme) {
     const bool image = ts.source.cell_image && ts.source.cell_image(row, c);
-    return X{image ? 24.f : 4.f};   // after a 16 px icon and its gap
+    return X{(image ? 24.f : 4.f) + cell_graph_width(graph, theme)};
 }
 
 // The whole text of the cell at `local` (the table's coordinates) when the cell cuts it, else empty.
@@ -52,7 +57,7 @@ inline std::string cut_cell_text(const TableState& ts, Point local, const Theme&
     const size_t row = source_row(ts, view_pos), c = shown_columns(ts)[*pos];
     if (ts.source.cell_check && ts.source.cell_check(row, c)) return {};
     auto text = ts.source.cell_text(row, c);
-    const float room = cell_text_room(ts, row, c, Width{edges[*pos + 1] - edges[*pos]}, cell_text_left(ts, row, c));
+    const float room = cell_text_room(ts, row, c, Width{edges[*pos + 1] - edges[*pos]}, cell_text_left(ts, row, c, cell_graph(ts, row, c), theme));
     return fit_text(theme.measurer, text, room, 14.f) == text ? std::string{} : text;
 }
 
@@ -63,7 +68,9 @@ inline void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c,
     Y mid{(ts.row_height.raw() - box) / 2};
     if (auto on = ts.source.cell_check ? ts.source.cell_check(row, c) : std::nullopt)
         return draw_check_box(dl, X{4.f}, mid, *on, WidgetVisualState{}, theme);
-    const X x = cell_text_left(ts, row, c);
+    const auto graph = cell_graph(ts, row, c);
+    const X x = cell_text_left(ts, row, c, graph, theme);
+    draw_cell_graph(dl, graph, X{x.raw() - cell_graph_width(graph, theme)}, ts.row_height, theme);
     if (auto img = ts.source.cell_image ? ts.source.cell_image(row, c) : nullptr) {
         dl.image(img, Rect{Point{X{4.f}, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
     }

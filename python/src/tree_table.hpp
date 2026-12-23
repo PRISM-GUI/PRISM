@@ -270,6 +270,40 @@ struct PyTableData {
         auto loaded = prism::render::load_image(path, Size{Width{16}, Height{16}});
         return images[path] = loaded ? *loaded : nullptr;
     }
+    // cell_graph(row, col): None, or a dict of dot, color, hollow, lines [(from, to, span, color)] and
+    // labels [(text, color)]. An exception is reported and the cell has only its text.
+    prism::ui::CellGraph cell_graph(size_t r, size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "cell_graph") || o.attr("cell_graph").is_none()) return {};
+        try {
+            auto v = o.attr("cell_graph")(r, c);
+            return v.is_none() ? prism::ui::CellGraph{} : graph_from(nb::cast<nb::dict>(v));
+        } catch (...) {
+            report_python_callback_error();
+            return {};
+        }
+    }
+    static prism::ui::CellGraph graph_from(const nb::dict& d) {
+        using prism::ui::LaneSpan;
+        prism::ui::CellGraph out;
+        if (d.contains("dot")) out.dot = nb::cast<int>(d["dot"]);
+        if (d.contains("color")) out.color = nb::cast<int>(d["color"]);
+        if (d.contains("hollow")) out.hollow = nb::cast<bool>(d["hollow"]);
+        if (d.contains("lines"))
+            for (auto item : nb::iter(d["lines"])) {
+                const auto [from, to, span, color] = nb::cast<std::tuple<int, int, std::string, int>>(item);
+                if (span != "through" && span != "above" && span != "below")
+                    throw nb::value_error("cell_graph: a line's span is \"through\", \"above\" or \"below\"");
+                out.lines.push_back({from, to, span == "above" ? LaneSpan::above : span == "below" ? LaneSpan::below : LaneSpan::through, color});
+            }
+        if (d.contains("labels"))
+            for (auto item : nb::iter(d["labels"])) {
+                auto [text, color] = nb::cast<std::pair<std::string, int>>(item);
+                out.labels.push_back({std::move(text), color});
+            }
+        return out;
+    }
     // set_cell's answer: False refuses the text (the editor stays open); None or anything else
     // takes it. An exception is reported and refuses it.
     bool set_cell(size_t r, size_t c, std::string_view text) {

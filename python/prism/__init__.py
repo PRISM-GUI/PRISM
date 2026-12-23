@@ -195,6 +195,7 @@ class TableSource(Protocol):
             def cell_check(self, row: int, col: int) -> bool | None: ...  # a checkbox cell
             def cell_choices(self, row: int, col: int) -> list[str] | None: ...  # a drop-down cell
             def cell_image(self, row: int, col: int) -> str | None: ...   # an icon's file path
+            def cell_graph(self, row: int, col: int) -> dict | None: ...  # a history's lanes, before the text
     """
 
     def column_count(self) -> int: ...

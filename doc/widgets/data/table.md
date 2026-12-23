@@ -63,10 +63,30 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `bool editable(col)` | only these columns take edits |
 | `std::optional<bool> cell_check(row, col)` | a checkbox in the cell; a click hands `set_cell` `"true"` or `"false"` |
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
+| `ui::CellGraph cell_graph(row, col)` | a history before the cell's text: lanes, a dot and labels, see [below](#a-history-in-a-column) |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
 | `bool align_right(col)` | the column's text and title end at its right edge, so the digits of numbers line up |
 
 A text too long for its cell ends in "…", and rests as a tooltip under the pointer.
+
+### A history in a column
+
+`cell_graph` draws what a log of commits needs: the lanes of the branches running from row to row, a dot for the row
+and the names standing on it, before the cell's text. Each row says only what crosses it, so a log of 100,000 rows
+costs what the rows on screen cost.
+
+```cpp
+ui::CellGraph cell_graph(std::size_t row, std::size_t col) const {
+    if (col != 0) return {};
+    using enum ui::LaneSpan;
+    return {.dot = 0,
+            .lines = {{0, 0, above, 0}, {0, 0, below, 0}, {0, 1, below, 1}},   // from lane, to lane, span, colour
+            .labels = {{"main", 0}}};
+}
+```
+
+`above` ends at the dot, `below` starts there, `through` crosses the row. A colour is any number: the theme's wire
+colours in turn.
 
 A cell with choices shows a small arrow. Editing it (double-click or F2, as for text) opens a list of its
 values under the cell, the current one highlighted, instead of the text editor. The arrows move,

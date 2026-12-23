@@ -7483,3 +7483,41 @@ def test_a_tooltip_on_every_text_kind_and_on_a_menu():
             vb.vstack(self.title, self.name, self.notes, self.secret, self.file)
 
     assert sorted(prism._tooltips(Form())) == ["t-area", "t-field", "t-label", "t-menu", "t-password"]
+
+
+def test_a_table_cell_draws_a_history_before_its_text():
+    class Log(prism.TableSource):
+        def __init__(self, graph):
+            self.graph = graph
+
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return 1
+
+        def cell_text(self, row, col):
+            return "first commit"
+
+        def cell_graph(self, row, col):
+            return self.graph
+
+    def texts(graph):
+        class Page(prism.Model):
+            log = prism.table_field(Log(graph))
+
+            def view(self, vb):
+                vb.table(self.log)
+
+        return prism._texts(Page())
+
+    graph = {"dot": 0, "color": 2, "lines": [(0, 0, "above", 2), (0, 1, "below", 1)], "labels": [("main", 0)]}
+    assert "main" in texts(graph) and "first commit" in texts(graph)
+    assert "main" not in texts(None)
+    errors = []
+    prism.on_error(errors.append)
+    try:
+        assert "first commit" in texts({"lines": [(0, 0, "sideways", 0)]})
+    finally:
+        prism.on_error(None)
+    assert errors and "sideways" not in texts(None)
