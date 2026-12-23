@@ -43,7 +43,7 @@ constexpr std::array<std::string_view, 7> hidden{"script", "style", "title", "he
 bool is_in(const auto& names, std::string_view name) { return std::ranges::find(names, name) != names.end(); }
 
 std::optional<Style> style_of(std::string_view name) {
-    const auto* found = std::ranges::find(styled, name, &StyledTag::name);
+    const auto found = std::ranges::find(styled, name, &StyledTag::name);
     return found == styled.end() ? std::nullopt : std::optional{found->style};
 }
 
