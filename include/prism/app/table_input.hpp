@@ -101,6 +101,7 @@ inline void begin_filter_edit(TableState& ts) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);
     const auto& text = filter_text(ts);
     ts.filter_edit = text_edit::move_to(TextEdit{text}, text.size(), false);
+    ts.text_view = {};
 }
 
 inline void set_filter(TableState& ts, TextEdit edit) {
@@ -111,9 +112,9 @@ inline void set_filter(TableState& ts, TextEdit edit) {
 // The mouse in the editor being typed in, the filter's or a cell's: the caret, the selection.
 inline void edit_with_mouse(TableState& ts, const input::InputEvent& ev) {
     TextEdit* e = ts.filter_edit ? &*ts.filter_edit : ts.editing ? &ts.editing->text : nullptr;
-    if (!e) { ts.text_drag = false; return; }
+    if (!e) { ts.text_view.dragging = false; return; }
     const Rect box = ts.filter_edit ? filter_text_box(ts) : cell_rect(ts, ts.editing->row, ts.editing->column);
-    if (auto after = text_detail::line_editor_mouse(ts.measurer, *e, ts.text_drag, ev, box.origin.x.raw(), box.extent.w.raw(), table_font))
+    if (auto after = text_detail::line_editor_mouse(ts.measurer, *e, ts.text_view, ev, box.origin.x.raw(), box.extent.w.raw(), table_font))
         *e = *after;
 }
 
@@ -237,7 +238,7 @@ inline TableInputResult on_button(TableState& ts, const MouseButton& mb) {
     if (mb.button != buttons::left) return {};
     if (!mb.pressed && ts.header_drag) return header_release(ts);
     if (!mb.pressed) {
-        ts.text_drag = false;
+        ts.text_view.dragging = false;
         bool was_resizing = ts.resizing.has_value();
         ts.resizing.reset();
         return {was_resizing, hover_cursor(ts, mb.position)};
@@ -259,7 +260,7 @@ inline TableInputResult on_move(TableState& ts, const MouseMove& mm) {
         ts.choosing->highlighted = *i;
         return {moved, CursorShape::Default};
     }
-    if (ts.text_drag) {
+    if (ts.text_view.dragging) {
         edit_with_mouse(ts, mm);
         return {true, CursorShape::Default};
     }
@@ -389,8 +390,14 @@ inline TableInputResult handle_table_input(ui::TableState& ts, const input::Inpu
         edit_with_mouse(ts, ev);
         return {ts.filter_edit || ts.editing, std::nullopt};
     }
+    if (auto* composition = std::get_if<input::Composition>(&ev)) {
+        if (!ts.filter_edit && !ts.editing) return {};
+        ui::text_detail::keep_composition(ts.text_view, *composition);
+        return {true, std::nullopt};
+    }
     auto text = typed_text(ev);
     if (!text) return {};
+    ts.text_view.preedit.clear();
     if (ts.filter_edit) {   // typed or pasted text goes into the box, the cell being edited, or the open list
         set_filter(ts, text_edit::insert(*ts.filter_edit, *text, 0));
     } else if (ts.editing) {

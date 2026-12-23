@@ -686,9 +686,22 @@ inline void draw_check_box(DrawList& dl, X x, Y y, bool checked, const WidgetVis
 
 inline constexpr float line_editor_pad = 4.f;
 
-// How far the text is shifted left: what a click in the box adds to its x to find the text's.
-inline float line_editor_scroll(const TextMeasurer* m, const TextEdit& e, float box_w, float size) {
-    return std::max(0.f, text_width(m, std::string_view{e.text}.substr(0, e.cursor), size) - (box_w - 2.f * line_editor_pad));
+// How a box shows the text edited in it, kept beside the edit from one event to the next.
+struct LineView {
+    float scroll = 0.f;       // how far left the text was at the last click: a click moves the caret, not the text
+    bool dragging = false;    // a press in the box is held
+    std::string preedit{};    // an input method's text, not typed yet, and its own caret
+    std::size_t preedit_caret = 0;
+    bool operator==(const LineView&) const = default;
+};
+
+// How far the text is shifted left: what a click in the box adds to its x to find the text's. `from`, or as
+// little away from it as shows the caret and leaves no room after the text.
+inline float line_editor_scroll(const TextMeasurer* m, const TextEdit& e, float box_w, float size, float from = 0.f) {
+    const float room = box_w - 2.f * line_editor_pad;
+    const float caret = text_width(m, std::string_view{e.text}.substr(0, e.cursor), size);
+    const float least = std::max(0.f, caret - room), most = std::max(0.f, text_width(m, e.text, size) - room);
+    return std::max(least, std::min({from, caret, most}));
 }
 
 // The text's top in a box `box_h` tall, so a box drawing its text without an editor can match it.
@@ -703,7 +716,7 @@ struct Composing {
     std::size_t caret = 0;
 };
 inline void draw_line_editor(DrawList& dl, const TextEdit& edited, bool rejected, Rect box, float size, const Theme& t,
-                             Composing composing = {}) {
+                             Composing composing = {}, float scroll = 0.f) {
     TextEdit e = edited;
     const std::size_t begin = std::min(e.cursor, e.text.size());
     if (!composing.text.empty()) {
@@ -714,7 +727,7 @@ inline void draw_line_editor(DrawList& dl, const TextEdit& edited, bool rejected
     auto [lo, hi] = text_edit::selection(e);
     const float w = box.extent.w.raw(), h = box.extent.h.raw();
     auto x_at = [&](size_t i) { return text_width(t.measurer, text.substr(0, i), size); };
-    const float x0 = line_editor_pad - line_editor_scroll(t.measurer, e, w, size);
+    const float x0 = line_editor_pad - line_editor_scroll(t.measurer, e, w, size, scroll);
     delegate_detail::fill_box(dl, box, t.surface, t.corner_radius);
     dl.clip_push(box.origin, box.extent);   // the origin moves to the box's corner
     if (lo != hi)
@@ -728,6 +741,11 @@ inline void draw_line_editor(DrawList& dl, const TextEdit& edited, bool rejected
     dl.clip_pop();
     delegate_detail::outline_box(dl, Rect{Point{X{box.origin.x.raw() + 0.5f}, Y{box.origin.y.raw() + 0.5f}}, Size{Width{w - 1}, Height{h - 1}}},
                                  rejected ? t.error : t.accent, 1.f, t.corner_radius);
+}
+
+inline void draw_line_editor(DrawList& dl, const TextEdit& edited, bool rejected, Rect box, float size, const Theme& t,
+                             const LineView& view) {
+    draw_line_editor(dl, edited, rejected, box, size, t, Composing{view.preedit, view.preedit_caret}, view.scroll);
 }
 
 template <>

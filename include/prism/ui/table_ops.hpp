@@ -572,6 +572,7 @@ inline void begin_edit(TableState& ts, size_t row, size_t column) {
     reveal_column(ts, column);
     if (auto options = cell_choice_values(ts, row, column); !options.empty())
         return open_choices(ts, row, column, std::move(options));
+    ts.text_view = {};
     ts.editing = CellEdit{row, column, text_edit::select_all(TextEdit{ts.source.cell_text(row, column)})};
 }
 

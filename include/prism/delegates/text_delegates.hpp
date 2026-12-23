@@ -123,11 +123,16 @@ std::optional<std::optional<TextEdit>> history_key(EditHistory& h, const TextEdi
 // platforms (characters on X11, bytes on Wayland): used only when it is a valid byte boundary,
 // else the caret goes after the preedit.
 template <typename EditState>
-void set_composition(EditState& es, WidgetNode& node, const Composition& c) {
+void keep_composition(EditState& es, const Composition& c) {
     es.preedit = core::utf8::sanitize(c.text);
     auto start = static_cast<std::size_t>(c.start);
     bool usable = c.start >= 0 && start <= es.preedit.size() && core::utf8::snap(es.preedit, start) == start;
     es.preedit_caret = usable ? start : es.preedit.size();
+}
+
+template <typename EditState>
+void set_composition(EditState& es, WidgetNode& node, const Composition& c) {
+    keep_composition(es, c);
     node.dirty = true;
 }
 
@@ -218,19 +223,14 @@ std::optional<TextEdit> mouse_edit(const TextEdit& e, EditState& es, const Input
     return std::nullopt;
 }
 
-// The mouse in a one-line editor over a cell or a row (draw_line_editor): `left` is where its box starts, in the
-// event's coordinates, `dragging` whether a press in it is still held.
-// simplify: the text of a box scrolled sideways moves under the pointer when the caret does, so a press there
-// starts no drag (Shift+click selects). Upgrade: the box keeps its scroll, as TextField does.
-inline std::optional<TextEdit> line_editor_mouse(const TextMeasurer* m, const TextEdit& e, bool& dragging, const InputEvent& ev,
+// The mouse, or a drop, in a one-line editor over a cell or a row (draw_line_editor): `left` is where its box
+// starts, in the event's coordinates.
+inline std::optional<TextEdit> line_editor_mouse(const TextMeasurer* m, const TextEdit& e, LineView& view, const InputEvent& ev,
                                                  float left, float box_w, float size) {
-    struct { bool dragging; } held{dragging};
-    const float scroll = line_editor_scroll(m, e, box_w, size);
-    auto after = mouse_edit(e, held, ev, [&](Point p) {
-        return logical_index_at(m, e.text, size, p.x.raw() - left - line_editor_pad + scroll);
+    view.scroll = line_editor_scroll(m, e, box_w, size, view.scroll);
+    return mouse_edit(e, view, ev, [&](Point p) {
+        return logical_index_at(m, e.text, size, p.x.raw() - left - line_editor_pad + view.scroll);
     });
-    dragging = held.dragging && (!after || line_editor_scroll(m, *after, box_w, size) == scroll);
-    return after;
 }
 
 // `takes_composition`: false when the widget refuses an IME composition (a secret field, a

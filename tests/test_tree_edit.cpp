@@ -233,3 +233,29 @@ TEST_CASE("the mouse in the rename editor places the caret, selects, and drags n
     f.key(keys::enter);
     CHECK(f.p.tasks.names.at(1) == "weh");
 }
+
+TEST_CASE("text dropped on the name being renamed goes where it is dropped") {
+    Fixture f;
+    f.click(100.f, Fixture::row_y(0));
+    f.key(keys::f2);
+    const float left = Widget<TreeRow>::rename_box(f.p.ctrl.rows[0], Width{300}).origin.x.raw() + line_editor_pad;
+    const float x = left + text_width(nullptr, "wa", Widget<TreeRow>::font);
+    route_event(f.tree, f.snap.get(), TextDrop{Point{X{x}, Y{Fixture::row_y(0)}}, "-new-"});
+    f.frame();
+    CHECK(f.p.ctrl.rows[0].rename->text.text == "wa-new-sh");
+    route_event(f.tree, f.snap.get(), TextDrop{Point{X{x}, Y{Fixture::row_y(1)}}, "lost"});   // another row
+    CHECK(f.p.ctrl.rows[0].rename->text.text == "wa-new-sh");
+    CHECK(f.p.tasks.names.at(2) == "cook");
+}
+
+TEST_CASE("text being composed shows in the rename editor until it is typed") {
+    Fixture f;
+    f.click(100.f, Fixture::row_y(0));
+    f.key(keys::f2);
+    route_event(f.tree, f.snap.get(), Composition{"ni", 2, 0});
+    CHECK(f.p.ctrl.rows[0].rename->view.preedit == "ni");
+    CHECK(f.p.ctrl.rows[0].rename->text.text == "wash");
+    f.type("\u4f60");
+    CHECK(f.p.ctrl.rows[0].rename->view.preedit.empty());
+    CHECK(f.p.ctrl.rows[0].rename->text.text == "\u4f60");
+}

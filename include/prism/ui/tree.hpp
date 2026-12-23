@@ -121,6 +121,7 @@ TreeSource wrap_tree_storage(T& data) {
 struct TreeRename {
     TextEdit text{};
     bool rejected = false;   // the source refused the last commit
+    LineView view{};
     bool operator==(const TreeRename&) const = default;
 };
 
@@ -262,7 +263,7 @@ struct Widget<TreeRow> {
         if (row.rename)
             draw_line_editor(dl, row.rename->text, row.rename->rejected,
                              rename_box(row, w),
-                             font, t);
+                             font, t, row.rename->view);
         else
             draw_words(dl, row, x, w, t);
 
@@ -568,9 +569,14 @@ public:
     // row hears nothing of it.
     bool rename_mouse(size_t index, const InputEvent& ev, Width row_w, const TextMeasurer* m) {
         if (!rename_ || index >= rows.size() || rows[index].id != rename_->first) return false;
-        if (!std::holds_alternative<MouseButton>(ev) && !std::holds_alternative<MouseMove>(ev)) return false;
+        if (auto* dropped = std::get_if<Paste>(&ev)) {   // what a TextDrop before it made room for
+            on_text(text_detail::single_line(dropped->text));
+            return true;
+        }
+        if (!std::holds_alternative<MouseButton>(ev) && !std::holds_alternative<MouseMove>(ev) && !std::holds_alternative<TextDrop>(ev))
+            return false;
         const Rect box = Widget<TreeRow>::rename_box(rows[index], row_w);
-        if (auto after = text_detail::line_editor_mouse(m, rename_->second.text, rename_drag_, ev, box.origin.x.raw(),
+        if (auto after = text_detail::line_editor_mouse(m, rename_->second.text, rename_->second.view, ev, box.origin.x.raw(),
                                                         box.extent.w.raw(), Widget<TreeRow>::font)) {
             rename_->second.text = *after;
             show_rename();
@@ -620,12 +626,19 @@ public:
         if (!rename_) return;
         rename_->second.text = text_edit::insert(rename_->second.text, text, 0);
         rename_->second.rejected = false;
+        rename_->second.view.preedit.clear();
+        show_rename();
+    }
+
+    // An input method's text while renaming.
+    void on_composition(const Composition& composition) {
+        if (!rename_) return;
+        text_detail::keep_composition(rename_->second.view, composition);
         show_rename();
     }
 
     void begin_rename(TreeNodeId id) {
         if (!source_.rename) return;
-        rename_drag_ = false;
         rename_.emplace(id, TreeRename{text_edit::select_all(TextEdit{source_.label(id)})});
         refresh();
     }
@@ -901,7 +914,6 @@ private:
     std::set<TreeNodeId> expanded_;
     std::optional<size_t> anchor_;   // the row a Shift-click or Shift+arrow range starts from
     std::optional<std::pair<TreeNodeId, TreeRename>> rename_;
-    bool rename_drag_ = false;   // a press in the rename editor is held
     bool setting_current_ = false;
     Connection follow_;
     Connection follow_filter_;

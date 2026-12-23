@@ -19,8 +19,8 @@ using namespace prism::ui;
 
 // The editor over a cell being edited (clip-relative): a field, the selection, the text and the
 // caret; outlined in the error colour when the source refused the last commit.
-inline void paint_cell_editor(DrawList& dl, const CellEdit& e, Size cell, const Theme& theme) {
-    draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, table_font, theme);
+inline void paint_cell_editor(DrawList& dl, const CellEdit& e, const LineView& view, Size cell, const Theme& theme) {
+    draw_line_editor(dl, e.text, e.rejected, Rect{Point{X{0}, Y{0}}, cell}, table_font, theme, view);
 }
 
 inline bool aligns_right(const TableState& ts, size_t c) { return ts.source.align_right && ts.source.align_right(c); }
@@ -115,7 +115,7 @@ inline WidgetNode paint_table_row(TableState& ts, size_t view_pos, const std::ve
         Width cw{edges[pos + 1] - edges[pos]};
         wn.draws.clip_push(Point{cx, Y{0}}, Size{cw, ts.row_height});
         if (ts.editing && ts.editing->row == row && ts.editing->column == c)
-            paint_cell_editor(wn.draws, *ts.editing, Size{cw, ts.row_height}, theme);
+            paint_cell_editor(wn.draws, *ts.editing, ts.text_view, Size{cw, ts.row_height}, theme);
         else
             paint_cell(wn.draws, ts, row, c, cw, theme);
         wn.draws.clip_pop();
@@ -181,7 +181,7 @@ inline void paint_filter_box(DrawList& dl, const TableState& ts, const Theme& th
     const Rect box = filter_text_box(ts);
     const auto& text = filter_text(ts);
     if (ts.filter_edit) {
-        draw_line_editor(dl, *ts.filter_edit, false, box, table_font, theme);
+        draw_line_editor(dl, *ts.filter_edit, false, box, table_font, theme, ts.text_view);
     } else {
         delegate_detail::fill_box(dl, box, theme.surface, theme.corner_radius);
         dl.text(text.empty() ? std::string("Filter") : text, Point{X{8.f}, Y{4.f}}, 14.f,

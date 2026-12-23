@@ -312,6 +312,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                     self.on_input.connect([&ctrl, container_id, &tree](const InputEvent& ev) {
                         if (auto* ti = std::get_if<TextInput>(&ev)) return ctrl.on_text(ti->text);
                         if (auto* p = std::get_if<Paste>(&ev)) return ctrl.on_text(text_detail::single_line(p->text));
+                        if (auto* c = std::get_if<Composition>(&ev)) return ctrl.on_composition(*c);
                         auto idx = ctrl.on_key(ev);
                         if (idx)
                             tree.scroll_row_into_view(container_id, *idx, Widget<TreeRow>::row_h);

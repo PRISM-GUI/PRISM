@@ -1031,3 +1031,26 @@ TEST_CASE("a field asked for before it exists has the keyboard when it appears")
     CHECK(model.query.get().value == "new");
     CHECK(model.other.get().value == "other");
 }
+
+TEST_CASE("a text longer than its one-line editor stays put under a click, and is selected by a drag") {
+    using namespace prism;
+    ui::TextEdit e{std::string(60, 'a'), 60, 60};
+    ui::LineView view;
+    const float box = 100.f, size = 14.f;
+    const auto mouse = [&](const InputEvent& ev) {
+        if (auto after = ui::text_detail::line_editor_mouse(nullptr, e, view, ev, 0.f, box, size)) e = *after;
+    };
+    const auto scroll = [&] { return ui::line_editor_scroll(nullptr, e, box, size, view.scroll); };
+    const float before = scroll();
+    REQUIRE(before > 0.f);
+    mouse(MouseButton{P(30, 10), 1, true, 0, 1});
+    const auto pressed = e.cursor;
+    CHECK(pressed < 60);
+    CHECK(scroll() == before);
+    mouse(MouseMove{.position = P(70, 10), .buttons = buttons::left_mask});
+    CHECK(e.anchor == pressed);
+    CHECK(e.cursor > pressed);
+    CHECK(scroll() == before);
+    mouse(MouseMove{.position = P(-40, 10), .buttons = buttons::left_mask});   // past the edge: the text follows
+    CHECK(scroll() < before);
+}
