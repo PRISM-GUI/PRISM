@@ -165,3 +165,26 @@ TEST_CASE("frames left open or closed twice, and an empty diagram, still draw") 
     m.d.clear();
     CHECK(tree.build_snapshot(800, 600, 2));
 }
+
+TEST_CASE("a message between two heads still in the same place points right") {
+    struct Stacked {
+        nodes::Diagram d;
+        Stacked() {
+            d.set_sequence(true);
+            const auto a = d.add({.title = "same"}), b = d.add({.title = "same"});
+            d.connect(a, b, {.label = "hi"});
+        }
+        void view(app::WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    app::WidgetTree tree{m};
+    const auto snap = tree.build_snapshot(800, 600, 1);
+    std::size_t heads = 0;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* p = std::get_if<FilledPolygon>(&c); p && p->points.size() == 3) {
+                ++heads;
+                CHECK(p->points[1].x < p->points[0].x);
+                CHECK(p->points[2].x < p->points[0].x);
+            }
+    CHECK(heads == 1);
+}

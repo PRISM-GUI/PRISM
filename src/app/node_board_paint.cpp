@@ -240,9 +240,11 @@ struct HeadFrame {
 
 HeadFrame head_frame(const std::vector<core::Point>& curve, float scale) {
     const core::Point tip = curve.back();
-    const core::Point before = *std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
+    const auto before_it = std::ranges::find_if(curve.rbegin(), curve.rend(), [&](core::Point p) {
         return p.x != tip.x || p.y != tip.y;
     });
+    if (before_it == curve.rend()) return {tip, 1.f, 0.f, scale};   // both ends in one place: no way to point
+    const core::Point before = *before_it;
     const float dx = tip.x.raw() - before.x.raw(), dy = tip.y.raw() - before.y.raw();
     const float len = std::max(std::hypot(dx, dy), 1e-3f);
     return {tip, dx / len, dy / len, scale};
