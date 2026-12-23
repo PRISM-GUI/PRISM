@@ -112,11 +112,11 @@ std::vector<Block> split(const Block& b) {
     for (const Range r : ranges)
         out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
                        .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line, .inside = b.inside,
-                       .loose = b.loose});
+                       .loose = b.loose, .centred = b.centred});
     for (const Span& s : b.spans)
         for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
             out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
-                {std::max(s.begin, r->from) - r->from, std::min(s.end, r->to) - r->from, s.style, s.target});
+                {std::max(s.begin, r->from) - r->from, std::min(s.end, r->to) - r->from, s.style, s.target, s.size});
     return out;
 }
 
@@ -129,15 +129,17 @@ void add_words(Block& b, std::string_view s) {
     }
 }
 
+// A size as an attribute says it, 300 or 300px; a percentage is a share of the column. 0 for another.
+float length(std::string_view s) { return s.ends_with('%') ? 0.f : std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 10000.f); }
+float share(std::string_view s) { return s.ends_with('%') ? std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 100.f) / 100.f : 0.f; }
+
 // The tags that stand within a line. False for another.
 bool styled_or_plain(const Token& t, Block& b, Styles& styles) {
     const bool opens = t.kind == Token::Kind::open;
     if (t.name == "br") {
         b.text += '\n';
     } else if (t.name == "img") {
-        const std::size_t from = b.text.size();
-        b.text += without_entities(t.alt);
-        mark(b, from, Style::emphasis);
+        image(b, without_entities(t.alt), without_entities(t.src), {length(t.width), length(t.height), share(t.width)});
     } else if (style_of(t.name)) {
         if (opens) styles.open(t.name, b, without_entities(t.href));
         else styles.close(t.name, b);
@@ -159,13 +161,23 @@ void mark(Block& b, std::size_t from, Style s, std::string target) {
     if (b.text.size() > from) b.spans.push_back({from, b.text.size(), s, std::move(target)});
 }
 
+void image(Block& b, std::string words, std::string address, ImageSize size) {
+    const std::size_t from = b.text.size();
+    if (words.empty() && address.size() <= longest_address) words = address.substr(address.rfind('/') + 1);
+    std::ranges::replace_if(words, [](char c) { return c == '\n' || c == '\t' || c == '\r'; }, ' ');
+    b.text += words;
+    if (address.empty() || address.size() > longest_address) return mark(b, from, Style::emphasis);
+    mark(b, from, Style::image, std::move(address));
+    if (b.text.size() > from) b.spans.back().size = size;
+}
+
 Block part(const Block& b, std::size_t from, std::size_t to) {
     Block out = b;
     out.text = b.text.substr(from, to - from);
     out.spans.clear();
     for (const Span& s : b.spans)
         if (s.begin < to && s.end > from)
-            out.spans.push_back({std::max(s.begin, from) - from, std::min(s.end, to) - from, s.style, s.target});
+            out.spans.push_back({std::max(s.begin, from) - from, std::min(s.end, to) - from, s.style, s.target, s.size});
     return out;
 }
 
@@ -235,11 +247,25 @@ void Page::block_tag(const Token& t, bool opens) {
     if (t.name == "pre" && !opens) return end_code();
     if (!opens && style_of(t.name)) styles_.close(t.name, line_);
     end_line();
+    align(t, opens);
     if (opens && style_of(t.name)) styles_.open(t.name, line_, {});
     if (const int level = heading_of(t.name)) heading_ = opens ? level : 0;
     if (t.name == "blockquote") quotes_ = std::max(quotes_ + (opens ? 1 : -1), 0);
     if (t.name == "hr" && !in_row_) out_.push_back(Block{.kind = BlockKind::rule});
     if (t.name == "pre" && !in_row_) in_code_ = true;
+}
+
+// Each open element that may say where its text goes; one that does not is as the one around it.
+void Page::align(const Token& t, bool opens) {
+    if (opens && t.name == "p") align({.kind = Token::Kind::close, .text = {}, .name = "p"}, false);   // it ends the one before
+    if (opens) {
+        const bool around = !aligned_.empty() && aligned_.back().centred;
+        const bool here = t.name == "center" || (t.align.empty() ? around : t.align == "center");
+        if (aligned_.size() < deepest) aligned_.push_back({t.name, here});
+        return;
+    }
+    const auto last = std::ranges::find(aligned_.rbegin(), aligned_.rend(), t.name, &Aligned::name);
+    if (last != aligned_.rend()) aligned_.erase(std::next(last).base(), aligned_.end());
 }
 
 void Page::list_tag(const Token& t, bool opens) {
@@ -317,7 +343,7 @@ void Page::paragraph(Block b) {
         end_line();
         const std::size_t shift = line_.text.size();
         line_.text += b.text;
-        for (Span& s : b.spans) line_.spans.push_back({s.begin + shift, s.end + shift, s.style, std::move(s.target)});
+        for (Span& s : b.spans) line_.spans.push_back({s.begin + shift, s.end + shift, s.style, std::move(s.target), s.size});
         return;
     }
     end_line();
@@ -327,6 +353,7 @@ void Page::paragraph(Block b) {
 
 void Page::add(Block b) {
     if (!in_row_) end_line();
+    if (b.kind == BlockKind::paragraph || b.kind == BlockKind::heading) b.centred = !aligned_.empty() && aligned_.back().centred;
     if (b.kind == BlockKind::table_row) std::ranges::replace(b.text, '\n', ' ');
     if (!b.text.contains('\n')) return out_.push_back(std::move(b));
     std::ranges::move(split(b), std::back_inserter(out_));

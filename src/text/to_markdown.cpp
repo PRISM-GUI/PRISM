@@ -66,7 +66,7 @@ struct Edge {
 std::string inline_text(const Block& b) {
     std::vector<Edge> edges;
     for (const auto& s : b.spans) {
-        if (s.style != Style::link && marker(s.style).empty()) continue;
+        if (s.style != Style::link && s.style != Style::image && marker(s.style).empty()) continue;
         edges.push_back({s.begin, true, &s});
         edges.push_back({s.end, false, &s});
     }
@@ -91,7 +91,8 @@ std::string inline_text(const Block& b) {
     };
     for (const Edge& e : edges) {
         text_until(e.at);
-        if (e.span->style == Style::link) out += e.opens ? "[" : "](" + e.span->target + ")";
+        if (e.span->style == Style::image) out += e.opens ? "![" : "](" + e.span->target + ")";
+        else if (e.span->style == Style::link) out += e.opens ? "[" : "](" + e.span->target + ")";
         else if (e.span->style == Style::code) out += code_fence(b.text.substr(e.span->begin, e.span->end - e.span->begin), e.opens);
         else out += marker(e.span->style);
         if (e.span->style == Style::code) in_code += e.opens ? 1 : -1;

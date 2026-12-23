@@ -34,12 +34,15 @@ struct LayoutStyle {
     float width = 0.f;                            // the column; 0 or less: no wrapping
     render::FontRole family = render::FontRole::Ui;   // Ui: prose, spaced paragraphs. Mono: code
     bool wrap = true;
+    const Pictures* pictures = nullptr;           // the document's
 };
 
 struct Run {
     std::size_t begin = 0, end = 0;   // bytes of the block's text
     float x = 0.f, width = 0.f;
     Look look{};
+    std::shared_ptr<const render::Image> image{};   // drawn over the whole run instead of its words
+    float image_height = 0.f;
 };
 
 struct Line {

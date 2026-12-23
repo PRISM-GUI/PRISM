@@ -42,12 +42,32 @@ becomes a block; emphasis, strong, code, links and strikethrough become spans.
 
 Markdown support is opt-in, like HTTP: it is built when Meson finds or fetches cmark-gfm
 (`-Dmarkdown=auto`, the default). Link your program with the `prism_markdown_dep` dependency.
-A hard line break starts a new line. An image shows its alt text. A table's columns are as wide as their widest cell;
+A hard line break starts a new line. A table's columns are as wide as their widest cell;
 when the table is wider than the view, the long cells wrap in their column.
 
 GitHub's alerts (`> [!NOTE]`) and footnotes are read, and the HTML a README uses: headings, lists, tables,
-`<details>`, links, `<br>`, `<kbd>` and the like. Attributes such as `align` are ignored, and `<details>` is
-always open. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
+`<details>`, links, `<br>`, `<kbd>` and the like, and `align="center"`. `<details>` is always open. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
+
+Code blocks are coloured by the language after their fence.
+
+### Images
+
+An image is a span (`Style::image`) over its alt text, or over its file's name when it has none. The text shows
+until your program gives the picture. PRISM reads no file and no web address by itself: anybody can write a page,
+so your program decides what to load.
+
+```cpp
+#include <prism/render/image_decoder.hpp>
+
+text::Document readme = text::markdown(source);
+for (const std::string& address : readme.images())        // each once, as written
+    if (auto image = render::load_image(folder / address))
+        readme.set_picture(address, {*image});
+```
+
+A picture is as large as its pixels, or as the page's `width` and `height` ask, and never wider than the view.
+Give a `scale` of 2 with one made twice as large, so that it is sharp on a dense screen. Pictures stay for the
+texts you `reset` the document to later, such as a preview written again at each key.
 
 ## Editing rich text
 

@@ -12,6 +12,7 @@
 #include <prism/text/document.hpp>
 #include <prism/text/find.hpp>
 #include <prism/text/highlight.hpp>
+#include <prism/render/image_decoder.hpp>
 #include <prism/text/to_markdown.hpp>
 #ifdef PRISM_PYTHON_MARKDOWN
 #include <prism/text/markdown.hpp>
@@ -19,6 +20,8 @@
 
 #include <algorithm>
 #include <array>
+#include <expected>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -370,6 +373,27 @@ struct BoundDocument {
         auto* d = &bound();
         auto replacement = std::make_shared<prism::text::Document>(document_from(text, markdown));
         list_op_dispatch(owner, [d, replacement] { d->reset(std::move(*replacement)); });
+    }
+    std::vector<std::string> images() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<std::string>>([d] { return d->images(); });
+    }
+    // Decoded on the calling thread: a bad file raises here, and the window does not wait for it.
+    void set_image(std::string address, std::optional<nb::bytes> data, float scale) {
+        auto* d = &bound();
+        if (!(scale > 0.f)) throw nb::value_error("set_image(): scale must be positive");
+        prism::text::Picture picture{nullptr, scale};
+        if (data) {
+            const std::span bytes{static_cast<const std::byte*>(data->data()), data->size()};
+            std::expected<std::shared_ptr<const prism::render::Image>, std::string> made;
+            {
+                nb::gil_scoped_release release;
+                made = prism::render::decode_image(bytes);
+            }
+            if (!made) throw nb::value_error(("set_image(): " + made.error()).c_str());
+            picture.image = *made;
+        }
+        list_op_dispatch(owner, [d, address = std::move(address), picture = std::move(picture)] { d->set_picture(address, picture); });
     }
     std::string to_markdown() const {
         auto* d = &bound();

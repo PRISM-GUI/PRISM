@@ -68,7 +68,13 @@ void inlines(cmark_node* n, Block& b, html::Styles& styles, std::size_t depth = 
         case CMARK_NODE_EMPH: within(c, from, Style::emphasis); break;
         case CMARK_NODE_STRONG: within(c, from, Style::strong); break;
         case CMARK_NODE_LINK: within(c, from, Style::link, cmark_node_get_url(c)); break;
-        case CMARK_NODE_IMAGE: within(c, from, Style::emphasis); break;
+        case CMARK_NODE_IMAGE: {
+            Block alt;
+            html::Styles none;
+            words_below(c, alt, none);
+            html::image(b, std::move(alt.text), cmark_node_get_url(c));
+            break;
+        }
         default:
             if (type_name(c) == "strikethrough") within(c, from, Style::strike);
             else inlines(c, b, styles, depth + 1);

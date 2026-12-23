@@ -3,12 +3,14 @@
 #include <prism/core/connection.hpp>
 #include <prism/core/read_log.hpp>
 #include <prism/core/sum_tree.hpp>
+#include <prism/render/draw_list.hpp>
 #include <prism/ui/tone.hpp>
 
 #include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -39,6 +41,7 @@ enum class Style : std::uint8_t {
     ansi_bright_black, ansi_bright_red, ansi_bright_green, ansi_bright_yellow, ansi_bright_blue,
     ansi_bright_magenta, ansi_bright_cyan, ansi_bright_white,           // a terminal's SGR colours
     dim, underline,                                                     // a terminal's other looks
+    image,   // a picture's words, shown in its place until the program gives the picture (Document::set_picture)
 };
 
 // The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.
@@ -61,10 +64,18 @@ constexpr bool is_inline(Style s) {
 // table_row: a table's row, its cells apart by tabs ('\t'); level 1 marks the header row.
 enum class BlockKind : std::uint8_t { paragraph, heading, quote, bullet, ordered, code, rule, table_row };
 
+// How large a document wants an image; 0: not said.
+struct ImageSize {
+    float width = 0.f, height = 0.f;
+    float share = 0.f;   // of the column's width: 0.5 for width="50%"
+    bool operator==(const ImageSize&) const = default;
+};
+
 struct Span {
     std::size_t begin = 0, end = 0;   // bytes in the block's text
     Style style = Style::strong;
-    std::string target{};             // a link's address
+    std::string target{};             // a link's address, or an image's
+    ImageSize size{};                 // an image's
     bool operator==(const Span&) const = default;
 };
 
@@ -84,6 +95,7 @@ struct Block {
     int source_line = -1;        // made from a source's line (text::markdown's, from 0); -1: not
     int inside = 0;              // the list items a code line, table row, quote... stands in; an item has its level
     bool loose = false;          // an item of a list written with blank lines between: shown with space
+    bool centred = false;        // a paragraph or a heading written with align="center"
     bool space_after = false;    // the last of a table, a code block, a list or a quote: space before what follows
     // A table row's: the text of the widest cell of each column, shared by the table's rows (size_tables).
     std::shared_ptr<const std::vector<std::string>> columns{};
@@ -95,6 +107,14 @@ void space_groups(std::vector<Block>& blocks);
 
 // Gives the rows of each table in `blocks` (table_row blocks in a row, a header starting one) their `columns`.
 void size_tables(std::vector<Block>& blocks);
+
+// What is drawn for an image's address. `scale`: the picture's pixels per unit of the view, 2 for one made
+// twice as large so that it is sharp on a dense screen.
+struct Picture {
+    std::shared_ptr<const render::Image> image;
+    float scale = 1.f;
+};
+using Pictures = std::map<std::string, Picture, std::less<>>;   // by address
 
 struct Position {
     std::size_t block = 0, byte = 0;
@@ -307,6 +327,13 @@ public:
     // Undo and redo go where the delegate says; passing {} takes the local stack back.
     void set_history(History history);
 
+    // The images of a parsed document (Style::image): their addresses, each once, in order. Nothing here
+    // reads a file or the network: a program loads those it trusts and gives them back. A picture stays
+    // for the texts set after it, and shows wherever its address is.
+    [[nodiscard]] std::vector<std::string> images() const;
+    void set_picture(std::string address, Picture picture);
+    [[nodiscard]] const Pictures& pictures() const { return pictures_; }
+
     // The language a code view of this document highlights by (a name text::language knows:
     // "cpp", "python"...). Every view of the document follows it; empty leaves each view's own.
     // What an app sets when a file opens, so the editor showing it changes colors with it.
@@ -493,6 +520,7 @@ private:
     Position replayed_at_{};
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
+    Pictures pictures_;
     History history_{};                     // where undo goes when someone else keeps it
     bool untracked_ = false;                // an edit under way that records no step and keeps the redo stack
     void drop_local_history() { if (!history_.undo) { undo_.clear(); redo_.clear(); } }

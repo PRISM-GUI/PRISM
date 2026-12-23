@@ -60,7 +60,8 @@ void normalize(std::vector<Span>& spans) {
     });
     std::vector<Span> out;
     for (auto& s : spans) {
-        if (!out.empty() && out.back().style == s.style && out.back().target == s.target && s.begin <= out.back().end)
+        if (!out.empty() && out.back().style == s.style && out.back().target == s.target && s.begin <= out.back().end
+            && s.style != Style::image)   // two images side by side are two
             out.back().end = std::max(out.back().end, s.end);
         else
             out.push_back(std::move(s));
@@ -443,6 +444,22 @@ void Document::splice_untracked(std::size_t first, std::size_t removed, std::vec
     untracked_ = true;
     splice(first, removed, std::move(blocks));
     untracked_ = false;
+}
+
+std::vector<std::string> Document::images() const {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < size(); ++i)
+        for (const Span& s : blocks_[i].spans)
+            if (s.style == Style::image && !s.target.empty() && std::ranges::find(out, s.target) == out.end()) out.push_back(s.target);
+    return out;
+}
+
+// The blocks that show it are replaced by themselves: they get a new version, so views lay them out again.
+void Document::set_picture(std::string address, Picture picture) {
+    const auto shows_it = [&](const Span& s) { return s.style == Style::image && s.target == address; };
+    pictures_.insert_or_assign(address, std::move(picture));
+    for (std::size_t i = 0; i < size(); ++i)
+        if (std::ranges::any_of(blocks_[i].spans, shows_it)) splice_untracked(i, 1, take(i, 1));
 }
 
 void Document::append(std::vector<AnsiLine> lines, std::size_t max_lines) {

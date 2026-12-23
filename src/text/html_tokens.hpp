@@ -14,7 +14,7 @@ struct Token {
     Kind kind = Kind::text;
     std::string text;             // of a text, entities still in; a tag as it was written
     std::string name{};           // of a tag, in lower case
-    std::string href{}, alt{};    // of an opening tag
+    std::string href{}, alt{}, src{}, width{}, height{}, align{};   // of an opening tag
     std::size_t at = 0;           // where it starts in the source
 };
 

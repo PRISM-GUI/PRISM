@@ -7577,3 +7577,23 @@ def test_shortcut_text_is_the_keys_as_this_system_names_them():
     assert prism.shortcut_text("") == ""
     with pytest.raises(ValueError):
         prism.shortcut_text("Ctrl+Nope")
+
+
+@pytest.mark.skipif(not prism.has_markdown, reason="built without Markdown")
+def test_a_markdown_documents_images_are_listed_and_given():
+    class Page(prism.Model):
+        page = prism.document("![one](a.png) ![two](b.svg) ![one](a.png)", markdown=True)
+
+        def view(self, vb):
+            vb.text_view(self.page)
+
+    page = Page()
+    with prism.headless(page):
+        assert page.page.images() == ["a.png", "b.svg"]
+        page.page.set_image("b.svg", b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="4"><rect width="8" height="4"/></svg>', scale=2)
+        page.page.set_image("b.svg")
+        with pytest.raises(ValueError, match="set_image"):
+            page.page.set_image("a.png", b"not an image")
+        with pytest.raises(ValueError, match="scale"):
+            page.page.set_image("a.png", None, scale=0)
+        assert page.page.to_markdown().strip() == "![one](a.png) ![two](b.svg) ![one](a.png)"

@@ -264,6 +264,16 @@ private:
     const BlockLayout& layout(std::size_t i);
     Highlighter::State state_before(std::size_t i);
     void follow_states(const Change& c);
+    // A page's code (BlockKind::code, its language in `info`), coloured without a highlighter for the whole
+    // document: the lines of the last block looked at, and the state each ends in.
+    struct CodeLines {
+        std::size_t first = 0;
+        const Highlighter* language = nullptr;
+        std::vector<Highlighter::State> ends;
+    };
+    std::optional<CodeLines> code_;
+    // How line i is coloured and the state it starts in; no highlighter for what is no code.
+    std::pair<const Highlighter*, Highlighter::State> coloured_by(std::size_t i);
     float text_left(const BlockLayout& l) const {
         return options_.padding + gutter_ + l.indent - (options_.wrap ? 0.f : scroll_x.raw());
     }

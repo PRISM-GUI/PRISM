@@ -17,6 +17,9 @@ inline constexpr std::size_t deepest = 32;   // elements or styles one in the ot
 // Styles the text from `from` on. A link's address too long to be one is dropped: each line it covers has a copy.
 void mark(Block& b, std::size_t from, Style s, std::string target = {});
 
+// An image's words, or its file's name when it has none, and its address over them.
+void image(Block& b, std::string words, std::string address, ImageSize size = {});
+
 // The bytes [from, to) of a block's text, with its spans, as a block of the same kind.
 [[nodiscard]] Block part(const Block& b, std::size_t from, std::size_t to);
 
@@ -59,6 +62,11 @@ private:
         bool ordered = false;
         int next = 1;
     };
+    struct Aligned {
+        std::string name;
+        bool centred = false;
+    };
+    void align(const Token& t, bool opens);
     void block_tag(const Token& t, bool opens);
     void list_tag(const Token& t, bool opens);
     void table_tag(const Token& t, bool opens);
@@ -72,6 +80,7 @@ private:
     Block line_;                 // being written: a line of text, or a row of a table
     Styles styles_;
     std::vector<List> lists_;
+    std::vector<Aligned> aligned_;
     std::string marker_;         // the next line's, once <li> has come
     std::string hidden_until_;   // the tag whose end shows again: script
     int heading_ = 0, quotes_ = 0;

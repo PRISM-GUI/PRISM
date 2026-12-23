@@ -1,6 +1,7 @@
 #include "html_tokens.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace prism::text::html {
 
@@ -81,8 +82,9 @@ struct Reader {
         ++at;
         skip(spaces);
         const std::string_view v = value();
-        if (name == "href") t.href = v;
-        else if (name == "alt") t.alt = v;
+        for (const auto& [known, kept] : {std::pair{"href", &Token::href}, {"alt", &Token::alt}, {"src", &Token::src},
+                                          {"width", &Token::width}, {"height", &Token::height}, {"align", &Token::align}})
+            if (name == known) t.*kept = v;
         return true;
     }
 };

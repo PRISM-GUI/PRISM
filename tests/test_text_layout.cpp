@@ -5,7 +5,10 @@
 
 #include <prism/text/layout.hpp>
 
+#include <cstdint>
+#include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 using namespace prism;
@@ -211,4 +214,68 @@ TEST_CASE("a table, a code block and a list are apart from what follows, and hol
     const auto out = layout_block(blocks[6], {}, prose(300));
     CHECK(out.after > 0.f);
     CHECK(out.height == doctest::Approx(21.f + out.after));
+}
+
+namespace {
+std::shared_ptr<const render::Image> blank(int w, int h) {
+    return *render::Image::from_rgba(w, h, std::vector<std::uint8_t>(static_cast<std::size_t>(w * h * 4)));
+}
+Block with_image(std::string before, std::string words, std::string after, ImageSize size = {}) {
+    const std::size_t from = before.size(), to = from + words.size();
+    return Block{.text = before + words + after, .spans = {{from, to, Style::image, "a.png", size}}};
+}
+} // namespace
+
+TEST_CASE("a picture takes the place of its words, the line as tall as it") {
+    const Pictures pictures{{"a.png", {blank(80, 40), 1.f}}};
+    LayoutStyle st = prose(500);
+    const Block b = with_image("ab ", "some words", " c");
+    CHECK(layout_block(b, {}, st).lines[0].runs.size() == 3);
+    CHECK_FALSE(layout_block(b, {}, st).lines[0].runs[1].image);
+    st.pictures = &pictures;
+    const auto out = layout_block(b, {}, st);
+    REQUIRE(out.lines[0].runs.size() == 3);
+    CHECK(out.lines[0].runs[1].image);
+    CHECK(out.lines[0].runs[1].width == 80.f);
+    CHECK(out.lines[0].runs[2].x == 110.f);
+    CHECK(out.lines[0].height == 40.f);
+    CHECK(x_of(b, out.lines[0], 3, st) == 30.f);
+    CHECK(x_of(b, out.lines[0], 13, st) == 110.f);
+}
+
+TEST_CASE("a picture's size: asked for, half of it at scale 2, the column at most") {
+    Pictures pictures{{"a.png", {blank(400, 100), 1.f}}};
+    LayoutStyle st = prose(200);
+    st.pictures = &pictures;
+    const auto size = [&](ImageSize asked) {
+        const Run r = layout_block(with_image("", "x", "", asked), {}, st).lines[0].runs[0];
+        return std::pair{r.width, r.image_height};
+    };
+    CHECK(size({}) == std::pair{200.f, 50.f});
+    CHECK(size({.width = 40.f}) == std::pair{40.f, 10.f});
+    CHECK(size({.height = 10.f}) == std::pair{40.f, 10.f});
+    CHECK(size({.width = 30.f, .height = 30.f}) == std::pair{30.f, 30.f});
+    CHECK(size({.share = 0.5f}) == std::pair{100.f, 25.f});
+    pictures["a.png"].scale = 4.f;
+    CHECK(size({}) == std::pair{100.f, 25.f});
+}
+
+TEST_CASE("pictures wrap whole, and a mark within the words does not cut one") {
+    const Pictures pictures{{"a.png", {blank(80, 40), 1.f}}};
+    LayoutStyle st = prose(100);
+    st.pictures = &pictures;
+    Block b = with_image("ab ", "some words", "");
+    b.spans.push_back({5, 7, Style::strong});
+    const auto out = layout_block(b, {}, st);
+    REQUIRE(out.lines.size() == 2);
+    CHECK(line_text(b, out.lines[1]) == "some words");
+    CHECK(out.lines[1].runs.size() == 1);
+}
+
+TEST_CASE("a centred block's lines each stand in the middle") {
+    Block b{.text = "aaaa bb", .centred = true};
+    const auto out = layout_block(b, {}, prose(60));
+    REQUIRE(out.lines.size() == 2);
+    CHECK(out.lines[0].runs[0].x == 10.f);
+    CHECK(out.lines[1].runs[0].x == 20.f);
 }

@@ -327,3 +327,35 @@ TEST_CASE("an HTML table is measured too") {
     REQUIRE(doc[0].columns);
     CHECK(*doc[0].columns == std::vector<std::string>{"cc", "bbb"});
 }
+
+TEST_CASE("an image is a span over its words: its address and the size asked for") {
+    auto doc = markdown("a ![the *plot*](p/a.png) b\n\n<img src=\"b.svg\" width=\"300\" height=\"20px\"> <img src='c.png' alt='c' width='50%'>");
+    CHECK(shown(doc) == "a the plot b|b.svg c");
+    CHECK(spanned(doc[0], Style::image) == "the plot");
+    CHECK(span_of(doc[0], Style::image)->target == "p/a.png");
+    CHECK(doc[1].spans[0].size == ImageSize{.width = 300.f, .height = 20.f});
+    CHECK(doc[1].spans[1].size == ImageSize{.share = 0.5f});
+    CHECK(doc.images() == std::vector<std::string>{"p/a.png", "b.svg", "c.png"});
+}
+
+TEST_CASE("a badge: an image in a link") {
+    auto doc = markdown("[![CI](ci.svg)](https://x.org)\n\n<p><a href=\"https://y.org\"><img src=\"b.svg\" alt=\"B\"></a>\n<a href=\"https://z.org\"><img src=\"b.svg\" alt=\"C\"></a></p>");
+    CHECK(spanned(doc[0], Style::image) == "CI");
+    CHECK(span_of(doc[0], Style::link)->target == "https://x.org");
+    CHECK(shown(doc) == "CI|B C");
+    CHECK(doc.images() == std::vector<std::string>{"ci.svg", "b.svg"});
+}
+
+TEST_CASE("align=\"center\": what is in the element, Markdown included, until it closes") {
+    auto doc = markdown("<h1 align=\"center\">T</h1>\n<p align=\"center\">a<br>b</p>\n\nc\n\n<div align=\"center\">\n\n# D\n\ne\n\n<p align=\"left\">f</p>\n\n</div>\n\ng\n\n"
+                        "<p align=\"center\">h\n<p>i");
+    std::string centred;
+    for (std::size_t i = 0; i < doc.size(); ++i)
+        if (doc[i].centred) centred += doc[i].text;
+    CHECK(centred == "TabDeh");
+}
+
+TEST_CASE("a generator's comment hides the code fences it holds") {
+    CHECK(shown(markdown("<!--[[[cog\nrun(\"\"\"\nx\n\"\"\")\n\n```\ny\n```\n]]]-->\n```python\nx\n```\nType: <class 'a.B'>\n<!--[[[end]]]-->\n\nafter")) ==
+          "code:x|Type: <class 'a.B'>|after");
+}

@@ -24,6 +24,16 @@ def calls():
     return Board(), diagram, ids
 
 
+def test_a_diagram_can_show_what_uses_what():
+    board, diagram, ids = calls()
+    diagram.link(ids["main"], ids["parse"])
+    diagram.link(ids["parse"], ids["main"])
+    with prism.headless(board):
+        diagram.set_dependencies(True)
+        assert diagram.png(200)
+        diagram.set_dependencies(False)
+
+
 def test_add_link_cards_round_trip():
     diagram = prism.Diagram()
     a = diagram.add(title="f")

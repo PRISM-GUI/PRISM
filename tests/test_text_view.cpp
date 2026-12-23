@@ -665,3 +665,39 @@ TEST_CASE("in a table whose cells wrap, a click lands in the cell under it, and 
     CHECK(p == Position{1, 2});                         // "yy", under it
     CHECK(view.step_lines(p, -1, 101).byte > 15);       // back up to the cell's last line
 }
+
+TEST_CASE("a picture given to the document is drawn, there and in the text set after") {
+    const Block b{.text = "see words", .spans = {{4, 9, Style::image, "a.png"}}};
+    Document doc{std::vector{b, Block{.text = "after"}}};
+    View view{doc};
+    const auto images = [&] {
+        render::DrawList dl;
+        view.draw(dl, {core::Width{400}, core::Height{300}}, theme);
+        return std::ranges::count_if(dl.commands, [](const auto& c) { return std::holds_alternative<render::ImageCmd>(c); });
+    };
+    CHECK(images() == 0);
+    const float before = view.content_h.raw();
+    doc.set_picture("a.png", {*render::Image::from_rgba(50, 100, std::vector<std::uint8_t>(50 * 100 * 4)), 1.f});
+    CHECK_FALSE(doc.can_undo());
+    CHECK(images() == 1);
+    CHECK(view.content_h.raw() > before + 70.f);
+    doc.reset(Document{std::vector{b}});
+    CHECK(images() == 1);
+    doc.set_picture("a.png", {});
+    CHECK(images() == 0);
+}
+
+TEST_CASE("a page's code is coloured by its fence's language, each block on its own") {
+    const auto code = [](std::string text, std::string info, int line) {
+        return Block{.text = std::move(text), .kind = BlockKind::code, .info = std::move(info), .source_line = line};
+    };
+    Document doc{std::vector{Block{.text = "return"}, code("s = \"\"\"", "python", 2), code("return", "python", 3),   // in a string
+                             code("return 1", "python", 7), code("return", "", 11), code("return", "cpp title=x", 14)}};
+    View view{doc};
+    render::DrawList dl;
+    view.draw(dl, {core::Width{400}, core::Height{400}}, theme);
+    std::vector<render::Color> colors;
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text.starts_with("return")) colors.push_back(t->color);
+    CHECK(colors == std::vector{theme.text, theme.syntax_string, theme.syntax_keyword, theme.text, theme.syntax_keyword});
+}

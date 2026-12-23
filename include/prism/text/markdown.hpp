@@ -15,9 +15,9 @@
 // their language), rules and table rows each become a block; emphasis, strong, code, links and
 // strikethrough become spans. A hard line break starts a new block of the same kind. GitHub's alerts
 // and footnotes too, and the HTML it lets a document use (headings, lists, tables, <details>, links,
-// <br>, <kbd>...), without attributes such as align; an unknown tag stays as text.
-// simplify: an image shows its alt text, <details> is always open.
-// Each when a document needs it.
+// <br>, <kbd>...) and align="center"; an unknown tag stays as text. An image is a Style::image span over its
+// words, which show until the program gives the picture (Document::images, set_picture).
+// simplify: <details> is always open. When a document needs it.
 namespace prism::text {
 
 [[nodiscard]] Document markdown(std::string_view source);

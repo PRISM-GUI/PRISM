@@ -159,7 +159,7 @@ std::size_t View::block_at(float y) const {
 }
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
-    style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap};
+    style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap, .pictures = &doc_.pictures()};
     reset_heights();
     highlighter_ = resolve_highlighter();
     if (highlighter_) ends_.assign(doc_.size(), unknown);
@@ -177,12 +177,29 @@ const Highlighter* View::resolve_highlighter() const {
 // A new language invalidates every cached layout (its colors are part of them) and every state.
 void View::follow_language() {
     highlighter_ = resolve_highlighter();
+    code_.reset();
     ends_.assign(doc_.size(), unknown);
     valid_ = 0;
     edit_end_ = 0;
     cache_.clear();
     widest_ = 0.f;
 }
+
+namespace {
+float tallest_picture(const Document& doc, const Block& b, float column) {
+    float tallest = 0.f;
+    for (const Span& s : b.spans) {
+        if (s.style != Style::image) continue;
+        const auto found = doc.pictures().find(s.target);
+        if (found == doc.pictures().end() || !found->second.image) continue;
+        const float w = static_cast<float>(found->second.image->width()) / found->second.scale;
+        const float h = static_cast<float>(found->second.image->height()) / found->second.scale;
+        const float shown = s.size.width > 0.f ? s.size.width : w;
+        tallest = std::max(tallest, h / w * (column > 0.f ? std::min(shown, column) : shown));
+    }
+    return tallest;
+}
+} // namespace
 
 // A block's height before it is laid out: its lines at an average glyph width. Cheap on purpose:
 // every block of a large document gets one when the width changes.
@@ -193,7 +210,7 @@ float View::estimate(const Block& b) const {
         lines = std::max(1.f, std::ceil(0.55f * style_.size * static_cast<float>(b.text.size()) / style_.width));
     const float gap = style_.family == render::FontRole::Ui && (b.kind == BlockKind::paragraph || b.loose || b.space_after) ? 0.4f * style_.size : 0.f;
     const float scale = b.kind == BlockKind::heading ? 1.6f : 1.f;
-    return lines * line * scale + gap;
+    return std::max(lines * line * scale, tallest_picture(doc_, b, style_.width)) + gap;
 }
 
 float View::shown_height(std::size_t i) const { return doc_.fold_at(i) ? 0.f : estimate(doc_[i]); }
@@ -230,6 +247,7 @@ float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
 
 void View::follow(const Change& c) {
     glow_.reset();   // its line may be another now
+    code_.reset();
     const Tail tail = options_.follow_tail ? tail_before(c) : Tail{};
     heights_.erase(c.first, c.first + c.removed);
     std::vector<float> fresh;
@@ -280,6 +298,26 @@ Highlighter::State View::state_before(std::size_t i) {
     }
     if (valid_ >= ends_.size()) edit_end_ = 0;
     return ends_[i - 1];
+}
+
+std::pair<const Highlighter*, Highlighter::State> View::coloured_by(std::size_t i) {
+    const Block& b = doc_[i];
+    if (highlighter_) return {highlighter_, state_before(i)};
+    if (b.kind != BlockKind::code || b.info.empty()) return {nullptr, 0};
+    std::size_t first = i;   // two blocks of one language, one after the other, have the lines of their fences between
+    const auto goes_on = [&](const Block& above, const Block& below) {
+        return above.kind == BlockKind::code && above.info == below.info
+            && (below.source_line < 0 || above.source_line + 1 == below.source_line);
+    };
+    while (first > 0 && goes_on(doc_[first - 1], doc_[first])) --first;
+    if (!code_ || code_->first != first) code_ = CodeLines{first, text::highlighter(b.info.substr(0, b.info.find_first_of(" \t,{"))), {}};
+    std::vector<Span> scratch;
+    while (code_->first + code_->ends.size() < i) {
+        const std::size_t k = code_->ends.size();
+        code_->ends.push_back(code_->language->highlight(doc_[first + k].text, k == 0 ? 0 : code_->ends[k - 1], scratch));
+        scratch.clear();
+    }
+    return {code_->language, i == first ? 0 : code_->ends[i - first - 1]};
 }
 
 bool View::in_comment_or_string(Position p) {
@@ -334,12 +372,13 @@ const BlockLayout& View::layout(std::size_t i) {
         return c->layout;
     }
     const Block& b = doc_[i];
-    const Key key{b.version, state_before(i)};
+    const auto [language, before] = coloured_by(i);
+    const Key key{b.version, before};
     auto it = cache_.find(key);
     if (it == cache_.end()) {
         if (cache_.size() >= cache_cap) { cache_.clear(); widest_ = 0.f; }
         std::vector<Span> colors;
-        if (highlighter_) highlighter_->highlight(b.text, key.before, colors);
+        if (language) language->highlight(b.text, key.before, colors);
         it = cache_.emplace(key, layout_block(b, colors, style_)).first;
         ++layouts_made_;
         if (!options_.wrap)
@@ -771,6 +810,10 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     for (const Line& line : l.lines) {
         const float line_top = top + line.y;
         for (const Run& r : line.runs) {
+            if (r.image) {
+                dl.image(r.image, Rect{Point{X{text_x + r.x}, Y{line_top + line.height - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}});
+                continue;
+            }
             const float run_h = ui::line_height(style_.measurer, r.look.size, r.look.font);
             const float run_top = line_top + (line.height - run_h);   // bottoms aligned: mixed sizes share a line
             const X x{text_x + r.x};
