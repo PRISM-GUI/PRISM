@@ -232,7 +232,7 @@ void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& piec
     for (std::size_t c = 0; c < cells.size(); ++c) {
         const float gap = c + 1 < cells.size() ? st.size : 0.f;
         float y = above;
-        for (const auto [from, to] : wrap(b, pieces, cells[c].first, cells[c].second, std::max(widths[c] - gap, st.size), st)) {
+        for (const auto& [from, to] : wrap(b, pieces, cells[c].first, cells[c].second, std::max(widths[c] - gap, st.size), st)) {
             Line line = place(b, pieces, from, to, st, x);
             line.y = y;
             line.cell = c;
