@@ -522,8 +522,10 @@ endif
 # crdt::List: a core::List whose items travel between replicas (doc/design/sync.md, step 4). ycpp is
 # here to read the wire shape back and to write hostile entries as another language would.
 if prism_crdt_dep.found()
+  # 20 s and more under node (wasm), where Meson's 30 s are too short on a busy runner.
   test('crdt_list', executable('test_crdt_list', files('test_crdt_list.cpp'),
-    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]))
+    dependencies : [prism_crdt_dep, ycpp_dep, doctest_dep]),
+    timeout : 120)
 endif
 
 # crdt::Presence: each peer's caret, name and selection through Yjs awareness (doc/design/sync.md,
