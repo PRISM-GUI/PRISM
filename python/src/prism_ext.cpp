@@ -1220,6 +1220,37 @@ static void bind_view(nb::module_& m) {
             });
         }, "Column container — same dual calling convention as hstack(): vstack(h1, h2, ...) "
            "stacks the handles' widgets vertically, vstack(fn) runs fn() in the column's scope.")
+        .def("split", [](ViewBuilder& vb, nb::list panes, std::vector<float> sizes, nb::object on_resize, bool vertical) {
+                if (!sizes.empty() && (sizes.size() != nb::len(panes) || std::ranges::any_of(sizes, [](float s) { return !(s > 0.f); })))
+                    throw nb::value_error("ViewBuilder.split: sizes needs one number above 0 per pane");
+                std::function<void(const std::vector<float>&)> changed;
+                if (!on_resize.is_none())
+                    changed = [holder = std::make_shared<PyHolder>(std::move(on_resize))](const std::vector<float>& now) {
+                        nb::gil_scoped_acquire gil;
+                        try { holder->obj(now); }
+                        catch (...) { report_python_callback_error(); }
+                    };
+                const auto place = [&] {
+                    vb.remember_split(std::move(sizes), std::move(changed));
+                    bool first = true;
+                    for (auto pane : panes) {
+                        if (!std::exchange(first, false)) vb.handle();
+                        const bool may_hide = nb::isinstance<nb::tuple>(pane);
+                        const auto fn = may_hide ? nb::cast<nb::callable>(pane[1]) : nb::cast<nb::callable>(pane);
+                        const auto part = [&] { vb.vstack([&] { fn(); }); };
+                        if (may_hide) py_visible_if(vb, pane[0], part);
+                        else part();
+                    }
+                };
+                if (vertical) vb.vstack(place);
+                else vb.hstack(place);
+            }, nb::arg("panes"), nb::arg("sizes") = std::vector<float>{}, nb::arg("on_resize") = nb::none(),
+             nb::arg("vertical") = false,
+             "Parts side by side (vertical: one above the other) with a bar between them the user drags. "
+             "panes: a function per part, placing its widgets, or (flag, function) for a part that is there "
+             "while flag is true. sizes: the share of each at first, any "
+             "numbers above 0 ([1, 3] or [20, 60]). on_resize(sizes): the user moved a bar; give them "
+             "back as sizes to reopen the same.")
          .def("form", [](ViewBuilder& vb, nb::callable fn) { vb.form([&] { fn(); }); }, nb::arg("fn"),
               "A column of form rows (form_row): every label is as wide as the widest one, so the "
               "fields beside them start at the same x; a field taller than its label pushes only "

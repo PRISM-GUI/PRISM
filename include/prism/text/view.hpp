@@ -191,6 +191,8 @@ private:
         bool centred = false;
     };
     std::optional<Pending> reveal_at_draw_;   // asked before the view had a size
+    std::optional<Pending> revealed_;   // at the last draw, whose height was revealed_h_
+    core::Height revealed_h_{0};
     struct Glow {
         std::size_t block;
         std::optional<std::chrono::steady_clock::time_point> since{};   // its first draw

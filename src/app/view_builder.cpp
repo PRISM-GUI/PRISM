@@ -145,6 +145,16 @@ void ViewBuilder::remember_split(Field<SplitSizes>& sizes) {
     c.split_set = [&sizes](std::vector<float> v) { sizes.set({std::move(v)}); };
 }
 
+void ViewBuilder::remember_split(std::vector<float> sizes, std::function<void(const std::vector<float>&)> changed) {
+    auto now = std::make_shared<std::vector<float>>(std::move(sizes));
+    auto& c = current_parent();
+    c.split_get = [now] { return *now; };
+    c.split_set = [now, changed = std::move(changed)](std::vector<float> v) {
+        *now = std::move(v);
+        if (changed) changed(*now);
+    };
+}
+
 void ViewBuilder::section(Field<Expander>& state, std::function<void(ViewBuilder&)> build) {
     vstack([&] {
         widget(state);

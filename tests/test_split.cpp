@@ -665,3 +665,31 @@ TEST_CASE("sizes for another number of panes are ignored, not misapplied") {
     auto snap = tree.build_snapshot(406, 100, 1);
     CHECK(find_widget_rect(*snap, tree.leaf_ids()[0])->extent.w.raw() == doctest::Approx(200.f));
 }
+
+TEST_CASE("sizes without a field: shares at first, then the app hears the user's") {
+    struct Shares {
+        Field<int> a{0};
+        Field<int> b{0};
+        std::vector<float> heard;
+        WidgetId container_id = 0;
+        void view(WidgetTree::ViewBuilder& vb) {
+            container_id = vb.hstack([&] {
+                vb.remember_split({1.f, 3.f}, [&](const std::vector<float>& now) { heard = now; });
+                vb.widget(a);
+                vb.handle();
+                vb.widget(b);
+            });
+        }
+    } model;
+    WidgetTree tree(model);
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(406, 100, 1);
+    snap = tree.build_snapshot(406, 100, 2);
+    CHECK(find_widget_rect(*snap, tree.leaf_ids()[0])->extent.w.raw() == doctest::Approx(100.f));
+    const float anchor = find_widget_rect(*snap, tree.leaf_ids()[1])->origin.x.raw() + 3.f;
+    tree.begin_split_drag(model.container_id, 0, anchor);
+    tree.update_split_drag(anchor + 30.f);
+    tree.end_split_drag();
+    REQUIRE(model.heard.size() == 2);
+    CHECK(model.heard[0] == doctest::Approx(130.f));
+}

@@ -615,6 +615,8 @@ public:
     // `sizes` and writes them back when the user drags a handle; keep the field in the app's
     // settings to reopen as the user left it.
     void remember_split(Field<SplitSizes>& sizes);
+    // The same for sizes not kept in a field: shares at first, then `changed` hears the user's.
+    void remember_split(std::vector<float> sizes, std::function<void(const std::vector<float>&)> changed);
 
     // What `fn` places (at this level) is kept when rebuilt elsewhere, under `key` (Node::keep_key).
     void keep_as(const std::string& key, std::invocable auto&& fn) {

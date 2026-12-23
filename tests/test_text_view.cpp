@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <string>
 #include <vector>
 #include <variant>
@@ -622,4 +623,37 @@ TEST_CASE("the words changed in a line, and in a removed row, have a stronger gr
     };
     CHECK(has(40.f, 30.f));   // "two"
     CHECK(has(40.f, 10.f));   // "2"
+}
+
+TEST_CASE("a line brought into the middle stays there when the first height was not the view's own") {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    view.show_jump({40, 0});
+    const auto draw = [&](float height) {
+        render::DrawList dl;
+        view.draw(dl, core::Size{core::Width{400}, core::Height{height}}, theme);
+    };
+    draw(1050.f);
+    draw(210.f);
+    CHECK(view.caret_rect({40, 0}).origin.y.raw() == doctest::Approx(105.f - 10.5f));
+    draw(210.f);
+    draw(420.f);   // the user makes the window taller: the text stays where it is
+    CHECK(view.caret_rect({40, 0}).origin.y.raw() == doctest::Approx(105.f - 10.5f));
+}
+
+TEST_CASE("the grounds of changed lines meet without a seam") {
+    Document doc{"a\nb\nc"};
+    View view{doc, {.size = 13.f, .family = render::FontRole::Mono, .padding = 0}};   // rows 19.5 tall
+    doc.set_line_changes({{0, 3, LineChangeKind::added}}, true);
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<core::Rect> grounds;
+    for (const auto& c : dl.commands)
+        if (auto* f = std::get_if<render::FilledRect>(&c); f && f->color.a == 40) grounds.push_back(f->rect);
+    REQUIRE(grounds.size() == 3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        const float top = grounds[i].origin.y.raw();
+        CHECK(top == std::floor(top));
+        if (i > 0) CHECK(top == grounds[i - 1].origin.y.raw() + grounds[i - 1].extent.h.raw());
+    }
 }

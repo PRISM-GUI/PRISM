@@ -73,7 +73,8 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
     auto kept = doc_.take_find();
     if (kept.bar) closed_find_ = *kept.bar;
     if (kept.bar && kept.open) find_ = closed_find_;
-    show();
+    view.marks = marks();
+    tell_caret();   // not show(): a caret nobody placed opens no fold
     doc_.add_caret_host(this);   // last: a caret waiting for this editor moves a finished one
     if (find_) {
         refresh(*find_, doc_, selection().begin);
@@ -153,6 +154,10 @@ View::Marks Editor::marks() const {
 void Editor::show() {
     view.marks = marks();
     view.reveal(caret_);
+    tell_caret();
+}
+
+void Editor::tell_caret() {
     if (caret_field_) caret_field_->set(Range{anchor_, caret_});
     if (reported_caret_ != caret_) {
         reported_caret_ = caret_;

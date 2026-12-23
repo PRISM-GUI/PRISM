@@ -1313,3 +1313,14 @@ TEST_CASE("a press on a fold's row opens it and leaves the caret") {
     CHECK(r.doc.folds().empty());
     CHECK(r.ed.caret() == Position{0, 0});
 }
+
+TEST_CASE("an editor made on a document with its first lines folded leaves them so, and centres where it jumps") {
+    Document doc{"a\nb\nc\nd\ne"};
+    doc.set_folds({{0, 3}});
+    doc.jump_to({{4, 0}, {4, 0}});
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    render::DrawList dl;
+    ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    CHECK(doc.folds().size() == 1);
+    CHECK(ed.caret() == Position{4, 0});
+}

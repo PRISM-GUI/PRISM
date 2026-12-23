@@ -6490,6 +6490,31 @@ def test_phantom_lines_follow_an_edit():
         assert m.doc.phantom_lines == [(2, "removed", ["gone"], 3)]
 
 
+def test_split_gives_each_part_its_share():
+    class M(Model):
+        left = prism.button("left part")
+        right = prism.button("right part")
+        shown = prism.field(True)
+
+        def view(self, vb):
+            left, right = (lambda: vb.widget(self.left)), (lambda: vb.widget(self.right))
+            for sizes in ([1], [1, 0]):
+                with pytest.raises(ValueError):
+                    vb.split([left, right], sizes=sizes)
+            vb.split([(self.shown, left), right], sizes=[1, 3])
+
+    pressed = []
+    m = M()
+    m.left.observe(lambda _clicks: pressed.append("left"))
+    m.right.observe(lambda _clicks: pressed.append("right"))
+    for x in (50, 150):
+        prism._click_at(m, x, 10)
+    assert pressed == ["left", "right"]
+    m.shown.value = False
+    prism._click_at(m, 50, 10)
+    assert pressed == ["left", "right", "right"]
+
+
 def test_folds_and_changed_words():
     m = _phantom_model()
     with prism.headless(m):

@@ -120,7 +120,19 @@ struct SplitShowcase {
 `ui::SplitSizes` holds one `std::vector<float> value`: the parts' sizes along the split.
 Leave it empty the first time. Once the user drags, it holds their sizes, and a split
 built from it starts where they left it.
-Call `remember_split` inside the row or column it belongs to.
+Call `remember_split` inside the row or column it belongs to. Without a field:
+`remember_split({1, 3}, changed)` gives the parts' shares at first, and `changed` hears the user's sizes.
+
+From Python, `split` places the parts and the bars between them:
+
+```python
+vb.split([lambda: vb.tree(self.files), lambda: vb.code_editor(self.text)],
+         sizes=[1, 3], on_resize=self.keep_sizes)
+```
+
+`sizes` are shares (any numbers above 0), `on_resize` gets the sizes once the user moved a bar,
+and `vertical=True` puts the parts one above the other. A part given as `(flag, function)` is there,
+with its bar, while `flag` is true.
 
 ## Showing a section only when
 

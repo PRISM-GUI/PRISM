@@ -213,7 +213,8 @@ private:
     bool leave_block();          // Backspace at the start of a heading, quote or list item
     void continue_block(bool at_start);   // after Enter: what the new block becomes
     void move(Position to, bool extend);   // a caret jump: the next typing starts a new undo step
-    void show();                           // the view's marks follow the caret, and it scrolls to it
+    void show();
+    void tell_caret();                           // the view's marks follow the caret, and it scrolls to it
     std::string ask_text_hover() const;
     std::string ask_gutter_hover() const;
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
