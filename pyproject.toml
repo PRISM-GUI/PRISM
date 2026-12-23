@@ -65,11 +65,16 @@ manylinux-aarch64-image = "manylinux_2_34"
 # compiles against once xorgproto reports XI_2_Minor >= 4 — build 1.8 from source (headers only
 # matter; the wheel still links the system libXi.so.6 ABI).
 before-all = """
+set -e
 dnf install -y gcc-toolset-14 systemd-devel dbus-devel pipewire-devel wayland-devel libxkbcommon-devel \
   mesa-libEGL-devel mesa-libGL-devel libdrm-devel libX11-devel libXext-devel libXrandr-devel libXcursor-devel \
   libXi-devel libXfixes-devel libXScrnSaver-devel alsa-lib-devel pulseaudio-libs-devel \
   xorg-x11-proto-devel xz make
-curl -fsSL https://www.x.org/releases/individual/lib/libXi-1.8.2.tar.xz | tar xJ -C /tmp
+for site in https://www.x.org/releases/individual/lib https://distfiles.macports.org/xorg-libXi; do
+  curl -fsSL --connect-timeout 20 --retry 2 --retry-all-errors -o /tmp/libXi.tar.xz $site/libXi-1.8.2.tar.xz && break
+done
+echo "d0e0555e53d6e2114eabfa44226ba162d2708501a25e18d99cfb35c094c6c104  /tmp/libXi.tar.xz" | sha256sum -c
+tar xJf /tmp/libXi.tar.xz -C /tmp
 cd /tmp/libXi-1.8.2 && ./configure --prefix=/usr --libdir=/usr/lib64 && make -j"$(nproc)" && make install
 /opt/python/cp312-cp312/bin/python -m pip install --target /tmp/zig "ziglang==0.17.*"
 """
