@@ -271,7 +271,9 @@ class App(prism.Model):
 | `cell_choices(row, col)` | The values an editable cell takes, as a list of `str`, or `None` for free text. Editing the cell (double-click or F2) opens a drop-down of them; picking one calls `set_cell`. Asked when an edit starts, and once per cell for the arrow until the data changes (`refresh()`). |
 
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order
-(`[]`: all); `filter` (a str) reads and sets the filter box's text. `vb.table(h,
+(`[]`: all); `filter` (a str) reads and sets the filter box's text; `selection` reads and sets the
+selected rows, as the source numbers them, and `observe_selection(cb)` calls `cb(rows)` when they
+change. `vb.table(h,
 sort_column=None, descending=False, filter=False)` places it; `filter=True` shows the box
 above the header.
 

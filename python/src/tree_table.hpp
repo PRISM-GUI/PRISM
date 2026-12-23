@@ -294,12 +294,13 @@ struct SlotTable : SlotBase {
     bool fuzzy_seeded = false;     // vb.table(fuzzy=True) runs on every view build: seed it once
     Field<std::optional<prism::ui::SortSpec>> sort{};
     bool sort_seeded = false;      // the same, for sort_column: a rebuilt view keeps the user's sort
+    Field<std::vector<std::size_t>> selection{};   // the selected rows, in the source
     prism::core::SenderHub<std::size_t> activated;
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
     ViewBuilder::TableBuilder place(ViewBuilder& vb) {
         auto t = vb.table(data);
-        t.depends_on(revision).columns(columns).sort(sort).on_activate([this](std::size_t row) { activated.emit(row); });
+        t.depends_on(revision).columns(columns).sort(sort).selection(selection).on_activate([this](std::size_t row) { activated.emit(row); });
         return t;
     }
     void build(ViewBuilder& vb) override { place(vb); }
@@ -337,6 +338,22 @@ struct BoundTable {
     Connection observe_activate(nb::callable cb) {
         if (!slot) throw nb::value_error("observe_activate(): handle is not bound to a Model");
         auto c = slot->activated.connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
+    }
+    std::vector<std::size_t> get_selection() const {
+        if (!slot) return {};
+        auto* s = slot;
+        return dispatch_sync_read<std::vector<std::size_t>>([s] { return s->selection.get(); });
+    }
+    void set_selection(std::vector<std::size_t> rows) {
+        if (!slot) return;
+        auto* s = slot;
+        list_op_dispatch(owner, [s, rows = std::move(rows)] { s->selection.set(rows); });
+    }
+    Connection observe_selection(nb::callable cb) {
+        if (!slot) throw nb::value_error("observe_selection(): handle is not bound to a Model");
+        auto c = slot->selection.on_change().connect(WeakCallback(cb));
         if (owner) c.keep_alive(owner);
         return c;
     }

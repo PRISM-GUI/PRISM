@@ -1730,7 +1730,8 @@ def table_field(source):
     (``stretch``: the column that takes the width the others leave; ``filter=True``: a filter box above the header; ``handle.filter`` holds its text); call
     ``handle.refresh()`` when the source's data changed. The source is read on the logic thread.
     ``handle.observe_activate(cb)`` tells when a row is opened (double-click or Enter), and
-    ``handle.sort`` is ``(column, descending)`` or None.
+    ``handle.sort`` is ``(column, descending)`` or None. ``handle.selection`` holds the selected
+    rows as the source numbers them; ``handle.observe_selection(cb)`` tells when they change.
     With a ``set_cell(row, col, text)`` the cells can be edited (double-click or F2); returning
     False refuses the text. An ``editable(col)`` method limits that to some columns."""
     return _TableDescriptor(source)

@@ -5469,6 +5469,22 @@ def test_a_table_hides_and_reorders_columns():
     assert "3.2" in texts and "cpu" not in texts and "Name" not in texts
 
 
+def test_a_table_tells_the_selected_rows_and_takes_them():
+    class Board(prism.Model):
+        readings = prism.table_field(_Readings())
+
+        def view(self, vb):
+            vb.table(self.readings, sort_column=1)
+
+    b = Board()
+    told = []
+    b.readings.observe_selection(told.append)
+    prism._press_keys(b, ["Tab", "Down"])  # its first row, by value
+    assert b.readings.selection == [1] and told == [[1]]  # "mem", as the source numbers it
+    b.readings.selection = [0]
+    assert b.readings.selection == [0] and told == [[1], [0]]
+
+
 def test_a_table_filter_set_from_code_narrows_the_rows():
     class Board(prism.Model):
         readings = prism.table_field(_Readings())

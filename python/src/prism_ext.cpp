@@ -718,6 +718,11 @@ static void bind_tree_table(nb::module_& m) {
         .def_prop_rw("sort", &BoundTable::get_sort, &BoundTable::set_sort, nb::arg("sort").none(),
                      "What the rows are sorted by: (column, descending), or None for the source's "
                      "order. A click on a header changes it; setting it sorts. Any thread.")
+        .def_prop_rw("selection", &BoundTable::get_selection, &BoundTable::set_selection,
+                     "The selected rows, by their row in the source, ascending. Setting it selects rows. Any thread.")
+        .def("observe_selection", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundTable&>(self).observe_selection(cb), cb);
+        }, nb::arg("callback"), kObserveDoc)
         .def("observe_activate", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundTable&>(self).observe_activate(cb), cb);
         }, nb::arg("callback"),
