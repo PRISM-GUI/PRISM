@@ -43,6 +43,15 @@ bool soon(Condition holds) {
         if (holds()) return true;
     return false;
 }
+
+// Again until it holds: dash drops a Ctrl+C that comes while it starts a command.
+template <typename Condition>
+bool interrupted(Pty& pty, Condition holds) {
+    return soon([&] {
+        (void)pty.write(prism::io::as_bytes("\x03"));
+        return holds();
+    });
+}
 } // namespace
 
 TEST_CASE("a program runs in a terminal of the size asked, in its folder and environment") {
@@ -76,9 +85,7 @@ TEST_CASE("what is written is typed, and Ctrl+C interrupts") {
     auto pty = started(shell("read line; echo got $line; sleep 100"));
     REQUIRE(pty.write(prism::io::as_bytes("hello\r")));
     CHECK(read_until(pty, "got hello\r\n").contains("got hello"));
-    REQUIRE(pty.write(prism::io::as_bytes("\x03")));
-    read_all(pty);
-    CHECK(soon([&] { return pty.exit_code().has_value(); }));
+    REQUIRE(interrupted(pty, [&] { return pty.exit_code().has_value(); }));
     CHECK(*pty.exit_code() != 0);
 }
 
@@ -95,8 +102,7 @@ TEST_CASE("a shell is busy while a command runs in it") {
     CHECK_FALSE(pty.busy());
     REQUIRE(pty.write(prism::io::as_bytes("sleep 100\r")));
     CHECK(soon([&] { return pty.busy(); }));
-    REQUIRE(pty.write(prism::io::as_bytes("\x03")));
-    CHECK(soon([&] { return !pty.busy(); }));
+    CHECK(interrupted(pty, [&] { return !pty.busy(); }));
 }
 
 TEST_CASE("reading ends with the program, though what it left running holds the terminal") {
