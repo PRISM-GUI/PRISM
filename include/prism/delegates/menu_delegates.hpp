@@ -12,6 +12,7 @@ constexpr Height title_h{30.f};
 constexpr Height item_h{28.f};
 constexpr Height separator_h{9.f};
 constexpr float pad = 8.f;
+constexpr float edge = 4.f;   // above the first row and below the last
 constexpr float font_size = 14.f;
 constexpr float shortcut_gap = 32.f;   // between the longest label and the shortcut column
 
@@ -23,7 +24,7 @@ constexpr float icon_slot = icon_size + 8.f;   // the icon (or check mark) and i
 inline bool selectable(const MenuItem& item) { return !item.separator && item.enabled; }
 inline Height row_h(const MenuItem& item) { return item.separator ? separator_h : item_h; }
 
-float row_top(const Items& items, std::size_t i);
+float row_top(const Items& items, std::size_t i);   // from the panel's top
 
 // Any icon or check mark at all: then every label moves right by the slot, so they stay aligned.
 inline bool has_marks(const Items& items) {

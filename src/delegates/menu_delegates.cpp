@@ -17,7 +17,7 @@ namespace prism::ui {
 namespace menu_detail {
 
 float row_top(const Items& items, std::size_t i) {
-    float y = 0.f;
+    float y = edge;
     for (std::size_t k = 0; k < i && k < items.size(); ++k) y += row_h(items[k]).raw();
     return y;
 }
@@ -33,7 +33,7 @@ Size popup_size(const Items& items, const WidgetNode& n, float min_w) {
     const auto* m = node_theme(n).measurer;
     float labels = widest(items, m, [](const MenuItem& i) { return parse_mnemonic(i.text).text; });
     return Size{Width{std::max(label_offset(items) + labels + shortcut_column_w(items, m) + pad, min_w)},
-                Height{row_top(items, items.size())}};
+                Height{row_top(items, items.size()) + edge}};
 }
 
 const Items& panel_items(const Items& items, const Path& path, std::size_t level) {
@@ -47,7 +47,7 @@ std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path&
     for (std::size_t level = 1; level < path.size(); ++level) {
         const Rect& up = out.back();
         const auto& above = panel_items(items, path, level - 1);
-        Point at{up.origin.x + DX{up.extent.w.raw()}, up.origin.y + DY{row_top(above, path[level - 1])}};
+        Point at{up.origin.x + DX{up.extent.w.raw()}, up.origin.y + DY{row_top(above, path[level - 1]) - edge}};
         out.push_back(Rect{at, popup_size(panel_items(items, path, level), node, 0.f)});
     }
     return out;
