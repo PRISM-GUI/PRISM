@@ -4,6 +4,9 @@
 #include <prism/ui/tree.hpp>
 #include <prism/input/input_event.hpp>
 
+#include <numeric>
+#include <vector>
+
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
 namespace prism {
@@ -403,4 +406,27 @@ TEST_CASE("an expand from code right after a plain click stays open") {
     ctrl.on_row_click(0, click_at(on_label), row_w);
     ctrl.expand(1);
     CHECK(ctrl.rows.size() == 3);
+}
+
+TEST_CASE("many nodes open at once, with the rows read again one time") {
+    constexpr std::size_t count = 2000;
+    std::size_t labels = 0, roots = 0;
+    prism::TreeSource source{
+        .root_count = [] { return count; },
+        .root_at = [&](std::size_t i) { ++roots; return prism::TreeNodeId(i); },
+        .child_count = [](prism::TreeNodeId id) { return std::size_t(id < count ? 1 : 0); },
+        .child_at = [](prism::TreeNodeId id, std::size_t) { return id + count; },
+        .label = [&](prism::TreeNodeId) { ++labels; return std::string{"n"}; },
+        .has_children = [](prism::TreeNodeId id) { return id < count; },
+    };
+    source.parent = [](prism::TreeNodeId id) { return id < count ? std::nullopt : std::optional{id - count}; };
+    prism::TreeController ctrl{source};
+    std::vector<prism::TreeNodeId> all(count);
+    std::iota(all.begin(), all.end(), 0);
+    all.push_back(99'999);   // unknown: left out
+    labels = roots = 0;
+    ctrl.expand_all(all);
+    CHECK(ctrl.rows.size() == 2 * count);
+    CHECK(labels == 2 * count);
+    CHECK(roots <= 2 * count);
 }

@@ -426,6 +426,9 @@ struct BoundTree {
         return tree_rows_to_pylist(snapshot);
     }
     void expand(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->expand(id); }); } }
+    void expand_all(std::vector<prism::ui::TreeNodeId> ids){
+        if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, ids = std::move(ids)](){ p->expand_all(ids); }); }
+    }
     void collapse(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->collapse(id); }); } }
     void reveal(prism::ui::TreeNodeId id){ if(ctrl){ auto* p=ctrl; list_op_dispatch(owner, [p, id](){ p->reveal(id); }); } }
     bool is_expanded(prism::ui::TreeNodeId id) const {

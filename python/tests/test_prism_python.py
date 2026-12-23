@@ -5121,6 +5121,21 @@ def test_a_bound_tree_expands_and_collapses_from_code():
     _check_expand_api(Browser().nodes, src)
 
 
+def test_a_tree_opens_many_nodes_at_once():
+    src = _Nest()
+
+    class Browser(prism.Model):
+        nodes = prism.tree_field(src)
+
+        def view(self, vb):
+            vb.tree(self.nodes)
+
+    for tree in (prism.TreeHandle(_Nest()), Browser().nodes):
+        tree.expand_all([1, 2, 99])
+        assert tree.is_expanded(1) and tree.is_expanded(2) and not tree.is_expanded(99)
+        assert [r.label for r in tree.rows()] == ["n1", "n2", "n4", "n3"]
+
+
 def _check_reveal_api(t):
     t.reveal(4)   # under n2, under n1: both open, n4 is selected
     assert t.is_expanded(1) and t.is_expanded(2)

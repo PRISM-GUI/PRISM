@@ -108,6 +108,7 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
 | `refresh()` | | reads the source again, after you changed it; open nodes whose id still exists stay open |
 | `expand(id)` | | opens the node and the nodes above it; a lazy source's `child_count` and `child_at` are called as for a click. A leaf only gets its ancestors opened. An unknown id does nothing. It does not scroll, and neither does setting `selected` |
+| `expand_all(ids)` | | `expand` for many nodes at once: the rows are read again one time, not once a node |
 | `reveal(id)` | | shows the node, as a file tree's "show in files" does: opens the nodes above it (not the node itself), clears the filter when it hides the node, selects it alone and scrolls its row into view. An unknown id does nothing |
 | `collapse(id)` | | closes the node; an unknown id does nothing |
 | `is_expanded(id)` | `bool` | whether the node is open (open nodes stay open across `refresh()`; an id that left the source stays marked until it comes back) |

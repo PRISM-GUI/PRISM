@@ -14,6 +14,7 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -494,11 +495,18 @@ public:
     // from the roots until `id` turns up, visiting each node once and giving up after
     // expand_search_budget nodes (then it does nothing), so a cycle or a huge lazy source costs a
     // bounded number of pulls.
-    void expand(TreeNodeId id) {
-        auto path = path_to(id);
-        if (path.empty()) return;
-        if (!source_.has_children(id)) path.pop_back();
-        expanded_.insert(path.begin(), path.end());
+    void expand(TreeNodeId id) { expand_all(std::span{&id, 1}); }
+
+    // expand() for many nodes, with the rows read again once: one at a time, each would read them all.
+    // Give a large tree's source a `parent`.
+    void expand_all(std::span<const TreeNodeId> ids) {
+        const auto roots = source_.parent ? root_ids() : std::set<TreeNodeId>{};
+        for (const TreeNodeId id : ids) {
+            auto path = source_.parent ? path_up(id, roots) : path_to(id);
+            if (path.empty()) continue;
+            if (!source_.has_children(id)) path.pop_back();
+            expanded_.insert(path.begin(), path.end());
+        }
         refresh();
     }
 
@@ -783,7 +791,7 @@ private:
     }
 
     std::vector<TreeNodeId> path_to(TreeNodeId id) const {
-        if (source_.parent) return path_up(id);
+        if (source_.parent) return path_up(id, root_ids());
         std::set<TreeNodeId> seen;
         size_t budget = expand_search_budget;
         for (size_t i = 0; i < source_.root_count() && budget > 0; ++i)
@@ -791,8 +799,14 @@ private:
         return {};
     }
 
-    // From the root down to `id`; empty when what is reached going up is no root, or on a cycle.
-    std::vector<TreeNodeId> path_up(TreeNodeId id) const {
+    std::set<TreeNodeId> root_ids() const {
+        std::set<TreeNodeId> ids;
+        for (size_t i = 0, n = source_.root_count(); i < n; ++i) ids.insert(source_.root_at(i));
+        return ids;
+    }
+
+    // From the root down to `id`; empty when what is reached going up is not one of `roots`, or on a cycle.
+    std::vector<TreeNodeId> path_up(TreeNodeId id, const std::set<TreeNodeId>& roots) const {
         std::vector<TreeNodeId> path{id};
         std::set<TreeNodeId> seen{id};
         for (auto up = source_.parent(id); up; up = source_.parent(*up)) {
@@ -800,9 +814,7 @@ private:
             path.push_back(*up);
         }
         std::ranges::reverse(path);
-        for (size_t i = 0; i < source_.root_count(); ++i)
-            if (source_.root_at(i) == path.front()) return path;
-        return {};
+        return roots.contains(path.front()) ? path : std::vector<TreeNodeId>{};
     }
 
     std::vector<TreeNodeId> path_below(TreeNodeId node, TreeNodeId id, std::set<TreeNodeId>& seen,

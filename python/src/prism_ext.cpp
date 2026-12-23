@@ -764,6 +764,9 @@ static void bind_tree_table(nb::module_& m) {
              "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
              "children show, pulled from the source as a click pulls them. A leaf only has its "
              "ancestors opened; an unknown id does nothing (no exception). It does not scroll.")
+        .def("expand_all", &BoundTree::expand_all, nb::arg("node_ids"),
+             "Any thread; posted to the logic thread. expand() for many nodes at once: the rows are read "
+             "again one time, not once a node. A large tree's source should have parent(nid).")
         .def("reveal", &BoundTree::reveal, nb::arg("node_id"),
              "Any thread; posted to the logic thread. Shows the node: opens the nodes above it (not the "
              "node itself), clears the filter when it hides the node, selects it alone and scrolls "
@@ -786,6 +789,12 @@ static void bind_tree_table(nb::module_& m) {
              "Any thread; posted to the logic thread. Opens the node and the nodes above it so its "
              "children show, pulled from the source as a click pulls them. A leaf only has its "
              "ancestors opened; an unknown id does nothing (no exception). It does not scroll.")
+        .def("expand_all", [](TreeHandle& h, std::vector<prism::ui::TreeNodeId> ids){
+            auto* p = h.ctrl.get();
+            list_op_dispatch(h.ctrl, [p, ids = std::move(ids)](){ p->expand_all(ids); });
+         }, nb::arg("node_ids"),
+             "Any thread; posted to the logic thread. expand() for many nodes at once: the rows are read "
+             "again one time, not once a node. A large tree's source should have parent(nid).")
         .def("reveal", [](TreeHandle& h, prism::ui::TreeNodeId id){ auto* p=h.ctrl.get(); list_op_dispatch(h.ctrl, [p, id](){ p->reveal(id); }); },
              nb::arg("node_id"),
              "Any thread; posted to the logic thread. Shows the node: opens the nodes above it (not the "
