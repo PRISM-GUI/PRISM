@@ -230,6 +230,15 @@ struct PyTableData {
         auto o = *held;
         return nb::hasattr(o, "align_right") && !o.attr("align_right").is_none() && nb::cast<bool>(o.attr("align_right")(c));
     }
+    // column_width(col): the column's width in pixels until the user drags its edge; 0 or None, or no
+    // such method, the table's choice.
+    float column_width(size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "column_width") || o.attr("column_width").is_none()) return 0.f;
+        nb::object width = o.attr("column_width")(c);
+        return width.is_none() ? 0.f : nb::cast<float>(width);
+    }
     // cell_check(row, col): True or False draws a checkbox (a click hands set_cell "true" or
     // "false"); None, or no such method, a plain cell.
     std::optional<bool> cell_check(size_t r, size_t c) const {

@@ -62,6 +62,21 @@ TEST_CASE("hidden and reordered columns: the edges, hit tests and widths follow 
     CHECK(ts.sort.get() == SortSpec{2, false});
 }
 
+TEST_CASE("the source's column widths hold until the user drags an edge; the stretched column takes the rest") {
+    struct Sized : Abc {
+        float column_width(size_t c) const { return c == 0 ? 200.f : c == 1 ? 60.f : 0.f; }
+    } d;
+    auto ts = make_state(d);
+    ts.source = wrap_column_storage(d);
+    CHECK(column_edges(ts) == std::vector<float>{0.f, 200.f, 260.f, 360.f});
+    set_column_width(ts, 1, 80.f);
+    CHECK(column_edges(ts) == std::vector<float>{0.f, 200.f, 280.f, 380.f});
+    ts.stretch_column = 0;
+    CHECK(column_edges(ts)[1] == 200.f);   // no less than what it asks for
+    ts.viewport_w = Width{500.f};
+    CHECK(column_edges(ts)[1] == 320.f);
+}
+
 TEST_CASE("Tab while editing goes to the next column on screen") {
     Abc d;
     auto ts = make_state(d);

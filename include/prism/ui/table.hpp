@@ -52,6 +52,9 @@ struct TableSource {
     std::function<std::vector<std::string>(size_t row, size_t col)> cell_choices{};
     // The columns whose text ends at their right edge (numbers, so their digits line up); unset: none.
     std::function<bool(size_t col)> align_right{};
+    // A column's width until the user drags its edge (the least one of the stretched column); 0, or unset: the
+    // table's own choice.
+    std::function<float(size_t col)> column_width{};
 };
 
 template <typename T>
@@ -85,6 +88,15 @@ template <ColumnStorage T>
 std::function<bool(size_t)> column_align_right_of(T& data) {
     if constexpr (requires(size_t c) { { data.align_right(c) } -> std::convertible_to<bool>; })
         return [d = &data](size_t c) { return static_cast<bool>(d->align_right(c)); };
+    else
+        return {};
+}
+
+// The source's column_width(col), if it has one.
+template <ColumnStorage T>
+std::function<float(size_t)> column_width_of(T& data) {
+    if constexpr (requires(size_t c) { { data.column_width(c) } -> std::convertible_to<float>; })
+        return [d = &data](size_t c) { return static_cast<float>(d->column_width(c)); };
     else
         return {};
 }
@@ -140,6 +152,7 @@ TableSource wrap_column_storage(T& data) {
         .cell_graph = column_cell_graph(data),
         .cell_choices = column_cell_choices(data),
         .align_right = column_align_right_of(data),
+        .column_width = column_width_of(data),
     };
 }
 

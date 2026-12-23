@@ -65,6 +65,7 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
 | `ui::CellGraph cell_graph(row, col)` | a history before the cell's text: lanes, a dot and labels, see [below](#a-history-in-a-column) |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
+| `float column_width(col)` | the column's width in pixels until its edge is dragged; the least width of the column that takes the rest; 0 leaves it to the table |
 | `bool align_right(col)` | the column's text and title end at its right edge, so the digits of numbers line up |
 
 A text too long for its cell ends in "…", and rests as a tooltip under the pointer.

@@ -189,6 +189,7 @@ class TableSource(Protocol):
             def cell_text(self, row: int, col: int) -> str: ...
             def header(self, col: int) -> str: ...  # optional
             def align_right(self, col: int) -> bool: ...  # optional: a column of numbers
+            def column_width(self, col: int) -> float: ...  # optional: in pixels, until its edge is dragged
             # optional, for editing:
             def set_cell(self, row: int, col: int, text: str) -> bool | None: ...  # False refuses
             def editable(self, col: int) -> bool: ...

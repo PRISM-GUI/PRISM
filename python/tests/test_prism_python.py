@@ -7521,3 +7521,21 @@ def test_a_table_cell_draws_a_history_before_its_text():
     finally:
         prism.on_error(None)
     assert errors and "sideways" not in texts(None)
+
+
+def test_a_table_source_gives_its_columns_their_widths():
+    asked = []
+
+    class Sized(_Readings):
+        def column_width(self, col):
+            asked.append(col)
+            return 60 if col else None
+
+    class Page(prism.Model):
+        rows = prism.table_field(Sized())
+
+        def view(self, vb):
+            vb.table(self.rows, stretch=0)
+
+    assert "cpu" in prism._texts(Page())
+    assert {0, 1} <= set(asked)

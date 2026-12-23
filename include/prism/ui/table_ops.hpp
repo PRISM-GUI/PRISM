@@ -345,17 +345,23 @@ inline void move_column(TableState& ts, size_t from, size_t to) {
 
 inline float column_width(const TableState& ts, size_t c);
 
+// The width the table's source asks for; else the one every column gets.
+inline float default_column_width(const TableState& ts, size_t c) {
+    const float asked = ts.source.column_width ? ts.source.column_width(c) : 0.f;
+    return asked > 0.f ? std::max(min_column_w, asked) : ts.auto_column_w;
+}
+
 // What the other columns shown leave of the table's width, and no less than a column of its own.
 inline float stretched_width(const TableState& ts, size_t c) {
     float others = 0.f;
     for (size_t other : shown_columns(ts))
         if (other != c) others += column_width(ts, other);
-    return std::max(ts.auto_column_w, ts.viewport_w.raw() - others);
+    return std::max(default_column_width(ts, c), ts.viewport_w.raw() - others);
 }
 
 inline float column_width(const TableState& ts, size_t c) {
     if (c < ts.column_widths.size() && ts.column_widths[c] > 0) return ts.column_widths[c];
-    return ts.stretch_column == c ? stretched_width(ts, c) : ts.auto_column_w;
+    return ts.stretch_column == c ? stretched_width(ts, c) : default_column_width(ts, c);
 }
 
 // Left edge of every column on screen plus the right edge of the last one (n + 1 entries).
