@@ -160,7 +160,10 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
     const auto& t = theme_of(st);
     const float em = st.size;
     above = below = 0.f;
-    const auto items = [&](int n) { return 1.5f * em * static_cast<float>(n); };
+    const auto items = [&](int n) {   // at most half the column: a list nested without end keeps room for its text
+        const float wanted = 1.5f * em * static_cast<float>(n);
+        return st.width > 0.f ? std::min(wanted, 0.5f * st.width) : wanted;
+    };
     switch (b.kind) {
     case BlockKind::heading: above = 0.6f * em; below = 0.3f * em; break;
     case BlockKind::quote: out.indent = 1.2f * em; out.quote_bar = true; break;

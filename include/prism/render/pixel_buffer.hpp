@@ -42,6 +42,8 @@ public:
         int x1 = std::min(w_, static_cast<int>(r.origin.x.raw() + r.extent.w.raw()));
         int y1 = std::min(h_, static_cast<int>(r.origin.y.raw() + r.extent.h.raw()));
 
+        if (x0 >= x1) return;   // beside the buffer: std::fill would run past its end
+
         uint32_t packed = pack(c);
         for (int y = y0; y < y1; ++y) {
             auto row = pixels_.begin() + y * w_;

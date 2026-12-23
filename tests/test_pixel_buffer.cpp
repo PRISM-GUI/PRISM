@@ -48,6 +48,18 @@ TEST_CASE("fill_rect clips to buffer bounds") {
     CHECK(buf.pixel(2, 2) == 0xFF000000); // outside
 }
 
+TEST_CASE("a rectangle beside the buffer, or of no width, writes nothing") {
+    prism::render::PixelBuffer buf(4, 4);
+    const auto fill = [&](float x, float w) {
+        buf.fill_rect(R(x, 0.f, w, 4.f), prism::Color::rgba(255, 0, 0));
+    };
+    fill(10.f, 3.f);
+    fill(-10.f, 3.f);
+    fill(3.f, -2.f);
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) CHECK(buf.pixel(x, y) == 0xFF000000);
+}
+
 TEST_CASE("clear resets all pixels") {
     prism::PixelBuffer buf(4, 4);
     buf.fill_rect(R(0, 0, 4, 4), prism::Color::rgba(255, 255, 255));
