@@ -29,6 +29,7 @@ struct CardOptions {
     Emphasis emphasis = Emphasis::normal;
     GroupId group = 0;   // the group it belongs to (add_group); 0, or an unknown id: none
     CardShape shape = CardShape::card;
+    bool title_only() const { return subtitle.empty() && lines.empty(); }
 };
 
 using LinkId = std::uint32_t;

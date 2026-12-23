@@ -31,6 +31,7 @@ struct Framing {
     std::string title{};   // a group's, drawn above its content
     std::string family{};  // a node header's family name, for its colour
     NodeShape shape = NodeShape::card;   // a node card's, and its header's
+    bool title_only = false;   // a node header with nothing under it: its lower corners are the card's too
     bool operator==(const Framing&) const = default;
 };
 
@@ -204,7 +205,7 @@ inline render::DrawList frame_draws(const Framing& f, Size size, const Theme& t)
         if (f.shape == NodeShape::card) {   // the others are one surface: a band would cut their shape
             dl.rounded_rect(Rect{Point{X{0}, Y{0}}, size}, band, node_card_radius);
             // Only the header's top corners are the card's: square the lower two.
-            dl.filled_rect(Rect{Point{X{0}, Y{h / 2.f}}, Size{Width{w}, Height{h / 2.f}}}, band);
+            if (!f.title_only) dl.filled_rect(Rect{Point{X{0}, Y{h / 2.f}}, Size{Width{w}, Height{h / 2.f}}}, band);
         }
         if (f.shape == NodeShape::card || !f.family.empty()) dl.circle(Point{X{frame_detail::node_dot_x}, Y{h / 2.f}}, node_family_dot_radius, family);
         if (!f.family.empty()) {

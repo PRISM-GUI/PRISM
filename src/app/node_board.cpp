@@ -353,7 +353,7 @@ void grabs(ui::Node& label, NodeGrip& grip) {
 // The title, then the grip stretching like a spacer. The family is the header's own chrome, drawn
 // behind both by the frame: a label cannot take a colour, and the theme's is only known when drawn.
 WidgetId node_header(ViewBuilder& vb, NodeBoardParts& parts, NodeGrip& grip, const nodes::NodeOptions& opt) {
-    return vb.framed(ui::LayoutKind::Row, {ui::FrameLook::NodeHeader, {}, opt.family, opt.shape}, [&] {
+    return vb.framed(ui::LayoutKind::Row, {ui::FrameLook::NodeHeader, {}, opt.family, opt.shape, opt.title_only}, [&] {
         grabs(vb.widget(parts.label(opt.title, true)).node_ref, grip);
         focus_by(vb.canvas(grip).node_ref, ui::FocusPolicy::none);
     });

@@ -125,3 +125,15 @@ TEST_CASE("each shape is drawn as itself") {
     }
     CHECK(drawn.size() == 4);
 }
+
+TEST_CASE("a card of a title only is round at every corner") {
+    nodes::Diagram d;
+    d.add({.title = "step"});
+    const auto p = raster::draw_diagram(d);
+    int bottom = p.height - 1;   // the card's last row, under its middle
+    while (bottom > 0 && pixel(p, p.width / 2, bottom) == pixel(p, 2, 2)) --bottom;
+    int left = 0;   // the card's first column, in the middle of its height
+    while (left < p.width && pixel(p, left, p.height / 2) == pixel(p, 2, p.height / 2)) ++left;
+    const auto inside = pixel(p, left + 12, p.height / 2);
+    CHECK(pixel(p, left + 2, bottom - 1) != inside);
+}

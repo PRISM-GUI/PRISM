@@ -44,6 +44,7 @@ struct NodeOptions {
     bool removable = false;   // Delete on the board removes it only when the app allows that
     std::string tooltip{};   // a resting pointer on the card shows it; empty: none
     ui::NodeShape shape = ui::NodeShape::card;
+    bool title_only = false;   // nothing under the title: the header is the whole card
 };
 
 enum class ConnectError { NotOutputToInput, TypeMismatch, Cycle, UnknownPort };

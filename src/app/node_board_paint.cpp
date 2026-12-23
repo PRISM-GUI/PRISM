@@ -816,7 +816,9 @@ void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, co
     if (!parts.diagram) return;
     const float radius = ui::node_card_radius * scale;
     for (const auto& [id, card] : parts.cards) {
-        const auto [emphasis, shape] = std::pair{parts.diagram->card(id).emphasis, parts.diagram->card(id).shape};
+        const auto options = parts.diagram->card(id);
+        const auto emphasis = options.emphasis;
+        const auto shape = options.shape;
         const auto r = rect_of(card);
         if (!r) continue;
         if (emphasis == nodes::Emphasis::muted) ui::fill_node_shape(dl, shape, *r, faded(t.node_board_bg, 1.f - muted_alpha), scale);
@@ -828,7 +830,8 @@ void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, co
         const auto header = parts.headers.find(id);
         const auto h = header == parts.headers.end() ? std::nullopt : rect_of(header->second);
         if (emphasis != nodes::Emphasis::flagged || !h) continue;
-        dl.filled_polygon(top_rounded_strip(*h, radius), faded(t.error, flagged_tint_alpha));
+        if (options.title_only()) dl.rounded_rect(*h, faded(t.error, flagged_tint_alpha), radius);
+        else dl.filled_polygon(top_rounded_strip(*h, radius), faded(t.error, flagged_tint_alpha));
     }
 }
 
