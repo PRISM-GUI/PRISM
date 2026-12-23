@@ -77,6 +77,7 @@ public:
 
     // The minimap: each block a strip 2 px tall, its words bars in their colors, a band over what is
     // in sight. On a document taller than the column it scrolls along with the view.
+    void show_minimap(bool on) { options_.minimap = on; }
     [[nodiscard]] float minimap_left() const { return minimap_left_; }
     [[nodiscard]] std::size_t minimap_first() const { return minimap_first_; }   // the block at its top
     [[nodiscard]] std::size_t minimap_rows() const { return minimap_rows_; }

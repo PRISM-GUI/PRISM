@@ -6673,6 +6673,17 @@ def test_code_editor_read_only_with_a_preview_is_refused(capfd):
     assert "read_only cannot be combined with preview" in capfd.readouterr().err
 
 
+def test_a_preview_has_no_minimap_to_take_away(capfd):
+    class M(Model):
+        doc = prism.document("x = 1")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "markdown", preview=lambda v: v.text_view(self.doc), minimap=False)
+
+    prism._texts(M())
+    assert "minimap cannot be combined with preview" in capfd.readouterr().err
+
+
 def test_document_line_notes_are_drawn_and_replaced():
     """set_line_notes([(block, text)]) shows each note after its line; set_line_notes([]) clears them;
     the text is not touched."""

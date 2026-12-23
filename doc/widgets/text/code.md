@@ -323,6 +323,9 @@ doc.set_phantom_lines([(2, "removed", ["old line"], 1), (0, "header", ["Accept",
 doc.set_phantom_click(lambda tag, word: accept() if word == "Accept" else reject())
 ```
 
+A diff has more use for the width than for a minimap: `vb.code_editor(doc).minimap(false)`, or
+`vb.code_editor(doc, read_only=True, minimap=False)` from Python.
+
 `set_changed_words` marks what changed within a line, over its tint; a removed row has its own in
 `PhantomLine::words` (Python: `set_phantom_lines(lines, words={tag: [(row, begin, end)]})`). All in
 bytes.

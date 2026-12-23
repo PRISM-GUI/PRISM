@@ -1100,10 +1100,11 @@ static void bind_view(nb::module_& m) {
              "list item. rows: so many lines tall (inside a scroll area); 0 fills the space. Ctrl+F "
              "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown, bool read_only, bool fuzzy) {
+                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
+                    if (!minimap) throw nb::value_error("code_editor(): minimap cannot be combined with preview");
                     if (fuzzy) throw nb::value_error("code_editor(): fuzzy cannot be combined with preview");
                     // Run on each build of the preview, on the logic thread; PyHolder releases the
                     // callable safely from any thread.
@@ -1120,10 +1121,12 @@ static void bind_view(nb::module_& m) {
                     return;
                 }
                 auto handle = vb.code_editor(doc, language, read_only);
+                if (!minimap) std::move(handle).minimap(false);
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 if (rows > 0) std::move(handle).rows(rows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
              nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
+             nb::arg("minimap") = true,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
@@ -1133,7 +1136,8 @@ static void bind_view(nb::module_& m) {
              "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
              "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
-             "fuzzy=True starts its fuzzy toggle on (ValueError with a preview).")
+             "fuzzy=True starts its fuzzy toggle on (ValueError with a preview). minimap: the whole text "
+             "small on the right (False with a preview: ValueError).")
         .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor, bool follow_tail) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound(),
                                            {.follow_tail = follow_tail});

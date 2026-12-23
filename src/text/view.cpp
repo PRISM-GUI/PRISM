@@ -36,12 +36,6 @@ constexpr std::uint8_t word_tint_alpha = 90;   // over it, the words that change
 constexpr float underline_at = 0.85f;
 constexpr float strike_at = 0.5f;
 
-// The ground of a row: whole points, so that the grounds of two rows meet without a seam.
-Rect row_ground(float x, float top, float width, float height) {
-    const float from = std::floor(top);
-    return Rect{Point{X{x}, Y{from}}, Size{Width{width}, Height{std::floor(top + height) - from}}};
-}
-
 // The highlights lying on block i, found by bisection: they are sorted by where they begin and each
 // lies within one block (brackets, search hits), so a frame costs O(log n + hits on the line)
 // rather than a pass over every hit in the document.
@@ -602,7 +596,7 @@ void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::siz
     const float left = phantom_left();
     if (p.kind == PhantomKind::removed) {
         const render::Color red = theme.line_deleted;
-        dl.filled_rect(row_ground(0.f, y, width, h), render::Color::rgba(red.r, red.g, red.b, change_tint_alpha));
+        dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, change_tint_alpha));
         const std::string& text = p.rows[row];
         const auto x_of = [&](std::size_t byte) {
             return left + ui::text_width(style_.measurer, std::string_view(text).substr(0, byte), style_.size, style_.family);
@@ -634,16 +628,15 @@ void View::draw_phantoms(render::DrawList& dl, std::size_t i, float top, float w
     if (rows.empty()) return;
     const float h = phantom_line_h();
     const float column = options_.padding + gutter_ + dx;
-    const Rect all = row_ground(column, top, width, h * static_cast<float>(rows.size()));
-    dl.clip_push(all.origin, all.extent);   // which moves the origin there
+    dl.clip_push(Point{X{column}, Y{top}}, Size{Width{width}, Height{h * static_cast<float>(rows.size())}});
     for (std::size_t k = 0; k < rows.size(); ++k)
-        draw_phantom_row(dl, *rows[k].line, rows[k].row, top - all.origin.y.raw() + static_cast<float>(k) * h, width, theme);
+        draw_phantom_row(dl, *rows[k].line, rows[k].row, static_cast<float>(k) * h, width, theme);
     dl.clip_pop();
 }
 
 void View::draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const {
     const float h = phantom_line_h(), size = phantom_small(), left = options_.padding + gutter_ + dx;
-    dl.filled_rect(row_ground(left, top, width, h), theme.gutter);
+    dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{h}}}, theme.gutter);
     const std::string label = f.label.empty() ? std::to_string(f.count) + (f.count == 1 ? " line" : " lines") : f.label;
     const float text_y = top + 0.5f * (h - ui::line_height(style_.measurer, size, render::FontRole::Ui));
     dl.text("\u2026  " + label, Point{X{left}, Y{text_y}}, size, theme.text_muted, 0.f, render::TextAnchor::TopLeft,
@@ -693,7 +686,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
     if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{l.height}}}, *l.background);
-    if (const auto tint = change_tint(i, theme)) dl.filled_rect(row_ground(left, top, width, l.height), *tint);
+    if (const auto tint = change_tint(i, theme))
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
     draw_changed_words(dl, i, l, top, theme, dx);
     if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
     if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);

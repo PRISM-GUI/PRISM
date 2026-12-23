@@ -1643,6 +1643,22 @@ void check_tinted_line(float scale) {
     CHECK(std::abs(o[1] - op[1]) <= 1);                       // an unchanged line keeps its background
 }
 
+void check_tinted_lines_meet(float scale) {
+    Rig rig;
+    ChangedLines model;
+    WidgetTree tree{model};
+    model.doc.set_line_changes({text::LineChange{0, 4, text::LineChangeKind::added}}, true);
+    const Frame f = rig.render<ChangedLines>(tree, scale, "tint-four");
+    const int s = device_scale(f);
+    const auto y_of = [&](std::size_t block) { return static_cast<int>(model.shown->caret_rect({block, 0}).origin.y.raw() * static_cast<float>(s)); };
+    INFO("scale " << scale);
+    const int x = f.w / 2;   // right of the text, left of the scrollbar
+    const auto* first = f.at(x, y_of(0) + 2 * s);
+    int other = 0;
+    for (int y = y_of(0) + 2 * s; y < std::min(f.h, y_of(3)); ++y) other += std::abs(f.at(x, y)[1] - first[1]) > 1;
+    CHECK(other == 0);   // neither a gap nor an overlap between two rows
+}
+
 void check_header_row_not_tinted(float scale) {
     Rig rig;
     ChangedLines model;
@@ -1695,6 +1711,8 @@ void check_removed_phantom_row(float scale) {
 
 TEST_CASE("a tinted added line has a background, an untinted one has none, at 1x") { check_tinted_line(1.f); }
 TEST_CASE("a tinted added line has a background, an untinted one has none, at 2x (HiDPI)") { check_tinted_line(2.f); }
+TEST_CASE("tinted lines meet without a seam, at 1x") { check_tinted_lines_meet(1.f); }
+TEST_CASE("tinted lines meet without a seam, at 1.5x") { check_tinted_lines_meet(1.5f); }
 TEST_CASE("a header row above a tinted line is not tinted, at 1x") { check_header_row_not_tinted(1.f); }
 TEST_CASE("a header row above a tinted line is not tinted, at 2x (HiDPI)") { check_header_row_not_tinted(2.f); }
 TEST_CASE("a removed phantom row is drawn between two real lines, at 1x") { check_removed_phantom_row(1.f); }

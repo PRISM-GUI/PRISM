@@ -459,6 +459,10 @@ public:
         std::shared_ptr<text::View> view;
         std::shared_ptr<text::Editor> editor{};   // null for a text_view
         std::shared_ptr<EditorScroll> previewed{};   // inside a previewed_editor's preview: its editor
+        TextHandle&& minimap(bool on) && {   // code_editor has one
+            view->show_minimap(on);
+            return std::move(*this);
+        }
         TextHandle&& rows(int n) && {
             node_ref.canvas_min_height = static_cast<float>(n) * text_line_estimate + 2.f * text_padding;
             return std::move(*this);

@@ -22,6 +22,17 @@ SDL_FRect to_sdl(Rect r) {
     return {r.origin.x.raw(), r.origin.y.raw(), r.extent.w.raw(), r.extent.h.raw()};
 }
 
+// The same rectangle with its edges on device pixels: two that meet share an edge exactly.
+SDL_FRect on_pixels(SDL_FRect r, float scale) {
+    const auto snapped = [scale](float from, float length) {
+        const float a = std::round(from * scale), b = std::round((from + length) * scale);
+        return std::pair{a / scale, std::max(b - a, length > 0.f ? 1.f : 0.f) / scale};
+    };
+    const auto [x, w] = snapped(r.x, r.w);
+    const auto [y, h] = snapped(r.y, r.h);
+    return {x, y, w, h};
+}
+
 SDL_HitTestResult sdl_hit_test_callback(SDL_Window*, const SDL_Point* area, void* window) {
     auto zone = static_cast<const SdlWindow*>(window)->zone_at(area->x, area->y);
     if (zone == WindowChrome::HitZone::TitleBar)
@@ -391,6 +402,11 @@ void SdlWindow::render_draw_list(const DrawList& dl, SdlFontSet& fonts) {
 void SdlWindow::render_cmd(const FilledRect& cmd) {
     SDL_SetRenderDrawColor(renderer_, cmd.color.r, cmd.color.g, cmd.color.b, cmd.color.a);
     SDL_FRect r = to_sdl(cmd.rect);
+    if (cmd.color.a < 255) {   // an overlap would show: the colour twice
+        r = on_pixels(r, device_scale_);
+        SDL_RenderFillRect(renderer_, &r);
+        return;
+    }
     // Adjacent same-plane fills (list/tree rows, table cells) are separate FillRect calls that
     // share an exact float edge; measured live, this renderer leaves a 1px hairline of clear
     // color at that shared edge every time (confirmed via pixel-sampled screenshot: PRISM's own
