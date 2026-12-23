@@ -150,10 +150,10 @@ inline void prune_selection(TableState& ts) {
 namespace table_detail {
 // The rows updated or appended since the last sort (rows past the old order are the appended
 // ones), each once.
-inline std::vector<size_t> rows_to_resort(TableState& ts) {
+inline std::vector<size_t> rows_to_resort(TableState& ts, size_t n) {
     auto rows = std::move(ts.changed_rows);
-    for (size_t r = ts.order.size(); r < ts.row_count(); ++r) rows.push_back(r);
-    std::erase_if(rows, [n = ts.row_count()](size_t r) { return r >= n; });
+    for (size_t r = ts.order.size(); r < n; ++r) rows.push_back(r);
+    std::erase_if(rows, [n](size_t r) { return r >= n; });
     std::ranges::sort(rows);
     rows.erase(std::ranges::unique(rows).begin(), rows.end());
     return rows;
@@ -161,8 +161,7 @@ inline std::vector<size_t> rows_to_resort(TableState& ts) {
 
 // The order kept, the changed rows taken out, re-keyed, sorted and merged back in:
 // O(n + k log k) for k changed rows, against O(n log n) and n keys built for a full sort.
-inline void resort_rows(TableState& ts, const std::vector<size_t>& rows, SortSpec spec) {
-    size_t n = ts.row_count();
+inline void resort_rows(TableState& ts, const std::vector<size_t>& rows, SortSpec spec, size_t n) {
     ts.keys.resize(n);
     std::vector<bool> moved(n);
     for (auto r : rows) {
@@ -184,8 +183,7 @@ inline void resort_rows(TableState& ts, const std::vector<size_t>& rows, SortSpe
 // simplify: a removal, an insert before the end, and any change to a column-storage table
 // still re-sort everything (100k rows: ~20 ms). Patching those needs the source to say which
 // rows moved where, as List does for updates and appends.
-inline bool can_patch(const TableState& ts, SortSpec spec, size_t changed) {
-    size_t n = ts.row_count();
+inline bool can_patch(const TableState& ts, SortSpec spec, size_t changed, size_t n) {
     return !ts.order_stale && ts.order_spec == spec && ts.keys.size() == ts.order.size()
         && ts.order.size() <= n && changed <= n / 4;
 }
@@ -222,35 +220,38 @@ inline std::optional<float> fuzzy_button_left(const TableState& ts) {
 inline constexpr size_t hidden_row = static_cast<size_t>(-1);
 
 namespace table_detail {
-inline void rank_order(TableState& ts, size_t hidden) {
-    ts.rank.assign(ts.filtered ? ts.row_count() : ts.order.size(), hidden);
+inline void rank_order(TableState& ts, size_t hidden, size_t rows) {
+    ts.rank.assign(rows, hidden);
     for (size_t pos = 0; pos < ts.order.size(); ++pos) ts.rank[ts.order[pos]] = pos;
 }
 
-// What the filter and its sort read: the source itself, or, when a call to it is slow (column_texts), the texts of
-// `columns` kept from the last time. Valid while `ts` is.
-inline TableSource filter_source(TableState& ts, std::vector<size_t> columns) {
-    if (!ts.source.column_texts) return ts.source;
-    const size_t rows = ts.row_count();
-    if (ts.order_stale || !ts.changed_rows.empty() || ts.rank.size() != rows) ts.kept_texts.clear();
+// What the filter and its sort read: `rows` rows of the source, or, when a call to it is slow (column_texts), of the
+// texts of `columns` kept from the last time. Valid while `ts` is.
+inline TableSource filter_source(TableState& ts, const std::vector<size_t>& columns, size_t rows) {
+    TableSource read;
+    read.row_count = [rows] { return rows; };
+    if (!ts.source.column_texts) {
+        read.cell_text = ts.source.cell_text;
+        return read;
+    }
+    if (ts.order_stale || !ts.changed_rows.empty()) ts.kept_texts.clear();
     for (const size_t c : columns) {
         if (ts.kept_texts.size() <= c) ts.kept_texts.resize(c + 1);
-        if (ts.kept_texts[c]) continue;
-        ts.kept_texts[c] = ts.source.column_texts(c);
-        ts.kept_texts[c]->resize(rows);
+        auto& texts = ts.kept_texts[c];
+        if (texts && texts->size() == rows) continue;
+        texts = ts.source.column_texts(c);
+        texts->resize(rows);
     }
-    TableSource kept;
-    kept.row_count = [rows] { return rows; };
-    kept.cell_text = [&texts = ts.kept_texts](size_t r, size_t c) { return (*texts[c])[r]; };
-    return kept;
+    read.cell_text = [&texts = ts.kept_texts](size_t r, size_t c) { return (*texts[c])[r]; };
+    return read;
 }
 
 // The matching rows, in sort order when sorted: the view of a filtered table.
-inline void filter_order(TableState& ts, std::optional<SortSpec> spec) {
+inline void filter_order(TableState& ts, std::optional<SortSpec> spec, size_t rows) {
     const auto shown = shown_columns(ts);
     auto read = shown;
     if (spec) read.push_back(spec->column);
-    const TableSource source = filter_source(ts, std::move(read));
+    const TableSource source = filter_source(ts, read, rows);
     ts.order = matching_rows(source, shown, filter_text(ts), filter_is_fuzzy(ts));
     if (spec) {
         ts.keys = sort_keys(source, spec->column);
@@ -258,7 +259,7 @@ inline void filter_order(TableState& ts, std::optional<SortSpec> spec) {
     }
     ts.changed_rows.clear();
     ts.filtered = true;
-    rank_order(ts, hidden_row);
+    rank_order(ts, hidden_row, rows);
 }
 
 // A current row the filter hides moves to the first row shown; the selection keeps it.
@@ -266,20 +267,22 @@ inline void keep_current_shown(TableState& ts) {
     auto current = ts.selected_row.get();
     if (!current || (*current < ts.rank.size() && ts.rank[*current] != hidden_row)) return;
     ts.selected_row.set(ts.order.empty() ? std::nullopt : std::optional{ts.order.front()});
-    if (ts.anchor_row && ts.rank[*ts.anchor_row] == hidden_row) ts.anchor_row = ts.selected_row.get();
+    if (ts.anchor_row && (*ts.anchor_row >= ts.rank.size() || ts.rank[*ts.anchor_row] == hidden_row)) ts.anchor_row = ts.selected_row.get();
 }
 } // namespace table_detail
 
 inline void refresh_order(TableState& ts) {
     prune_selection(ts);
+    // Counted once: a source another thread fills may say more a moment later, and what is built here must agree.
+    const size_t count = ts.row_count();
     auto spec = ts.sort.get();
     if (spec && spec->column >= ts.columns()) spec.reset();
     if (!table_detail::filter_words(filter_text(ts)).empty()) {
         if (ts.filtered && !ts.order_stale && ts.order_spec == spec && ts.order_filter == filter_text(ts)
             && ts.order_fuzzy == filter_is_fuzzy(ts) && ts.order_columns == shown_columns(ts)
-            && ts.changed_rows.empty() && ts.rank.size() == ts.row_count())
+            && ts.changed_rows.empty() && ts.rank.size() == count)
             return;
-        table_detail::filter_order(ts, spec);
+        table_detail::filter_order(ts, spec, count);
         ts.order_spec = spec;
         ts.order_filter = filter_text(ts);
         ts.order_fuzzy = filter_is_fuzzy(ts);
@@ -304,15 +307,15 @@ inline void refresh_order(TableState& ts) {
         ts.order_spec.reset();
         return;
     }
-    auto rows = table_detail::rows_to_resort(ts);
-    if (!ts.order_stale && ts.order_spec == spec && rows.empty() && ts.order.size() == ts.row_count()) return;
-    if (table_detail::can_patch(ts, *spec, rows.size())) {
-        table_detail::resort_rows(ts, rows, *spec);
+    auto rows = table_detail::rows_to_resort(ts, count);
+    if (!ts.order_stale && ts.order_spec == spec && rows.empty() && ts.order.size() == count) return;
+    if (table_detail::can_patch(ts, *spec, rows.size(), count)) {
+        table_detail::resort_rows(ts, rows, *spec, count);
     } else {
         ts.keys = table_detail::sort_keys(ts.source, spec->column);
         ts.order = table_detail::sorted_rows(ts.keys, spec->descending);
     }
-    table_detail::rank_order(ts, 0);
+    table_detail::rank_order(ts, 0, ts.order.size());
     ts.order_spec = spec;
     ts.order_stale = false;
 }

@@ -613,3 +613,34 @@ TEST_CASE("only what moves the rows makes a click on the frame before stale: the
     page.text.set("a");
     CHECK(ts.shifted_at > before);
 }
+
+namespace {
+// Rows another thread adds: each count says more than the one before.
+struct GrowingNames : SlowNames {
+    mutable size_t said = 3;
+    size_t row_count() const { return said++; }
+    std::string cell_text(size_t r, size_t) const { return "a" + std::to_string(r); }
+    std::vector<std::string> column_texts(size_t c) const {
+        std::vector<std::string> out;
+        for (size_t r = 0; r < said; ++r) out.push_back(cell_text(r, c));
+        return out;
+    }
+};
+}
+
+TEST_CASE("a table whose rows grow while it is filtered and sorted keeps to one count at a time") {
+    GrowingNames data;
+    TableState ts;
+    ts.source = wrap_column_storage(data);
+    const auto agree = [&] {
+        for (const size_t r : ts.order) REQUIRE(r < ts.rank.size());
+        for (const auto& texts : ts.kept_texts)
+            if (texts) CHECK(texts->size() == ts.rank.size());
+    };
+    ts.filter.set("a");
+    for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); CHECK(ts.order.size() == ts.rank.size()); }
+    ts.sort.set(SortSpec{.column = 0});
+    for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); }
+    ts.filter.set("");
+    for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); }
+}
