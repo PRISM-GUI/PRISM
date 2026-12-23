@@ -253,7 +253,7 @@ TEST_CASE("a cell's graph is drawn before its text: lanes, a dot and labels") {
     for (auto& dl : snap->draw_lists)
         for (auto& c : dl->commands) {
             circles += std::holds_alternative<Circle>(c);
-            bends += std::holds_alternative<Polyline>(c);
+            bends += std::holds_alternative<render::Polyline>(c);
             straight += std::holds_alternative<Line>(c);
         }
     CHECK(circles == 3);   // two dots, one with a hole
