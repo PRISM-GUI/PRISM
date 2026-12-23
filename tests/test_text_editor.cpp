@@ -754,6 +754,13 @@ TEST_CASE("a composition with a box focused stays out of the document") {
     Rig r{"caf\xC3\xA9 x"};
     r.key(keys::f, mods::ctrl);
     r.ed.handle(input::Composition{"e", 1, 0}, &r.clip);
+    CHECK(r.ed.view.marks->preedit.empty());
+    render::DrawList bar;
+    r.ed.draw_find_bar(bar, core::Size{core::Width{400}, core::Height{105}}, theme);
+    CHECK(std::ranges::any_of(bar.commands, [](const auto& c) {   // but shows in the box
+        const auto* t = std::get_if<render::TextCmd>(&c);
+        return t && t->text == "e";
+    }));
     r.type("\xC3\xA9");
     CHECK(r.ed.find_bar()->query.text == "\xC3\xA9");
     CHECK(r.doc.text() == "caf\xC3\xA9 x");
@@ -1340,4 +1347,33 @@ TEST_CASE("a drop moves the caret to where it is, and does not click there") {
     CHECK(doc.text() == "one xtwo");
     ed.handle(input::TextDrop{core::Point{core::X{2}, core::Y{5}}, "y"}, nullptr);   // on the gutter
     CHECK(clicked == 0);
+}
+
+namespace {
+// Where `text` was drawn, in the frame the editor draws now.
+std::optional<core::Point> drawn_at(Editor& ed, std::string_view text) {
+    render::DrawList dl;
+    ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text) return t->origin;
+    return std::nullopt;
+}
+}
+
+TEST_CASE("text being composed pushes what follows it along, and a click after it lands right") {
+    Rig r{"one two"};
+    r.ed.set_caret({0, 3});
+    const auto whole = drawn_at(r.ed, "one two");
+    REQUIRE(whole);
+    r.ed.handle(input::Composition{"xyz", 3, 0}, &r.clip);
+    const auto composed = drawn_at(r.ed, "xyz"), rest = drawn_at(r.ed, " two");
+    REQUIRE(composed);
+    REQUIRE(rest);
+    CHECK(rest->x > composed->x);
+    CHECK(r.ed.view.caret_rect({0, 7}).origin.x > rest->x);
+    CHECK(r.ed.view.hit(r.ed.view.caret_rect({0, 7}).origin) == Position{0, 7});
+    CHECK(r.ed.view.hit(core::Point{composed->x + core::DX{12.f}, composed->y}) == Position{0, 3});   // in it: the caret's place
+    r.ed.handle(input::Composition{"", -1, -1}, &r.clip);
+    CHECK(drawn_at(r.ed, "one two") == whole);
+    CHECK(r.doc.text() == "one two");
 }

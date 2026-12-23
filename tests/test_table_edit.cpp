@@ -153,6 +153,11 @@ struct Item {
     std::string name;
     double price = 0;
 };
+enum class Fit { Small, Large };
+struct Shirt {
+    std::string name;
+    Fit size = Fit::Small;
+};
 struct Shop {
     List<Item> items;
     void view(WidgetTree::ViewBuilder& vb) { vb.table(items); }
@@ -170,6 +175,21 @@ TEST_CASE("a table over a List of plain structs writes each column in its own ty
     CHECK(s.items[0].price == doctest::Approx(3.75));
     CHECK(src.set_cell(0, 0, "green tea"));
     CHECK(s.items[0].name == "green tea");
+}
+
+TEST_CASE("an enum column shows its value's name and is picked from the names") {
+    List<Shirt> shirts;
+    shirts.push_back({"blue", Fit::Large});
+    shirts.push_back({"odd", static_cast<Fit>(7)});
+    auto src = wrap_row_storage(shirts);
+    CHECK(src.cell_text(0, 1) == "Large");
+    CHECK(src.cell_text(1, 1) == "7");   // no enumerator has it
+    CHECK(src.cell_choices(0, 1) == std::vector<std::string>{"Small", "Large"});
+    CHECK(src.cell_choices(0, 0).empty());
+    CHECK(src.set_cell(0, 1, "Small"));
+    CHECK(shirts[0].size == Fit::Small);
+    CHECK_FALSE(src.set_cell(0, 1, "Medium"));
+    CHECK(shirts[0].size == Fit::Small);
 }
 #endif
 

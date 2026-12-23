@@ -1,5 +1,7 @@
 #pragma once
 
+#include <prism/core/enum_names.hpp>
+
 #include <fmt/format.h>
 #include <string>
 #include <type_traits>
@@ -21,7 +23,11 @@ concept LeafType = std::is_arithmetic_v<T> || std::is_same_v<T, std::string>
 template <LeafType T>
 std::string format_leaf_value(const T& v) {
     if constexpr (std::is_same_v<T, std::string>) return v;
-    else if constexpr (std::is_enum_v<T>) return fmt::to_string(std::to_underlying(v));
+    else if constexpr (std::is_enum_v<T>) {
+        if constexpr (ScopedEnum<T>)   // its name; a value none of the enumerators has shows as a number
+            if (const auto i = enum_index(v); enum_count<T>() > 0 && enum_from_index<T>(i) == v) return enum_label<T>(i);
+        return fmt::to_string(std::to_underlying(v));
+    }
     else return fmt::to_string(v);
 }
 

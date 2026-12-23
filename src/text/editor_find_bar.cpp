@@ -166,11 +166,11 @@ void draw_button(render::DrawList& dl, const FindBar& bar, Part part, core::Rect
             on ? t.text_on_primary : inert ? t.text_placeholder : t.text);
 }
 
-void draw_box(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, const ui::Theme& t) {
+void draw_box(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, const ui::Theme& t, ui::Composing composing) {
     const bool query = part == Part::query;
     const auto& edit = query ? bar.query : bar.replacement;
     const bool focused = bar.focus == (query ? FindBar::Focus::query : FindBar::Focus::replacement);
-    if (focused) return ui::draw_line_editor(dl, edit, false, r, box_text, t);
+    if (focused) return ui::draw_line_editor(dl, edit, false, r, box_text, t, composing);
     fill_box(dl, r, t.surface, t.corner_radius);
     const bool empty = edit.text.empty();
     dl.clip_push(r.origin, r.extent);
@@ -187,8 +187,9 @@ void draw_count(render::DrawList& dl, const FindBar& bar, core::Rect r, const ui
             none ? t.error : t.text_muted);
 }
 
-void draw_part(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, bool short_form, const ui::Theme& t) {
-    if (is_box(part)) draw_box(dl, bar, part, r, t);
+void draw_part(render::DrawList& dl, const FindBar& bar, Part part, core::Rect r, bool short_form, const ui::Theme& t,
+               ui::Composing composing) {
+    if (is_box(part)) draw_box(dl, bar, part, r, t, composing);
     else if (part == Part::count) draw_count(dl, bar, r, t);
     else draw_button(dl, bar, part, r, short_form, t);
 }
@@ -219,7 +220,7 @@ void Editor::draw_find_bar(render::DrawList& dl, core::Size view_size, const ui:
     fill_box(dl, find_rect_, t.popup_bg, t.corner_radius);
     outline_box(dl, find_rect_, t.popup_border, 1.f, t.corner_radius);
     if (uncover_match_ && uncover_match()) view_moved_ = true;
-    for (const auto& [part, r] : find_parts_) draw_part(dl, bar, part, r, find_short_, t);
+    for (const auto& [part, r] : find_parts_) draw_part(dl, bar, part, r, find_short_, t, {preedit_, preedit_caret_});
 }
 
 bool Editor::find_click(const input::MouseButton& b) {

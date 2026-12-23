@@ -150,7 +150,7 @@ View::Marks Editor::marks() {
     std::vector<Range> highlights;
     highlights.reserve(brackets.size() + hits.size());
     std::ranges::merge(brackets, hits, std::back_inserter(highlights), {}, &Range::begin, &Range::begin);
-    return {caret_, anchor_, std::move(highlights), preedit_, preedit_caret_};
+    return {caret_, anchor_, std::move(highlights), in_find_box() ? std::string{} : preedit_, preedit_caret_};
 }
 
 void Editor::show() {
@@ -541,9 +541,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         return !options_.read_only;
     }
     if (auto* c = std::get_if<input::Composition>(&ev)) {
-        // simplify: a composition in a find box is dropped, only the committed text shows; show it
-        // in the box when the bar is drawn with an input method in mind.
-        if (options_.read_only || in_find_box()) return false;
+        if (options_.read_only && !in_find_box()) return false;
         // The input method's caret, used only when it lands between characters (platforms count
         // it in characters or in bytes); else after the composition, as TextArea does.
         preedit_ = core::utf8::sanitize(c->text);
@@ -701,6 +699,7 @@ void Editor::find_step(int direction) {
 
 void Editor::find_type(std::string_view text) {
     auto* box = find_box();
+    preedit_.clear();
     *box = ui::text_edit::insert(*box, first_line(text), 0);
     if (find_->focus == FindBar::Focus::query) find_search();
 }

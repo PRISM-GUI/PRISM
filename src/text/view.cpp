@@ -297,7 +297,42 @@ bool View::in_comment_or_string(Position p) {
     return std::ranges::any_of(quoted_->ranges, [&](const Range& r) { return r.begin.byte <= p.byte && p.byte < r.end.byte; });
 }
 
+std::size_t View::shown_byte(Position p, bool begins) const {
+    const auto* c = composed(p.block);
+    return c && (p.byte > c->at || (begins && p.byte == c->at)) ? p.byte + c->size : p.byte;
+}
+
+std::size_t View::document_byte(std::size_t i, std::size_t shown) const {
+    const auto* c = composed(i);
+    return !c || shown <= c->at ? shown : shown - std::min(shown - c->at, c->size);
+}
+
+void View::compose() {
+    composed_.reset();
+    if (!marks || marks->preedit.empty() || marks->caret.block >= doc_.size() || doc_.fold_at(marks->caret.block)) return;
+    const std::size_t i = marks->caret.block, at = marks->caret.byte, size = marks->preedit.size();
+    std::vector<Span> colors;
+    if (highlighter_) highlighter_->highlight(doc_[i].text, state_before(i), colors);
+    Composed c{i, at, size, doc_[i].version, doc_[i], {}};
+    c.text.text.insert(at, marks->preedit);
+    const auto make_room = [&](std::vector<Span>& spans) {
+        for (Span& s : spans) {
+            if (s.begin >= at) s.begin += size;
+            if (s.end > at) s.end += size;
+        }
+    };
+    make_room(colors);
+    make_room(c.text.spans);
+    colors.push_back({at, at + size, Style::underline});
+    c.layout = layout_block(c.text, colors, style_);
+    composed_ = std::move(c);
+}
+
 const BlockLayout& View::layout(std::size_t i) {
+    if (const auto* c = composed(i)) {
+        if (heights_[i] != c->layout.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = c->layout.height; });
+        return c->layout;
+    }
     const Block& b = doc_[i];
     const Key key{b.version, state_before(i)};
     auto it = cache_.find(key);
@@ -335,6 +370,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         widest_ = 0.f;
         reset_heights();
     }
+    compose();
     text_w_ = width;
     viewport_h = Height{std::max(0.f, size.h.raw() - 2.f * pad)};
     // A window that opens is laid out at a height or two before its own: brought into sight again
@@ -395,10 +431,9 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
             draw_number(dl, k, layout(k), top, theme);
             draw_line_changes(dl, k, layout(k), top, theme);
         }
-    if (marks && marks->caret.block < doc_.size() && !marks->preedit.empty()) {
-        draw_preedit(dl, theme);
-    } else if (marks && marks->caret.block < doc_.size()) {
-        const Rect r = caret_rect(marks->caret);
+    if (marks && marks->caret.block < doc_.size()) {
+        const std::size_t in_composition = composed(marks->caret.block) ? std::min(marks->preedit_caret, marks->preedit.size()) : 0;
+        const Rect r = rect_of(marks->caret.block, shown_byte(marks->caret) + in_composition);
         if (r.origin.y.raw() + r.extent.h.raw() > 0.f && r.origin.y.raw() < size.h.raw())
             dl.filled_rect(Rect{r.origin, Size{Width{2.f}, r.extent.h}}, theme.cursor);
     }
@@ -687,7 +722,7 @@ std::optional<PhantomHit> View::phantom_at(Point p) {
 
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                       const ui::Theme& theme, float dx) const {
-    const Block& b = doc_[i];
+    const Block& b = shown_block(i);
     const float left = options_.padding + gutter_ + dx;
     const float text_x = text_left(l) + dx;
     const bool caret_here = marks && marks->caret.block == i;
@@ -754,9 +789,9 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
 void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
                       render::Color color, bool with_newline, float dx) const {
     if (r.empty() || i < r.begin.block || i > r.end.block) return;
-    const Block& b = doc_[i];
-    const std::size_t a = i == r.begin.block ? r.begin.byte : 0;
-    const std::size_t z = i == r.end.block ? r.end.byte : b.text.size();
+    const Block& b = shown_block(i);
+    const std::size_t a = i == r.begin.block ? shown_byte(r.begin, true) : 0;
+    const std::size_t z = i == r.end.block ? shown_byte(r.end) : b.text.size();
     const float text_x = text_left(l) + dx;
     const float newline = with_newline && i < r.end.block ? 0.5f * style_.size : 0.f;
     for (std::size_t k = 0; k < l.lines.size(); ++k) {
@@ -773,9 +808,9 @@ void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l,
 void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const Range& r,
                      render::Color color, float dx) const {
     if (r.empty() || i < r.begin.block || i > r.end.block) return;
-    const Block& b = doc_[i];
-    const std::size_t a = i == r.begin.block ? r.begin.byte : 0;
-    const std::size_t z = i == r.end.block ? r.end.byte : b.text.size();
+    const Block& b = shown_block(i);
+    const std::size_t a = i == r.begin.block ? shown_byte(r.begin, true) : 0;
+    const std::size_t z = i == r.end.block ? shown_byte(r.end) : b.text.size();
     const float text_x = text_left(l) + dx;
     for (const Line& line : l.lines) {
         const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
@@ -784,22 +819,6 @@ void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, 
         dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y + line.height - 2.f}},
                             Size{Width{x1 - x0}, Height{2.f}}}, color);
     }
-}
-
-// An input method's composition at the caret: underlined on the surface color, the caret inside it.
-// simplify: drawn over the text after the caret rather than pushing it along; push it when a
-// composition long enough to hide much shows the difference.
-void View::draw_preedit(render::DrawList& dl, const ui::Theme& theme) {
-    const Rect at = caret_rect(marks->caret);
-    const render::FontStyle font{options_.family};
-    const float w = ui::text_width(style_.measurer, marks->preedit, style_.size, font);
-    const float caret = ui::text_width(style_.measurer, std::string_view(marks->preedit).substr(0, marks->preedit_caret),
-                                       style_.size, font);
-    const float h = at.extent.h.raw();
-    dl.filled_rect(Rect{at.origin, Size{Width{w}, Height{h}}}, theme.surface);
-    dl.text(marks->preedit, at.origin, style_.size, theme.text, 0.f, render::TextAnchor::TopLeft, font);
-    dl.filled_rect(Rect{Point{at.origin.x, Y{at.origin.y.raw() + h - 2.f}}, Size{Width{w}, Height{1.f}}}, theme.text);
-    dl.filled_rect(Rect{Point{X{at.origin.x.raw() + caret}, at.origin.y}, Size{Width{2.f}, Height{h}}}, theme.cursor);
 }
 
 // A peer's caret: a 2 px bar in its colour where it stands, with its name on a flag above. A peer
@@ -867,26 +886,29 @@ Position View::hit(Point p) {
     const float local = y - text_top(i);
     const float x = p.x.raw() - text_left(l);
     const std::size_t k = line_at(l, x, local, 0.5f * style_.size);
-    return {i, text::byte_at(doc_[i], l.lines[k], x, style_)};
+    return {i, document_byte(i, text::byte_at(shown_block(i), l.lines[k], x, style_))};
 }
 
 float View::caret_x(Position p) {
     const BlockLayout& l = layout(p.block);
-    return text::x_of(doc_[p.block], l.lines[line_of(l, p.byte)], p.byte, style_);
+    const std::size_t byte = shown_byte(p);
+    return text::x_of(shown_block(p.block), l.lines[line_of(l, byte)], byte, style_);
 }
 
-Rect View::caret_rect(Position p) {
-    const BlockLayout& l = layout(p.block);
-    const Line& line = l.lines[line_of(l, p.byte)];
+Rect View::caret_rect(Position p) { return rect_of(p.block, shown_byte(p)); }
+
+Rect View::rect_of(std::size_t block, std::size_t shown) {
+    const BlockLayout& l = layout(block);
+    const Line& line = l.lines[line_of(l, shown)];
     const float pad = options_.padding;
-    const float x = text_left(l) + text::x_of(doc_[p.block], line, p.byte, style_);
-    const float y = pad + text_top(p.block) + line.y - scroll.raw();
+    const float x = text_left(l) + text::x_of(shown_block(block), line, shown, style_);
+    const float y = pad + text_top(block) + line.y - scroll.raw();
     return Rect{Point{X{x}, Y{y}}, Size{Width{0.f}, Height{line.height}}};
 }
 
 Position View::step_lines(Position from, int lines, float x) {
     std::size_t block = from.block;
-    std::size_t k = line_of(layout(block), from.byte);
+    std::size_t k = line_of(layout(block), shown_byte(from));
     for (; lines > 0; --lines) {
         const auto& lines_here = layout(block).lines;
         if (k + 1 < lines_here.size() && lines_here[k + 1].cell == lines_here[k].cell) ++k;
@@ -899,17 +921,17 @@ Position View::step_lines(Position from, int lines, float x) {
         else if (const auto before = doc_.shown_before(block)) { block = *before; k = line_at(layout(block), x, past_the_end, 0.5f * style_.size); }
         else return {0, 0};
     }
-    return {block, text::byte_at(doc_[block], layout(block).lines[k], x, style_)};
+    return {block, document_byte(block, text::byte_at(shown_block(block), layout(block).lines[k], x, style_))};
 }
 
 Range View::visual_line(Position p) {
     const BlockLayout& l = layout(p.block);
-    const std::size_t k = line_of(l, p.byte);
+    const std::size_t k = line_of(l, shown_byte(p));
     const Line& line = l.lines[k];
     std::size_t end = line.end;
-    const std::string& text = doc_[p.block].text;
+    const std::string& text = shown_block(p.block).text;
     if (k + 1 < l.lines.size() && end > line.begin && ui::is_wrap_space(text[end - 1])) --end;   // before the hanging space
-    return {{p.block, line.begin}, {p.block, end}};
+    return {{p.block, document_byte(p.block, line.begin)}, {p.block, document_byte(p.block, end)}};
 }
 
 // Each block a strip: its words as bars (runs of non-spaces) in the color of the span they are in.
@@ -1018,9 +1040,10 @@ void View::reveal(Position p) {
         return;
     }
     const BlockLayout& l = layout(p.block);
-    const Line& line = l.lines[line_of(l, p.byte)];
+    const std::size_t byte = shown_byte(p);
+    const Line& line = l.lines[line_of(l, byte)];
     if (!options_.wrap) {
-        const float x = l.indent + text::x_of(doc_[p.block], line, p.byte, style_);
+        const float x = l.indent + text::x_of(shown_block(p.block), line, byte, style_);
         if (x < scroll_x.raw()) scroll_x = DX{x};
         else if (x + 2.f > scroll_x.raw() + text_w_) scroll_x = DX{x + 2.f - text_w_};
     }

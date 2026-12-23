@@ -181,10 +181,8 @@ concept RowStorage = requires {
 namespace table_detail {
 template <typename T>
 std::string field_to_string(const Field<T>& f) {
-    if constexpr (std::is_same_v<T, std::string>)
-        return f.get();
-    else if constexpr (std::is_arithmetic_v<T>)
-        return fmt::to_string(f.get());
+    if constexpr (LeafType<T>)
+        return format_leaf_value(f.get());
     else
         return "?";
 }
@@ -209,8 +207,19 @@ bool parse_cell(std::string_view text, T& out) {
         out = v;
         return true;
     } else {
-        return false;   // simplify: other column types (enums, structs) are not editable yet
+        if constexpr (ScopedEnum<T>)
+            for (size_t i = 0; i < enum_count<T>(); ++i)
+                if (t == enum_label<T>(i)) { out = enum_from_index<T>(i); return true; }
+        return false;
     }
+}
+
+template <typename T>
+std::vector<std::string> enum_names() {
+    std::vector<std::string> names;
+    if constexpr (ScopedEnum<T>)
+        for (size_t i = 0; i < enum_count<T>(); ++i) names.push_back(enum_label<T>(i));
+    return names;
 }
 
 template <typename Row>
@@ -324,6 +333,19 @@ TableSource wrap_row_storage(L& list) {
                 }
             }
             return result;
+        },
+        // An enum column is picked from its names.
+        .cell_choices = [](size_t, size_t col) {
+            std::vector<std::string> names;
+            size_t idx = 0;
+            template for (constexpr auto m : members) {
+                using M = std::remove_cvref_t<typename[:std::meta::type_of(m):]>;
+                if constexpr (!any_field_member && !has_annotation<m, decltype(skip)>() && LeafType<M>) {
+                    if (idx == col) names = table_detail::enum_names<M>();
+                    ++idx;
+                }
+            }
+            return names;
         },
     };
 }

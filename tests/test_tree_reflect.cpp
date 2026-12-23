@@ -152,7 +152,7 @@ struct WithEnum {
 };
 }
 
-TEST_CASE("wrap_struct_tree collects enum members as attributes with their underlying value") {
+TEST_CASE("wrap_struct_tree collects enum members as attributes with their names") {
     WithEnum root;
     auto src = prism::wrap_struct_tree(root);
     auto root_id = src.root_at(0);
@@ -160,7 +160,7 @@ TEST_CASE("wrap_struct_tree collects enum members as attributes with their under
     auto attrs = src.attributes(root_id);
     bool found = false;
     for (auto& [k, v] : attrs)
-        if (k == "color" && v == "1") found = true; // Color::Green's underlying value
+        if (k == "color" && v == "Green") found = true;
     CHECK(found);
 }
 
@@ -179,7 +179,7 @@ TEST_CASE("LeafType/format_leaf_value: arithmetic, string, scoped and unscoped e
 
     CHECK(prism::format_leaf_value(42) == "42");
     CHECK(prism::format_leaf_value(std::string("hi")) == "hi");
-    CHECK(prism::format_leaf_value(Color::Green) == "1");
+    CHECK(prism::format_leaf_value(Color::Green) == "Green");
     CHECK(prism::format_leaf_value(UnscopedColor::Green) == "1");
 }
 

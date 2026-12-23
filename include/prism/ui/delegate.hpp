@@ -697,7 +697,19 @@ inline float line_editor_text_y(float box_h, float size) { return (box_h - size)
 // A one-line text editor drawn over a table cell or a tree row: a field in `box`, the
 // selection, the text and the caret; outlined in the error colour when the last commit was refused.
 // The text is clipped to the box and shifted left, as far as the caret needs, to keep the caret in it.
-inline void draw_line_editor(DrawList& dl, const TextEdit& e, bool rejected, Rect box, float size, const Theme& t) {
+// `composing`: an input method's text at the caret, not typed yet, with the method's own caret in it.
+struct Composing {
+    std::string_view text{};
+    std::size_t caret = 0;
+};
+inline void draw_line_editor(DrawList& dl, const TextEdit& edited, bool rejected, Rect box, float size, const Theme& t,
+                             Composing composing = {}) {
+    TextEdit e = edited;
+    const std::size_t begin = std::min(e.cursor, e.text.size());
+    if (!composing.text.empty()) {
+        e.text.insert(begin, composing.text);
+        e.cursor = e.anchor = begin + std::min(composing.caret, composing.text.size());
+    }
     std::string_view text = e.text;
     auto [lo, hi] = text_edit::selection(e);
     const float w = box.extent.w.raw(), h = box.extent.h.raw();
@@ -708,6 +720,9 @@ inline void draw_line_editor(DrawList& dl, const TextEdit& e, bool rejected, Rec
     if (lo != hi)
         dl.filled_rect(Rect{Point{X{x0 + x_at(lo)}, Y{3}}, Size{Width{x_at(hi) - x_at(lo)}, Height{h - 6.f}}}, t.text_selection);
     dl.text(std::string(text), Point{X{x0}, Y{line_editor_text_y(h, size)}}, size, t.text);
+    if (!composing.text.empty())
+        dl.filled_rect(Rect{Point{X{x0 + x_at(begin)}, Y{h - 4.f}},
+                            Size{Width{x_at(begin + composing.text.size()) - x_at(begin)}, Height{1.f}}}, t.text);
     const float caret = x0 + x_at(e.cursor);
     dl.line(Point{X{caret}, Y{4}}, Point{X{caret}, Y{h - 4.f}}, t.text, 1.f);
     dl.clip_pop();

@@ -31,7 +31,7 @@ struct TableShowcase {
 <img src="../../screenshots/table.svg" alt="A table of three sensors sorted by value" width="320"/>
 
 The cells take edits by themselves, each parsed into its member's type.
-A `bool` member is a checkbox column.
+A `bool` member is a checkbox column; a scoped enum shows its names and is picked from a list of them.
 A struct of vectors, one vector per column, works the same way.
 
 ## From your own source

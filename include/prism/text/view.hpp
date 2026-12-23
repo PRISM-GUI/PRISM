@@ -169,6 +169,25 @@ private:
     struct KeyHash {
         std::size_t operator()(const Key& k) const { return std::hash<std::uint64_t>{}(k.version * 31 + k.before); }
     };
+    // An input method's composition shown in its block: a copy of the block with the composition in the text, laid out.
+    // The block's bytes from the caret on are `size` further in the copy.
+    struct Composed {
+        std::size_t block = 0, at = 0, size = 0;
+        std::uint64_t version = 0;   // the document's block it was made from
+        Block text{};
+        BlockLayout layout{};
+    };
+    std::optional<Composed> composed_;
+    void compose();
+    const Composed* composed(std::size_t i) const {
+        return composed_ && composed_->block == i && i < doc_.size() && composed_->version == doc_[i].version ? &*composed_ : nullptr;
+    }
+    // Block i as laid out and drawn, and its bytes to and from the document's. `begins`: the byte starts a range, so at
+    // the caret it is after the composition.
+    const Block& shown_block(std::size_t i) const { const auto* c = composed(i); return c ? c->text : doc_[i]; }
+    std::size_t shown_byte(Position p, bool begins = false) const;
+    std::size_t document_byte(std::size_t i, std::size_t shown) const;
+    core::Rect rect_of(std::size_t block, std::size_t shown);
     static constexpr Highlighter::State unknown = ~Highlighter::State{0};
 
     Document& doc_;
@@ -281,7 +300,6 @@ private:
                          const ui::Theme& theme, float dx) const;
     std::optional<render::Color> change_tint(std::size_t i, const ui::Theme& theme) const;
     void draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
-    void draw_preedit(render::DrawList& dl, const ui::Theme& theme);
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).
     void draw_peer(render::DrawList& dl, const PeerMark& mark);
     void draw_peer_name(render::DrawList& dl, const PeerMark& mark, const core::Rect& bar);
