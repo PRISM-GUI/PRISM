@@ -161,6 +161,22 @@ void SoftwareBackend::close_window(WindowId id) {
     wake();
 }
 
+void SoftwareBackend::raise_window(WindowId id) {
+    raise_requests_.push(id);
+    wake();
+}
+
+void SoftwareBackend::drain_raise_requests() {
+    while (auto id_opt = raise_requests_.pop()) {
+        std::lock_guard<std::mutex> lk(windows_mutex_);
+        const auto it = windows_.find(*id_opt);
+        if (it == windows_.end()) continue;
+        SDL_Window* window = it->second->sdl_window();
+        if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
+        SDL_RaiseWindow(window);
+    }
+}
+
 void SoftwareBackend::drain_close_requests() {
     while (auto id_opt = close_requests_.pop()) {
         std::lock_guard<std::mutex> lk(windows_mutex_);
@@ -605,6 +621,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                 case SDL_EVENT_USER:
                     drain_window_requests();
                     drain_close_requests();
+                    drain_raise_requests();
                     clipboard_.drain([](const std::string& text) { SDL_SetClipboardText(text.c_str()); });
                     clipboard_.drain_paste_requests([&](WindowId window) { send_clipboard_paste(window, event_cb); });
                     url_opener_.drain([](const std::string& url) { SDL_OpenURL(url.c_str()); });

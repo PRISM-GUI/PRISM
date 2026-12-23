@@ -1570,6 +1570,17 @@ static void bind_app(nb::module_& m) {
         });
     }, "Any thread. Ends the running app, without asking on_close_request: run() returns. "
        "Without a running app, does nothing.");
+    m.def("raise_window", []() {
+        (void)try_post_any_thread([] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->raise_main_window();
+        });
+    }, "Any thread. Brings the running app's main window to the front, un-minimised; some systems "
+       "(Wayland) only let it ask for attention. Without a running app, does nothing.");
     // Test helper: the tooltips of the widgets the model's view builds, in layout order.
     m.def("_tooltips", [](PyModel& model) {
         // A second tree over a model an app is driving would race the logic thread.

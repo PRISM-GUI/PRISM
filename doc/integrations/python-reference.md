@@ -528,6 +528,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |
 | `App.press_keys(keys)`, `App.type_text(text)` | Sends keys (`"Tab"`, `"Ctrl+S"`, ...) or typed text to the running app's focused widget, and waits for it to be handled. |
+| `raise_window()` | Any thread. Brings the main window to the front, un-minimised. Some systems (Wayland) only let it ask for attention. |
 | `App.quit()`, `App.is_running` | Ends the app; whether it runs. |
 | `transaction()` | `with prism.transaction():` the writes inside are applied together, with one notification. No rollback. |
 | `on_change(*deps, immediate=False)` | Method decorator: runs the method when one of `deps` changes. |

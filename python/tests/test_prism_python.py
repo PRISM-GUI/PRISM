@@ -7218,6 +7218,25 @@ def test_a_line_note_is_drawn_in_the_colour_of_its_tone():
     assert colours["plain"] != colours["boom"]
 
 
+def test_raise_window_with_and_without_an_app():
+    prism.raise_window()  # nothing runs: nothing happens
+    script = (
+        "import threading, time, prism\n"
+        "class M(prism.Model):\n"
+        "    x = prism.field(0)\n"
+        "def drive():\n"
+        "    while not prism._is_running(): time.sleep(0.01)\n"
+        "    for _ in range(20):\n"
+        "        prism.raise_window(); time.sleep(0.02)\n"
+        "    while prism._is_running(): prism.quit(); time.sleep(0.05)\n"
+        "threading.Thread(target=drive).start()\n"
+        "prism.run(M())\n"
+    )
+    env = os.environ | {"SDL_VIDEODRIVER": "offscreen"}
+    done = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, timeout=60)
+    assert done.returncode == 0, done.stderr
+
+
 def test_quit_ends_a_windowed_run_as_closing_its_window_would():
     script = (
         "import threading, time, prism\n"

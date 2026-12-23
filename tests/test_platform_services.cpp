@@ -143,7 +143,7 @@ struct Form {
 };
 
 // Sends `events` once the first frame exists, then closes.
-class DropBackend final : public BackendBase {
+class DropBackend : public BackendBase {
     HeadlessWindow window_{1, {.width = 400, .height = 300}};
     std::mutex m_;
     std::condition_variable cv_;
@@ -215,6 +215,20 @@ TEST_CASE("the app's own close asks nobody, and a run whose window is gone ends 
     auto& second = again.create_window({});
     model_app(again, second, other, [&](AppContext& ctx) { ctx.on_close_request([&asked] { ++asked; return false; }); });
     CHECK(asked == 1);   // and the run returned
+}
+
+TEST_CASE("the app brings its main window to the front") {
+    struct Raising : DropBackend {
+        std::vector<WindowId>* raised;
+        explicit Raising(std::vector<WindowId>* r) : raised{r} {}
+        void raise_window(WindowId id) override { raised->push_back(id); }
+    };
+    Form model;
+    std::vector<WindowId> raised;
+    Backend backend{std::make_unique<Raising>(&raised)};
+    auto& window = backend.create_window({});
+    model_app(backend, window, model, [&](AppContext& ctx) { ctx.raise_main_window(); });
+    CHECK(raised == std::vector{window.id()});
 }
 
 TEST_CASE("text dropped on a text field is typed into it") {

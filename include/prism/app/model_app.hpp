@@ -108,6 +108,10 @@ public:
     // Closes a window open_window opened (not the main one: closing that ends the app).
     void close_window(WindowId id);
 
+    // Brings the main window to the front, un-minimised. The system may only make it ask for
+    // attention instead (Wayland). Logic thread.
+    void raise_main_window() { backend_->raise_window(window_->id()); }
+
     // Asked when the user closes the main window or quits the app (Cmd+Q, a termination signal);
     // false keeps it open: show a question, then close_main_window(). Logic thread.
     void on_close_request(std::function<bool()> may_close) { may_close_ = std::move(may_close); }
