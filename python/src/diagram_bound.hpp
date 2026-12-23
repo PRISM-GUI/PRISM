@@ -34,6 +34,10 @@ inline constexpr std::pair<std::string_view, TidyDirection> directions[] = {
 inline constexpr std::pair<std::string_view, NoteSide> sides[] = {
     {"over", NoteSide::over}, {"left", NoteSide::left}, {"right", NoteSide::right}};
 
+inline constexpr std::pair<std::string_view, CardShape> shapes[] = {
+    {"card", CardShape::card}, {"decision", CardShape::decision}, {"store", CardShape::store}, {"terminal", CardShape::terminal}};
+
+inline CardShape shape(const std::string& s) { return parse("shape", shapes, s); }
 inline NoteSide side(const std::string& s) { return parse("side", sides, s); }
 inline Emphasis emphasis(const std::string& s) { return parse("emphasis", emphases, s); }
 inline LinkStyle style(const std::string& s) { return parse("style", styles, s); }
@@ -78,13 +82,14 @@ struct PyDiagram {
 
     prism::nodes::CardId add(std::string title, std::string subtitle, std::string family, std::pair<float, float> at,
                              std::string tooltip, std::vector<std::string> lines, prism::nodes::GroupId group,
-                             const std::string& emphasis) {
+                             const std::string& emphasis, const std::string& shape) {
         auto d = &state->diagram;
         const auto e = diagram_names::emphasis(emphasis);
+        const auto s = diagram_names::shape(shape);
         return dispatch_sync_read<prism::nodes::CardId>([=, lines = std::move(lines)] {
             return d->add({.title = title, .subtitle = subtitle, .family = family,
                            .at = prism::core::Point{X{at.first}, Y{at.second}}, .tooltip = tooltip,
-                           .lines = lines, .emphasis = e, .group = group});
+                           .lines = lines, .emphasis = e, .group = group, .shape = s});
         });
     }
 
@@ -139,6 +144,13 @@ struct PyDiagram {
             return prism::render::encode_png(picture.width, picture.height, picture.rgba);
         });
         return nb::bytes(file.data(), file.size());
+    }
+
+    std::string svg(bool light) const {
+        auto d = &state->diagram;
+        return dispatch_sync_read<std::string>([d, light] {
+            return prism::raster::diagram_svg(*d, light ? prism::ui::light_theme() : prism::ui::dark_theme());
+        });
     }
 
     std::vector<prism::nodes::CardId> cards() const {

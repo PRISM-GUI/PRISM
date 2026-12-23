@@ -350,6 +350,19 @@ def test_png_draws_the_whole_diagram_without_a_window():
         _two_cards().png(max_side=0)
 
 
+def test_svg_is_the_diagram_as_it_stands_and_a_shape_has_a_name():
+    diagram = prism.Diagram()
+    start = diagram.add(title="start", shape="terminal")
+    asked = diagram.add(title="ready?", shape="decision", at=(300, 0))
+    diagram.connect(start, asked, label="then")
+    svg = diagram.svg()
+    assert svg.startswith("<svg ")
+    assert all(f">{text}</text>" in svg for text in ("start", "ready?", "then"))
+    assert diagram.svg(light=True) != svg
+    with pytest.raises(ValueError):
+        diagram.add(title="x", shape="star")
+
+
 def test_png_works_while_an_app_runs_and_leaves_its_board_alone():
     board, shown, ids = calls()
     with prism.headless(board, timeout=10):

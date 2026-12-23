@@ -125,6 +125,16 @@ TEST_CASE("filled_polygon fills a triangle within 10% of its analytic area") {
     CHECK(std::abs(n - 200) <= 20);   // area = 20 * 20 / 2 = 200
 }
 
+TEST_CASE("filled_polygon takes its points as a triangle strip: a see-through fill covers each pixel once") {
+    Fb<24, 24> square, rect_fill;
+    const Color half = Color::rgba(255, 255, 255, 128);
+    const Point strip[6] = {pt(2, 2), pt(2, 20), pt(10, 2), pt(10, 20), pt(20, 2), pt(20, 20)};
+    square.canvas.filled_polygon(strip, half);
+    rect_fill.canvas.fill_rect(rect(2, 2, 18, 18), half);
+    CHECK(square.count_touched() == 18 * 18);
+    CHECK(std::ranges::equal(square.px, rect_fill.px));
+}
+
 TEST_CASE("image scaled 2x maps texels (nearest neighbour)") {
     const std::vector<std::uint8_t> rgba = {
         255, 0, 0, 255,   0, 255, 0, 255,     // red, green
@@ -265,7 +275,7 @@ void draw_scene(prism::raster::BasicCanvas<P>& c) {
     draw_hairlines(c);
     c.rounded_rect(rect(10, 40, 100, 20), Color::rgba(0, 200, 0, 140), 8.f, 0.f);
     c.rounded_rect(rect(12, 30, 90, 40), Color::rgba(0, 0, 250), 6.f, 3.f);
-    const Point poly[5] = {pt(70, 20), pt(115, 45), pt(100, 80), pt(60, 75), pt(55, 50)};
+    const Point poly[5] = {pt(70, 20), pt(115, 45), pt(55, 50), pt(100, 80), pt(60, 75)};
     c.filled_polygon(poly, Color::rgba(200, 100, 0, 120));
     c.circle(pt(60, 49), 12.f, Color::rgba(250, 250, 0, 200), 0.f);
     c.circle(pt(30, 70), 9.f, Color::rgba(0, 250, 250), 2.f);
@@ -415,7 +425,7 @@ void draw_strip(F& fb, Point from, Point to, Color c, float thickness) {
     const float len = std::sqrt(dx * dx + dy * dy);
     const float nx = -dy / len * thickness / 2.f, ny = dx / len * thickness / 2.f;
     const Point quad[4] = {pt(from.x.raw() + nx, from.y.raw() + ny), pt(to.x.raw() + nx, to.y.raw() + ny),
-                           pt(to.x.raw() - nx, to.y.raw() - ny), pt(from.x.raw() - nx, from.y.raw() - ny)};
+                           pt(from.x.raw() - nx, from.y.raw() - ny), pt(to.x.raw() - nx, to.y.raw() - ny)};
     fb.canvas.filled_polygon(quad, c);
 }
 

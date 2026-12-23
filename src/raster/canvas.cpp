@@ -393,6 +393,10 @@ template <class P>
 void BasicCanvas<P>::filled_polygon(std::span<const Point> pts, Color c) {
     const std::size_t n = pts.size();
     if (n < 3) return;
+    // The strip's outline: down its even points, back up its odd ones. Filled as one shape, so no
+    // pixel on an edge two triangles share is blended twice.
+    const std::size_t evens = (n + 1) / 2;
+    const auto corner = [&](std::size_t i) { return i < evens ? pts[2 * i] : pts[2 * (n - 1 - i) + 1]; };
     float min_y = pts[0].y.raw(), max_y = pts[0].y.raw();
     for (const Point p : pts) {
         min_y = std::min(min_y, p.y.raw());
@@ -405,7 +409,7 @@ void BasicCanvas<P>::filled_polygon(std::span<const Point> pts, Color c) {
         const float yc = static_cast<float>(y) + 0.5f;
         xs.clear();
         for (std::size_t i = 0; i < n; ++i) {
-            const Point a = pts[i], b = pts[(i + 1) % n];
+            const Point a = corner(i), b = corner((i + 1) % n);
             const float ya = a.y.raw(), yb = b.y.raw();
             if ((ya <= yc) != (yb <= yc)) {   // half-open: a vertex on the line counts once
                 const float t = (yc - ya) / (yb - ya);

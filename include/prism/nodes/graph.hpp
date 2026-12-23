@@ -4,6 +4,7 @@
 #include <prism/core/types.hpp>
 #include <prism/nodes/board_view.hpp>
 #include <prism/nodes/port.hpp>
+#include <prism/ui/node_shape.hpp>
 
 #include <concepts>
 #include <cstddef>
@@ -42,6 +43,7 @@ struct NodeOptions {
     core::Point at{};
     bool removable = false;   // Delete on the board removes it only when the app allows that
     std::string tooltip{};   // a resting pointer on the card shows it; empty: none
+    ui::NodeShape shape = ui::NodeShape::card;
 };
 
 enum class ConnectError { NotOutputToInput, TypeMismatch, Cycle, UnknownPort };

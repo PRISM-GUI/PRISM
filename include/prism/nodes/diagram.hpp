@@ -16,6 +16,7 @@ namespace prism::nodes {
 
 using CardId = std::uint32_t;
 
+using CardShape = ui::NodeShape;   // card, decision, store, terminal
 enum class Emphasis { normal, flagged, muted };   // flagged: in the theme's error colour; muted: faint
 
 struct CardOptions {
@@ -27,6 +28,7 @@ struct CardOptions {
     std::vector<std::string> lines{};   // shown under the subtitle, one label each
     Emphasis emphasis = Emphasis::normal;
     GroupId group = 0;   // the group it belongs to (add_group); 0, or an unknown id: none
+    CardShape shape = CardShape::card;
 };
 
 using LinkId = std::uint32_t;
@@ -90,6 +92,9 @@ public:
     void set_card_emphasis(CardId, Emphasis);
     void set_link_emphasis(LinkId, Emphasis);
     void clear();
+    // `from`'s cards where they are now, its groups, links and steps, in place of this one's: another
+    // board of the same diagram, whose zoom and pan are its own. The callbacks stay as they are.
+    void copy_from(const Diagram& from);
     std::vector<CardId> cards() const;
     // An unknown id (never added, or cleared) throws std::out_of_range, here and in position().
     const CardOptions& card(CardId id) const { return cards_.at(id); }

@@ -41,7 +41,7 @@ Diagram::Diagram() = default;
 Diagram::~Diagram() = default;
 
 CardId Diagram::add(CardOptions opt) {
-    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at, .tooltip = opt.tooltip}, opt.subtitle, opt.lines);
+    const CardId id = graph_.emplace<CardBody>({.title = opt.title, .family = opt.family, .at = opt.at, .tooltip = opt.tooltip, .shape = opt.shape}, opt.subtitle, opt.lines);
     cards_.emplace(id, std::move(opt));
     return id;
 }
@@ -71,6 +71,33 @@ LinkId Diagram::connect(CardId from, CardId to, LinkOptions opt) {
     links_.push_back({next_link_, from, to, 1, std::move(opt), false});
     add_step({.link = next_link_, .from = from, .to = to, .text = links_.back().opt.label});
     return next_link_++;
+}
+
+void Diagram::copy_from(const Diagram& from) {
+    if (&from == this) return;
+    clear();
+    std::map<CardId, CardId> cards;
+    for (const CardId id : from.cards()) {
+        auto opt = from.card(id);
+        opt.at = from.position(id);
+        cards.emplace(id, add(std::move(opt)));
+    }
+    groups_ = from.groups_;   // their ids are what the cards name
+    std::map<LinkId, LinkId> ids;
+    for (auto link : from.links_) {
+        ids.emplace(link.id, next_link_);
+        link = {next_link_++, cards.at(link.from), cards.at(link.to), link.weight, link.opt, link.by_link};
+        links_.push_back(std::move(link));
+    }
+    for (auto step : from.steps_) {
+        if (const auto id = ids.find(step.link); id != ids.end()) step.link = id->second;
+        if (const auto id = cards.find(step.from); id != cards.end()) step.from = id->second;
+        if (const auto id = cards.find(step.to); id != cards.end()) step.to = id->second;
+        steps_.push_back(std::move(step));
+    }
+    sequence_ = from.sequence_;
+    direction_ = from.direction_;
+    graph_.layout.set(graph_.layout.get() + 1);
 }
 
 void Diagram::add_step(SequenceStep step) {

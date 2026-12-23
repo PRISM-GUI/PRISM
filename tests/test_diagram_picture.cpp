@@ -69,3 +69,59 @@ TEST_CASE("an empty diagram makes a small bare picture") {
     CHECK(p.width == 64);
     CHECK(p.height == 64);
 }
+
+TEST_CASE("an SVG holds the whole diagram as text and lines, without the grid, and moves nothing") {
+    nodes::Diagram d;
+    const auto asked = d.add({.title = "ready?", .at = {core::X{10}, core::Y{20}}, .shape = nodes::CardShape::decision});
+    const auto kept = d.add({.title = "cache & <rows>", .at = {core::X{400}, core::Y{900}}, .shape = nodes::CardShape::store});
+    d.connect(asked, kept, {.label = "yes"});
+    const auto view = d.view();
+    const auto svg = raster::diagram_svg(d);
+    CHECK(svg.starts_with("<svg "));
+    CHECK(svg.find(">ready?</text>") != std::string::npos);
+    CHECK(svg.find(">cache &amp; &lt;rows&gt;</text>") != std::string::npos);
+    CHECK(svg.find(">yes</text>") != std::string::npos);
+    CHECK(svg.find("<circle") == std::string::npos);   // the dark board's grid is dots
+    CHECK(d.view().zoom == view.zoom);
+    CHECK(d.position(kept) == core::Point{core::X{400}, core::Y{900}});
+    CHECK(raster::diagram_svg(d, ui::light_theme()) != svg);
+}
+
+TEST_CASE("a copy has the cards where they are, the groups, the links and a sequence's steps") {
+    nodes::Diagram d;
+    d.add({.title = "gone"});
+    d.clear();   // the ids no longer start where a new diagram's do
+    const auto group = d.add_group("both");
+    const auto a = d.add({.title = "a", .at = {core::X{5}, core::Y{6}}, .group = group});
+    const auto b = d.add({.title = "b", .group = group});
+    d.connect(a, b, {.label = "hello"});
+    d.link(b, a, 3);
+    d.add_note("think", b, b);
+    d.set_sequence(true);
+    nodes::Diagram copy;
+    copy.add({.title = "old"});
+    copy.copy_from(d);
+    const auto cards = copy.cards();
+    REQUIRE(cards.size() == 2);
+    CHECK(copy.card(cards[0]).title == "a");
+    CHECK(copy.position(cards[0]) == core::Point{core::X{5}, core::Y{6}});
+    REQUIRE(copy.links_between(cards[0], cards[1]).size() == 1);
+    CHECK(copy.link_options(copy.links_between(cards[0], cards[1]).front()).label == "hello");
+    CHECK(copy.weight(cards[1], cards[0]) == 3);
+    const auto svg = raster::diagram_svg(copy);
+    CHECK(svg.find(">hello</text>") != std::string::npos);
+    CHECK(svg.find(">think</text>") != std::string::npos);
+}
+
+TEST_CASE("each shape is drawn as itself") {
+    std::set<std::string> drawn;
+    for (const auto shape : {nodes::CardShape::card, nodes::CardShape::decision, nodes::CardShape::store, nodes::CardShape::terminal}) {
+        nodes::Diagram d;
+        d.add({.title = "step", .shape = shape});
+        const auto p = raster::draw_diagram(d);
+        drawn.emplace(p.rgba.begin(), p.rgba.end());
+        if (shape == nodes::CardShape::decision)   // the corner of its place is the board, not the card
+            CHECK(pixel(p, 26, 26) != pixel(p, p.width / 2, 27));
+    }
+    CHECK(drawn.size() == 4);
+}

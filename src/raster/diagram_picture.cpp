@@ -4,6 +4,7 @@
 #include <prism/raster/canvas.hpp>
 #include <prism/raster/draw_snapshot.hpp>
 #include <prism/raster/fonts.hpp>
+#include <prism/render/svg_export.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -25,7 +26,8 @@ struct Board {
 // The board on a clock of its own: the tidy's glide ends without anyone waiting for it.
 class Settled {
 public:
-    Settled(nodes::Diagram& diagram, const Fonts& fonts) : board_{diagram}, tree_{board_} {
+    Settled(nodes::Diagram& diagram, const Fonts& fonts, const ui::Theme* theme) : board_{diagram}, tree_{board_} {
+        if (theme) tree_.set_theme(*theme);
         tree_.set_text_measurer(&fonts);
         tree_.set_clock([this] { return now_; });
     }
@@ -67,21 +69,43 @@ std::vector<std::uint8_t> rgba_of(std::span<const std::uint32_t> argb) {
 
 } // namespace
 
-Picture draw_diagram(nodes::Diagram& diagram, int max_side) {
-    const Fonts fonts;
-    Settled board{diagram, fonts};
+namespace {
+struct Drawn {
+    int width, height;
+    std::unique_ptr<render::SceneSnapshot> scene;
+};
+
+Drawn drawn_whole(nodes::Diagram& diagram, const Fonts& fonts, int max_side, const ui::Theme* theme = nullptr) {
+    Settled board{diagram, fonts, theme};
     max_side = std::max(max_side, 1);
     board.fitted(max_side, max_side);
     const core::Size content = diagram.fitted_size();
     const float zoom = diagram.view().zoom;
     const int width = side_for(content.w.raw(), zoom, max_side), height = side_for(content.h.raw(), zoom, max_side);
-    const auto snap = board.fitted(width, height);
+    return {width, height, board.fitted(width, height)};
+}
+} // namespace
+
+Picture draw_diagram(nodes::Diagram& diagram, int max_side) {
+    const Fonts fonts;
+    const auto [width, height, snap] = drawn_whole(diagram, fonts, max_side);
 
     std::vector<std::uint32_t> pixels(static_cast<std::size_t>(width) * static_cast<std::size_t>(height));
     Canvas canvas{pixels, width, height, width};
     canvas.clear(snap->window.background);
     draw(canvas, *snap, fonts);
     return {width, height, rgba_of(pixels)};
+}
+
+std::string diagram_svg(const nodes::Diagram& diagram, const ui::Theme& theme) {
+    constexpr int largest_side = 1 << 14;   // no pixels are made
+    const Fonts fonts;
+    nodes::Diagram copy;
+    copy.copy_from(diagram);
+    ui::Theme bare = theme;
+    bare.node_grid.a = 0;
+    const auto [width, height, snap] = drawn_whole(copy, fonts, largest_side, &bare);
+    return render::to_svg(*snap, static_cast<float>(width), static_cast<float>(height));
 }
 
 } // namespace prism::raster

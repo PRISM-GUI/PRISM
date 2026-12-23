@@ -865,10 +865,13 @@ static void bind_diagram(nb::module_& m) {
         .def("add", &PyDiagram::add, nb::arg("title") = "", nb::arg("subtitle") = "", nb::arg("family") = "",
              nb::arg("at") = std::pair{0.f, 0.f}, nb::arg("tooltip") = "",
              nb::arg("lines") = std::vector<std::string>{}, nb::arg("group") = 0u, nb::arg("emphasis") = "normal",
+             nb::arg("shape") = "card",
              "Adds a card and returns its id. family picks the header colour; at is where it starts "
              "(cards stack at (0, 0) until tidy() when it is not given); lines are labels under the "
              "subtitle; group is an add_group() id (0: none); emphasis is \"normal\", \"flagged\" or "
-             "\"muted\". An unknown emphasis raises ValueError.")
+             "\"muted\"; shape is \"card\", \"decision\" (a question: its sides point outwards), \"store\" (a "
+             "cylinder's rim) or \"terminal\" (round ends, where something starts or stops). An unknown "
+             "emphasis or shape raises ValueError.")
         .def("connect", &PyDiagram::connect, nb::arg("from_"), nb::arg("to"), nb::arg("label") = "",
              nb::arg("style") = "solid", nb::arg("head") = "arrow", nb::arg("emphasis") = "normal",
              "A link from_ to to, returning its id (0 for an unknown card). Unlike link(), repeating "
@@ -928,6 +931,9 @@ static void bind_diagram(nb::module_& m) {
              "The whole diagram as a PNG file's bytes, drawn without a window: as small as it fits, "
              "each side at most max_side pixels. It uses the diagram's own zoom and pan, so draw one "
              "that no window shows. Latin letters only.")
+        .def("svg", &PyDiagram::svg, nb::kw_only(), nb::arg("light") = false,
+             "The whole diagram as an SVG file's text, the cards where they are now, in the dark or the "
+             "light look. One that a window shows does not move.")
         .def("on_click", &PyDiagram::on_click, nb::arg("callback"),
              "callback(card_id) when a card is clicked. Called on the logic thread with the GIL; an "
              "exception goes to prism.on_error. Replaces the earlier callback; it lives as long as "

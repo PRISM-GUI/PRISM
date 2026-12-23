@@ -50,7 +50,7 @@ void draw_grid(render::DrawList& dl, core::Size extent, const ui::Theme& t, cons
     // A fine grid on a large board is thousands of commands; a tiled pattern the backend repeats
     // is the upgrade, once drawing them costs more than it is worth.
     const float step = grid_step * view.zoom;
-    if (step < grid_floor) return;
+    if (step < grid_floor || t.node_grid.a == 0) return;
     const float x0 = first_line(view.zoom * view.pan.x.raw(), step);
     const float y0 = first_line(view.zoom * view.pan.y.raw(), step);
     if (t.node_grid_dots) {
@@ -189,6 +189,23 @@ std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& re
     return out;
 }
 
+// `at`, on an edge of the card's rect, moved in to where a decision's slanted side is.
+core::Point onto_shape(core::Point at, const core::Rect& r, ui::NodeShape shape, float scale) {
+    if (shape != ui::NodeShape::decision) return at;
+    const float half = r.extent.h.raw() / 2.f, in = std::min(ui::node_point * scale, r.extent.w.raw() / 3.f);
+    if (half <= 0.f || in <= 0.f) return at;
+    const float x0 = r.origin.x.raw(), x1 = x0 + r.extent.w.raw(), middle = r.origin.y.raw() + half;
+    const float x = at.x.raw(), y = at.y.raw();
+    if (x <= x0 || x >= x1) {   // on a side: towards the middle by how far it is from the point
+        const float by = in * std::abs(y - middle) / half;
+        return {core::X{x <= x0 ? x0 + by : x1 - by}, at.y};
+    }
+    const float from_side = std::min(x - x0, x1 - x);
+    if (from_side >= in) return at;
+    const float by = half * from_side / in;
+    return {at.x, core::Y{y < middle ? middle - by : middle + by}};
+}
+
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
 // (bottom to top when top_to_bottom), spread along each edge as `spread` says, round the other cards
 // (routed_wire). A link to a card with no rect, or one that goes back (loop_runs), is left out.
@@ -197,7 +214,8 @@ std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& re
 // per link; a call graph of tens of cards is nothing, but hundreds want the ends and routes kept
 // until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::WireAxis axis, float scale) {
+                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::WireAxis axis, float scale,
+                               const auto& shape_of) {
     std::vector<nodes::LinkRecord> kept;
     std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
         return rects.contains(l.from) && rects.contains(l.to) && !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis);
@@ -210,8 +228,10 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
         const auto target_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.to), axis); };
         const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
-        const core::Point from = on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at));
-        const core::Point to = on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at));
+        const core::Point from = onto_shape(on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
+                                            rects.at(l.from), shape_of(l.from), scale);
+        const core::Point to = onto_shape(on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)),
+                                          rects.at(l.to), shape_of(l.to), scale);
         const auto around = in_the_way(rects, l.from, l.to);
         auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken, nodes::min_reach * scale);
         taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
@@ -533,7 +553,7 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
     const auto& links = nodes::DiagramBoard::links(*parts.diagram);
     const auto axis = nodes::DiagramBoard::direction(*parts.diagram) == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
                                                                                                          : nodes::WireAxis::horizontal;
-    auto out = link_ends(links, rects, axis, scale);
+    auto out = link_ends(links, rects, axis, scale, [&](nodes::NodeId id) { return parts.diagram->card(id).shape; });
     std::ranges::move(loop_runs(links, rects, axis, scale, measurer), std::back_inserter(out));
     std::vector<core::Rect> cards;
     std::ranges::copy(rects | std::views::values, std::back_inserter(cards));
@@ -789,17 +809,22 @@ std::vector<core::Point> top_rounded_strip(core::Rect r, float radius) {
     return strip;
 }
 
-// A flagged card's header tinted with the error colour, a muted card veiled with the board's own
+// A flagged card's header (the whole of a shape without one) tinted with the error colour, a muted card veiled with the board's own
 // colour (what a card at muted_alpha shows over the board). Drawn over the cards.
 void mark_emphasised_cards(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of,
                            float scale, const ui::Theme& t) {
     if (!parts.diagram) return;
     const float radius = ui::node_card_radius * scale;
     for (const auto& [id, card] : parts.cards) {
-        const auto emphasis = parts.diagram->card(id).emphasis;
+        const auto [emphasis, shape] = std::pair{parts.diagram->card(id).emphasis, parts.diagram->card(id).shape};
         const auto r = rect_of(card);
         if (!r) continue;
-        if (emphasis == nodes::Emphasis::muted) dl.rounded_rect(*r, faded(t.node_board_bg, 1.f - muted_alpha), radius);
+        if (emphasis == nodes::Emphasis::muted) ui::fill_node_shape(dl, shape, *r, faded(t.node_board_bg, 1.f - muted_alpha), scale);
+        if (shape != ui::NodeShape::card) {   // one surface, no header band: the whole of it is tinted
+            if (emphasis == nodes::Emphasis::flagged)
+                ui::fill_node_shape(dl, shape, *r, faded(t.error, flagged_tint_alpha), scale);
+            continue;
+        }
         const auto header = parts.headers.find(id);
         const auto h = header == parts.headers.end() ? std::nullopt : rect_of(header->second);
         if (emphasis != nodes::Emphasis::flagged || !h) continue;
@@ -823,9 +848,15 @@ void outline_selected_node(render::DrawList& dl, const NodeBoardParts& parts, co
     const auto r = rect_of(card->second);
     if (!r) return;
     const float ring = zoomed(selected_ring, scale, 1.f);
-    const float radius = ui::node_card_radius * scale;
-    dl.rounded_rect(grown(*r, ring), t.node_glow, radius + ring, ring);
-    dl.rounded_rect(*r, t.node_border_selected, radius, ring);
+    const auto shape = parts.graph->options(card->first).shape;
+    if (shape == ui::NodeShape::card) {
+        const float radius = ui::node_card_radius * scale;
+        dl.rounded_rect(grown(*r, ring), t.node_glow, radius + ring, ring);
+        dl.rounded_rect(*r, t.node_border_selected, radius, ring);
+        return;
+    }
+    ui::outline_node_shape(dl, shape, grown(*r, ring), t.node_glow, ring, scale);
+    ui::outline_node_shape(dl, shape, *r, t.node_border_selected, ring, scale);
 }
 
 // A wire being drawn: from the fixed end's port to the pointer (window coordinates), in the

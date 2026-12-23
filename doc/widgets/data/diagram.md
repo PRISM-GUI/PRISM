@@ -108,6 +108,19 @@ slides along the link to the first free place, so two labels do not cover each o
 `CardOptions::lines` shows one label under the subtitle per entry: the members of a class, the
 fields of a record. A card with `title` only is just its header.
 
+## Shapes
+
+`CardOptions::shape` tells the steps of an algorithm apart at a glance:
+
+| Shape | Draws | For |
+|---|---|---|
+| `card` | a card with its header | the default |
+| `decision` | sides that point outwards | a question: its links are the answers |
+| `store` | a cylinder's rim | a table, a file, a queue |
+| `terminal` | round ends | where something starts or ends |
+
+In Python, `diagram.add(title="ready?", shape="decision")`.
+
 ## Emphasis
 
 `CardOptions::emphasis` (or `set_card_emphasis(id, emphasis)` later) marks a card: `flagged` tints
@@ -183,7 +196,7 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 
 | Call | Does |
 |---|---|
-| `add(CardOptions)` | adds a card (`title`, `subtitle`, `family`, `tooltip`, `at`, `lines`, `emphasis`, `group`) and returns its `CardId`; with no `subtitle` the card is its header only, and `tooltip` shows when the pointer rests on it |
+| `add(CardOptions)` | adds a card (`title`, `subtitle`, `family`, `tooltip`, `at`, `lines`, `emphasis`, `group`, `shape`) and returns its `CardId`; with no `subtitle` the card is its header only, and `tooltip` shows when the pointer rests on it |
 | `link(from, to, weight)` | adds a plain link; the same pair again only sets its weight |
 | `connect(from, to, LinkOptions)` | adds a link with a label, style, head and emphasis; returns its `LinkId` |
 | `add_group(title, parent)` | a framed set of cards; see [groups](#groups) |
@@ -194,6 +207,7 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `open_frame(title)`, `add_section(title)`, `close_frame()` | there, a frame round the steps between: a loop, an alternative and its other cases |
 | `on_link_click`, `selected_link()`, `selected_card()` | a press near a link or on a label; the link last clicked; the card last clicked |
 | `clear()` | removes every card and link |
+| `copy_from(diagram)` | becomes a copy of it, for another board |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
 | `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |
 | `request_fit()` | shows every card at the board's next layout |

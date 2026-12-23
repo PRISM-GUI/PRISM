@@ -98,6 +98,7 @@ public:
     void circle(Point center, float radius, Color c, float thickness);   // thickness 0 = filled
     // Scanline fill, even-odd rule. `pts` is a closed loop in the order given; PRISM emits
     // triangle-strip order, which for the convex outlines it uses is the boundary order.
+    // The points are in triangle-strip order, as render::FilledPolygon's.
     void filled_polygon(std::span<const Point> pts, Color c);
     // The image scaled into `dest` nearest-neighbour, multiplied by `alpha` and `tint`
     // (a symbolic icon is white in the file: `tint` is the text colour beside it).

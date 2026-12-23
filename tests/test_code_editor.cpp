@@ -1356,7 +1356,7 @@ TEST_CASE("a conditional breakpoint is a red dot with a mark inside; a logpoint 
     CHECK(circles_of(dl, theme.breakpoint).size() == 2);   // the plain dot and the conditional's, not the logpoint's
 }
 
-TEST_CASE("a logpoint's diamond fills whole on the software rasterizer, which fills a polygon as an outline") {
+TEST_CASE("a logpoint's diamond fills whole on the software rasterizer") {
     Document doc{"alpha\nbeta"};
     View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
     doc.set_gutter_marks({{1, GutterMarkKind::logpoint}});
