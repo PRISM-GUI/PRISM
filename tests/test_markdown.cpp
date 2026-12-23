@@ -119,3 +119,101 @@ TEST_CASE("each block keeps the source line it starts on, a code block's lines t
     CHECK(doc[4].source_line == 9);   // x
     CHECK(doc[5].source_line == 10);  // y
 }
+
+namespace {
+std::string shown(const Document& doc) {   // one line per block, with what it is
+    std::string out;
+    for (std::size_t i = 0; i < doc.size(); ++i) {
+        const Block& b = doc[i];
+        if (i) out += '|';
+        if (b.kind == BlockKind::heading) out += "h" + std::to_string(b.level) + ":";
+        if (b.kind == BlockKind::quote) out += "> ";
+        if (b.kind == BlockKind::bullet || b.kind == BlockKind::ordered) out += std::string(2 * b.level, ' ') + b.info + " ";
+        if (b.kind == BlockKind::code) out += "code:";
+        if (b.kind == BlockKind::table_row) out += b.level ? "head:" : "row:";
+        out += b.kind == BlockKind::rule ? "---" : b.text;
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE("a hard line break starts a line, in a paragraph and in a list item") {
+    CHECK(shown(markdown("one  \n**two\\\nthree** x")) == "one|two|three x");
+    const auto doc = markdown("one  \n**two\\\nthree** x");
+    CHECK(spanned(doc[1], Style::strong) == "two");
+    CHECK(spanned(doc[2], Style::strong) == "three");
+    CHECK(shown(markdown("- a<br>b\n- c")) == "\xE2\x80\xA2 a| b|\xE2\x80\xA2 c");
+    CHECK(shown(markdown("| a<br>b |\n|---|\n| c |")) == "head:a b|row:c");
+}
+
+TEST_CASE("HTML inside a line: styles, links, images, keys") {
+    auto doc = markdown("Press <kbd>Ctrl</kbd>, <b>bold <i>both</i></b>, <a href=\"https://x.org\" title='t'>here</a>, "
+                        "<del>gone</del> H<sub>2</sub>O <img src=\"a.png\" alt=\"a plot\"> <!-- hidden -->end");
+    CHECK(shown(doc) == "Press Ctrl, bold both, here, gone H2O a plot end");
+    CHECK(spanned(doc[0], Style::code) == "Ctrl");
+    CHECK(spanned(doc[0], Style::strong) == "bold both");
+    CHECK(spanned(doc[0], Style::emphasis) == "both");
+    CHECK(spanned(doc[0], Style::link) == "here");
+    CHECK(span_of(doc[0], Style::link)->target == "https://x.org");
+    CHECK(spanned(doc[0], Style::strike) == "gone");
+}
+
+TEST_CASE("what looks like a tag and is none stays: a template in plain text") {
+    CHECK(shown(markdown("a std::vector<int> and <key>")) == "a std::vector<int> and <key>");
+    CHECK(shown(markdown("<config>\ntext\n</config>")) == "<config> text </config>");
+    CHECK(shown(markdown("a < b and `<b>`")) == "a < b and <b>");
+}
+
+TEST_CASE("a README's HTML header") {
+    auto doc = markdown("<h1 align=\"center\">\n  <img src=\"logo.svg\" alt=\"Logo\" width=\"40\"/><br>\n  My &amp; Project\n</h1>\n\n"
+                        "<p align=\"center\">\n  <a href=\"https://x.org\"><strong>Docs</strong></a> \xC2\xB7\n  second&nbsp;line &#169;\n</p>\n\n---\n\nText");
+    CHECK(shown(doc) == "h1:Logo|h1:My & Project|Docs \xC2\xB7 second\xC2\xA0line \xC2\xA9|---|Text");
+    CHECK(spanned(doc[2], Style::link) == "Docs");
+    CHECK(spanned(doc[2], Style::strong) == "Docs");
+    CHECK(doc[2].source_line == 6);
+}
+
+TEST_CASE("details: the summary, then what it holds, Markdown included") {
+    auto doc = markdown("<details>\n<summary>More</summary>\n\n- a **b**\n\n```c\nx\n```\n\n</details>\n\nafter");
+    CHECK(shown(doc) == "More|\xE2\x80\xA2 a b|code:x|after");
+    CHECK(spanned(doc[0], Style::strong) == "More");
+}
+
+TEST_CASE("HTML lists, quotes, code and rules") {
+    CHECK(shown(markdown("<ul>\n  <li>a</li>\n  <li>b\n    <ol><li>x</li><li>y</li></ol>\n  </li>\n</ul>")) ==
+          "\xE2\x80\xA2 a|\xE2\x80\xA2 b|  1. x|  2. y");
+    CHECK(shown(markdown("<blockquote>said</blockquote>\n\n<hr>\n\n<pre><code>a  b\n  c &lt;\n</code></pre>")) ==
+          "> said|---|code:a  b|code:  c <");
+}
+
+TEST_CASE("an HTML table, with Markdown in its cells") {
+    CHECK(shown(markdown("<table>\n<tr><th>A</th><th>B</th></tr>\n<tr><td>1</td><td><p>2</p></td></tr>\n</table>")) ==
+          "head:A\tB|row:1\t2");
+    auto doc = markdown("<table><tr><td>\n\n**one**\n\n</td><td>\n\ntwo\n\n</td></tr></table>\n\nafter");
+    CHECK(shown(doc) == "row:one\ttwo|after");
+    CHECK(spanned(doc[0], Style::strong) == "one");
+}
+
+TEST_CASE("comments, scripts and styles do not show; broken HTML loses no text") {
+    CHECK(shown(markdown("<!-- a\n\nb -->\n\ntext\n\n<script>\nx < 1;\n</script>\n\n<style>p{}</style>\n\nend")) == "text|end");
+    CHECK(shown(markdown("<div>\n<b>open\n\nnext **x**\n\n</p></ul></td></tr>\n<p>last")) == "open|next x|last");
+    CHECK(shown(markdown("<div\n")) == "<div");
+    CHECK(shown(markdown("a </b> <b>c")) == "a  c");
+}
+
+TEST_CASE("GitHub's alerts and footnotes") {
+    auto doc = markdown("> [!WARNING]\n> Take **care**.\n\n> [!nope]\n> x");
+    CHECK(shown(doc) == "> Warning|> Take care.|> [!nope] x");
+    CHECK(spanned(doc[0], Style::strong) == "Warning");
+    CHECK(spanned(doc[1], Style::strong) == "care");
+    CHECK(shown(markdown("One[^a] two[^b].\n\n[^b]: second\n[^a]: first")) == "One[1] two[2].|1. first|2. second");
+}
+
+TEST_CASE("a lot of broken HTML takes no time") {
+    std::string many;
+    for (int i = 0; i < 100'000; ++i) many += "<b><a href='";
+    (void)markdown("<div>" + many);
+    many.clear();
+    for (int i = 0; i < 50'000; ++i) many += "<ul><li>";
+    (void)markdown(many);
+}

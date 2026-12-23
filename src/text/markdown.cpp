@@ -1,8 +1,12 @@
 #include <prism/text/markdown.hpp>
 
+#include "html_page.hpp"
+
 #include <cmark-gfm-core-extensions.h>
 #include <cmark-gfm.h>
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <string>
 #include <utility>
@@ -19,34 +23,27 @@ std::string literal(cmark_node* n) {
     return s ? s : "";
 }
 
-void mark(Block& b, std::size_t from, Style s, std::string target = {}) {
-    if (b.text.size() > from) b.spans.push_back({from, b.text.size(), s, std::move(target)});
-}
-
-// The inline content of `n` appended to the block: its text, and its styles as spans.
-void inlines(cmark_node* n, Block& b) {
+// The inline content of `n` appended to the block: its text, and its styles as spans. A line break is
+// a '\n': html::Page makes a block of each line.
+void inlines(cmark_node* n, Block& b, html::Styles& styles) {
     for (cmark_node* c = cmark_node_first_child(n); c; c = cmark_node_next(c)) {
         const std::size_t from = b.text.size();
         switch (cmark_node_get_type(c)) {
-        case CMARK_NODE_TEXT:
-        case CMARK_NODE_HTML_INLINE: b.text += literal(c); break;
-        case CMARK_NODE_SOFTBREAK:
-        case CMARK_NODE_LINEBREAK: b.text += ' '; break;
-        case CMARK_NODE_CODE: b.text += literal(c); mark(b, from, Style::code); break;
-        case CMARK_NODE_EMPH: inlines(c, b); mark(b, from, Style::emphasis); break;
-        case CMARK_NODE_STRONG: inlines(c, b); mark(b, from, Style::strong); break;
-        case CMARK_NODE_LINK: inlines(c, b); mark(b, from, Style::link, cmark_node_get_url(c)); break;
-        case CMARK_NODE_IMAGE: inlines(c, b); mark(b, from, Style::emphasis); break;
+        case CMARK_NODE_TEXT: b.text += literal(c); break;
+        case CMARK_NODE_HTML_INLINE: html::inline_tag(literal(c), b, styles); break;
+        case CMARK_NODE_SOFTBREAK: b.text += ' '; break;
+        case CMARK_NODE_LINEBREAK: b.text += '\n'; break;
+        case CMARK_NODE_FOOTNOTE_REFERENCE: b.text += "[" + literal(c) + "]"; break;
+        case CMARK_NODE_CODE: b.text += literal(c); html::mark(b, from, Style::code); break;
+        case CMARK_NODE_EMPH: inlines(c, b, styles); html::mark(b, from, Style::emphasis); break;
+        case CMARK_NODE_STRONG: inlines(c, b, styles); html::mark(b, from, Style::strong); break;
+        case CMARK_NODE_LINK: inlines(c, b, styles); html::mark(b, from, Style::link, cmark_node_get_url(c)); break;
+        case CMARK_NODE_IMAGE: inlines(c, b, styles); html::mark(b, from, Style::emphasis); break;
         default:
-            inlines(c, b);
-            if (type_name(c) == "strikethrough") mark(b, from, Style::strike);
+            inlines(c, b, styles);
+            if (type_name(c) == "strikethrough") html::mark(b, from, Style::strike);
         }
     }
-}
-
-const char* bullet(int depth) {
-    static constexpr const char* marks[] = {"\xE2\x80\xA2", "\xE2\x97\xA6", "\xE2\x96\xAA"};   // • ◦ ▪
-    return marks[depth % 3];
 }
 
 // The source line a node starts on, from 0 (cmark counts from 1).
@@ -61,8 +58,20 @@ struct Place {
     std::string marker{};
 };
 
+// "[!NOTE] text", GitHub's alerts: the length of the mark, 0 for none, and its name as shown.
+std::pair<std::size_t, std::string> alert(std::string_view text) {
+    static constexpr std::array<std::string_view, 5> names{"Note", "Tip", "Important", "Warning", "Caution"};
+    const auto same = [](char a, char b) { return (a | 0x20) == (b | 0x20); };
+    for (const auto name : names)
+        if (text.starts_with("[!") && text.size() > name.size() + 2 && text[name.size() + 2] == ']'
+            && std::ranges::equal(text.substr(2, name.size()), name, same))
+            return {name.size() + 3, std::string{name}};
+    return {0, {}};
+}
+
 struct Walker {
-    std::vector<Block> out;
+    html::Page page;
+    int footnotes = 0;
 
     void children(cmark_node* n, Place place) {
         for (cmark_node* c = cmark_node_first_child(n); c; c = cmark_node_next(c)) {
@@ -76,19 +85,24 @@ struct Walker {
         case CMARK_NODE_PARAGRAPH: paragraph(n, place); break;
         case CMARK_NODE_HEADING: {
             Block b{.kind = BlockKind::heading, .level = cmark_node_get_heading_level(n), .source_line = line_of(n)};
-            inlines(n, b);
-            out.push_back(std::move(b));
+            all_inlines(n, b);
+            page.add(std::move(b));
             break;
         }
         case CMARK_NODE_CODE_BLOCK: code(literal(n), cmark_node_get_fence_info(n), first_code_line(n)); break;
-        case CMARK_NODE_HTML_BLOCK: code(literal(n), "html", line_of(n)); break;
-        case CMARK_NODE_THEMATIC_BREAK: out.push_back(Block{.kind = BlockKind::rule, .source_line = line_of(n)}); break;
+        case CMARK_NODE_HTML_BLOCK: page.html(literal(n), line_of(n)); break;
+        case CMARK_NODE_THEMATIC_BREAK: page.add(Block{.kind = BlockKind::rule, .source_line = line_of(n)}); break;
         case CMARK_NODE_BLOCK_QUOTE: {
             Place inner = place;
             inner.quote = true;
+            const std::size_t first = page.size();
             children(n, inner);
+            title_alert(first);
             break;
         }
+        case CMARK_NODE_FOOTNOTE_DEFINITION:
+            children(n, {.depth = 0, .item_kind = BlockKind::ordered, .marker = std::to_string(++footnotes) + "."});
+            break;
         case CMARK_NODE_LIST: list(n, place); break;
         default:
             if (type_name(n) == "table") table(n);
@@ -96,17 +110,36 @@ struct Walker {
         }
     }
 
+    static void all_inlines(cmark_node* n, Block& b) {
+        html::Styles styles;
+        inlines(n, b, styles);
+        styles.end(b);
+    }
+
+    void title_alert(std::size_t first) {
+        if (first >= page.size()) return;
+        Block& b = page[first];
+        auto [length, name] = alert(b.text);
+        if (length == 0) return;
+        Block rest = html::part(b, std::min(length + 1, b.text.size()), b.text.size());
+        const std::size_t end = name.size();
+        b.text = std::move(name);
+        b.spans = {{0, end, Style::strong}};
+        if (!rest.text.empty()) page.insert(first + 1, std::move(rest));
+    }
+
     void paragraph(cmark_node* n, const Place& place) {
         Block b{.source_line = line_of(n)};
-        inlines(n, b);
+        all_inlines(n, b);
+        if (place.depth < 0 && !place.quote) return page.paragraph(std::move(b));
         if (place.depth >= 0) {
             b.kind = place.item_kind;
             b.level = place.depth;
             b.info = place.marker;   // empty for an item's later paragraphs: indented, no marker
-        } else if (place.quote) {
+        } else {
             b.kind = BlockKind::quote;
         }
-        out.push_back(std::move(b));
+        page.add(std::move(b));
     }
 
     // A code block's first line of code: after its opening fence, if it has one.
@@ -116,19 +149,7 @@ struct Walker {
         return line_of(n) + (cmark_node_get_fenced(n, &length, &offset, &fence) ? 1 : 0);
     }
 
-    void code(const std::string& text, const char* info, int first_line) {
-        std::size_t start = 0;
-        int line = first_line;
-        const std::string lang = info ? info : "";
-        const std::size_t end = !text.empty() && text.back() == '\n' ? text.size() - 1 : text.size();
-        while (start <= end) {
-            std::size_t nl = text.find('\n', start);
-            if (nl == std::string::npos || nl > end) nl = end;
-            out.push_back(Block{.text = text.substr(start, nl - start), .kind = BlockKind::code, .info = lang,
-                                .source_line = line++});
-            start = nl + 1;
-        }
-    }
+    void code(const std::string& text, const char* info, int first_line) { page.code(text, info ? info : "", first_line); }
 
     void list(cmark_node* n, const Place& place) {
         const bool ordered = cmark_node_get_list_type(n) == CMARK_ORDERED_LIST;
@@ -141,12 +162,12 @@ struct Walker {
                 // ■ and □: the bundled mono font has them (☑ and ☐ are in neither bundled font)
                 inner.marker = cmark_gfm_extensions_get_tasklist_item_checked(item) ? "\xE2\x96\xA0" : "\xE2\x96\xA1";
             else
-                inner.marker = ordered ? std::to_string(number) + "." : bullet(inner.depth);
+                inner.marker = ordered ? std::to_string(number) + "." : html::bullet(inner.depth);
             // An item with no paragraph of its own first (empty, or opening on a nested list) is
             // still a line with its marker.
             cmark_node* first = cmark_node_first_child(item);
             if (!first || cmark_node_get_type(first) != CMARK_NODE_PARAGRAPH) {
-                out.push_back(Block{.kind = inner.item_kind, .level = inner.depth, .info = inner.marker,
+                page.add(Block{.kind = inner.item_kind, .level = inner.depth, .info = inner.marker,
                                     .source_line = line_of(item)});
                 inner.marker.clear();
             }
@@ -160,9 +181,9 @@ struct Walker {
                     .source_line = line_of(row)};
             for (cmark_node* cell = cmark_node_first_child(row); cell; cell = cmark_node_next(cell)) {
                 if (cell != cmark_node_first_child(row)) b.text += '\t';
-                inlines(cell, b);
+                all_inlines(cell, b);
             }
-            out.push_back(std::move(b));
+            page.add(std::move(b));
         }
     }
 };
@@ -171,7 +192,7 @@ struct Walker {
 
 Document markdown(std::string_view source) {
     cmark_gfm_core_extensions_ensure_registered();
-    std::unique_ptr<cmark_parser, decltype(&cmark_parser_free)> parser{cmark_parser_new(CMARK_OPT_DEFAULT),
+    std::unique_ptr<cmark_parser, decltype(&cmark_parser_free)> parser{cmark_parser_new(CMARK_OPT_FOOTNOTES),
                                                                       &cmark_parser_free};
     for (const char* name : {"table", "strikethrough", "autolink", "tasklist"})
         if (cmark_syntax_extension* ext = cmark_find_syntax_extension(name))
@@ -180,7 +201,7 @@ Document markdown(std::string_view source) {
     std::unique_ptr<cmark_node, decltype(&cmark_node_free)> root{cmark_parser_finish(parser.get()), &cmark_node_free};
     Walker walker;
     walker.children(root.get(), {});
-    return Document{std::move(walker.out)};
+    return Document{std::move(walker.page).blocks()};
 }
 
 } // namespace prism::text

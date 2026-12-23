@@ -418,7 +418,8 @@ if markdown_on
     cmark_dep = declare_dependency(dependencies : cmark_dep, compile_args : ['-DCMARK_GFM_STATIC_DEFINE'])
     # Static: one source over a static parser. A DLL would export only cmark's own functions
     # (its objects carry dllexport, which turns MinGW's export-everything off), not ours.
-    prism_markdown_lib = static_library('prism-markdown', 'text/markdown.cpp',
+    prism_markdown_sources = files('text/markdown.cpp', 'text/html_tokens.cpp', 'text/html_page.cpp')
+    prism_markdown_lib = static_library('prism-markdown', prism_markdown_sources,
       dependencies : [prism_core_dep, cmark_dep.as_system('system')],
       install : true,
     )

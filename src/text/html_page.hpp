@@ -1,0 +1,79 @@
+#pragma once
+
+#include <prism/text/document.hpp>
+
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace prism::text::html {
+
+struct Token;
+
+[[nodiscard]] const char* bullet(int depth);   // an unordered list's marker
+
+void mark(Block& b, std::size_t from, Style s, std::string target = {});
+
+// The bytes [from, to) of a block's text, with its spans, as a block of the same kind.
+[[nodiscard]] Block part(const Block& b, std::size_t from, std::size_t to);
+
+// The inline tags open now, <b> or <a href>, each since a byte of the block being written.
+class Styles {
+public:
+    void open(const std::string& name, std::size_t from, std::string target);
+    void close(const std::string& name, Block& b);
+    void end(Block& b);        // the block ends: all are marked, and go on in the next from its start
+
+private:
+    struct Open {
+        std::string name;
+        std::size_t from = 0;
+        std::string target{};
+    };
+    static void mark_open(const Open& o, Block& b);
+    std::vector<Open> open_;
+};
+
+// A tag within a line of Markdown. One that is no HTML stays as text: std::vector<int>.
+void inline_tag(std::string_view tag, Block& b, Styles& styles);
+
+// A document's blocks as they are made, from Markdown's nodes and from the HTML between them, whose
+// elements may hold Markdown: <details>, a blank line, a list, </details>.
+class Page {
+public:
+    void html(std::string_view source, int first_line);
+    void paragraph(Block b);   // Markdown's: in the HTML cell, item or quote it stands in
+    void add(Block b);         // a finished block: one per line of its text
+    void code(std::string_view text, const std::string& language, int first_line);
+
+    [[nodiscard]] std::size_t size() const { return out_.size(); }
+    Block& operator[](std::size_t i) { return out_[i]; }
+    void insert(std::size_t at, Block b) { out_.insert(out_.begin() + static_cast<std::ptrdiff_t>(at), std::move(b)); }
+    [[nodiscard]] std::vector<Block> blocks() &&;
+
+private:
+    struct List {
+        bool ordered = false;
+        int next = 1;
+    };
+    void block_tag(const Token& t, bool opens);
+    void list_tag(const Token& t, bool opens);
+    void table_tag(const Token& t, bool opens);
+    void text(std::string_view s, int line);
+    void end_line();
+    void end_row();
+    void end_code();
+    void in_place(Block& b);
+
+    std::vector<Block> out_;
+    Block line_;                 // being written: a line of text, or a row of a table
+    Styles styles_;
+    std::vector<List> lists_;
+    std::string marker_;         // the next line's, once <li> has come
+    std::string hidden_until_;   // the tag whose end shows again: script
+    int heading_ = 0, quotes_ = 0;
+    int cells_ = 0, header_cells_ = 0;
+    bool in_row_ = false, in_code_ = false;
+};
+
+} // namespace prism::text::html

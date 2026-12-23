@@ -13,9 +13,11 @@
 //
 // Headings, paragraphs, quotes, list items (nested, numbered, task boxes), code block lines (with
 // their language), rules and table rows each become a block; emphasis, strong, code, links and
-// strikethrough become spans.
-// simplify: a hard line break inside a paragraph is a space, a table row is one line of cells,
-// an image shows its alt text. Each when a document needs it.
+// strikethrough become spans. A hard line break starts a new block of the same kind. GitHub's alerts
+// and footnotes too, and the HTML it lets a document use (headings, lists, tables, <details>, links,
+// <br>, <kbd>...), without attributes such as align; an unknown tag stays as text.
+// simplify: a table row is one line of cells, an image shows its alt text, <details> is always open.
+// Each when a document needs it.
 namespace prism::text {
 
 [[nodiscard]] Document markdown(std::string_view source);

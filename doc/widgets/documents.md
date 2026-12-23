@@ -42,7 +42,11 @@ becomes a block; emphasis, strong, code, links and strikethrough become spans.
 
 Markdown support is opt-in, like HTTP: it is built when Meson finds or fetches cmark-gfm
 (`-Dmarkdown=auto`, the default). Link your program with the `prism_markdown_dep` dependency.
-A hard line break inside a paragraph becomes a space, and an image shows its alt text.
+A hard line break starts a new line. An image shows its alt text.
+
+GitHub's alerts (`> [!NOTE]`) and footnotes are read, and the HTML a README uses: headings, lists, tables,
+`<details>`, links, `<br>`, `<kbd>` and the like. Attributes such as `align` are ignored, and `<details>` is
+always open. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
 
 ## Editing rich text
 

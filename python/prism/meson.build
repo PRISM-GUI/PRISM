@@ -29,7 +29,7 @@ if python3.found()
     python_markdown = []
     python_markdown_deps = []
     if prism_markdown_dep.found()
-      python_markdown = [meson.project_source_root() / 'src' / 'text' / 'markdown.cpp']
+      python_markdown = prism_markdown_sources
       python_markdown_deps = [cmark_dep.as_system('system')]
       prism_cpp_args += ['-DPRISM_PYTHON_MARKDOWN']
     endif
