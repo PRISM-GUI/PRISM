@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -15,7 +16,7 @@ namespace prism::text::html {
 
 namespace {
 
-constexpr std::size_t deepest = 32;   // elements one in the other; more is not a document
+constexpr std::size_t longest_address = 2048;
 
 struct StyledTag {
     std::string_view name;
@@ -80,10 +81,42 @@ std::string without_entities(std::string_view s) {
     return out;
 }
 
+// Spans are in the order of their ends: only the last ones can go past the text.
 void trim_end(Block& b) {
     b.text.resize(b.text.find_last_not_of(' ') + 1);
-    for (auto& s : b.spans) s.end = std::min(s.end, b.text.size());
-    std::erase_if(b.spans, [](const Span& s) { return s.begin >= s.end; });
+    auto past = b.spans.end();
+    while (past != b.spans.begin() && std::prev(past)->end > b.text.size()) (--past)->end = b.text.size();
+    b.spans.erase(std::remove_if(past, b.spans.end(), [](const Span& s) { return s.begin >= s.end; }), b.spans.end());
+}
+
+struct Range {
+    std::size_t from = 0, to = 0;
+};
+
+// The lines of a text without the spaces around them; none for an empty one.
+std::vector<Range> lines_of(std::string_view text) {
+    std::vector<Range> out;
+    for (std::size_t from = 0, end = 0; from <= text.size(); from = end + 1) {
+        end = std::min(text.find('\n', from), text.size());
+        const std::string_view line = text.substr(from, end - from);
+        const std::size_t first = line.find_first_not_of(' ');
+        if (first != std::string_view::npos) out.push_back({from + first, from + line.find_last_not_of(' ') + 1});
+    }
+    return out;
+}
+
+// A block for each line, the marker of a list's item on the first.
+std::vector<Block> split(const Block& b) {
+    const auto ranges = lines_of(b.text);
+    std::vector<Block> out;
+    for (const Range r : ranges)
+        out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
+                       .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line});
+    for (const Span& s : b.spans)
+        for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
+            out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
+                {std::max(s.begin, r->from) - r->from, std::min(s.end, r->to) - r->from, s.style, s.target});
+    return out;
 }
 
 // As a browser does: spaces and line ends are one space, none at a line's start.
@@ -105,7 +138,7 @@ bool styled_or_plain(const Token& t, Block& b, Styles& styles) {
         b.text += without_entities(t.alt);
         mark(b, from, Style::emphasis);
     } else if (style_of(t.name)) {
-        if (opens) styles.open(t.name, b.text.size(), without_entities(t.href));
+        if (opens) styles.open(t.name, b, without_entities(t.href));
         else styles.close(t.name, b);
     } else {
         return is_in(plain, t.name);
@@ -121,6 +154,7 @@ const char* bullet(int depth) {
 }
 
 void mark(Block& b, std::size_t from, Style s, std::string target) {
+    if (target.size() > longest_address) return;
     if (b.text.size() > from) b.spans.push_back({from, b.text.size(), s, std::move(target)});
 }
 
@@ -134,8 +168,9 @@ Block part(const Block& b, std::size_t from, std::size_t to) {
     return out;
 }
 
-void Styles::open(const std::string& name, std::size_t from, std::string target) {
-    if (open_.size() < deepest) open_.push_back({name, from, std::move(target)});
+void Styles::open(const std::string& name, Block& b, std::string target) {
+    if (name == "a") close(name, b);
+    if (open_.size() < deepest) open_.push_back({name, b.text.size(), std::move(target)});
 }
 
 void Styles::close(const std::string& name, Block& b) {
@@ -199,7 +234,7 @@ void Page::block_tag(const Token& t, bool opens) {
     if (t.name == "pre" && !opens) return end_code();
     if (!opens && style_of(t.name)) styles_.close(t.name, line_);
     end_line();
-    if (opens && style_of(t.name)) styles_.open(t.name, line_.text.size(), {});
+    if (opens && style_of(t.name)) styles_.open(t.name, line_, {});
     if (const int level = heading_of(t.name)) heading_ = opens ? level : 0;
     if (t.name == "blockquote") quotes_ = std::max(quotes_ + (opens ? 1 : -1), 0);
     if (t.name == "hr" && !in_row_) out_.push_back(Block{.kind = BlockKind::rule});
@@ -292,17 +327,8 @@ void Page::paragraph(Block b) {
 void Page::add(Block b) {
     if (!in_row_) end_line();
     if (b.kind == BlockKind::table_row) std::ranges::replace(b.text, '\n', ' ');
-    std::size_t from = 0, end = b.text.find('\n');
-    if (end == std::string::npos) return out_.push_back(std::move(b));
-    for (; from <= b.text.size(); from = end + 1) {
-        end = std::min(b.text.find('\n', from), b.text.size());
-        const std::size_t first = std::min(b.text.find_first_not_of(' ', from), end);
-        Block line = part(b, first, end);
-        trim_end(line);
-        if (line.text.empty()) continue;
-        out_.push_back(std::move(line));
-        if (b.kind == BlockKind::bullet || b.kind == BlockKind::ordered) b.info.clear();   // the item goes on
-    }
+    if (!b.text.contains('\n')) return out_.push_back(std::move(b));
+    std::ranges::move(split(b), std::back_inserter(out_));
 }
 
 void Page::code(std::string_view text, const std::string& language, int first_line) {

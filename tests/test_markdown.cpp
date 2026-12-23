@@ -4,7 +4,10 @@
 
 #include <prism/text/markdown.hpp>
 
+#include <algorithm>
+#include <chrono>
 #include <string>
+#include <string_view>
 
 using namespace prism::text;
 
@@ -209,11 +212,39 @@ TEST_CASE("GitHub's alerts and footnotes") {
     CHECK(shown(markdown("One[^a] two[^b].\n\n[^b]: second\n[^a]: first")) == "One[1] two[2].|1. first|2. second");
 }
 
-TEST_CASE("a lot of broken HTML takes no time") {
-    std::string many;
-    for (int i = 0; i < 100'000; ++i) many += "<b><a href='";
-    (void)markdown("<div>" + many);
-    many.clear();
-    for (int i = 0; i < 50'000; ++i) many += "<ul><li>";
-    (void)markdown(many);
+namespace {
+std::string times(int n, std::string_view s) {
+    std::string out;
+    for (int i = 0; i < n; ++i) out += s;
+    return out;
+}
+// Read in time, and not blown up: how many bytes its spans hold.
+std::size_t weight(const std::string& source) {
+    const auto start = std::chrono::steady_clock::now();
+    const auto doc = markdown(source);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(4));
+    std::size_t bytes = 0;
+    for (std::size_t i = 0; i < doc.size(); ++i)
+        for (const Span& sp : doc[i].spans) bytes += sizeof(Span) + sp.target.size();
+    return bytes;
+}
+} // namespace
+
+TEST_CASE("a hostile document costs time and memory in proportion to its size") {
+    CHECK(weight("<div>" + times(100'000, "<b><a href='")) < 1'000'000);
+    CHECK(weight(times(50'000, "<ul><li>")) == 0);
+    CHECK(weight("<div>\n" + times(100'000, "<a ") + "b=\">") == 0);                         // tags that never end
+    CHECK(weight("<div>\n<a href=\"" + std::string(100'000, 'x') + "\">" + times(20'000, "a<br>")) < 5'000'000);
+    CHECK(weight("[" + times(20'000, "a\\\n") + "b](" + std::string(100'000, 'x') + ")") < 5'000'000);
+    CHECK(weight(times(20'000, "a *b*\\\n")) < 5'000'000);                                   // many spans, many lines
+    CHECK(weight("<table><tr>" + times(30'000, "<td><b>x</b>")) < 5'000'000);
+    CHECK(weight(times(2'000, "*a **b ") + times(5'000, "c\\\n") + times(2'000, "d** e*")) < 20'000'000);
+}
+
+TEST_CASE("a tag opened twice, and a link opened in another") {
+    auto doc = markdown("<b>a <b>b</b> c</b> d <a href=\"x\">e <a href=\"y\">f</a>");
+    CHECK(std::ranges::contains(doc[0].spans, Span{0, 5, Style::strong}));   // "a b c"
+    REQUIRE(span_of(doc[0], Style::link));
+    CHECK(spanned(doc[0], Style::link) == "e ");
+    CHECK(doc[0].spans.back().target == "y");
 }

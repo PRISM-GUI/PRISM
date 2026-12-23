@@ -25,7 +25,11 @@ std::string literal(cmark_node* n) {
 
 // The inline content of `n` appended to the block: its text, and its styles as spans. A line break is
 // a '\n': html::Page makes a block of each line.
-void inlines(cmark_node* n, Block& b, html::Styles& styles) {
+void inlines(cmark_node* n, Block& b, html::Styles& styles, std::size_t depth = 0) {
+    const auto within = [&](cmark_node* c, std::size_t from, Style s, std::string target = {}) {
+        inlines(c, b, styles, depth + 1);
+        if (depth < html::deepest) html::mark(b, from, s, std::move(target));
+    };
     for (cmark_node* c = cmark_node_first_child(n); c; c = cmark_node_next(c)) {
         const std::size_t from = b.text.size();
         switch (cmark_node_get_type(c)) {
@@ -35,13 +39,13 @@ void inlines(cmark_node* n, Block& b, html::Styles& styles) {
         case CMARK_NODE_LINEBREAK: b.text += '\n'; break;
         case CMARK_NODE_FOOTNOTE_REFERENCE: b.text += "[" + literal(c) + "]"; break;
         case CMARK_NODE_CODE: b.text += literal(c); html::mark(b, from, Style::code); break;
-        case CMARK_NODE_EMPH: inlines(c, b, styles); html::mark(b, from, Style::emphasis); break;
-        case CMARK_NODE_STRONG: inlines(c, b, styles); html::mark(b, from, Style::strong); break;
-        case CMARK_NODE_LINK: inlines(c, b, styles); html::mark(b, from, Style::link, cmark_node_get_url(c)); break;
-        case CMARK_NODE_IMAGE: inlines(c, b, styles); html::mark(b, from, Style::emphasis); break;
+        case CMARK_NODE_EMPH: within(c, from, Style::emphasis); break;
+        case CMARK_NODE_STRONG: within(c, from, Style::strong); break;
+        case CMARK_NODE_LINK: within(c, from, Style::link, cmark_node_get_url(c)); break;
+        case CMARK_NODE_IMAGE: within(c, from, Style::emphasis); break;
         default:
-            inlines(c, b, styles);
-            if (type_name(c) == "strikethrough") html::mark(b, from, Style::strike);
+            if (type_name(c) == "strikethrough") within(c, from, Style::strike);
+            else inlines(c, b, styles, depth + 1);
         }
     }
 }

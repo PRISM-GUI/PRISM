@@ -10,8 +10,11 @@ namespace prism::text::html {
 
 struct Token;
 
+inline constexpr std::size_t deepest = 32;   // elements or styles one in the other; more is not a document
+
 [[nodiscard]] const char* bullet(int depth);   // an unordered list's marker
 
+// Styles the text from `from` on. A link's address too long to be one is dropped: each line it covers has a copy.
 void mark(Block& b, std::size_t from, Style s, std::string target = {});
 
 // The bytes [from, to) of a block's text, with its spans, as a block of the same kind.
@@ -20,7 +23,7 @@ void mark(Block& b, std::size_t from, Style s, std::string target = {});
 // The inline tags open now, <b> or <a href>, each since a byte of the block being written.
 class Styles {
 public:
-    void open(const std::string& name, std::size_t from, std::string target);
+    void open(const std::string& name, Block& b, std::string target);   // a link ends the one before
     void close(const std::string& name, Block& b);
     void end(Block& b);        // the block ends: all are marked, and go on in the next from its start
 

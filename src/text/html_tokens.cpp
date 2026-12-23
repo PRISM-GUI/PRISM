@@ -10,6 +10,10 @@ constexpr std::string_view spaces = " \t\r\n\f";
 
 bool is_letter(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 bool in_name(char c) { return is_letter(c) || (c >= '0' && c <= '9') || c == '-'; }
+// CommonMark's, which has neither '<' nor quotes there: so a tag that never ends is given up at the next
+// '<', and reading a document takes a time in proportion to its size.
+bool in_attribute(char c) { return in_name(c) || c == '_' || c == ':' || c == '.' || c == '@'; }
+bool in_bare_value(char c) { return std::string_view{" \t\r\n\f\"'=<>`"}.find(c) == std::string_view::npos; }
 
 std::string lower(std::string_view s) {
     std::string out{s};
@@ -34,7 +38,7 @@ struct Reader {
 
     std::string_view value() {
         const char quote = now();
-        if (quote != '"' && quote != '\'') return run([](char c) { return c != '>' && spaces.find(c) == std::string_view::npos; });
+        if (quote != '"' && quote != '\'') return run(in_bare_value);
         ++at;
         const auto inside = run([quote](char c) { return c != quote; });
         if (!ended()) ++at;
@@ -57,9 +61,9 @@ struct Reader {
         if (t.kind == Token::Kind::close) ++at;
         if (is_letter(now())) {
             t.name = lower(run(in_name));
-            while (!ended() && now() != '>') attribute(t);
+            while (attribute(t)) {}
         }
-        if (t.name.empty() || ended()) {
+        if (t.name.empty() || now() != '>') {
             at = from;
             return false;
         }
@@ -67,16 +71,19 @@ struct Reader {
         return true;
     }
 
-    void attribute(Token& t) {
+    // False when there is none here.
+    bool attribute(Token& t) {
         skip(" \t\r\n\f/");
-        const std::string name = lower(run([](char c) { return c != '=' && c != '>' && c != '/' && spaces.find(c) == std::string_view::npos; }));
+        const std::string name = lower(run(in_attribute));
+        if (name.empty()) return false;
         skip(spaces);
-        if (now() != '=') return;
+        if (now() != '=') return true;
         ++at;
         skip(spaces);
         const std::string_view v = value();
         if (name == "href") t.href = v;
         else if (name == "alt") t.alt = v;
+        return true;
     }
 };
 
@@ -89,14 +96,11 @@ std::vector<Token> tokens(std::string_view source) {
     const auto text_until = [&](std::size_t to) {
         if (to > text_from) out.push_back({.text = std::string{source.substr(text_from, to - text_from)}, .at = text_from});
     };
-    bool more_tags = true;   // after one that never ends, no other does: looking again would take for ever
-    while (more_tags) {
-        const std::size_t from = r.at = source.find('<', r.at);
-        if (from == std::string_view::npos) break;
+    while ((r.at = source.find('<', r.at)) != std::string_view::npos) {
+        const std::size_t from = r.at;
         Token t;
         const bool is_tag = !r.skip_declaration() && r.tag(t);
         if (r.at == from) {   // neither: '<' is text
-            more_tags = source.find('>', from) != std::string_view::npos;
             ++r.at;
             continue;
         }
