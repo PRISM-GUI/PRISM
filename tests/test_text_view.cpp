@@ -5,6 +5,7 @@
 
 #include <prism/text/view.hpp>
 
+#include <algorithm>
 #include <cctype>
 #include <string>
 #include <vector>
@@ -436,15 +437,19 @@ TEST_CASE("follow_tail keeps the bottom when phantom rows are above and at the e
     CHECK(view.content_h.raw() == doctest::Approx(21.f * (105 + 4)));
 }
 
-TEST_CASE("a removed row is drawn in the deleted colour") {
+TEST_CASE("a removed row is drawn on the deleted colour, its text muted") {
     PhantomRig r{true};
     r.phantoms({two_removed});
     render::DrawList dl;
     r.view.draw(dl, window, theme);
-    bool found = false;
-    for (const auto& c : dl.commands)
-        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "x") found = t->color == theme.line_deleted;
-    CHECK(found);
+    bool text = false, ground = false;
+    for (const auto& c : dl.commands) {
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "x") text = t->color == theme.text_muted;
+        if (auto* f = std::get_if<render::FilledRect>(&c); f)
+            ground = ground || (f->color.r == theme.line_deleted.r && f->color.a < 255);
+    }
+    CHECK(text);
+    CHECK(ground);
 }
 
 TEST_CASE("scrolled into the phantom rows after the last block, first and last drawn agree") {
@@ -502,4 +507,119 @@ TEST_CASE("line numbers skip phantom rows and a numbered block keeps its number"
         }
     CHECK(numbers == std::vector<std::string>{"1", "2", "3"});
     CHECK(two_y == doctest::Approx(view.caret_rect({1, 0}).origin.y.raw()));
+}
+
+namespace {
+struct FoldRig {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    FoldRig() { draw(); }
+    render::DrawList draw() {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        return dl;
+    }
+    core::Point at(float x, float y) { return {core::X{x}, core::Y{y}}; }
+};
+} // namespace
+
+TEST_CASE("folded blocks are not drawn: one row stands for them") {
+    FoldRig r;
+    r.doc.set_folds({{.first = 2, .count = 90, .label = "90 unchanged lines"}});
+    const auto dl = r.draw();
+    CHECK(draws_text(dl, "line 1"));
+    CHECK(draws_text(dl, "\u2026  90 unchanged lines"));
+    CHECK_FALSE(draws_text(dl, "line 2"));
+    CHECK_FALSE(draws_text(dl, "line 91"));
+    CHECK(draws_text(dl, "line 92"));
+    CHECK(r.view.content_h.raw() == doctest::Approx(11 * 21.f));
+    CHECK(r.view.caret_rect({92, 0}).origin.y.raw() == doctest::Approx(3 * 21.f));
+}
+
+TEST_CASE("a fold on the first or the last lines, and one over everything") {
+    FoldRig r;
+    r.doc.set_folds({{0, 50}, {60, 40}});
+    auto dl = r.draw();
+    CHECK(draws_text(dl, "\u2026  50 lines"));
+    CHECK(draws_text(dl, "line 50"));
+    r.view.scroll = core::DY{10000.f};
+    dl = r.draw();
+    CHECK(draws_text(dl, "line 59"));
+    CHECK(draws_text(dl, "\u2026  40 lines"));
+    CHECK(r.view.content_h.raw() == doctest::Approx(12 * 21.f));
+    r.doc.set_folds({{0, 100}});
+    dl = r.draw();
+    CHECK(r.view.content_h.raw() == doctest::Approx(21.f));
+    CHECK(draws_text(dl, "\u2026  100 lines"));
+    r.doc.set_folds({});
+    r.draw();
+    CHECK(r.view.content_h.raw() == doctest::Approx(100 * 21.f));
+}
+
+TEST_CASE("the row of a fold is found under the pointer, and is no place for a caret") {
+    FoldRig r;
+    r.doc.set_folds({{2, 90}});
+    r.draw();
+    CHECK(r.view.fold_row_at(r.at(5, 50)) == 2);
+    CHECK_FALSE(r.view.fold_row_at(r.at(5, 30)));
+    CHECK_FALSE(r.view.fold_row_at(r.at(5, 70)));
+    CHECK(r.view.hit(r.at(5, 50)) == Position{1, 6});
+    CHECK(r.view.step_lines({1, 0}, 1, 0.f) == Position{92, 0});
+    CHECK(r.view.step_lines({92, 0}, -1, 0.f) == Position{1, 0});
+}
+
+TEST_CASE("bringing a hidden line into sight opens its fold and no other") {
+    FoldRig r;
+    r.doc.set_folds({{2, 40}, {50, 40}});
+    r.draw();
+    r.view.reveal({60, 0});
+    REQUIRE(r.doc.folds().size() == 1);
+    CHECK(r.doc.folds()[0].first == 2);
+    CHECK(draws_text(r.draw(), "line 60"));
+}
+
+TEST_CASE("phantom rows: hidden in a fold, before its row on its first block, kept after it") {
+    FoldRig r;
+    r.doc.set_phantom_lines({{2, PhantomKind::removed, {"first"}, 0}, {10, PhantomKind::removed, {"inner"}, 0},
+                             {92, PhantomKind::removed, {"after"}, 0}});
+    r.doc.set_folds({{2, 90}});
+    const auto dl = r.draw();
+    CHECK(draws_text(dl, "first"));
+    CHECK_FALSE(draws_text(dl, "inner"));
+    CHECK(draws_text(dl, "after"));
+    CHECK(r.view.content_h.raw() == doctest::Approx(13 * 21.f));
+    CHECK(r.view.fold_row_at(r.at(5, 3 * 21.f + 5)) == 2);
+}
+
+TEST_CASE("an edit moves the folds after it and the view follows") {
+    FoldRig r;
+    r.doc.set_folds({{10, 80}});
+    r.draw();
+    r.doc.insert({0, 0}, "new\n");
+    auto dl = r.draw();
+    CHECK(r.doc.folds() == std::vector<Fold>{{11, 80}});
+    CHECK(r.view.content_h.raw() == doctest::Approx(22 * 21.f));
+    r.doc.insert({20, 0}, "x");   // inside: it opens
+    r.draw();
+    CHECK(r.doc.folds().empty());
+    CHECK(r.view.content_h.raw() == doctest::Approx(101 * 21.f));
+}
+
+TEST_CASE("the words changed in a line, and in a removed row, have a stronger ground") {
+    Document doc{"one two three"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_changed_words({{{0, 4}, {0, 7}}});
+    doc.set_phantom_lines({{.block = 0, .kind = PhantomKind::removed, .rows = {"one 2 three"}, .words = {{{4, 5}}}}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<core::Rect> grounds;
+    for (const auto& c : dl.commands)
+        if (auto* f = std::get_if<render::FilledRect>(&c)) grounds.push_back(f->rect);
+    const auto has = [&](float x, float w) {
+        return std::ranges::any_of(grounds, [&](const core::Rect& r) {
+            return r.origin.x.raw() == doctest::Approx(x) && r.extent.w.raw() == doctest::Approx(w);
+        });
+    };
+    CHECK(has(40.f, 30.f));   // "two"
+    CHECK(has(40.f, 10.f));   // "2"
 }

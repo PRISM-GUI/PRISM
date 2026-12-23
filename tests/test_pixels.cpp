@@ -1675,7 +1675,6 @@ void check_removed_phantom_row(float scale) {
     const float line_h = model.shown->caret_rect({1, 0}).extent.h.raw();
     INFO("scale " << scale);
     CHECK(after.origin.y.raw() - before.origin.y.raw() >= line_h - 1.f);
-    const Color red = classic_dark_theme().line_deleted;
     const int y0 = static_cast<int>(before.origin.y.raw() * static_cast<float>(s)) + s;
     const int y1 = static_cast<int>(after.origin.y.raw() * static_cast<float>(s)) - s;
     int reddish = 0;
@@ -1684,8 +1683,8 @@ void check_removed_phantom_row(float scale) {
             const auto* px = with.at(x, y);
             reddish += px[0] > px[1] + 10 && px[0] > px[2] + 10;
         }
-    CHECK(reddish > 0);
-    CHECK(pixels_near(with, red, 0, with.w, y0, y1, 90) > 0);
+    CHECK(reddish > with.w * (y1 - y0) / 2);   // the ground of the row
+    CHECK(pixels_near(with, classic_dark_theme().text_muted, 0, with.w, y0, y1, 90) > 0);   // its text
     int changed_above = 0;
     for (int y = 0; y < y0 - s; ++y)
         for (int x = 0; x < with.w; ++x) changed_above += with.differs(plain, x, y, 10);

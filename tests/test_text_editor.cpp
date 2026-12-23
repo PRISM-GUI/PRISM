@@ -1283,3 +1283,33 @@ TEST_CASE("copy of a selection across phantoms holds only real text") {
     r.key(keys::c, mods::ctrl);
     CHECK(r.clip.text == "one\ntwo\nthree");
 }
+
+TEST_CASE("arrows go over a fold; Backspace and Delete against it open it and remove nothing") {
+    Rig r{"a\nb\nc\nd\ne"};
+    r.doc.set_folds({{1, 3}});
+    r.draw();
+    r.ed.set_caret({0, 1});
+    r.key(keys::right);
+    CHECK(r.ed.caret() == Position{4, 0});
+    r.key(keys::up);
+    CHECK(r.ed.caret().block == 0);
+    CHECK(r.doc.folds().size() == 1);
+    r.ed.set_caret({4, 0});
+    r.key(keys::backspace);
+    CHECK(r.doc.folds().empty());
+    CHECK(r.doc.text() == "a\nb\nc\nd\ne");
+    r.doc.set_folds({{1, 3}});
+    r.ed.set_caret({0, 1});
+    r.key(keys::delete_);
+    CHECK(r.doc.folds().empty());
+    CHECK(r.doc.text() == "a\nb\nc\nd\ne");
+}
+
+TEST_CASE("a press on a fold's row opens it and leaves the caret") {
+    Rig r{"a\nb\nc\nd\ne"};
+    r.doc.set_folds({{1, 3}});
+    r.draw();
+    r.click(5.f, 30.f);
+    CHECK(r.doc.folds().empty());
+    CHECK(r.ed.caret() == Position{0, 0});
+}

@@ -147,6 +147,21 @@ std::vector<PhantomLine> shifted_phantom_lines(std::vector<PhantomLine> phantoms
     return phantoms;
 }
 
+// An edit inside a fold, or over one of its ends, opens it.
+std::vector<Fold> shifted_folds(std::vector<Fold> folds, std::size_t first, std::size_t removed, std::size_t inserted) {
+    std::erase_if(folds, [&](const Fold& f) { return f.first < first + removed && first < f.first + f.count; });
+    for (Fold& f : folds)
+        if (f.first >= first + removed) f.first = f.first - removed + inserted;
+    return folds;
+}
+
+std::vector<Range> shifted_words(std::vector<Range> words, std::size_t first, std::size_t removed, std::size_t inserted) {
+    std::erase_if(words, [&](const Range& r) { return r.begin.block >= first && r.begin.block < first + removed; });
+    for (Range& r : words)
+        if (r.begin.block >= first) r.begin.block = r.end.block = r.begin.block - removed + inserted;
+    return words;
+}
+
 // The survivor of a step once an edit (first, removed, inserted, survivor) lands inside it, or none
 // when the carried mark's line is gone, which starts a step of its own. A step names a survivor on
 // its several-block side only: after, when it replaced one block; before, when it left one.
@@ -168,6 +183,8 @@ std::optional<std::size_t> merged_survivor(std::size_t step_first, std::size_t s
 } // namespace
 
 void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor) {
+    folds_ = shifted_folds(std::move(folds_), first, removed, inserted);   // the views follow with the edit itself
+    changed_words_ = shifted_words(std::move(changed_words_), first, removed, inserted);
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
     const bool gutter_moved = gutter != gutter_marks_;
@@ -642,6 +659,61 @@ void Document::set_line_notes(std::vector<LineNote> notes) {
 void Document::set_phantom_lines(std::vector<PhantomLine> phantoms) {
     if (phantoms == phantom_lines_) return;
     phantom_lines_ = std::move(phantoms);
+    marks_changed_.emit();
+}
+
+void Document::set_folds(std::vector<Fold> folds) {
+    std::erase_if(folds, [&](const Fold& f) { return f.count == 0 || f.first >= size(); });
+    std::ranges::sort(folds, {}, &Fold::first);
+    std::vector<Fold> apart;
+    for (Fold& f : folds) {
+        f.count = std::min(f.count, size() - f.first);
+        if (!apart.empty() && f.first <= apart.back().first + apart.back().count) {
+            Fold& last = apart.back();
+            last.count = std::max(last.first + last.count, f.first + f.count) - last.first;
+            last.label.clear();   // it counted fewer
+        } else {
+            apart.push_back(std::move(f));
+        }
+    }
+    if (apart == folds_) return;
+    folds_ = std::move(apart);
+    folds_changed_.emit();
+    marks_changed_.emit();
+}
+
+const Fold* Document::fold_at(std::size_t block) const {
+    const auto after = std::ranges::upper_bound(folds_, block, {}, &Fold::first);
+    if (after == folds_.begin()) return nullptr;
+    const Fold& f = *std::prev(after);
+    return block < f.first + f.count ? &f : nullptr;
+}
+
+void Document::open_fold(std::size_t block) {
+    const Fold* f = fold_at(block);
+    if (!f) return;
+    folds_.erase(folds_.begin() + (f - folds_.data()));
+    folds_changed_.emit();
+    marks_changed_.emit();
+}
+
+std::optional<std::size_t> Document::shown_after(std::size_t block) const {
+    const Fold* f = fold_at(block + 1);
+    const std::size_t next = f ? f->first + f->count : block + 1;
+    return next < size() ? std::optional{next} : std::nullopt;
+}
+
+std::optional<std::size_t> Document::shown_before(std::size_t block) const {
+    if (block == 0) return std::nullopt;
+    const Fold* f = fold_at(block - 1);
+    if (!f) return block - 1;
+    return f->first > 0 ? std::optional{f->first - 1} : std::nullopt;
+}
+
+void Document::set_changed_words(std::vector<Range> words) {
+    std::ranges::sort(words, {}, &Range::begin);
+    if (words == changed_words_) return;
+    changed_words_ = std::move(words);
     marks_changed_.emit();
 }
 

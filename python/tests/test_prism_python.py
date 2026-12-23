@@ -6490,6 +6490,18 @@ def test_phantom_lines_follow_an_edit():
         assert m.doc.phantom_lines == [(2, "removed", ["gone"], 3)]
 
 
+def test_folds_and_changed_words():
+    m = _phantom_model()
+    with prism.headless(m):
+        m.doc.set_folds([(1, 1, "a line"), (2, 1, "")])
+        assert m.doc.folds == [(1, 2, "")]
+        m.doc.replace((0, 0), (0, 0), "zero\n")
+        assert m.doc.folds == [(2, 2, "")]
+        m.doc.set_changed_words([(0, 1, 3)])
+        m.doc.set_phantom_lines([(1, "removed", ["gone"], 3)], words={3: [(0, 1, 2), (9, 0, 1), (0, 2, 99)]})
+        assert m.doc.phantom_lines == [(1, "removed", ["gone"], 3)]
+
+
 def test_phantom_click_reports_the_word():
     """A press on a header word calls set_phantom_click(fn(tag, word)) with the word's text."""
 

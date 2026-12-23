@@ -517,12 +517,24 @@ static void bind_plot(nb::module_& m) {
         .def_prop_ro("line_changes_tinted", &BoundDocument::line_changes_tinted,
                      "Whether set_line_changes was given tint=True. Read as caret is.")
         .def("set_phantom_lines", &BoundDocument::set_phantom_lines, nb::arg("lines"),
+             nb::arg("words") = std::map<std::int64_t, std::vector<PyWord>>{},
              "Read-only rows shown above a block, outside the text (not selected or copied): "
              "[(block, kind, rows, tag)], block == the line count for after the last line, kind "
              "\"removed\" (one row per string: lines gone from the text) or \"header\" (the words of a "
              "heading row), tag an int of your choosing given back by set_phantom_click(). Edits move "
-             "them like gutter marks. Each call replaces all of them; an unknown kind raises "
+             "them like gutter marks. words, by tag: [(row, begin, end)], the bytes that changed in a "
+             "removed row, shown stronger. Each call replaces all of them; an unknown kind raises "
              "ValueError. Any thread: posted.")
+        .def("set_folds", &BoundDocument::set_folds, nb::arg("folds"),
+             "Lines not shown: [(first, count, label)], one row with the label standing for each (empty: "
+             "how many lines). A press on it opens it, as does a caret, a jump or an edit that goes "
+             "in; the arrow keys go over. Ranges that meet become one. Edits move them. Each call "
+             "replaces all of them. Any thread: posted.")
+        .def_prop_ro("folds", &BoundDocument::folds, "The folds now: without those opened since. A read.")
+        .def("set_changed_words", &BoundDocument::set_changed_words, nb::arg("words"),
+             "What changed within lines: [(block, begin, end)] in bytes, shown stronger than the tint of "
+             "set_line_changes. An edited line loses its own. Each call replaces all of them. Any "
+             "thread: posted.")
         .def_prop_ro("phantom_lines", &BoundDocument::phantom_lines,
                      "The phantom lines now, as set_phantom_lines gave them, after edits moved them. A read.")
         .def("set_phantom_click", &BoundDocument::set_phantom_click, nb::arg("fn"),

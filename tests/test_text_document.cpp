@@ -508,3 +508,31 @@ TEST_CASE("test_phantom_after_last_block") {
     doc.insert({doc.size() - 1, 1}, "\nz");
     CHECK(doc.phantom_lines()[0].block == doc.size());
 }
+
+TEST_CASE("folds that meet become one, and those outside the text go") {
+    Document d{"0\n1\n2\n3\n4\n5\n6\n7\n8\n9"};
+    d.set_folds({{5, 2, "b"}, {1, 2, "a"}, {3, 1}, {8, 50}, {40, 2}, {7, 0}});
+    CHECK(d.folds() == std::vector<Fold>{{1, 3}, {5, 2, "b"}, {8, 2}});
+    CHECK(d.fold_at(0) == nullptr);
+    CHECK(d.fold_at(3)->first == 1);
+    CHECK(d.fold_at(4) == nullptr);
+    CHECK(d.shown_after(0) == 4);
+    CHECK(d.shown_before(4) == 0);
+    CHECK_FALSE(d.shown_after(7));
+    int changes = 0;
+    auto c = d.on_folds_change().connect([&] { ++changes; });
+    d.open_fold(6);
+    d.open_fold(6);
+    CHECK(changes == 1);
+    CHECK(d.folds().size() == 2);
+}
+
+TEST_CASE("changed words move with their line, and go when it is edited") {
+    Document d{"a\nb\nc"};
+    d.set_changed_words({{{2, 0}, {2, 1}}, {{1, 0}, {1, 1}}});
+    d.insert({0, 0}, "new\n");
+    REQUIRE(d.changed_words().size() == 2);
+    CHECK(d.changed_words()[0] == Range{{2, 0}, {2, 1}});
+    d.insert({2, 0}, "x");
+    CHECK(d.changed_words() == std::vector<Range>{{{3, 0}, {3, 1}}});
+}

@@ -124,6 +124,8 @@ public:
     [[nodiscard]] core::Rect caret_rect(Position p);
     // The header word under p, when p is on a phantom header row (Document::set_phantom_lines).
     [[nodiscard]] std::optional<PhantomHit> phantom_at(core::Point p);
+    // The fold whose row is under p (Document::set_folds): its first block.
+    [[nodiscard]] std::optional<std::size_t> fold_row_at(core::Point p) const;
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
@@ -206,6 +208,8 @@ private:
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
     core::Connection language_;
+    core::Connection folds_;
+    bool folded_ = false;   // heights_ holds the 0 of a fold
     core::Connection paused_;
     core::Connection definitions_;   // highlighters_changed: a definition may have arrived for this language
 
@@ -241,6 +245,11 @@ private:
     float total_height() const;
     std::size_t block_at(float y) const;   // the block whose rows (phantoms included) hold y
     float phantom_line_h() const;
+    float shown_height(std::size_t i) const;   // before it is laid out; 0 in a fold
+    void follow_folds();
+    void draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const;
+    void draw_changed_words(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme,
+                            float dx) const;
     float phantom_left() const { return options_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text
     static constexpr float phantom_header_scale = 0.85f;   // header words: smaller than the text, so they read as a label
     float phantom_small() const { return phantom_header_scale * style_.size; }

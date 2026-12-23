@@ -6,6 +6,7 @@
 #include "runtime.hpp"
 #include "bound_handles.hpp"
 
+#include <map>
 #include <prism/core/enum_names.hpp>
 #include <prism/text/ansi.hpp>
 #include <prism/text/document.hpp>
@@ -74,16 +75,23 @@ using PyMark = std::tuple<std::size_t, std::size_t, std::size_t, std::string, st
 using PyLineChange = std::tuple<std::size_t, std::size_t, std::string>;
 constexpr std::array<std::string_view, 3> line_change_kinds{"added", "modified", "deleted"};
 
+using PyFold = std::tuple<std::size_t, std::size_t, std::string>;   // first, count, label
+using PyWord = std::tuple<std::size_t, std::size_t, std::size_t>;   // block or row, begin, end
 using PyPhantomLine = std::tuple<std::size_t, std::string, std::vector<std::string>, std::int64_t>;
 constexpr std::array<std::string_view, 2> phantom_kinds{"removed", "header"};
 
-inline std::vector<prism::text::PhantomLine> phantom_lines_from(const std::vector<PyPhantomLine>& given) {
+inline std::vector<prism::text::PhantomLine> phantom_lines_from(const std::vector<PyPhantomLine>& given,
+                                                                const std::map<std::int64_t, std::vector<PyWord>>& words) {
     std::vector<prism::text::PhantomLine> out;
     for (const auto& [block, name, rows, tag] : given) {
         const auto at = std::ranges::find(phantom_kinds, name);
         if (at == phantom_kinds.end())
             throw nb::value_error(("unknown phantom kind \"" + name + "\" (expected removed or header)").c_str());
-        out.push_back({block, static_cast<prism::text::PhantomKind>(at - phantom_kinds.begin()), rows, tag});
+        std::vector<std::vector<prism::text::Word>> changed(words.contains(tag) ? rows.size() : 0);
+        if (!changed.empty())
+            for (const auto& [row, begin, end] : words.at(tag))
+                if (row < rows.size() && begin < end && end <= rows[row].size()) changed[row].push_back({begin, end});
+        out.push_back({block, static_cast<prism::text::PhantomKind>(at - phantom_kinds.begin()), rows, tag, std::move(changed)});
     }
     return out;
 }
@@ -535,9 +543,9 @@ struct BoundDocument {
         return dispatch_sync_read<bool>([d] { return d->line_changes_tinted(); });
     }
     // Any thread: posted. Read-only rows shown above a block, moved by edits.
-    void set_phantom_lines(const std::vector<PyPhantomLine>& lines) {
+    void set_phantom_lines(const std::vector<PyPhantomLine>& lines, const std::map<std::int64_t, std::vector<PyWord>>& words) {
         auto* d = &bound();
-        auto converted = phantom_lines_from(lines);
+        auto converted = phantom_lines_from(lines, words);
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_phantom_lines(converted); });
     }
     std::vector<PyPhantomLine> phantom_lines() const {
@@ -548,6 +556,26 @@ struct BoundDocument {
                 out.emplace_back(p.block, std::string(phantom_kinds[static_cast<std::size_t>(p.kind)]), p.rows, p.tag);
             return out;
         });
+    }
+    void set_folds(const std::vector<PyFold>& folds) {
+        auto* d = &bound();
+        std::vector<prism::text::Fold> converted;
+        for (const auto& [first, count, label] : folds) converted.push_back({first, count, label});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_folds(converted); });
+    }
+    std::vector<PyFold> folds() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyFold>>([d] {
+            std::vector<PyFold> out;
+            for (const auto& f : d->folds()) out.emplace_back(f.first, f.count, f.label);
+            return out;
+        });
+    }
+    void set_changed_words(const std::vector<PyWord>& words) {
+        auto* d = &bound();
+        std::vector<prism::text::Range> converted;
+        for (const auto& [block, begin, end] : words) converted.push_back({{block, begin}, {block, end}});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_changed_words(converted); });
     }
     void set_phantom_click(nb::callable fn) {
         auto* d = &bound();

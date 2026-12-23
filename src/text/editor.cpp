@@ -111,12 +111,14 @@ Position Editor::clamp(Position p) const {
 Position Editor::next_char(Position p) const {
     const auto& t = doc_[p.block].text;
     if (p.byte < t.size()) return {p.block, ui::next_grapheme(t, p.byte)};
-    return p.block + 1 < doc_.size() ? Position{p.block + 1, 0} : p;
+    const auto next = doc_.shown_after(p.block);
+    return next ? Position{*next, 0} : p;
 }
 
 Position Editor::prev_char(Position p) const {
     if (p.byte > 0) return {p.block, ui::prev_grapheme(doc_[p.block].text, p.byte)};
-    return p.block > 0 ? Position{p.block - 1, doc_[p.block - 1].text.size()} : p;
+    const auto before = doc_.shown_before(p.block);
+    return before ? Position{*before, doc_[*before].text.size()} : p;
 }
 
 // The end of the next word: spaces skipped, then the word.
@@ -304,6 +306,12 @@ void Editor::erase(Range r) {
     show();
 }
 
+// Backspace and Delete against a fold open it: what goes must have been seen.
+void Editor::erase_beside(Range r) {
+    if (r.end.block > r.begin.block + 1) return doc_.open_fold(r.begin.block + 1);
+    erase(r);
+}
+
 void Editor::enter() {
     if (options_.rich && (doc_[caret_.block].kind == BlockKind::bullet || doc_[caret_.block].kind == BlockKind::ordered) &&
         doc_[caret_.block].text.empty()) {
@@ -385,11 +393,11 @@ bool Editor::key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
     case keys::backspace:
         if (options_.rich && !options_.read_only && leave_block()) return true;
         if (has_selection) erase(selection());
-        else erase({word ? prev_word(caret_) : prev_char(caret_), caret_});
+        else erase_beside({word ? prev_word(caret_) : prev_char(caret_), caret_});
         return true;
     case keys::delete_:
         if (has_selection) erase(selection());
-        else erase({caret_, word ? next_word(caret_) : next_char(caret_)});
+        else erase_beside({caret_, word ? next_word(caret_) : next_char(caret_)});
         return true;
     case keys::enter: if (options_.read_only) return false; enter(); return true;
     case keys::tab: if (!options_.tab_inserts) return false; indent(!shift); return true;
@@ -448,6 +456,10 @@ bool Editor::mouse_button(const input::MouseButton& b) {
     if (view.in_minimap(b.position)) {   // the minimap scrolls; the caret stays where it is
         view.minimap_press(b.position);
         dragging_map_ = true;
+        return true;
+    }
+    if (const auto fold = view.fold_row_at(b.position)) {
+        doc_.open_fold(*fold);
         return true;
     }
     if (doc_.phantom_click())

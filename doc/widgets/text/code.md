@@ -322,3 +322,29 @@ doc.set_line_changes([(2, 1, "added")], tint=True)
 doc.set_phantom_lines([(2, "removed", ["old line"], 1), (0, "header", ["Accept", "Reject"], 2)])
 doc.set_phantom_click(lambda tag, word: accept() if word == "Accept" else reject())
 ```
+
+`set_changed_words` marks what changed within a line, over its tint; a removed row has its own in
+`PhantomLine::words` (Python: `set_phantom_lines(lines, words={tag: [(row, begin, end)]})`). All in
+bytes.
+
+```python
+doc.set_changed_words([(2, 4, 7)])   # line, begin, end
+```
+
+## Hiding lines: folds
+
+`set_folds` hides ranges of lines; one row with a label stands for each. A diff hides what did not
+change with it. The line numbers of what is shown stay those of the file.
+
+```cpp
+doc.set_folds({{.first = 10, .count = 120, .label = "120 unchanged lines"}});
+```
+
+```python
+doc.set_folds([(10, 120, "120 unchanged lines")])
+```
+
+A press on the row opens it. So does whatever goes in: a caret set there, a jump, a search hit, an
+edit. The arrow keys go over it. Backspace and Delete against it open it and remove nothing. Copying a
+selection that goes over a fold copies the hidden lines too. `folds()` says which are left, and
+`on_folds_change` when one opened. The minimap shows the whole file.

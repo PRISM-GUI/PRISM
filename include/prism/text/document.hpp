@@ -147,6 +147,12 @@ struct LineNote {
     bool operator==(const LineNote&) const = default;
 };
 
+// Bytes [begin, end) of a line.
+struct Word {
+    std::size_t begin = 0, end = 0;
+    bool operator==(const Word&) const = default;
+};
+
 // Read-only rows drawn above a block (block == the block count: after the last one), outside the
 // text: no selection, no copy. A `removed` phantom shows lines gone from the text, one row each; a
 // `header` carries the words of a heading row. `tag` is the app's id, returned on a click.
@@ -156,7 +162,16 @@ struct PhantomLine {
     PhantomKind kind = PhantomKind::removed;
     std::vector<std::string> rows;
     std::int64_t tag = 0;
+    std::vector<std::vector<Word>> words{};   // of a removed row, what changed in it: shown stronger
     bool operator==(const PhantomLine&) const = default;
+};
+
+// Blocks [first, first + count) not shown: one row stands for them, with `label`. A press on it opens
+// them, as does a caret or a jump that goes in; the arrow keys go over.
+struct Fold {
+    std::size_t first = 0, count = 0;
+    std::string label{};   // empty: "12 lines"
+    bool operator==(const Fold&) const = default;
 };
 
 class Document;
@@ -381,6 +396,21 @@ public:
     void set_phantom_lines(std::vector<PhantomLine> phantoms);
     [[nodiscard]] const std::vector<PhantomLine>& phantom_lines() const { return phantom_lines_; }
 
+    // Hidden blocks, replacing those before; ranges that meet become one. Edits move them, and one
+    // inside a fold opens it. Opening one here or in the view fires on_folds_change.
+    void set_folds(std::vector<Fold> folds);
+    [[nodiscard]] const std::vector<Fold>& folds() const { return folds_; }
+    [[nodiscard]] const Fold* fold_at(std::size_t block) const;   // the one hiding it
+    void open_fold(std::size_t block);
+    // The shown block after or before this one; none at the end.
+    [[nodiscard]] std::optional<std::size_t> shown_after(std::size_t block) const;
+    [[nodiscard]] std::optional<std::size_t> shown_before(std::size_t block) const;
+    core::SenderHub<>& on_folds_change() { return folds_changed_; }
+
+    // What changed within lines, each range in one block: shown stronger than set_line_changes's tint.
+    void set_changed_words(std::vector<Range> words);
+    [[nodiscard]] const std::vector<Range>& changed_words() const { return changed_words_; }
+
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
     // Changed lines, drawn as bars in a gutter; views repaint through on_marks_change.
@@ -432,6 +462,9 @@ private:
     std::optional<std::size_t> paused_line_;
     std::vector<LineNote> line_notes_;
     std::vector<PhantomLine> phantom_lines_;
+    std::vector<Fold> folds_;   // by block, apart
+    std::vector<Range> changed_words_;   // by position
+    core::SenderHub<> folds_changed_;
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
     GutterClick gutter_click_{};

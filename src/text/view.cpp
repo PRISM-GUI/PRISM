@@ -31,6 +31,7 @@ constexpr std::size_t cache_cap = 4096;
 
 // Pale enough that the text on it keeps its contrast.
 constexpr std::uint8_t change_tint_alpha = 40;
+constexpr std::uint8_t word_tint_alpha = 90;   // over it, the words that changed
 // Where, down a line's height, an underline sits and a strike-through runs.
 constexpr float underline_at = 0.85f;
 constexpr float strike_at = 0.5f;
@@ -93,14 +94,28 @@ std::size_t phantom_row_count(const PhantomLine& p) {
 
 // simplify: the phantoms are scanned at each call; an app shows a few dozen at most. Upgrade to
 // a prefix table over the sorted blocks when a review shows thousands.
-std::size_t phantom_rows_before(const std::vector<PhantomLine>& phantoms, std::size_t block) {
-    return std::ranges::fold_left(phantoms, std::size_t{0}, [&](std::size_t n, const PhantomLine& p) {
-        return n + (p.block < block ? phantom_row_count(p) : 0);
+// The row of a fold counts as one, after the phantoms of its first block; those further in are hidden.
+bool inside_fold(const Document& doc, std::size_t block) {
+    const Fold* f = doc.fold_at(block);
+    return f && f->first != block;
+}
+
+const Fold* fold_row(const Document& doc, std::size_t block) {
+    const Fold* f = doc.fold_at(block);
+    return f && f->first == block ? f : nullptr;
+}
+
+std::size_t rows_before(const Document& doc, std::size_t block) {
+    const auto folds = std::ranges::lower_bound(doc.folds(), block, {}, &Fold::first) - doc.folds().begin();
+    return std::ranges::fold_left(doc.phantom_lines(), static_cast<std::size_t>(folds), [&](std::size_t n, const PhantomLine& p) {
+        return n + (p.block < block && !inside_fold(doc, p.block) ? phantom_row_count(p) : 0);
     });
 }
 
-std::size_t phantom_rows_on(const std::vector<PhantomLine>& phantoms, std::size_t block) {
-    return std::ranges::fold_left(phantoms, std::size_t{0}, [&](std::size_t n, const PhantomLine& p) {
+std::size_t rows_on(const Document& doc, std::size_t block) {
+    if (inside_fold(doc, block)) return 0;
+    return std::ranges::fold_left(doc.phantom_lines(), std::size_t{fold_row(doc, block) ? 1u : 0u},
+                                  [&](std::size_t n, const PhantomLine& p) {
         return n + (p.block == block ? phantom_row_count(p) : 0);
     });
 }
@@ -111,9 +126,10 @@ struct PhantomRow {
     std::size_t row;
 };
 
-std::vector<PhantomRow> phantom_rows_at(const std::vector<PhantomLine>& phantoms, std::size_t block) {
+std::vector<PhantomRow> phantom_rows_at(const Document& doc, std::size_t block) {
     std::vector<PhantomRow> rows;
-    for (const PhantomLine& p : phantoms)
+    if (inside_fold(doc, block)) return rows;
+    for (const PhantomLine& p : doc.phantom_lines())
         if (p.block == block)
             for (std::size_t r = 0; r < phantom_row_count(p); ++r) rows.push_back({&p, r});
     return rows;
@@ -125,12 +141,11 @@ constexpr std::string_view header_separator = "  \u00b7  ";
 float View::phantom_line_h() const { return ui::line_height(style_.measurer, style_.size, style_.family); }
 
 float View::block_top(std::size_t i) const {
-    const auto& phantoms = doc_.phantom_lines();
-    return heights_.prefix(i).height + phantom_line_h() * static_cast<float>(phantom_rows_before(phantoms, i));
+    return heights_.prefix(i).height + phantom_line_h() * static_cast<float>(rows_before(doc_, i));
 }
 
 float View::text_top(std::size_t i) const {
-    return block_top(i) + phantom_line_h() * static_cast<float>(phantom_rows_on(doc_.phantom_lines(), i));
+    return block_top(i) + phantom_line_h() * static_cast<float>(rows_on(doc_, i));
 }
 
 float View::total_height() const { return text_top(doc_.size()); }
@@ -150,6 +165,7 @@ View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
     follow_ = doc_.on_change().connect([this](const Change& c) { follow(c); });
     paused_ = doc_.on_paused_reveal().connect([this](std::size_t block) { reveal_centred({block, 0}); });
     language_ = doc_.on_language_change().connect([this] { follow_language(); });
+    folds_ = doc_.on_folds_change().connect([this] { follow_folds(); });
     definitions_ = highlighters_changed().connect([this] { follow_language(); });
 }
 
@@ -179,10 +195,24 @@ float View::estimate(const Block& b) const {
     return lines * line * scale + gap;
 }
 
+float View::shown_height(std::size_t i) const { return doc_.fold_at(i) ? 0.f : estimate(doc_[i]); }
+
+// Heights of 0 where a fold hides, and none elsewhere.
+// simplify: a pass over the whole document, and with folds at every edit; upgrade: the ranges that
+// changed only, when a file of 100 000 lines is folded and typed in.
+void View::follow_folds() {
+    folded_ = !doc_.folds().empty();
+    for (std::size_t i = 0; i < doc_.size(); ++i) {
+        const bool hidden = doc_.fold_at(i) != nullptr;
+        if (hidden != (heights_[i] == 0.f)) heights_.modify(i, [&](float& h) { h = shown_height(i); });
+    }
+}
+
 void View::reset_heights() {
+    folded_ = !doc_.folds().empty();
     std::vector<float> all;
     all.reserve(doc_.size());
-    for (std::size_t i = 0; i < doc_.size(); ++i) all.push_back(estimate(doc_[i]));
+    for (std::size_t i = 0; i < doc_.size(); ++i) all.push_back(shown_height(i));
     heights_.clear();
     heights_.insert(0, all.begin(), all.end());
 }
@@ -202,8 +232,9 @@ void View::follow(const Change& c) {
     const Tail tail = options_.follow_tail ? tail_before(c) : Tail{};
     heights_.erase(c.first, c.first + c.removed);
     std::vector<float> fresh;
-    for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(estimate(doc_[i]));
+    for (std::size_t i = c.first; i < c.first + c.inserted; ++i) fresh.push_back(shown_height(i));
     heights_.insert(c.first, fresh.begin(), fresh.end());
+    if (folded_) follow_folds();   // the edit may have opened one
     if (options_.follow_tail) {
         scroll = DY{tail_scroll(tail.removed, std::accumulate(fresh.begin(), fresh.end(), 0.f), tail.at_end)};
         pin_ = pin_ || tail.at_end;
@@ -265,7 +296,7 @@ const BlockLayout& View::layout(std::size_t i) {
                 if (!line.runs.empty())
                     widest_ = std::max(widest_, it->second.indent + line.runs.back().x + line.runs.back().width);
     }
-    if (heights_[i] != it->second.height) heights_.modify(i, [&](float& h) { h = it->second.height; });
+    if (heights_[i] != it->second.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = it->second.height; });
     return it->second;
 }
 
@@ -326,6 +357,11 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         draw_phantoms(dl, i, pad + y - scroll.raw(), width, theme, dx);
         y = text_top(i);
         if (i == doc_.size()) break;
+        if (const Fold* f = doc_.fold_at(i)) {
+            if (f->first == i) draw_fold(dl, *f, pad + y - phantom_line_h() - scroll.raw(), width, theme, dx);
+            i = f->first + f->count - 1;
+            continue;
+        }
         const BlockLayout& l = layout(i);
         draw_block(dl, i, l, pad + y - scroll.raw(), width, theme, dx);
         drawn.emplace_back(i, pad + y - scroll.raw());
@@ -530,6 +566,13 @@ std::optional<render::Color> View::change_tint(std::size_t i, const ui::Theme& t
     return std::nullopt;
 }
 
+void View::draw_changed_words(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
+                              const ui::Theme& theme, float dx) const {
+    const auto words = highlights_on(doc_.changed_words(), i);
+    const render::Color green = theme.line_added;
+    for (const Range& word : words) draw_range(dl, i, l, top, word, render::Color::rgba(green.r, green.g, green.b, word_tint_alpha), false, dx);
+}
+
 std::vector<float> View::header_starts(const PhantomLine& header) const {
     const float size = phantom_small();
     const float gap = ui::text_width(style_.measurer, header_separator, size, render::FontRole::Ui);
@@ -550,9 +593,14 @@ void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::siz
         const render::Color red = theme.line_deleted;
         dl.filled_rect(Rect{Point{X{0.f}, Y{y}}, Size{Width{width}, Height{h}}}, render::Color::rgba(red.r, red.g, red.b, change_tint_alpha));
         const std::string& text = p.rows[row];
-        dl.text(text, Point{X{left}, Y{y}}, style_.size, red, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
-        const float w = ui::text_width(style_.measurer, text, style_.size, style_.family);
-        dl.filled_rect(Rect{Point{X{left}, Y{y + strike_at * h}}, Size{Width{w}, Height{1.f}}}, red);
+        const auto x_of = [&](std::size_t byte) {
+            return left + ui::text_width(style_.measurer, std::string_view(text).substr(0, byte), style_.size, style_.family);
+        };
+        if (row < p.words.size())
+            for (const Word& w : p.words[row])
+                dl.filled_rect(Rect{Point{X{x_of(w.begin)}, Y{y}}, Size{Width{x_of(w.end) - x_of(w.begin)}, Height{h}}},
+                               render::Color::rgba(red.r, red.g, red.b, word_tint_alpha));
+        dl.text(text, Point{X{left}, Y{y}}, style_.size, theme.text_muted, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
         return;
     }
     const float size = phantom_small();
@@ -571,7 +619,7 @@ void View::draw_phantom_row(render::DrawList& dl, const PhantomLine& p, std::siz
 // The rows above block i, clipped at the text column's right edge (no wrapping).
 void View::draw_phantoms(render::DrawList& dl, std::size_t i, float top, float width, const ui::Theme& theme,
                          float dx) const {
-    const auto rows = phantom_rows_at(doc_.phantom_lines(), i);
+    const auto rows = phantom_rows_at(doc_, i);
     if (rows.empty()) return;
     const float h = phantom_line_h();
     const float column = options_.padding + gutter_ + dx;
@@ -581,10 +629,28 @@ void View::draw_phantoms(render::DrawList& dl, std::size_t i, float top, float w
     dl.clip_pop();
 }
 
+void View::draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const {
+    const float h = phantom_line_h(), size = phantom_small(), left = options_.padding + gutter_ + dx;
+    dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{h}}}, theme.gutter);
+    const std::string label = f.label.empty() ? std::to_string(f.count) + (f.count == 1 ? " line" : " lines") : f.label;
+    const float text_y = top + 0.5f * (h - ui::line_height(style_.measurer, size, render::FontRole::Ui));
+    dl.text("\u2026  " + label, Point{X{left}, Y{text_y}}, size, theme.text_muted, 0.f, render::TextAnchor::TopLeft,
+            render::FontStyle{render::FontRole::Ui});
+}
+
+std::optional<std::size_t> View::fold_row_at(Point p) const {
+    const float y = p.y.raw() - options_.padding + scroll.raw();
+    if (y < 0.f) return std::nullopt;
+    const std::size_t i = block_at(y);
+    const Fold* f = fold_row(doc_, i);
+    if (!f || y < text_top(i) - phantom_line_h() || y >= text_top(i)) return std::nullopt;
+    return f->first;
+}
+
 std::optional<PhantomHit> View::phantom_at(Point p) {
     const float y = p.y.raw() - options_.padding + scroll.raw();
     const std::size_t i = block_at(y);
-    const auto rows = phantom_rows_at(doc_.phantom_lines(), i);
+    const auto rows = phantom_rows_at(doc_, i);
     const float row = (y - block_top(i)) / phantom_line_h();
     if (row < 0.f || row >= static_cast<float>(rows.size())) return std::nullopt;
     const PhantomRow& at = rows[static_cast<std::size_t>(row)];
@@ -617,6 +683,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{l.height}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, *tint);
+    draw_changed_words(dl, i, l, top, theme, dx);
     if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, theme.divider);
     if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
     if (l.header_rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + l.height - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
@@ -752,7 +819,10 @@ Position View::hit(Point p) {
     const float pad = options_.padding;
     const float y = std::max(0.f, p.y.raw() - pad + scroll.raw());
     const std::size_t i = block_at(y);
-    if (i >= doc_.size()) return doc_.end();
+    if (i >= doc_.size() || doc_.fold_at(i)) {   // below the text, or on a fold's row: the text beside it
+        if (const auto before = doc_.shown_before(std::min(i, doc_.size()))) return {*before, doc_[*before].text.size()};
+        return {doc_.shown_after(i).value_or(0), 0};
+    }
     if (y < text_top(i)) return {i, 0};
     const BlockLayout& l = layout(i);
     const float local = y - text_top(i);
@@ -781,12 +851,12 @@ Position View::step_lines(Position from, int lines, float x) {
     std::size_t k = line_of(layout(block), from.byte);
     for (; lines > 0; --lines) {
         if (k + 1 < layout(block).lines.size()) ++k;
-        else if (block + 1 < doc_.size()) { ++block; k = 0; }
+        else if (const auto next = doc_.shown_after(block)) { block = *next; k = 0; }
         else return {block, doc_[block].text.size()};
     }
     for (; lines < 0; ++lines) {
         if (k > 0) --k;
-        else if (block > 0) { --block; k = layout(block).lines.size() - 1; }
+        else if (const auto before = doc_.shown_before(block)) { block = *before; k = layout(block).lines.size() - 1; }
         else return {0, 0};
     }
     return {block, text::byte_at(doc_[block], layout(block).lines[k], x, style_)};
@@ -902,6 +972,7 @@ void View::clamp_sideways() {
 }
 
 void View::reveal(Position p) {
+    doc_.open_fold(p.block);
     if (viewport_h.raw() <= 0.f) {   // not drawn yet: the first draw brings it into sight
         reveal_at_draw_ = Pending{p};
         return;
@@ -935,6 +1006,7 @@ void View::reveal_centred(Position p) {
 }
 
 void View::show_jump(Position p) {
+    doc_.open_fold(p.block);
     glow_ = Glow{p.block};
     if (viewport_h.raw() <= 0.f) reveal_at_draw_ = Pending{p, true};
     else centre(p);

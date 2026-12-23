@@ -195,6 +195,7 @@ private:
     bool drag_link(core::Point at);                      // past the slop the press becomes a selection
     void type(std::string_view text);
     void erase(Range r);
+    void erase_beside(Range r);
     void enter();
     void indent(bool more);
     bool copy(const ui::Clipboard* clipboard) const;
