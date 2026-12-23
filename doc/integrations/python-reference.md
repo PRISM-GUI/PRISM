@@ -335,8 +335,9 @@ the ids (those of `link()` too). `style` is `"solid"`, `"dashed"` or `"thick"`; 
 `"arrow"`, `"triangle"`, `"diamond"`, `"open_diamond"` or `"none"` (uses, extends, owns, has);
 `emphasis` is `"normal"`, `"flagged"` or `"muted"`, also in `add()`, `set_card_emphasis(card, e)`
 and `set_link_emphasis(link, e)`. An unknown string raises `ValueError` naming the allowed ones.
-`add_group(title, parent=0)` returns a group id; cards added with `group=id` are framed
-together, and groups nest. `set_direction("left_to_right" | "top_to_bottom")` sets the way
+`add_group(title, parent=0, direction=None)` returns a group id; cards added with `group=id` are framed
+together, and groups nest; a `direction` is the way that group alone runs. `connect(..., span=2)` puts the
+target two ranks further, and `style="hidden"` makes a link that only `tidy()` sees. `set_direction("left_to_right" | "top_to_bottom")` sets the way
 `tidy()` lays the cards out. `on_link_click(callback)` calls `callback(link_id)` when a link
 or its label is clicked, and `selected_link()` returns that id (`None` when none). `selected_card()`
 returns the id of the card last clicked (`None` when none); a click on the background clears both.

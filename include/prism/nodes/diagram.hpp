@@ -33,18 +33,20 @@ struct CardOptions {
 };
 
 using LinkId = std::uint32_t;
-enum class LinkStyle { solid, dashed, thick };
+enum class LinkStyle { solid, dashed, thick, hidden };   // hidden: not drawn nor clicked, tidy alone counts it
 enum class LinkHead { arrow, triangle, diamond, open_diamond, none };   // uses, extends, owns, has
 struct LinkOptions {
     std::string label{};
     LinkStyle style = LinkStyle::solid;
     LinkHead head = LinkHead::arrow;
+    int span = 1;   // tidy puts the target at least this many columns (rows, top to bottom) after the source
     Emphasis emphasis = Emphasis::normal;
 };
 
 struct GroupRecord {
     std::string title;
     GroupId parent;
+    std::optional<TidyDirection> direction{};   // nothing: as its parent's, or the diagram's
 };
 
 // One link of a Diagram. `by_link`: made by link() (at most one per pair), not connect().
@@ -72,7 +74,8 @@ public:
     // A framed set of cards, titled, that tidy keeps together as one block. `parent`: a group it
     // nests in (0, or an unknown id: top level). A group with no cards draws nothing and takes no room.
     // (The painter relies on a parent's id being lower than its child's: ids count up.)
-    GroupId add_group(std::string title, GroupId parent = 0);
+    // `direction`: the way tidy lays out what is directly inside; without it, as what holds the group.
+    GroupId add_group(std::string title, GroupId parent = 0, std::optional<TidyDirection> direction = {});
     // `from` calls, uses, extends... `to`: the link runs from the right edge of `from` to the left
     // edge of `to`, with an arrowhead at `to`, so a link back to a card on its left shows its
     // direction. It is drawn thicker as its weight grows. Linking the same pair again sets its
@@ -144,6 +147,9 @@ private:
     Graph& graph() { return graph_; }
     const std::vector<LinkRecord>& links() const { return links_; }
     const std::map<GroupId, GroupRecord>& groups() const { return groups_; }
+    // The way the innermost group that holds both cards runs: the edges their links leave and enter.
+    TidyDirection direction_between(CardId from, CardId to) const;
+    std::vector<GroupId> groups_around(CardId id) const;   // innermost first
     std::vector<TidyLink> tidy_links() const;
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void add_step(SequenceStep step);

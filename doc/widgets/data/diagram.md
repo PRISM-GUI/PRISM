@@ -134,6 +134,10 @@ no card moves and no tidy runs.
 that group are framed together under the title. `tidy()` keeps a group together as one block, and a
 group may nest in another through `parent`. A group with no cards draws nothing.
 
+`add_group(title, parent, TidyDirection::left_to_right)` gives a group its own direction: what is directly
+inside runs that way, and so do the links between its cards. Without one, a group runs as what holds it.
+A row of steps in a top-to-bottom diagram is a left-to-right group.
+
 Nested groups are drawn as nested frames: the inner frame lies inside the outer one, below its title.
 
 A title wider than the cards widens its frame to the right so it is never cut. Tidy does not know
@@ -145,6 +149,15 @@ blocks sit side by side.
 `set_direction(TidyDirection::top_to_bottom)` puts callees below their callers at the next `tidy()`,
 and links leave a card's bottom edge and enter the target's top edge (`left_to_right` is the
 default). Class and dependency diagrams usually read better top to bottom.
+
+## Ranks
+
+`tidy()` puts a card one rank (a column, or a row from top to bottom) after the last card that links to it.
+Two options of `connect` move it:
+
+- `LinkOptions::span`: the target goes at least that many ranks after the source. With it, two cards at
+  different depths come to one rank.
+- `LinkStyle::hidden`: a link that is not drawn, and that a click does not find. It only puts its target after its source.
 
 ## Sequence diagrams
 

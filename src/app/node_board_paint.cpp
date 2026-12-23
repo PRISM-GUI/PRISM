@@ -181,9 +181,13 @@ std::size_t parallel_rank(const std::vector<nodes::LinkRecord>& kept, std::size_
 
 constexpr float route_margin = 12.f;   // how far a link stays from a card it goes round, at zoom 1
 
-// The rects of every card but the two a link joins: what its route goes round.
-std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& rects, nodes::NodeId from, nodes::NodeId to) {
+// What a link's route goes round: every card but the two it joins, and the frames of the groups neither is in.
+std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& rects, const std::map<nodes::GroupId, core::Rect>& frames,
+                                   const nodes::Diagram& diagram, nodes::NodeId from, nodes::NodeId to) {
     std::vector<core::Rect> out;
+    const auto around_from = nodes::DiagramBoard::groups_around(diagram, from), around_to = nodes::DiagramBoard::groups_around(diagram, to);
+    for (const auto& [id, frame] : frames)
+        if (!std::ranges::contains(around_from, id) && !std::ranges::contains(around_to, id)) out.push_back(frame);
     for (const auto& [id, r] : rects)
         if (id != from && id != to) out.push_back(r);
     return out;
@@ -207,32 +211,34 @@ core::Point onto_shape(core::Point at, const core::Rect& r, ui::NodeShape shape,
 }
 
 // Where each link of a diagram runs: from its source card's right edge to its target's left edge
-// (bottom to top when top_to_bottom), spread along each edge as `spread` says, round the other cards
+// (bottom to top when they run top to bottom: `axis_of` says, link by link), spread along each edge as `spread` says, round the other cards
 // (routed_wire). A link to a card with no rect, or one that goes back (loop_runs), is left out.
 // simplify: every link ranks against its card's other links and is routed against every card on
 // every paint (and every link click), O(links * (links + cards)) with a list of the other cards
 // per link; a call graph of tens of cards is nothing, but hundreds want the ends and routes kept
 // until the cards move.
 std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects, nodes::WireAxis axis, float scale,
-                               const auto& shape_of) {
+                               const std::map<nodes::NodeId, core::Rect>& rects, const std::map<nodes::GroupId, core::Rect>& frames,
+                               const nodes::Diagram& diagram, const auto& axis_of, float scale) {
+    const auto shape_of = [&](nodes::NodeId id) { return diagram.card(id).shape; };
     std::vector<nodes::LinkRecord> kept;
     std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
-        return rects.contains(l.from) && rects.contains(l.to) && !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis);
+        return rects.contains(l.from) && rects.contains(l.to) && !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis_of(l));
     });
     std::vector<LinkRun> out;
     std::vector<core::Rect> taken;   // the lanes of the links routed so far: the next one runs beside them
     for (std::size_t i = 0; i < kept.size(); ++i) {
         const auto& l = kept[i];
-        const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from; };
-        const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to; };
+        const nodes::WireAxis axis = axis_of(l);
+        const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from && axis_of(x) == axis; };
+        const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to && axis_of(x) == axis; };
         const auto target_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.to), axis); };
         const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
         const core::Point from = onto_shape(on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
                                             rects.at(l.from), shape_of(l.from), scale);
         const core::Point to = onto_shape(on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)),
                                           rects.at(l.to), shape_of(l.to), scale);
-        const auto around = in_the_way(rects, l.from, l.to);
+        const auto around = in_the_way(rects, frames, diagram, l.from, l.to);
         auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken, nodes::min_reach * scale);
         taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
         out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
@@ -501,9 +507,9 @@ void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float sc
 
 constexpr float loop_gap = 16.f;   // from a card to a loop's lane, at zoom 1
 
-// The links that go back, and those of connect() from a card to itself (link() keeps a recursion undrawn).
+// Of the links that run along `axis`: those that go back, and those of connect() from a card to itself (link() keeps a recursion undrawn).
 std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, const std::map<nodes::NodeId, core::Rect>& rects,
-                               nodes::WireAxis axis, float scale, const ui::TextMeasurer* measurer) {
+                               nodes::WireAxis axis, const auto& axis_of, float scale, const ui::TextMeasurer* measurer) {
     std::vector<core::Rect> cards;
     std::map<nodes::NodeId, std::size_t> place;
     for (const auto& [id, r] : rects) {
@@ -514,7 +520,7 @@ std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, cons
     std::vector<nodes::BackLink> loops;
     for (const auto& l : links) {
         if (!rects.contains(l.from) || !rects.contains(l.to) || (l.by_link && l.from == l.to)) continue;
-        if (!nodes::goes_back(rects.at(l.from), rects.at(l.to), axis)) continue;
+        if (axis_of(l) != axis || !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis)) continue;
         const auto size = label_size(l.opt.label, scale, measurer);
         const float room = l.opt.label.empty() ? 0.f : axis == nodes::WireAxis::vertical ? size.w.raw() : size.h.raw();
         kept.push_back(l);
@@ -539,31 +545,6 @@ std::vector<LinkRun> message_runs(const SequenceShape& shape, const nodes::Diagr
     return out;
 }
 
-// The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
-std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
-    const auto* measurer = parts.tree->theme().measurer;
-    if (parts.diagram->sequence()) {
-        auto out = message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
-        place_labels(out, {}, scale, measurer);
-        return out;
-    }
-    std::map<nodes::NodeId, core::Rect> rects;
-    for (const auto& [id, card] : parts.cards)
-        if (const auto r = rect_of(card)) rects.emplace(id, *r);
-    const auto& links = nodes::DiagramBoard::links(*parts.diagram);
-    const auto axis = nodes::DiagramBoard::direction(*parts.diagram) == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical
-                                                                                                         : nodes::WireAxis::horizontal;
-    auto out = link_ends(links, rects, axis, scale, [&](nodes::NodeId id) { return parts.diagram->card(id).shape; });
-    std::ranges::move(loop_runs(links, rects, axis, scale, measurer), std::back_inserter(out));
-    std::vector<core::Rect> cards;
-    std::ranges::copy(rects | std::views::values, std::back_inserter(cards));
-    place_labels(out, cards, scale, measurer);
-    return out;
-}
-
-constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
-constexpr float group_border_alpha = 0.35f;
-constexpr float group_radius = 8.f;
 constexpr float group_title_size = 12.f;
 constexpr float group_title_inset = 8.f;
 
@@ -602,6 +583,37 @@ std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, c
     }
     return out;
 }
+
+// The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
+std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+    const auto* measurer = parts.tree->theme().measurer;
+    if (parts.diagram->sequence()) {
+        auto out = message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
+        place_labels(out, {}, scale, measurer);
+        return out;
+    }
+    std::map<nodes::NodeId, core::Rect> rects;
+    for (const auto& [id, card] : parts.cards)
+        if (const auto r = rect_of(card)) rects.emplace(id, *r);
+    std::vector<nodes::LinkRecord> links;
+    std::ranges::copy_if(nodes::DiagramBoard::links(*parts.diagram), std::back_inserter(links),
+                         [](const nodes::LinkRecord& l) { return l.opt.style != nodes::LinkStyle::hidden; });
+    const auto axis_of = [&](const nodes::LinkRecord& l) {
+        const auto direction = nodes::DiagramBoard::direction_between(*parts.diagram, l.from, l.to);
+        return direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal;
+    };
+    auto out = link_ends(links, rects, group_frames(parts, rect_of, scale, measurer), *parts.diagram, axis_of, scale);
+    for (const auto axis : {nodes::WireAxis::horizontal, nodes::WireAxis::vertical})
+        std::ranges::move(loop_runs(links, rects, axis, axis_of, scale, measurer), std::back_inserter(out));
+    std::vector<core::Rect> cards;
+    std::ranges::copy(rects | std::views::values, std::back_inserter(cards));
+    place_labels(out, cards, scale, measurer);
+    return out;
+}
+
+constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
+constexpr float group_border_alpha = 0.35f;
+constexpr float group_radius = 8.f;
 
 void draw_group_frames(render::DrawList& dl, const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::Theme& t) {
     for (const auto& [id, frame] : frames) {

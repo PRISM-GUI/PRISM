@@ -24,7 +24,8 @@ E parse(const char* what, const std::pair<std::string_view, E> (&table)[N], cons
 inline constexpr std::pair<std::string_view, Emphasis> emphases[] = {
     {"normal", Emphasis::normal}, {"flagged", Emphasis::flagged}, {"muted", Emphasis::muted}};
 inline constexpr std::pair<std::string_view, LinkStyle> styles[] = {
-    {"solid", LinkStyle::solid}, {"dashed", LinkStyle::dashed}, {"thick", LinkStyle::thick}};
+    {"solid", LinkStyle::solid}, {"dashed", LinkStyle::dashed}, {"thick", LinkStyle::thick},
+    {"hidden", LinkStyle::hidden}};
 inline constexpr std::pair<std::string_view, LinkHead> heads[] = {
     {"arrow", LinkHead::arrow}, {"triangle", LinkHead::triangle}, {"diamond", LinkHead::diamond},
     {"open_diamond", LinkHead::open_diamond}, {"none", LinkHead::none}};
@@ -94,10 +95,10 @@ struct PyDiagram {
     }
 
     prism::nodes::LinkId connect(prism::nodes::CardId from, prism::nodes::CardId to, std::string label,
-                                 const std::string& style, const std::string& head, const std::string& emphasis) {
+                                 const std::string& style, const std::string& head, const std::string& emphasis, int span) {
         auto d = &state->diagram;
         const prism::nodes::LinkOptions opt{.label = std::move(label), .style = diagram_names::style(style),
-                                            .head = diagram_names::head(head),
+                                            .head = diagram_names::head(head), .span = span,
                                             .emphasis = diagram_names::emphasis(emphasis)};
         return dispatch_sync_read<prism::nodes::LinkId>([=] { return d->connect(from, to, opt); });
     }
@@ -107,9 +108,10 @@ struct PyDiagram {
         return dispatch_sync_read<std::vector<prism::nodes::LinkId>>([=] { return d->links_between(from, to); });
     }
 
-    prism::nodes::GroupId add_group(std::string title, prism::nodes::GroupId parent) {
+    prism::nodes::GroupId add_group(std::string title, prism::nodes::GroupId parent, const std::optional<std::string>& direction) {
         auto d = &state->diagram;
-        return dispatch_sync_read<prism::nodes::GroupId>([=, title = std::move(title)] { return d->add_group(title, parent); });
+        const auto way = direction ? std::optional{diagram_names::direction(*direction)} : std::nullopt;
+        return dispatch_sync_read<prism::nodes::GroupId>([=, title = std::move(title)] { return d->add_group(title, parent, way); });
     }
 
     void note(std::string text, prism::nodes::CardId from, std::optional<prism::nodes::CardId> to, const std::string& side) {

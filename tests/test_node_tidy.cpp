@@ -547,3 +547,36 @@ TEST_CASE("groups lay out top to bottom too, and an unknown group id is no group
     CHECK(y_of(laid, 1) < y_of(laid, 2));
     CHECK(y_of(laid, 2) < y_of(laid, 3));
 }
+
+TEST_CASE("a group runs its own way inside a diagram that runs the other, and one inside it follows it") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}, {3, 4}, {4, 5}};
+    input.group_of = {{2, 1}, {3, 2}, {4, 2}};
+    input.parent_of = {{1, 0}, {2, 1}};
+    input.direction = TidyDirection::top_to_bottom;
+    input.direction_of = {{1, TidyDirection::left_to_right}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 2) + CARD_W < x_of(laid, 3));   // in the group: a row
+    CHECK(x_of(laid, 3) + CARD_W < x_of(laid, 4));   // and in the group inside it
+    CHECK(y_of(laid, 3) == Approx(y_of(laid, 4)));
+    const Box group = box_of(laid, {2, 3, 4});
+    CHECK(box_of(laid, {1}).y1 + group_padding + group_title_band <= group.y0);   // around it: a column, clear of the frame
+    CHECK(group.y1 + group_padding <= box_of(laid, {5}).y0);
+}
+
+TEST_CASE("a link's span puts its target further, and lines up cards of different depths") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 3}, {1, 4}};
+    CHECK(x_of(tidy_layout(input), 4) == Approx(x_of(tidy_layout(input), 2)));
+    input.links[2].span = 2;
+    CHECK(x_of(tidy_layout(input), 4) == Approx(x_of(tidy_layout(input), 3)));
+    input.links[2].span = -3;   // no less than one
+    CHECK(x_of(tidy_layout(input), 4) == Approx(x_of(tidy_layout(input), 2)));
+}
+
+TEST_CASE("a span in a cycle ends, and holds for the link that is turned around") {
+    TidyInput input = five_cards();
+    input.links = {{1, 2}, {2, 1, 1, 3}};
+    const auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 2) >= x_of(laid, 1) + 3 * 80.f);
+}

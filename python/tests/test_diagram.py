@@ -393,3 +393,21 @@ def test_a_sequence_diagram_draws_its_messages_notes_and_frames():
 
     texts = prism._texts(Board())
     assert {"User", "loop", "one", "two", "think", "else", "both"} <= set(texts)
+
+
+def test_a_group_has_its_own_direction_and_a_hidden_link_only_moves_cards():
+    board, diagram, ids = calls()
+    row = diagram.add_group("row", direction="left_to_right")
+    a = diagram.add(title="a", group=row)
+    b = diagram.add(title="b", group=row)
+    diagram.connect(a, b)
+    diagram.connect(ids["main"], ids["parse"], style="hidden", span=2)
+    diagram.connect(ids["main"], ids["run"])
+    diagram.set_direction("top_to_bottom")
+    diagram.tidy()
+    prism._settle(board)
+    at = diagram.position
+    assert at(a)[0] < at(b)[0] and at(a)[1] == at(b)[1]
+    assert at(ids["parse"])[1] > at(ids["run"])[1] > at(ids["main"])[1]
+    with pytest.raises(ValueError):
+        diagram.add_group("x", direction="sideways")

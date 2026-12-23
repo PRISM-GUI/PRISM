@@ -47,9 +47,9 @@ CardId Diagram::add(CardOptions opt) {
     return id;
 }
 
-GroupId Diagram::add_group(std::string title, GroupId parent) {
+GroupId Diagram::add_group(std::string title, GroupId parent, std::optional<TidyDirection> direction) {
     const GroupId id = static_cast<GroupId>(groups_.size() + 1);
-    groups_.emplace(id, GroupRecord{std::move(title), groups_.contains(parent) ? parent : 0});
+    groups_.emplace(id, GroupRecord{std::move(title), groups_.contains(parent) ? parent : 0, direction});
     graph_.layout.set(graph_.layout.get() + 1);
     return id;
 }
@@ -157,8 +157,21 @@ void Diagram::set_link_emphasis(LinkId id, Emphasis emphasis) {
 
 std::vector<TidyLink> Diagram::tidy_links() const {
     std::vector<TidyLink> out;
-    for (const auto& l : links_) out.push_back({l.from, l.to, l.weight});
+    for (const auto& l : links_) out.push_back({l.from, l.to, l.weight, l.opt.span});
     return out;
+}
+
+std::vector<GroupId> Diagram::groups_around(CardId id) const {
+    std::vector<GroupId> out;
+    for (auto at = groups_.find(cards_.at(id).group); at != groups_.end(); at = groups_.find(at->second.parent)) out.push_back(at->first);
+    return out;
+}
+
+TidyDirection Diagram::direction_between(CardId from, CardId to) const {
+    const auto around = groups_around(from), other = groups_around(to);
+    auto shared = std::ranges::find_if(around, [&](GroupId g) { return std::ranges::contains(other, g); });
+    shared = std::find_if(shared, around.end(), [&](GroupId g) { return groups_.at(g).direction.has_value(); });
+    return shared == around.end() ? direction_ : *groups_.at(*shared).direction;
 }
 
 void Diagram::set_direction(TidyDirection direction) {
@@ -191,6 +204,8 @@ std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::
     TidyInput input{graph_.nodes(), tidy_links(), sizes, pinned_, direction_};
     for (const auto& [id, card] : cards_) input.group_of[id] = card.group;
     for (const auto& [id, group] : groups_) input.parent_of[id] = group.parent;
+    for (const auto& [id, group] : groups_)
+        if (group.direction) input.direction_of[id] = *group.direction;
     const auto placed = sequence_ ? sequence_heads(input.nodes, sizes, steps_) : tidy_layout(input, TidySpacing{.wrap_aspect = 1.f});
     std::map<CardId, core::Point> now;
     for (const auto id : graph_.nodes()) now.emplace(id, graph_.position(id));

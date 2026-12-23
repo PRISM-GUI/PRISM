@@ -17,7 +17,8 @@ struct DiagramBoard {
     static const std::vector<LinkRecord>& links(const Diagram& d) { return d.links(); }
     static const std::map<GroupId, GroupRecord>& groups(const Diagram& d) { return d.groups(); }
     static const std::vector<SequenceStep>& steps(const Diagram& d) { return d.steps_; }
-    static TidyDirection direction(const Diagram& d) { return d.direction(); }
+    static TidyDirection direction_between(const Diagram& d, CardId from, CardId to) { return d.direction_between(from, to); }
+    static std::vector<GroupId> groups_around(const Diagram& d, CardId id) { return d.groups_around(id); }
     static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
         return d.tidy_places(sizes);
     }

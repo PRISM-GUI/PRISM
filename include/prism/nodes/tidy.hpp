@@ -31,6 +31,7 @@ inline constexpr float group_title_band = 22.f;
 struct TidyLink {
     NodeId from, to;
     int weight = 1;   // how thick the board draws the link; the layout ignores it
+    int span = 1;     // the least number of columns from `from` to `to`; under 1 is 1
 };
 
 // What tidy lays out: plain wiring, with no ports and no positions.
@@ -49,6 +50,7 @@ struct TidyInput {
     // whole nesting), and bucketing cards by group once.
     std::map<NodeId, GroupId> group_of = {};
     std::map<GroupId, GroupId> parent_of = {};
+    std::map<GroupId, TidyDirection> direction_of = {};   // a group left out runs as what holds it does
 };
 
 // Where each node of `input` goes, as `tidy_layout(graph, ...)` below, except that self-links are

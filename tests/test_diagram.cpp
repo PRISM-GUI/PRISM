@@ -1238,3 +1238,68 @@ TEST_CASE("the labels of two parallel links round a card cover neither the card 
     CHECK_FALSE(overlaps(*one, f.card("card mid")));
     CHECK_FALSE(overlaps(*two, f.card("card mid")));
 }
+
+TEST_CASE("in a left-to-right group of a top-to-bottom diagram, a link leaves the right edge; a hidden one draws nothing") {
+    struct Mixed {
+        nodes::Diagram d;
+        nodes::GroupId row = d.add_group("row", 0, nodes::TidyDirection::left_to_right);
+        nodes::CardId a = d.add({.title = "a", .at = P(40, 60), .tooltip = "card a", .group = row});
+        nodes::CardId b = d.add({.title = "b", .at = P(300, 60), .tooltip = "card b", .group = row});
+        nodes::CardId below = d.add({.title = "below", .at = P(40, 300), .tooltip = "card below"});
+        void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    m.d.set_direction(nodes::TidyDirection::top_to_bottom);
+    m.d.connect(m.a, m.b);
+    m.d.connect(m.a, m.below);
+    m.d.connect(m.b, m.below, {.label = "unseen", .style = nodes::LinkStyle::hidden});
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(800, 600, 1);
+    snap = tree.build_snapshot(800, 600, 2);
+    const auto card = [&](std::string_view tip) {
+        for (auto& [id, r] : snap->geometry)
+            if (tree.tooltip_of(id) == tip) return r;
+        return Rect{};
+    };
+    std::vector<render::Polyline> wires;
+    bool label = false;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands) {
+            if (auto* w = std::get_if<render::Polyline>(&c)) wires.push_back(*w);
+            if (auto* t = std::get_if<TextCmd>(&c)) label = label || t->text == "unseen";
+        }
+    REQUIRE(wires.size() == 2);
+    CHECK_FALSE(label);
+    const Rect a = card("card a"), b = card("card b"), below = card("card below");
+    CHECK(wires[0].points.front().x.raw() == doctest::Approx(a.origin.x.raw() + a.extent.w.raw()).epsilon(0.02));
+    CHECK(wires[0].points.back().x.raw() == doctest::Approx(b.origin.x.raw()).epsilon(0.02));
+    CHECK(wires[1].points.front().y.raw() == doctest::Approx(a.origin.y.raw() + a.extent.h.raw()).epsilon(0.02));
+    CHECK(wires[1].points.back().y.raw() == doctest::Approx(below.origin.y.raw()).epsilon(0.02));
+}
+
+TEST_CASE("a link goes round the frame of a group that holds neither of its ends") {
+    struct Framed {
+        nodes::Diagram d;
+        nodes::GroupId other = d.add_group("other");
+        nodes::CardId a = d.add({.title = "a", .at = P(20, 100), .tooltip = "card a"});
+        nodes::CardId high = d.add({.title = "high", .at = P(300, 60), .group = other});
+        nodes::CardId low = d.add({.title = "low", .at = P(300, 220), .group = other});
+        nodes::CardId c = d.add({.title = "c", .at = P(600, 130), .tooltip = "card c"});
+        void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    m.d.connect(m.a, m.c);
+    m.d.connect(m.a, m.low);
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(900, 600, 1);
+    snap = tree.build_snapshot(900, 600, 2);
+    std::vector<render::Polyline> wires;
+    std::optional<Rect> frame;   // the first rounded rectangle wide enough to hold both cards
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands) {
+            if (auto* w = std::get_if<render::Polyline>(&c)) wires.push_back(*w);
+            if (auto* r = std::get_if<RoundedRect>(&c); r && !frame && r->rect.extent.h.raw() > 180.f && r->rect.extent.h.raw() < 400.f) frame = r->rect;
+        }
+    REQUIRE(frame);
+    REQUIRE(wires.size() == 2);
+    for (const auto& p : wires[0].points) CHECK_FALSE(strictly_in(*frame, p));
+    CHECK(strictly_in(*frame, wires[1].points[wires[1].points.size() - 2]));   // its own target's group is no obstacle
+}
