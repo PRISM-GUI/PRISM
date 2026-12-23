@@ -75,14 +75,14 @@ struct Board {
 
 TEST_CASE("heads stand in their order, further apart for a long message") {
     const std::vector<std::uint32_t> cards{3, 1, 2};
-    const auto near = nodes::sequence_heads(cards, hundred_wide, {});
-    CHECK(x_of(near, 3) == 0.f);
-    CHECK(x_of(near, 3) < x_of(near, 1));
-    CHECK(x_of(near, 1) < x_of(near, 2));
+    const auto usual = nodes::sequence_heads(cards, hundred_wide, {});
+    CHECK(x_of(usual, 3) == 0.f);
+    CHECK(x_of(usual, 3) < x_of(usual, 1));
+    CHECK(x_of(usual, 1) < x_of(usual, 2));
     const nodes::SequenceStep across{.from = 3, .to = 2, .text = std::string(80, 'w')};
-    const auto far = nodes::sequence_heads(cards, hundred_wide, {across});
-    CHECK(x_of(far, 1) == x_of(near, 1));   // the one between needs no more room
-    CHECK(x_of(far, 2) - x_of(far, 3) > 80 * 6.f);
+    const auto wide = nodes::sequence_heads(cards, hundred_wide, {across});
+    CHECK(x_of(wide, 1) == x_of(usual, 1));   // the one between needs no more room
+    CHECK(x_of(wide, 2) - x_of(wide, 3) > 80 * 6.f);
 }
 
 TEST_CASE("a note beside the first or the last head, and an unknown card, are taken as they come") {

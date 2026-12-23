@@ -471,6 +471,9 @@ std::string Emulator::key_bytes(const input::KeyPress& key) const {
     const char character = static_cast<char>(key.key);
     const GhosttyString typed{reinterpret_cast<const std::uint8_t*>(&character), names_a_character ? std::size_t{1} : 0};
     ghostty_key_encoder_set_from_terminal(e.keys.handle, e.terminal.handle);
+    // A Mac's Option too: when it types a character instead, the key does not come here.
+    const GhosttyOptionAsAlt option = GHOSTTY_OPTION_AS_ALT_TRUE;
+    ghostty_key_encoder_set(e.keys.handle, GHOSTTY_KEY_ENCODER_OPT_MACOS_OPTION_AS_ALT, &option);
     ghostty_key_event_set_action(e.key.handle, GHOSTTY_KEY_ACTION_PRESS);
     ghostty_key_event_set_key(e.key.handle, code);
     ghostty_key_event_set_mods(e.key.handle, to_ghostty_mods(key.mods));

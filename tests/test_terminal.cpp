@@ -233,6 +233,18 @@ TEST_CASE("keys go to the program, Tab, Escape, Ctrl+C and Ctrl+W too") {
     CHECK(r.take() == "\x1b[A");
 }
 
+#ifdef __APPLE__
+TEST_CASE("Option types the characters it types in every other app") {
+    Rig r;
+    r.key('5', 0x0100);   // a French keyboard's {
+    r.event(TextInput{"{"});
+    CHECK(r.take() == "{");
+    r.key(keys::left, 0x0100);
+    CHECK(r.take() == "\x1b[1;3D");
+    r.key('b', 0x0100 | mods::ctrl);
+    CHECK(r.take() == "\x1b\x02");
+}
+#else
 TEST_CASE("Alt+b is sent once, though the system also types its letter") {
     Rig r;
     r.key('b', 0x0100);   // left Alt
@@ -241,6 +253,7 @@ TEST_CASE("Alt+b is sent once, though the system also types its letter") {
     r.event(TextInput{"b"});
     CHECK(r.take() == "b");
 }
+#endif
 
 TEST_CASE("the app's keys are left to it") {
     Rig r;
@@ -427,7 +440,9 @@ TEST_CASE("Alt+F goes to the terminal, not to the File menu") {
     const auto alt_f = InputEvent{KeyPress{keys::f, 0x0100}};
     tree.set_focused(tree.leaf_ids().back());
     app::widget_detail::route_event(tree, snap.get(), alt_f);
+#ifndef __APPLE__   // there Option+F types a character
     CHECK(sent == "\x1b" "f");
+#endif
     CHECK(tree.popup_owner() == 0);
     tree.clear_focus();
     app::widget_detail::route_event(tree, snap.get(), alt_f);

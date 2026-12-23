@@ -77,6 +77,9 @@ While it has the focus the terminal gets every key, Tab, Escape, Ctrl+C and Ctrl
 - `TerminalOptions::app_keys` lists the other keys left to the app.
   By default: Ctrl+Shift+P and Ctrl+\`.
 
+On a Mac, Option with a letter or a digit types what the keyboard says, `{` or `|` on many of them,
+as in every other app. Elsewhere Alt+b reaches the program as Meta+b.
+
 `focus()` gives it the keyboard.
 
 ## Mouse

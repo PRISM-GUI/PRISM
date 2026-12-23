@@ -9,6 +9,7 @@
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/io/pty.hpp>
 #include <prism/ui/clipboard.hpp>
+#include <prism/ui/shortcut.hpp>
 #include <prism/ui/url_opener.hpp>
 
 #include <algorithm>
@@ -93,6 +94,17 @@ struct Grid {
         return {count(extent.w.raw(), cell_width), count(extent.h.raw(), cell_height)};
     }
 };
+
+// Option on a Mac, AltGr on Windows: how many keyboards type { [ and |. X11 and Wayland tell AltGr
+// apart from Alt, so there Alt always makes a command of the key.
+bool alt_types_it([[maybe_unused]] const KeyPress& k) {
+#if defined(__APPLE__) || defined(_WIN32)
+    const bool character = k.key >= 0x20 && k.key < 0x4000'0000 && k.key != 0x7f;
+    return character && (k.mods & mods::alt) != 0 && ui::shortcut_detail::alt_types(k.mods);
+#else
+    return false;
+#endif
+}
 
 Grid measured(const ui::Theme& theme, const TerminalOptions& options) {
     constexpr std::string_view sample = "MMMMMMMMMMMMMMMMMMMM";
@@ -323,6 +335,10 @@ struct Terminal::Shown {
         return ((k.mods & mods::gui) && !is_own_key(k, keys::f))
                || std::ranges::any_of(options.app_keys, [&](const KeyPress& a) { return a.key == k.key && kinds(a.mods) == kinds(k.mods); });
     }
+    [[nodiscard]] std::string bytes_of(const KeyPress& k) const {
+        return alt_types_it(k) ? std::string{} : emulator.key_bytes(k);   // typed, it comes as text
+    }
+
     void key(const KeyPress& k) {
         drop_paste = false;
         if (is_own_key(k, keys::f) && !is_app_key(k)) return open_find();
@@ -330,7 +346,7 @@ struct Terminal::Shown {
         if (is_own_key(k, keys::c)) return copy_selection();
         if (is_own_key(k, keys::v) || is_app_key(k)) return;   // the window sends the Paste
         drop_paste = k.key == keys::v && mods::shortcut(k.mods);
-        type(emulator.key_bytes(k));
+        type(bytes_of(k));
     }
 
     // The emulator counts whole pixels per cell; a cell here is a fraction more.
@@ -484,7 +500,7 @@ struct Terminal::Shown {
         };
         wn.keeps_keys = [self](const KeyPress& k) { return !self->is_app_key(k); };
         // Ctrl and Alt keys are commands here: the letter some systems type besides is dropped.
-        wn.key_is_command = [self](const KeyPress& k) { return k.key < 0x80 && !self->is_app_key(k) && !self->emulator.key_bytes(k).empty(); };
+        wn.key_is_command = [self](const KeyPress& k) { return k.key < 0x80 && !self->is_app_key(k) && !self->bytes_of(k).empty(); };
         // A view built anew shows where the terminal stands, not its top.
         auto& scroll = wn.get_or_create<ui::ScrollState>();
         scroll.offset_y = DY{grid.cell_height * static_cast<float>(scrolled_to)};
