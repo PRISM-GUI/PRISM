@@ -15,6 +15,7 @@
 #include <limits>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <vector>
 
 namespace prism::app::node_board_detail {
@@ -162,9 +163,9 @@ struct LinkRun {
     nodes::WireAxis axis;
     std::size_t rank, siblings;   // among the links of the same pair, in link order
     std::vector<core::Point> path;   // drawn, labelled and hit: round the cards between its ends
-    std::vector<core::Rect> around;  // the other cards, which its label keeps off
     std::optional<core::Point> label_at{};   // where its label goes, beside; else along the path
     bool label_before = false;       // on the left of label_at, or above it
+    core::Rect pill{};               // of its label: place_labels
 };
 
 bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
@@ -211,11 +212,11 @@ std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
         const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
         const core::Point from = on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at));
         const core::Point to = on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at));
-        auto around = in_the_way(rects, l.from, l.to);
+        const auto around = in_the_way(rects, l.from, l.to);
         auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken, nodes::min_reach * scale);
         taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
         out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
-                       std::move(route.path), std::move(around)});
+                       std::move(route.path)});
     }
     return out;
 }
@@ -393,21 +394,61 @@ core::Size label_size(const std::string& label, float scale, const ui::TextMeasu
             core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
 }
 
-// A pill on its usual side moves to the other when it would cover a card the link goes round.
-core::Rect label_rect(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
+// Where a label may go, best first: at its place along the wire, on its usual side, then on the other, then a
+// little before or after. A loop's, or a message to its own sender's, has only one place.
+std::vector<core::Rect> label_places(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
     const core::Size box = label_size(run.opt.label, scale, measurer);
-    if (run.label_at) return pill_beside(*run.label_at, box, label_gap * scale, run.axis == nodes::WireAxis::vertical, run.label_before);
-    const core::Point at = along(run.path, static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1));
+    if (run.label_at) return {pill_beside(*run.label_at, box, label_gap * scale, run.axis == nodes::WireAxis::vertical, run.label_before)};
+    const float usual = static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1);
     const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
-    const bool first_half = 2 * run.rank < run.siblings;
+    const bool before = 2 * run.rank < run.siblings;
     const bool across = run.axis == nodes::WireAxis::vertical && run.siblings > 1;
-    const core::Rect usual = pill_beside(at, box, lift, across, first_half);
-    const bool covers = std::ranges::any_of(run.around, [&](const core::Rect& r) { return rects_overlap(usual, r); });
-    return covers ? pill_beside(at, box, lift, across, !first_half) : usual;
+    std::vector<core::Rect> out;
+    for (const float slide : {0.f, -0.1f, 0.1f, -0.2f, 0.2f, -0.3f, 0.3f}) {
+        const core::Point at = along(run.path, std::clamp(usual + slide, 0.05f, 0.95f));
+        for (const bool side : {before, !before}) out.push_back(pill_beside(at, box, lift, across, side));
+    }
+    return out;
+}
+
+// Whether `run`'s wire goes under `pill`. The box of each piece of the path stands for the piece: exact for
+// a straight lane, near enough for the short pieces of a curve.
+bool runs_under(const LinkRun& run, const core::Rect& pill) {
+    for (std::size_t i = 1; i < run.path.size(); ++i) {
+        const core::Point a = run.path[i - 1], b = run.path[i];
+        const core::Rect piece{{std::min(a.x, b.x), std::min(a.y, b.y)},
+                               {core::Width{std::abs(b.x.raw() - a.x.raw())}, core::Height{std::abs(b.y.raw() - a.y.raw())}}};
+        if (rects_overlap(pill, piece)) return true;
+    }
+    return false;
+}
+
+// Gives every label its pill: its first place that covers no card, no pill given before, and no other
+// link's wire, whose label it would seem to be; else one on a wire; else the first of all.
+// simplify: in link order, never moving one already placed; every place is held against every wire, on every
+// paint. Upgrade path: keep the pills until a card moves.
+void place_labels(std::vector<LinkRun>& runs, const std::vector<core::Rect>& cards, float scale, const ui::TextMeasurer* measurer) {
+    std::vector<core::Rect> taken = cards;
+    const auto place = [&](LinkRun& run) {
+        const auto places = label_places(run, scale, measurer);
+        const auto free = [&](const core::Rect& pill) {
+            return std::ranges::none_of(taken, [&](const core::Rect& r) { return rects_overlap(pill, r); });
+        };
+        const auto clear = [&](const core::Rect& pill) {
+            return free(pill) && std::ranges::none_of(runs, [&](const LinkRun& other) { return other.id != run.id && runs_under(other, pill); });
+        };
+        auto best = std::ranges::find_if(places, clear);
+        if (best == places.end()) best = std::ranges::find_if(places, free);
+        run.pill = best == places.end() ? places.front() : *best;
+        taken.push_back(run.pill);
+    };
+    for (const bool fixed : {true, false})
+        for (auto& run : runs)
+            if (!run.opt.label.empty() && run.label_at.has_value() == fixed) place(run);
 }
 
 void draw_label(render::DrawList& dl, const LinkRun& run, float scale, const ui::Theme& t, Color text) {
-    const core::Rect pill = label_rect(run, scale, t.measurer);
+    const core::Rect& pill = run.pill;
     dl.rounded_rect(pill, t.surface, label_radius * scale);
     dl.text(run.opt.label, pill.origin + core::Offset{core::DX{label_pad_x * scale}, core::DY{label_pad_y * scale}},
             label_text_size * scale, text);
@@ -464,7 +505,7 @@ std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, cons
     for (std::size_t i = 0; i < kept.size(); ++i) {
         const auto &l = kept[i];
         const core::Point from = routes[i].path.front(), to = routes[i].path.back();
-        out.push_back({l.id, from, to, l.weight, l.opt, axis, 0, 1, std::move(routes[i].path), {}, routes[i].middle, routes[i].before});
+        out.push_back({l.id, from, to, l.weight, l.opt, axis, 0, 1, std::move(routes[i].path), routes[i].middle, routes[i].before});
     }
     return out;
 }
@@ -473,7 +514,7 @@ std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, cons
 std::vector<LinkRun> message_runs(const SequenceShape& shape, const nodes::Diagram& diagram) {
     std::vector<LinkRun> out;
     for (const auto& m : shape.messages)
-        out.push_back({m.link, m.path.front(), m.path.back(), 1, diagram.link_options(m.link), m.self ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal, 0, 1, m.path, {},
+        out.push_back({m.link, m.path.front(), m.path.back(), 1, diagram.link_options(m.link), m.self ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal, 0, 1, m.path,
                        m.self ? std::optional{lerp(m.path[1], m.path[2], 0.5f)} : std::nullopt});
     return out;
 }
@@ -481,7 +522,11 @@ std::vector<LinkRun> message_runs(const SequenceShape& shape, const nodes::Diagr
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
 std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
     const auto* measurer = parts.tree->theme().measurer;
-    if (parts.diagram->sequence()) return message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
+    if (parts.diagram->sequence()) {
+        auto out = message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
+        place_labels(out, {}, scale, measurer);
+        return out;
+    }
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
         if (const auto r = rect_of(card)) rects.emplace(id, *r);
@@ -490,6 +535,9 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
                                                                                                          : nodes::WireAxis::horizontal;
     auto out = link_ends(links, rects, axis, scale);
     std::ranges::move(loop_runs(links, rects, axis, scale, measurer), std::back_inserter(out));
+    std::vector<core::Rect> cards;
+    std::ranges::copy(rects | std::views::values, std::back_inserter(cards));
+    place_labels(out, cards, scale, measurer);
     return out;
 }
 
@@ -598,7 +646,7 @@ std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std
         std::ranges::copy(sequence_rects(sequence_shape(parts, rect_of, 1.f, parts.tree->theme().measurer)), std::back_inserter(out));
     for (const auto& run : link_runs(parts, rect_of, 1.f)) {   // a loop's lane and its label lie outside the cards
         std::ranges::transform(run.path, std::back_inserter(out), [](core::Point p) { return core::Rect{p, {}}; });
-        if (!run.opt.label.empty()) out.push_back(label_rect(run, 1.f, parts.tree->theme().measurer));
+        if (!run.opt.label.empty()) out.push_back(run.pill);
     }
     return out;
 }
@@ -619,7 +667,7 @@ std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::Boar
     const float scale = parts.graph->view().zoom;
     const auto runs = link_runs(parts, rect_of, scale);
     for (const auto& run : runs)
-        if (!run.opt.label.empty() && label_rect(run, scale, parts.tree->theme().measurer).contains(p)) return run.id;
+        if (!run.opt.label.empty() && run.pill.contains(p)) return run.id;
     std::optional<nodes::LinkId> best;
     float nearest = link_reach;
     for (const auto& run : runs)

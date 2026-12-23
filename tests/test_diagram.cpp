@@ -184,6 +184,67 @@ TEST_CASE("a link of connect() from a card to itself, and one that goes back, ru
     CHECK(pressed == f.m.diagram.links_between(f.m.run, f.m.main).front());
 }
 
+TEST_CASE("the labels of links that cross, or run close, do not cover each other") {
+    struct Crossing {
+        nodes::Diagram d;
+        Crossing() {
+            const auto a = d.add({.title = "a", .at = P(20, 20)}), b = d.add({.title = "b", .at = P(20, 140)});
+            const auto c = d.add({.title = "c", .at = P(500, 20)}), e = d.add({.title = "e", .at = P(500, 140)});
+            d.connect(a, e, {.label = "from a to e"});
+            d.connect(b, c, {.label = "from b to c"});
+            d.connect(a, c, {.label = "along the top"});
+            d.connect(b, e, {.label = "along the bottom"});
+        }
+        void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    WidgetTree tree{m};
+    const auto snap = tree.build_snapshot(800, 600, 1);
+    const std::set<std::string> labels{"from a to e", "from b to c", "along the top", "along the bottom"};
+    std::vector<Rect> pills;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && labels.contains(t->text))
+                pills.push_back({t->origin, {Width{ui::text_width(nullptr, t->text, t->size)}, Height{t->size}}});
+    REQUIRE(pills.size() == 4);
+    for (std::size_t i = 0; i < pills.size(); ++i)
+        for (std::size_t j = 0; j < i; ++j) {
+            CAPTURE(i);
+            CAPTURE(j);
+            const auto &p = pills[i], &q = pills[j];
+            const bool apart = p.origin.x.raw() >= q.origin.x.raw() + q.extent.w.raw() || q.origin.x.raw() >= p.origin.x.raw() + p.extent.w.raw() ||
+                               p.origin.y.raw() >= q.origin.y.raw() + q.extent.h.raw() || q.origin.y.raw() >= p.origin.y.raw() + p.extent.h.raw();
+            CHECK(apart);
+        }
+}
+
+TEST_CASE("a label does not sit on another link's wire") {
+    struct Close {
+        nodes::Diagram d;
+        nodes::LinkId top = 0, under = 0;
+        Close() {
+            const auto a = d.add({.title = "a", .at = P(20, 60)}), b = d.add({.title = "b", .at = P(20, 88)});
+            const auto c = d.add({.title = "c", .at = P(500, 20)}), e = d.add({.title = "e", .at = P(500, 140)});
+            top = d.connect(a, c, {});
+            under = d.connect(b, e, {.label = "mine"});
+        }
+        void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    } m;
+    WidgetTree tree{m};
+    const auto snap = tree.build_snapshot(800, 600, 1);
+    std::vector<prism::render::Polyline> wires;
+    std::optional<TextCmd> label;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands) {
+            if (auto* w = std::get_if<prism::render::Polyline>(&c)) wires.push_back(*w);
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == "mine") label = *t;
+        }
+    REQUIRE(wires.size() == 2);
+    REQUIRE(label);
+    const float right = label->origin.x.raw() + ui::text_width(nullptr, "mine", label->size);
+    for (const Point p : wires[0].points)
+        CHECK_FALSE((p.x.raw() > label->origin.x.raw() && p.x.raw() < right && p.y.raw() > label->origin.y.raw() && p.y.raw() < label->origin.y.raw() + label->size));
+}
+
 TEST_CASE("a fit shows a loop's lane and its label") {
     Fixture f;
     f.m.diagram.connect(f.m.run, f.m.main, {.label = "again"});

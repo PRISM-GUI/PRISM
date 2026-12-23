@@ -117,18 +117,33 @@ Path leg(core::Point a, core::Point b) {
 
 struct FlatRoute { Path path; std::vector<Box> lanes; };   // lanes: zero-thick, y0 == y1
 
-// simplify: a curve into a lane is not checked again, so it can still clip a card of an earlier
-// column. Upgrade path: route over a visibility graph of the column gaps.
+struct Passage { Column column; float y; };   // a column of cards and the lane past it
+
+// The next column in the way of `ahead`, a path from `here`. The curve into its lane may cut a card
+// before it, which the plain way missed: that card's column then comes first.
+std::optional<Passage> next_passage(core::Point here, const Path& ahead, float end, const std::vector<Box>& boxes, const std::vector<Box>& taken) {
+    std::optional<Passage> out;
+    Path way = ahead;
+    for (auto hit = first_hit(way, boxes, here.x.raw(), end); hit; hit = first_hit(way, boxes, here.x.raw(), out->column.x0)) {
+        const Column c = column_of(*hit, boxes);
+        const float y = lane(c, taken, y_at(way, (c.x0 + c.x1) / 2.f));
+        out = Passage{c, y};
+        way = leg(here, at(std::max(c.x0, here.x.raw()), y));
+    }
+    return out;
+}
+
+// simplify: columns are passed one by one, each by its nearest lane, so a route can zigzag where one
+// lane further out would clear them all. Upgrade path: a visibility graph of the column gaps.
 FlatRoute route_left_to_right(core::Point from, core::Point to, const std::vector<Box>& boxes,
                               const std::vector<Box>& taken) {
     FlatRoute out{{from}, {}};
     core::Point here = from;
     for (std::size_t guard = 0; guard <= boxes.size() && here.x.raw() < to.x.raw(); ++guard) {
         const Path ahead = leg(here, to);
-        const auto first = first_hit(ahead, boxes, here.x.raw(), to.x.raw());
-        if (!first) break;
-        const Column c = column_of(*first, boxes);
-        const float y = lane(c, taken, y_at(ahead, (c.x0 + c.x1) / 2.f));
+        const auto passage = next_passage(here, ahead, to.x.raw(), boxes, taken);
+        if (!passage) break;
+        const auto& [c, y] = *passage;
         append(out.path, leg(here, at(std::max(c.x0, here.x.raw()), y)));
         here = at(std::min(c.x1, to.x.raw()), y);
         out.path.push_back(here);

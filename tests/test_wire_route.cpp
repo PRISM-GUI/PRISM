@@ -149,3 +149,11 @@ TEST_CASE("zoomed out, a link between two rows goes down all the way, never back
     const auto route = routed_wire(pt(0, 0), pt(60, 40.f * zoom), WireAxis::vertical, none, margin * zoom, {}, min_reach * zoom).path;
     for (std::size_t i = 1; i < route.size(); ++i) CHECK(route[i].y.raw() >= route[i - 1].y.raw() - 0.01f);
 }
+
+TEST_CASE("the curve into a gap goes round an earlier card it would cut") {
+    const Rect beside = box(150, 64, 80, 36), wall = box(350, -300, 80, 410);   // the straight way misses the first
+    const std::vector<Rect> cards{beside, wall};
+    const auto route = routed_wire(pt(0, 50), pt(600, 50), WireAxis::horizontal, cards, margin).path;
+    CHECK_FALSE(crosses(route, beside));
+    CHECK_FALSE(crosses(route, grown(wall, margin - 0.5f)));
+}

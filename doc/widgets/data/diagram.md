@@ -97,6 +97,9 @@ look, and always adds a new one, even beside one between the same pair; it retur
 | `head` | `arrow`, `triangle`, `diamond`, `open_diamond`, `none` | *uses*, *extends*, *owns*, *has*, no head |
 | `emphasis` | `normal`, `flagged`, `muted` | the usual colour, the error colour, a faint one |
 
+A label stands beside its own link, half way. When a card, another label or another link's wire is already there, it
+slides along the link to the first free place, so two labels do not cover each other where links cross.
+
 `link_options(id)` reads a link back and `links_between(from, to)` lists the ids between two cards.
 `set_link_emphasis(id, emphasis)` repaints one link without moving anything.
 
