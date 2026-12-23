@@ -256,6 +256,7 @@ struct PRISM_SHARED_TYPE MenuEditState {
     std::vector<std::size_t> path{0};
     bool opener_highlighted = false;   // the last panel's highlighted item has a submenu
     std::optional<Point> pointer{};    // where the last pointer move was
+    std::vector<float> scroll{};       // of each open panel: one taller than the window scrolls
 };
 
 // A popup menu with no title, opened by a right click anywhere in the container it is

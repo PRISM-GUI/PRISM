@@ -7553,3 +7553,11 @@ def test_a_menu_has_a_tooltip():
 
     assert prism._tooltips(Bar()) == ["Other things to do"]
     assert prism._tooltips(Alone()) == ["Other things to do"]
+
+
+def test_shortcut_text_is_the_keys_as_this_system_names_them():
+    assert prism.shortcut_text("ctrl+shift+s", mac=False) == "Ctrl+Shift+S"
+    assert prism.shortcut_text("Ctrl+K Ctrl+S", mac=True) == "Cmd+K Cmd+S"
+    assert prism.shortcut_text("") == ""
+    with pytest.raises(ValueError):
+        prism.shortcut_text("Ctrl+Nope")

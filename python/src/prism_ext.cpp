@@ -1660,6 +1660,14 @@ static void bind_app(nb::module_& m) {
         });
     }, "Any thread. Ends the running app, without asking on_close_request: run() returns. "
        "Without a running app, does nothing.");
+    m.def("shortcut_text", [](const std::string& keys, std::optional<bool> mac) {
+        if (keys.empty()) return std::string{};
+        const auto s = prism::ui::parse_shortcut(keys);
+        if (!s) throw nb::value_error(("shortcut_text: unknown keys '" + keys + "'").c_str());
+        return prism::ui::shortcut_text(*s, mac.value_or(prism::ui::mac_keys));
+    }, nb::arg("keys"), nb::arg("mac") = nb::none(),
+       "Keys as a menu shows them on this system: \"Ctrl+Shift+S\", \"Cmd+Shift+S\" on a Mac. mac: True or False "
+       "for one or the other wherever it runs. \"\" stays \"\"; keys PRISM does not know raise ValueError.");
     m.def("raise_window", []() {
         (void)try_post_any_thread([] {
             AppContext* ctx = nullptr;

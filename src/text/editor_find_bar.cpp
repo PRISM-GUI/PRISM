@@ -2,6 +2,7 @@
 // list is drawn over the text (editor.cpp holds its keys).
 #include <prism/text/editor.hpp>
 
+#include <prism/ui/shortcut.hpp>
 #include <prism/ui/delegate.hpp>
 
 #include <algorithm>
@@ -233,16 +234,19 @@ std::optional<Part> Editor::find_part_at(core::Point at) const {
     return hit == find_parts_.end() ? std::nullopt : std::optional{hit->first};
 }
 
-std::string_view Editor::find_tip(FindPart part) {
+std::string Editor::find_tip(FindPart part) {
+    const auto with_keys = [](std::string_view what, std::string_view keys) {
+        return std::string{what} + " (" + ui::shortcut_text(ui::parse_shortcut(keys).value_or(ui::Shortcut{})) + ")";
+    };
     switch (part) {
-        case Part::case_sensitive: return "Match case (Alt+C)";
-        case Part::whole_word: return "Whole word (Alt+W)";
-        case Part::fuzzy: return "Fuzzy (Alt+Z)";
-        case Part::previous: return "Previous match (Shift+Enter)";
-        case Part::next: return "Next match (Enter)";
-        case Part::close: return "Close (Escape)";
-        case Part::replace_one: return "Replace (Ctrl+Shift+1)";
-        case Part::replace_all: return "Replace all (Ctrl+Alt+Enter)";
+        case Part::case_sensitive: return with_keys("Match case", "Alt+C");
+        case Part::whole_word: return with_keys("Whole word", "Alt+W");
+        case Part::fuzzy: return with_keys("Fuzzy", "Alt+Z");
+        case Part::previous: return with_keys("Previous match", "Shift+Enter");
+        case Part::next: return with_keys("Next match", "Enter");
+        case Part::close: return with_keys("Close", "Esc");
+        case Part::replace_one: return with_keys("Replace", "Ctrl+Shift+1");
+        case Part::replace_all: return with_keys("Replace all", "Ctrl+Alt+Enter");
         default: return {};
     }
 }

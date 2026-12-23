@@ -34,8 +34,7 @@ core::Point popup_origin(const Node& node, core::Size size, float anchor_h) {
 
 // A popup of `size` next to `anchor` (window coordinates): below it, or above when only that
 // fits; left-aligned with it, or right-aligned when only that fits.
-// simplify: a popup taller than the window is pinned to the top and its last rows stay
-// unreachable: menus would need scrolling for that.
+// One taller than the window is pinned to the top: menus cut theirs to the window and scroll.
 inline core::Rect place_popup(core::Size size, core::Rect anchor, core::Size window) {
     float ax = anchor.origin.x.raw(), aw = anchor.extent.w.raw();
     // Horizontally the popup starts at the anchor's left (not after its right edge), so the

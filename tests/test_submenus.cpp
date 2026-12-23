@@ -203,3 +203,95 @@ TEST_CASE("a submenu with no room to the right opens to the left, and the pointe
     send(MouseButton{Point{X{sub_x + 20.f}, Y{44.f}}, buttons::left, true});
     CHECK(model.file.get().chosen_path == Path{0, 0});
 }
+
+namespace {
+// Forty items in a window of 300 px, where ten fit; the thirtieth opens a submenu.
+struct TallMenu {
+    Field<Menu> file{{.title = "File", .items = [] {
+        std::vector<MenuItem> out;
+        for (int i = 0; i < 40; ++i) out.push_back({.text = "item " + std::to_string(i)});
+        out[30].items = {{.text = "inside"}};
+        return out;
+    }()}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.widget(file); }
+};
+
+struct Tall {
+    TallMenu model;
+    WidgetTree tree{model};
+    std::unique_ptr<SceneSnapshot> snap = tree.build_snapshot(400, 300, 1);
+    uint64_t v = 1;
+    void send(const InputEvent& ev) {
+        route_event(tree, snap.get(), ev);
+        snap = tree.build_snapshot(400, 300, ++v);
+    }
+    void click(float x, float y) {
+        send(MouseButton{Point{X{x}, Y{y}}, buttons::left, true});
+        send(MouseButton{Point{X{x}, Y{y}}, buttons::left, false});
+    }
+    Rect area() const { return *prism::app::widget_detail::popup_area(tree, *snap); }
+    float y_of(std::string_view text) const {
+        for (auto& c : snap->overlay.commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return t->origin.y.raw();
+        return -1e6f;
+    }
+};
+}
+
+TEST_CASE("a menu taller than the window is cut to it, and the arrow keys reach its last item") {
+    Tall f;
+    f.click(10, 10);
+    CHECK(f.area().origin.y.raw() >= 0.f);
+    CHECK(f.area().extent.h.raw() <= 300.f);
+    for (int i = 0; i < 39; ++i) f.send(KeyPress{keys::down, 0});
+    const float y = f.y_of("item 39");
+    CHECK(y > f.area().origin.y.raw());
+    CHECK(y + 20.f < f.area().origin.y.raw() + f.area().extent.h.raw());
+    f.send(KeyPress{keys::enter, 0});
+    CHECK(f.model.file.get().chosen_path == Path{39});
+}
+
+TEST_CASE("the wheel scrolls a tall menu to its ends, and a click then takes what is under it") {
+    Tall f;
+    f.click(10, 10);
+    for (int i = 0; i < 60; ++i) f.send(MouseScroll{Point{X{30}, Y{150}}, DX{0}, DY{-1}});
+    const float y = f.y_of("item 38");
+    CHECK(y > 200.f);
+    CHECK(y < 300.f);
+    f.click(30, y + 5.f);
+    CHECK(f.model.file.get().chosen_path == Path{38});
+}
+
+TEST_CASE("a press on a tall menu's strip scrolls it and chooses nothing; a submenu opens beside its scrolled item") {
+    Tall f;
+    f.click(10, 10);
+    const float bottom = f.area().origin.y.raw() + f.area().extent.h.raw();
+    f.click(30, bottom - 5.f);
+    CHECK(f.tree.popup_owner() != 0);
+    CHECK(f.model.file.get().activations == 0);
+    CHECK(f.y_of("item 3") < f.area().origin.y.raw() + 28.f);
+    for (int i = 0; i < 9; ++i) f.click(30, bottom - 5.f);
+    const float y = f.y_of("item 30");
+    f.send(MouseMove{Point{X{30}, Y{y + 5.f}}});
+    REQUIRE(f.y_of("inside") > 0.f);
+    CHECK(f.y_of("inside") == doctest::Approx(y).epsilon(0.05));
+}
+
+TEST_CASE("a submenu with room on neither side opens over its panel, inside the window") {
+    struct Narrow {
+        Field<Menu> file{{.title = "File", .items = {{.text = "a rather long name for an item", .items = {{.text = "another long name inside it"}}}}}};
+        void view(WidgetTree::ViewBuilder& vb) { vb.widget(file); }
+    } model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(300, 300, 1);
+    for (const auto key : {keys::tab, keys::enter, keys::right}) {
+        route_event(tree, snap.get(), KeyPress{key, 0});
+        snap = tree.build_snapshot(300, 300, 2);
+    }
+    REQUIRE(tree.popup_node());
+    REQUIRE(tree.popup_node()->popup_more.size() == 1);
+    const Rect sub = tree.popup_node()->popup_more.front();
+    const float x = tree.popup_node()->absolute_x.raw() + sub.origin.x.raw();
+    CHECK(x >= 0.f);
+    CHECK(x + sub.extent.w.raw() <= 300.f);
+}

@@ -126,6 +126,7 @@ from ._prism_ext import (
     _request_quit,
     quit,
     raise_window,
+    shortcut_text,
     _set_error_handler,
 )
 
@@ -280,6 +281,7 @@ __all__ = [
     "run",
     "quit",
     "raise_window",
+    "shortcut_text",
     "project_template_dir",
     "headless",
     "App",

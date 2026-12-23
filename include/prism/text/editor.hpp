@@ -228,7 +228,7 @@ private:
     bool find_click(const input::MouseButton& b);
     [[nodiscard]] std::optional<FindPart> find_part_at(core::Point at) const;
     bool find_hover(core::Point at);   // the pointer moved over the bar; whether what is shown changed
-    [[nodiscard]] static std::string_view find_tip(FindPart part);   // a button's name and key; empty for a box or the count
+    [[nodiscard]] static std::string find_tip(FindPart part);   // a button's name and key; empty for a box or the count
     [[nodiscard]] bool in_find_box() const { return find_ && find_->focus != FindBar::Focus::text; }
     void find_press(FindPart part, core::Point at);
     void find_replace(bool all);

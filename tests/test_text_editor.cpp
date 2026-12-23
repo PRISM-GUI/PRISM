@@ -1164,15 +1164,17 @@ TEST_CASE("the pointer over the bar reaches no text: no link hand, no hover requ
 }
 
 TEST_CASE("hovering a bar button shows its name and key") {
-    constexpr std::pair<Part, std::string_view> tips[] = {
-        {Part::case_sensitive, "Match case (Alt+C)"}, {Part::whole_word, "Whole word (Alt+W)"},
-        {Part::fuzzy, "Fuzzy (Alt+Z)"}, {Part::previous, "Previous match (Shift+Enter)"},
-        {Part::next, "Next match (Enter)"}, {Part::close, "Close (Escape)"},
-        {Part::replace_one, "Replace (Ctrl+Shift+1)"}, {Part::replace_all, "Replace all (Ctrl+Alt+Enter)"}};
+    struct Tip { Part part; std::string_view name, keys; };
+    constexpr Tip tips[] = {
+        {Part::case_sensitive, "Match case", "Alt+C"},       {Part::whole_word, "Whole word", "Alt+W"},
+        {Part::fuzzy, "Fuzzy", "Alt+Z"},                     {Part::previous, "Previous match", "Shift+Enter"},
+        {Part::next, "Next match", "Enter"},                 {Part::close, "Close", "Esc"},
+        {Part::replace_one, "Replace", "Ctrl+Shift+1"},      {Part::replace_all, "Replace all", "Ctrl+Alt+Enter"}};
     Rig r{"ab ab"};
     r.ed.open_find("ab", true);
     r.draw();
-    for (const auto& [part, tip] : tips) {
+    for (const auto& [part, name, keys] : tips) {
+        const std::string tip = std::string{name} + " (" + ui::shortcut_text(*ui::parse_shortcut(keys)) + ")";
         const core::Rect rect = r.ed.find_part_rect(part);
         r.ed.handle(input::MouseMove{{rect.origin.x + core::DX{rect.extent.w.raw() / 2.f}, rect.origin.y + core::DY{5.f}}}, &r.clip);
         r.ed.hover_tick(std::chrono::steady_clock::now() + std::chrono::seconds(2));

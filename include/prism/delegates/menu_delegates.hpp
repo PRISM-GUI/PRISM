@@ -24,7 +24,16 @@ constexpr float icon_slot = icon_size + 8.f;   // the icon (or check mark) and i
 inline bool selectable(const MenuItem& item) { return !item.separator && item.enabled; }
 inline Height row_h(const MenuItem& item) { return item.separator ? separator_h : item_h; }
 
-float row_top(const Items& items, std::size_t i);   // from the panel's top
+float row_top(const Items& items, std::size_t i);   // from the panel's top, before it scrolls
+
+// A panel taller than the window is cut to it and scrolls: by the wheel, by the arrow keys, and by a press
+// on the strip with an arrow that covers the end with more items.
+constexpr float strip_h = 18.f;
+float panel_scroll(const WidgetNode& node, std::size_t level);
+// -1 or +1 when `y`, from the top of a panel at `area` that is scrolled by `scroll`, is on such a strip, else 0.
+int strip_at(const Items& items, Rect area, float scroll, float y);
+void scroll_panel(const Items& items, WidgetNode& node, std::size_t level, float by);
+void reveal_highlighted(const Items& items, WidgetNode& node);
 
 // Any icon or check mark at all: then every label moves right by the slot, so they stay aligned.
 inline bool has_marks(const Items& items) {
@@ -57,7 +66,7 @@ const Items& panel_items(const Items& items, const Path& path, std::size_t level
 
 // Each open panel's place, in the owner's coordinates: the popup where it is (it may have been
 // moved to stay inside the window), each submenu to the right of its item.
-// A submenu opens to the right of its panel, or to its left when only that side has room.
+// A submenu opens to the right of its panel, to its left when only that side has room, else over it.
 std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path& path);
 
 // The panel and selectable item under a point; the panel alone when the point is on one of
@@ -65,6 +74,7 @@ std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path&
 struct Hit {
     std::size_t level;
     std::optional<std::size_t> item;
+    int strip = 0;   // on a scrolling panel's strip: strip_at
 };
 
 std::optional<Hit> hit(const Items& items, const WidgetNode& node, const Path& path, Point p);
@@ -130,7 +140,7 @@ void draw_label(DrawList& dl, std::string_view label, Point at, Color color, con
 
 void draw_item(DrawList& dl, const Items& items, std::size_t i, Rect row, bool highlighted, const Theme& t);
 
-void draw_panel(DrawList& dl, const Items& items, Rect area, std::size_t highlighted, const Theme& t);
+void draw_panel(DrawList& dl, const Items& items, Rect area, std::size_t highlighted, float scroll, const Theme& t);
 
 void draw_popup(const Items& items, WidgetNode& node);
 
@@ -161,7 +171,10 @@ inline bool popup_key(auto& field, const KeyPress& kp, WidgetNode& node) {
     } else {
         return false;
     }
-    if (node.popup_area) sync_panels(items, node);
+    if (node.popup_area) {
+        sync_panels(items, node);
+        reveal_highlighted(items, node);
+    }
     node.dirty = true;
     return true;
 }
@@ -185,6 +198,11 @@ bool open_popup_input(Field<M>& field, const InputEvent& ev, WidgetNode& node) {
         auto h = hit(items, node, path, in_popup(node, mb->position));
         if (!h) return false;
         if (h->item) activate(field, node, h->level, *h->item);
+        else if (h->strip != 0) scroll_panel(items, node, h->level, static_cast<float>(h->strip) * 3.f * item_h.raw());
+    } else if (auto* wheel = std::get_if<MouseScroll>(&ev)) {
+        const auto h = hit(items, node, path, in_popup(node, wheel->position));
+        if (!h) return false;
+        scroll_panel(items, node, h->level, -wheel->dy.raw() * 2.f * item_h.raw());
     } else if (auto* mm = std::get_if<MouseMove>(&ev)) {
         const Point at = in_popup(node, mm->position);
         auto h = hit(items, node, path, at);

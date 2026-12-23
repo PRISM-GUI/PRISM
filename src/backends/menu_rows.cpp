@@ -22,13 +22,6 @@ constexpr std::pair<std::int32_t, std::uint32_t> special_keys[] = {
 };
 constexpr std::uint32_t first_function_key = 0xF704;
 
-// Hide, Minimize and Quit: every Mac app's. The app's own item keeps the key with Control, which
-// PRISM takes as well as Command.
-bool is_system_key(std::int32_t key, std::uint16_t mods) {
-    return ui::shortcut_detail::normalized(mods) == input::mods::ctrl
-        && (key == input::keys::h || key == input::keys::m || key == input::keys::q);
-}
-
 void add_shortcut(MenuRow& row, const ui::Shortcut& s) {
     if (s.then_key != 0) {   // AppKit has no two-key shortcuts: PRISM takes the keys, the title tells them
         row.title += " (" + ui::shortcut_text(s) + ")";
@@ -38,7 +31,7 @@ void add_shortcut(MenuRow& row, const ui::Shortcut& s) {
     if (row.key.empty()) return;
     const auto mods = ui::shortcut_detail::normalized(s.mods);
     const bool main = (mods & input::mods::ctrl) != 0;
-    row.control = main && is_system_key(s.key, s.mods);
+    row.control = main && ui::shortcut_detail::is_mac_system_key(s.key, s.mods);
     row.command = main && !row.control;
     row.shift = (mods & input::mods::shift) != 0;
     row.option = (mods & input::mods::alt) != 0;
@@ -61,7 +54,7 @@ void add_items(std::vector<MenuRow>& rows, const std::vector<ui::MenuItem>& item
 } // namespace
 
 bool is_mac_system_press(const input::KeyPress& press) {
-    return (press.mods & input::mods::ctrl) == 0 && is_system_key(press.key, press.mods);
+    return (press.mods & input::mods::ctrl) == 0 && ui::shortcut_detail::is_mac_system_key(press.key, press.mods);
 }
 
 std::string mac_key_equivalent(std::int32_t key) {

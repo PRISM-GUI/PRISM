@@ -86,7 +86,7 @@ inline std::optional<std::int32_t> key_from_name(std::string_view name) {
 inline std::optional<std::uint16_t> modifier_from_name(std::string_view name) {
     if (same_letters(name, "Ctrl") || same_letters(name, "Cmd")) return input::mods::ctrl;   // Cmd: the Mac's Ctrl
     if (same_letters(name, "Shift")) return input::mods::shift;
-    if (same_letters(name, "Alt")) return input::mods::alt;
+    if (same_letters(name, "Alt") || same_letters(name, "Option")) return input::mods::alt;
     return std::nullopt;
 }
 } // namespace shortcut_detail
@@ -141,18 +141,30 @@ inline std::optional<Shortcut> parse_shortcut(std::string_view text) {
     return first;
 }
 
-// "Ctrl+Shift+S", as shown beside a menu item.
-// simplify: always "Ctrl", also on macOS where the key is Cmd (⌘); the symbols come with a
-// per-platform style.
-inline std::string shortcut_text(Shortcut s) {
+#ifdef __APPLE__
+inline constexpr bool mac_keys = true;
+#else
+inline constexpr bool mac_keys = false;
+#endif
+
+namespace shortcut_detail {
+// Hide, Minimize and Quit: with Cmd they are every Mac app's. The app's own shortcut is then pressed with
+// Control, which PRISM takes as well as Cmd.
+inline bool is_mac_system_key(std::int32_t key, std::uint16_t mods) {
+    return normalized(mods) == input::mods::ctrl && (key == input::keys::h || key == input::keys::m || key == input::keys::q);
+}
+} // namespace shortcut_detail
+
+// "Ctrl+Shift+S", as shown beside a menu item; on a Mac (`mac`) by its names there: "Cmd+Shift+S", "Option+1".
+inline std::string shortcut_text(Shortcut s, bool mac = mac_keys) {
     if (s.key == 0) return {};
     auto m = shortcut_detail::normalized(s.mods);
     std::string out;
-    if (m & input::mods::ctrl) out += "Ctrl+";
-    if (m & input::mods::alt) out += "Alt+";
+    if (m & input::mods::ctrl) out += mac && !shortcut_detail::is_mac_system_key(s.key, s.mods) ? "Cmd+" : "Ctrl+";
+    if (m & input::mods::alt) out += mac ? "Option+" : "Alt+";
     if (m & input::mods::shift) out += "Shift+";
     out += shortcut_detail::key_name(s.key);
-    return s.then_key ? out + " " + shortcut_text({s.then_key, s.then_mods}) : out;
+    return s.then_key ? out + " " + shortcut_text({s.then_key, s.then_mods}, mac) : out;
 }
 
 namespace shortcut_detail {

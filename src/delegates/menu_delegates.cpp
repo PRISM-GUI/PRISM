@@ -29,11 +29,52 @@ float shortcut_column_w(const Items& items, const TextMeasurer* m) {
     return w > 0.f ? shortcut_gap + w : 0.f;
 }
 
+namespace {
+float content_h(const Items& items) { return row_top(items, items.size()) + edge; }
+float max_scroll(const Items& items, Rect area) { return std::max(0.f, content_h(items) - area.extent.h.raw()); }
+}
+
 Size popup_size(const Items& items, const WidgetNode& n, float min_w) {
     const auto* m = node_theme(n).measurer;
     float labels = widest(items, m, [](const MenuItem& i) { return parse_mnemonic(i.text).text; });
+    const float window = n.viewport_height.raw(), whole = content_h(items);
     return Size{Width{std::max(label_offset(items) + labels + shortcut_column_w(items, m) + pad, min_w)},
-                Height{row_top(items, items.size()) + edge}};
+                Height{window > 0.f ? std::min(whole, window) : whole}};
+}
+
+float panel_scroll(const WidgetNode& node, std::size_t level) {
+    const auto* es = node.find_state<MenuEditState>();
+    return es && level < es->scroll.size() ? es->scroll[level] : 0.f;
+}
+
+int strip_at(const Items& items, Rect area, float scroll, float y) {
+    if (scroll > 0.f && y < strip_h) return -1;
+    if (scroll < max_scroll(items, area) && y >= area.extent.h.raw() - strip_h) return +1;
+    return 0;
+}
+
+void scroll_panel(const Items& items, WidgetNode& node, std::size_t level, float by) {
+    auto& es = node.get_or_create<MenuEditState>();
+    const auto rects = panels(items, node, es.path);
+    if (level >= rects.size()) return;
+    const float to = std::clamp(panel_scroll(node, level) + by, 0.f, max_scroll(panel_items(items, es.path, level), rects[level]));
+    if (to == panel_scroll(node, level)) return;
+    es.path.resize(level + 1);   // the item a submenu hangs from is about to move
+    es.scroll.resize(level + 1);
+    es.scroll[level] = to;
+    sync_panels(items, node);
+    node.dirty = true;
+}
+
+void reveal_highlighted(const Items& items, WidgetNode& node) {
+    auto& es = node.get_or_create<MenuEditState>();
+    const std::size_t level = es.path.size() - 1, i = es.path.back();
+    const Items& here = panel_items(items, es.path, level);
+    const Rect area = panels(items, node, es.path)[level];
+    if (i >= here.size() || max_scroll(here, area) <= 0.f) return;
+    const float top = row_top(here, i), bottom = top + row_h(here[i]).raw();
+    const float lowest = bottom + strip_h - area.extent.h.raw(), highest = top - strip_h, now = panel_scroll(node, level);
+    scroll_panel(items, node, level, std::min(std::max(now, lowest), highest) - now);
 }
 
 const Items& panel_items(const Items& items, const Path& path, std::size_t level) {
@@ -44,15 +85,15 @@ const Items& panel_items(const Items& items, const Path& path, std::size_t level
 
 namespace {
 // Where a submenu of `size` opens from the panel `up`, level with `row`: to its right, to its left when
-// only that side has room, and moved up when it would pass the window's bottom.
+// only that side has room, over the panel when neither has, and moved up when it would pass the window's bottom.
 Point submenu_origin(const WidgetNode& node, const Rect& up, float row, Size size) {
     const float right = up.origin.x.raw() + up.extent.w.raw(), left = up.origin.x.raw() - size.w.raw();
     const float window_w = node.viewport_width.raw(), window_h = node.viewport_height.raw();
     if (window_w <= 0.f) return Point{X{right}, Y{row}};
-    const bool fits_right = node.absolute_x.raw() + right + size.w.raw() <= window_w;
-    const bool fits_left = node.absolute_x.raw() + left >= 0.f;
+    const float x0 = node.absolute_x.raw(), rightmost = std::max(window_w - size.w.raw(), 0.f) - x0;
+    const float x = right <= rightmost ? right : x0 + left >= 0.f ? left : rightmost;
     const float lowest = window_h - size.h.raw() - node.absolute_y.raw();
-    return Point{X{fits_right || !fits_left ? right : left}, Y{std::max(std::min(row, lowest), -node.absolute_y.raw())}};
+    return Point{X{x}, Y{std::max(std::min(row, lowest), -node.absolute_y.raw())}};
 }
 }
 
@@ -62,7 +103,7 @@ std::vector<Rect> panels(const Items& items, const WidgetNode& node, const Path&
         const Rect& up = out.back();
         const auto& above = panel_items(items, path, level - 1);
         const Size size = popup_size(panel_items(items, path, level), node, 0.f);
-        const float row = up.origin.y.raw() + row_top(above, path[level - 1]) - edge;
+        const float row = up.origin.y.raw() + row_top(above, path[level - 1]) - edge - panel_scroll(node, level - 1);
         out.push_back(Rect{submenu_origin(node, up, row, size), size});
     }
     return out;
@@ -73,7 +114,9 @@ std::optional<Hit> hit(const Items& items, const WidgetNode& node, const Path& p
     for (std::size_t level = rects.size(); level-- > 0;) {
         if (!rects[level].contains(p)) continue;
         const auto& its = panel_items(items, path, level);
-        float y = p.y.raw() - rects[level].origin.y.raw();
+        const float in_panel = p.y.raw() - rects[level].origin.y.raw(), scroll = panel_scroll(node, level);
+        if (const int strip = strip_at(its, rects[level], scroll, in_panel)) return Hit{level, std::nullopt, strip};
+        const float y = in_panel + scroll;
         for (std::size_t i = 0; i < its.size(); ++i) {
             float top = row_top(its, i);
             if (y >= top && y < top + row_h(its[i]).raw())
@@ -140,7 +183,10 @@ void sync_panels(const Items& items, WidgetNode& node) {
     const auto& last = panel_items(items, es.path, es.path.size() - 1);
     es.opener_highlighted = es.path.back() < last.size() && selectable(last[es.path.back()])
                          && opens_submenu(last[es.path.back()]);
+    es.scroll.resize(es.path.size());
     auto rects = panels(items, node, es.path);
+    for (std::size_t level = 0; level < rects.size(); ++level)
+        es.scroll[level] = std::min(es.scroll[level], max_scroll(panel_items(items, es.path, level), rects[level]));
     node.popup_more.assign(rects.begin() + 1, rects.end());
 }
 
@@ -163,8 +209,10 @@ void close(WidgetNode& node) {
 }
 
 void highlight(const Items& items, WidgetNode& node, std::size_t level, std::size_t i) {
-    auto& path = node.get_or_create<MenuEditState>().path;
+    auto& es = node.get_or_create<MenuEditState>();
+    auto& path = es.path;
     path.resize(level + 1);
+    es.scroll.resize(level + 1);   // the submenu that opens starts at its top
     path[level] = i;
     const auto& item = panel_items(items, path, level)[i];
     if (opens_submenu(item)) path.push_back(first_selectable(item.items));
@@ -205,13 +253,28 @@ void draw_item(DrawList& dl, const Items& items, std::size_t i, Rect row, bool h
     }
 }
 
-void draw_panel(DrawList& dl, const Items& items, Rect area, std::size_t highlighted, const Theme& t) {
+namespace {
+// The arrow over the items a scrolling panel hides at its top (`dir` -1) or bottom (+1).
+void draw_strip(DrawList& dl, Rect area, int dir, const Theme& t) {
+    const float top = dir < 0 ? area.origin.y.raw() : area.origin.y.raw() + area.extent.h.raw() - strip_h;
+    const float x = area.origin.x.raw() + area.extent.w.raw() / 2.f, y = top + strip_h / 2.f, tip = static_cast<float>(dir) * 3.f;
+    dl.filled_rect(Rect{Point{area.origin.x, Y{top}}, Size{area.extent.w, Height{strip_h}}}, t.popup_bg);
+    dl.filled_polygon({Point{X{x - 6.f}, Y{y - tip}}, Point{X{x + 6.f}, Y{y - tip}}, Point{X{x}, Y{y + tip}}}, t.text_muted);
+}
+}
+
+void draw_panel(DrawList& dl, const Items& items, Rect area, std::size_t highlighted, float scroll, const Theme& t) {
     delegate_detail::fill_box(dl, area, t.popup_bg, t.corner_radius);
-    delegate_detail::outline_box(dl, area, t.popup_border, 1.f, t.corner_radius);
+    const bool scrolls = max_scroll(items, area) > 0.f;
+    if (scrolls) dl.clip_push(area.origin, area.extent);
     for (std::size_t i = 0; i < items.size(); ++i) {
-        Rect row{Point{area.origin.x, area.origin.y + DY{row_top(items, i)}}, Size{area.extent.w, row_h(items[i])}};
+        Rect row{Point{area.origin.x, area.origin.y + DY{row_top(items, i) - scroll}}, Size{area.extent.w, row_h(items[i])}};
         draw_item(dl, items, i, row, i == highlighted && selectable(items[i]), t);
     }
+    if (scroll > 0.f) draw_strip(dl, area, -1, t);
+    if (scroll < max_scroll(items, area)) draw_strip(dl, area, +1, t);
+    if (scrolls) dl.clip_pop();
+    delegate_detail::outline_box(dl, area, t.popup_border, 1.f, t.corner_radius);
 }
 
 void draw_popup(const Items& items, WidgetNode& node) {
@@ -219,7 +282,7 @@ void draw_popup(const Items& items, WidgetNode& node) {
     const auto& path = node.get_or_create<MenuEditState>().path;
     auto rects = panels(items, node, path);
     for (std::size_t level = 0; level < rects.size(); ++level)
-        draw_panel(node.overlay_draws, panel_items(items, path, level), rects[level], path[level], *node.theme);
+        draw_panel(node.overlay_draws, panel_items(items, path, level), rects[level], path[level], panel_scroll(node, level), *node.theme);
 }
 
 bool heading_for_submenu(const std::vector<Rect>& rects, const Hit& h, Point from, Point to) {

@@ -63,12 +63,12 @@ struct Fixture {
 }
 
 TEST_CASE("a shortcut reads as people write it") {
-    CHECK(shortcut_text(ctrl_s) == "Ctrl+S");
-    CHECK(shortcut_text({keys::s, mods::ctrl | mods::shift}) == "Ctrl+Shift+S");
-    CHECK(shortcut_text({keys::f5, 0}) == "F5");
-    CHECK(shortcut_text({keys::delete_, 0}) == "Delete");
-    CHECK(shortcut_text({'1', mods::alt}) == "Alt+1");
-    CHECK(shortcut_text({}) == "");
+    CHECK(shortcut_text(ctrl_s, false) == "Ctrl+S");
+    CHECK(shortcut_text({keys::s, mods::ctrl | mods::shift}, false) == "Ctrl+Shift+S");
+    CHECK(shortcut_text({keys::f5, 0}, false) == "F5");
+    CHECK(shortcut_text({keys::delete_, 0}, false) == "Delete");
+    CHECK(shortcut_text({'1', mods::alt}, false) == "Alt+1");
+    CHECK(shortcut_text({}, false) == "");
 }
 
 TEST_CASE("Ctrl+S matches Ctrl or Cmd, and only with the same Shift and Alt") {
@@ -308,13 +308,13 @@ TEST_CASE("a shortcut parses from the way people write it, and back") {
     CHECK(parse_shortcut("Ctrl+.") == Shortcut{'.', mods::ctrl});   // a punctuation key is itself
     CHECK(parse_shortcut("Ctrl+/") == Shortcut{'/', mods::ctrl});
     for (auto s : {"Ctrl+S", "Ctrl+Shift+Z", "F12", "Alt+Left", "Esc", "Ctrl+.", "Ctrl+/"})
-        CHECK(shortcut_text(*parse_shortcut(s)) == s);
+        CHECK(shortcut_text(*parse_shortcut(s), false) == s);
     CHECK_FALSE(parse_shortcut(""));
     CHECK_FALSE(parse_shortcut("Ctrl+"));
     CHECK_FALSE(parse_shortcut("Ctrl+Banana"));
     CHECK_FALSE(parse_shortcut("Hyper+S"));
     CHECK(parse_shortcut("ctrl+k S") == Shortcut{keys::k, mods::ctrl, keys::s, 0});
-    CHECK(shortcut_text(*parse_shortcut("Ctrl+K Ctrl+S")) == "Ctrl+K Ctrl+S");
+    CHECK(shortcut_text(*parse_shortcut("Ctrl+K Ctrl+S"), false) == "Ctrl+K Ctrl+S");
     for (auto s : {"Ctrl+K ", " Ctrl+K", "Ctrl+K Ctrl+S Ctrl+T", "Ctrl+K Banana"}) CHECK_FALSE(parse_shortcut(s));
 }
 
@@ -398,4 +398,12 @@ TEST_CASE("a focused log keeps Ctrl+F and Ctrl+H from the menu; elsewhere the me
     CHECK(model.edit.get().chosen == std::optional<std::size_t>{0});
     CHECK(model.edit.get().activations == 2);
     CHECK_FALSE(model.editor->find_bar().has_value());
+}
+
+TEST_CASE("a Mac's shortcuts are shown by its own names, and read back") {
+    CHECK(shortcut_text({keys::s, mods::ctrl | mods::shift}, true) == "Cmd+Shift+S");
+    CHECK(shortcut_text({'1', mods::alt}, true) == "Option+1");
+    CHECK(shortcut_text(*parse_shortcut("Ctrl+K Ctrl+S"), true) == "Cmd+K Cmd+S");
+    CHECK(shortcut_text({keys::h, mods::ctrl}, true) == "Ctrl+H");   // Cmd+H hides the app
+    CHECK(parse_shortcut("Cmd+Option+K") == parse_shortcut("Ctrl+Alt+K"));
 }
