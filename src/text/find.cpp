@@ -1,4 +1,5 @@
 #include <prism/text/find.hpp>
+#include <prism/core/case_fold.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/text/fuzzy.hpp>
 #include <prism/ui/text_segmentation.hpp>
@@ -20,7 +21,22 @@ std::size_t fuzzy_errors(std::size_t query_chars) {
 
 namespace {
 
-char fold(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }   // ASCII only, without tolower's locale lookup
+char fold(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }   // without tolower's locale lookup
+
+// A line as searched: letters beyond ASCII are folded when the needle has some, which moves no byte.
+class SearchedLine {
+public:
+    explicit SearchedLine(bool folds) : folds_(folds) {}
+    std::string_view operator()(std::string_view text) {
+        if (!folds_ || !core::has_non_ascii(text)) return text;
+        folded_ = core::fold_case_beyond_ascii(text);
+        return folded_;
+    }
+
+private:
+    bool folds_;
+    std::string folded_;
+};
 
 // Approximate matching, the standard typo-tolerant text search (agrep, fuse.js): the Bitap algorithm
 // in Wu and Manber's form, a bit-parallel run of the pattern allowing k substitutions, insertions
@@ -28,8 +44,7 @@ char fold(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - '
 // searching allowing errors", CACM 35(10), 1992. It reports where matches end; the start of each
 // comes from a small backwards edit-distance table (Sellers, 1980) over the last pattern + k
 // characters. Edits count characters (code points), so "cafe" is one edit from "café".
-// simplify: the pattern must fit a machine word, so a query over 63 bytes is searched exactly;
-// case folding is ASCII only, as in the exact search.
+// simplify: the pattern must fit a machine word, so a query over 63 bytes is searched exactly.
 constexpr std::size_t max_bitap_bytes = 63;
 constexpr std::size_t max_errors = 2;
 constexpr std::size_t max_window = max_bitap_bytes + max_errors;
@@ -233,7 +248,9 @@ std::vector<Range> fuzzy_find_all(const Document& doc, std::string_view needle, 
     auto pattern = characters(needle);
     const FuzzyQuery q{pattern, Masks{pattern}, k, Pieces{needle, k}};
     std::vector<Glyph> line;
-    for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i) fuzzy_matches_in(doc[i].text, i, q, limit, line, out);
+    SearchedLine searched{core::has_non_ascii(needle)};
+    for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i)
+        fuzzy_matches_in(searched(doc[i].text), i, q, limit, line, out);
     return out;
 }
 
@@ -262,12 +279,16 @@ void matches_in(std::string_view text, std::size_t block, std::size_t n, const S
 std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOptions options, std::size_t limit) {
     std::vector<Range> out;
     if (needle.empty() || needle.find('\n') != std::string_view::npos) return out;
+    const bool folds = (options.fuzzy || !options.case_sensitive) && core::has_non_ascii(needle);
+    const std::string folded = folds ? core::fold_case_beyond_ascii(needle) : std::string{};
+    if (folds) needle = folded;
     const auto k = fuzzy_errors(core::utf8::count(needle));
     if (options.fuzzy && k > 0 && needle.size() <= max_bitap_bytes) return fuzzy_find_all(doc, needle, k, limit);
     if (options.fuzzy) options = {.case_sensitive = false, .whole_word = false};
+    SearchedLine searched{folds};
     const auto each_block = [&](const auto& searcher) {
         for (std::size_t i = 0; i < doc.size() && out.size() < limit; ++i)
-            matches_in(doc[i].text, i, needle.size(), searcher, options.whole_word, limit, out);
+            matches_in(searched(doc[i].text), i, needle.size(), searcher, options.whole_word, limit, out);
     };
     if (options.case_sensitive) {
         each_block(std::boyer_moore_horspool_searcher(needle.begin(), needle.end()));

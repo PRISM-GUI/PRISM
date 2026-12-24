@@ -97,7 +97,7 @@ the Bitap algorithm in Wu and Manber's form (bit-parallel, Levenshtein distance)
 needle by a few substituted, missing or extra letters.
 `text::fuzzy_errors(n)` is how many, by the needle's length in characters: 0 up to 3, 1 up to 7, 2 from 8.
 
-- Edits count characters, not bytes: "cafe" is one edit from "café". Case is ignored (ASCII); a match stays inside one line.
+- Edits count characters, not bytes: "cafe" is one edit from "café". Case is ignored; a match stays inside one line.
 - Where matches overlap, the one with the fewest errors is kept, and on a tie the longest.
 - A swap of two letters is two errors, so "fucntion" (8 letters) finds `function` but a 7-letter swap does not.
 - A needle over 63 bytes is searched exactly, ignoring case.
@@ -112,7 +112,7 @@ It is the matcher behind completion, the table and tree filters' Fuzzy toggle
 and Python's `prism.fuzzy_rank`. The find bar's Fuzzy toggle is different: see
 [Typo-tolerant search](#typo-tolerant-search).
 
-- Every typed letter must appear in the label, in order, ignoring ASCII case.
+- Every typed letter must appear in the label, in order, ignoring case.
 - The match is the best alignment, as in fzf, not the first one found.
 - A letter at the start of the label scores most, then one at a word's start (after `_`, `/`, `.`,
   `-`, a space, or a capital after a small letter), then one inside a word.

@@ -120,6 +120,7 @@ headless_tests = {
   'find_bar' : files('test_find_bar.cpp'),
   'shared' : files('test_shared.cpp'),
   'utf8' : files('test_utf8.cpp'),
+  'case_fold' : files('test_case_fold.cpp'),
   'text_metrics' : files('test_text_metrics.cpp'),
   'text_edit' : files('test_text_edit.cpp'),
   'queued_clipboard' : files('test_queued_clipboard.cpp'),

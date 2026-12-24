@@ -66,6 +66,7 @@ prism_lib_sources = [
   'app/view_builder.cpp',
   'app/widget_tree.cpp',
   'audio/convert.cpp',
+  'core/case_fold.cpp',
   'core/shared_state.cpp',
   'render/damage.cpp',
   'render/image_ops.cpp',

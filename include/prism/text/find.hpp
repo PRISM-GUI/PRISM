@@ -18,7 +18,7 @@
 // "function". It is for text; lists and filters rank by letters in order instead (text/fuzzy.hpp).
 // A needle over 63 bytes is searched exactly.
 //
-// simplify: ignoring case folds ASCII letters only, and a needle holding a newline finds nothing.
+// simplify: a needle holding a newline finds nothing.
 // Unicode case folding and multi-line needles when a search needs them.
 namespace prism::text {
 

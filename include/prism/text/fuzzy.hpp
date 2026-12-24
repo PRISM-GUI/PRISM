@@ -6,7 +6,7 @@
 #include <vector>
 
 // Fuzzy matching: `typed` matches `label` when its characters are all in `label`, in order,
-// ignoring ASCII case. The match is the best alignment (fzf style), not the first one found.
+// whatever their case (core/case_fold.hpp). The match is the best alignment (fzf style), not the first one found.
 // A letter at the start beats one at a later word's start ("gw": get_widget), which beats one
 // inside a word; a letter right after the previous one and the same case count more.
 namespace prism::text {

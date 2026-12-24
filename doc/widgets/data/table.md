@@ -158,7 +158,7 @@ when your data changes: list the fields it depends on with `.depends_on(...)`.
 ## Filtering
 
 A filter box above the header narrows the rows: a row stays when every word typed appears in
-some shown column, ignoring case (ASCII). Sorting, selection and the keys work on the rows left.
+some shown column, ignoring case. Sorting, selection and the keys work on the rows left.
 
 ```cpp
 struct Sensor {

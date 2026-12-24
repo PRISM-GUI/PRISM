@@ -233,3 +233,9 @@ TEST_CASE("a row's note is filtered on like its label, and reaches the row with 
     CHECK(c.rows[2].note == "src/app");
     CHECK(c.rows[2].tone == Tone::modified);
 }
+
+TEST_CASE("a filter's words match accented letters in any case") {
+    const auto words = ui::filter_match::filter_words("Été");
+    CHECK(ui::filter_match::holds_words("Rapport d'ÉTÉ", words));
+    CHECK_FALSE(ui::filter_match::holds_words("Rapport d'ETE", words));
+}

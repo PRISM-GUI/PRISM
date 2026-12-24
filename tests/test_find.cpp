@@ -226,3 +226,15 @@ TEST_CASE("whole word: non-ASCII punctuation and symbols end a word") {
     CHECK(find_all(doc, "x", {.whole_word = true}).size() == 1);
 }
 #endif
+
+TEST_CASE("ignoring case, accented letters too, and with a typo") {
+    Document doc{"Éléphant élÉphant ELEPHANT"};
+    const FindOptions any_case{.case_sensitive = false};
+    const std::vector<Range> both{{{0, 0}, {0, 10}}, {{0, 11}, {0, 21}}};
+    CHECK(find_all(doc, "éléphant", any_case) == both);
+    CHECK(find_all(doc, "ÉLÉPHANT", {.case_sensitive = false, .whole_word = true}) == both);
+    CHECK(find_all(doc, "éléphant").empty());
+    const auto close = find_all(Document{"xx ÉTÉ PASSÉ"}, "été pasé", {.case_sensitive = false, .fuzzy = true});
+    REQUIRE(close.size() == 1);
+    CHECK(close[0] == Range{{0, 3}, {0, 15}});
+}

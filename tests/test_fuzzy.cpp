@@ -108,3 +108,10 @@ TEST_CASE("fuzzy_score is fuzzy_match's score") {
         if (m && s) CHECK(m->score == *s);
     }
 }
+
+TEST_CASE("an accented letter matches whatever its case") {
+    REQUIRE(fuzzy_match("éc", "ÉCLAIR"));
+    CHECK(fuzzy_match("éc", "ÉCLAIR")->positions == std::vector<std::size_t>{0, 1, 2});
+    CHECK(fuzzy_score("ЖУК", "большой жук"));
+    CHECK_FALSE(fuzzy_score("é", "ECLAIR"));
+}

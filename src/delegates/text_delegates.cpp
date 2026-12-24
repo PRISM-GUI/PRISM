@@ -1,5 +1,6 @@
 #include <prism/delegates/text_delegates.hpp>
 
+#include <prism/core/case_fold.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/widget_node.hpp>
@@ -335,17 +336,11 @@ void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node) {
 
 namespace combo_detail {
 
-std::string lower(std::string_view s) {
-    std::string out(s);
-    for (auto& c : out) if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return out;
-}
-
 std::vector<std::size_t> matches(const ComboBox& c) {
     std::vector<std::size_t> out;
-    auto typed = lower(c.value);
+    auto typed = core::fold_case(c.value);
     for (std::size_t i = 0; i < c.options.size() && out.size() < max_rows; ++i)
-        if (lower(c.options[i]).find(typed) != std::string::npos) out.push_back(i);
+        if (core::fold_case(c.options[i]).find(typed) != std::string::npos) out.push_back(i);
     return out;
 }
 

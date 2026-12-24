@@ -1,4 +1,5 @@
 #include <prism/text/fuzzy.hpp>
+#include <prism/core/case_fold.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/ui/text_segmentation.hpp>
 
@@ -36,7 +37,7 @@ std::string_view letter_at(std::string_view typed, std::size_t i) {
     return typed.substr(i, n);
 }
 
-// Where `letter` is in `label` from j on, ASCII case folded; npos when it is not. A multi-byte letter
+// Where `letter` is in `label` from j on, whatever its case (a letter beyond ASCII is folded by the caller); npos when it is not. A multi-byte letter
 // is found by all its bytes, so one that shares its lead byte with another is not mistaken for it.
 std::size_t find_letter(std::string_view letter, std::string_view label, std::size_t j) {
     if (letter.size() > 1) return label.find(letter, j);
@@ -130,10 +131,6 @@ int best_score(std::string_view typed, std::string_view label) {
     return t.score(typed.size() - 1, best_end(t, typed.size(), label.size()));
 }
 
-bool has_non_ascii(std::string_view s) {
-    return std::any_of(s.begin(), s.end(), [](char c) { return (c & 0x80) != 0; });
-}
-
 bool is_subsequence(std::string_view typed, std::string_view label) {
     std::size_t j = 0;
     for (const char c : typed) {
@@ -165,21 +162,31 @@ bool letters_whole(std::string_view typed, const std::vector<std::size_t>& posit
         if (is_continuation(typed[i]) && positions[i] != positions[i - 1] + 1) return false;
     return true;
 }
-} // namespace
 
-std::optional<FuzzyMatch> fuzzy_match(std::string_view typed, std::string_view label) {
+std::optional<FuzzyMatch> match(std::string_view typed, std::string_view label) {
     auto found = greedy(typed, label);
     if (found && !typed.empty() && label.size() <= dp_limit) found = best_alignment(typed, label);
-    if (found && has_non_ascii(typed) && !letters_whole(typed, found->positions)) return std::nullopt;
     return found;
 }
 
+std::optional<FuzzyMatch> match_beyond_ascii(std::string_view typed, std::string_view label) {
+    const auto folded = core::fold_case_beyond_ascii(typed);
+    auto found = match(folded, core::fold_case_beyond_ascii(label));
+    if (found && !letters_whole(folded, found->positions)) return std::nullopt;
+    return found;
+}
+} // namespace
+
+std::optional<FuzzyMatch> fuzzy_match(std::string_view typed, std::string_view label) {
+    return core::has_non_ascii(typed) ? match_beyond_ascii(typed, label) : match(typed, label);
+}
+
 std::optional<int> fuzzy_score(std::string_view typed, std::string_view label) {
-    if (!is_subsequence(typed, label)) return std::nullopt;
-    if (has_non_ascii(typed)) {
-        const auto m = fuzzy_match(typed, label);
+    if (core::has_non_ascii(typed)) {
+        const auto m = match_beyond_ascii(typed, label);
         return m ? std::optional<int>(m->score) : std::nullopt;
     }
+    if (!is_subsequence(typed, label)) return std::nullopt;
     if (typed.empty() || label.size() > dp_limit) {
         const auto m = greedy(typed, label);
         return m ? std::optional<int>(m->score) : std::nullopt;

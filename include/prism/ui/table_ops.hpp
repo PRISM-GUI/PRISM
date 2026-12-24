@@ -97,7 +97,6 @@ inline SortSpec next_sort(std::optional<SortSpec> current, size_t column) {
 
 namespace table_detail {
 using filter_match::filter_words;
-using filter_match::lower_ascii;
 
 // Whether `word` is a substring of the row's text in any of `columns`.
 inline bool word_in_row(const TableSource& src, size_t row, std::span<const size_t> columns,
