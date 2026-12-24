@@ -74,3 +74,21 @@ def test_focus_gives_the_keyboard_to_the_editor_even_one_shown_just_now():
         app.type_text("2")
         app.wait_until(lambda: "2" in m.b.text, timeout=5)
         assert m.query.value == "q" and "2" not in m.a.text
+
+
+def test_typing_goes_to_every_caret():
+    m = Two()
+    m.a.text = "foo\nbar foo\n"
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.set_caret(0, 1)
+        m.a.add_carets("next_match")
+        m.a.add_carets("next_match")
+        app.wait_until(lambda: len(m.a.selections) == 2, timeout=5)
+        assert m.a.selections == [((0, 0), (0, 3)), ((1, 4), (1, 7))]
+        app.type_text("x")
+        app.wait_until(lambda: m.a.text == "x\nbar x\n", timeout=5)
+        m.a.undo()
+        app.wait_until(lambda: m.a.text == "foo\nbar foo\n", timeout=5)
+        with pytest.raises(ValueError):
+            m.a.add_carets("sideways")

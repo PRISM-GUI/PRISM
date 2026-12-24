@@ -5,7 +5,7 @@ the text looks.
 
 | Call | Edits | Looks |
 |---|---|---|
-| `vb.text_view(doc, options)` | no | prose: wrapped, proportional font |
+| `vb.text_view(doc, options)` | no, but selectable | prose: wrapped, proportional font |
 | `vb.text_editor(doc, options)` | yes | prose, unless the options say otherwise |
 | `vb.code_view(doc, language)` | no, but selectable | code: mono, colors, long lines scroll sideways |
 | `vb.code_editor(doc, language)` | yes | code: colors, line numbers, the caret's line shaded, a minimap, brackets matched, Tab indents, completion |
@@ -27,6 +27,21 @@ struct Editor {
 
 A view or editor fills the space it is given. Inside a scroll area, where there is no space
 to fill, give it a height with `.rows(n)`.
+
+## Selecting, copying and links
+
+In all of them a drag selects, a double click takes a word, Ctrl+C copies and Ctrl+F finds. A `text_view` is a page to read:
+it shows no caret, and its keys are the window's until something is selected.
+
+| Where | A click on a link | Ctrl+click (Cmd on a Mac) |
+|---|---|---|
+| a text that cannot be typed in | follows it | follows it |
+| a text that can | places the caret | follows it |
+| a web address in plain text: a comment, a string, a log | places the caret | opens it in the browser |
+
+`doc.set_link_click(fn)` gets the target of every link of the document clicked, not the addresses in plain text. Without it, only `http` and `https` addresses open, in the
+browser: a file, or another program's address, does nothing. While Ctrl is held the address under the pointer is underlined.
+Resting on a link shows where it leads.
 
 ## The handle
 
@@ -58,6 +73,7 @@ to fill, give it a height with `.rows(n)`.
 |---|---|---|---|
 | `view` | `text::ViewOptions` | | how it looks |
 | `read_only` | `bool` | `false` | selectable and copyable, not changed |
+| `page` | `bool` | `false` | with `read_only`, a page to read: what `vb.text_view` uses |
 | `tab_inserts` | `bool` | `false` | Tab types an indent instead of moving the focus, or indents the lines selected |
 | `auto_indent` | `bool` | `false` | Enter keeps the line's margin, one step deeper after a bracket or a colon |
 | `close_pairs` | `bool` | `false` | a bracket or a quote typed brings the one that closes it |

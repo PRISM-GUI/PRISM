@@ -109,8 +109,12 @@ public:
                                            // where they begin, each within one block (Editor keeps them so)
         std::string preedit{};             // an input method's composition, not yet text
         std::size_t preedit_caret = 0;     // the input method's caret in it, in bytes
+        std::vector<Range> others{};       // more carets, each {anchor, caret}
+        bool caret_shown = true;           // false on a page to read: only what is selected shows
     };
     std::optional<Marks> marks;
+    // The web address Ctrl+click would open, under the pointer: underlined while Ctrl is held.
+    std::optional<Range> underlined;
     // Ranges the app highlights, shown focused or not: a SQL error's token, search matches.
     const core::Field<std::vector<Range>>* decorations = nullptr;
 

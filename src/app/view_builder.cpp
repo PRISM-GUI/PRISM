@@ -460,49 +460,6 @@ std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc
     };
 }
 
-// A text view as a leaf: drawn like a canvas (it fills its space), its View kept in the node's
-// edit state, where the tree's wheel, Page Up/Down and scrollbar find it (get_scroll_view).
-Node text_view_node(text::Document& doc, std::shared_ptr<text::View> view, WidgetId& next_id) {
-    Node n;
-    n.id = next_id++;
-    n.is_leaf = true;
-    n.layout_kind = LayoutKind::Canvas;
-    n.on_change = text_wakeup(doc);
-    n.build_widget = [view](WidgetNode& wn) {
-        wn.set_state(view);
-        wn.focus_policy = FocusPolicy::tab_and_click;
-        // A sideways swipe scrolls it (up and down are the tree's); a press or drag in the minimap
-        // scrolls to where it lands.
-        if (!view->options().wrap || view->options().minimap)
-            wn.wire = [view](WidgetNode& node) {
-                auto held = std::make_shared<bool>(false);   // the minimap's band is held
-                node.connections.push_back(node.on_input.connect([view, &node, held](const InputEvent& ev) {
-                    if (auto* w = std::get_if<MouseScroll>(&ev); w && w->dx.raw() != 0.f && !view->options().wrap) {
-                        view->scroll_sideways(w->dx.raw() * 40.f);
-                        node.dirty = true;
-                    }
-                    if (auto* b = std::get_if<MouseButton>(&ev); b && b->button == buttons::left) {
-                        *held = b->pressed && view->in_minimap(b->position);
-                        if (*held) { view->minimap_press(b->position); node.dirty = true; }
-                    }
-                    if (auto* m = std::get_if<MouseMove>(&ev); m && *held && (m->buttons & buttons::left_mask)) {
-                        view->minimap_drag(m->position);
-                        node.dirty = true;
-                    }
-                }));
-            };
-        wn.record = [view](WidgetNode& node) {
-            static const Theme fallback{};
-            node.draws.clear();
-            view->draw(node.draws, node.canvas_bounds.extent, node.theme ? *node.theme : fallback);
-            publish_inner_scroll(node, *view);
-            highlight_in_idle_time(node, *view);
-        };
-        wn.record(wn);
-    };
-    return n;
-}
-
 // A code view's highlighting moves on past the screen a batch a frame (~3 ms), the tree's tick
 // drawing it again until it is done. The light on a jump's line fades by the same tick.
 void highlight_in_idle_time(WidgetNode& node, text::View& view) {
@@ -522,7 +479,7 @@ void publish_inner_scroll(WidgetNode& node, const text::View& view) {
         node.inner_scroll.reset();
 }
 
-// An editor as a leaf: its view where the tree scrolls it (an aliasing pointer into the editor),
+// An editor, or a page to read, as a leaf: its view where the tree scrolls it (an aliasing pointer into the editor),
 // a text-input role so typed text and editing shortcuts reach it, the caret shown when focused.
 Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor, WidgetId& next_id) {
     Node n;
@@ -530,19 +487,21 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
     n.is_leaf = true;
     n.layout_kind = LayoutKind::Canvas;
     n.on_change = text_wakeup(doc);
-    n.on_focus_request = [&doc, host = editor.get()](std::function<void()> focus) {
+    const bool page = editor->options().page;
+    if (!page) n.on_focus_request = [&doc, host = editor.get()](std::function<void()> focus) {
         if (doc.take_focus_wanted()) focus();
         return doc.on_focus_request().connect([focus, host](const text::CaretHost* asked) {
             if (asked == host) focus();
         });
     };
-    n.build_widget = [editor](WidgetNode& wn) {
+    n.build_widget = [editor, page](WidgetNode& wn) {
         wn.set_state(std::shared_ptr<text::View>(editor, &editor->view));
         wn.focus_policy = FocusPolicy::tab_and_click;
         wn.visual_state.cursor = CursorShape::Text;
-        wn.access = [editor] {
+        // A page takes text only in its find bar: else Up, Down and letters are the window's.
+        wn.access = [editor, page] {
             AccessInfo a;
-            a.role = Role::MultilineTextInput;
+            if (!page || editor->find_bar()) a.role = Role::MultilineTextInput;
             return a;
         };
         // Tab indents code; with the completions open, every key is theirs first (Tab takes one).
@@ -552,7 +511,10 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const bool find_key = k.key == keys::enter || k.key == keys::escape || k.key == keys::f3
                                   || (in_box && k.key == keys::tab);
             const bool open_find = mods::shortcut(k.mods) && !(k.mods & mods::shift) && (k.key == keys::f || k.key == keys::h);   // before any menu's
-            return editor->completing() || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
+            const bool several = editor->selections().size() > 1 && k.key == keys::escape;
+            const bool selected = editor->options().page && !editor->selection().empty();
+            const bool of_page = editor->options().page && !in_box && mods::shortcut(k.mods) && (k.key == keys::a || (selected && k.key == keys::c));
+            return editor->completing() || several || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
@@ -590,7 +552,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
         wn.record(wn);
         wn.wire = [editor](WidgetNode& node) {
             node.connections.push_back(node.on_input.connect([editor, &node](const InputEvent& ev) {
-                if (editor->handle(on_popups(ev, node, *editor), node.theme ? node.theme->clipboard : nullptr))
+                const Theme* theme = node.theme;
+                if (editor->handle(on_popups(ev, node, *editor), theme ? theme->clipboard : nullptr, theme ? theme->url_opener : nullptr))
                     node.dirty = true;
                 node.visual_state.cursor = editor->cursor();
             }));
@@ -628,9 +591,9 @@ ViewBuilder::TextHandle ViewBuilder::text_editor(text::Document& doc, text::Edit
 }
 
 ViewBuilder::TextHandle ViewBuilder::text_view(text::Document& doc, text::ViewOptions options) {
-    auto view = std::make_shared<text::View>(doc, options);
-    current_parent().children.push_back(text_view_node(doc, view, tree_.next_id_));
-    return {current_parent().children.back(), placed_, view, nullptr, previewed_};
+    auto page = std::make_shared<text::Editor>(doc, text::EditorOptions{.view = std::move(options), .read_only = true, .page = true});
+    current_parent().children.push_back(text_editor_node(doc, page, tree_.next_id_));
+    return {current_parent().children.back(), placed_, std::shared_ptr<text::View>(page, &page->view), nullptr, previewed_};
 }
 
 namespace {

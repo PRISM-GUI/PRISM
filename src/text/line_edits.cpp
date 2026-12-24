@@ -3,11 +3,14 @@
 #include <prism/core/utf8.hpp>
 
 #include <algorithm>
+#include <numeric>
 #include <string_view>
 #include <vector>
 
 namespace prism::text {
 namespace {
+
+using Selections = std::vector<Selection>;
 
 struct Lines {
     std::size_t first, last;   // both included
@@ -42,30 +45,32 @@ Position moved(Position p, const Range& edit, std::size_t added, bool alone) {
     return {p.block, (p.byte > edit.end.byte ? p.byte - edit.end.byte : 0) + edit.begin.byte + (p.byte >= edit.end.byte ? added : 0)};
 }
 
-Selection replace_in_lines(Document& doc, Selection s, const std::vector<Range>& edits, std::string_view with) {
+Selection moved(const Selection& s, const Range& edit, std::size_t added) {
     const bool alone = s.anchor == s.caret;
-    for (const Range& e : edits) {
-        s.anchor = moved(s.anchor, e, with.size(), alone);
-        s.caret = moved(s.caret, e, with.size(), alone);
-    }
+    return {moved(s.anchor, edit, added, alone), moved(s.caret, edit, added, alone)};
+}
+
+Selections replace_in_lines(Document& doc, Selections all, const std::vector<Range>& edits, std::string_view with) {
+    for (Selection& s : all)
+        for (const Range& e : edits) s = moved(s, e, with.size());
     doc.replace_each(edits, with);
-    return s;
+    return all;
 }
 
 // The same for one of several edits that undo together.
-Selection replace_one(Document& doc, const Selection& s, const Range& edit, std::string_view with) {
-    const bool alone = s.anchor == s.caret;
+Selections replace_one(Document& doc, Selections all, const Range& edit, std::string_view with) {
     doc.replace(edit, with);
-    return {moved(s.anchor, edit, with.size(), alone), moved(s.caret, edit, with.size(), alone)};
+    for (Selection& s : all) s = moved(s, edit, with.size());
+    return all;
 }
 
-Selection indent(Document& doc, Selection s, Lines lines) {
+Selections indent(Document& doc, Selections s, Lines lines) {
     std::vector<Range> edits;
     for (const std::size_t i : written(doc, lines)) edits.push_back({{i, 0}, {i, 0}});
     return replace_in_lines(doc, s, edits, indent_at(doc, {lines.first, 0}));
 }
 
-Selection unindent(Document& doc, Selection s, Lines lines) {
+Selections unindent(Document& doc, Selections s, Lines lines) {
     std::vector<Range> edits;
     for (std::size_t i = lines.first; i <= lines.last; ++i) {
         const std::string& line = doc[i].text;
@@ -83,7 +88,7 @@ std::size_t mark_size(std::string_view line, std::size_t at, std::string_view ma
     return mark.size() + (line.substr(at + mark.size()).starts_with(' ') ? 1 : 0);
 }
 
-Selection line_comments(Document& doc, Selection s, Lines lines, const std::string& mark) {
+Selections line_comments(Document& doc, Selections s, Lines lines, const std::string& mark) {
     const auto rows = written(doc, lines);
     std::vector<Range> marked;
     std::size_t column = std::string::npos;
@@ -99,7 +104,7 @@ Selection line_comments(Document& doc, Selection s, Lines lines, const std::stri
 }
 
 // A language with no comment to the line's end: one comment around the lines.
-Selection block_comment(Document& doc, Selection s, Lines lines, const CommentMarks& marks) {
+Selections block_comment(Document& doc, Selections s, Lines lines, const CommentMarks& marks) {
     const auto rows = written(doc, lines);
     const std::string &top = doc[rows.front()].text, &bottom = doc[rows.back()].text;
     const Position open{rows.front(), margin_of(top)};
@@ -117,7 +122,7 @@ Selection block_comment(Document& doc, Selection s, Lines lines, const CommentMa
     return replace_one(doc, s, {open, {open.block, open.byte + opened}}, "");
 }
 
-Selection comment(Document& doc, Selection s, Lines lines, const CommentMarks& marks) {
+Selections comment(Document& doc, Selections s, Lines lines, const CommentMarks& marks) {
     if (!marks.line.empty()) return line_comments(doc, s, lines, marks.line);
     if (!marks.open.empty() && !marks.close.empty()) return block_comment(doc, s, lines, marks);
     return s;
@@ -125,9 +130,10 @@ Selection comment(Document& doc, Selection s, Lines lines, const CommentMarks& m
 
 Position end_of(const Document& doc, std::size_t line) { return {line, doc[line].text.size()}; }
 
-Selection shifted(Selection s, std::ptrdiff_t by) {
-    for (Position* p : {&s.anchor, &s.caret}) p->block = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(p->block) + by);
-    return s;
+Selections shifted(Selections all, std::ptrdiff_t by) {
+    for (Selection& s : all)
+        for (Position* p : {&s.anchor, &s.caret}) p->block = static_cast<std::size_t>(static_cast<std::ptrdiff_t>(p->block) + by);
+    return all;
 }
 
 // What a closed fold under the last line hides goes with it.
@@ -137,7 +143,7 @@ Lines with_folded(const Document& doc, Lines lines) {
     return lines;
 }
 
-Selection move_up(Document& doc, Selection s, Lines lines) {
+Selections move_up(Document& doc, Selections s, Lines lines) {
     lines = with_folded(doc, lines);
     if (lines.first == 0) return s;
     const std::string above = doc[lines.first - 1].text;
@@ -146,7 +152,7 @@ Selection move_up(Document& doc, Selection s, Lines lines) {
     return shifted(s, -1);
 }
 
-Selection move_down(Document& doc, Selection s, Lines lines) {
+Selections move_down(Document& doc, Selections s, Lines lines) {
     lines = with_folded(doc, lines);
     if (lines.last + 1 >= doc.size()) return s;
     const std::string below = doc[lines.last + 1].text;
@@ -155,20 +161,63 @@ Selection move_down(Document& doc, Selection s, Lines lines) {
     return shifted(s, 1);
 }
 
-Selection duplicate(Document& doc, Selection s, Lines lines) {
+Selections duplicate(Document& doc, Selections s, Lines lines) {
     lines = with_folded(doc, lines);
     doc.insert(end_of(doc, lines.last), "\n" + doc.text({{lines.first, 0}, end_of(doc, lines.last)}));
     return shifted(s, static_cast<std::ptrdiff_t>(lines.last - lines.first + 1));
 }
 
-Selection remove(Document& doc, Selection s, Lines lines) {
+Selections remove(Document& doc, Selections s, Lines lines) {
     lines = with_folded(doc, lines);
     if (lines.last + 1 < doc.size()) doc.erase({{lines.first, 0}, {lines.last + 1, 0}});
     else if (lines.first > 0) doc.erase({end_of(doc, lines.first - 1), end_of(doc, lines.last)});
     else doc.erase({{0, 0}, doc.end()});
     const std::size_t line = std::min(lines.first, doc.size() - 1);
-    const Position at{line, core::utf8::snap(doc[line].text, std::min(s.caret.byte, doc[line].text.size()))};
-    return {at, at};
+    for (Selection& one : s) one.caret = one.anchor = {line, core::utf8::snap(doc[line].text, std::min(one.caret.byte, doc[line].text.size()))};
+    return s;
+}
+
+Selections edit_group(Document& doc, Selections s, Lines lines, LineEdit what, const CommentMarks& marks) {
+    switch (what) {
+    case LineEdit::indent: return indent(doc, std::move(s), lines);
+    case LineEdit::unindent: return unindent(doc, std::move(s), lines);
+    case LineEdit::comment: return comment(doc, std::move(s), lines, marks);
+    case LineEdit::move_up: return move_up(doc, std::move(s), lines);
+    case LineEdit::move_down: return move_down(doc, std::move(s), lines);
+    case LineEdit::duplicate: return duplicate(doc, std::move(s), lines);
+    case LineEdit::remove: return remove(doc, std::move(s), lines);
+    }
+    return s;
+}
+
+// Selections whose lines are the same or follow each other: edited as one.
+struct Group {
+    Lines lines;
+    std::vector<std::size_t> members;   // indices of selections
+};
+
+std::vector<Group> groups_of(const Selections& all) {
+    std::vector<std::size_t> order(all.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::sort(order, {}, [&](std::size_t i) { return lines_of(all[i]).first; });
+    std::vector<Group> groups;
+    for (const std::size_t i : order) {
+        const Lines lines = lines_of(all[i]);
+        if (groups.empty() || lines.first > groups.back().lines.last + 1) groups.push_back({lines, {}});
+        groups.back().lines.last = std::max(groups.back().lines.last, lines.last);
+        groups.back().members.push_back(i);
+    }
+    return groups;
+}
+
+Selections picked(const Selections& all, const std::vector<std::size_t>& members) {
+    Selections out;
+    for (const std::size_t i : members) out.push_back(all[i]);
+    return out;
+}
+
+void put_back(Selections& all, const std::vector<std::size_t>& members, const Selections& edited) {
+    for (std::size_t k = 0; k < members.size(); ++k) all[members[k]] = edited[k];
 }
 
 } // namespace
@@ -183,22 +232,24 @@ std::string indent_at(const Document& doc, Position at) {
 }
 
 Selection edit_lines(Document& doc, Selection s, LineEdit what, const CommentMarks& marks) {
-    const Lines lines = lines_of(s);
+    return edit_lines_each(doc, Selections{s}, what, marks).front();
+}
+
+std::vector<Selection> edit_lines_each(Document& doc, std::vector<Selection> all, LineEdit what, const CommentMarks& marks) {
+    const auto groups = groups_of(all);
     doc.break_undo_group();
-    const Selection after = [&] {
-        switch (what) {
-        case LineEdit::indent: return indent(doc, s, lines);
-        case LineEdit::unindent: return unindent(doc, s, lines);
-        case LineEdit::comment: return comment(doc, s, lines, marks);
-        case LineEdit::move_up: return move_up(doc, s, lines);
-        case LineEdit::move_down: return move_down(doc, s, lines);
-        case LineEdit::duplicate: return duplicate(doc, s, lines);
-        case LineEdit::remove: return remove(doc, s, lines);
+    doc.together({}, [&] {
+        for (auto g = groups.rbegin(); g != groups.rend(); ++g) {   // from the last: the lines above stay where they are
+            const auto before = static_cast<std::ptrdiff_t>(doc.size());
+            put_back(all, g->members, edit_group(doc, picked(all, g->members), g->lines, what, marks));
+            const auto grown = static_cast<std::ptrdiff_t>(doc.size()) - before;
+            for (auto below = groups.rbegin(); below != g; ++below)
+                put_back(all, below->members, shifted(picked(all, below->members), grown));
         }
-        return s;
-    }();
+        return std::vector<Range>{};
+    });
     doc.break_undo_group();
-    return after;
+    return all;
 }
 
 } // namespace prism::text

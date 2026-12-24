@@ -37,6 +37,17 @@ bool quote_opens(std::string_view before, char quote) {
     return !is_word_before(before, before.size()) || is_string_prefix(before);
 }
 
+// Rust's lifetimes are one quote and a name: &'a str, <'a, 'b>, T: 'a, impl X + 'a. After anything else a quote
+// opens a character.
+bool begins_lifetime(std::string_view before) {
+    const std::size_t last = before.find_last_not_of(' ');
+    if (last == std::string_view::npos) return false;
+    if (std::string_view("<&+:").contains(before[last])) return true;
+    return before[last] == ',' && std::ranges::count(before, '<') > std::ranges::count(before, '>');
+}
+
+bool is_rust(std::string_view language) { return language == "rust" || language == "Rust"; }
+
 } // namespace
 
 char closer_typed(std::string_view line, std::size_t at, char typed) {
@@ -67,7 +78,9 @@ bool Editor::type_pair(std::string_view text) {
     }
     if (caret_ != anchor_) return surround(typed);
     if (is_quote(typed) && caret_.byte > 0 && view.in_comment_or_string({caret_.block, caret_.byte - 1})) return false;
-    const char closer = closer_typed(doc_[caret_.block].text, caret_.byte, typed);
+    const std::string_view line = doc_[caret_.block].text;
+    if (typed == '\'' && is_rust(doc_.language()) && begins_lifetime(line.substr(0, caret_.byte))) return false;
+    const char closer = closer_typed(line, caret_.byte, typed);
     if (!closer) return false;
     const Position inside{caret_.block, caret_.byte + 1};
     doc_.replace({caret_, caret_}, std::string{typed, closer});

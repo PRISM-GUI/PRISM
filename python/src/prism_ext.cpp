@@ -531,6 +531,10 @@ static void bind_plot(nb::module_& m) {
              "last used, as one undo step: \"indent\", \"unindent\", \"comment\" (on or off, as the "
              "document's language writes them), \"move_up\", \"move_down\", \"duplicate\" or \"remove\". "
              "Nothing happens without an editor, or in a read-only one. Any thread: posted.")
+        .def("add_carets", &BoundDocument::add_carets, nb::arg("where"),
+             "Another caret in the editor last used, so that typing goes to each: \"above\" or \"below\" those "
+             "there are, on the \"next_match\" of the selected text (first the word at the caret is selected) or on "
+             "\"all_matches\". Escape leaves one caret. Any thread: posted.")
         .def("highlighted", &BoundDocument::highlighted, nb::arg("block"),
              "One block's spans as (start, end, style), byte offsets in the block's text; style "
              "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
@@ -626,6 +630,9 @@ static void bind_plot(nb::module_& m) {
         .def_prop_ro("selection", &BoundDocument::selection,
                      "The selected text's ((block, byte), (block, byte)), in document order; both "
                      "ends equal when nothing is selected. Read as caret is.")
+        .def_prop_ro("selections", &BoundDocument::selections,
+                     "Every selection of the editor last used, as ((block, byte), (block, byte)): where it "
+                     "started, then its caret; the main one last. More than one with several carets. Read as caret is.")
         .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
              nb::arg("extend") = false,
              "Move the caret of every editor showing this document and scroll it into view "

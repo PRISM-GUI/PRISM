@@ -474,12 +474,16 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         }
     else
         for (const auto& [k, top] : drawn) draw_triangle(dl, k, layout(k), top, theme);
-    if (marks && marks->caret.block < doc_.size()) {
+    if (marks && marks->caret_shown && marks->caret.block < doc_.size()) {
         const std::size_t in_composition = composed(marks->caret.block) ? std::min(marks->preedit_caret, marks->preedit.size()) : 0;
         const Rect r = rect_of(marks->caret.block, shown_byte(marks->caret) + in_composition);
         if (r.origin.y.raw() + r.extent.h.raw() > 0.f && r.origin.y.raw() < size.h.raw())
             dl.filled_rect(Rect{r.origin, Size{Width{2.f}, r.extent.h}}, theme.cursor);
     }
+    if (marks)
+        for (const Range& other : marks->others)
+            if (std::ranges::binary_search(drawn, other.end.block, {}, [](const auto& d) { return d.first; }))
+                dl.filled_rect(Rect{caret_rect(other.end).origin, Size{Width{2.f}, caret_rect(other.end).extent.h}}, theme.cursor);
     if (peers)
         for (const PeerMark& mark : peers->get()) draw_peer(dl, mark);
     if (options_.minimap) draw_minimap(dl, theme);
@@ -846,8 +850,11 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         for (const Range& h : highlights_on(marks->highlights, i)) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
         draw_range(dl, i, l, top, {std::min(marks->caret, marks->anchor), std::max(marks->caret, marks->anchor)},
                    theme.text_selection, true, dx);
+        for (const Range& other : marks->others)
+            draw_range(dl, i, l, top, {std::min(other.begin, other.end), std::max(other.begin, other.end)}, theme.text_selection, true, dx);
     }
     for (const Mark& m : doc_.marks()) draw_mark(dl, i, l, top, m.range, mark_color(theme, m.kind), dx);
+    if (underlined) draw_mark(dl, i, l, top, *underlined, theme.primary, dx);
     for (const Line& line : l.lines) {
         const float line_top = top + line.y;
         for (const Run& r : line.runs) {

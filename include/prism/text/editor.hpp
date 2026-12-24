@@ -9,8 +9,10 @@
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/cursor.hpp>
 #include <prism/ui/text_metrics.hpp>
+#include <prism/ui/url_opener.hpp>
 
 #include <chrono>
+#include <functional>
 #include <utility>
 #include <memory>
 #include <optional>
@@ -22,6 +24,10 @@
 // A document edited: a caret and a selection, moved and changed by keys, typed text, pastes and
 // the mouse (doc/design/text-stack.md). The view draws them; this keeps them and edits the
 // document. What `vb.text_editor(doc)` shows.
+//
+// Several carets: Alt+click adds one (or takes it away), Alt+Shift+drag puts one on each line of a box, and
+// Document::add_carets gives a menu the others. What is typed, erased, pasted or moved goes to each; Escape or a
+// plain click leaves one. The main caret is the newest: what the view follows and an app reads.
 //
 // Keys: arrows (Ctrl: by word), Home/End (the visual line; Ctrl: the document), Page Up/Down,
 // Shift to select, Backspace/Delete (Ctrl: a word), Enter, Ctrl+A/C/X/Z/Y, Ctrl+Shift+Z; Tab and
@@ -39,6 +45,9 @@ namespace prism::text {
 struct EditorOptions {
     ViewOptions view{};
     bool read_only = false;       // selectable and copyable, not changed
+    // A page to read, read_only too (vb.text_view): no caret shows, the arrows only extend a selection, and the
+    // document takes it for none of its editors: Document::caret, jump_to and the find calls are not about it.
+    bool page = false;
     // Code: Tab types an indent (Document::set_indent) instead of moving the focus on, and with
     // several lines selected indents them; Shift+Tab takes one off; Backspace in a margin goes back one.
     bool tab_inserts = false;
@@ -66,13 +75,17 @@ public:
 
     View view;
 
-    // One input event; true if the editor changed what it shows (redraw).
-    bool handle(const input::InputEvent& ev, const ui::Clipboard* clipboard);
+    // One input event; true if the editor changed what it shows (redraw). Web addresses open with `opener`: a
+    // read-only text's links on a click, any address in any text on Ctrl+click.
+    bool handle(const input::InputEvent& ev, const ui::Clipboard* clipboard, const ui::UrlOpener* opener = nullptr);
 
     [[nodiscard]] Position caret() const override { return caret_; }
     [[nodiscard]] Position anchor() const override { return anchor_; }
     [[nodiscard]] Range selection() const { return {std::min(caret_, anchor_), std::max(caret_, anchor_)}; }
-    [[nodiscard]] std::string selected_text() const { return doc_.text(selection()); }
+    // With several carets, each one's text on a line of its own, in the document's order.
+    [[nodiscard]] std::string selected_text() const;
+    [[nodiscard]] std::vector<Range> selections() const override;
+    void add_carets(AddCaret where) override;
     [[nodiscard]] const EditorOptions& options() const { return options_; }
     void set_caret(Position p, bool extend = false) override;
     void jump_to(Range target) override;
@@ -122,8 +135,8 @@ public:
     // True once after the bar's drawing scrolled the view to uncover the match: draw again.
     [[nodiscard]] bool take_view_moved() { return std::exchange(view_moved_, false); }
 
-    // The pointer's shape at the last mouse move: a hand over a link the document's link_click
-    // would follow, the text beam elsewhere, the arrow over the find bar (which no text lies under).
+    // The pointer's shape at the last mouse move: a hand over a link a click would follow, with Ctrl
+    // held over a web address too, the text beam elsewhere, the arrow over the find bar (which no text lies under).
     [[nodiscard]] ui::CursorShape cursor() const {
         if (over_bar_ && find_) return ui::CursorShape::Default;
         return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text;
@@ -148,6 +161,38 @@ private:
     Position caret_{}, anchor_{};
     float column_x_ = -1.f;    // where up and down aim; -1: the caret's own x
     bool dragging_ = false;
+    // A caret with what belongs to it; the main one lies in the members above while the others wait here.
+    struct Cursor {
+        Position caret{}, anchor{};
+        float column_x = -1.f;
+        std::vector<std::size_t> own_closers{};
+        std::size_t own_closers_block = 0;
+        [[nodiscard]] Position begin() const { return std::min(caret, anchor); }
+        [[nodiscard]] Position end() const { return std::max(caret, anchor); }
+    };
+    std::vector<Cursor> others_;
+    bool at_each_ = false;        // an edit goes from caret to caret: nothing is shown before its end
+    bool edited_ = false;         // ... and changed the document
+    bool whole_words_ = false;    // the word at the caret was picked: the next ones are whole words too
+    std::optional<Position> box_from_;   // the corner of a box being dragged
+    [[nodiscard]] Cursor main_cursor() const { return {caret_, anchor_, column_x_, own_closers_, own_closers_block_}; }
+    void use(Cursor c);
+    void one_caret();
+    void add_cursor(Cursor c);           // it becomes the main one
+    void toggle_cursor(Position at);
+    void join_cursors();                 // those that met become one
+    void at_each(const std::function<void(std::size_t)>& act);
+    [[nodiscard]] std::size_t cursors_in_order(std::vector<Cursor>& all);   // all of them; which is the main one
+    void set_selections(const std::vector<Range>& all);
+    void add_caret_beside(int direction);
+    bool pick_words();
+    void add_next_match();
+    void add_every_match();
+    void select_box(core::Point to);
+    void type_at_each(std::string_view text);
+    void paste(std::string_view text);
+    bool key_at_each(const input::KeyPress& k, const ui::Clipboard* clipboard);
+    void replayed();
     bool over_link_ = false;
     bool over_bar_ = false;   // the pointer is over the find bar
     // A press on a link, kept until its release (a click) or a drag past the slop (a selection).
@@ -157,6 +202,7 @@ private:
     };
     std::optional<LinkPress> link_press_;
     bool dragging_map_ = false;    // a press in the minimap: moving scrolls, not selects
+    const ui::UrlOpener* opener_ = nullptr;   // the last event's
     std::string preedit_;          // an input method's composition, shown at the caret
     std::size_t preedit_caret_ = 0;
     core::Field<Range>* caret_field_ = nullptr;   // where publish_caret() sends {anchor, caret}
@@ -166,6 +212,7 @@ private:
     core::Connection folds_;                // a section closed over the caret
     void leave_closed_section();
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
+    std::size_t reported_others_ = 0;          // ... and how many others there were
     std::optional<Completing> completing_;
     // Where a source that answers later (a language server) was last asked, and whether by Ctrl+Space:
     // its refresh opens the list only while the caret is still there.
@@ -200,7 +247,14 @@ private:
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
-    std::optional<std::string> link_at(core::Point p);   // the target of the link under p, if link_click is set
+    struct Link { std::string target; Range range; bool plain = false; };   // plain: an address in the text, no link of the document's
+    [[nodiscard]] const Span* link_span(Position at) const;
+    std::optional<std::string> link_at(core::Point p);   // the target of the link under p, if a click follows it
+    std::optional<Link> address_at(core::Point p);       // what Ctrl+click opens: a link, or an address in the text
+    void follow_link(const std::string& target);
+    void open_address(const std::string& target) const;
+    bool underline_address(const input::MouseMove& m);   // whether what is underlined changed
+    bool page_key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool release_link(core::Point at);                   // a click if it stayed within the slop
     bool mouse_move(const input::MouseMove& m);
     bool drag_link(core::Point at);                      // past the slop the press becomes a selection

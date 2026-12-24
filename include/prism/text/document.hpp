@@ -255,6 +255,9 @@ struct Indent {
 };
 
 // What edit_lines (text/line_edits.hpp) does to whole lines.
+// Where another caret goes, beside those there are: a line above or below them, or on the next place holding
+// what is selected (the word at the caret first), or on all of them.
+enum class AddCaret { above, below, next_match, all_matches };
 enum class LineEdit { indent, unindent, comment, move_up, move_down, duplicate, remove };
 
 // How a language writes a comment: to the line's end, or between two marks. Empty: not that way.
@@ -273,6 +276,8 @@ struct CaretHost {
     virtual void step_find(int direction) = 0;
     virtual void close_find() = 0;
     virtual void edit_lines(LineEdit what) = 0;
+    virtual void add_carets(AddCaret where) = 0;
+    [[nodiscard]] virtual std::vector<Range> selections() const = 0;   // each {anchor, caret}, the main one last
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -343,12 +348,17 @@ public:
     // Edits between two breaks undo as one step: an editor breaks on a pause, a caret jump, a
     // new word. Undo and redo restore text, spans and kinds alike.
     void break_undo_group();
+    // The edits `edits` makes, at several carets, undo as one step whatever breaks they ask for, and go on with the
+    // step before when there was no break. Undo gives `carets` back, redo what `edits` returns (replayed_carets).
+    void together(std::vector<Range> carets, const std::function<std::vector<Range>()>& edits);
     bool undo();
     bool redo();
     [[nodiscard]] bool can_undo() const;
     [[nodiscard]] bool can_redo() const;
     // Where a caret goes after the last undo or redo: the end of what it changed.
     [[nodiscard]] Position replayed_at() const { return replayed_at_; }
+    // The carets of the step undone or redone last, when it was made `together`; else empty.
+    [[nodiscard]] const std::vector<Range>& replayed_carets() const { return replayed_carets_; }
     // Undo and redo go where the delegate says; passing {} takes the local stack back.
     void set_history(History history);
 
@@ -386,6 +396,10 @@ public:
     [[nodiscard]] std::optional<Position> caret() const;
     // Between the caret and its anchor, in document order: empty when nothing is selected.
     [[nodiscard]] std::optional<Range> selection() const;
+    // Every selection of the view last used, each {anchor, caret} (backwards ones too), the main one last.
+    [[nodiscard]] std::vector<Range> selections() const;
+    // More carets in the view last used: what is typed then goes to all of them. Escape leaves one.
+    void add_carets(AddCaret where);
     void set_caret(Position at, bool extend = false);
     // Goes to a place the user asked for (a definition, a search hit, an error): every view showing
     // the document selects `target`, its caret at the start, brings the line to the middle unless it
@@ -528,6 +542,8 @@ private:
         std::size_t after;
         Position undo_caret{}, redo_caret{};
         std::size_t survivor = 0;   // splice's: replayed either way, whichever side has several blocks
+        bool joined = false;        // undone with the step before it, redone with it
+        std::vector<Range> undo_carets{}, redo_carets{};   // of edits made together: with the first step, the last
     };
 
     core::SumTree<Block, std::size_t, Bytes> blocks_;
@@ -579,6 +595,12 @@ private:
     core::SenderHub<const Position&> follow_;
     std::vector<Step> undo_, redo_;
     bool grouping_ = false;
+    struct Together {
+        std::vector<Range> carets;
+        bool recorded = false, breaks = false;
+    };
+    std::optional<Together> together_;
+    std::vector<Range> replayed_carets_;
     Position replayed_at_{};
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
@@ -599,6 +621,7 @@ private:
     std::vector<Block> take(std::size_t first, std::size_t count) const;
     void record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor);
     bool replay(std::vector<Step>& from, std::vector<Step>& to, bool undoing);
+    bool replay_joined(std::vector<Step>& from, std::vector<Step>& to, bool undoing);
     void carets(Position undo, Position redo) { undo_caret_ = undo; redo_caret_ = redo; }
 };
 

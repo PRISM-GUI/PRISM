@@ -92,3 +92,25 @@ TEST_CASE("tab stops: a tab reaches the next one, wherever it starts") {
     CHECK(starts("abcd\tb", 4).first == doctest::Approx(8 * column));
     CHECK(starts("a\t\tb", 2).first == doctest::Approx(4 * column));
 }
+
+TEST_CASE("several selections: each group of lines is edited once, and all of them follow") {
+    using All = std::vector<Selection>;
+    Document doc(std::string("a\nb\nc\nd\ne"));
+    // Two on one line and one on the next move as one; the last on its own.
+    const All moved = edit_lines_each(doc, All{at(1, 0), at(1, 1), at(2, 1), at(4, 1)}, LineEdit::move_up);
+    CHECK(doc.text() == "b\nc\na\ne\nd");
+    CHECK(moved == All{at(0, 0), at(0, 1), at(1, 1), at(3, 1)});
+    doc.undo();
+    CHECK(doc.text() == "a\nb\nc\nd\ne");
+    const All copied = edit_lines_each(doc, All{at(3, 1), at(0, 1)}, LineEdit::duplicate);   // in any order
+    CHECK(doc.text() == "a\na\nb\nc\nd\nd\ne");
+    CHECK(copied == All{at(5, 1), at(1, 1)});
+    doc.undo();
+    CHECK(edit_lines_each(doc, All{at(0), at(2)}, LineEdit::remove) == All{at(0), at(1)});
+    CHECK(doc.text() == "b\nd\ne");
+    doc.undo();
+    CHECK(edit_lines_each(doc, All{at(0, 1), at(3, 0)}, LineEdit::comment, hash) == All{at(0, 3), at(3, 2)});
+    CHECK(doc.text() == "# a\nb\nc\n# d\ne");
+    doc.undo();
+    CHECK(doc.text() == "a\nb\nc\nd\ne");
+}

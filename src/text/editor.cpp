@@ -5,6 +5,7 @@
 #include <prism/text/fuzzy.hpp>
 #include <prism/text/line_edits.hpp>
 #include <prism/text/pairs.hpp>
+#include <prism/text/web_address.hpp>
 #include <prism/ui/layout.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
@@ -60,10 +61,18 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
     follow_ = doc_.on_change().connect([this](const Change& c) {
         caret_ = clamp_after(caret_, c);
         anchor_ = clamp_after(anchor_, c);
+        edited_ = true;
+        if (!at_each_) {
+            for (Cursor& o : others_) {
+                o.caret = clamp_after(o.caret, c);
+                o.anchor = clamp_after(o.anchor, c);
+            }
+            join_cursors();
+        }
         completing_.reset();   // the editor's own typing opens it again, for the new word
         completion_wanted_.reset();
         if (find_) refresh_keep(*find_, doc_, c);
-        view.marks = marks();
+        if (!at_each_) view.marks = marks();
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
         if (completing_) complete(true);   // the source has more: the open list follows
@@ -75,6 +84,10 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         hover_due_ = std::chrono::steady_clock::now();
     });
     folds_ = doc_.on_folds_change().connect([this] { leave_closed_section(); });
+    if (options_.page) {
+        view.marks = marks();
+        return;
+    }
     auto kept = doc_.take_find();
     if (kept.bar) closed_find_ = *kept.bar;
     if (kept.bar && kept.open) find_ = closed_find_;
@@ -89,6 +102,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
 
 // The caret goes to the end of the section's first line: typing there is seen.
 void Editor::leave_closed_section() {
+    std::erase_if(others_, [&](const Cursor& o) { return doc_.fold_at(o.caret.block) != nullptr; });
     const Fold* f = doc_.fold_at(caret_.block);
     if (!f || !f->of_section) return;
     caret_ = anchor_ = {f->first - 1, doc_[f->first - 1].text.size()};
@@ -97,6 +111,7 @@ void Editor::leave_closed_section() {
 }
 
 Editor::~Editor() {
+    if (options_.page) return;
     const bool open = find_.has_value();
     FindBar kept = open ? std::move(*find_) : closed_find_;
     kept.matches.clear();
@@ -161,20 +176,25 @@ View::Marks Editor::marks() {
     const std::span<const Range> hits = find_ ? std::span<const Range>{find_->matches} : std::span<const Range>{};
     std::vector<Range> highlights;
     highlights.reserve(brackets.size() + hits.size());
+    std::vector<Range> others;
+    for (const Cursor& o : others_) others.push_back({o.anchor, o.caret});
     std::ranges::merge(brackets, hits, std::back_inserter(highlights), {}, &Range::begin, &Range::begin);
-    return {caret_, anchor_, std::move(highlights), in_find_box() ? std::string{} : preedit_, preedit_caret_};
+    return {caret_, anchor_, std::move(highlights), in_find_box() ? std::string{} : preedit_, preedit_caret_, std::move(others), !options_.page};
 }
 
 void Editor::show() {
+    if (at_each_) return;
     view.marks = marks();
     view.reveal(caret_);
     tell_caret();
 }
 
 void Editor::tell_caret() {
+    if (options_.page) return;
     if (caret_field_) caret_field_->set(Range{anchor_, caret_});
-    if (reported_caret_ != caret_) {
+    if (reported_caret_ != caret_ || reported_others_ != others_.size()) {
         reported_caret_ = caret_;
+        reported_others_ = others_.size();
         doc_.on_caret().emit(caret_);   // what an app follows: a language server's definition, a status bar
     }
 }
@@ -219,6 +239,7 @@ std::vector<Range> Editor::bracket_pair() {
 }
 
 void Editor::set_caret(Position p, bool extend) {
+    one_caret();
     caret_ = clamp(p);
     if (!extend) anchor_ = caret_;
     column_x_ = -1.f;
@@ -242,9 +263,11 @@ void Editor::move(Position to, bool extend) {
 }
 
 void Editor::select_all() {
+    one_caret();
     anchor_ = {0, 0};
     caret_ = doc_.end();
-    show();
+    view.marks = marks();   // not show(): the view stays where the user reads
+    tell_caret();
 }
 
 void Editor::type(std::string_view text) {
@@ -383,18 +406,30 @@ void Editor::align_closer() {
 void Editor::edit_lines(LineEdit what) {
     if (options_.read_only) return;
     const CommentMarks marks = view.highlighter() ? view.highlighter()->comment_marks() : CommentMarks{};
-    const Selection after = text::edit_lines(doc_, {anchor_, caret_}, what, marks);
-    set_caret(after.anchor);
-    if (after.caret != after.anchor) set_caret(after.caret, true);
+    const std::vector<Range> before = selections();
+    std::vector<Range> after;
+    at_each_ = true;
+    doc_.break_undo_group();
+    doc_.together(before, [&] {
+        std::vector<Selection> all;
+        for (const Range& r : before) all.push_back({r.begin, r.end});
+        for (const Selection& s : text::edit_lines_each(doc_, std::move(all), what, marks)) after.push_back({s.anchor, s.caret});
+        return after;
+    });
+    doc_.break_undo_group();
+    at_each_ = false;
+    set_selections(after);
 }
 
 void Editor::indent(bool more) {
     if (options_.read_only) return;
     if (!more) return edit_lines(LineEdit::unindent);
-    const Range sel = selection();
-    const bool whole = !sel.empty() && sel.begin.byte == 0 && sel.end.byte == doc_[sel.end.block].text.size();
-    if (whole || sel.begin.block != sel.end.block) return edit_lines(LineEdit::indent);
-    type(indent_at(doc_, sel.begin));
+    const bool lines = std::ranges::any_of(selections(), [&](const Range& r) {
+        const Position begin = std::min(r.begin, r.end), end = std::max(r.begin, r.end);
+        return begin.block != end.block || (begin != end && begin.byte == 0 && end.byte == doc_[end.block].text.size());
+    });
+    if (lines) return edit_lines(LineEdit::indent);
+    at_each([&](std::size_t) { type(indent_at(doc_, selection().begin)); });
 }
 
 bool Editor::erase_step() {
@@ -413,7 +448,7 @@ Position Editor::line_start() {
 }
 
 bool Editor::copy(const ui::Clipboard* clipboard) const {
-    if (clipboard && caret_ != anchor_) clipboard->set_text(selected_text());
+    if (const std::string text = selected_text(); clipboard && !text.empty()) clipboard->set_text(text);
     return false;
 }
 
@@ -429,13 +464,13 @@ bool Editor::key(const input::KeyPress& pressed, const ui::Clipboard* clipboard)
         case keys::i: if (!options_.rich) break; toggle(Style::emphasis); return true;
         case keys::e: if (!options_.rich) break; toggle(Style::code); return true;
         case keys::c: return copy(clipboard);
-        case keys::x: copy(clipboard); erase(selection()); return true;
+        case keys::x: copy(clipboard); at_each([&](std::size_t) { erase(selection()); }); return true;
         case keys::z:
             if (options_.read_only) return false;
-            if (shift ? doc_.redo() : doc_.undo()) set_caret(doc_.replayed_at());
+            if (shift ? doc_.redo() : doc_.undo()) replayed();
             return true;
         case keys::y:
-            if (!options_.read_only && doc_.redo()) set_caret(doc_.replayed_at());
+            if (!options_.read_only && doc_.redo()) replayed();
             return true;
         default: break;
         }
@@ -493,11 +528,43 @@ bool within_slop(core::Point a, core::Point b) {
 } // namespace
 
 std::optional<std::string> Editor::link_at(core::Point p) {
-    if (!doc_.link_click() || view.in_gutter(p) || view.below_text(p)) return std::nullopt;
+    if (view.in_gutter(p) || view.below_text(p)) return std::nullopt;
+    const Span* link = link_span(view.hit(p));
+    const bool followed = link && (doc_.link_click() || (options_.read_only && is_web_address(link->target)));
+    return followed ? std::optional{link->target} : std::nullopt;
+}
+
+const Span* Editor::link_span(Position at) const {
+    const auto& spans = doc_[at.block].spans;
+    const auto link = std::ranges::find_if(spans, [&](const Span& s) { return s.style == Style::link && s.begin <= at.byte && at.byte < s.end; });
+    return link == spans.end() ? nullptr : &*link;
+}
+
+std::optional<Editor::Link> Editor::address_at(core::Point p) {
+    if (view.in_gutter(p) || view.below_text(p)) return std::nullopt;
     const Position at = view.hit(p);
-    for (const Span& s : doc_[at.block].spans)
-        if (s.style == Style::link && s.begin <= at.byte && at.byte < s.end) return s.target;
-    return std::nullopt;
+    if (const Span* link = link_span(at); link && (doc_.link_click() || is_web_address(link->target)))
+        return Link{link->target, {{at.block, link->begin}, {at.block, link->end}}};
+    const auto& text = doc_[at.block].text;
+    const auto found = web_address_at(text, at.byte);
+    if (!found) return std::nullopt;
+    return Link{text.substr(found->first, found->second - found->first), {{at.block, found->first}, {at.block, found->second}}, true};
+}
+
+void Editor::follow_link(const std::string& target) {
+    if (const LinkClick click = doc_.link_click()) return click(doc_, target);   // a copy: the callback may replace itself
+    open_address(target);
+}
+
+void Editor::open_address(const std::string& target) const {
+    if (opener_ && is_web_address(target)) opener_->open(target);
+}
+
+bool Editor::underline_address(const input::MouseMove& m) {
+    const auto address = mods::shortcut(m.mods) ? address_at(m.position) : std::nullopt;
+    const auto range = address ? std::optional{address->range} : std::nullopt;
+    if (range) over_link_ = true;
+    return std::exchange(view.underlined, range) != range;
 }
 
 bool Editor::release_link(core::Point at) {
@@ -509,8 +576,7 @@ bool Editor::release_link(core::Point at) {
         show();
         return true;
     }
-    const LinkClick click = doc_.link_click();   // a copy: the callback may replace itself
-    if (click) click(doc_, press->target);
+    follow_link(press->target);
     return true;
 }
 
@@ -525,7 +591,16 @@ bool Editor::drag_link(core::Point at) {
 
 bool Editor::mouse_button(const input::MouseButton& b) {
     if (b.button != input::buttons::left) return false;
-    if (!b.pressed) { dragging_ = dragging_map_ = false; return release_link(b.position); }
+    if (!b.pressed) {
+        const bool several = (dragging_ || box_from_) && !others_.empty();
+        dragging_ = dragging_map_ = false;
+        box_from_.reset();
+        if (several) {
+            join_cursors();
+            show();
+        }
+        return release_link(b.position) || several;
+    }
     link_press_.reset();
     if (view.in_minimap(b.position)) {   // the minimap scrolls; the caret stays where it is
         view.minimap_press(b.position);
@@ -561,6 +636,13 @@ bool Editor::mouse_button(const input::MouseButton& b) {
             return true;
         }
     const Position at = view.hit(b.position);
+    const bool alt = (b.mods & mods::alt) != 0 && !mods::shortcut(b.mods);
+    if (alt && (b.mods & mods::shift) != 0) {
+        box_from_ = anchor_;
+        select_box(b.position);
+        return true;
+    }
+    if (b.clicks >= 2 && !alt) one_caret();
     if (b.clicks == 2) {
         const Range w = word_at(at);
         anchor_ = w.begin;
@@ -571,8 +653,15 @@ bool Editor::mouse_button(const input::MouseButton& b) {
         caret_ = {at.block, doc_[at.block].text.size()};
         show();
     } else if (mods::shortcut(b.mods)) {
+        if (const auto address = address_at(b.position)) {
+            address->plain ? open_address(address->target) : follow_link(address->target);
+            return true;
+        }
         move(at, false);
         doc_.on_follow().emit(at);
+    } else if (alt) {
+        toggle_cursor(at);
+        dragging_ = true;
     } else {
         move(at, (b.mods & mods::shift) != 0);
         dragging_ = true;
@@ -580,19 +669,21 @@ bool Editor::mouse_button(const input::MouseButton& b) {
     return true;
 }
 
-bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard) {
-    if (std::holds_alternative<input::KeyPress>(ev) || std::holds_alternative<input::TextInput>(ev)
-        || std::holds_alternative<input::MouseButton>(ev))
+bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard, const ui::UrlOpener* opener) {
+    opener_ = opener;
+    if (!options_.page && (std::holds_alternative<input::KeyPress>(ev) || std::holds_alternative<input::TextInput>(ev)
+        || std::holds_alternative<input::MouseButton>(ev)))
         doc_.note_active(this);
     if (auto* k = std::get_if<input::KeyPress>(&ev)) {
         if (find_text_key(*k)) return true;
         if (in_find_box()) return find_key(*k, clipboard);
+        if (options_.page) return page_key(*k, clipboard);
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();
         completion_wanted_.reset();
-        const bool changed = key(*k, clipboard);
+        const bool changed = key_at_each(*k, clipboard);
         if (narrowing) complete(false);
         return changed || narrowing;
     }
@@ -600,9 +691,10 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
         find_type(*text);
         return true;
     }
+    if (options_.page && typed_or_pasted(ev)) return false;
     if (auto* t = std::get_if<input::TextInput>(&ev)) {
         preedit_.clear();
-        if (!type_pair(t->text)) type(t->text);
+        type_at_each(t->text);
         if (!t->text.empty() && is_word_before(t->text, t->text.size())) complete(false);
         show();
         return !options_.read_only;
@@ -620,7 +712,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     }
     if (auto* p = std::get_if<input::Paste>(&ev)) {
         doc_.break_undo_group();
-        type(p->text);
+        paste(p->text);
         doc_.break_undo_group();
         return !options_.read_only;
     }
@@ -650,6 +742,13 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     }
     if (auto* m = std::get_if<input::MouseMove>(&ev)) return mouse_move(*m);
     return false;
+}
+
+bool Editor::page_key(const input::KeyPress& k, const ui::Clipboard* clipboard) {
+    if (caret_ == anchor_ && !(mods::shortcut(k.mods) && k.key == keys::a)) return false;
+    const bool extends = (k.mods & mods::shift) != 0 && k.key != keys::enter && k.key != keys::tab;
+    const bool command = mods::shortcut(k.mods) && (k.key == keys::a || k.key == keys::c);
+    return (extends || command || k.key == keys::escape) && key(k, clipboard);
 }
 
 // ---- The find bar ----
@@ -731,6 +830,7 @@ void Editor::find_search() {
 void Editor::select_match() {
     if (find_->current) {
         const Range m = find_->matches[*find_->current];
+        one_caret();
         view.reveal_centred(m.end);
         anchor_ = m.begin;
         caret_ = m.end;
@@ -847,9 +947,14 @@ bool Editor::mouse_move(const input::MouseMove& m) {
     over_bar_ = find_ && !dragging && find_rect_.contains(m.position);
     if (over_bar_) return find_hover(m.position);
     over_link_ = link_at(m.position).has_value();
+    const bool underline_changed = underline_address(m);
     if (held && link_press_ && drag_link(m.position)) return false;
     if (held && dragging_map_) {
         view.minimap_drag(m.position);
+        return true;
+    }
+    if (held && box_from_) {
+        select_box(m.position);
         return true;
     }
     if (held && dragging_) {
@@ -857,7 +962,7 @@ bool Editor::mouse_move(const input::MouseMove& m) {
         show();
         return true;
     }
-    return hover_moved(m.position);
+    return hover_moved(m.position) || underline_changed;
 }
 
 // The pointer rests on a new position: its old hover goes, and the source is asked once it stays
@@ -903,8 +1008,10 @@ void Editor::complete(bool asked) {
 bool Editor::has_completer() const { return bool(options_.complete) || bool(doc_.completer()); }
 
 std::string Editor::ask_text_hover() const {
-    const HoverSource& source = doc_.hover();
-    return source ? source(doc_, *hover_at_) : std::string{};
+    if (const HoverSource& source = doc_.hover()) return source(doc_, *hover_at_);
+    const Span* link = hover_at_->block < doc_.size() ? link_span(*hover_at_) : nullptr;   // where a link leads, before the click
+    const bool said = link && doc_[hover_at_->block].text.compare(link->begin, link->end - link->begin, link->target) == 0;
+    return link && !said ? link->target : std::string{};
 }
 
 std::string Editor::ask_gutter_hover() const {
@@ -986,6 +1093,7 @@ std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const 
 }
 
 void Editor::hover_clear() {
+    view.underlined.reset();
     hover_at_.reset();
     hover_part_.reset();
     hover_asked_.reset();
@@ -1016,9 +1124,11 @@ void Editor::take(std::size_t item) {
     const Completion c = std::move(completing_->items[item]);
     completing_.reset();
     doc_.break_undo_group();
-    caret_ = anchor_ = doc_.replace({word_start(), caret_}, c.insert.empty() ? c.label : c.insert);
+    at_each([&](std::size_t) {
+        caret_ = anchor_ = doc_.replace({word_start(), caret_}, c.insert.empty() ? c.label : c.insert);
+        column_x_ = -1.f;
+    });
     doc_.break_undo_group();
-    column_x_ = -1.f;
     show();
 }
 

@@ -368,6 +368,29 @@ doc.edit_lines("comment")
 
 The comment marks are those of the document's language; one without comments is left as it is.
 
+## Several carets
+
+Alt+click adds a caret, or takes one away. Alt+Shift+drag puts one on each line of a box. What is typed, erased or
+pasted then goes to each of them, and arrows move them all. One Ctrl+Z undoes it everywhere and brings the carets
+back. Copying gives one line for each selection; pasted at as many carets, each takes its own line. Escape or a plain
+click leaves one.
+
+The other ways to add one have no key of their own, so that your menu can choose one:
+
+```cpp
+doc.add_carets(text::AddCaret::next_match);   // the word at the caret, then its next place, and so on
+doc.add_carets(text::AddCaret::all_matches);  // every place at once
+doc.add_carets(text::AddCaret::below);        // also above
+for (const text::Range& r : doc.selections()) { /* {where it started, its caret}, the main one last */ }
+```
+
+```python
+doc.add_carets("next_match")   # also "all_matches", "above", "below"
+doc.selections                 # [((block, byte), (block, byte)), ...]
+```
+
+`doc.caret()` and `doc.selection()` are those of the newest caret, which the view follows.
+
 ## Folding code: sections
 
 `set_sections_by_indent` puts a triangle beside each line whose next one is further in: a press on it

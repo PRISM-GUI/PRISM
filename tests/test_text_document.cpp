@@ -649,3 +649,49 @@ TEST_CASE("sections by indent after edits are those of the text read anew") {
     d.append({{"  g", {}}, {"    h", {}}});
     check();
 }
+
+TEST_CASE("edits made together undo as one step, and the carets come back with them") {
+    Document doc(std::string("one\ntwo\nthree"));
+    const auto type = [&](std::vector<Range> before, std::string_view s, std::vector<Range> after) {
+        doc.together(std::move(before), [&] {
+            doc.insert({2, 0}, s);
+            doc.insert({0, 0}, s);
+            return after;
+        });
+    };
+    const std::vector<Range> start{{{2, 0}, {2, 0}}, {{0, 0}, {0, 0}}}, end{{{2, 2}, {2, 2}}, {{0, 2}, {0, 2}}};
+    type(start, "x", {});
+    type({}, "y", end);          // no break between: the same step
+    doc.break_undo_group();
+    doc.insert({1, 0}, "z");
+    CHECK(doc.text() == "yxone\nztwo\nyxthree");
+    REQUIRE(doc.undo());
+    CHECK(doc.replayed_carets().empty());
+    REQUIRE(doc.undo());
+    CHECK(doc.text() == "one\ntwo\nthree");
+    CHECK(doc.replayed_carets() == start);
+    CHECK_FALSE(doc.can_undo());
+    REQUIRE(doc.redo());
+    CHECK(doc.text() == "yxone\ntwo\nyxthree");
+    CHECK(doc.replayed_carets() == end);
+    REQUIRE(doc.undo());
+    CHECK(doc.text() == "one\ntwo\nthree");
+}
+
+TEST_CASE("a break asked for in the middle of edits made together waits for their end") {
+    Document doc(std::string("a\nb\nc"));
+    doc.insert({1, 1}, "1");
+    doc.together({}, [&] {
+        doc.break_undo_group();   // before the first edit: from what was typed before
+        doc.insert({2, 1}, " ");
+        doc.break_undo_group();
+        doc.insert({0, 1}, " ");
+        doc.break_undo_group();
+        return std::vector<Range>{};
+    });
+    doc.insert({0, 2}, "2");
+    REQUIRE(doc.undo());
+    CHECK(doc.text() == "a \nb1\nc ");
+    REQUIRE(doc.undo());
+    CHECK(doc.text() == "a\nb1\nc");
+}

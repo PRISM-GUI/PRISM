@@ -549,7 +549,9 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
 // step could no longer say where a gutter mark goes. With a history delegate the shared document
 // keeps the steps, and the local stack stays empty.
 void Document::record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor) {
-    if (history_.undo || untracked_) return;
+    if (untracked_) return;
+    if (together_) together_->recorded = true;
+    if (history_.undo) return;
     const std::size_t removed = before.size();
     if (grouping_ && !undo_.empty()) {
         Step& last = undo_.back();
@@ -561,7 +563,9 @@ void Document::record(std::size_t first, std::vector<Block> before, std::size_t 
             return;
         }
     }
-    undo_.push_back({first, std::move(before), after, undo_caret_, redo_caret_, survivor});
+    const bool joined = together_ && grouping_ && !undo_.empty();
+    undo_.push_back({first, std::move(before), after, undo_caret_, redo_caret_, survivor, joined});
+    if (together_ && !joined) undo_.back().undo_carets = together_->carets;
     grouping_ = true;
 }
 
@@ -584,18 +588,58 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
     follow_edit_sections(step.first, step.after, restored, false);
     follow_edit_marks(step.first, step.after, restored, step.survivor);
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
-    to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret, step.survivor});
+    to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret, step.survivor, step.joined,
+                  std::move(step.undo_carets), std::move(step.redo_carets)});
     grouping_ = false;
     changed_.emit(Change{step.first, step.after, restored});
     return true;
 }
 
-bool Document::undo() { return history_.undo ? history_.undo() : replay(undo_, redo_, true); }
-bool Document::redo() { return history_.redo ? history_.redo() : replay(redo_, undo_, false); }
+bool Document::replay_joined(std::vector<Step>& from, std::vector<Step>& to, bool undoing) {
+    if (!replay(from, to, undoing)) return false;
+    while (!from.empty() && !to.empty() && (undoing ? to : from).back().joined) replay(from, to, undoing);
+    if (!to.empty()) replayed_carets_ = undoing ? to.back().undo_carets : to.back().redo_carets;
+    return true;
+}
+
+bool Document::undo() {
+    replayed_carets_.clear();
+    return history_.undo ? history_.undo() : replay_joined(undo_, redo_, true);
+}
+
+bool Document::redo() {
+    replayed_carets_.clear();
+    return history_.redo ? history_.redo() : replay_joined(redo_, undo_, false);
+}
+
 bool Document::can_undo() const { return history_.can_undo ? history_.can_undo() : !undo_.empty(); }
 bool Document::can_redo() const { return history_.can_redo ? history_.can_redo() : !redo_.empty(); }
 
+void Document::together(std::vector<Range> carets, const std::function<std::vector<Range>()>& edits) {
+    if (together_) {   // within another: part of its step
+        edits();
+        return;
+    }
+    together_ = Together{std::move(carets)};
+    struct End {
+        std::optional<Together>& on;
+        ~End() { on.reset(); }
+    };
+    bool breaks = false;
+    {
+        const End end{together_};
+        auto after = edits();
+        breaks = together_->breaks;
+        if (together_->recorded && !history_.undo && !undo_.empty()) undo_.back().redo_carets = std::move(after);
+    }
+    if (breaks) break_undo_group();
+}
+
 void Document::break_undo_group() {
+    if (together_ && together_->recorded) {
+        together_->breaks = true;
+        return;
+    }
     grouping_ = false;
     if (history_.break_group) history_.break_group();
 }
@@ -652,6 +696,18 @@ std::optional<Range> Document::selection() const {
                                   ? std::pair{waiting_caret_->anchor, waiting_caret_->caret}
                                   : std::pair{caret_hosts_.front()->anchor(), caret_hosts_.front()->caret()};
     return Range{std::min(anchor, at), std::max(anchor, at)};
+}
+
+std::vector<Range> Document::selections() const {
+    if (const auto* host = find_host()) return host->selections();
+    return waiting_caret_ ? std::vector{Range{waiting_caret_->anchor, waiting_caret_->caret}} : std::vector<Range>{};
+}
+
+void Document::add_carets(AddCaret where) {
+    auto* host = find_host();
+    if (!host) return;
+    host->add_carets(where);
+    marks_changed_.emit();   // the main caret may stay where it is: drawn again all the same
 }
 
 void Document::set_caret(Position at, bool extend) {

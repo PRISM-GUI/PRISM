@@ -399,6 +399,21 @@ TEST_CASE("a bracket typed is closed, and typing the closing one steps over it")
     CHECK(r.doc.text() == "f(a[1]))");
 }
 
+TEST_CASE("Rust: a lifetime is one quote, a character two") {
+    const auto written = [](std::string_view s, std::string language = "rust") {
+        Pairs r{"", std::move(language)};
+        r.write(s);
+        return r.doc.text();
+    };
+    CHECK(written("fn f<'a, 'b") == "fn f<'a, 'b");
+    CHECK(written("x: &'a") == "x: &'a");
+    CHECK(written("impl X + 'a") == "impl X + 'a");
+    CHECK(written("let c = 'x") == "let c = 'x'");
+    CHECK(written("f('x") == "f('x')");
+    CHECK(written("f(a, 'x") == "f(a, 'x')");
+    CHECK(written("x: &'a", "cpp") == "x: &'a'");
+}
+
 TEST_CASE("a pair is not made before a word, nor where the line already closes it") {
     Pairs r{"a b)"};
     r.ed.set_caret({0, 0});
@@ -754,11 +769,11 @@ TEST_CASE("a shift click on a link extends the selection and calls nothing") {
     CHECK(r.ed.selection() == Range{{0, 1}, {0, 6}});
 }
 
-TEST_CASE("a ctrl click on a link calls nothing") {
+TEST_CASE("a ctrl click on a link follows it too, once, and leaves the caret") {
     LinkRig r;
     r.click(60, 10, 1, mods::ctrl);
-    CHECK(r.clicked.empty());
-    CHECK(r.ed.caret() == Position{0, 6});
+    CHECK(r.clicked == std::vector<std::string>{"a.c:1"});
+    CHECK(r.ed.caret() == Position{0, 0});
 }
 
 TEST_CASE("a press on a link released far away selects and calls nothing") {
@@ -1646,4 +1661,184 @@ TEST_CASE("Enter at the end of a closed section's first line opens it, and Delet
     r.doc.close_sections();
     r.key(keys::enter);
     CHECK(r.doc.folds().empty());
+}
+
+// ---- Several carets ----
+
+namespace {
+using Ranges = std::vector<Range>;
+Range at(std::size_t block, std::size_t byte) { return {{block, byte}, {block, byte}}; }
+Ranges in_order(const Editor& ed) {
+    Ranges all = ed.selections();
+    std::ranges::sort(all, {}, [](const Range& r) { return std::min(r.begin, r.end); });
+    return all;
+}
+EditorOptions code() {
+    return {.view = {.family = render::FontRole::Mono, .wrap = false, .padding = 0}, .tab_inserts = true, .auto_indent = true, .close_pairs = true};
+}
+struct Several : Rig {
+    explicit Several(std::string_view text, Ranges carets) : Rig{text, code()} {
+        ed.set_caret(carets.front().begin);
+        ed.set_caret(carets.front().end, true);
+        for (std::size_t i = 1; i < carets.size(); ++i) alt_click(carets[i].begin, carets[i].end);
+    }
+    core::Point point(Position p) {
+        const core::Rect r = ed.view.caret_rect(p);
+        return {core::X{r.origin.x.raw() + 1.f}, core::Y{r.origin.y.raw() + 5.f}};
+    }
+    void alt_click(Position from, Position to) {
+        ed.handle(input::MouseButton{point(from), input::buttons::left, true, mods::alt, 1}, &clip);
+        if (from != to) ed.handle(input::MouseMove{point(to), input::buttons::left_mask}, &clip);
+        ed.handle(input::MouseButton{point(to), input::buttons::left, false, mods::alt, 1}, &clip);
+        draw();
+    }
+};
+}
+
+TEST_CASE("Alt+click adds a caret, on one takes it away; typing and Backspace go to each, undone as one") {
+    Several r{"one\ntwo\nthree", {at(0, 3), at(1, 3), at(2, 0)}};
+    CHECK(in_order(r.ed) == Ranges{at(0, 3), at(1, 3), at(2, 0)});
+    CHECK(r.ed.caret() == Position{2, 0});   // the newest
+    r.type("a");
+    r.type("b");
+    CHECK(r.doc.text() == "oneab\ntwoab\nabthree");
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "onea\ntwoa\nathree");
+    r.key(keys::z, mods::ctrl);
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "one\ntwo\nthree");
+    CHECK(in_order(r.ed) == Ranges{at(0, 3), at(1, 3), at(2, 0)});
+    r.alt_click({1, 3}, {1, 3});
+    CHECK(in_order(r.ed) == Ranges{at(0, 3), at(2, 0)});
+    r.key(keys::escape);
+    CHECK(r.ed.selections() == Ranges{at(2, 0)});
+}
+
+TEST_CASE("carets on one line, and carets that meet") {
+    Several r{"a b c", {at(0, 1), at(0, 3), at(0, 5)}};
+    r.type("xy");
+    CHECK(r.doc.text() == "axy bxy cxy");
+    CHECK(in_order(r.ed) == Ranges{at(0, 3), at(0, 7), at(0, 11)});
+    r.key(keys::home);
+    CHECK(r.ed.selections() == Ranges{at(0, 0)});
+    Several close{"foobar x", {at(0, 2), at(0, 6)}};
+    close.key(keys::backspace, mods::ctrl);   // the second takes the word the first is in
+    CHECK(close.doc.text() == " x");
+    Several select{"abcdef", {at(0, 2), at(0, 3)}};
+    select.key(keys::right, mods::shift);
+    select.key(keys::right, mods::shift);
+    CHECK(select.ed.selections() == Ranges{{{0, 2}, {0, 5}}});
+}
+
+TEST_CASE("each caret moves from where it is, and keeps its column") {
+    Several r{"abcdef\nab\nabcdef\nx\nabcdef", {at(2, 5), at(0, 6)}};
+    r.key(keys::down);
+    CHECK(in_order(r.ed) == Ranges{at(1, 2), at(3, 1)});
+    r.key(keys::down);
+    CHECK(in_order(r.ed) == Ranges{at(2, 6), at(4, 5)});
+    r.key(keys::up);
+    r.key(keys::up);
+    CHECK(in_order(r.ed) == Ranges{at(0, 6), at(2, 5)});
+    r.key(keys::left, mods::ctrl | mods::shift);
+    CHECK(in_order(r.ed) == Ranges{{{0, 6}, {0, 0}}, {{2, 5}, {2, 0}}});
+}
+
+TEST_CASE("Enter, Tab and brackets at several carets") {
+    Several r{"f\ng", {at(0, 1), at(1, 1)}};
+    r.type("(");
+    CHECK(r.doc.text() == "f()\ng()");
+    r.type("x");
+    r.type(")");
+    CHECK(r.doc.text() == "f(x)\ng(x)");
+    r.type("{");
+    r.key(keys::enter);
+    r.type("y");
+    CHECK(r.doc.text() == "f(x){\n    y\n}\ng(x){\n    y\n}");
+    r.key(keys::tab);
+    CHECK(r.doc.text() == "f(x){\n    y   \n}\ng(x){\n    y   \n}");
+    r.key(keys::tab, mods::shift);
+    CHECK(r.doc.text() == "f(x){\ny   \n}\ng(x){\ny   \n}");
+    Several line{"a b", {at(0, 1), at(0, 3)}};   // both on one line: the closers of each are its own
+    line.type("(");
+    line.type("x");
+    line.type(")");
+    CHECK(line.doc.text() == "a(x) b(x)");
+    line.key(keys::enter);
+    CHECK(line.doc.text() == "a(x)\n b(x)\n");
+}
+
+TEST_CASE("copy joins what is selected; pasted at as many carets, each takes its own line") {
+    Several r{"one two\nthree four", {{{1, 0}, {1, 5}}, {{0, 0}, {0, 3}}}};
+    r.key(keys::x, mods::ctrl);
+    CHECK(r.clip.text == "one\nthree");
+    CHECK(r.doc.text() == " two\n four");
+    r.key(keys::end);
+    r.ed.handle(input::Paste{r.clip.text}, &r.clip);
+    CHECK(r.doc.text() == " twoone\n fourthree");
+    r.ed.handle(input::Paste{"-"}, &r.clip);
+    CHECK(r.doc.text() == " twoone-\n fourthree-");
+    r.key(keys::z, mods::ctrl);
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == " two\n four");
+}
+
+TEST_CASE("add_carets: above, below, the next match and all of them") {
+    Rig r{"foo food\nfoo\nbar foo", code()};
+    r.ed.set_caret({0, 1});
+    r.doc.add_carets(AddCaret::next_match);
+    CHECK(r.ed.selections() == Ranges{{{0, 0}, {0, 3}}});
+    r.doc.add_carets(AddCaret::next_match);   // a whole word: not "food"
+    CHECK(r.ed.selection() == Range{{1, 0}, {1, 3}});
+    r.doc.add_carets(AddCaret::next_match);
+    r.doc.add_carets(AddCaret::next_match);   // no other
+    CHECK(in_order(r.ed) == Ranges{{{0, 0}, {0, 3}}, {{1, 0}, {1, 3}}, {{2, 4}, {2, 7}}});
+    r.type("x");
+    CHECK(r.doc.text() == "x food\nx\nbar x");
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.selections().size() == 3);
+    r.ed.set_caret({0, 0});
+    r.ed.set_caret({0, 3}, true);
+    r.doc.add_carets(AddCaret::all_matches);  // selected by hand: anywhere
+    CHECK(r.ed.selections().size() == 4);
+    CHECK(r.ed.selection() == Range{{0, 0}, {0, 3}});
+    r.ed.set_caret({1, 2});
+    r.doc.add_carets(AddCaret::below);
+    r.doc.add_carets(AddCaret::below);        // the last line
+    r.doc.add_carets(AddCaret::above);
+    CHECK(in_order(r.ed) == Ranges{at(0, 2), at(1, 2), at(2, 2)});
+}
+
+TEST_CASE("Alt+Shift+drag selects a box, lines too short left out") {
+    Several r{"abcdef\nab\nabcdef\nabcdef", {at(0, 3)}};
+    r.ed.handle(input::MouseButton{r.point({0, 4}), input::buttons::left, true, mods::alt | mods::shift, 1}, &r.clip);
+    r.ed.handle(input::MouseMove{r.point({2, 5}), input::buttons::left_mask}, &r.clip);
+    r.ed.handle(input::MouseButton{r.point({2, 5}), input::buttons::left, false, mods::alt | mods::shift, 1}, &r.clip);
+    CHECK(in_order(r.ed) == Ranges{{{0, 3}, {0, 5}}, {{2, 3}, {2, 5}}});
+    CHECK(r.ed.caret() == Position{2, 5});
+    r.key(keys::delete_);
+    CHECK(r.doc.text() == "abcf\nab\nabcf\nabcdef");
+}
+
+TEST_CASE("lines edited at several carets, an edit from elsewhere, and what is drawn") {
+    Several r{"a\nb\nc\nd", {at(0, 1), at(2, 1)}};
+    const auto carets_drawn = [&] {
+        render::DrawList dl;
+        r.ed.view.draw(dl, core::Size{core::Width{400}, core::Height{105}}, theme);
+        return std::ranges::count_if(dl.commands, [](const auto& c) {
+            const auto* f = std::get_if<render::FilledRect>(&c);
+            return f && f->color == theme.cursor && f->rect.extent.w.raw() == 2.f;
+        });
+    };
+    CHECK(carets_drawn() == 2);
+    r.doc.edit_lines(LineEdit::duplicate);
+    CHECK(r.doc.text() == "a\na\nb\nc\nc\nd");
+    CHECK(in_order(r.ed) == Ranges{at(1, 1), at(4, 1)});
+    r.doc.insert({0, 0}, "new\n");
+    CHECK(in_order(r.ed) == Ranges{at(2, 1), at(5, 1)});
+    r.doc.undo();
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "a\nb\nc\nd");
+    CHECK(in_order(r.ed) == Ranges{at(0, 1), at(2, 1)});
+    r.click(1.f, 5.f);
+    CHECK(carets_drawn() == 1);
 }

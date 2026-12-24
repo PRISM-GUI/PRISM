@@ -1017,7 +1017,8 @@ public:
     }
 
     // A document, shown: only the blocks in sight are laid out, so a long one scrolls as fast as a
-    // short one (text/view.hpp). It redraws when the document changes.
+    // short one (text/view.hpp). It redraws when the document changes. The user selects and copies from it, finds
+    // in it (Ctrl+F) and follows its links: Document::set_link_click's, else web addresses in the browser.
     TextHandle text_view(text::Document& doc, text::ViewOptions options = {});
     // The same, edited: a caret, a selection, the keys and the mouse of a text editor
     // (text/editor.hpp). Undo is the document's. Focused by a click or Tab.

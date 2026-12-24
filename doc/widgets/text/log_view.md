@@ -54,7 +54,7 @@ so a dark and a light theme each get colours that read well.
 A press and release on a link, without moving the pointer, calls it, and the caret does not move.
 Dragging from a link selects text as usual.
 The pointer is a hand over a link.
-Without a link click, a click on a link places the caret like any other click.
+Without a link click, a click on a web link opens it in the browser, and one on any other link places the caret.
 
 ## Following the end
 

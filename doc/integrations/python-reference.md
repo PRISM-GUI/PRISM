@@ -410,6 +410,7 @@ class Notes(prism.Model):
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
 | `set_indent(width, tabs=False)` | How the document is indented: what Tab types, and how far apart its tab stops are (4 spaces at first). Any thread: posted. |
 | `edit_lines(what)` | Edits the lines selected in the editor last used, as one undo step: `"indent"`, `"unindent"`, `"comment"` (on or off), `"move_up"`, `"move_down"`, `"duplicate"`, `"remove"`. Any thread: posted. |
+| `add_carets(where)` | Another caret in the editor last used: `"above"`, `"below"`, on the `"next_match"` of what is selected (first the word at the caret is), or on `"all_matches"`. Typing goes to each; Escape leaves one. Any thread: posted. |
 | `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query), draws it and gives that editor the keyboard. Any thread: posted. |
 | `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; a closed bar opens first, on the selection when it is within one line, else the last query, and lands on the first match at or after the caret (the next one when a match is selected). Nothing happens when no editor shows the document. Any thread: posted. |
 | `close_find()` | Closes the find bars of every editor showing the document, and a view shown later starts without one; the query and toggles are remembered for the next Ctrl+F. For an app that closes the file; a view rebuilt while the document stays shown keeps its bar. Any thread: posted. |
@@ -420,6 +421,7 @@ class Notes(prism.Model):
 | `observe(cb)` | `cb()` after each change. |
 | `caret` | The caret of the editor showing it, as `(block, byte)`. When no editor shows it, the caret the next editor opens at: one set with `set_caret`, or where the last editor left it. A read. |
 | `selection` | The selected text's two ends, `((block, byte), (block, byte))` in document order; both ends are the caret when nothing is selected. A read, like `caret`. |
+| `selections` | Every selection of the editor last used, each `((block, byte), (block, byte))`: where it started, then its caret. The newest last. |
 | `set_caret(block, byte, extend=False)` | Moves the caret of every editor showing the document and scrolls it into view. With `extend=True` the anchor stays where the caret was, so the text between is selected: set the caret at a name's start, then at its end with `extend=True`, to select it. Works before an editor shows the document too. Posted to the logic thread. |
 | `focus()` | Gives the keyboard to the editor showing the document, so that typing goes to the text: for a file just opened. Works before an editor shows it too. Any thread: posted. |
 | `jump_to(block, byte, end=None)` | Goes to a place the user asked for (a definition, a search hit, an error): every editor showing the document brings its line to the middle, unless it is near it already, and lights it for about a second. `end`, a `(block, byte)`: the text up to there is selected. Works before an editor shows the document too. Posted to the logic thread. |
@@ -532,7 +534,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
 | `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
-| `text_view(h, rows=0, follow_editor=False, follow_tail=False)` | Shows a document, read-only; `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
+| `text_view(h, rows=0, follow_editor=False, follow_tail=False)` | Shows a document to read: the user selects, copies, finds in it (Ctrl+F) and follows its links (`set_link_click`, else web addresses in the browser); `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
 
 ## Running
 

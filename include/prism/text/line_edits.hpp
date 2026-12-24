@@ -3,6 +3,7 @@
 #include <prism/text/document.hpp>
 
 #include <string>
+#include <vector>
 
 namespace prism::text {
 
@@ -18,6 +19,9 @@ struct Selection {
 //
 //   auto [anchor, caret] = text::edit_lines(doc, {{3, 0}, {5, 0}}, text::LineEdit::indent);
 Selection edit_lines(Document& doc, Selection selection, LineEdit what, const CommentMarks& marks = {});
+// The same for several selections, in any order: lines more than one touches, or that follow each other, are
+// edited once, together. One undo step for all.
+std::vector<Selection> edit_lines_each(Document& doc, std::vector<Selection> selections, LineEdit what, const CommentMarks& marks = {});
 
 // The indentation typed at a column: a tab, or the spaces up to the next stop.
 [[nodiscard]] std::string indent_at(const Document& doc, Position at);

@@ -499,6 +499,14 @@ struct BoundDocument {
             return BlockBytePair{{r.begin.block, r.begin.byte}, {r.end.block, r.end.byte}};
         });
     }
+    std::vector<BlockBytePair> selections() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<BlockBytePair>>([d] {
+            std::vector<BlockBytePair> all;
+            for (const auto& r : d->selections()) all.push_back({{r.begin.block, r.begin.byte}, {r.end.block, r.end.byte}});
+            return all;
+        });
+    }
     std::pair<std::size_t, std::size_t> caret() const {
         auto* d = &bound();
         return dispatch_sync_read<std::pair<std::size_t, std::size_t>>([d] {
@@ -541,6 +549,16 @@ struct BoundDocument {
             throw nb::value_error("Document.edit_lines: \"indent\", \"unindent\", \"comment\", \"move_up\", \"move_down\", \"duplicate\" or \"remove\"");
         auto* d = &bound();
         list_op_dispatch(owner, [d, edit = found->second] { d->edit_lines(edit); });
+    }
+    void add_carets(const std::string& where) {
+        using enum prism::text::AddCaret;
+        static const std::map<std::string, prism::text::AddCaret> names{
+            {"above", above}, {"below", below}, {"next_match", next_match}, {"all_matches", all_matches}};
+        const auto found = names.find(where);
+        if (found == names.end())
+            throw nb::value_error("Document.add_carets: \"above\", \"below\", \"next_match\" or \"all_matches\"");
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, what = found->second] { d->add_carets(what); });
     }
     void open_find(std::optional<std::string> query, bool replace) {
         auto* d = &bound();

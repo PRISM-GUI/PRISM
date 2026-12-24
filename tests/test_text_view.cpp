@@ -757,3 +757,154 @@ TEST_CASE("the gutter has a column for the triangles, and a press elsewhere in i
     CHECK(draws_text(dl, "\u2026"));
     CHECK(under(past + 25.f, 5) == 0);
 }
+
+// --- A page: selected, copied, its links followed -------------------------------------------
+
+#include <prism/text/web_address.hpp>
+
+namespace {
+struct Copied : ui::Clipboard {
+    mutable std::string text;
+    void set_text(std::string t) const override { text = std::move(t); }
+};
+struct Opened : ui::UrlOpener {
+    mutable std::vector<std::string> urls;
+    void open(std::string url) const override { urls.push_back(std::move(url)); }
+};
+
+Document linked() {   // 10 px a character, 8 px in
+    Document doc{"see the docs now\nplain https://b.org/x. end"};
+    doc.style({{0, 8}, {0, 12}}, Style::link, "https://a.org");
+    return doc;
+}
+
+template <class Model>
+struct Page {
+    Model model{};
+    app::WidgetTree tree{model};
+    Copied clipboard;
+    Opened opener;
+    std::unique_ptr<render::SceneSnapshot> snap;
+    std::uint64_t version = 0;
+    Page() {
+        tree.set_text_measurer(&fixed);
+        tree.set_clipboard(&clipboard);
+        tree.set_url_opener(&opener);
+        frame();
+    }
+    void frame() { snap = tree.build_snapshot(400, 300, ++version); tree.clear_dirty(); }
+    static core::Point over(float column, int line = 0) { return {core::X{8.f + 10.f * column + 2.f}, core::Y{8.f + 21.f * static_cast<float>(line) + 5.f}}; }
+    void send(const input::InputEvent& ev) { app::widget_detail::route_event(tree, snap.get(), ev); frame(); }
+    void press(core::Point p, std::uint16_t mods = 0) { send(input::MouseButton{p, input::buttons::left, true, mods}); }
+    void release(core::Point p, std::uint16_t mods = 0) { send(input::MouseButton{p, input::buttons::left, false, mods}); }
+    void click(core::Point p, std::uint16_t mods = 0) { press(p, mods); release(p, mods); }
+    void drag(core::Point from, core::Point to) {
+        press(from);
+        send(input::MouseMove{to, input::buttons::left_mask});
+        release(to);
+    }
+    int rects(render::Color c) const {
+        int n = 0;
+        for (const auto& dl : snap->draw_lists)
+            for (const auto& cmd : dl->commands)
+                if (auto* r = std::get_if<render::FilledRect>(&cmd); r && r->color == c) ++n;
+        return n;
+    }
+};
+
+struct Prose {
+    Document doc = linked();
+    void view(app::ViewBuilder& vb) { vb.text_view(doc, {.family = render::FontRole::Mono}); }
+};
+struct Code {
+    Document doc{"x = 1  # https://c.org/y"};
+    void view(app::ViewBuilder& vb) { vb.text_editor(doc, {.view = {.family = render::FontRole::Mono}}); }
+};
+#ifdef __APPLE__
+constexpr std::uint16_t command = input::mods::gui;
+#else
+constexpr std::uint16_t command = input::mods::ctrl;
+#endif
+} // namespace
+
+TEST_CASE("vb.text_view: a drag selects, Ctrl+C copies, and no caret shows") {
+    Page<Prose> p;
+    p.drag(p.over(0), p.over(7));
+    CHECK(p.rects(p.tree.theme().text_selection) == 1);
+    CHECK(p.rects(p.tree.theme().cursor) == 0);
+    p.send(input::KeyPress{input::keys::c, command});
+    CHECK(p.clipboard.text == "see the");
+    CHECK(p.opener.urls.empty());
+    p.send(input::KeyPress{input::keys::escape, 0});
+    CHECK(p.rects(p.tree.theme().text_selection) == 0);
+    p.send(input::KeyPress{input::keys::a, command});
+    p.send(input::KeyPress{input::keys::c, command});
+    CHECK(p.clipboard.text == "see the docs now\nplain https://b.org/x. end");
+    p.send(input::TextInput{"typed"});
+    CHECK(p.model.doc.text() == "see the docs now\nplain https://b.org/x. end");
+}
+
+TEST_CASE("vb.text_view: a click opens a web link; the document's own link click comes first; other schemes do not open") {
+    Page<Prose> p;
+    p.click(p.over(9));
+    CHECK(p.opener.urls == std::vector<std::string>{"https://a.org"});
+    p.model.doc.style({{0, 0}, {0, 3}}, Style::link, "file:///etc/passwd");
+    p.frame();
+    p.click(p.over(1));
+    CHECK(p.opener.urls.size() == 1);
+    std::string asked;
+    p.model.doc.set_link_click([&](const Document&, const std::string& target) { asked = target; });
+    p.click(p.over(1));
+    CHECK(asked == "file:///etc/passwd");
+    CHECK(p.opener.urls.size() == 1);
+}
+
+TEST_CASE("the page of a document is none of its editors: its caret stays the editor's") {
+    Document doc{"one\ntwo"};
+    Editor editor{doc};
+    editor.set_caret({1, 2});
+    Editor page{doc, {.read_only = true, .page = true}};
+    page.set_caret({0, 1});
+    CHECK(doc.caret() == Position{1, 2});
+    doc.set_caret({0, 3});
+    CHECK(page.caret() == Position{0, 1});
+}
+
+TEST_CASE("Ctrl+click opens the web address under the pointer, underlined while Ctrl is held; a plain click does not") {
+    Page<Code> p;
+    p.click(p.over(12));
+    CHECK(p.opener.urls.empty());
+    p.send(input::MouseMove{p.over(12), 0, command});
+    CHECK(p.rects(p.tree.theme().primary) == 1);
+    std::string asked;
+    p.model.doc.set_link_click([&](const Document&, const std::string& target) { asked = target; });   // for its links
+    int follows = 0;
+    const auto link = p.model.doc.on_follow().connect([&](const Position&) { ++follows; });
+    p.click(p.over(12), command);
+    CHECK(p.opener.urls == std::vector<std::string>{"https://c.org/y"});
+    CHECK(follows == 0);
+    CHECK(asked.empty());
+    p.click(p.over(0), command);   // a name: its definition, as before
+    CHECK(follows == 1);
+    p.send(input::MouseMove{p.over(12), 0, 0});
+    CHECK(p.rects(p.tree.theme().primary) == 0);
+}
+
+TEST_CASE("a web address in a line, without the punctuation round it") {
+    const auto found = [](std::string_view line, std::string_view under) -> std::string_view {
+        const auto r = web_address_at(line, line.find(under));
+        return r ? line.substr(r->first, r->second - r->first) : std::string_view{};
+    };
+    CHECK(found("see https://a.org/b.", "a.org") == "https://a.org/b");
+    CHECK(found("(https://a.org/x_(y))", "a.org") == "https://a.org/x_(y)");
+    CHECK(found("['https://a.org','b']", "a.org") == "https://a.org");
+    CHECK(found("[text](http://a.org/?q=1&r=2#top)", "top") == "http://a.org/?q=1&r=2#top");
+    CHECK(found("https://web.org/http://b.org", "b.org") == "https://web.org/http://b.org");
+    CHECK(found("\"https://a.org\": 1", "a.org") == "https://a.org");
+    CHECK(found("https://a.org and more", "and").empty());
+    CHECK(found("xhttps://a.org", "a.org").empty());
+    CHECK(found("https:// nothing", "http").empty());
+    CHECK(found("file:///etc/passwd", "etc").empty());
+    CHECK_FALSE(web_address_at("", 0));
+    CHECK_FALSE(web_address_at("short", 99));
+}
