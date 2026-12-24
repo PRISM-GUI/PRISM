@@ -67,7 +67,7 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
                            t.text_selection);
     }
 
-    if (field.value.empty() && !vs.focused) {
+    if (shown.empty()) {
         dl.text(std::string(field.placeholder), delegate_detail::make_point(X{0}, Y{control_text_top(t.field_h)}),
                 tf_font_size, t.text_placeholder);
     } else {
@@ -301,7 +301,7 @@ void draw_text_area(DrawList& dl, const TextAreaDraw& field, WidgetNode& node) {
         });
     }
 
-    if (field.value.empty() && !vs.focused) {
+    if (field.value.empty() && es.preedit.empty()) {
         dl.text(std::string(field.placeholder), delegate_detail::make_point(X{0}, Y{2}), ta_font_size,
                 t.text_placeholder, 0.f, TextAnchor::TopLeft, role);
     } else {

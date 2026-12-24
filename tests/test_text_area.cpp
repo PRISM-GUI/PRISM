@@ -298,7 +298,7 @@ TEST_CASE("TextArea record shows placeholder when empty and unfocused") {
     CHECK(has_placeholder);
 }
 
-TEST_CASE("TextArea record shows no placeholder when focused") {
+TEST_CASE("TextArea record keeps the placeholder with the focus: it says what to type") {
     prism::Field<prism::TextArea<>> field{{.placeholder = "Type here..."}};
     prism::DrawList dl;
     auto node = make_node({.focused = true});
@@ -310,7 +310,7 @@ TEST_CASE("TextArea record shows no placeholder when focused") {
             if (t->text == "Type here...") has_placeholder = true;
         }
     }
-    CHECK_FALSE(has_placeholder);
+    CHECK(has_placeholder);
 }
 
 TEST_CASE("TextArea record renders multiline text") {

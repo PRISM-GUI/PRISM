@@ -62,3 +62,39 @@ TEST_CASE("a label that does not wrap stays on one line") {
     auto snap = tree.build_snapshot(150, 300, 1);
     CHECK(text_lines(*snap, tree.leaf_ids()[0]) == 1);
 }
+
+TEST_CASE("a popup is as tall as its wrapped label: no gap under it, from the first frame on") {
+    struct Asking {
+        Field<Popup> ask{{.open = true, .min_width = Width{640}}};
+        Field<Label<>> help{{.value = "Makes .venv in the project's folder. Tests, runs and terminals use it at once.",
+                             .wrap = true}};
+        Field<Button> ok{{"OK"}};
+        WidgetId help_id{}, ok_id{};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.popup(ask, [&](WidgetTree::ViewBuilder& p) {
+                help_id = p.widget(help).node_ref.id;
+                ok_id = p.widget(ok).node_ref.id;
+            });
+        }
+    } m;
+    const auto placed = [](const SceneSnapshot& s, WidgetId id) {
+        for (auto& [gid, r] : s.overlay_placed)
+            if (gid == id) return r;
+        FAIL("not in the popup");
+        return Rect{};
+    };
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(900, 600, 1);
+    const Rect help = placed(*snap, m.help_id);
+    CHECK(help.extent.h.raw() < 40.f);
+    CHECK(placed(*snap, m.ok_id).origin.y.raw() < help.origin.y.raw() + 50.f);
+    CHECK(snap->overlay_geometry.front().second.extent.h.raw() < 120.f);   // the card
+
+    std::string long_text;
+    for (int i = 0; i < 60; ++i) long_text += "a few more words ";
+    m.help.set({.value = long_text, .wrap = true});
+    auto longer = tree.build_snapshot(900, 600, 2);
+    const Rect grown = placed(*longer, m.help_id);
+    CHECK(grown.extent.h.raw() > 100.f);
+    CHECK(placed(*longer, m.ok_id).origin.y.raw() >= grown.origin.y.raw() + grown.extent.h.raw() - 0.5f);
+}

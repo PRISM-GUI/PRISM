@@ -798,7 +798,11 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
             ++layout_passes;
             update_canvas_bounds(layout, Size{Width{w}, Height{h}});
         }
-        if (popup) update_canvas_bounds(popup->content, Size{Width{w}, Height{h}});
+        if (popup && update_canvas_bounds(popup->content, Size{Width{w}, Height{h}})) {
+            popup = layout_popup(root_, layout, Size{Width{w}, Height{h}}, theme_);
+            popup_card_ = popup->card;
+            update_canvas_bounds(popup->content, Size{Width{w}, Height{h}});
+        }
     }
     adopt_popup(root_);
 

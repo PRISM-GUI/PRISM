@@ -88,7 +88,7 @@ TEST_CASE("TextField record shows placeholder when empty and unfocused") {
     CHECK(has_placeholder);
 }
 
-TEST_CASE("TextField record hides placeholder when focused") {
+TEST_CASE("TextField record keeps the placeholder with the focus: it says what to type") {
     prism::Field<prism::TextField<>> field{{.placeholder = "Enter name"}};
     prism::DrawList dl;
     auto node = make_node({.focused = true});
@@ -100,7 +100,7 @@ TEST_CASE("TextField record hides placeholder when focused") {
             if (t->text == "Enter name") has_placeholder = true;
         }
     }
-    CHECK_FALSE(has_placeholder);
+    CHECK(has_placeholder);
 }
 
 TEST_CASE("TextField record shows cursor when focused") {

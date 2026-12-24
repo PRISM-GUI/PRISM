@@ -80,7 +80,7 @@ TEST_CASE("Password record shows placeholder when empty and unfocused") {
     CHECK(has_placeholder);
 }
 
-TEST_CASE("Password record hides placeholder when focused") {
+TEST_CASE("Password record keeps the placeholder with the focus, until something is typed") {
     prism::Field<prism::Password<>> field{{.placeholder = "Enter password"}};
     prism::DrawList dl;
     auto node = make_node({.focused = true});
@@ -92,7 +92,13 @@ TEST_CASE("Password record hides placeholder when focused") {
             if (t->text == "Enter password") has_placeholder = true;
         }
     }
-    CHECK_FALSE(has_placeholder);
+    CHECK(has_placeholder);
+
+    field.set({.value = "a", .placeholder = "Enter password"});
+    dl.clear();
+    prism::Widget<prism::Password<>>::record(dl, field, node);
+    for (auto& cmd : dl.commands)
+        if (auto* t = std::get_if<prism::TextCmd>(&cmd)) CHECK(t->text != "Enter password");
 }
 
 TEST_CASE("Password record shows cursor when focused") {
