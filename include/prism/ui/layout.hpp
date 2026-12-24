@@ -103,6 +103,7 @@ struct LayoutNode {
     // the draws, as before. Drawn size can't serve: widgets draw at their last allocation.
     std::optional<float> intrinsic_width;
     bool gives_way = false;   // WidgetNode::gives_way
+    bool as_tall_as_page = false;   // Kind::Tabs in what is sized to its content: its page's height, not what is left
     Rect allocated{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
     DrawList draws;
     DrawList overlay_draws;
@@ -436,14 +437,20 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
     case LayoutNode::Kind::Tabs: {
         if (node.children.size() >= 1)
             layout_measure(node.children[0], LayoutAxis::Horizontal);
-        if (node.children.size() >= 2)
+        if (node.children.size() >= 2) {
             layout_detail::measure_linear(node.children[1], LayoutAxis::Vertical, parent_axis);
+            layout_detail::add_frame_insets(node.children[1], parent_axis);
+        }
         node.hint.expand = true;
         node.hint.preferred = 0;
         node.hint.cross = 0;
         if (parent_axis == LayoutAxis::Vertical) {   // for what is as wide as its content: a card, a popup
             if (node.children.size() >= 1) node.hint.cross = node.children[0].hint.preferred;
             if (node.children.size() >= 2) node.hint.cross = std::max(node.hint.cross, node.children[1].hint.cross);
+            if (node.as_tall_as_page && node.children.size() >= 2) {
+                node.hint.expand = false;
+                node.hint.preferred = node.children[0].hint.cross + node.children[1].hint.preferred;
+            }
         }
         return;
     }

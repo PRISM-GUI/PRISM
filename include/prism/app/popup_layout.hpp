@@ -60,12 +60,25 @@ inline std::optional<input::Placed> anchor_place(const LayoutNode& node, WidgetI
 inline float rows_height(const LayoutNode& n) {
     using K = LayoutNode::Kind;
     if (n.kind == K::VirtualList || n.kind == K::Table) return n.scroll_content_h.raw();
+    if (n.kind == K::Tabs && !n.as_tall_as_page && n.children.size() >= 2)
+        return n.children[0].hint.cross + n.children[1].hint.preferred + rows_height(n.children[1]);
     float sum = 0, most = 0;
     for (auto& c : n.children) {
         sum += rows_height(c);
         most = std::max(most, rows_height(c));
     }
     return n.kind == K::Column ? sum : n.kind == K::Row ? most : 0.f;
+}
+
+inline bool holds_rows(const LayoutNode& n) {
+    using K = LayoutNode::Kind;
+    return n.kind == K::VirtualList || n.kind == K::Table || std::ranges::any_of(n.children, holds_rows);
+}
+
+// Tabs too take what is left: here they are as tall as the page shown, unless it is a list that scrolls by itself.
+inline void size_tabs_to_page(LayoutNode& n) {
+    n.as_tall_as_page = n.kind == LayoutNode::Kind::Tabs && !holds_rows(n);
+    for (auto& c : n.children) size_tabs_to_page(c);
 }
 
 // Content that needs more than `room` scrolls in it, the popup's content node keeping how far; less shows as it is.
@@ -98,6 +111,7 @@ inline std::optional<PopupLayout> layout_popup(WidgetNode& root, const LayoutNod
     p.content.source = &content_wn;
     p.content.theme = &theme;
     for (auto& c : content_wn.children) build_layout(c, p.content);
+    size_tabs_to_page(p.content);
     layout_measure(p.content, LayoutAxis::Vertical);
     float max_w = std::max(0.f, window.w.raw() - 2 * popup_margin);
     float max_h = std::max(0.f, window.h.raw() - 2 * popup_margin);

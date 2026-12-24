@@ -130,3 +130,41 @@ TEST_CASE("in a row too narrow, a wrapped text gives way: the button after it st
     CHECK(text_lines(*again, ids[0]) == 1);
     CHECK(rect_of(*again, ids[0]).extent.w == rect_of(*wide, ids[0]).extent.w);
 }
+
+TEST_CASE("a popup makes room for the page of its tabs, each as tall as it is") {
+    struct Settings {
+        Field<Popup> open{{.open = true, .min_width = Width{300}}};
+        Field<TabBar<>> page;
+        Field<Label<>> one{{.value = "one"}}, two{{.value = "two"}}, three{{.value = "three"}};
+        Field<Button> ok{{"OK"}};
+        WidgetId two_id{}, ok_id{};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.popup(open, [&](WidgetTree::ViewBuilder& p) {
+                p.vstack([&] {
+                    p.tabs(page, [&] {
+                        p.tab("First", [&](WidgetTree::ViewBuilder& page_vb) {
+                            page_vb.vstack([&] { page_vb.widget(one); two_id = page_vb.widget(two).node_ref.id; });
+                        });
+                        p.tab("Second", [&](WidgetTree::ViewBuilder& page_vb) { page_vb.widget(three); });
+                    });
+                    ok_id = p.widget(ok).node_ref.id;
+                });
+            });
+        }
+    } m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(800, 600, 1);
+    const auto placed = [](const SceneSnapshot& s, WidgetId id) {
+        for (auto& [gid, r] : s.overlay_placed)
+            if (gid == id) return r;
+        FAIL("not drawn in the popup");
+        return Rect{};
+    };
+    const Rect two = placed(*snap, m.two_id), ok = placed(*snap, m.ok_id);
+    CHECK(two.extent.h.raw() > 10.f);
+    CHECK(ok.origin.y.raw() >= two.origin.y.raw() + two.extent.h.raw() - 0.5f);
+    CHECK(snap->overlay_geometry.front().second.extent.h.raw() < 250.f);   // the card: as tall as needed, not the window
+
+    auto low = tree.build_snapshot(800, 200, 2);   // too low a window: it scrolls, nothing is squeezed
+    CHECK(placed(*low, m.two_id).extent.h.raw() == doctest::Approx(two.extent.h.raw()));
+}
