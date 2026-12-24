@@ -810,8 +810,9 @@ void draw_dots(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boar
                const ui::Theme& t) {
     const float side = zoomed(dot_side, scale, dot_side_floor);
     const float ring = zoomed(dot_ring, scale, 1.f);
+    const CardStack cards{parts, rect_of};
     for (const auto& [port, place] : parts.ports)
-        if (const auto at = wire_end(parts, port, rect_of))
+        if (const auto at = wire_end(parts, port, rect_of); at && !cards.cover(place.ref.node, *at))
             draw_dot(dl, *at, side, ring, faded(port_color(t, *port), port_alpha(parts, place.ref)), t);
 }
 

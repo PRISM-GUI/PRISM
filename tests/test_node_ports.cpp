@@ -160,3 +160,19 @@ TEST_CASE("probe text of a waveform says how many samples and its peak") {
 TEST_CASE("probe text of an empty value is the type's name") {
     CHECK(format_value(type_key<double>(), std::any{}) == "number");
 }
+
+namespace {
+struct Metres { double m; };
+struct Feet { double ft; };
+}
+template <> struct prism::nodes::PortType<Metres> { static constexpr std::string_view name = "length"; };
+template <> struct prism::nodes::PortType<Feet> { static constexpr std::string_view name = "length"; };
+
+TEST_CASE("two types given one name do not connect, and both show it") {
+    const TypeKey first = type_key<Metres>();
+    CHECK(type_key<Feet>() != first);
+    CHECK(type_key<Feet>() == type_key<Feet>());
+    CHECK(type_key("length") == first);
+    CHECK(type_name(type_key<Feet>()) == "length");
+    CHECK(format_value(type_key<Feet>(), std::any(Feet{1.0})) == "length");
+}

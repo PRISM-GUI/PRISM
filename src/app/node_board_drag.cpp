@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <any>
 #include <iterator>
+#include <ranges>
 
 namespace prism::app::node_board_detail {
 
@@ -16,10 +17,11 @@ std::optional<nodes::PortRef> dot_near(const NodeBoardParts& parts, core::Point 
     const auto rect_of = board_coords::window_rects(parts);
     std::optional<nodes::PortRef> best;
     float nearest = port_reach;
+    const CardStack cards{parts, rect_of};
     for (const auto& [port, place] : parts.ports) {
         const auto at = wire_end(parts, port, rect_of);
         if (!at || !wanted(place.ref)) continue;
-        if (const float d = (*at - p).length(); d <= nearest) {
+        if (const float d = (*at - p).length(); d <= nearest && !cards.cover(place.ref.node, *at)) {
             nearest = d;
             best = place.ref;
         }
@@ -27,13 +29,30 @@ std::optional<nodes::PortRef> dot_near(const NodeBoardParts& parts, core::Point 
     return best;
 }
 
+CardStack::CardStack(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of) {
+    for (const auto id : parts.built)
+        if (const auto card = parts.cards.find(id); card != parts.cards.end())
+            if (const auto rect = rect_of(card->second)) cards_.emplace_back(id, *rect);
+}
+
+std::optional<nodes::NodeId> CardStack::front_at(core::Point p) const {
+    const auto from_front = cards_ | std::views::reverse;
+    const auto it = std::ranges::find_if(from_front, [&](const auto& card) { return card.second.contains(p); });
+    return it != from_front.end() ? std::optional{it->first} : std::nullopt;
+}
+
+bool CardStack::cover(nodes::NodeId id, core::Point p) const {
+    const auto own = std::ranges::find(cards_, id, &std::pair<nodes::NodeId, core::Rect>::first);
+    return own != cards_.end() && std::any_of(std::next(own), cards_.end(), [&](const auto& card) { return card.second.contains(p); });
+}
+
 bool any_port(nodes::PortRef) { return true; }
 
 namespace {
 
 // What a drag from port `at` carries (a PortDrag). From an input with a wire, it picks the wire
-// up: the wire goes now, and comes back only where the drag is dropped on a port taking it. A
-// drop refused, or on nothing, leaves it gone, as node editors do. Nothing if the port's node
+// up: the wire goes now, and comes back where the drag is dropped on a port taking it, or where
+// it was when Escape gives the drag up. A drop refused, or on nothing, leaves it gone, as node editors do. Nothing if the port's node
 // is gone already (the cards are rebuilt on the next frame).
 std::any pick_up(nodes::Graph& graph, nodes::PortRef at) {
     const nodes::Port* port = graph.port(at);
@@ -42,7 +61,7 @@ std::any pick_up(nodes::Graph& graph, nodes::PortRef at) {
         if (const auto e = graph.edge_into(at)) {
             const nodes::PortRef from = graph.edge(*e)->from;
             graph.disconnect(*e);
-            return PortDrag{&graph, from};
+            return PortDrag{&graph, from, at};
         }
     return PortDrag{&graph, at};
 }
@@ -60,6 +79,11 @@ ui::DragRole wire_drag(NodeBoardParts& parts) {
         draw_trail(dl, parts, std::any_cast<const PortDrag&>(v).from, pointer, theme);
     };
     role.hint_targets = true;
+    role.cancelled = [graph = parts.graph](const std::any& v) {
+        const auto& drag = std::any_cast<const PortDrag&>(v);
+        if (drag.taken_off && graph->can_connect(drag.from, *drag.taken_off))
+            static_cast<void>(graph->connect(drag.from, *drag.taken_off));
+    };
     return role;
 }
 
@@ -87,10 +111,12 @@ ui::DragRole port_target(nodes::Graph& graph, nodes::PortRef at) {
 
 namespace {
 
-// The port whose row holds `p` (window coordinates), or else whose dot is near it.
+// The port whose row holds `p` (window coordinates), on the card in front there, or else whose dot is near it.
 std::optional<nodes::PortRef> port_under(const NodeBoardParts& parts, core::Point p) {
+    const auto front = CardStack{parts, board_coords::window_rects(parts)}.front_at(p);
     for (const auto& [port, place] : parts.ports)
-        if (const auto row = parts.tree->laid_out_at(place.row); row && row->contains(p)) return place.ref;
+        if (place.ref.node != front) continue;
+        else if (const auto row = parts.tree->laid_out_at(place.row); row && row->contains(p)) return place.ref;
     return dot_near(parts, p, any_port);
 }
 

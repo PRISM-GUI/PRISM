@@ -567,6 +567,49 @@ TEST_CASE("dragging a wire off its input and letting go on the board removes it"
     CHECK(f.m.sink.in.get() == 0.0);   // back to its default
 }
 
+TEST_CASE("Escape puts a wire picked up back where it was, and a new one nowhere") {
+    Fixture f;
+    REQUIRE(f.m.graph.connect({f.m.a, 0}, {f.m.b, 0}).has_value());
+    f.frame();
+    const Point in = centre(f, f.m.sink.in_label);
+    f.press(in);
+    f.move_to(empty_spot);
+    REQUIRE(f.m.graph.edges().empty());
+    key(f, keys::escape);
+    REQUIRE(f.m.graph.edge_into({f.m.b, 0}));
+    f.release(empty_spot);
+    f.m.graph.disconnect(*f.m.graph.edge_into({f.m.b, 0}));
+    f.frame();
+    f.press(centre(f, f.m.source.out_label));
+    f.move_to(empty_spot);
+    key(f, keys::escape);
+    f.release(empty_spot);
+    CHECK(f.m.graph.edges().empty());
+}
+
+TEST_CASE("a port under another card is neither drawn over it nor picked up through it") {
+    Fixture f;
+    REQUIRE(f.m.graph.connect({f.m.a, 0}, {f.m.b, 0}).has_value());
+    f.frame();
+    const auto card = f.allocated(f.card_of(f.m.source.out_label));
+    const auto row = f.row_of(f.m.source.out_label);
+    REQUIRE((card && row));
+    const Point dot = P(right(*card), middle_y(*row));
+    REQUIRE(centred_on(f.all<RoundedRect>(), dot).size() == 2);
+    // The sink's card, built later, over the source's dot: its note's row there.
+    const auto note = f.text_at("gain");
+    const auto sink = f.allocated(f.card_of(f.m.sink.in_label));
+    REQUIRE((note && sink));
+    f.m.graph.move(f.m.b, f.m.graph.position(f.m.b) + (dot - *note) + Offset{DX{-10.f}, DY{-6.f}});
+    f.frame();
+    REQUIRE(f.allocated(f.card_of(f.m.sink.in_label))->contains(dot));
+    CHECK(centred_on(f.all<RoundedRect>(), dot).empty());
+    f.press(dot);
+    f.move_to(dot + Offset{DX{20.f}, DY{60.f}});
+    CHECK_FALSE(f.tree.dragging());
+    f.release(dot);
+}
+
 TEST_CASE("click a wire, press Delete: it is gone") {
     Fixture f;
     REQUIRE(f.m.graph.connect({f.m.a, 0}, {f.m.b, 0}).has_value());

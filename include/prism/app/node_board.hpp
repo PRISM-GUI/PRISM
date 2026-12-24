@@ -37,6 +37,7 @@ struct PortPlace {
 struct PortDrag {
     nodes::Graph* graph = nullptr;
     nodes::PortRef from;
+    std::optional<nodes::PortRef> taken_off{};   // the input the wire was picked up from
 };
 
 // What dragging a palette row carries: the kind to add, to the board of `graph` it is dropped on.

@@ -651,6 +651,14 @@ void WidgetTree::drop_outside() {
     if (auto it = index_.find(d.source); it != index_.end() && it->second->drag.outside) it->second->drag.outside(d.value);
 }
 
+void WidgetTree::cancel_drag() {
+    if (!dragging()) return drag_.reset();
+    const auto d = std::move(*drag_);
+    drag_.reset();
+    tooltip_dirty_ = true;
+    if (auto it = index_.find(d.source); it != index_.end() && it->second->drag.cancelled) it->second->drag.cancelled(d.value);
+}
+
 void WidgetTree::end_drag(std::optional<DropPlace> place) {
     if (!dragging()) {
         drag_.reset();

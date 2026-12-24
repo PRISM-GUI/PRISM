@@ -11,6 +11,7 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 
@@ -28,7 +29,10 @@ template <> struct PortType<bool> { static constexpr std::string_view name = "bo
 template <> struct PortType<std::string> { static constexpr std::string_view name = "text"; };
 template <> struct PortType<std::vector<double>> { static constexpr std::string_view name = "waveform"; };
 
+// Two C++ types given one name get two keys, so their ports do not connect; the key asked for by
+// name alone is the first one's.
 TypeKey type_key(std::string_view name);
+TypeKey type_key(std::string_view name, const std::type_info& type);
 std::string_view type_name(TypeKey key);
 
 // The wire colour slot a type is drawn in: built-ins fixed, every other type the neutral last one.
@@ -59,7 +63,7 @@ void register_probe_format(TypeKey key) {
 
 template <class T>
 TypeKey type_key() {
-    const TypeKey key = type_key(PortType<T>::name);
+    const TypeKey key = type_key(PortType<T>::name, typeid(T));
     if constexpr (formats_probe_text<T>) {
         static const bool once = (register_probe_format<T>(key), true);
         (void)once;

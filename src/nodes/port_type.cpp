@@ -15,6 +15,7 @@ namespace {
 
 struct Entry {
     TypeKey key;
+    std::string cpp_type;   // empty until a type asks for the key
     std::size_t slot;
     std::function<std::string(const std::any&)> formatter;
 };
@@ -99,25 +100,46 @@ TypeKey register_type(Registry& r, std::string_view name) {
     const std::size_t slot = builtin_slot(name).value_or(wire_slots - 1);
 
     const auto key = static_cast<TypeKey>(r.by_key.size() + 1);
-    auto it = r.keys.emplace(std::string(name), Entry{key, slot, builtin_formatter(name)}).first;
+    auto it = r.keys.emplace(std::string(name), Entry{key, {}, slot, builtin_formatter(name)}).first;
     r.by_key.push_back(&*it);
     return key;
 }
+
+Node& node_named(Registry& r, std::string_view name) {
+    const auto it = r.keys.find(name);
+    return it != r.keys.end() ? *it : *node_at(r, register_type(r, name));
+}
+
+// What the second C++ type of one name is kept under; shown as `name`, which ends at the NUL.
+std::string clashing_name(std::string_view name, std::string_view cpp_type) {
+    return std::string(name) + '\0' + std::string(cpp_type);
+}
+
+std::string_view shown_name(const Node& node) { return std::string_view(node.first).substr(0, node.first.find('\0')); }
 
 } // namespace
 
 TypeKey type_key(std::string_view name) {
     auto& r = registry();
     std::lock_guard lock(r.mutex);
-    const auto it = r.keys.find(name);
-    return it != r.keys.end() ? it->second.key : register_type(r, name);
+    return node_named(r, name).second.key;
+}
+
+// The types are compared by name: a Python extension has type_info objects of its own.
+TypeKey type_key(std::string_view name, const std::type_info& type) {
+    auto& r = registry();
+    std::lock_guard lock(r.mutex);
+    auto& entry = node_named(r, name).second;
+    if (entry.cpp_type.empty()) entry.cpp_type = type.name();
+    if (entry.cpp_type == type.name()) return entry.key;
+    return node_named(r, clashing_name(name, type.name())).second.key;
 }
 
 std::string_view type_name(TypeKey key) {
     auto& r = registry();
     std::lock_guard lock(r.mutex);
     const Node* node = node_at(r, key);
-    return node ? std::string_view(node->first) : std::string_view{};
+    return node ? shown_name(*node) : std::string_view{};
 }
 
 std::size_t wire_slot(TypeKey key) {
@@ -148,7 +170,7 @@ std::string format_value(TypeKey key, const std::any& value) {
         std::lock_guard lock(r.mutex);
         const Node* node = node_at(r, key);
         if (!node) return {};
-        name = node->first;
+        name = shown_name(*node);
         formatter = node->second.formatter;
     }
     // The formatter runs outside the mutex: it is app code and may call back into this registry.

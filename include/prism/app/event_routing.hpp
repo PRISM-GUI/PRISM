@@ -315,7 +315,7 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
     tree.swallow_next_text_input(tree.focused_runs_command(kp));   // only the text event right after a popup's or a command's key
     tree.swallow_next_paste(false);
     if (tree.dragging()) {   // the drag has the keyboard: Escape cancels it, nothing else acts
-        if (kp.key == keys::escape) tree.end_drag(std::nullopt);
+        if (kp.key == keys::escape) tree.cancel_drag();
         return;
     }
     if (tree.shortcut_started() && tree.popup_owner() == 0) {

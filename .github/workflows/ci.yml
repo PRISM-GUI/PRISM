@@ -253,7 +253,7 @@ jobs:
       - name: Run TSan tests (C++ + Python via meson test, SDL flaky suites excluded)
         env:
           TSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/tsan.supp
-        run: xvfb-run -a meson test -C builddir-tsan --print-errorlogs --exclude python_bindings --exclude sdl_window --exclude model_app --exclude model_app_chrome_cursor --exclude software_backend_chrome_cursor --exclude app --exclude software_backend_request_window --exclude software_backend_present_stats
+        run: xvfb-run -a meson test -C builddir-tsan --print-errorlogs --timeout-multiplier 3 --exclude python_bindings --exclude sdl_window --exclude model_app --exclude model_app_chrome_cursor --exclude software_backend_chrome_cursor --exclude app --exclude software_backend_request_window --exclude software_backend_present_stats
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -287,7 +287,7 @@ jobs:
           # The pixel test opts out in tests/meson.build (graphics driver), as do the Python tests.
           ASAN_OPTIONS: detect_leaks=1
           UBSAN_OPTIONS: halt_on_error=1
-        run: xvfb-run -a meson test -C builddir-asan --print-errorlogs --exclude sdl_window --exclude model_app --exclude model_app_chrome_cursor --exclude software_backend_chrome_cursor --exclude app --exclude software_backend_request_window --exclude software_backend_present_stats
+        run: xvfb-run -a meson test -C builddir-asan --print-errorlogs --timeout-multiplier 3 --exclude sdl_window --exclude model_app --exclude model_app_chrome_cursor --exclude software_backend_chrome_cursor --exclude app --exclude software_backend_request_window --exclude software_backend_present_stats
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -396,7 +396,7 @@ jobs:
       - name: Build
         run: ninja -C builddir
       - name: Run tests (C++ only)
-        run: meson test -C builddir --print-errorlogs --exclude python_bindings
+        run: meson test -C builddir --print-errorlogs --timeout-multiplier 3 --exclude python_bindings
       - if: failure()
         uses: actions/upload-artifact@v4
         with:
@@ -428,7 +428,7 @@ jobs:
       - name: Build
         run: ninja -C builddir
       - name: Run tests
-        run: meson test -C builddir --suite prism --print-errorlogs
+        run: meson test -C builddir --suite prism --print-errorlogs --timeout-multiplier 3
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

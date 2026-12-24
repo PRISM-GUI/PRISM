@@ -9,6 +9,8 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
+#include <vector>
 
 namespace prism::nodes {
 // What the node board may reach in a Diagram: its graph and the callbacks. Diagram's friend.
@@ -68,7 +70,18 @@ nodes::Snapped snapped_drag(const NodeBoardParts& parts, nodes::NodeId dragged, 
 // The probe, while the pointer is still on the board's background and its wire is still there.
 const Probe* shown_probe(const NodeBoardParts& parts);
 
-// The port whose dot is within reach of `p` (window coordinates) and that `wanted` takes.
+// The cards as they lie over each other: a later node's card covers an earlier one's.
+class CardStack {
+public:
+    CardStack(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of);
+    std::optional<nodes::NodeId> front_at(core::Point p) const;
+    bool cover(nodes::NodeId id, core::Point p) const;   // a card in front of `id`'s hides `p`
+
+private:
+    std::vector<std::pair<nodes::NodeId, core::Rect>> cards_;   // back to front
+};
+
+// The port whose dot, not hidden by a card, is within reach of `p` (window coordinates) and that `wanted` takes.
 std::optional<nodes::PortRef> dot_near(const NodeBoardParts& parts, core::Point p,
                                        const std::function<bool(nodes::PortRef)>& wanted);
 bool any_port(nodes::PortRef);

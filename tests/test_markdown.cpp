@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -258,13 +259,13 @@ std::string times(int n, std::string_view s) {
 // at half its size: a slow machine may take longer, but then half as long for that one.
 std::size_t weight(auto source) {
     using Seconds = std::chrono::duration<double>;
-    const auto time_of = [](const std::string& text) {
+    const auto timed = [](const std::string& text) {
         const auto start = std::chrono::steady_clock::now();
-        (void)markdown(text);
-        return Seconds(std::chrono::steady_clock::now() - start);
+        auto doc = markdown(text);
+        return std::pair{std::move(doc), Seconds(std::chrono::steady_clock::now() - start)};
     };
-    if (const auto took = time_of(source(1)); took > Seconds(4)) CHECK(took < 3 * time_of(source(2)));
-    const auto doc = markdown(source(1));
+    const auto [doc, took] = timed(source(1));
+    if (took > Seconds(4)) CHECK(took < 3 * timed(source(2)).second);
     std::size_t bytes = 0;
     for (std::size_t i = 0; i < doc.size(); ++i)
         for (const Span& sp : doc[i].spans) bytes += sizeof(Span) + sp.target.size();

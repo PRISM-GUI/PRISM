@@ -493,6 +493,9 @@ public:
 
     // Ends the drag: drops on the target (at `place`), or nothing.
     void end_drag(std::optional<DropPlace> place);
+
+    // Ends the drag with nothing dropped, and tells its source.
+    void cancel_drag();
     // Text dropped on a widget, the place in its coordinates: the drop moves a text widget's caret there, then the
     // text comes as a paste, which is all other widgets know of it.
     void drop_text(WidgetId id, const TextDrop& drop);

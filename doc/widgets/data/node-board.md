@@ -189,7 +189,7 @@ keep as a member lives as long as your model does, and is not removable unless t
 |---|---|
 | drag a card's header | moves the node |
 | drag from a port's dot | starts a wire; drop it on a port of the same type to connect |
-| drag from a wired input | picks that wire up; drop it on nothing and it is gone |
+| drag from a wired input | picks that wire up; drop it on nothing and it is gone, press Escape and it goes back |
 | click a wire, then Delete | removes the wire |
 | click a card, then Delete | removes the node, when it is removable |
 | drag the background | pans |

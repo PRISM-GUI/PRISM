@@ -64,6 +64,8 @@ struct DragRole {
     std::function<std::optional<Rect>(const WidgetNode& self, Point at)> ghost_area{};
     // A drag from this source let go outside the window (a dock tab: the panel floats).
     std::function<void(const std::any&)> outside{};
+    // A drag from this source given up with Escape (a wire picked up from a port goes back on it).
+    std::function<void(const std::any&)> cancelled{};
     std::function<bool(const std::any&)> accepts{};            // a target: takes this value?
     std::function<void(const std::any&, DropPlace)> drop{};
     bool between = false;   // drops go before or after it (a list row): shown as a line, not an outline
