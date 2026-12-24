@@ -126,6 +126,7 @@ bool matches_any(const std::vector<string>& globs, string_view file_name) {
 void Repository::add_folder(const fs::path& dir) {
     bool changed = false;
     for (const auto& file : xml_files(dir)) {
+        if (!is_news(file)) continue;
         auto header = read_header(file);
         if (!header) {
             report_skipped(file);
@@ -141,6 +142,14 @@ void Repository::add_folder(const fs::path& dir) {
         entries_.insert_or_assign(key, std::move(entry));
     }
     text::highlighters_changed().emit();
+}
+
+bool Repository::is_news(const fs::path& file) {
+    std::error_code no_size, no_time;
+    const FileStamp now{fs::file_size(file, no_size), fs::last_write_time(file, no_time)};
+    if (no_size || no_time) return true;
+    const auto [seen, first] = seen_.try_emplace(file.native(), now);
+    return first || std::exchange(seen->second, now) != now;
 }
 
 // A highlighter resolved its includes when it was built: a new or newer definition reaches it only through a new one.

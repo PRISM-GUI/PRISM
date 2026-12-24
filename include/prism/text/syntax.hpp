@@ -144,7 +144,8 @@ public:
     Repository(Repository&&) = delete;
     Repository& operator=(Repository&&) = delete;
 
-    // Reads the headers of the *.xml files in `dir`. A file that does not read or parse is skipped.
+    // Reads the headers of the *.xml files in `dir`. A file that does not read or parse is skipped. Added again, a
+    // folder costs little: a file of the same size and date is not read a second time.
     void add_folder(const std::filesystem::path& dir);
     // The highlighter of the definition with this name, or null.
     [[nodiscard]] const KdeHighlighter* by_name(std::string_view name) const;
@@ -153,11 +154,19 @@ public:
     [[nodiscard]] std::vector<std::string> names() const;
 
 private:
+    struct FileStamp {
+        std::uintmax_t size;
+        std::filesystem::file_time_type written;
+        bool operator==(const FileStamp&) const = default;
+    };
+    // Whether the file is new, or changed since it was read.
+    [[nodiscard]] bool is_news(const std::filesystem::path& file);
     void retire_highlighters();
     // The parsed definition with this name, or null (also for an unknown name).
     [[nodiscard]] std::shared_ptr<const Definition> definition(std::string_view name) const;
 
     std::map<std::string, RepositoryEntry, std::less<>> entries_;   // keyed by lowercase name
+    std::map<std::filesystem::path::string_type, FileStamp> seen_;
     std::vector<std::unique_ptr<KdeHighlighter>> retired_;          // replaced ones, kept for open views
 };
 

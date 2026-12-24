@@ -105,6 +105,24 @@ TEST_CASE("a higher version in a later folder wins") {
     CHECK_FALSE(keyword_at(spans, 5, 10));
 }
 
+TEST_CASE("a folder added again: only the files that changed are read") {
+    TempFolder folder;
+    folder.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>kw</item>"));
+    const auto file = folder.dir / "toy.xml";
+    const auto written = fs::last_write_time(file);
+    Repository repo;
+    repo.add_folder(folder.dir);
+
+    folder.write("toy.xml", toy_xml("Toy", "*.new", 2, 0, "<item>kw</item>"));   // as long as the one before
+    fs::last_write_time(file, written);
+    repo.add_folder(folder.dir);
+    CHECK(repo.name_for_file("a.new") == std::nullopt);
+
+    fs::last_write_time(file, written + std::chrono::seconds(2));
+    repo.add_folder(folder.dir);
+    CHECK(repo.name_for_file("a.new") == "Toy");
+}
+
 TEST_CASE("a missing ##include is skipped") {
     TempFolder folder;
     folder.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>kw</item>",
