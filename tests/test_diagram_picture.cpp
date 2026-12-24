@@ -87,6 +87,17 @@ TEST_CASE("an SVG holds the whole diagram as text and lines, without the grid, a
     CHECK(raster::diagram_svg(d, ui::light_theme()) != svg);
 }
 
+TEST_CASE("a picture has the legend under the cards, a small diagram's too") {
+    nodes::Diagram d;
+    chain(d, 2);
+    const auto bare = raster::draw_diagram(d);
+    d.set_legend({.links = {{nodes::Emphasis::normal, "found in the code by the language server"}}});
+    const auto p = raster::draw_diagram(d);
+    CHECK(p.height > bare.height + 20);
+    CHECK(p.width > bare.width);
+    CHECK(raster::diagram_svg(d).find(">found in the code by the language server</text>") != std::string::npos);
+}
+
 TEST_CASE("a copy has the cards where they are, the groups, the links and a sequence's steps") {
     nodes::Diagram d;
     d.add({.title = "gone"});

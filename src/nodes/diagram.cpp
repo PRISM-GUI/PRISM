@@ -102,6 +102,7 @@ void Diagram::copy_from(const Diagram& from) {
     dependencies_ = from.dependencies_;
     roles_.reset();
     direction_ = from.direction_;
+    legend_ = from.legend_;
     graph_.layout.set(graph_.layout.get() + 1);
 }
 
@@ -113,6 +114,12 @@ void Diagram::add_step(SequenceStep step) {
 void Diagram::set_sequence(bool on) {
     if (on == sequence_) return;
     sequence_ = on;
+    graph_.layout.set(graph_.layout.get() + 1);
+}
+
+void Diagram::set_legend(Legend legend) {
+    if (legend == legend_) return;
+    legend_ = std::move(legend);
     graph_.layout.set(graph_.layout.get() + 1);
 }
 

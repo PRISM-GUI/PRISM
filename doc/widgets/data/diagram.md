@@ -128,6 +128,22 @@ its header with the theme's error colour, `muted` veils it so it recedes. Use `f
 agent or a test found wrong, `muted` for what is deprecated or out of scope. Emphasis is paint only:
 no card moves and no tidy runs.
 
+## Legend
+
+`set_legend` says in the reader's words what the colours mean, in the board's lower left corner:
+
+```cpp
+diagram.set_legend({.links = {{nodes::Emphasis::normal, "found in the code"}, {nodes::Emphasis::flagged, "not found"}},
+                    .families = {{"function", "functions"}, {"class", "classes"}}});
+```
+
+```python
+diagram.set_legend([("normal", "found in the code"), ("flagged", "not found")], [("function", "functions")])
+```
+
+Only what the diagram shows is listed: with no flagged link or card, its line is not there. A fit keeps the cards clear of
+the legend. A board too small for it has none. Pictures (`png`, `svg`) have it under the cards.
+
 ## What uses what
 
 `set_dependencies(true)` is for a map of modules, folders or packages, where the links' weights say how much one uses
@@ -231,7 +247,8 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `add_note(text, from, to, side)` | there, a note over lifelines, or `NoteSide::left` or `right` of one |
 | `open_frame(title)`, `add_section(title)`, `close_frame()` | there, a frame round the steps between: a loop, an alternative and its other cases |
 | `on_link_click`, `selected_link()`, `selected_card()` | a press near a link or on a label; the link last clicked; the card last clicked |
-| `clear()` | removes every card and link |
+| `set_legend(Legend)` | what the colours mean; see [legend](#legend) |
+| `clear()` | removes every card and link; the legend stays |
 | `copy_from(diagram)` | becomes a copy of it, for another board |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
 | `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |

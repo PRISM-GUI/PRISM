@@ -20,6 +20,14 @@ using CardId = std::uint32_t;
 using CardShape = ui::NodeShape;   // card, decision, store, terminal
 enum class Emphasis { normal, flagged, muted };   // flagged: in the theme's error colour; muted: faint
 
+// What the colours of a diagram mean, in the reader's words: the links' by their emphasis, the cards' by their
+// family. Drawn in the board's corner; only what the diagram shows is listed.
+struct Legend {
+    std::vector<std::pair<Emphasis, std::string>> links{};
+    std::vector<std::pair<std::string, std::string>> families{};
+    bool operator==(const Legend&) const = default;
+};
+
 struct CardOptions {
     std::string title{};
     std::string subtitle{};
@@ -106,6 +114,9 @@ public:
     // Where the card is now (hand moves and tidy included).
     core::Point position(CardId id) const { return graph_.position(id); }
 
+    void set_legend(Legend legend);
+    const Legend& legend() const { return legend_; }
+
     // Glides the cards to a layered drawing (tidy_layout) at the board's next layout. A card in
     // `pinned_column` keeps that column relative to the others: its callers land to its left.
     void tidy(std::map<CardId, int> pinned_column = {});
@@ -178,6 +189,7 @@ private:
     std::optional<LinkId> selected_;
     std::optional<CardId> selected_card_;
     std::map<CardId, int> pinned_;
+    Legend legend_;
     TidyDirection direction_ = TidyDirection::left_to_right;
 };
 

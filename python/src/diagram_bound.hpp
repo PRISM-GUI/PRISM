@@ -137,6 +137,12 @@ struct PyDiagram {
     void set_dependencies(bool on) {
         post([on](prism::nodes::Diagram& g) { g.set_dependencies(on); });
     }
+    using Texts = std::vector<std::pair<std::string, std::string>>;
+    void set_legend(const Texts& links, Texts families) {
+        prism::nodes::Legend legend{.families = std::move(families)};
+        for (const auto& [emphasis, text] : links) legend.links.emplace_back(diagram_names::emphasis(emphasis), text);
+        post([legend = std::move(legend)](prism::nodes::Diagram& g) { g.set_legend(legend); });
+    }
     void set_direction(const std::string& direction) {
         post([dir = diagram_names::direction(direction)](prism::nodes::Diagram& g) { g.set_direction(dir); });
     }

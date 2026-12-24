@@ -107,6 +107,14 @@ std::vector<core::Rect> sequence_rects(const SequenceShape& shape);   // what a 
 void draw_sequence_back(render::DrawList& dl, const SequenceShape& shape, float scale, const ui::Theme& t);
 void draw_sequence_front(render::DrawList& dl, const SequenceShape& shape, float scale, const ui::Theme& t);
 
+// How a link stands out whatever is selected: as its emphasis says, or by its part in a map of dependencies.
+nodes::Emphasis own_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l);
+render::Color link_color(nodes::Emphasis emphasis, const ui::Theme& t);
+// The diagram's legend in the board's lower left corner; none on a board too small for it. A fit keeps its strip,
+// legend_strip high, free of cards.
+float legend_strip(const NodeBoardParts& parts, core::Size board);
+void draw_board_legend(render::DrawList& dl, const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, const ui::Theme& t);
+
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p);
 
 void draw_grid(render::DrawList& dl, core::Size extent, const ui::Theme& t, const nodes::BoardView& view);

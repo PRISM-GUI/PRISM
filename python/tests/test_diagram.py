@@ -421,3 +421,14 @@ def test_a_group_has_its_own_direction_and_a_hidden_link_only_moves_cards():
     assert at(ids["parse"])[1] > at(ids["run"])[1] > at(ids["main"])[1]
     with pytest.raises(ValueError):
         diagram.add_group("x", direction="sideways")
+
+
+def test_a_legend_names_only_the_colours_shown():
+    board, diagram, ids = calls()
+    diagram.connect(ids["main"], ids["run"])
+    diagram.set_legend([("normal", "found"), ("flagged", "not found")])
+    prism._settle(board)
+    assert "found" in prism._texts(board) and "not found" not in prism._texts(board)
+    assert ">found</text>" in diagram.svg()
+    with pytest.raises(ValueError):
+        diagram.set_legend([("loud", "x")])

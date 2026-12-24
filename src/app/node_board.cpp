@@ -418,9 +418,14 @@ bool same_sizes_as_last_pass(NodeBoardParts& parts, core::Size board, const std:
 
 // Fits during this layout, which uses the view now; the sizes it read may be an earlier pass's,
 // so until two passes agree the request stays and asks for the next pass.
-void fit_as_asked(nodes::Graph& graph, const std::vector<core::Rect>& cards, core::Size board, bool stable) {
-    graph.fit(cards, board);
+void fit_as_asked(nodes::Graph& graph, const std::vector<core::Rect>& cards, core::Size room, bool stable) {
+    graph.fit(cards, room);
     if (!stable) graph.request_fit();
+}
+
+// The board over the legend's strip, where a fit puts the cards.
+core::Size room_for_cards(const NodeBoardParts& parts, core::Size board) {
+    return {board.w, core::Height{board.h.raw() - legend_strip(parts, board)}};
 }
 
 // What a fit has to show: the cards, and the frames of a diagram's groups round them.
@@ -443,7 +448,7 @@ void view_as_asked(nodes::Graph& graph, NodeBoardParts& parts) {
     const bool stable = same || ++parts.fit_waits >= fit_waits_limit;
     if (tidy_as_asked(graph, parts, cards.size(), stable)) glide_on(graph, parts);
     const bool gliding = parts.glide || graph.tidy_requested();
-    if (graph.fit_requested() && !gliding) fit_as_asked(graph, with_group_frames(parts, cards), board->extent, stable);
+    if (graph.fit_requested() && !gliding) fit_as_asked(graph, with_group_frames(parts, cards), room_for_cards(parts, board->extent), stable);
     if (stable) parts.fit_waits = 0;
 }
 
@@ -534,6 +539,7 @@ WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
         outline_selected_node(dl, *parts, rect_of, scale, theme);
         draw_guides(dl, *parts, theme);
         draw_probe(dl, *parts, theme);
+        draw_board_legend(dl, *parts, rect_of, theme);
     };
     current_parent().children.push_back(std::move(b));
     return current_parent().children.back().id;

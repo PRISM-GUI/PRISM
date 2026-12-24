@@ -60,6 +60,7 @@ prism_lib_sources = [
   'app/node_board_drag.cpp',
   'app/node_board_glide.cpp',
   'app/node_board_paint.cpp',
+  'app/diagram_legend.cpp',
   'app/node_board_sequence.cpp',
   'app/node_board_snap.cpp',
   'app/node_palette.cpp',

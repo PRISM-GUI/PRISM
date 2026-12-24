@@ -1372,3 +1372,44 @@ TEST_CASE("with a card selected the links it has no part in are faint") {
     f.click(P(500, 500));
     CHECK(strong() == 2);
 }
+
+TEST_CASE("the legend says what the colours in sight mean, in the board's corner") {
+    using nodes::Emphasis;
+    Fixture f;
+    auto& d = f.m.diagram;
+    d.connect(f.m.main, f.m.parse);
+    const auto unsure = d.connect(f.m.main, f.m.load, {.emphasis = Emphasis::flagged});
+    d.set_legend({.links = {{Emphasis::normal, "found in the code"}, {Emphasis::flagged, "not found"}, {Emphasis::muted, "not checked"}},
+                  .families = {{"function", "functions"}, {"class", "classes"}}});
+    f.frame();
+    CHECK(f.text_at("found in the code"));
+    CHECK(f.text_at("functions"));
+    CHECK_FALSE(f.text_at("not checked"));   // no such link
+    CHECK_FALSE(f.text_at("classes"));
+    const auto last = f.text_at("functions");
+    CHECK(last->x.raw() < 60.f);
+    CHECK(last->y.raw() > 560.f);
+    d.set_link_emphasis(unsure, Emphasis::muted);
+    f.frame();
+    CHECK(f.text_at("not checked"));
+    CHECK_FALSE(f.text_at("not found"));
+    f.click(f.on_title("main"));   // selecting greys other links: it changes no meaning
+    CHECK(f.text_at("found in the code"));
+}
+
+TEST_CASE("a fit leaves the legend's strip free of cards; a board too low has no legend") {
+    Fixture f;
+    auto& d = f.m.diagram;
+    d.connect(f.m.main, f.m.parse);
+    d.add({.title = "deep", .at = P(20, 900)});
+    d.set_legend({.links = {{nodes::Emphasis::normal, "found in the code"}}});
+    d.request_fit();
+    for (int i = 0; i < 4; ++i) f.frame();
+    REQUIRE(f.text_at("found in the code"));
+    REQUIRE(f.text_at("deep"));
+    CHECK(f.text_at("deep")->y.raw() + 10.f < f.text_at("found in the code")->y.raw());
+    const auto low = f.tree.build_snapshot(800, 90, 99);
+    for (auto& dl : low->draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c)) CHECK(t->text != "found in the code");
+}

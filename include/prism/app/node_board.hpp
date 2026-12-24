@@ -128,6 +128,9 @@ struct NodeBoardParts {
     }
 };
 
+// The room the diagram's legend takes on its board, margins included; nothing when it shows none.
+core::Size legend_size(const nodes::Diagram& diagram, const ui::Theme& theme);
+
 // The end of `port`'s wires, in the coordinates `rect_of` gives; none if no row of it was placed.
 std::optional<core::Point> wire_end(const NodeBoardParts& parts, const nodes::Port* port,
                                     const ui::BoardRectOf& rect_of);

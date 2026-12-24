@@ -935,6 +935,9 @@ static void bind_diagram(nb::module_& m) {
         .def("set_dependencies", &PyDiagram::set_dependencies, nb::arg("on"),
              "For a map of what uses what: tidy() cuts circles at their lightest links, so what everything uses goes "
              "last; a link others imply is faint, one that closes a circle is in the error colour.")
+        .def("set_legend", &PyDiagram::set_legend, nb::arg("links") = PyDiagram::Texts{}, nb::arg("families") = PyDiagram::Texts{},
+             "What the colours mean, in the board's lower left corner and in png() and svg(): links is "
+             "[(emphasis, text), ...], families [(family, text), ...]. Only what the diagram shows is listed.")
         .def("set_direction", &PyDiagram::set_direction, nb::arg("direction"),
              "\"left_to_right\" (default) or \"top_to_bottom\": the way tidy() lays the cards out.")
         .def("set_sequence", [](PyDiagram& d, bool on) { d.post([on](prism::nodes::Diagram& g) { g.set_sequence(on); }); },

@@ -480,6 +480,8 @@ void draw_label(render::DrawList& dl, const LinkRun& run, float scale, const ui:
             label_text_size * scale, text);
 }
 
+} // namespace
+
 // A link's colour: the wire's; the theme's error colour when flagged; muted text colour, faint, when muted.
 Color link_color(nodes::Emphasis emphasis, const ui::Theme& t) {
     switch (emphasis) {
@@ -489,6 +491,8 @@ Color link_color(nodes::Emphasis emphasis, const ui::Theme& t) {
     }
     return t.node_wires[0];
 }
+
+namespace {
 
 // A label's text: the theme's, or the link's own faint colour when muted. Its pill stays opaque.
 Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
@@ -584,18 +588,26 @@ std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, c
     return out;
 }
 
-// How a link stands out: with a card selected, those it does not touch are faint; else as its own emphasis says,
-// or its part in a map of dependencies.
-nodes::Emphasis shown_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l) {
+} // namespace
+
+nodes::Emphasis own_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l) {
     using nodes::Emphasis, nodes::LinkRole;
-    const auto selected = diagram.selected_card();
-    const bool touches = selected && (l.from == *selected || l.to == *selected);
-    if (selected && !touches) return Emphasis::muted;
     if (l.opt.emphasis != Emphasis::normal) return l.opt.emphasis;
     const auto role = diagram.link_roles().find(l.id);
     if (role == diagram.link_roles().end()) return Emphasis::normal;
     if (role->second == LinkRole::backward) return Emphasis::flagged;
-    return role->second == LinkRole::implied && !touches ? Emphasis::muted : Emphasis::normal;
+    return role->second == LinkRole::implied ? Emphasis::muted : Emphasis::normal;
+}
+
+namespace {
+
+// With a card selected, the links it does not touch are faint, and those it touches are not faint for being implied.
+nodes::Emphasis shown_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l) {
+    const auto selected = diagram.selected_card();
+    const bool touches = selected && (l.from == *selected || l.to == *selected);
+    if (selected && !touches) return nodes::Emphasis::muted;
+    const auto own = own_emphasis(diagram, l);
+    return touches && own != l.opt.emphasis && own == nodes::Emphasis::muted ? nodes::Emphasis::normal : own;
 }
 
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.

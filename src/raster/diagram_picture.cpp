@@ -1,5 +1,6 @@
 #include <prism/raster/diagram_picture.hpp>
 
+#include <prism/app/node_board.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <prism/raster/canvas.hpp>
 #include <prism/raster/draw_snapshot.hpp>
@@ -32,6 +33,8 @@ public:
         tree_.set_clock([this] { return now_; });
     }
 
+    core::Size legend() const { return app::legend_size(board_.diagram, tree_.theme()); }
+
     // Every card shown on a board of this size, once the card sizes, the tidy and the fit are done.
     std::unique_ptr<render::SceneSnapshot> fitted(int width, int height) {
         // A pass first: a fit uses the size the board was last laid out at.
@@ -54,8 +57,8 @@ private:
     std::chrono::steady_clock::time_point now_{};
 };
 
-int side_for(float content, float zoom, int max_side) {
-    const int needed = static_cast<int>(std::ceil(content * zoom + 2.f * margin));
+int side_for(float content, float zoom, float extra, int max_side) {
+    const int needed = static_cast<int>(std::ceil(content * zoom + 2.f * margin + extra));
     return std::clamp(needed, std::min(smallest_side, max_side), max_side);
 }
 
@@ -81,7 +84,9 @@ Drawn drawn_whole(nodes::Diagram& diagram, const Fonts& fonts, int max_side, con
     board.fitted(max_side, max_side);
     const core::Size content = diagram.fitted_size();
     const float zoom = diagram.view().zoom;
-    const int width = side_for(content.w.raw(), zoom, max_side), height = side_for(content.h.raw(), zoom, max_side);
+    const core::Size legend = board.legend();
+    const int width = std::min(std::max(side_for(content.w.raw(), zoom, 0.f, max_side), static_cast<int>(std::ceil(legend.w.raw()))), max_side);
+    const int height = side_for(content.h.raw(), zoom, legend.h.raw(), max_side);
     return {width, height, board.fitted(width, height)};
 }
 } // namespace
