@@ -38,7 +38,7 @@ struct Dashboard {
 | `vb.vstack([&] { ... })` | a column of whatever the function places |
 | `vb.hstack([&] { ... })` | a row of whatever the function places |
 | `vb.spacer()` | an empty space that takes what is left, pushing the rest to the end |
-| `vb.gap(points)` | a fixed empty space, `points` long, along the row or column |
+| `vb.gap(points)` | a fixed empty space, `points` long, along the row or column, in place of the theme's spacing there |
 | `vb.handle()` | a bar the user drags to resize the parts on either side |
 | `vb.remember_split(sizes)` | the split's sizes kept in a field, to save and restore them |
 | `vb.block(child)` | a nested struct with its own `view()` |

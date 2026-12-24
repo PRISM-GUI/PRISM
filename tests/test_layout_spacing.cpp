@@ -1,5 +1,5 @@
-// A stack whose children set no gap of their own spaces them by the theme's `spacing`. A stack
-// with one explicit `vb.gap()` keeps only its own gap, and each stack decides for itself.
+// A stack spaces its children by the theme's `spacing`; an explicit `vb.gap()` between two of them
+// takes its place there.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
@@ -134,11 +134,11 @@ TEST_CASE("a stack keeps its children the theme's spacing apart") {
     CHECK(origin_y(snap, "three") - bottom_of(snap, "two") == doctest::Approx(10.f));
 }
 
-TEST_CASE("a stack with a gap of its own gets no theme spacing") {
+TEST_CASE("a gap takes the place of the spacing where it is, and nowhere else") {
     WithGap model;
     const auto snap = snapshot_of(model, spaced_theme());
 
-    CHECK(origin_y(snap, "two") - bottom_of(snap, "one") == doctest::Approx(0.f));
+    CHECK(origin_y(snap, "two") - bottom_of(snap, "one") == doctest::Approx(10.f));
     CHECK(origin_y(snap, "three") - bottom_of(snap, "two") == doctest::Approx(4.f));
 }
 

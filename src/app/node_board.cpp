@@ -545,7 +545,7 @@ ViewBuilder::LeafHandle ViewBuilder::port(nodes::Port& p) {
     assert(board_ && "vb.port places a port's row in a node's view, inside a node_board");
     const bool output = p.dir() == nodes::Dir::Out;
     const nodes::PortRef ref = ref_of(*board_, p);
-    const auto row = hstack([&] {
+    const auto row = flush_hstack([&] {
         if (output) spacer();          // the name sits by the dot, on the card's outward edge
         else gap(dot_clearance);
         widget(board_->label(std::string(p.name()))).node_ref.drag = port_source(*board_, ref);

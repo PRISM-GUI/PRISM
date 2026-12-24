@@ -36,17 +36,9 @@ inline TabsState* get_tabs_state_ptr(WidgetNode& node) {
     return sp ? sp->get() : nullptr;
 }
 
-// A stack leaves the theme's spacing between its children, unless it sets a gap of its own:
-// `vb.gap(n)` is a spacer child, and a stack that already places its gaps keeps only those. A
-// stretchy `vb.spacer()` takes room without choosing a gap, so it does not turn spacing off.
+// The room a stack leaves between its children (layout_detail::StackSpacing says where).
 inline float stack_spacing(const WidgetNode& node, const Theme* theme) {
-    using LK = LayoutKind;
-    if (!theme || node.flush) return 0.f;
-    const auto is_gap = [](const WidgetNode& child) {
-        return child.layout_kind == LK::Spacer && child.spacer_size > 0.f && !is_hidden(child);
-    };
-    if (std::ranges::any_of(node.children, is_gap)) return 0.f;
-    return theme->spacing;
+    return !theme || node.flush ? 0.f : theme->spacing;
 }
 
 struct ScrollView {

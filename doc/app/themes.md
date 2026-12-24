@@ -122,7 +122,7 @@ widget. `_hover` and `_active` variants are used under the pointer and while pre
 | `corner_radius` | `0` | `8` | The rounding of boxes: fields, buttons, cards, popups, menus, tooltips. |
 | `page_margin` | `0` | `12` | The room around a tab page's content. |
 | `idle_boxes` | `true` | `false` | Whether a label, a read-only value and an idle menu title sit on a box. |
-| `spacing` | `0` | `10` | The gap a stack leaves between its children. A stack with a `vb.gap()` of its own keeps only its own gaps. |
+| `spacing` | `0` | `10` | The gap a stack leaves between its children. A `vb.gap()` between two of them takes its place there. |
 | `primary_fill` | `primary`, flat | teal to blue | A primary button, a progress bar, a slider's filled track. |
 | `accent_fill` | `accent`, flat | lavender to violet | A ticked checkbox, a chosen radio button, a toggle that is on. |
 

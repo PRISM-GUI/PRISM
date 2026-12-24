@@ -11,6 +11,7 @@
 #include <limits>
 #include <optional>
 
+#include <utility>
 #include <vector>
 
 namespace prism::ui {
@@ -123,7 +124,7 @@ struct LayoutNode {
     const Theme* theme = &layout_detail::layout_default_theme();
     float spacer_size = 0.f;   // Kind::Spacer: 0 stretches, more is a fixed gap
     // Kind::Row/Column: the gap left between two children, along the stack's own axis. It comes
-    // from the theme, and a stack with an explicit gap of its own keeps 0 here.
+    // from the theme; beside an explicit gap there is none (layout_detail::StackSpacing).
     float spacing = 0.f;
     // Kind::Column: a form -- its Row children's first cells (the labels) all take the widest
     // one's width, so the fields beside them start at the same x.
@@ -172,9 +173,26 @@ inline bool expands_along(const SizeHint& h, LayoutAxis axis) {
 // or each popup listed in a column would open a gap.
 inline bool takes_room(const LayoutNode& child) { return child.hint.expand || child.hint.preferred > 0.f; }
 
+inline bool is_fixed_gap(const LayoutNode& child) { return child.kind == LayoutNode::Kind::Spacer && child.spacer_size > 0.f; }
+
+// The room a stack leaves before each of its children, asked for in their order: the theme's
+// spacing, except on either side of an explicit gap, which takes its place.
+struct StackSpacing {
+    float spacing;
+    const LayoutNode* last = nullptr;   // the last child taking room
+
+    float before(const LayoutNode& child) {
+        if (!takes_room(child)) return 0.f;
+        const auto* previous = std::exchange(last, &child);
+        return previous && !is_fixed_gap(*previous) && !is_fixed_gap(child) ? spacing : 0.f;
+    }
+};
+
 inline float stack_gaps(const LayoutNode& node) {
-    const auto n = std::ranges::count_if(node.children, takes_room);
-    return n > 1 ? node.spacing * float(n - 1) : 0.f;
+    StackSpacing room{node.spacing};
+    float sum = 0.f;
+    for (const auto& child : node.children) sum += room.before(child);
+    return sum;
 }
 
 // A form (a Column marked `form`): every Row child's first cell (the label) takes the widest
@@ -500,13 +518,10 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     float expand_share = (expand_count > 0) ? std::max(0.f, remaining) / expand_count : 0;
 
     float offset = 0;
-    bool placed_one = false;  // a child taking room is already placed: the next one is spaced from it
+    layout_detail::StackSpacing room{node.spacing};
     for (auto& child : node.children) {
         float main_size = child.hint.expand ? expand_share : child.hint.preferred;
-        if (layout_detail::takes_room(child)) {
-            if (placed_one) offset += node.spacing;
-            placed_one = true;
-        }
+        offset += room.before(child);
         Rect child_rect;
         if (horizontal) {
             child_rect = {Point{X{available.origin.x.raw() + offset}, available.origin.y},

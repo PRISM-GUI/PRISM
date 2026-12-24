@@ -154,7 +154,7 @@ struct Theme {
     // square, the classic look; the modern themes round them and draw sliders as pills.
     float corner_radius   = 0.f;
 
-    // Between the children of a vstack/hstack that set no gap of its own (an explicit gap wins).
+    // Between the children of a vstack/hstack; a vb.gap() between two takes its place there.
     float spacing         = 0.f;
     // Between a tab page's content and the edges of the page (the window's, for the main tabs).
     float page_margin     = 0.f;
