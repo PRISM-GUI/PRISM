@@ -1,5 +1,7 @@
 #include <prism/text/document.hpp>
 
+#include "sections.hpp"
+
 #include <algorithm>
 #include <cassert>
 #include <iterator>
@@ -154,6 +156,26 @@ std::vector<PhantomLine> shifted_phantom_lines(std::vector<PhantomLine> phantoms
     return phantoms;
 }
 
+std::vector<Section> closed_as(std::vector<Section> sections, const std::vector<Section>& before) {
+    for (Section& s : sections) {
+        const auto same = std::ranges::lower_bound(before, s.head, {}, &Section::head);
+        s.closed = s.closed || (same != before.end() && same->head == s.head && same->closed);
+    }
+    return sections;
+}
+
+// A whole new text, of a page shown again: a section is as the one whose first line read the same.
+std::vector<Section> closed_as_text(std::vector<Section> sections, std::vector<std::pair<std::string, bool>> before,
+                                    const Document& doc) {
+    for (Section& s : sections) {
+        const auto same = std::ranges::find(before, doc[s.head].text, &std::pair<std::string, bool>::first);
+        if (same == before.end()) continue;
+        s.closed = same->second;
+        before.erase(same);
+    }
+    return sections;
+}
+
 // An edit inside a fold, or over one of its ends, opens it.
 std::vector<Fold> shifted_folds(std::vector<Fold> folds, std::size_t first, std::size_t removed, std::size_t inserted) {
     std::erase_if(folds, [&](const Fold& f) { return f.first < first + removed && first < f.first + f.count; });
@@ -189,8 +211,16 @@ std::optional<std::size_t> merged_survivor(std::size_t step_first, std::size_t s
 
 } // namespace
 
+// The views follow with the edit itself: nothing is told.
+void Document::follow_edit_sections(std::size_t first, std::size_t removed, std::size_t inserted, bool same_indent) {
+    if (!sections_.empty() || sections_by_indent_) {
+        sections_ = shifted_sections(std::move(sections_), first, removed, inserted);
+        if (sections_by_indent_ && !same_indent) sections_ = closed_as(text::sections_by_indent(*this), sections_);
+    }
+    folds_ = folds_with(shifted_folds(std::move(folds_), first, removed, inserted), sections_);
+}
+
 void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor) {
-    folds_ = shifted_folds(std::move(folds_), first, removed, inserted);   // the views follow with the edit itself
     changed_words_ = shifted_words(std::move(changed_words_), first, removed, inserted);
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
@@ -436,7 +466,9 @@ void Document::reset(Document other) {
 void Document::assign(Document other) {
     break_undo_group();
     carets({0, 0}, {0, 0});
+    const auto before = closed_by_text();
     splice(0, size(), other.take(0, other.size()));
+    sections_changed(closed_as_text(sections_by_indent_ ? sections_ : other.sections_, before, *this));
     break_undo_group();
 }
 
@@ -498,6 +530,7 @@ void Document::rewrite(std::size_t first, std::vector<Block> blocks) {
 void Document::splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor) {
     auto before = take(first, removed);
     const std::size_t inserted = blocks.size();
+    const bool as_far_in = same_indent(before, blocks);
     for (auto& b : blocks) b.version = next_version_++;
     blocks_.erase(first, first + removed);
     blocks_.insert(first, std::make_move_iterator(blocks.begin()), std::make_move_iterator(blocks.end()));
@@ -505,6 +538,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
+    follow_edit_sections(first, removed, inserted, as_far_in);
     follow_edit_marks(first, removed, inserted, survivor);
     record(first, std::move(before), inserted, survivor);
     if (!untracked_) redo_.clear();
@@ -547,6 +581,7 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
         marks_ = std::move(marks);
         marks_changed_.emit();
     }
+    follow_edit_sections(step.first, step.after, restored, false);
     follow_edit_marks(step.first, step.after, restored, step.survivor);
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
     to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret, step.survivor});
@@ -691,18 +726,11 @@ void Document::set_phantom_lines(std::vector<PhantomLine> phantoms) {
 
 void Document::set_folds(std::vector<Fold> folds) {
     std::erase_if(folds, [&](const Fold& f) { return f.count == 0 || f.first >= size(); });
-    std::ranges::sort(folds, {}, &Fold::first);
-    std::vector<Fold> apart;
     for (Fold& f : folds) {
         f.count = std::min(f.count, size() - f.first);
-        if (!apart.empty() && f.first <= apart.back().first + apart.back().count) {
-            Fold& last = apart.back();
-            last.count = std::max(last.first + last.count, f.first + f.count) - last.first;
-            last.label.clear();   // it counted fewer
-        } else {
-            apart.push_back(std::move(f));
-        }
+        f.of_section = false;
     }
+    auto apart = folds_with(std::move(folds), sections_);
     if (apart == folds_) return;
     folds_ = std::move(apart);
     folds_changed_.emit();
@@ -719,9 +747,88 @@ const Fold* Document::fold_at(std::size_t block) const {
 void Document::open_fold(std::size_t block) {
     const Fold* f = fold_at(block);
     if (!f) return;
-    folds_.erase(folds_.begin() + (f - folds_.data()));
+    if (!f->of_section) folds_.erase(folds_.begin() + (f - folds_.data()));
+    auto sections = sections_;
+    for (Section& s : sections)
+        if (block > s.head && block <= s.head + s.count) s.closed = false;
+    sections_ = std::move(sections);
+    folds_ = folds_with(std::move(folds_), sections_);
     folds_changed_.emit();
     marks_changed_.emit();
+}
+
+void Document::sections_changed(std::vector<Section> sections) {
+    if (sections == sections_) return;
+    sections_ = std::move(sections);
+    auto folds = folds_with(folds_, sections_);
+    if (folds != folds_) {
+        folds_ = std::move(folds);
+        folds_changed_.emit();
+    }
+    marks_changed_.emit();
+}
+
+void Document::set_sections(std::vector<Section> sections) {
+    std::erase_if(sections, [&](const Section& s) { return s.count == 0 || s.head + 1 >= size(); });
+    std::ranges::sort(sections, {}, &Section::head);
+    const auto twice = std::ranges::unique(sections, {}, &Section::head);
+    sections.erase(twice.begin(), twice.end());
+    for (Section& s : sections) s.count = std::min(s.count, size() - s.head - 1);
+    sections_changed(closed_as(std::move(sections), sections_));
+}
+
+void Document::set_sections_by_indent(bool on) {
+    sections_by_indent_ = on;
+    if (on) sections_changed(closed_as(text::sections_by_indent(*this), sections_));
+    else sections_changed({});
+}
+
+const Section* Document::section_at(std::size_t head) const {
+    const auto at = std::ranges::lower_bound(sections_, head, {}, &Section::head);
+    return at != sections_.end() && at->head == head ? &*at : nullptr;
+}
+
+std::vector<std::pair<std::string, bool>> Document::closed_by_text() const {
+    std::vector<std::pair<std::string, bool>> out;
+    for (const Section& s : sections_) out.emplace_back(blocks_[s.head].text, s.closed);
+    return out;
+}
+
+void Document::toggle_section(std::size_t head) {
+    auto sections = sections_;
+    for (Section& s : sections)
+        if (s.head == head) s.closed = !s.closed;
+    sections_changed(std::move(sections));
+}
+
+bool Document::close_section(std::size_t block) {
+    const auto open_around = [&](const Section& s) { return !s.closed && block >= s.head && block <= s.head + s.count; };
+    const auto innermost = std::ranges::find_last_if(sections_, open_around);   // by head: the last begins last
+    if (innermost.empty()) return false;
+    toggle_section(innermost.begin()->head);
+    return true;
+}
+
+bool Document::open_section(std::size_t block) {
+    if (const Section* s = section_at(block); s && s->closed) {
+        toggle_section(block);
+        return true;
+    }
+    const bool hidden = fold_at(block) != nullptr;
+    open_fold(block);
+    return hidden;
+}
+
+void Document::close_sections() {
+    auto sections = sections_;
+    for (Section& s : sections) s.closed = true;
+    sections_changed(std::move(sections));
+}
+
+void Document::open_sections() {
+    auto sections = sections_;
+    for (Section& s : sections) s.closed = false;
+    sections_changed(std::move(sections));
 }
 
 std::optional<std::size_t> Document::shown_after(std::size_t block) const {

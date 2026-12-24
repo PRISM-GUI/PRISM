@@ -6543,6 +6543,29 @@ def test_folds_and_changed_words():
         assert m.doc.phantom_lines == [(1, "removed", ["gone"], 3)]
 
 
+def test_sections_open_and_close():
+    class M(prism.Model):
+        doc = prism.document("def f():\n    if x:\n        y\nend")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, language="python")
+
+    m = M()
+    with prism.headless(m):
+        assert m.doc.sections == []
+        m.doc.set_sections_by_indent()
+        assert m.doc.sections == [(0, 2, False), (1, 1, False)]
+        m.doc.close_section(2)
+        assert m.doc.sections == [(0, 2, False), (1, 1, True)] and m.doc.folds == [(2, 1, "")]
+        m.doc.open_section(1)
+        m.doc.close_sections()
+        assert m.doc.folds == [(1, 2, "")]
+        m.doc.open_sections()
+        assert m.doc.folds == []
+        m.doc.set_sections([(0, 3, True)])
+        assert m.doc.sections == [(0, 3, True)]
+
+
 def test_phantom_click_reports_the_word():
     """A press on a header word calls set_phantom_click(fn(tag, word)) with the word's text."""
 

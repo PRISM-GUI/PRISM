@@ -1377,3 +1377,34 @@ TEST_CASE("text being composed pushes what follows it along, and a click after i
     CHECK(drawn_at(r.ed, "one two") == whole);
     CHECK(r.doc.text() == "one two");
 }
+
+TEST_CASE("a press opens and closes a section; a caret inside goes to the end of its first line") {
+    Rig r{"head\n  a\n  b\nend"};
+    r.doc.set_sections_by_indent(true);
+    r.draw();
+    r.ed.set_caret({2, 1});
+    r.click(5.f, 5.f);
+    CHECK(r.doc.sections()[0].closed);
+    CHECK(r.ed.caret() == Position{0, 4});
+    r.type("!");
+    CHECK(r.doc.text() == "head!\n  a\n  b\nend");
+    CHECK(r.doc.sections()[0].closed);
+    r.key(keys::down);
+    CHECK(r.ed.caret().block == 3);
+    r.click(5.f, 5.f);
+    CHECK_FALSE(r.doc.sections()[0].closed);
+}
+
+TEST_CASE("Enter at the end of a closed section's first line opens it, and Delete there removes nothing") {
+    Rig r{"head\n  a\n  b\nend"};
+    r.doc.set_sections_by_indent(true);
+    r.doc.close_sections();
+    r.draw();
+    r.ed.set_caret({0, 4});
+    r.key(keys::delete_);
+    CHECK(r.doc.text() == "head\n  a\n  b\nend");
+    CHECK(r.doc.folds().empty());
+    r.doc.close_sections();
+    r.key(keys::enter);
+    CHECK(r.doc.folds().empty());
+}

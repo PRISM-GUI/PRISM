@@ -217,6 +217,20 @@ TEST_CASE("details: the summary, then what it holds, Markdown included") {
     auto doc = markdown("<details>\n<summary>More</summary>\n\n- a **b**\n\n```c\nx\n```\n\n</details>\n\nafter");
     CHECK(shown(doc) == "More|\xE2\x80\xA2 a b|code:x|after");
     CHECK(spanned(doc[0], Style::strong) == "More");
+    CHECK(doc.sections() == std::vector<Section>{{0, 2, true}});
+}
+
+TEST_CASE("details: open ones, one in the other, without a summary, without an end, in a table") {
+    CHECK(markdown("<details open><summary>S</summary>x</details>").sections() == std::vector<Section>{{0, 1}});
+    auto nested = markdown("top\n\n<details>\n<summary>A</summary>\n\none\n\n<details>\n\ntwo\n\n</details>\n\n</details>\n\nafter");
+    CHECK(shown(nested) == "top|A|one|Details|two|after");
+    CHECK(nested.sections() == std::vector<Section>{{1, 3, true}, {3, 1, true}});
+    CHECK(markdown("<details><summary>S</summary>\n\nx\n\ny").sections() == std::vector<Section>{{0, 2, true}});
+    CHECK(markdown("<details><summary>S</summary></details>").sections().empty());
+    CHECK(markdown("</details></summary><summary>S</summary>x").sections().empty());
+    CHECK(markdown("<table><tr><td><details><summary>S</summary>x</details></td></tr></table>").sections().empty());
+    CHECK(markdown("> [!NOTE] said\n\n<details><summary>S</summary>\n\n> [!TIP] in\n\n</details>").sections()
+          == std::vector<Section>{{2, 2, true}});
 }
 
 TEST_CASE("HTML lists, quotes, code and rules") {

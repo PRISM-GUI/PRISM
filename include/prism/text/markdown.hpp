@@ -17,7 +17,7 @@
 // and footnotes too, and the HTML it lets a document use (headings, lists, tables, <details>, links,
 // <br>, <kbd>...) and align="center"; an unknown tag stays as text. An image is a Style::image span over its
 // words, which show until the program gives the picture (Document::images, set_picture).
-// simplify: <details> is always open. When a document needs it.
+// A <details> is a Section, closed unless it says `open`: a press on its summary shows it.
 namespace prism::text {
 
 [[nodiscard]] Document markdown(std::string_view source);

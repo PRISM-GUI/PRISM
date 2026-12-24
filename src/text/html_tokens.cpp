@@ -77,6 +77,7 @@ struct Reader {
         skip(" \t\r\n\f/");
         const std::string name = lower(run(in_attribute));
         if (name.empty()) return false;
+        if (name == "open") t.is_open = true;
         skip(spaces);
         if (now() != '=') return true;
         ++at;

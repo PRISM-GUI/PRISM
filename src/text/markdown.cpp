@@ -260,7 +260,7 @@ Document markdown(std::string_view source) {
     std::unique_ptr<cmark_node, decltype(&cmark_node_free)> root{cmark_parser_finish(parser.get()), &cmark_node_free};
     Walker walker;
     walker.children(root.get(), {});
-    return Document{std::move(walker.page).blocks()};
+    return std::move(walker.page).document();
 }
 
 } // namespace prism::text

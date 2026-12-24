@@ -131,6 +131,9 @@ public:
     [[nodiscard]] bool continues(std::size_t i) { return state_before(i) != 0; }
     // The fold whose row is under p (Document::set_folds): its first block.
     [[nodiscard]] std::optional<std::size_t> fold_row_at(core::Point p) const;
+    // The first line of the section (Document::set_sections) that a press at p opens or closes: on its
+    // triangle, or on what stands for its lines; without a gutter, anywhere on that line.
+    [[nodiscard]] std::optional<std::size_t> section_under(core::Point p);
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
@@ -202,6 +205,7 @@ private:
     std::size_t valid_ = 0;
     std::size_t edit_end_ = 0;
     float gutter_ = 0.f;
+    float triangles_ = 0.f;   // of the gutter, the column of the sections' triangles
     float widest_ = 0.f;   // the widest line laid out (no wrapping): how far scroll_x goes
     float minimap_left_ = 0.f;
     std::size_t minimap_first_ = 0, minimap_rows_ = 0;
@@ -303,6 +307,9 @@ private:
     void draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                     const ui::Theme& theme, float dx) const;
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    // A section's triangle: in its column of the gutter, else after its first line.
+    void draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    [[nodiscard]] float text_end(const BlockLayout& l) const;   // of its last line, from its left
     // The gutter's dot (a breakpoint, else a diagnostic) and the paused line's arrow.
     void draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     // A note after the last row of its line, clipped at the text column's right edge.

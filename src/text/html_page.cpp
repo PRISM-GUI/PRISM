@@ -249,10 +249,45 @@ void Page::block_tag(const Token& t, bool opens) {
     end_line();
     align(t, opens);
     if (opens && style_of(t.name)) styles_.open(t.name, line_, {});
+    if ((t.name == "details" || t.name == "summary") && !in_row_) details_tag(t, opens);
     if (const int level = heading_of(t.name)) heading_ = opens ? level : 0;
     if (t.name == "blockquote") quotes_ = std::max(quotes_ + (opens ? 1 : -1), 0);
     if (t.name == "hr" && !in_row_) out_.push_back(Block{.kind = BlockKind::rule});
     if (t.name == "pre" && !in_row_) in_code_ = true;
+}
+
+// The line before the tag has ended: the last block is the summary's when that closes.
+void Page::details_tag(const Token& t, bool opens) {
+    if (t.name == "details") {
+        if (!opens) end_details();
+        else if (details_.size() < deepest) details_.push_back({.first = out_.size(), .is_open = t.is_open});
+    } else if (!opens && !details_.empty() && !details_.back().head && out_.size() > details_.back().first) {
+        details_.back().head = out_.size() - 1;
+    }
+}
+
+// As a browser does, one without a summary says "Details".
+void Page::end_details() {
+    if (details_.empty()) return;
+    if (!details_.back().head) {
+        const std::size_t first = details_.back().first;
+        insert(first, Block{.text = "Details", .spans = {{0, 7, Style::strong}}});
+        details_.back().first = first;
+        details_.back().head = first;
+    }
+    const Details d = details_.back();
+    details_.pop_back();
+    sections_.push_back({.head = *d.head, .count = out_.size() - *d.head - 1, .closed = !d.is_open});
+}
+
+void Page::insert(std::size_t at, Block b) {
+    out_.insert(out_.begin() + static_cast<std::ptrdiff_t>(at), std::move(b));
+    const auto moved = [at](std::size_t i) { return i >= at ? i + 1 : i; };
+    for (Section& s : sections_) s.head = moved(s.head);
+    for (Details& d : details_) {
+        d.first = moved(d.first);
+        if (d.head) d.head = moved(*d.head);
+    }
 }
 
 // Each open element that may say where its text goes; one that does not is as the one around it.
@@ -369,13 +404,16 @@ void Page::code(std::string_view text, const std::string& language, int first_li
     }
 }
 
-std::vector<Block> Page::blocks() && {
+Document Page::document() && {
     end_code();
     end_row();
     end_line();
+    while (!details_.empty()) end_details();
     size_tables(out_);
     space_groups(out_);
-    return std::move(out_);
+    Document made{std::move(out_)};
+    made.set_sections(std::move(sections_));
+    return made;
 }
 
 } // namespace prism::text::html

@@ -2,6 +2,7 @@
 
 #include <prism/text/document.hpp>
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -54,8 +55,8 @@ public:
 
     [[nodiscard]] std::size_t size() const { return out_.size(); }
     Block& operator[](std::size_t i) { return out_[i]; }
-    void insert(std::size_t at, Block b) { out_.insert(out_.begin() + static_cast<std::ptrdiff_t>(at), std::move(b)); }
-    [[nodiscard]] std::vector<Block> blocks() &&;
+    void insert(std::size_t at, Block b);
+    [[nodiscard]] Document document() &&;
 
 private:
     struct List {
@@ -66,6 +67,13 @@ private:
         std::string name;
         bool centred = false;
     };
+    struct Details {
+        std::size_t first = 0;               // its first block
+        std::optional<std::size_t> head{};   // its summary's last, once written
+        bool is_open = false;
+    };
+    void details_tag(const Token& t, bool opens);
+    void end_details();
     void align(const Token& t, bool opens);
     void block_tag(const Token& t, bool opens);
     void list_tag(const Token& t, bool opens);
@@ -81,6 +89,8 @@ private:
     Styles styles_;
     std::vector<List> lists_;
     std::vector<Aligned> aligned_;
+    std::vector<Details> details_;   // those open, one in the other
+    std::vector<Section> sections_;
     std::string marker_;         // the next line's, once <li> has come
     std::string hidden_until_;   // the tag whose end shows again: script
     int heading_ = 0, quotes_ = 0;

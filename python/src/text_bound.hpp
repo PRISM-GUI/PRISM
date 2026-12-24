@@ -79,6 +79,7 @@ using PyLineChange = std::tuple<std::size_t, std::size_t, std::string>;
 constexpr std::array<std::string_view, 3> line_change_kinds{"added", "modified", "deleted"};
 
 using PyFold = std::tuple<std::size_t, std::size_t, std::string>;   // first, count, label
+using PySection = std::tuple<std::size_t, std::size_t, bool>;   // head, count, closed
 using PyWord = std::tuple<std::size_t, std::size_t, std::size_t>;   // block or row, begin, end
 using PyPhantomLine = std::tuple<std::size_t, std::string, std::vector<std::string>, std::int64_t>;
 constexpr std::array<std::string_view, 2> phantom_kinds{"removed", "header"};
@@ -594,6 +595,40 @@ struct BoundDocument {
             for (const auto& f : d->folds()) out.emplace_back(f.first, f.count, f.label);
             return out;
         });
+    }
+    void set_sections(const std::vector<PySection>& sections) {
+        auto* d = &bound();
+        std::vector<prism::text::Section> converted;
+        for (const auto& [head, count, closed] : sections) converted.push_back({head, count, closed});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_sections(converted); });
+    }
+    void set_sections_by_indent(bool on) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, on] { d->set_sections_by_indent(on); });
+    }
+    std::vector<PySection> sections() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PySection>>([d] {
+            std::vector<PySection> out;
+            for (const auto& s : d->sections()) out.emplace_back(s.head, s.count, s.closed);
+            return out;
+        });
+    }
+    void close_section(std::size_t block) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block] { d->close_section(block); });
+    }
+    void open_section(std::size_t block) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block] { d->open_section(block); });
+    }
+    void close_sections() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->close_sections(); });
+    }
+    void open_sections() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->open_sections(); });
     }
     void set_changed_words(const std::vector<PyWord>& words) {
         auto* d = &bound();

@@ -104,6 +104,7 @@ prism_lib_sources = [
   'text/find_bar.cpp',
   'text/complete.cpp',
   'text/fuzzy.cpp',
+  'text/sections.cpp',
   'ui/delegate.cpp',
   'ui/layout.cpp',
   'ui/node_family.cpp',

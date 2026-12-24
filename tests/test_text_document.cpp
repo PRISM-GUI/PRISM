@@ -547,3 +547,105 @@ TEST_CASE("a split block leaves the space after it to its last part, and a new k
     doc.set_kind(0, BlockKind::paragraph);
     CHECK_FALSE(doc[0].space_after);
 }
+
+namespace {
+std::vector<Section> code_sections(std::string_view text) {
+    Document d{text};
+    d.set_sections_by_indent(true);
+    return d.sections();
+}
+} // namespace
+
+TEST_CASE("sections by indent: one under each line whose next is further in, without the blank lines after it") {
+    CHECK(code_sections("a\nb\nc").empty());
+    CHECK(code_sections("") == std::vector<Section>{});
+    CHECK(code_sections("def f():\n    if x:\n        y\n\n    z\n\n\ndef g():\n    w\n") ==
+          std::vector<Section>{{0, 4}, {1, 1}, {7, 1}});
+    CHECK(code_sections("int f() {\n\tif (x)\n\t    y;\n  \n}\n") == std::vector<Section>{{0, 2}, {1, 1}});
+}
+
+TEST_CASE("a closed section hides its lines, and one inside it stays closed when it opens") {
+    Document d{"def f():\n    if x:\n        y\n    z\nend"};
+    d.set_sections_by_indent(true);
+    CHECK(d.close_section(2));   // the innermost
+    CHECK(d.folds() == std::vector<Fold>{{2, 1, "", true}});
+    CHECK(d.close_section(2));   // the next around it
+    CHECK(d.folds() == std::vector<Fold>{{1, 3, "", true}});
+    CHECK_FALSE(d.close_section(4));
+    d.toggle_section(0);
+    CHECK(d.folds() == std::vector<Fold>{{2, 1, "", true}});
+    CHECK(d.open_section(1));
+    CHECK_FALSE(d.open_section(1));
+    CHECK(d.folds().empty());
+    d.close_sections();
+    d.open_fold(2);   // a jump into it: all those around open
+    CHECK(d.folds().empty());
+    d.close_sections();
+    CHECK(d.shown_after(0) == 4);
+    d.open_sections();
+    CHECK(d.folds().empty());
+}
+
+TEST_CASE("sections follow the edits: a closed one stays closed, one edited inside opens") {
+    Document d{"a\n  b\nc\n  d\n  e\nf"};
+    d.set_sections_by_indent(true);
+    d.toggle_section(2);
+    d.insert({0, 1}, "!\n  new");
+    CHECK(d.sections() == std::vector<Section>{{0, 2}, {3, 2, true}});
+    CHECK(d.folds() == std::vector<Fold>{{4, 2, "", true}});
+    d.insert({3, 1}, "c");   // its first line alone
+    CHECK(d.sections()[1].closed);
+    d.insert({4, 3}, "\n  dd");
+    CHECK(d.sections() == std::vector<Section>{{0, 2}, {3, 3}});
+    CHECK(d.folds().empty());
+    d.toggle_section(3);
+    d.erase({{2, 0}, {5, 0}});   // over its first line
+    CHECK(d.folds().empty());
+    d.undo();
+    CHECK(d.sections() == std::vector<Section>{{0, 2}, {3, 3}});
+}
+
+TEST_CASE("given sections: those that hide nothing go, and a new text keeps open what reads the same") {
+    Document d{"More\n1\n2\nLess\n3"};
+    d.set_sections({{3, 9, true}, {0, 2, true}, {4, 1, true}, {1, 0, true}, {40, 1, true}});
+    CHECK(d.sections() == std::vector<Section>{{0, 2, true}, {3, 1, true}});
+    d.toggle_section(0);
+    Document again{"new\nMore\n1\n2\nLess\n3"};
+    again.set_sections({{1, 2, true}, {4, 1, true}});
+    d.assign(std::move(again));
+    CHECK(d.sections() == std::vector<Section>{{1, 2}, {4, 1, true}});
+    CHECK(d.folds() == std::vector<Fold>{{5, 1, "", true}});
+}
+
+TEST_CASE("folds given and closed sections live together") {
+    Document d{"a\n  b\nc\nd\ne"};
+    d.set_sections_by_indent(true);
+    d.set_folds({{3, 1, "one"}});
+    d.toggle_section(0);
+    CHECK(d.folds() == std::vector<Fold>{{1, 1, "", true}, {3, 1, "one"}});
+    d.toggle_section(0);
+    CHECK(d.folds() == std::vector<Fold>{{3, 1, "one"}});
+}
+
+TEST_CASE("sections by indent after edits are those of the text read anew") {
+    Document d{"a\n  b\n    c\n\nd\n  e\nf"};
+    d.set_sections_by_indent(true);
+    const auto anew = [&] { return code_sections(d.text()); };
+    const auto check = [&] { CHECK(d.sections() == anew()); };
+    d.insert({1, 3}, "bb");
+    check();
+    d.insert({1, 0}, "    ");   // b as far in as c, then further
+    check();
+    d.insert({3, 0}, "x");      // the blank line is one no more
+    check();
+    d.erase({{3, 0}, {3, 1}});
+    check();
+    d.insert({5, 3}, "\n    ee\n");
+    check();
+    d.erase({{0, 0}, {2, 0}});
+    check();
+    d.undo();
+    check();
+    d.append({{"  g", {}}, {"    h", {}}});
+    check();
+}

@@ -156,6 +156,8 @@ private:
     core::Connection follow_;
     core::Connection completion_refresh_;   // the document's source has new completions
     core::Connection hover_refresh_;        // the document's source has the hover text
+    core::Connection folds_;                // a section closed over the caret
+    void leave_closed_section();
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::optional<Completing> completing_;
     // Where a source that answers later (a language server) was last asked, and whether by Ctrl+Space:

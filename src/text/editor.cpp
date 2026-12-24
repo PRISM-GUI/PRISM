@@ -72,6 +72,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         hover_asked_.reset();
         hover_due_ = std::chrono::steady_clock::now();
     });
+    folds_ = doc_.on_folds_change().connect([this] { leave_closed_section(); });
     auto kept = doc_.take_find();
     if (kept.bar) closed_find_ = *kept.bar;
     if (kept.bar && kept.open) find_ = closed_find_;
@@ -82,6 +83,15 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         refresh(*find_, doc_, selection().begin);
         view.marks = marks();
     }
+}
+
+// The caret goes to the end of the section's first line: typing there is seen.
+void Editor::leave_closed_section() {
+    const Fold* f = doc_.fold_at(caret_.block);
+    if (!f || !f->of_section) return;
+    caret_ = anchor_ = {f->first - 1, doc_[f->first - 1].text.size()};
+    view.marks = marks();
+    tell_caret();
 }
 
 Editor::~Editor() {
@@ -471,6 +481,10 @@ bool Editor::mouse_button(const input::MouseButton& b) {
     }
     if (const auto fold = view.fold_row_at(b.position)) {
         doc_.open_fold(*fold);
+        return true;
+    }
+    if (const auto head = view.section_under(b.position); head && !link_at(b.position)) {
+        doc_.toggle_section(*head);
         return true;
     }
     if (doc_.phantom_click())

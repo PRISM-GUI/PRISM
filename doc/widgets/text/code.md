@@ -334,6 +334,33 @@ bytes.
 doc.set_changed_words([(2, 4, 7)])   # line, begin, end
 ```
 
+## Folding code: sections
+
+`set_sections_by_indent` puts a triangle beside each line whose next one is further in: a press on it
+closes what is under, and the line then ends with "…". It follows the text as it changes.
+
+```cpp
+doc.set_sections_by_indent(true);
+doc.close_section(12);   // the innermost one line 12 begins or is in; open_section opens
+doc.close_sections();    // all of them
+```
+
+```python
+doc.set_sections_by_indent()
+doc.close_section(12)
+```
+
+`set_sections` gives your own, from a language server say: the line that stays and how many under it
+hide.
+
+```python
+doc.set_sections([(11, 20, False)])   # head, count, closed
+```
+
+A closed section opens as a fold does: a jump, a search hit or an edit that goes in. An edit of its
+first line leaves it closed. Without line numbers, as in `text_view`, the triangle comes after the
+line and a press anywhere on the line does it: a Markdown page's `<details>` is a section.
+
 ## Hiding lines: folds
 
 `set_folds` hides ranges of lines; one row with a label stands for each. A diff hides what did not

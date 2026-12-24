@@ -701,3 +701,59 @@ TEST_CASE("a page's code is coloured by its fence's language, each block on its 
         if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text.starts_with("return")) colors.push_back(t->color);
     CHECK(colors == std::vector{theme.text, theme.syntax_string, theme.syntax_keyword, theme.text, theme.syntax_keyword});
 }
+
+TEST_CASE("a closed section takes no row: its first line says it") {
+    FoldRig r;
+    r.doc.set_sections({{2, 90, true}});
+    auto dl = r.draw();
+    CHECK(draws_text(dl, "line 2"));
+    CHECK_FALSE(draws_text(dl, "line 3"));
+    CHECK(draws_text(dl, "line 93"));
+    CHECK(r.view.content_h.raw() == doctest::Approx(10 * 21.f));
+    CHECK(r.view.caret_rect({93, 0}).origin.y.raw() == doctest::Approx(3 * 21.f));
+    CHECK(r.view.hit(r.at(5, 70)).block == 93);
+    CHECK(r.view.section_under(r.at(5, 50)) == 2);   // without a gutter, the whole line
+    CHECK_FALSE(r.view.section_under(r.at(5, 70)));
+    r.doc.open_sections();
+    r.draw();
+    CHECK(r.view.content_h.raw() == doctest::Approx(100 * 21.f));
+}
+
+TEST_CASE("sections to the end, one in the other") {
+    FoldRig r;
+    r.doc.set_sections({{1, 98, true}, {5, 94, true}});
+    r.draw();
+    CHECK(r.view.content_h.raw() == doctest::Approx(2 * 21.f));
+    CHECK(r.view.hit(r.at(5, 90)).block == 1);
+    r.doc.toggle_section(1);
+    r.draw();
+    CHECK(r.view.content_h.raw() == doctest::Approx(6 * 21.f));
+}
+
+TEST_CASE("the gutter has a column for the triangles, and a press elsewhere in it is none") {
+    Document doc{"def f():\n    x\nend"};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .line_numbers = true}};
+    const auto draw = [&] {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        return dl;
+    };
+    draw();
+    const float plain = view.caret_rect({0, 0}).origin.x.raw();
+    doc.set_sections_by_indent(true);
+    draw();
+    const float text = view.caret_rect({0, 0}).origin.x.raw();
+    CHECK(text > plain);
+    const auto under = [&](float x, float y) { return view.section_under({core::X{x}, core::Y{y}}); };
+    const float triangle = text - 1.25f * (text - plain) / 1.25f - 0.1f * (text - plain);
+    CHECK(under(triangle, 5) == 0);
+    CHECK_FALSE(under(triangle, 30));
+    CHECK_FALSE(under(1.f, 5));
+    CHECK_FALSE(under(text + 2.f, 5));
+    const float past = view.caret_rect({0, 8}).origin.x.raw();
+    CHECK_FALSE(under(past + 25.f, 5));
+    doc.close_sections();
+    const auto dl = draw();
+    CHECK(draws_text(dl, "\u2026"));
+    CHECK(under(past + 25.f, 5) == 0);
+}

@@ -570,6 +570,20 @@ static void bind_plot(nb::module_& m) {
              "in; the arrow keys go over. Ranges that meet become one. Edits move them. Each call "
              "replaces all of them. Any thread: posted.")
         .def_prop_ro("folds", &BoundDocument::folds, "The folds now: without those opened since. A read.")
+        .def("set_sections", &BoundDocument::set_sections, nb::arg("sections"),
+             "Lines the user can close: [(head, count, closed)], a line that stays and how many under it "
+             "hide. A triangle beside the line opens and closes it. One closed before stays closed; "
+             "edits move them. Each call replaces all of them. Any thread: posted.")
+        .def("set_sections_by_indent", &BoundDocument::set_sections_by_indent, nb::arg("on") = true,
+             "Code folding: a section under each line whose next one is further in, kept so as the "
+             "text changes. Any thread: posted.")
+        .def_prop_ro("sections", &BoundDocument::sections, "The sections now: [(head, count, closed)]. A read.")
+        .def("close_section", &BoundDocument::close_section, nb::arg("block"),
+             "Closes the innermost open section that line `block` begins or is in. Any thread: posted.")
+        .def("open_section", &BoundDocument::open_section, nb::arg("block"),
+             "Opens the closed section that line `block` begins, or that hides it. Any thread: posted.")
+        .def("close_sections", &BoundDocument::close_sections, "Closes every section. Any thread: posted.")
+        .def("open_sections", &BoundDocument::open_sections, "Opens every section. Any thread: posted.")
         .def("set_changed_words", &BoundDocument::set_changed_words, nb::arg("words"),
              "What changed within lines: [(block, begin, end)] in bytes, shown stronger than the tint of "
              "set_line_changes. An edited line loses its own. Each call replaces all of them. Any "

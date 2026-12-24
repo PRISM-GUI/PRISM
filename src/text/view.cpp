@@ -103,11 +103,11 @@ bool inside_fold(const Document& doc, std::size_t block) {
 
 const Fold* fold_row(const Document& doc, std::size_t block) {
     const Fold* f = doc.fold_at(block);
-    return f && f->first == block ? f : nullptr;
+    return f && f->first == block && !f->of_section ? f : nullptr;
 }
 
 std::size_t rows_before(const Document& doc, std::size_t block) {
-    const auto folds = std::ranges::lower_bound(doc.folds(), block, {}, &Fold::first) - doc.folds().begin();
+    const auto folds = std::ranges::count_if(doc.folds(), [&](const Fold& f) { return f.first < block && !f.of_section; });
     return std::ranges::fold_left(doc.phantom_lines(), static_cast<std::size_t>(folds), [&](std::size_t n, const PhantomLine& p) {
         return n + (p.block < block && !inside_fold(doc, p.block) ? phantom_row_count(p) : 0);
     });
@@ -392,11 +392,12 @@ const BlockLayout& View::layout(std::size_t i) {
 
 void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     const float pad = options_.padding;
-    gutter_ = 0.f;
+    gutter_ = triangles_ = 0.f;
     if (options_.line_numbers) {
         const float digit = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
         // the numbers, then three characters' room: before the divider, the divider, after it
-        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit;
+        triangles_ = doc_.sections().empty() ? 0.f : 1.25f * digit;
+        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit + triangles_;
     }
     const float map = options_.minimap ? minimap_width : 0.f;
     minimap_left_ = size.w.raw() - pad - map + minimap_margin;
@@ -454,7 +455,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         y = text_top(i);
         if (i == doc_.size()) break;
         if (const Fold* f = doc_.fold_at(i)) {
-            if (f->first == i) draw_fold(dl, *f, pad + y - phantom_line_h() - scroll.raw(), width, theme, dx);
+            if (fold_row(doc_, i)) draw_fold(dl, *f, pad + y - phantom_line_h() - scroll.raw(), width, theme, dx);
             i = f->first + f->count - 1;
             continue;
         }
@@ -470,6 +471,8 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
             draw_number(dl, k, layout(k), top, theme);
             draw_line_changes(dl, k, layout(k), top, theme);
         }
+    else
+        for (const auto& [k, top] : drawn) draw_triangle(dl, k, layout(k), top, theme);
     if (marks && marks->caret.block < doc_.size()) {
         const std::size_t in_composition = composed(marks->caret.block) ? std::min(marks->preedit_caret, marks->preedit.size()) : 0;
         const Rect r = rect_of(marks->caret.block, shown_byte(marks->caret) + in_composition);
@@ -514,10 +517,46 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     const render::Color color = !coverage ? plain : coverage->covered ? theme.line_added : theme.line_deleted;
     if (coverage && !coverage->covered)
         dl.filled_rect(Rect{Point{X{options_.padding}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, color);
-    dl.text(number, Point{X{left - 1.75f * digit - w}, Y{top + l.lines.front().y}}, style_.size,
+    dl.text(number, Point{X{left - 1.75f * digit - triangles_ - w}, Y{top + l.lines.front().y}}, style_.size,
             color, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
     draw_gutter_marks(dl, i, l, top, theme);
+    draw_triangle(dl, i, l, top, theme);
+}
+
+void View::draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const {
+    const Section* s = doc_.section_at(i);
+    if (!s) return;
+    const Line& line = options_.line_numbers ? l.lines.front() : l.lines.back();
+    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
+    const float in_gutter = options_.padding + gutter_ - 1.25f * digit - 0.5f * triangles_;
+    const float x = options_.line_numbers ? in_gutter : text_left(l) + text_end(l) + style_.size;
+    const float y = top + line.y + 0.5f * line.height, half = 0.32f * style_.size, tip = 0.6f * half;
+    if (s->closed)
+        dl.filled_polygon({Point{X{x - tip}, Y{y - half}}, Point{X{x + tip}, Y{y}}, Point{X{x - tip}, Y{y + half}}}, theme.text_muted);
+    else
+        dl.filled_polygon({Point{X{x - half}, Y{y - tip}}, Point{X{x + half}, Y{y - tip}}, Point{X{x}, Y{y + tip}}}, theme.text_muted);
+}
+
+float View::text_end(const BlockLayout& l) const {
+    const Line& last = l.lines.back();
+    return last.runs.empty() ? 0.f : last.runs.back().x + last.runs.back().width;
+}
+
+std::optional<std::size_t> View::section_under(Point p) {
+    const float y = p.y.raw() - options_.padding + scroll.raw();
+    if (y < 0.f) return std::nullopt;
+    const std::size_t i = block_at(y);
+    const Section* s = i < doc_.size() && !doc_.fold_at(i) && y >= text_top(i) ? doc_.section_at(i) : nullptr;
+    if (!s) return std::nullopt;
+    if (!options_.line_numbers) return i;
+    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
+    const float divider = options_.padding + gutter_ - digit, x = p.x.raw();
+    if (x < divider) return x >= divider - triangles_ - 0.5f * digit ? std::optional{i} : std::nullopt;
+    const BlockLayout& l = layout(i);
+    const float dots = text_left(l) + text_end(l) + digit;   // two characters of gap, then "…"
+    const bool on_last_line = y - text_top(i) >= l.lines.back().y;
+    return s->closed && on_last_line && x >= dots && x < dots + 4.f * digit ? std::optional{i} : std::nullopt;
 }
 
 namespace {
@@ -610,16 +649,17 @@ ui::Color note_color(ui::Tone tone, const ui::Theme& theme) {
 // scrolled into view without wrapping; widen widest_ by notes when an app needs the whole value.
 void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                            const ui::Theme& theme, float dx) const {
-    const auto [note, tone] = notes_of(doc_.line_notes(), i);
+    auto [note, tone] = notes_of(doc_.line_notes(), i);
+    if (const Section* s = doc_.section_at(i); s && s->closed && options_.line_numbers)
+        note = note.empty() ? "\u2026" : "\u2026  " + note;
     if (note.empty()) return;
     const Line& last = l.lines.back();
     const render::FontStyle font{style_.family};
-    const float text_end = last.runs.empty() ? 0.f : last.runs.back().x + last.runs.back().width;
     const float gap = 2.f * ui::text_width(style_.measurer, "0", style_.size, font);
     const float column = options_.padding + gutter_ + dx;
     const float row_h = ui::line_height(style_.measurer, style_.size, font);
     dl.clip_push(Point{X{column}, Y{top + last.y}}, Size{Width{width}, Height{last.height}});   // origin moves to the clip's
-    dl.text(note, Point{X{text_left(l) + dx - column + text_end + gap}, Y{last.height - row_h}}, style_.size,
+    dl.text(note, Point{X{text_left(l) + dx - column + text_end(l) + gap}, Y{last.height - row_h}}, style_.size,
             note_color(tone, theme), 0.f, render::TextAnchor::TopLeft, font);
     dl.clip_pop();
 }

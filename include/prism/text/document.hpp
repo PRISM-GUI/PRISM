@@ -200,7 +200,16 @@ struct PhantomLine {
 struct Fold {
     std::size_t first = 0, count = 0;
     std::string label{};   // empty: "12 lines"
+    bool of_section = false;   // a closed Section's: no row, its first line says it is closed
     bool operator==(const Fold&) const = default;
+};
+
+// A block that stays, `head`, and the `count` blocks under it, which the user hides and shows with the
+// triangle beside it: a function's body, a Markdown page's <details>. One may hold others.
+struct Section {
+    std::size_t head = 0, count = 0;
+    bool closed = false;
+    bool operator==(const Section&) const = default;
 };
 
 class Document;
@@ -443,6 +452,22 @@ public:
     [[nodiscard]] std::optional<std::size_t> shown_before(std::size_t block) const;
     core::SenderHub<>& on_folds_change() { return folds_changed_; }
 
+    // The sections, replacing those before; one closed before stays closed. Edits move them, and one
+    // edited inside opens. What the closed ones hide is among folds().
+    void set_sections(std::vector<Section> sections);
+    [[nodiscard]] const std::vector<Section>& sections() const { return sections_; }   // by head
+    [[nodiscard]] const Section* section_at(std::size_t head) const;
+    // Code: a section under each line whose next one is further in, kept so as the text changes.
+    // simplify: an edit that adds a line or changes an indent reads every line's; upgrade: the lines around the edit only, for
+    // files over 100 000 lines.
+    void set_sections_by_indent(bool on);
+    void toggle_section(std::size_t head);
+    // The innermost open section that `block` heads or is in. False when there is none.
+    bool close_section(std::size_t block);
+    bool open_section(std::size_t block);    // the closed one it heads, or that hides it
+    void close_sections();                   // all of them
+    void open_sections();
+
     // What changed within lines, each range in one block: shown stronger than set_line_changes's tint.
     void set_changed_words(std::vector<Range> words);
     [[nodiscard]] const std::vector<Range>& changed_words() const { return changed_words_; }
@@ -498,7 +523,11 @@ private:
     std::optional<std::size_t> paused_line_;
     std::vector<LineNote> line_notes_;
     std::vector<PhantomLine> phantom_lines_;
-    std::vector<Fold> folds_;   // by block, apart
+    std::vector<Fold> folds_;   // by block, apart: those given and those of closed sections
+    std::vector<Section> sections_;
+    bool sections_by_indent_ = false;
+    void sections_changed(std::vector<Section> sections);
+    [[nodiscard]] std::vector<std::pair<std::string, bool>> closed_by_text() const;
     std::vector<Range> changed_words_;   // by position
     core::SenderHub<> folds_changed_;
     core::SenderHub<std::size_t> paused_reveal_;
@@ -532,6 +561,7 @@ private:
     // holds the old line's first character). The first, unless the text of the first one moved.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor = 0);
     void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor = 0);
+    void follow_edit_sections(std::size_t first, std::size_t removed, std::size_t inserted, bool same_indent);
     void rewrite(std::size_t first, std::vector<Block> blocks);
     std::vector<Block> take(std::size_t first, std::size_t count) const;
     void record(std::size_t first, std::vector<Block> before, std::size_t after, std::size_t survivor);
