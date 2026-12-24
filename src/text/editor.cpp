@@ -4,6 +4,7 @@
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/text/fuzzy.hpp>
 #include <prism/text/line_edits.hpp>
+#include <prism/text/pairs.hpp>
 #include <prism/ui/layout.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
@@ -32,7 +33,6 @@ bool is_blank(std::string_view s) {
 std::string_view leading_space(std::string_view s) {
     return s.substr(0, s.find_first_not_of(" \t") == std::string_view::npos ? s.size() : s.find_first_not_of(" \t"));
 }
-char closer_of(char open) { return open == '(' ? ')' : open == '[' ? ']' : open == '{' ? '}' : '\0'; }
 // Where the run of word characters (or of the others) starting at byte i ends, going on.
 std::size_t skip_forward(std::string_view t, std::size_t i, bool word) {
     while (i < t.size() && is_word_at(t, i) == word) i = core::utf8::next(t, i);
@@ -465,7 +465,7 @@ bool Editor::key(const input::KeyPress& pressed, const ui::Clipboard* clipboard)
     case keys::backspace:
         if (options_.rich && !options_.read_only && leave_block()) return true;
         if (has_selection) erase(selection());
-        else if (!word && (k.mods & mods::gui) == 0 && erase_step()) return true;
+        else if (!word && (k.mods & mods::gui) == 0 && (erase_pair() || erase_step())) return true;
         else if ((k.mods & mods::gui) != 0 && caret_.byte > 0) erase_beside({{caret_.block, 0}, caret_});   // Cmd: to the line's start
         else erase_beside({word ? prev_word(caret_) : prev_char(caret_), caret_});
         return true;
@@ -602,7 +602,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard)
     }
     if (auto* t = std::get_if<input::TextInput>(&ev)) {
         preedit_.clear();
-        type(t->text);
+        if (!type_pair(t->text)) type(t->text);
         if (!t->text.empty() && is_word_before(t->text, t->text.size())) complete(false);
         show();
         return !options_.read_only;

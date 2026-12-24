@@ -369,6 +369,10 @@ public:
     void set_indent(Indent indent);
     [[nodiscard]] const Indent& indent() const { return indent_; }
 
+    // Whether a code editor closes the brackets and quotes typed in it.
+    void set_close_pairs(bool on) { close_pairs_ = on; }
+    [[nodiscard]] bool close_pairs() const { return close_pairs_; }
+
     core::SenderHub<const Change&>& on_change() { return changed_; }
     // The language or the indentation changed, no text did: a view resets its highlighting and draws again.
     core::SenderHub<>& on_language_change() { return language_changed_; }
@@ -527,6 +531,7 @@ private:
     std::string language_{};
     core::SenderHub<> language_changed_;
     Indent indent_;
+    bool close_pairs_ = true;
     std::vector<CaretHost*> caret_hosts_;
     CaretHost* active_host_ = nullptr;
     [[nodiscard]] CaretHost* find_host() const;

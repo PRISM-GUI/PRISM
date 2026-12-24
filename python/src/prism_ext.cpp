@@ -523,6 +523,9 @@ static void bind_plot(nb::module_& m) {
              "How this document is indented: what Tab types in a code editor (spaces up to the next "
              "multiple of *width*, or a tab), and how far apart its tab stops are. 4 spaces at first. "
              "Any thread: posted.")
+        .def("set_close_pairs", &BoundDocument::set_close_pairs, nb::arg("on"),
+             "Whether a code editor closes the brackets and quotes typed in this document (on at first). "
+             "Any thread: posted.")
         .def("edit_lines", &BoundDocument::edit_lines, nb::arg("what"),
              "Edit the lines selected (or the caret's) in the editor showing this document that was "
              "last used, as one undo step: \"indent\", \"unindent\", \"comment\" (on or off, as the "

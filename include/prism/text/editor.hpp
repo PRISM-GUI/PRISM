@@ -45,6 +45,9 @@ struct EditorOptions {
     // Code: Enter keeps the line's margin, one step deeper after a bracket or, in code, a colon; a bracket
     // closed on a new line goes under the line that opened it; Home goes to the first word first.
     bool auto_indent = false;
+    // Code: a bracket or a quote typed brings the one that closes it, which typing it steps over and Backspace
+    // right after takes away again; typed over a selection it goes around it. Document::set_close_pairs turns it off.
+    bool close_pairs = false;
     bool match_brackets = false;  // the bracket at the caret and its match highlighted (code)
     // Rich text: Ctrl+B, Ctrl+I and Ctrl+E make the selection (or the word at the caret) strong,
     // emphasis or code, and again take it off; "# ", "- ", "1. " or "> " typed at a paragraph's
@@ -168,6 +171,8 @@ private:
     // its refresh opens the list only while the caret is still there.
     struct CompletionAsk { Position at; bool asked; };
     std::optional<CompletionAsk> completion_wanted_;
+    std::vector<std::size_t> own_closers_;   // the closing characters it added around the caret, by their distance to the line's end
+    std::size_t own_closers_block_ = 0;
     std::optional<FindBar> find_;
     core::Rect find_rect_{};
     bool uncover_match_ = false;   // a match was selected and the bar's place may not be known yet
@@ -206,6 +211,11 @@ private:
     void new_line();             // Enter, with the margin code wants
     void indent(bool more);
     bool erase_step();           // Backspace in a margin of spaces
+    bool type_pair(std::string_view text);   // whether it was a bracket or a quote, dealt with
+    bool surround(char typed);
+    bool erase_pair();
+    bool before_own_closer();
+    [[nodiscard]] std::size_t to_line_end() const;
     void align_closer();         // after a closing bracket was typed first on its line
     [[nodiscard]] Position line_start();
     bool copy(const ui::Clipboard* clipboard) const;

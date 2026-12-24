@@ -30,3 +30,15 @@ def test_wrong_words_and_widths_are_refused():
         m.doc.edit_lines("sideways")
     with pytest.raises(ValueError, match="16"):
         m.doc.set_indent(0)
+
+
+def test_a_document_says_whether_brackets_are_closed():
+    m = Code()
+    with prism.headless(m) as app:
+        m.doc.set_caret(2, 5)
+        app.wait_until(lambda: m.doc.caret == (2, 5), timeout=5)
+        app.type_text("(")
+        app.wait_until(lambda: m.doc.text.endswith("c = 3()"), timeout=5)
+        m.doc.set_close_pairs(False)
+        app.type_text("[")
+        app.wait_until(lambda: m.doc.text.endswith("c = 3([)"), timeout=5)

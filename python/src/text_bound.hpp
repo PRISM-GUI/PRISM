@@ -523,6 +523,10 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, width, tabs] { d->set_indent({.width = width, .tabs = tabs}); });
     }
+    void set_close_pairs(bool on) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, on] { d->set_close_pairs(on); });
+    }
     void edit_lines(const std::string& what) {
         using enum prism::text::LineEdit;
         static const std::map<std::string, prism::text::LineEdit> names{

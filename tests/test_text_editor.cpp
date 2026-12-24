@@ -377,6 +377,137 @@ TEST_CASE("a closing bracket typed first on its line goes under the line that op
     CHECK(r.ed.caret() == Position{2, 3});
 }
 
+namespace {
+struct Pairs : Rig {
+    explicit Pairs(std::string text, std::string language = "cpp")
+        : Rig{std::move(text), {.view = {.family = render::FontRole::Mono, .padding = 0}, .tab_inserts = true, .auto_indent = true, .close_pairs = true}} {
+        doc.set_language(std::move(language));
+        key(keys::end, mods::ctrl);
+    }
+    void write(std::string_view s) { for (const char c : s) type(std::string_view(&c, 1)); }
+};
+}
+
+TEST_CASE("a bracket typed is closed, and typing the closing one steps over it") {
+    Pairs r{""};
+    r.write("f(a[1");
+    CHECK(r.doc.text() == "f(a[1])");
+    r.write("])");
+    CHECK(r.doc.text() == "f(a[1])");
+    CHECK(r.ed.caret() == Position{0, 7});
+    r.write(")");   // the user's own
+    CHECK(r.doc.text() == "f(a[1]))");
+}
+
+TEST_CASE("a pair is not made before a word, nor where the line already closes it") {
+    Pairs r{"a b)"};
+    r.ed.set_caret({0, 0});
+    r.type("(");
+    CHECK(r.doc.text() == "(a b)");
+    r.ed.set_caret({0, 0});
+    r.type("[");
+    CHECK(r.doc.text() == "[(a b)");
+    Pairs missing{"f)"};
+    missing.ed.set_caret({0, 1});
+    missing.type("(");
+    CHECK(missing.doc.text() == "f()");
+}
+
+TEST_CASE("only the closing character the editor added is stepped over") {
+    Pairs r{"f(a)"};
+    r.ed.set_caret({0, 3});
+    r.type(")");
+    CHECK(r.doc.text() == "f(a))");
+    Pairs left{""};
+    left.write("(");
+    left.key(keys::right);
+    left.key(keys::left);
+    left.write("x");
+    left.key(keys::right);
+    left.write(")");
+    CHECK(left.doc.text() == "(x))");   // the caret had left the pair: this one is typed
+}
+
+TEST_CASE("Backspace in a pair just opened takes both; with something inside, or after a move, one") {
+    Pairs r{"x"};
+    r.write("([");
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "x()");
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "x");
+    r.write("(a");
+    r.key(keys::backspace);
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "x");
+    Pairs there{"x()"};
+    there.ed.set_caret({0, 2});
+    there.key(keys::backspace);
+    CHECK(there.doc.text() == "x)");
+}
+
+TEST_CASE("quotes are closed where one opens: not in a word, after a backslash, in a comment, or to end a string") {
+    const auto after = [](std::string line, std::string_view typed, std::string language = "python") {
+        Pairs r{std::move(line), std::move(language)};
+        r.write(typed);
+        return r.doc.text();
+    };
+    CHECK(after("x = ", "'a'") == "x = 'a'");
+    CHECK(after("", "\"a.\"") == "\"a.\"");
+    CHECK(after("", "f\"") == "f\"\"");
+    CHECK(after("", "rb'") == "rb''");
+    CHECK(after("", "xf'") == "xf'");
+    CHECK(after("don", "'t") == "don't");
+    CHECK(after("s = \"a.", "\"") == "s = \"a.\"");   // the first one was there before
+    CHECK(after("s = \"\\", "\"") == "s = \"\\\"");
+    CHECK(after("# say ", "\"") == "# say \"");
+    CHECK(after("", "\"\"\"") == "\"\"\"");          // Python's three quotes
+    CHECK(after("n = 1", "'000", "cpp") == "n = 1'000");
+}
+
+TEST_CASE("a bracket or a quote typed over a selection goes around it, which stays selected") {
+    Pairs r{"a word\nmore"};
+    r.ed.set_caret({0, 6});
+    r.ed.set_caret({0, 2}, true);
+    r.type("(");
+    r.type("\"");
+    CHECK(r.doc.text() == "a (\"word\")\nmore");
+    CHECK(r.ed.selected_text() == "word");
+    CHECK(r.ed.caret() < r.ed.anchor());
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "a (word)\nmore");
+    r.key(keys::a, mods::ctrl);
+    r.type("{");
+    CHECK(r.doc.text() == "{a (word)\nmore}");
+    CHECK(r.ed.selected_text() == "a (word)\nmore");
+    r.type("x");
+    CHECK(r.doc.text() == "{x}");
+}
+
+TEST_CASE("Enter in a pair just opened, one undo for the pair, and a document that wants none") {
+    Pairs r{"f() "};
+    r.write("{");
+    r.key(keys::enter);
+    r.write("x}");
+    CHECK(r.doc.text() == "f() {\n    x}\n}");   // on another line: the user's own
+    Pairs undone{"f "};
+    undone.write("(");
+    undone.key(keys::z, mods::ctrl);
+    CHECK(undone.doc.text() == "f ");
+    Pairs off{""};
+    off.doc.set_close_pairs(false);
+    off.write("(\"");
+    CHECK(off.doc.text() == "(\"");
+}
+
+TEST_CASE("a paste of one bracket stays one, and a read-only editor takes none") {
+    Pairs r{""};
+    r.ed.handle(input::Paste{"("}, &r.clip);
+    CHECK(r.doc.text() == "(");
+    Rig shown{"a", {.read_only = true, .close_pairs = true}};
+    shown.type("(");
+    CHECK(shown.doc.text() == "a");
+}
+
 TEST_CASE("Home goes to the first word, then to the line's start") {
     Code r{"    x"};
     r.key(keys::end);

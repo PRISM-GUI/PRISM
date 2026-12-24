@@ -405,6 +405,7 @@ class Notes(prism.Model):
 | `images()` | The addresses of a Markdown document's images, each once, as written. PRISM loads none of them: read those you trust. |
 | `set_image(address, data=None, scale=1)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `ValueError` for a file that cannot be read. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
+| `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
 | `set_indent(width, tabs=False)` | How the document is indented: what Tab types, and how far apart its tab stops are (4 spaces at first). Any thread: posted. |
 | `edit_lines(what)` | Edits the lines selected in the editor last used, as one undo step: `"indent"`, `"unindent"`, `"comment"` (on or off), `"move_up"`, `"move_down"`, `"duplicate"`, `"remove"`. Any thread: posted. |
 | `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query), draws it and gives that editor the keyboard. Any thread: posted. |

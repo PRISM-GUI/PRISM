@@ -60,12 +60,13 @@ to fill, give it a height with `.rows(n)`.
 | `read_only` | `bool` | `false` | selectable and copyable, not changed |
 | `tab_inserts` | `bool` | `false` | Tab types an indent instead of moving the focus, or indents the lines selected |
 | `auto_indent` | `bool` | `false` | Enter keeps the line's margin, one step deeper after a bracket or a colon |
+| `close_pairs` | `bool` | `false` | a bracket or a quote typed brings the one that closes it |
 | `match_brackets` | `bool` | `false` | the bracket at the caret and its match are highlighted |
 | `rich` | `bool` | `false` | rich-text keys and shortcuts; see [Markdown and rich text](../documents.md) |
 | `complete` | `text::Completer` | none | what could go at the caret; none: no completion |
 
 `code_editor(doc, language)` is `text_editor` with `Mono`, no wrap, the language's colors,
-line numbers, the current line, the minimap, `tab_inserts`, `auto_indent`, `match_brackets`,
+line numbers, the current line, the minimap, `tab_inserts`, `auto_indent`, `close_pairs`, `match_brackets`,
 and completion from the language's keywords and the file's words.
 For anything else, call `text_editor` with your own options.
 

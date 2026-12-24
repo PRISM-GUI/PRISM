@@ -347,6 +347,10 @@ doc.set_indent({.width = 8, .tabs = true});    // a tab, drawn 8 columns wide
 With several lines selected, Tab and Shift+Tab indent them and take one step off. Enter goes one step deeper after an
 opening bracket or, in code, a colon. A closing bracket typed first on its line goes under the line that opened it.
 
+A bracket or a quote typed brings the one that closes it, unless a word follows, the quote ends a string or it is in
+a comment. Typing the closing one steps over it, and Backspace right after takes both away. Typed over a selection, they go
+around it. `doc.set_close_pairs(false)` turns this off.
+
 The other edits of whole lines have no key of their own, so that your menu can choose one. `edit_lines` does them
 to the lines selected in the editor last used, or to the caret's line. Each is one undo step:
 
