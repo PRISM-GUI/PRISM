@@ -38,7 +38,7 @@ public:
 
     void set_title(std::string_view title) override;
     void set_size(int w, int h) override;
-    std::pair<int, int> size() const override;
+    std::pair<int, int> size() const override;   // as set_size, in the units the app lays out in
     void set_position(int x, int y) override;
     std::pair<int, int> position() const override;
 
@@ -69,10 +69,19 @@ public:
     void render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts,
                          bool present = true);
 
+    // Everything drawn this much larger: a window of the same size on screen then holds less
+    // (size()). Render thread.
+    void set_zoom(float factor) { zoom_ = factor; }
+    float zoom() const { return zoom_; }
+    // Where a point of the window, as SDL gives it, is in the content the app laid out.
+    Point content_point(float x, float y) const;
+    // The room for the content: size() without the title bar this class draws.
+    std::pair<int, int> content_size() const;
+
     // Test hook: renders at this device scale instead of the display's (0 = follow the display),
     // for HiDPI pixel tests on displays without HiDPI. Only the render scale changes: create the
-    // window at scale x the logical size and lay out at the logical size. Not a user zoom --
-    // that would also need layout sizes and pointer coordinates scaled.
+    // window at scale x the logical size and lay out at the logical size. Not set_zoom(), which
+    // also scales the size and the pointer's coordinates.
     void force_device_scale(float scale) { forced_scale_ = scale; }
 
     // Draw with WebGPU instead of SDL_Renderer. Call before ensure_created(); the window falls
@@ -95,6 +104,7 @@ public:
 
 private:
     void own_title_bar();
+    void read_device_scale();
 
     WindowId id_;
     SDL_Window* sdl_window_ = nullptr;
@@ -114,8 +124,9 @@ private:
     // Ratio of the window's backing-store pixels to its logical/point size (e.g. 2.0 on a
     // Retina display). All draw commands operate in point space; this is what lets the
     // renderer scale (see render_snapshot) map that 1:1 onto the real backing resolution
-    // instead of upscaling a low-res framebuffer.
+    // instead of upscaling a low-res framebuffer. Times zoom_.
     float device_scale_ = 1.0f;
+    std::atomic<float> zoom_ = 1.f;   // the logic thread asks for size() too
     float forced_scale_ = 0.f;
     WgpuContext* wgpu_ctx_ = nullptr;
     WebGpuTarget* gpu_ = nullptr;   // owned; set when drawing with WebGPU

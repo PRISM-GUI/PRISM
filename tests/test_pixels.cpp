@@ -84,17 +84,18 @@ struct Rig {
     }
 
     template <typename Model>
-    Frame render(WidgetTree& tree, float scale, const char* name, int width = w, int height = h) {
+    Frame render(WidgetTree& tree, float scale, const char* name, int width = w, int height = h, float zoom = 1.f) {
         // Every pixel in this file was checked against the classic look: ask for it by name.
         tree.set_theme(prism::classic_dark_theme());
 #ifdef PRISM_TEST_WEBGPU
         if (via == Via::WebGpu) return render_webgpu(tree, scale, name);
 #endif
-        backends::SdlWindow win{1, WindowConfig{.title = name, .width = static_cast<int>(width * scale),
-                                                .height = static_cast<int>(height * scale),
+        backends::SdlWindow win{1, WindowConfig{.title = name, .width = static_cast<int>(width * scale * zoom),
+                                                .height = static_cast<int>(height * scale * zoom),
                                                 .decoration = DecorationMode::None}};
         win.ensure_created();
         win.force_device_scale(scale);
+        win.set_zoom(zoom);
         tree.set_text_measurer(&measurer);
         auto snap = tree.build_snapshot(width, height, ++version);
         win.render_snapshot(*snap, fonts, /*present=*/false);
@@ -309,6 +310,21 @@ void check_english_word_in_hebrew_line(float scale) {
 
 TEST_CASE("an English word in a Hebrew line is drawn on the left, in order, at 1x") { check_english_word_in_hebrew_line(1.f); }
 TEST_CASE("an English word in a Hebrew line is drawn on the left, in order, at 2x") { check_english_word_in_hebrew_line(2.f); }
+
+struct ZoomedLabel {
+    Field<std::string> text{"The quick brown fox"};
+    void view(WidgetTree::ViewBuilder& vb) { vb.widget(text); }
+};
+
+TEST_CASE("a zoom of 2 draws what a screen twice as dense draws: text at its size, not stretched") {
+    Rig rig;
+    ZoomedLabel model;
+    WidgetTree dense(model), zoomed(model);
+    const auto a = rig.render<ZoomedLabel>(dense, 2.f, "dense");
+    const auto b = rig.render<ZoomedLabel>(zoomed, 1.f, "zoomed", Rig::w, Rig::h, 2.f);
+    REQUIRE(a.w == b.w);
+    CHECK(a.rgba == b.rgba);
+}
 
 TEST_CASE("a selection covers exactly its word, at 1x") { check_selection_covers_its_word(1.f); }
 TEST_CASE("a selection covers exactly its word, at 2x (HiDPI)") { check_selection_covers_its_word(2.f); }

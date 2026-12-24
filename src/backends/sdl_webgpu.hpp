@@ -26,7 +26,7 @@ void destroy_webgpu_target(WebGpuTarget* target);
 // try next frame. present = false draws nothing: a surface frame, once taken, must be presented.
 bool render_webgpu(WebGpuTarget& target, const render::SceneSnapshot& snap, SdlFontSet& fonts,
                    const ui::Theme& theme, app::DecorationMode decoration, const std::string& title,
-                   float scale, bool present);
+                   int width, float scale, bool present);   // width: the title bar's, before scaling
 
 int webgpu_frames(const WebGpuTarget& target);   // frames presented
 

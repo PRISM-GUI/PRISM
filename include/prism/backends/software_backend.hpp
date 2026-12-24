@@ -54,6 +54,7 @@ public:
     const ui::UrlOpener* url_opener() const override { return &url_opener_; }
     app::PlatformServices* platform_services() override { return &platform_; }
     bool opens_windows() const override;
+    void set_zoom(float factor) override;
     std::chrono::nanoseconds frame_interval() const override { return std::chrono::nanoseconds{frame_ns_.load()}; }
 
 private:
@@ -75,6 +76,7 @@ private:
     std::vector<WindowEvent> menu_choices_;
     void show_menu_bar(WindowId window);
     void show_platform_requests();   // run(): shows what platform_ queued   // logic thread's own font; see the class
+    std::atomic<float> zoom_{1.f};   // asked for; run() gives it to the windows
     std::atomic<bool> running_{true};
     std::atomic<bool> ready_{false};
     WindowId pressed_window_ = 0;

@@ -76,7 +76,7 @@ SdlWindow::SdlWindow(SdlWindow&& other) noexcept
     : id_(other.id_), sdl_window_(other.sdl_window_), renderer_(other.renderer_),
       decoration_(other.decoration_), title_(std::move(other.title_)),
       config_(other.config_), clip_stack_(std::move(other.clip_stack_)),
-      wgpu_ctx_(other.wgpu_ctx_), gpu_(other.gpu_)
+      zoom_(other.zoom()), wgpu_ctx_(other.wgpu_ctx_), gpu_(other.gpu_)
 {
     other.sdl_window_ = nullptr;
     other.renderer_ = nullptr;
@@ -94,6 +94,7 @@ SdlWindow& SdlWindow::operator=(SdlWindow&& other) noexcept {
         title_ = std::move(other.title_);
         config_ = other.config_;
         clip_stack_ = std::move(other.clip_stack_);
+        zoom_ = other.zoom();
         wgpu_ctx_ = other.wgpu_ctx_;
         gpu_ = other.gpu_;
         other.sdl_window_ = nullptr;
@@ -190,19 +191,37 @@ void SdlWindow::set_title(std::string_view title) {
     if (sdl_window_) SDL_SetWindowTitle(sdl_window_, title_.c_str());
 }
 
+namespace {
+int scaled(int length, float by) { return static_cast<int>(std::lround(static_cast<float>(length) * by)); }
+}
+
 void SdlWindow::set_size(int w, int h) {
-    config_.width = w;
-    config_.height = h;
-    if (sdl_window_) SDL_SetWindowSize(sdl_window_, w, h);
+    config_.width = scaled(w, zoom_);
+    config_.height = scaled(h, zoom_);
+    if (sdl_window_) SDL_SetWindowSize(sdl_window_, config_.width, config_.height);
 }
 
 std::pair<int, int> SdlWindow::size() const {
-    if (sdl_window_) {
-        int w, h;
-        SDL_GetWindowSize(sdl_window_, &w, &h);
-        return {w, h};
-    }
-    return {config_.width, config_.height};
+    int w = config_.width, h = config_.height;
+    if (sdl_window_) SDL_GetWindowSize(sdl_window_, &w, &h);
+    return {scaled(w, 1.f / zoom_), scaled(h, 1.f / zoom_)};
+}
+
+std::pair<int, int> SdlWindow::content_size() const {
+    const auto [w, h] = size();
+    return {w, decoration_ == DecorationMode::Custom ? h - static_cast<int>(WindowChrome::title_bar_h.raw()) : h};
+}
+
+Point SdlWindow::content_point(float x, float y) const {
+    const float bar = decoration_ == DecorationMode::Custom ? WindowChrome::title_bar_h.raw() : 0.f;
+    return Point{X{x / zoom_}, Y{y / zoom_ - bar}};
+}
+
+// Every frame rather than once: dragging the window to a display with a different backing scale
+// (Retina <-> external monitor) changes it without any event we handle.
+void SdlWindow::read_device_scale() {
+    const float density = forced_scale_ > 0.f ? forced_scale_ : SDL_GetWindowPixelDensity(sdl_window_);
+    device_scale_ = (density > 0.f ? density : 1.f) * zoom_;
 }
 
 void SdlWindow::set_position(int x, int y) {
@@ -319,29 +338,25 @@ std::optional<TitleBand> SdlWindow::menu_band() const {
 }
 
 WindowChrome::HitZone SdlWindow::zone_at(int x, int y) const {
-    int w = 0, h = 0;
-    SDL_GetWindowSize(sdl_window_, &w, &h);
-    return WindowChrome::hit_test(x, y, w, h, menus_right_);
+    const auto [w, h] = size();
+    const float zoom = zoom_;
+    return WindowChrome::hit_test(static_cast<int>(static_cast<float>(x) / zoom), static_cast<int>(static_cast<float>(y) / zoom),
+                                  w, h, menus_right_);
 }
 
 void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bool present) {
     menus_right_ = snap.menus_right;
     const Theme theme = window_theme(snap.window);
     if (gpu_) {
-        float density = forced_scale_ > 0.f ? forced_scale_ : SDL_GetWindowPixelDensity(sdl_window_);
-        device_scale_ = density > 0.f ? density : 1.0f;
-        render_webgpu(*gpu_, snap, fonts, theme, decoration_, title_, device_scale_, present);
+        read_device_scale();
+        render_webgpu(*gpu_, snap, fonts, theme, decoration_, title_, size().first, device_scale_, present);
         return;
     }
     if (!renderer_) return;
 
     {
         PRISM_PROFILE_SCOPE("draw"); // drawing only: the "present" below is its sibling
-        // Re-read every frame rather than caching at creation time -- dragging the window to a
-        // display with a different backing scale (e.g. Retina <-> external monitor) changes this
-        // without any dedicated event we currently handle.
-        float density = forced_scale_ > 0.f ? forced_scale_ : SDL_GetWindowPixelDensity(sdl_window_);
-        device_scale_ = density > 0.f ? density : 1.0f;
+        read_device_scale();
         SDL_SetRenderScale(renderer_, device_scale_, device_scale_);
 
         SDL_SetRenderDrawColor(renderer_, theme.canvas_bg.r, theme.canvas_bg.g,
@@ -350,8 +365,7 @@ void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bo
 
         if (decoration_ == DecorationMode::Custom) {
             // Offset content below the title bar via viewport
-            int w, h;
-            SDL_GetWindowSize(sdl_window_, &w, &h);
+            const auto [w, h] = size();
             int offset = static_cast<int>(WindowChrome::title_bar_h.raw());
             SDL_Rect viewport = {0, offset, w, h - offset};
             SDL_SetRenderViewport(renderer_, &viewport);
@@ -369,8 +383,7 @@ void SdlWindow::render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts, bo
             // Reset viewport and draw chrome on top
             SDL_SetRenderViewport(renderer_, nullptr);
             SDL_SetRenderClipRect(renderer_, nullptr);
-            int w, h;
-            SDL_GetWindowSize(sdl_window_, &w, &h);
+            const int w = size().first;
             DrawList chrome_dl;
             WindowChrome::render(chrome_dl, w, title_, theme, snap.menus_right);
             render_draw_list(chrome_dl, fonts);

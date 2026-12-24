@@ -4797,6 +4797,18 @@ def test_set_theme_switches_a_running_app():
         app.wait_until(lambda: prism._theme() == "dark", timeout=5)
 
 
+def test_the_zoom_of_a_running_app():
+    class M(Model):
+        x = prism.field(0)
+
+    with prism.headless(M()) as app:
+        prism.set_zoom(1.5)
+        app.wait_until(lambda: prism._zoom() == 1.5, timeout=5)
+    for wrong in (0, 4, float("nan")):
+        with pytest.raises(ValueError, match="0.5"):
+            prism.set_zoom(wrong)
+
+
 def test_set_theme_names_are_checked():
     with pytest.raises(ValueError, match="light"):
         prism.set_theme("sepia")

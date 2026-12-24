@@ -7,6 +7,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <type_traits>
 #include <vector>
 #include <chrono>
 #include <thread>
@@ -402,4 +403,59 @@ TEST_CASE("SoftwareBackend: a wheel turned with Ctrl held carries Ctrl in its mo
     driver.join();
     SDL_SetModState(SDL_KMOD_NONE);
     CHECK((mods.load() & prism::mods::ctrl) != 0);
+}
+
+TEST_CASE("zoomed, a window holds less, and the pointer is where the content was laid out") {
+    prism::backends::SoftwareBackend backend{{}};
+    auto& window = backend.create_window({.width = 400, .height = 300,
+                                           .decoration = prism::DecorationMode::Custom});
+    auto& sdl_win = static_cast<prism::backends::SdlWindow&>(window);
+    const float bar = prism::WindowChrome::title_bar_h.raw();
+
+    std::mutex mutex;
+    std::vector<prism::InputEvent> seen;
+    auto last = [&]<typename T>(auto matches, std::type_identity<T>) {
+        std::lock_guard<std::mutex> lk(mutex);
+        for (auto& ev : seen)
+            if (auto* e = std::get_if<T>(&ev); e && matches(*e)) return true;
+        return false;
+    };
+    auto until = [](auto holds) {
+        auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!holds() && std::chrono::steady_clock::now() < deadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        return holds();
+    };
+    std::thread driver([&] {
+        backend.wait_ready();
+        backend.set_zoom(2.f);
+        CHECK(until([&] {
+            return last([&](const prism::WindowResize& r) { return r.width == 200 && r.height == 150 - static_cast<int>(bar); },
+                        std::type_identity<prism::WindowResize>{});
+        }));
+        CHECK(window.size() == std::pair{200, 150});
+        auto window_id = SDL_GetWindowID(sdl_win.sdl_window());
+        CHECK(until([&] {
+            push_motion(window_id, 200.f, 200.f);
+            return last([&](const prism::MouseMove& m) {
+                return m.position.x.raw() == 100.f && m.position.y.raw() == 100.f - bar;
+            }, std::type_identity<prism::MouseMove>{});
+        }));
+        // The title bar is drawn twice as high, and still the window's own.
+        CHECK(sdl_win.zone_at(100, static_cast<int>(1.5f * bar)) == prism::WindowChrome::HitZone::TitleBar);
+
+        auto* panel = static_cast<prism::backends::SdlWindow*>(backend.request_window({.width = 100, .height = 80}));
+        REQUIRE(panel);
+        CHECK(panel->size() == std::pair{100, 80});
+        int w = 0, h = 0;
+        SDL_GetWindowSize(panel->sdl_window(), &w, &h);
+        CHECK(std::pair{w, h} == std::pair{200, 160});
+        backend.quit();
+    });
+
+    backend.run([&](const prism::WindowEvent& we) {
+        std::lock_guard<std::mutex> lk(mutex);
+        seen.push_back(we.event);
+    });
+    driver.join();
 }

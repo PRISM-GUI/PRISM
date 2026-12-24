@@ -8,7 +8,7 @@ namespace prism::backends {
 WebGpuTarget* make_webgpu_target(WgpuContext&, SDL_Window*) { return nullptr; }
 void destroy_webgpu_target(WebGpuTarget*) {}
 bool render_webgpu(WebGpuTarget&, const render::SceneSnapshot&, SdlFontSet&, const ui::Theme&, app::DecorationMode,
-                   const std::string&, float, bool) { return false; }
+                   const std::string&, int, float, bool) { return false; }
 int webgpu_frames(const WebGpuTarget&) { return 0; }
 
 WgpuContext* create_webgpu_context() {

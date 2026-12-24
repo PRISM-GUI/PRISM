@@ -2120,6 +2120,27 @@ static void bind_app(nb::module_& m) {
        "it changes); 'classic_dark' or 'classic_light' for the look before the modern one. Every "
        "window repaints. compact=True: tighter margins and gaps, for a tool made of panels (None "
        "leaves them as they are).");
+    m.def("set_zoom", [](float factor) {
+        if (!(factor >= AppContext::min_zoom && factor <= AppContext::max_zoom))
+            throw nb::value_error("set_zoom: a factor between 0.5 and 3");
+        wait_for_context("prism.set_zoom");
+        try_post_any_thread([factor] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->set_zoom(factor);
+        });
+    }, nb::arg("factor"),
+       "Any thread, while an app runs: everything in every window that much larger or smaller, 0.5 to "
+       "3 (1.25 is 25% larger). The windows keep their size on the screen and lay their content out again.");
+    m.def("_zoom", []() -> float {
+        return dispatch_sync_read<float>([] {
+            std::lock_guard<std::mutex> lk(g_handle_mutex);
+            return g_ctx ? g_ctx->zoom() : 1.f;
+        });
+    }, "Test-only: the running app's zoom.");
     m.def("_theme", []() -> std::string {
         return dispatch_sync_read<std::string>([] {
             AppContext* ctx = nullptr;

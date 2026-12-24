@@ -165,7 +165,7 @@ void destroy_webgpu_target(WebGpuTarget* t) {
 }
 
 bool render_webgpu(WebGpuTarget& t, const render::SceneSnapshot& snap, SdlFontSet& fonts, const ui::Theme& theme,
-                   app::DecorationMode decoration, const std::string& title, float scale, bool present) {
+                   app::DecorationMode decoration, const std::string& title, int width, float scale, bool present) {
     // A surface frame that is acquired must be presented; nothing to draw into otherwise.
     if (!present || !t.surface) return false;
     if (!t.renderer) {
@@ -194,9 +194,7 @@ bool render_webgpu(WebGpuTarget& t, const render::SceneSnapshot& snap, SdlFontSe
     bool custom = decoration == app::DecorationMode::Custom;
     render::DrawList chrome;
     if (custom) {
-        int pw = 0, ph = 0;
-        SDL_GetWindowSize(t.window, &pw, &ph);
-        ui::WindowChrome::render(chrome, pw, title, theme, snap.menus_right);
+        ui::WindowChrome::render(chrome, width, title, theme, snap.menus_right);
     }
     Layer layers[3] = {{&snap, nullptr, custom ? ui::WindowChrome::title_bar_h.raw() : 0.f},
                        {nullptr, &chrome, 0.f}, {nullptr, &snap.title_bar, 0.f}};

@@ -137,6 +137,8 @@ void SoftwareBackend::drain_window_requests() {
             }
             auto win = std::make_unique<SdlWindow>(id, req->cfg);
             prepare_window(*win);
+            win->set_zoom(zoom_);
+            win->set_size(req->cfg.width, req->cfg.height);   // asked in the app's units
             win->ensure_created();
             if (pacer_) win->enable_vsync();
             SDL_StartTextInput(win->sdl_window());
@@ -384,17 +386,37 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
         auto it = windows_.find(id);
         return it != windows_.end() ? it->second.get() : nullptr;
     };
-    // Window-space Y -> client-space Y (custom chrome draws its own title bar
-    // above the client area). Caller must hold windows_mutex_.
-    auto client_y = [&](WindowId id, float y) {
-        if (auto* win = find_window(id);
-            win && win->decoration_mode() == DecorationMode::Custom)
-            y -= WindowChrome::title_bar_h.raw();
-        return y;
+    // Caller must hold windows_mutex_.
+    auto content_point = [&](WindowId id, float x, float y) {
+        auto* win = find_window(id);
+        return win ? win->content_point(x, y) : Point{X{x}, Y{y}};
+    };
+    auto resized = [&](WindowId id, bool maximized) {
+        std::pair<int, int> size;
+        {
+            std::lock_guard<std::mutex> lk(windows_mutex_);
+            auto* win = find_window(id);
+            if (!win) return;
+            size = win->content_size();
+        }
+        event_cb(WindowEvent{id, WindowResize{size.first, size.second, maximized}});
+    };
+    auto apply_zoom = [&] {
+        std::vector<std::pair<WindowId, bool>> changed;
+        {
+            std::lock_guard<std::mutex> lk(windows_mutex_);
+            const float zoom = zoom_;
+            for (auto& [id, win] : windows_) {
+                if (win->zoom() == zoom) continue;
+                win->set_zoom(zoom);
+                changed.emplace_back(id, is_maximized(SDL_GetWindowID(win->sdl_window())));
+            }
+        }
+        for (auto [id, maximized] : changed) resized(id, maximized);
     };
     auto drop_point = [&](WindowId wid, const SDL_DropEvent& d) {
         std::lock_guard<std::mutex> lk(windows_mutex_);
-        return Point{X{d.x}, Y{client_y(wid, d.y)}};
+        return content_point(wid, d.x, d.y);
     };
 
     // A window needs presenting when its snapshot slot differs from what was last
@@ -491,17 +513,9 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                 case SDL_EVENT_WINDOW_MOUSE_LEAVE:   // its own window only, not the drag fallback
                     pointer_left(sdl_id_to_prism_id(ev.window.windowID));
                     break;
-                case SDL_EVENT_WINDOW_RESIZED: {
-                    int rh = ev.window.data2;
-                    {
-                        std::lock_guard<std::mutex> lk(windows_mutex_);
-                        if (auto* win = find_window(wid);
-                            win && win->decoration_mode() == DecorationMode::Custom)
-                            rh -= static_cast<int>(WindowChrome::title_bar_h.raw());
-                    }
-                    event_cb(WindowEvent{wid, WindowResize{ev.window.data1, rh, is_maximized(ev.window.windowID)}});
+                case SDL_EVENT_WINDOW_RESIZED:
+                    resized(wid, is_maximized(ev.window.windowID));
                     break;
-                }
                 case SDL_EVENT_WINDOW_MOVED:
                     event_cb(WindowEvent{wid, WindowMove{ev.window.data1, ev.window.data2, is_maximized(ev.window.windowID)}});
                     break;
@@ -525,7 +539,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                         }
                         pointer_window_ = wid;
                         pending_motion = WindowEvent{wid, MouseMove{
-                            Point{X{ev.motion.x}, Y{client_y(wid, ev.motion.y)}}, ev.motion.state,
+                            content_point(wid, ev.motion.x, ev.motion.y), ev.motion.state,
                             static_cast<uint16_t>(SDL_GetModState())}};
                     }
                     break;
@@ -559,7 +573,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                         }
                     }
                     event_cb(WindowEvent{wid, MouseButton{
-                        Point{X{ev.button.x}, Y{client_y(wid, ev.button.y)}},
+                        content_point(wid, ev.button.x, ev.button.y),
                         ev.button.button, true,
                         static_cast<uint16_t>(SDL_GetModState()), ev.button.clicks}});
                     break;
@@ -574,7 +588,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                         break;
                     }
                     event_cb(WindowEvent{wid, MouseButton{
-                        Point{X{ev.button.x}, Y{client_y(wid, ev.button.y)}},
+                        content_point(wid, ev.button.x, ev.button.y),
                         ev.button.button, false,
                         static_cast<uint16_t>(SDL_GetModState()), ev.button.clicks}});
                     break;
@@ -582,7 +596,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                 case SDL_EVENT_MOUSE_WHEEL: {
                     std::lock_guard<std::mutex> lk(windows_mutex_);
                     event_cb(WindowEvent{wid, MouseScroll{
-                        Point{X{ev.wheel.mouse_x}, Y{client_y(wid, ev.wheel.mouse_y)}},
+                        content_point(wid, ev.wheel.mouse_x, ev.wheel.mouse_y),
                         DX{ev.wheel.x}, DY{ev.wheel.y}, static_cast<uint16_t>(platform_wheel_mods())}});
                     break;
                 }
@@ -590,7 +604,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     float x = 0.f, y = 0.f;
                     SDL_GetMouseState(&x, &y);
                     std::lock_guard<std::mutex> lk(windows_mutex_);
-                    event_cb(WindowEvent{wid, pinch_scroll(Point{X{x}, Y{client_y(wid, y)}}, ev.pinch.scale)});
+                    event_cb(WindowEvent{wid, pinch_scroll(content_point(wid, x, y), ev.pinch.scale)});
                     break;
                 }
                 case SDL_EVENT_KEY_DOWN:
@@ -622,6 +636,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     event_cb(WindowEvent{wid, system_theme()});
                     break;
                 case SDL_EVENT_USER:
+                    apply_zoom();
                     drain_window_requests();
                     drain_close_requests();
                     drain_raise_requests();
@@ -734,6 +749,11 @@ void SoftwareBackend::wake() {
     SDL_Event wake_ev{};
     wake_ev.type = SDL_EVENT_USER;
     SDL_PushEvent(&wake_ev);
+}
+
+void SoftwareBackend::set_zoom(float factor) {
+    zoom_ = factor;
+    wake();   // applied in run()
 }
 
 void SoftwareBackend::wait_ready() {

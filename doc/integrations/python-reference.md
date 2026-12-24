@@ -557,6 +557,7 @@ These need a running app; call them from any thread.
 | Function | What it does |
 |---|---|
 | `set_theme(name)` | `"light"`, `"dark"` or `"system"`. |
+| `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3 (1.25 is 25% larger). |
 | `open_window(model, title="PRISM", width=480, height=360)` | Shows another model in a window of its own (desktop only). |
 | `choose_files(on_done, kind="open", title="", filters=[], start="")` | The system's file dialog. `on_done(paths, error)` on the logic thread. `kind`: `"open"`, `"open_many"`, `"save"`, `"folder"`. `filters`: `[("Text", "txt;md")]`. |
 | `request_attention()` | Calls the user to the window while they work in another app: its icon blinks (bounces on macOS) until they come. |

@@ -109,6 +109,7 @@ struct Clock {
 | `window_open(id)` | Whether that window is still open. |
 | `close_window(id)` | Closes a window `open_window` opened. |
 | `set_theme(theme)` | Every window takes `theme`. See [Themes](themes.md). |
+| `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3; text stays sharp. `zoom()` reads it. The windows keep their size on the screen. |
 | `follow_system_theme()` | Light or dark as the system is set, and when it changes. |
 | `system_prefers_dark()` | What the system asks for. |
 | `theme()` | The current theme. |

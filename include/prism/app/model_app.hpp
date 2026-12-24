@@ -145,6 +145,11 @@ public:
     // Tighter margins and gaps (ui::compact_spacing) in every window, whatever the theme: for a
     // tool that is mostly panels.
     void set_compact(bool on);
+    // Everything larger or smaller in every window, text staying sharp: 1.25 is 25% larger. Kept
+    // between min_zoom and max_zoom. Logic thread.
+    static constexpr float min_zoom = 0.5f, max_zoom = 3.f;
+    void set_zoom(float factor);
+    [[nodiscard]] float zoom() const { return zoom_; }
     [[nodiscard]] bool system_prefers_dark() const { return system_dark_; }
     [[nodiscard]] const Theme& theme() const { return theme_; }   // the windows' current one
 
@@ -304,6 +309,7 @@ private:
     bool system_dark_ = true;
     Theme asked_theme_ = dark_theme();
     bool compact_ = false;
+    float zoom_ = 1.f;
     Theme theme_ = asked_theme_;   // the windows' current theme, for windows opened later
     void apply_theme(const Theme& t);
     AnimationClock* clock_;

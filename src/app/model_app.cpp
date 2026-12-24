@@ -10,6 +10,7 @@
 #include <prism/ui/context.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <utility>
@@ -77,10 +78,11 @@ void AppContext::main_window_resized(const WindowResize& r) {
     if (!geometry_) return;
     geometry_->maximized.set(r.maximized);
     if (r.maximized) return;   // the size to come back to stays
-    int w = r.width, content_h = r.height;
     bool custom = window_->decoration_mode() == DecorationMode::Custom;
-    geometry_->width.set(w);
-    geometry_->height.set(content_h + (custom ? static_cast<int>(WindowChrome::title_bar_h.raw()) : 0));
+    const int h = r.height + (custom ? static_cast<int>(WindowChrome::title_bar_h.raw()) : 0);
+    // On the screen, where the window opens again before any zoom is set.
+    geometry_->width.set(static_cast<int>(std::lround(static_cast<float>(r.width) * zoom_)));
+    geometry_->height.set(static_cast<int>(std::lround(static_cast<float>(h) * zoom_)));
 }
 
 void AppContext::main_window_moved(const WindowMove& m) {
@@ -214,6 +216,12 @@ void AppContext::apply_theme(const Theme& t) {
 void AppContext::set_compact(bool on) {
     compact_ = on;
     apply_theme(Theme{asked_theme_});
+}
+
+void AppContext::set_zoom(float factor) {
+    if (!(factor > 0.f)) return;
+    zoom_ = std::clamp(factor, min_zoom, max_zoom);
+    backend_->set_zoom(zoom_);
 }
 
 namespace app_run_detail {
