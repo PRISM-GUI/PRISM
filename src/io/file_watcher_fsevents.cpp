@@ -59,8 +59,9 @@ public:
             std::deque<std::pair<fs::path, unsigned>> events;
             {
                 std::unique_lock lock(mutex_);
-                cv_.wait_for(lock, wait_time() + std::chrono::milliseconds{1},
-                             [&] { return stopping.load() || !raw_.empty(); });
+                const auto woken = [&] { return stopping.load() || !raw_.empty() || has_test_task(); };
+                if (const auto due = wait_time()) cv_.wait_for(lock, *due + std::chrono::milliseconds{1}, woken);
+                else cv_.wait(lock, woken);
                 events.swap(raw_);
             }
             if (stopping) break;

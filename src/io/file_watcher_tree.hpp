@@ -22,6 +22,7 @@ public:
 
 private:
     std::filesystem::path removed_with(std::filesystem::path path) const;
+    bool known_empty(const std::filesystem::path& folder) const;
     bool hidden(const std::filesystem::path& path) const;
     void add_tree(const std::filesystem::path& folder, bool report);
     void recheck(const std::filesystem::path& folder);

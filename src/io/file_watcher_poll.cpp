@@ -162,8 +162,9 @@ public:
         while (!stopping) {
             {
                 std::unique_lock lock(mutex_);
-                auto until = std::min(next_scan, std::chrono::steady_clock::now() + wait_time());
-                cv_.wait_until(lock, until, [&] { return stopping.load(); });
+                const auto due = wait_time();
+                const auto until = due ? std::min(next_scan, std::chrono::steady_clock::now() + *due) : next_scan;
+                cv_.wait_until(lock, until, [&] { return stopping.load() || has_test_task(); });
             }
             if (stopping) break;
             run_test_task();

@@ -73,7 +73,8 @@ public:
     void run() override {
         const HANDLE handles[] = {overlapped_.hEvent, wake_};
         while (!stopping) {
-            auto timeout = static_cast<DWORD>(wait_time().count()) + 1;
+            const auto due = wait_time();
+            const auto timeout = due ? static_cast<DWORD>(due->count()) + 1 : INFINITE;
             auto woken = WaitForMultipleObjects(reading_ ? 2 : 1, reading_ ? handles : handles + 1, FALSE, timeout);
             if (stopping) break;
             run_test_task();

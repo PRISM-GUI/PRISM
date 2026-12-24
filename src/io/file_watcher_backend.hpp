@@ -9,6 +9,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <thread>
 
@@ -44,9 +45,10 @@ struct Backend : std::enable_shared_from_this<Backend> {
     void stop();
     // Called on the backend's thread with what it saw; delivers when the window has passed.
     void collect(FileChange change);
-    // Called on the backend's thread at least every `batch`: delivers a batch that is due.
+    // Called on the backend's thread each time it wakes: delivers a batch that is due.
     void deliver_due();
-    std::chrono::milliseconds wait_time() const;   // until the pending batch is due
+    std::optional<std::chrono::milliseconds> wait_time() const;   // until the pending batch is due; none pending: as long as it takes
+    bool has_test_task() const;
 
     Setup setup;
     std::atomic<bool> stopping{false};

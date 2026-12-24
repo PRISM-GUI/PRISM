@@ -65,9 +65,9 @@ void Backend::collect(FileChange change) {
     pending_.add(std::move(change));
 }
 
-std::chrono::milliseconds Backend::wait_time() const {
+std::optional<std::chrono::milliseconds> Backend::wait_time() const {
     std::lock_guard lock(mutex_);
-    if (pending_.empty()) return setup.options.batch;
+    if (pending_.empty()) return std::nullopt;
     auto due = first_ + setup.options.batch - std::chrono::steady_clock::now();
     return std::max(std::chrono::duration_cast<std::chrono::milliseconds>(due), std::chrono::milliseconds{0});
 }
@@ -80,6 +80,11 @@ void Backend::deliver_due() {
         batch = pending_.take();
     }
     if (!batch.empty() && !stopping) setup.on_change(std::move(batch));
+}
+
+bool Backend::has_test_task() const {
+    std::lock_guard lock(mutex_);
+    return test_task_ != nullptr;
 }
 
 void Backend::post_test_task(std::function<void()> meanwhile) {

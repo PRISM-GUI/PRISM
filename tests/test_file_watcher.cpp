@@ -6,6 +6,10 @@
 #include <prism/io/file_watcher.hpp>
 
 #include "../src/io/file_watcher_backend.hpp"
+#ifdef __linux__
+#include "../src/io/file_watcher_tree.hpp"   // built into the test here; elsewhere it is libprism's own
+#include <sys/resource.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -523,5 +527,82 @@ TEST_CASE("a non-ASCII name is reported exactly") {
     REQUIRE(watcher);
     auto file = tree.write("\xc3\xa9\xe6\xbc\xa2.txt");
     CHECK(got.wait_for(file, FileChangeKind::created));
+}
+#endif
+
+TEST_CASE("a folder moved onto an empty one reports what it brings, and is watched") {
+    for (auto poll : backends()) {
+        CAPTURE(poll.has_value());
+        Tree tree, other;
+        fs::create_directories(tree.root / "into");
+        other.write("from/deep/a.txt");
+        Collected got;
+        auto watcher = FileWatcher::watch(tree.root, options_for(poll), got.sink());
+        REQUIRE(watcher);
+        settle();
+        const auto folders = watcher->watched_folders();
+#ifdef _WIN32
+        fs::remove(tree.root / "into");   // Windows moves no folder onto another
+#endif
+        move_folder(other.root / "from", tree.root / "into");
+        CHECK(got.wait_for(tree.root / "into/deep/a.txt", FileChangeKind::created));
+        settle();
+        got.clear();
+        auto later = tree.write("into/deep/b.txt");
+        CHECK(got.wait_for(later, FileChangeKind::created));
+        if (folders > 1) CHECK(watcher->watched_folders() == 3);
+        fs::remove_all(tree.root / "into");
+        CHECK(got.wait_for(tree.root / "into", FileChangeKind::removed));
+        settle();
+        CHECK(watcher->watched_folders() == 1);
+    }
+}
+
+#ifdef __linux__
+// What the macOS and Windows backends know of the tree, asked here without their system.
+TEST_CASE("one-handle backends: a folder moved onto a known empty one is read") {
+    namespace detail = prism::io::file_watcher_detail;
+    struct Told : detail::Backend {
+        using Backend::Backend;
+        std::size_t watched_folders() const override { return 1; }
+        void run() override {}
+    };
+    Tree tree, other;
+    fs::create_directories(tree.root / "into");
+    fs::create_directories(tree.root / "into-too");
+    other.write("from/deep/a.txt");
+    std::vector<FileChange> got;
+    WatchOptions options;
+    options.batch = 0ms;
+    Told backend{{tree.root, tree.root, options, [&](std::vector<FileChange> batch) { got = std::move(batch); }}};
+    detail::TreeState state{backend};
+    state.load();
+    fs::rename(other.root / "from", tree.root / "into");
+    state.handle(tree.root / "into", false);
+    backend.deliver_due();
+    CHECK(got == std::vector<FileChange>{{tree.root / "into/deep", FileChangeKind::created},
+                                         {tree.root / "into/deep/a.txt", FileChangeKind::created}});
+    got.clear();
+    state.handle(tree.root / "into", false);
+    backend.deliver_due();
+    CHECK(got.empty());
+}
+#endif
+
+#ifdef __linux__
+TEST_CASE("an idle watcher does not wake up") {
+    Tree tree;
+    Collected got;
+    std::vector<FileWatcher> watchers;
+    for (int i = 0; i < 20; ++i) watchers.push_back(*FileWatcher::watch(tree.root, options_for(std::nullopt), got.sink()));
+    const auto wakes = [] {
+        rusage use{};
+        ::getrusage(RUSAGE_SELF, &use);
+        return use.ru_nvcsw;
+    };
+    settle();
+    const auto before = wakes();
+    std::this_thread::sleep_for(500ms);
+    CHECK(wakes() - before < 20);   // one each 30 ms would be 300
 }
 #endif

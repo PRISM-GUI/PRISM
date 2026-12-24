@@ -34,8 +34,10 @@ void TreeState::handle(const fs::path& path, bool written) {
         known_.insert(path);
         if (real_folder(path) && !skipped(backend_.setup, path)) add_tree(path, true);
         else if (real_folder(path)) skipped_.insert(path);
-    } else if (written && !real_folder(path)) {
-        backend_.collect({path, FileChangeKind::modified});
+    } else if (!real_folder(path)) {
+        if (written) backend_.collect({path, FileChangeKind::modified});
+    } else if (known_empty(path) && !skipped_.contains(path)) {
+        add_tree(path, true);   // another folder may have been moved onto it, which only an empty one allows
     }
     if (!before && now) recheck(path.parent_path());   // what makes a folder skipped can arrive after it
 }
@@ -47,6 +49,11 @@ fs::path TreeState::removed_with(fs::path path) const {
          parent != backend_.setup.root && known_.contains(parent) && !present(parent); parent = parent.parent_path())
         path = parent;
     return path;
+}
+
+bool TreeState::known_empty(const fs::path& folder) const {
+    const auto next = known_.upper_bound(folder);
+    return next == known_.end() || next->parent_path() != folder;
 }
 
 // Under a skipped folder, or deeper than the depth asked for: not reported.

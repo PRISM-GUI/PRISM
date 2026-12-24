@@ -53,7 +53,9 @@ public:
         alignas(inotify_event) char buffer[64 * 1024];
         while (!stopping) {
             pollfd fds[2] = {{fd_, POLLIN, 0}, {wake_fd_, POLLIN, 0}};
-            ::poll(fds, 2, static_cast<int>(wait_time().count()) + 1);
+            const auto due = wait_time();
+            ::poll(fds, 2, due ? static_cast<int>(due->count()) + 1 : -1);
+            if (std::uint64_t woken = 0; fds[1].revents & POLLIN) (void)!::read(wake_fd_, &woken, sizeof woken);
             if (stopping) break;
             run_test_task();
             if (fds[0].revents & POLLIN) {
@@ -169,7 +171,8 @@ private:
     void forget(int wd) {
         auto it = folders_.find(wd);
         if (it == folders_.end()) return;
-        watched_.erase(it->second);
+        // Another folder can be there by now, moved onto this one: its watch stays.
+        if (const auto at = watched_.find(it->second); at != watched_.end() && at->second == wd) watched_.erase(at);
         folders_.erase(it);
         --count_;
     }
