@@ -164,10 +164,6 @@ static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
     return PostResult::Posted;
 }
 
-static bool try_post_via_handle(std::function<void()> fn) {
-    return try_post_via_handle_impl(std::move(fn), false) == PostResult::Posted;
-}
-
 static PostResult try_post_any_thread(std::function<void()> fn) {
     return try_post_via_handle_impl(std::move(fn), true);
 }

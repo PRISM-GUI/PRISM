@@ -738,7 +738,7 @@ struct SlotDerived : SlotBase {
     // frees the Slot first and deps_'s disconnect() then UAFs into it.
     std::vector<Connection> deps_;
     SlotDerived() = default;
-    SlotDerived(nb::object fn, T init) : py_fn(std::move(fn)), value_(std::move(init)) {}
+    SlotDerived(nb::object fn, T init) : value_(std::move(init)), py_fn(std::move(fn)) {}
     T get() const {
         const T* p = &value_;
         return dispatch_sync_read<T>([p](){ return *p; });
