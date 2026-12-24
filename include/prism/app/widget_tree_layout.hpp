@@ -299,6 +299,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
                 if (!node.intrinsic_width_cache) node.intrinsic_width_cache = node.intrinsic_width(node);
                 leaf.intrinsic_width = *node.intrinsic_width_cache;
             }
+            leaf.gives_way = node.gives_way;
             leaf.widget = &node;
             parent.children.push_back(std::move(leaf));
         }

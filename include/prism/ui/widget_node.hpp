@@ -111,6 +111,7 @@ struct WidgetNode {
     std::function<AccessInfo()> access;   // leaves only: role, value and state for assistive tech
     std::function<float(const WidgetNode&)> intrinsic_width;   // leaves that size to their content
     std::optional<float> intrinsic_width_cache;   // its last answer, until the widget is dirty again
+    bool gives_way = false;   // in a row too narrow for all, it is made narrower: a text that wraps
     // A widget opens a popup (menu, popover, dialog) by setting this, in its own coordinates;
     // while set, the popup gets all input first (see doc/design/menus-and-dialogs.md).
     std::optional<Rect> popup_area;
@@ -442,6 +443,7 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
             wn.access = [&field] { return access_info(field); };
             if constexpr (requires(const WidgetNode& n) { Widget<T>::intrinsic_width(field, n); })
                 wn.intrinsic_width = [&field](const WidgetNode& n) { return Widget<T>::intrinsic_width(field, n); };
+            if constexpr (requires { Widget<T>::gives_way(field); }) wn.gives_way = Widget<T>::gives_way(field);
             if constexpr (requires { Widget<T>::expand; })
                 wn.expand = Widget<T>::expand;
             if constexpr (requires { Widget<T>::opens_menu; })

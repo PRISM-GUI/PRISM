@@ -102,6 +102,7 @@ struct LayoutNode {
     // Width the content needs when laid out in a row (text plus padding); unset = derive it from
     // the draws, as before. Drawn size can't serve: widgets draw at their last allocation.
     std::optional<float> intrinsic_width;
+    bool gives_way = false;   // WidgetNode::gives_way
     Rect allocated{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
     DrawList draws;
     DrawList overlay_draws;
@@ -283,6 +284,25 @@ inline void add_frame_insets(LayoutNode& node, LayoutAxis parent_axis) {
     bool horiz = parent_axis == LayoutAxis::Horizontal;
     node.hint.preferred += horiz ? across : down;
     node.hint.cross += horiz ? down : across;
+}
+
+// The narrowest a text that wraps is made for its neighbours.
+inline constexpr float min_wrapped_width = 64.f;
+
+inline float can_lose(const LayoutNode& child) {
+    return child.gives_way && !child.hint.expand ? std::max(0.f, child.hint.preferred - min_wrapped_width) : 0.f;
+}
+
+// What does not fit in a row is taken from the texts in it that wrap: a button after a long text
+// stays in sight. The part of can_lose() each of them loses, 0 to 1.
+inline float part_lost(const LayoutNode& row, Width available) {
+    float wanted = stack_gaps(row), spare = 0.f;
+    for (const auto& child : row.children) {
+        if (!child.hint.expand) wanted += child.hint.preferred;
+        spare += can_lose(child);
+    }
+    const float missing = wanted - available.raw();
+    return missing > 0.f && spare > 0.f ? std::min(1.f, missing / spare) : 0.f;
 }
 
 // The frame's drawing, and the area left inside it for the children.
@@ -500,6 +520,8 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     if (node.children.empty()) return;
 
     bool horizontal = (node.kind == LayoutNode::Kind::Row);
+    const float lost = horizontal ? layout_detail::part_lost(node, available.extent.w) : 0.f;
+    const auto length = [lost](const LayoutNode& c) { return c.hint.preferred - lost * layout_detail::can_lose(c); };
 
     // Count expanders and sum preferred sizes
     float total_preferred = 0;
@@ -508,7 +530,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
         if (child.hint.expand)
             ++expand_count;
         else
-            total_preferred += child.hint.preferred;
+            total_preferred += length(child);
     }
 
     // The gaps come out of the room before the expanders share what is left, and out of a
@@ -520,7 +542,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     float offset = 0;
     layout_detail::StackSpacing room{node.spacing};
     for (auto& child : node.children) {
-        float main_size = child.hint.expand ? expand_share : child.hint.preferred;
+        float main_size = child.hint.expand ? expand_share : length(child);
         offset += room.before(child);
         Rect child_rect;
         if (horizontal) {

@@ -789,6 +789,7 @@ struct Widget<Label<T>> {
         return 8.f + text_width(node_theme(n).measurer, std::string_view(f.get().value.data(), f.get().value.size()),
                                 size_of(f.get()));
     }
+    static bool gives_way(const Field<Label<T>>& f) { return f.get().wrap; }
     static constexpr Role access_role = Role::Label;
     static void describe(const Field<Label<T>>& f, AccessInfo& a) {
         a.value = std::string(f.get().value.data(), f.get().value.size());

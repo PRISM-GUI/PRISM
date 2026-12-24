@@ -98,3 +98,35 @@ TEST_CASE("a popup is as tall as its wrapped label: no gap under it, from the fi
     CHECK(grown.extent.h.raw() > 100.f);
     CHECK(placed(*longer, m.ok_id).origin.y.raw() >= grown.origin.y.raw() + grown.extent.h.raw() - 0.5f);
 }
+
+TEST_CASE("in a row too narrow, a wrapped text gives way: the button after it stays in sight") {
+    struct Offer {
+        Field<Label<>> text{{.value = "This project uses something that is not installed: a compiler and a debugger.",
+                             .wrap = true}};
+        Field<Button> yes{{"Set up"}};
+        Field<Label<>> below{{.value = "below"}};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.vstack([&] {
+                vb.hstack(text, yes);
+                vb.widget(below);
+            });
+        }
+    } m;
+    WidgetTree tree{m};
+    const auto right = [](Rect r) { return r.origin.x.raw() + r.extent.w.raw(); };
+    auto wide = tree.build_snapshot(900, 300, 1);
+    auto ids = tree.leaf_ids();
+    CHECK(text_lines(*wide, ids[0]) == 1);
+
+    auto narrow = tree.build_snapshot(300, 300, 2);
+    CHECK(right(rect_of(*narrow, ids[1])) <= 300.f);
+    CHECK(right(rect_of(*narrow, ids[0])) <= rect_of(*narrow, ids[1]).origin.x.raw());
+    CHECK(text_lines(*narrow, ids[0]) >= 2);
+    // The row is as tall as the lines, from this frame on.
+    const Rect text = rect_of(*narrow, ids[0]);
+    CHECK(rect_of(*narrow, ids[2]).origin.y.raw() >= text.origin.y.raw() + text.extent.h.raw() - 0.5f);
+
+    auto again = tree.build_snapshot(900, 300, 3);
+    CHECK(text_lines(*again, ids[0]) == 1);
+    CHECK(rect_of(*again, ids[0]).extent.w == rect_of(*wide, ids[0]).extent.w);
+}
