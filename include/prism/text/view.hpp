@@ -64,6 +64,7 @@ public:
 
     // Draws what is in sight at the scroll offset into a `size` rectangle at (0, 0).
     void draw(render::DrawList& dl, core::Size size, const ui::Theme& theme);
+    void draw(render::DrawList&, core::Size, const ui::Theme&&) = delete;   // the view lays lines out with it later
 
     // The scroll state, in the shape the widget tree scrolls by (app/widget_tree_layout.hpp).
     core::DY scroll{0};

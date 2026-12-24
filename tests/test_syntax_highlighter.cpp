@@ -6,7 +6,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <cstdio>
 #include <map>
 #include <set>
 #include <string>
@@ -295,21 +294,21 @@ TEST_CASE("non-ASCII text advances a whole character") {
     CHECK(f.spans("héllo if") == std::vector<Span>{Span{7, 9, Style::keyword}});
 }
 
-TEST_CASE("a 100,000-character line with regex rules highlights in under one second") {
+TEST_CASE("regex rules on a very long line take time linear in its length") {
     const auto h = highlighter_of(R"xml(<contexts><context name="A" attribute="Normal">
         <RegExpr attribute="Keyword" String="[A-Za-z_][A-Za-z0-9_]*"/>
         <RegExpr attribute="String" String="'[^']*'"/>
         <RegExpr attribute="Number" String="[0-9]+\.[0-9]+"/>
         </context></contexts>)xml");
-    std::string mixed;
-    while (mixed.size() < 100000) mixed += "ab = 12 + caf\xC3\xA9; ";
-    std::vector<Span> out;
-    const auto start = std::chrono::steady_clock::now();
-    h.highlight(mixed, 0, out);
-    const auto elapsed = std::chrono::steady_clock::now() - start;
-    std::printf("regex perf line: %lld ms\n",
-                static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count()));
-    CHECK(elapsed < std::chrono::seconds(1));
+    const auto time_of = [&](std::size_t size) {
+        const std::string mixed = repeated_to("ab = 12 + caf\xC3\xA9; ", size);
+        return best_of_three([&] {
+            std::vector<Span> out;
+            h.highlight(mixed, 0, out);
+        });
+    };
+    const auto small = time_of(25000), large = time_of(100000);
+    CHECK(large < 10 * small);
 }
 
 TEST_CASE("a line with invalid UTF-8 highlights without crashing and keeps its offsets") {

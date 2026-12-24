@@ -1338,9 +1338,10 @@ TEST_CASE("a drop moves the caret to where it is, and does not click there") {
     Document doc{"one two"};
     int clicked = 0;
     doc.set_gutter_click([&](const Document&, std::size_t) { ++clicked; });
+    const ui::Theme theme;   // outlives the editor, which keeps it
     Editor ed{doc, {.view = {.padding = 0, .line_numbers = true}}};
     render::DrawList dl;
-    ed.view.draw(dl, core::Size{core::Width{400}, core::Height{100}}, ui::Theme{});
+    ed.view.draw(dl, core::Size{core::Width{400}, core::Height{100}}, theme);
     const auto at = ed.view.caret_rect({0, 4}).center();
     ed.handle(input::TextDrop{at, "x"}, nullptr);
     ed.handle(input::Paste{"x"}, nullptr);
