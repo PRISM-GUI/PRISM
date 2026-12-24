@@ -299,10 +299,12 @@ inline void route_mouse_scroll(WidgetTree& tree, const SceneSnapshot& snap,
 
 // Alt+letter opens the menu marked with that letter (or switches to it from another open
 // menu); not while a modal popup has the keyboard. Shift+Alt+letter is left to the shortcuts
-// (Shift+Alt+F formats in most editors, and &File would take it).
+// (Shift+Alt+F formats in most editors, and &File would take it), and one that types a character
+// in the focused text is the text's: AltGr+E is a euro sign on many keyboards, Option+F an f with a hook.
 inline bool open_menu_by_mnemonic(WidgetTree& tree, const KeyPress& kp) {
     if (!(kp.mods & mods::alt) || (kp.mods & (mods::ctrl | mods::gui | mods::shift))) return false;
     if (auto* owner = tree.popup_node(); owner && owner->popup_modal) return false;
+    if (tree.popup_owner() == 0 && tree.focused_types_with_alt(kp)) return false;
     auto menu = tree.menu_for_key(kp.key);
     if (!menu) return false;
     tree.switch_menu(*menu);

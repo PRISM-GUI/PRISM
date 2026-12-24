@@ -7,6 +7,7 @@
 #include <array>
 #include <chrono>
 #include <csignal>
+#include <future>
 #include <string>
 #include <thread>
 
@@ -82,9 +83,10 @@ TEST_CASE("a program that is not there, or a folder, says why") {
 }
 
 TEST_CASE("what is written is typed, and Ctrl+C interrupts") {
-    auto pty = started(shell("read line; echo got $line; sleep 100"));
+    auto pty = started(shell("read line; echo got $line; sleep 20"));
     REQUIRE(pty.write(prism::io::as_bytes("hello\r")));
     CHECK(read_until(pty, "got hello\r\n").contains("got hello"));
+    const auto reading = std::async(std::launch::async, [&] { read_all(pty); });   // macOS lets no program go before its output is read
     REQUIRE(interrupted(pty, [&] { return pty.exit_code().has_value(); }));
     CHECK(*pty.exit_code() != 0);
 }

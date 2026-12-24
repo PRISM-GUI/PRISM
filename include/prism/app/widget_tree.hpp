@@ -510,6 +510,11 @@ public:
         return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
     }
 
+    // Whether this key, with Alt, types a character in the focused text: AltGr+E, or Option+F on a Mac.
+    [[nodiscard]] bool focused_types_with_alt(const KeyPress& kp) const {
+        return ui::shortcut_detail::alt_types(kp.mods) && (focused_edits_text() || focused_keeps(kp));
+    }
+
     // Whether widget `id` keeps this wheel turn to itself: nothing around it scrolls.
     [[nodiscard]] bool keeps_wheel(WidgetId id, const input::MouseScroll& ms) const {
         auto it = index_.find(id);
