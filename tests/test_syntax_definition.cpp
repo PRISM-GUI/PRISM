@@ -314,3 +314,11 @@ TEST_CASE("attributes read as KDE writes them: casesensitive=\"0\", \"1\" for tr
     CHECK((rules[0].char0 == U'/' && rules[0].char1 == U'*'));
     CHECK((rules[1].char0 == U'\u00e9' && rules[1].dynamic));
 }
+
+TEST_CASE("a definition says how its language writes a comment") {
+    const auto def = prism::text::syntax::parse_definition(
+        R"(<language name="L"><highlighting><contexts><context name="n" attribute="N"/></contexts><itemDatas><itemData name="N" defStyleNum="dsNormal"/></itemDatas></highlighting>)"
+        R"(<general><comments><comment name="singleLine" start="//"/><comment name="multiLine" start="/*" end="*/" region="C"/></comments></general></language>)");
+    REQUIRE(def);
+    CHECK(def->comments == prism::text::CommentMarks{"//", "/*", "*/"});
+}

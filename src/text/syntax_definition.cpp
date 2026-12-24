@@ -327,6 +327,18 @@ void read_keywords(pugi::xml_node n, Definition& d) {
     d.additional_delimiters = n.attribute("additionalDeliminator").as_string();
 }
 
+CommentMarks read_comments(pugi::xml_node comments) {
+    CommentMarks marks;
+    for (const auto comment : comments.children("comment")) {
+        const string_view name = comment.attribute("name").as_string();
+        if (name == "singleLine") marks.line = comment.attribute("start").as_string();
+        if (name != "multiLine") continue;
+        marks.open = comment.attribute("start").as_string();
+        marks.close = comment.attribute("end").as_string();
+    }
+    return marks;
+}
+
 void read_highlighting(pugi::xml_node hl, Definition& d) {
     for (const auto list : hl.children("list")) read_list(list, d);
     for (const auto context : hl.child("contexts").children("context")) d.contexts.push_back(read_context(context));
@@ -348,6 +360,7 @@ Definition read_header(pugi::xml_node lang) {
 Definition read_definition(pugi::xml_node lang) {
     Definition d = read_header(lang);
     read_keywords(lang.child("general").child("keywords"), d);
+    d.comments = read_comments(lang.child("general").child("comments"));
     read_highlighting(lang.child("highlighting"), d);
     return d;
 }

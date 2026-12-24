@@ -3,6 +3,7 @@
 #include <prism/core/utf8.hpp>
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/text/fuzzy.hpp>
+#include <prism/text/line_edits.hpp>
 #include <prism/ui/layout.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
@@ -31,6 +32,7 @@ bool is_blank(std::string_view s) {
 std::string_view leading_space(std::string_view s) {
     return s.substr(0, s.find_first_not_of(" \t") == std::string_view::npos ? s.size() : s.find_first_not_of(" \t"));
 }
+char closer_of(char open) { return open == '(' ? ')' : open == '[' ? ']' : open == '{' ? '}' : '\0'; }
 // Where the run of word characters (or of the others) starting at byte i ends, going on.
 std::size_t skip_forward(std::string_view t, std::size_t i, bool word) {
     while (i < t.size() && is_word_at(t, i) == word) i = core::utf8::next(t, i);
@@ -252,6 +254,7 @@ void Editor::type(std::string_view text) {
     column_x_ = -1.f;
     if (is_blank(text)) doc_.break_undo_group();   // a word typed is one undo step
     if (options_.rich && text == " ") markdown_shortcut();
+    if (options_.auto_indent && text.size() == 1) align_closer();
     show();
 }
 
@@ -338,26 +341,75 @@ void Editor::enter() {
         doc_.set_kind(caret_.block, BlockKind::paragraph);   // Enter on an empty item leaves the list
         return show();
     }
-    const std::string indent =
-        options_.auto_indent ? std::string(leading_space(doc_[caret_.block].text.substr(0, caret_.byte))) : std::string{};
     const bool at_start = caret_.byte == 0 && caret_ == anchor_;
     doc_.break_undo_group();
-    type("\n" + indent);
+    if (options_.auto_indent) return new_line();
+    type("\n");
     if (options_.rich) continue_block(at_start);
 }
 
-// Tab: the indent typed at the caret. Shift+Tab: up to one indent's width of leading spaces gone.
+void Editor::new_line() {
+    const Range sel = selection();
+    const std::string_view line = doc_[sel.begin.block].text;
+    const std::string margin(leading_space(line.substr(0, sel.begin.byte)));
+    const std::size_t last = line.substr(0, sel.begin.byte).find_last_not_of(" \t");
+    const char before = last == std::string_view::npos ? '\0' : line[last];
+    // A colon ends a sentence too: only where the language is code, which has comments to the line's end.
+    const bool opens = closer_of(before) != '\0' || (before == ':' && view.highlighter() && !view.highlighter()->comment_marks().line.empty());
+    if (sel.empty() && margin.size() == line.size()) anchor_ = {sel.begin.block, 0};   // no spaces left on an empty line
+    if (!opens || view.in_comment_or_string({sel.begin.block, last})) return type("\n" + margin);
+    const std::string deeper = "\n" + margin + (doc_.indent().tabs ? "\t" : std::string(static_cast<std::size_t>(doc_.indent().width), ' '));
+    const std::string_view after = std::string_view(doc_[sel.end.block].text).substr(sel.end.byte);
+    const std::size_t next = after.find_first_not_of(" \t");
+    const bool closes = next != std::string_view::npos && closer_of(before) == after[next];
+    if (!closes) return type(deeper);
+    type(deeper + "\n" + margin);   // the closing bracket on its own line, the caret between
+    const std::size_t inside = caret_.block - 1;
+    set_caret({inside, doc_[inside].text.size()});
+}
+
+void Editor::align_closer() {
+    const std::string_view line = doc_[caret_.block].text;
+    if (caret_.byte == 0 || leading_space(line).size() != caret_.byte - 1 || !std::string_view(")]}").contains(line[caret_.byte - 1])) return;
+    const auto pair = bracket_pair();
+    if (pair.size() != 2 || pair[1].begin.block >= caret_.block || pair[0].begin != Position{caret_.block, caret_.byte - 1}) return;
+    const std::string margin(leading_space(doc_[pair[1].begin.block].text));
+    if (margin.size() >= caret_.byte - 1) return;   // written so on purpose, or right already
+    doc_.replace({{caret_.block, 0}, {caret_.block, caret_.byte - 1}}, margin);
+    caret_ = anchor_ = {caret_.block, margin.size() + 1};
+    show();
+}
+
+void Editor::edit_lines(LineEdit what) {
+    if (options_.read_only) return;
+    const CommentMarks marks = view.highlighter() ? view.highlighter()->comment_marks() : CommentMarks{};
+    const Selection after = text::edit_lines(doc_, {anchor_, caret_}, what, marks);
+    set_caret(after.anchor);
+    if (after.caret != after.anchor) set_caret(after.caret, true);
+}
+
 void Editor::indent(bool more) {
     if (options_.read_only) return;
-    if (more) return type(options_.indent);
-    const auto& t = doc_[caret_.block].text;
-    const std::size_t lead = leading_space(t).size();
-    const std::size_t n = std::min(lead, options_.indent.size());
-    if (n == 0) return;
-    doc_.break_undo_group();
-    doc_.erase({{caret_.block, 0}, {caret_.block, n}});
-    caret_ = anchor_ = {caret_.block, caret_.byte > n ? caret_.byte - n : 0};
-    show();
+    if (!more) return edit_lines(LineEdit::unindent);
+    const Range sel = selection();
+    const bool whole = !sel.empty() && sel.begin.byte == 0 && sel.end.byte == doc_[sel.end.block].text.size();
+    if (whole || sel.begin.block != sel.end.block) return edit_lines(LineEdit::indent);
+    type(indent_at(doc_, sel.begin));
+}
+
+bool Editor::erase_step() {
+    const std::string_view margin = std::string_view(doc_[caret_.block].text).substr(0, caret_.byte);
+    if (!options_.tab_inserts || doc_.indent().tabs || margin.empty() || margin.find_first_not_of(' ') != std::string_view::npos) return false;
+    const auto width = static_cast<std::size_t>(doc_.indent().width);
+    erase({{caret_.block, (caret_.byte - 1) / width * width}, caret_});
+    return true;
+}
+
+// Home: the first word, or the line's very start when the caret is there already.
+Position Editor::line_start() {
+    const Position start = view.visual_line(caret_).begin;
+    const Position word{caret_.block, leading_space(doc_[caret_.block].text).size()};
+    return options_.auto_indent && start.byte == 0 && caret_ != word ? word : start;
 }
 
 bool Editor::copy(const ui::Clipboard* clipboard) const {
@@ -408,11 +460,12 @@ bool Editor::key(const input::KeyPress& pressed, const ui::Clipboard* clipboard)
         column_x_ = x;
         return true;
     }
-    case keys::home: move(word ? Position{0, 0} : view.visual_line(caret_).begin, shift); return true;
+    case keys::home: move(word ? Position{0, 0} : line_start(), shift); return true;
     case keys::end: move(word ? doc_.end() : view.visual_line(caret_).end, shift); return true;
     case keys::backspace:
         if (options_.rich && !options_.read_only && leave_block()) return true;
         if (has_selection) erase(selection());
+        else if (!word && (k.mods & mods::gui) == 0 && erase_step()) return true;
         else if ((k.mods & mods::gui) != 0 && caret_.byte > 0) erase_beside({{caret_.block, 0}, caret_});   // Cmd: to the line's start
         else erase_beside({word ? prev_word(caret_) : prev_char(caret_), caret_});
         return true;

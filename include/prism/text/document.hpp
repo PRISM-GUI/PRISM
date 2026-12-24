@@ -248,6 +248,21 @@ struct FindBar;   // text/find_bar.hpp
 
 // A view that holds a caret: an editor. Registered with its document, so an application can move
 // the caret (go to a definition) and follow it without knowing which widget shows the document.
+struct Indent {
+    int width = 4;       // columns of a step, and between two tab stops
+    bool tabs = false;   // a step is typed as a tab
+    bool operator==(const Indent&) const = default;
+};
+
+// What edit_lines (text/line_edits.hpp) does to whole lines.
+enum class LineEdit { indent, unindent, comment, move_up, move_down, duplicate, remove };
+
+// How a language writes a comment: to the line's end, or between two marks. Empty: not that way.
+struct CommentMarks {
+    std::string line{}, open{}, close{};
+    bool operator==(const CommentMarks&) const = default;
+};
+
 struct CaretHost {
     virtual ~CaretHost() = default;
     [[nodiscard]] virtual Position caret() const = 0;
@@ -257,6 +272,7 @@ struct CaretHost {
     virtual void open_find(std::optional<std::string> query, bool replace) = 0;   // its find bar
     virtual void step_find(int direction) = 0;
     virtual void close_find() = 0;
+    virtual void edit_lines(LineEdit what) = 0;
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -349,8 +365,12 @@ public:
     void set_language(std::string name);
     [[nodiscard]] const std::string& language() const { return language_; }
 
+    // How its lines are indented: what Tab types in a code editor, and how far apart the tab stops are.
+    void set_indent(Indent indent);
+    [[nodiscard]] const Indent& indent() const { return indent_; }
+
     core::SenderHub<const Change&>& on_change() { return changed_; }
-    // The language changed, no text did: a view resets its highlighting and draws again.
+    // The language or the indentation changed, no text did: a view resets its highlighting and draws again.
     core::SenderHub<>& on_language_change() { return language_changed_; }
 
     // The caret in a view showing this document. set_caret moves every such view's caret and
@@ -378,6 +398,8 @@ public:
     // a view shown later starts without one. The query and toggles stay for the next open_find. A
     // view built again while the document stays shown (a dock move) keeps its bar: it is not this.
     void close_find();
+    // What a menu's "Toggle Comment" or "Move Line Up" does: edits the lines selected in the view last used.
+    void edit_lines(LineEdit what);
     // Fires after open_find or step_find reached a view, with the editor that holds the bar: its node
     // draws again and takes the keyboard, so typing goes to the bar.
     core::SenderHub<const CaretHost*>& on_find_request() { return find_requested_; }
@@ -504,6 +526,7 @@ private:
     core::SenderHub<const Change&> changed_;
     std::string language_{};
     core::SenderHub<> language_changed_;
+    Indent indent_;
     std::vector<CaretHost*> caret_hosts_;
     CaretHost* active_host_ = nullptr;
     [[nodiscard]] CaretHost* find_host() const;

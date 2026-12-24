@@ -1,0 +1,25 @@
+#pragma once
+
+#include <prism/text/document.hpp>
+
+#include <string>
+
+namespace prism::text {
+
+struct Selection {
+    Position anchor{}, caret{};
+    bool operator==(const Selection&) const = default;
+};
+
+// Edits the whole lines a selection touches, or the caret's; a selection that ends before a line's first
+// character does not touch that line. One undo step. Returns the selection, on the same text as before (on the
+// copy after `duplicate`). `comment` puts the lines in comments, or takes them out when they all are; without
+// marks it does nothing.
+//
+//   auto [anchor, caret] = text::edit_lines(doc, {{3, 0}, {5, 0}}, text::LineEdit::indent);
+Selection edit_lines(Document& doc, Selection selection, LineEdit what, const CommentMarks& marks = {});
+
+// The indentation typed at a column: a tab, or the spaces up to the next stop.
+[[nodiscard]] std::string indent_at(const Document& doc, Position at);
+
+} // namespace prism::text

@@ -389,6 +389,8 @@ KdeHighlighter::KdeHighlighter(std::shared_ptr<const Definition> def, IncludeRes
 
 KdeHighlighter::~KdeHighlighter() = default;
 
+CommentMarks KdeHighlighter::comment_marks() const { return impl_->main->comments; }
+
 KdeHighlighter::State KdeHighlighter::runs(string_view line, State before, std::vector<Run>& out) const {
     if (impl_->main->contexts.empty()) return 0;
     return impl_->run_line(line, before, out);

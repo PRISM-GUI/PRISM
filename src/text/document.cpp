@@ -607,6 +607,17 @@ void Document::set_history(History history) {
     history_ = std::move(history);
 }
 
+void Document::set_indent(Indent indent) {
+    indent.width = std::clamp(indent.width, 1, 16);
+    if (indent == indent_) return;
+    indent_ = indent;
+    language_changed_.emit();
+}
+
+void Document::edit_lines(LineEdit what) {
+    if (auto* host = find_host()) host->edit_lines(what);
+}
+
 void Document::set_language(std::string name) {
     if (name == language_) return;
     language_ = std::move(name);

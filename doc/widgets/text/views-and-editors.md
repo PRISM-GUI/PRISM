@@ -58,11 +58,10 @@ to fill, give it a height with `.rows(n)`.
 |---|---|---|---|
 | `view` | `text::ViewOptions` | | how it looks |
 | `read_only` | `bool` | `false` | selectable and copyable, not changed |
-| `tab_inserts` | `bool` | `false` | Tab types an indent instead of moving the focus |
-| `auto_indent` | `bool` | `false` | Enter keeps the line's leading whitespace |
+| `tab_inserts` | `bool` | `false` | Tab types an indent instead of moving the focus, or indents the lines selected |
+| `auto_indent` | `bool` | `false` | Enter keeps the line's margin, one step deeper after a bracket or a colon |
 | `match_brackets` | `bool` | `false` | the bracket at the caret and its match are highlighted |
 | `rich` | `bool` | `false` | rich-text keys and shortcuts; see [Markdown and rich text](../documents.md) |
-| `indent` | `std::string` | four spaces | what Tab types |
 | `complete` | `text::Completer` | none | what could go at the caret; none: no completion |
 
 `code_editor(doc, language)` is `text_editor` with `Mono`, no wrap, the language's colors,

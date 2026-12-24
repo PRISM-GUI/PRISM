@@ -86,6 +86,7 @@ struct Definition {
     std::map<std::string, std::vector<std::string>> keyword_lists, list_includes;
     std::vector<Context> contexts;
     std::vector<ItemData> item_datas;
+    CommentMarks comments;
 };
 
 // The whole definition. On a malformed file: nullopt, and `error` (when given) says why.
@@ -119,6 +120,7 @@ public:
 
     State highlight(std::string_view line, State before, std::vector<Span>& out) const override;
     State runs(std::string_view line, State before, std::vector<Run>& out) const;
+    [[nodiscard]] CommentMarks comment_marks() const override;
 
 private:
     struct Impl;

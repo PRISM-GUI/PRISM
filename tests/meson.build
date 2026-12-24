@@ -109,6 +109,7 @@ headless_tests = {
   'text_document' : files('test_text_document.cpp'),
   'text_ansi' : files('test_text_ansi.cpp'),
   'text_layout' : files('test_text_layout.cpp'),
+  'text_line_edits' : files('test_text_line_edits.cpp'),
   'text_view' : files('test_text_view.cpp'),
   'preview_editor' : files('test_preview_editor.cpp'),
   'highlight' : files('test_highlight.cpp'),

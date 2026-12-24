@@ -35,6 +35,7 @@ struct LayoutStyle {
     render::FontRole family = render::FontRole::Ui;   // Ui: prose, spaced paragraphs. Mono: code
     bool wrap = true;
     const Pictures* pictures = nullptr;           // the document's
+    int tab = 4;                                  // columns between two tab stops
 };
 
 struct Run {
@@ -43,6 +44,7 @@ struct Run {
     Look look{};
     std::shared_ptr<const render::Image> image{};   // drawn over the whole run instead of its words
     float image_height = 0.f;
+    bool tab = false;                 // a tab: the space to the next stop, nothing drawn
 };
 
 struct Line {

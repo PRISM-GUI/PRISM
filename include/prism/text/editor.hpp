@@ -39,15 +39,18 @@ namespace prism::text {
 struct EditorOptions {
     ViewOptions view{};
     bool read_only = false;       // selectable and copyable, not changed
-    bool tab_inserts = false;     // Tab types an indent (code) instead of moving the focus on
-    bool auto_indent = false;     // Enter keeps the line's leading whitespace (code)
+    // Code: Tab types an indent (Document::set_indent) instead of moving the focus on, and with
+    // several lines selected indents them; Shift+Tab takes one off; Backspace in a margin goes back one.
+    bool tab_inserts = false;
+    // Code: Enter keeps the line's margin, one step deeper after a bracket or, in code, a colon; a bracket
+    // closed on a new line goes under the line that opened it; Home goes to the first word first.
+    bool auto_indent = false;
     bool match_brackets = false;  // the bracket at the caret and its match highlighted (code)
     // Rich text: Ctrl+B, Ctrl+I and Ctrl+E make the selection (or the word at the caret) strong,
     // emphasis or code, and again take it off; "# ", "- ", "1. " or "> " typed at a paragraph's
     // start make it a heading, a list item or a quote; Enter goes on with a list, and leaves it
     // on an empty item; Backspace at a block's start makes it a paragraph again.
     bool rich = false;
-    std::string indent = "    ";
     Completer complete{};         // what could go at the caret; empty: no completion
 };
 
@@ -98,6 +101,7 @@ public:
     // The toggles the bar starts with (and has now, when open).
     void set_find_options(FindOptions options);
     void close_find() override;
+    void edit_lines(LineEdit what) override;
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
     void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open
 
@@ -199,7 +203,11 @@ private:
     void erase(Range r);
     void erase_beside(Range r);
     void enter();
+    void new_line();             // Enter, with the margin code wants
     void indent(bool more);
+    bool erase_step();           // Backspace in a margin of spaces
+    void align_closer();         // after a closing bracket was typed first on its line
+    [[nodiscard]] Position line_start();
     bool copy(const ui::Clipboard* clipboard) const;
 
     Position clamp(Position p) const;

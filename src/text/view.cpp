@@ -159,7 +159,7 @@ std::size_t View::block_at(float y) const {
 }
 
 View::View(Document& doc, ViewOptions options) : doc_(doc), options_(options) {
-    style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap, .pictures = &doc_.pictures()};
+    style_ = {.size = options_.size, .width = 0.f, .family = options_.family, .wrap = options_.wrap, .pictures = &doc_.pictures(), .tab = doc_.indent().width};
     reset_heights();
     highlighter_ = resolve_highlighter();
     if (highlighter_) ends_.assign(doc_.size(), unknown);
@@ -176,6 +176,7 @@ const Highlighter* View::resolve_highlighter() const {
 
 // A new language invalidates every cached layout (its colors are part of them) and every state.
 void View::follow_language() {
+    style_.tab = doc_.indent().width;
     highlighter_ = resolve_highlighter();
     code_.reset();
     ends_.assign(doc_.size(), unknown);
@@ -858,7 +859,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
             const float run_top = line_top + (line.height - run_h);   // bottoms aligned: mixed sizes share a line
             const X x{text_x + r.x};
             if (r.look.background) dl.filled_rect(Rect{Point{x, Y{line_top}}, Size{Width{r.width}, Height{line.height}}}, *r.look.background);
-            dl.text(b.text.substr(r.begin, r.end - r.begin), Point{x, Y{run_top}}, r.look.size, r.look.color, 0.f,
+            if (!r.tab) dl.text(b.text.substr(r.begin, r.end - r.begin), Point{x, Y{run_top}}, r.look.size, r.look.color, 0.f,
                     render::TextAnchor::TopLeft, r.look.font);
             if (r.look.underline) dl.filled_rect(Rect{Point{x, Y{run_top + underline_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
             if (r.look.strike) dl.filled_rect(Rect{Point{x, Y{run_top + strike_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
@@ -1052,7 +1053,7 @@ void View::draw_minimap(render::DrawList& dl, const ui::Theme& theme) {
         const float y = top + static_cast<float>(k - minimap_first_) * minimap_line;
         float col = 0.f;
         for (std::size_t i = 0; i < b.text.size() && minimap_left_ + col < right;) {
-            if (b.text[i] == ' ' || b.text[i] == '\t') { col += b.text[i] == '\t' ? 4.f : 1.f; ++i; continue; }
+            if (b.text[i] == ' ' || b.text[i] == '\t') { col += b.text[i] == '\t' ? static_cast<float>(doc_.indent().width) : 1.f; ++i; continue; }
             const render::Color c = color_at(i);
             const float start = col;
             while (i < b.text.size() && b.text[i] != ' ' && b.text[i] != '\t' && color_at(i) == c) {

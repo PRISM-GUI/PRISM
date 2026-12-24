@@ -294,6 +294,113 @@ TEST_CASE("with tab_inserts, Tab types the indent and Shift+Tab removes it; auto
     CHECK(r.doc.text() == "    x\n");
 }
 
+namespace {
+struct Code : Rig {
+    explicit Code(std::string text, std::string language = "python")
+        : Rig{std::move(text), {.view = {.family = render::FontRole::Mono, .padding = 0}, .tab_inserts = true, .auto_indent = true}} {
+        doc.set_language(std::move(language));
+    }
+};
+}
+
+TEST_CASE("Tab with several lines selected indents them, Shift+Tab takes it off, one undo step each") {
+    Code r{"a\n\n  b\nc"};
+    r.ed.set_caret({0, 0});
+    r.ed.set_caret({3, 0}, true);
+    r.key(keys::tab);
+    CHECK(r.doc.text() == "    a\n\n      b\nc");
+    CHECK(r.ed.selection() == Range{{0, 0}, {3, 0}});   // the same lines: Tab again goes on
+    r.key(keys::tab, mods::shift);
+    CHECK(r.doc.text() == "a\n\n  b\nc");
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "    a\n\n      b\nc");
+    r.key(keys::z, mods::ctrl);
+    CHECK(r.doc.text() == "a\n\n  b\nc");
+}
+
+TEST_CASE("Tab goes to the next stop, with the document's own indentation") {
+    Code r{"ab"};
+    r.doc.set_indent({.width = 2});
+    r.ed.set_caret({0, 1});
+    r.key(keys::tab);
+    CHECK(r.doc.text() == "a b");
+    r.doc.set_indent({.width = 4, .tabs = true});
+    r.key(keys::home);
+    r.key(keys::tab);
+    CHECK(r.doc.text() == "\ta b");
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "\t\n\ta b");
+}
+
+TEST_CASE("Backspace in a margin goes back to the stop before; past a word it takes one character") {
+    Code r{"          x"};
+    r.ed.set_caret({0, 10});
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "        x");
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "    x");
+    r.key(keys::end);
+    r.key(keys::backspace);
+    CHECK(r.doc.text() == "    ");
+}
+
+TEST_CASE("Enter goes deeper after a bracket or a colon, not in a comment, not after a sentence") {
+    Code r{"def f():"};
+    r.key(keys::end, mods::ctrl);
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "def f():\n    ");
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "def f():\n\n    ");   // the empty line keeps no spaces
+    Code comment{"# see:"};
+    comment.key(keys::end);
+    comment.key(keys::enter);
+    CHECK(comment.doc.text() == "# see:\n");
+    Code prose{"Note:", ""};
+    prose.key(keys::end);
+    prose.key(keys::enter);
+    CHECK(prose.doc.text() == "Note:\n");
+}
+
+TEST_CASE("Enter between two brackets gives the closing one its own line") {
+    Code r{"  f {}", "cpp"};
+    r.ed.set_caret({0, 5});
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "  f {\n      \n  }");
+    CHECK(r.ed.caret() == Position{1, 6});
+}
+
+TEST_CASE("a closing bracket typed first on its line goes under the line that opened it") {
+    Code r{"  if (x) {\n      y();\n      ", "cpp"};
+    r.key(keys::end, mods::ctrl);
+    r.type("}");
+    CHECK(r.doc.text() == "  if (x) {\n      y();\n  }");
+    CHECK(r.ed.caret() == Position{2, 3});
+}
+
+TEST_CASE("Home goes to the first word, then to the line's start") {
+    Code r{"    x"};
+    r.key(keys::end);
+    r.key(keys::home);
+    CHECK(r.ed.caret() == Position{0, 4});
+    r.key(keys::home);
+    CHECK(r.ed.caret() == Position{0, 0});
+    r.key(keys::home);
+    CHECK(r.ed.caret() == Position{0, 4});
+}
+
+TEST_CASE("the document edits the lines selected in its editor; not in a read-only one") {
+    Code r{"a = 1\nb = 2"};
+    r.ed.set_caret({1, 3});
+    r.doc.edit_lines(LineEdit::comment);
+    CHECK(r.doc.text() == "a = 1\n# b = 2");
+    CHECK(r.ed.caret() == Position{1, 5});
+    r.doc.edit_lines(LineEdit::move_up);
+    CHECK(r.doc.text() == "# b = 2\na = 1");
+    Rig shown{"a", {.read_only = true}};
+    shown.doc.edit_lines(LineEdit::remove);
+    CHECK(shown.doc.text() == "a");
+}
+
 TEST_CASE("an edit made elsewhere leaves the caret inside the document") {
     Rig r{"a long line"};
     r.ed.set_caret({0, 11});

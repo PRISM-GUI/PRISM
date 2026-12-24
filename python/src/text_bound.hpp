@@ -518,6 +518,22 @@ struct BoundDocument {
         if (to < from) throw nb::value_error("jump_to: the target ends before it begins");
         list_op_dispatch(owner, [d, from, to] { d->jump_to({from, to}); });
     }
+    void set_indent(int width, bool tabs) {
+        if (width < 1 || width > 16) throw nb::value_error("Document.set_indent: width is from 1 to 16");
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, width, tabs] { d->set_indent({.width = width, .tabs = tabs}); });
+    }
+    void edit_lines(const std::string& what) {
+        using enum prism::text::LineEdit;
+        static const std::map<std::string, prism::text::LineEdit> names{
+            {"indent", indent}, {"unindent", unindent}, {"comment", comment}, {"move_up", move_up},
+            {"move_down", move_down}, {"duplicate", duplicate}, {"remove", remove}};
+        const auto found = names.find(what);
+        if (found == names.end())
+            throw nb::value_error("Document.edit_lines: \"indent\", \"unindent\", \"comment\", \"move_up\", \"move_down\", \"duplicate\" or \"remove\"");
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, edit = found->second] { d->edit_lines(edit); });
+    }
     void open_find(std::optional<std::string> query, bool replace) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, query = std::move(query), replace] { d->open_find(query, replace); });

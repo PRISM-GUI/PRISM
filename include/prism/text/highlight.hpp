@@ -25,6 +25,7 @@ struct Highlighter {
     virtual ~Highlighter() = default;
     // Appends `line`'s spans to `out` and returns the state the line ends in.
     virtual State highlight(std::string_view line, State before, std::vector<Span>& out) const = 0;
+    [[nodiscard]] virtual CommentMarks comment_marks() const { return {}; }
 };
 
 // A language as rules: what its words, comments and strings look like.
@@ -45,6 +46,9 @@ struct Language final : Highlighter {
     bool diff_lines = false;                // a diff: each line coloured whole, by how it starts
 
     State highlight(std::string_view line, State before, std::vector<Span>& out) const override;
+    [[nodiscard]] CommentMarks comment_marks() const override {
+        return {std::string(line_comment), std::string(block_open), std::string(block_close)};
+    }
 };
 
 // A built-in language by name or a common alias ("cpp", "c++", "c", "python", "py", "sql",

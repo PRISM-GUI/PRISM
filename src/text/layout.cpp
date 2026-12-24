@@ -69,6 +69,7 @@ struct Piece {
     const Picture* picture = nullptr;
     ImageSize wanted{};
     float width = 0.f, height = 0.f;   // the picture's, once `fitted`
+    bool tab = false;
 };
 
 // The picture of an image span, when the document has it and the span is in one piece.
@@ -86,6 +87,11 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
     std::vector<std::size_t> cuts{0, n};
     for (auto spans : {std::span<const Span>(b.spans), computed})
         for (const auto& s : spans) { cuts.push_back(std::min(s.begin, n)); cuts.push_back(std::min(s.end, n)); }
+    if (b.kind != BlockKind::table_row)
+        for (std::size_t at = b.text.find('\t'); at != std::string::npos; at = b.text.find('\t', at + 1)) {
+            cuts.push_back(at);
+            cuts.push_back(at + 1);
+        }
     std::ranges::sort(cuts);
     cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
     std::erase_if(cuts, [&](std::size_t c) {   // a picture is one piece, whatever is marked within its words
@@ -97,6 +103,7 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
     std::vector<Piece> out;
     for (std::size_t k = 0; k + 1 < cuts.size(); ++k) {
         Piece p{cuts[k], cuts[k + 1], base};
+        p.tab = b.kind != BlockKind::table_row && b.text[p.begin] == '\t';
         for (auto spans : {std::span<const Span>(b.spans), computed})
             for (const auto& s : spans)
                 if (s.begin <= p.begin && s.end >= p.end) apply(p.look, s.style, t);
@@ -104,7 +111,7 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
             p.picture = &st.pictures->find(s->target)->second;
             p.wanted = s->size;
             p.look.background.reset();
-            p.look.underline = p.look.strike = false;
+            p.look.underline = p.look.strike = p.tab = false;
         }
         out.push_back(p);
     }
@@ -130,9 +137,20 @@ std::vector<Piece> fitted(std::vector<Piece> pieces, float avail) {
     return pieces;
 }
 
-float measure(const Block& b, const Piece& p, std::size_t from, std::size_t to, const LayoutStyle& st) {
+// From x, counted from the line's start, to the next tab stop; a word that ends within half a column of one goes
+// on to the one after.
+float tab_width(const Piece& p, float x, const LayoutStyle& st) {
+    const float column = ui::text_width(st.measurer, " ", p.look.size, p.look.font);
+    const float stop = column * static_cast<float>(std::max(1, st.tab));
+    if (stop <= 0.f) return 0.f;
+    return (std::floor((x + 0.5f * column) / stop) + 1.f) * stop - x;
+}
+
+// `x`: where it starts, from the line's start.
+float measure(const Block& b, const Piece& p, std::size_t from, std::size_t to, const LayoutStyle& st, float x) {
     const std::size_t a = std::max(from, p.begin), z = std::min(to, p.end);
     if (a >= z) return 0.f;
+    if (p.tab) return tab_width(p, x, st);
     if (p.picture) return p.width * static_cast<float>(z - a) / static_cast<float>(p.end - p.begin);
     return ui::text_width(st.measurer, std::string_view(b.text).substr(a, z - a), p.look.size, p.look.font);
 }
@@ -140,7 +158,7 @@ float measure(const Block& b, const Piece& p, std::size_t from, std::size_t to, 
 // The width of bytes [from, to): each piece in its own face.
 float measure(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, const LayoutStyle& st) {
     float w = 0.f;
-    for (const auto& p : pieces) w += measure(b, p, from, to, st);
+    for (const auto& p : pieces) w += measure(b, p, from, to, st, w);
     return w;
 }
 
@@ -191,7 +209,8 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
             continue;
         }
         Run r{std::max(from, p.begin), std::min(to, p.end), x, 0.f, p.look};
-        r.width = measure(b, p, r.begin, r.end, st);
+        r.width = measure(b, p, r.begin, r.end, st, x - line.x);
+        r.tab = p.tab;
         if (p.picture) {
             r.image = p.picture->image;
             r.image_height = p.height;
@@ -341,7 +360,7 @@ float x_of(const Block& block, const Line& line, std::size_t byte, const LayoutS
     for (const auto& r : line.runs)
         if (byte <= r.end || &r == &line.runs.back()) {
             const std::size_t at = std::clamp(byte, r.begin, r.end);
-            if (r.image) return r.x + r.width * static_cast<float>(at - r.begin) / static_cast<float>(r.end - r.begin);
+            if (r.image || r.tab) return r.x + r.width * static_cast<float>(at - r.begin) / static_cast<float>(r.end - r.begin);
             return r.x + ui::text_width(st.measurer, std::string_view(block.text).substr(r.begin, at - r.begin),
                                         r.look.size, r.look.font);
         }

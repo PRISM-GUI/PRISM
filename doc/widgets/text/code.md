@@ -334,6 +334,34 @@ bytes.
 doc.set_changed_words([(2, 4, 7)])   # line, begin, end
 ```
 
+## Indentation and whole lines
+
+`set_indent` says how a document is indented: what Tab types, and how far apart its tab stops are. It is
+4 spaces until you say otherwise.
+
+```cpp
+doc.set_indent({.width = 2});                  // two spaces
+doc.set_indent({.width = 8, .tabs = true});    // a tab, drawn 8 columns wide
+```
+
+With several lines selected, Tab and Shift+Tab indent them and take one step off. Enter goes one step deeper after an
+opening bracket or, in code, a colon. A closing bracket typed first on its line goes under the line that opened it.
+
+The other edits of whole lines have no key of their own, so that your menu can choose one. `edit_lines` does them
+to the lines selected in the editor last used, or to the caret's line. Each is one undo step:
+
+```cpp
+doc.edit_lines(text::LineEdit::comment);       // on, or off when all of them are comments
+doc.edit_lines(text::LineEdit::move_up);       // also move_down, duplicate, remove, indent, unindent
+```
+
+```python
+doc.set_indent(2)
+doc.edit_lines("comment")
+```
+
+The comment marks are those of the document's language; one without comments is left as it is.
+
 ## Folding code: sections
 
 `set_sections_by_indent` puts a triangle beside each line whose next one is further in: a press on it

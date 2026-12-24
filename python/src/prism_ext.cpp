@@ -519,6 +519,15 @@ static void bind_plot(nb::module_& m) {
         .def("set_language", &BoundDocument::set_language, nb::arg("name"),
              "Set the syntax highlighting language; every code editor showing this document "
              "recolors. Any thread: posted to the logic thread.")
+        .def("set_indent", &BoundDocument::set_indent, nb::arg("width"), nb::arg("tabs") = false,
+             "How this document is indented: what Tab types in a code editor (spaces up to the next "
+             "multiple of *width*, or a tab), and how far apart its tab stops are. 4 spaces at first. "
+             "Any thread: posted.")
+        .def("edit_lines", &BoundDocument::edit_lines, nb::arg("what"),
+             "Edit the lines selected (or the caret's) in the editor showing this document that was "
+             "last used, as one undo step: \"indent\", \"unindent\", \"comment\" (on or off, as the "
+             "document's language writes them), \"move_up\", \"move_down\", \"duplicate\" or \"remove\". "
+             "Nothing happens without an editor, or in a read-only one. Any thread: posted.")
         .def("highlighted", &BoundDocument::highlighted, nb::arg("block"),
              "One block's spans as (start, end, style), byte offsets in the block's text; style "
              "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
