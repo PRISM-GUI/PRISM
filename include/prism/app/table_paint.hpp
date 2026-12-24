@@ -46,8 +46,9 @@ inline X cell_text_left(const TableState& ts, size_t row, size_t c, const CellGr
     return X{(image ? 24.f : 4.f) + cell_graph_width(graph, theme)};
 }
 
-// The whole text of the cell at `local` (the table's coordinates) when the cell cuts it, else empty.
-inline std::string cut_cell_text(const TableState& ts, Point local, const Theme& theme) {
+// What the pointer says at `local` (the table's coordinates): what the source has to say of the cell, else its
+// whole text when the cell cuts it.
+inline std::string cell_tip(const TableState& ts, Point local, const Theme& theme) {
     const float y = local.y.raw() - header_height(ts).raw();
     if (y < 0.f || ts.editing || ts.row_height.raw() <= 0.f) return {};
     const auto view_pos = static_cast<size_t>((y + ts.scroll_y.raw()) / ts.row_height.raw());
@@ -55,6 +56,7 @@ inline std::string cut_cell_text(const TableState& ts, Point local, const Theme&
     const auto pos = column_at(edges, local.x.raw() + ts.scroll_x.raw());
     if (!pos || view_pos >= view_count(ts)) return {};
     const size_t row = source_row(ts, view_pos), c = shown_columns(ts)[*pos];
+    if (auto said = ts.source.cell_tooltip ? ts.source.cell_tooltip(row, c) : std::string{}; !said.empty()) return said;
     if (ts.source.cell_check && ts.source.cell_check(row, c)) return {};
     auto text = ts.source.cell_text(row, c);
     const float room = cell_text_room(ts, row, c, Width{edges[*pos + 1] - edges[*pos]}, cell_text_left(ts, row, c, cell_graph(ts, row, c), theme));
@@ -114,6 +116,8 @@ inline WidgetNode paint_table_row(TableState& ts, size_t view_pos, const std::ve
         X cx{edges[pos] + dx};
         Width cw{edges[pos + 1] - edges[pos]};
         wn.draws.clip_push(Point{cx, Y{0}}, Size{cw, ts.row_height});
+        if (auto fill = ts.source.cell_fill ? ts.source.cell_fill(row, c) : std::nullopt)
+            wn.draws.filled_rect(Rect{Point{X{0}, Y{0}}, Size{cw, ts.row_height}}, *fill);
         if (ts.editing && ts.editing->row == row && ts.editing->column == c)
             paint_cell_editor(wn.draws, *ts.editing, ts.text_view, Size{cw, ts.row_height}, theme);
         else

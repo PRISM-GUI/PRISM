@@ -4,6 +4,8 @@
 #include "common.hpp"
 #include "bound_handles.hpp"
 
+#include <charconv>
+
 // Tree support — Python-backed TreeSource
 struct PythonTreeSource {
     // Python-side node ids are signed ints (typically hash() values, which can be
@@ -297,6 +299,43 @@ struct PyTableData {
         if (auto it = images.find(path); it != images.end()) return it->second;
         auto loaded = prism::render::load_image(path, Size{Width{16}, Height{16}});
         return images[path] = loaded ? *loaded : nullptr;
+    }
+    // cell_fill(row, col): None, or a colour behind the text, "#RRGGBB" or "#RRGGBBAA". An exception is
+    // reported and the cell has none.
+    std::optional<prism::core::Color> cell_fill(size_t r, size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "cell_fill") || o.attr("cell_fill").is_none()) return std::nullopt;
+        try {
+            auto v = o.attr("cell_fill")(r, c);
+            if (v.is_none()) return std::nullopt;
+            return color_with_alpha(nb::cast<std::string>(v));
+        } catch (...) {
+            report_python_callback_error();
+            return std::nullopt;
+        }
+    }
+    static prism::core::Color color_with_alpha(const std::string& s) {
+        auto color = prism::ui::color_detail::parse_hex(std::string_view{s}.substr(0, 7));
+        if (color && s.size() == 9) {
+            const auto [end, err] = std::from_chars(s.data() + 7, s.data() + 9, color->a, 16);
+            if (err == std::errc{} && end == s.data() + 9) return *color;
+        }
+        if (!color || s.size() != 7 || s[0] != '#') throw nb::value_error("cell_fill: expected \"#RRGGBB\" or \"#RRGGBBAA\"");
+        return *color;
+    }
+    // cell_tooltip(row, col): what the pointer resting on the cell says; None or "", its text when it is cut.
+    std::string cell_tooltip(size_t r, size_t c) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "cell_tooltip") || o.attr("cell_tooltip").is_none()) return {};
+        try {
+            auto v = o.attr("cell_tooltip")(r, c);
+            return v.is_none() ? std::string{} : nb::cast<std::string>(nb::str(v));
+        } catch (...) {
+            report_python_callback_error();
+            return {};
+        }
     }
     // cell_graph(row, col): None, or a dict of dot, color, hollow, lines [(from, to, span, color)] and
     // labels [(text, color)]. An exception is reported and the cell has only its text.

@@ -945,12 +945,27 @@ struct BoundList {
         nb::list out; for (auto& v : vec) out.append(v); return out;
     }
     Connection observe_insert(nb::callable cb) {
-        if(!list) throw nb::value_error("observe_insert(): handle is not bound to a Model"); auto owner_copy=owner; auto* p=list; auto c=p->on_insert().connect(WeakCallback(cb)); if(owner_copy) c.keep_alive(owner_copy); return c;
+        if(!list) throw nb::value_error("observe_insert(): handle is not bound to a Model");
+        auto owner_copy = owner;
+        auto* p = list;
+        auto c = p->on_insert().connect(WeakCallback(cb));
+        if (owner_copy) c.keep_alive(owner_copy);
+        return c;
     }
     Connection observe_remove(nb::callable cb) {
-        if(!list) throw nb::value_error("observe_remove(): handle is not bound to a Model"); auto owner_copy=owner; auto* p=list; auto c=p->on_remove().connect(WeakCallback(cb)); if(owner_copy) c.keep_alive(owner_copy); return c;
+        if(!list) throw nb::value_error("observe_remove(): handle is not bound to a Model");
+        auto owner_copy = owner;
+        auto* p = list;
+        auto c = p->on_remove().connect(WeakCallback(cb));
+        if (owner_copy) c.keep_alive(owner_copy);
+        return c;
     }
     Connection observe_update(nb::callable cb) {
-        if(!list) throw nb::value_error("observe_update(): handle is not bound to a Model"); auto owner_copy=owner; auto* p=list; auto c=p->on_update().connect(WeakCallback(cb)); if(owner_copy) c.keep_alive(owner_copy); return c;
+        if(!list) throw nb::value_error("observe_update(): handle is not bound to a Model");
+        auto owner_copy = owner;
+        auto* p = list;
+        auto c = p->on_update().connect(WeakCallback(cb));
+        if (owner_copy) c.keep_alive(owner_copy);
+        return c;
     }
 };

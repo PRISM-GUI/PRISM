@@ -276,3 +276,39 @@ TEST_CASE("a graph of many lanes leaves room for the text, and any colour number
     draw_cell_graph(dl, wide, X{4}, Height{24}, theme);
     CHECK(!dl.commands.empty());
 }
+
+TEST_CASE("a cell has a colour behind its text and something to say under the pointer") {
+    struct Heat {
+        size_t column_count() const { return 2; }
+        size_t row_count() const { return 2; }
+        std::string cell_text(size_t r, size_t c) const { return r == c ? "x" : ""; }
+        std::string_view header(size_t) const { return "h"; }
+        std::optional<Color> cell_fill(size_t r, size_t c) const {
+            return r == 1 && c == 1 ? std::optional{Color::rgba(200, 10, 20, 90)} : std::nullopt;
+        }
+        std::string cell_tooltip(size_t r, size_t c) const { return r == 1 && c == 1 ? "b uses b" : ""; }
+    } heat;
+    struct HeatPage {
+        Heat& heat;
+        void view(WidgetTree::ViewBuilder& vb) { vb.table(heat); }
+    } page{heat};
+    WidgetTree tree{page};
+    auto snap = tree.build_snapshot(400, 300, 1);
+    int filled = 0;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* r = std::get_if<FilledRect>(&c)) filled += r->color == Color::rgba(200, 10, 20, 90);
+    CHECK(filled == 1);
+
+    auto find = [](auto& self, WidgetNode& n) -> WidgetNode* {
+        if (n.layout_kind == LayoutKind::Table) return &n;
+        for (auto& c : n.children)
+            if (auto* t = self(self, c)) return t;
+        return nullptr;
+    };
+    auto& table = *find(find, tree.root());
+    const auto& ts = **std::any_cast<std::shared_ptr<TableState>>(&table.edit_state);
+    const float below = header_height(ts).raw() + ts.row_height.raw() * 1.5f;
+    CHECK(table.tooltip_at(table, Point{X{column_edges(ts)[1] + 5.f}, Y{below}}) == "b uses b");
+    CHECK(table.tooltip_at(table, Point{X{5.f}, Y{below}}).empty());
+}

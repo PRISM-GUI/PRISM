@@ -7574,6 +7574,30 @@ def test_a_table_cell_draws_a_history_before_its_text():
     assert errors and "sideways" not in texts(None)
 
 
+@pytest.mark.parametrize("fill, refused", [("#ff0000", False), ("#ff000040", False), (None, False), ("red", True), ("#ff00004", True)])
+def test_a_table_cell_has_a_colour_behind_its_text(fill, refused):
+    asked = []
+
+    class Heat(_Readings):
+        def cell_fill(self, row, col):
+            asked.append((row, col))
+            return fill
+
+    class Page(prism.Model):
+        rows = prism.table_field(Heat())
+
+        def view(self, vb):
+            vb.table(self.rows)
+
+    errors = []
+    prism.on_error(errors.append)
+    try:
+        assert "cpu" in prism._texts(Page())
+    finally:
+        prism.on_error(None)
+    assert (0, 0) in asked and bool(errors) == refused
+
+
 def test_a_table_source_gives_its_columns_their_widths():
     asked = []
 

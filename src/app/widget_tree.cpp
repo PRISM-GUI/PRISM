@@ -1438,7 +1438,7 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
     node.connections.push_back(ts->sort.on_change().connect(rows_move));
     node.connections.push_back(filter_field(*ts).on_change().connect(rows_move));
     node.connections.push_back(fuzzy_field(*ts).on_change().connect(rows_move));
-    node.tooltip_at = [ts, this](const WidgetNode&, Point p) { return cut_cell_text(*ts, p, theme_); };
+    node.tooltip_at = [ts, this](const WidgetNode&, Point p) { return cell_tip(*ts, p, theme_); };
     node.keeps_keys = [ts](const KeyPress&) { return ts->editing.has_value() || ts->choosing.has_value(); };
     node.key_is_command = [ts](const KeyPress& kp) {
         return ts->filter_edit && kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl);

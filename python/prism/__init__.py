@@ -201,6 +201,8 @@ class TableSource(Protocol):
             def cell_choices(self, row: int, col: int) -> list[str] | None: ...  # a drop-down cell
             def cell_image(self, row: int, col: int) -> str | None: ...   # an icon's file path
             def cell_graph(self, row: int, col: int) -> dict | None: ...  # a history's lanes, before the text
+            def cell_fill(self, row: int, col: int) -> str | None: ...  # behind the text: "#RRGGBB" or "#RRGGBBAA"
+            def cell_tooltip(self, row: int, col: int) -> str | None: ...
     """
 
     def column_count(self) -> int: ...

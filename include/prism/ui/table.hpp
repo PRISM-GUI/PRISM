@@ -47,6 +47,11 @@ struct TableSource {
     std::function<std::shared_ptr<const Image>(size_t row, size_t col)> cell_image{};
     // A history drawn before the cell's text: lanes, a dot, labels (an empty one: nothing).
     std::function<CellGraph(size_t row, size_t col)> cell_graph{};
+    // What is painted behind a cell's text, over the row's own colour: one that lets it show (a low alpha) reads
+    // on a light and on a dark look.
+    std::function<std::optional<Color>(size_t row, size_t col)> cell_fill{};
+    // What the pointer resting on the cell says; empty: its text when it is cut.
+    std::function<std::string(size_t row, size_t col)> cell_tooltip{};
     // The values an editable cell takes (empty: free text). Editing such a cell opens a drop-down
     // list of them, the current text highlighted; picking one goes through set_cell.
     std::function<std::vector<std::string>(size_t row, size_t col)> cell_choices{};
@@ -139,6 +144,22 @@ std::function<CellGraph(size_t, size_t)> column_cell_graph(T& data) {
 }
 
 template <ColumnStorage T>
+std::function<std::optional<Color>(size_t, size_t)> column_cell_fill(T& data) {
+    if constexpr (requires(size_t r) { { data.cell_fill(r, r) } -> std::convertible_to<std::optional<Color>>; })
+        return [d = &data](size_t r, size_t c) -> std::optional<Color> { return d->cell_fill(r, c); };
+    else
+        return {};
+}
+
+template <ColumnStorage T>
+std::function<std::string(size_t, size_t)> column_cell_tooltip(T& data) {
+    if constexpr (requires(size_t r) { { data.cell_tooltip(r, r) } -> std::convertible_to<std::string>; })
+        return [d = &data](size_t r, size_t c) -> std::string { return d->cell_tooltip(r, c); };
+    else
+        return {};
+}
+
+template <ColumnStorage T>
 std::function<std::vector<std::string>(size_t, size_t)> column_cell_choices(T& data) {
     if constexpr (requires(size_t r) { { data.cell_choices(r, r) } -> std::convertible_to<std::vector<std::string>>; })
         return [d = &data](size_t r, size_t c) -> std::vector<std::string> { return d->cell_choices(r, c); };
@@ -162,6 +183,8 @@ TableSource wrap_column_storage(T& data) {
         .cell_check = column_cell_check(data),
         .cell_image = column_cell_image(data),
         .cell_graph = column_cell_graph(data),
+        .cell_fill = column_cell_fill(data),
+        .cell_tooltip = column_cell_tooltip(data),
         .cell_choices = column_cell_choices(data),
         .align_right = column_align_right_of(data),
         .column_width = column_width_of(data),

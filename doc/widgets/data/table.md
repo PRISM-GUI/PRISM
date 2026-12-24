@@ -64,6 +64,8 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `std::optional<bool> cell_check(row, col)` | a checkbox in the cell; a click hands `set_cell` `"true"` or `"false"` |
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
 | `ui::CellGraph cell_graph(row, col)` | a history before the cell's text: lanes, a dot and labels, see [below](#a-history-in-a-column) |
+| `std::optional<Color> cell_fill(row, col)` | a colour behind the cell's text; with a low alpha it reads on a light and on a dark look |
+| `std::string cell_tooltip(row, col)` | what the pointer resting on the cell says; empty: its text when it is cut |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
 | `float column_width(col)` | the column's width in pixels until its edge is dragged; the least width of the column that takes the rest; 0 leaves it to the table |
 | `bool align_right(col)` | the column's text and title end at its right edge, so the digits of numbers line up |
