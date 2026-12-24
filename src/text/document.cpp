@@ -674,6 +674,11 @@ void Document::jump_to(Range target) {
     marks_changed_.emit();   // the caret may have been there already: the light is drawn all the same
 }
 
+void Document::focus() {
+    if (const auto* host = find_host()) focus_requested_.emit(host);
+    else focus_wanted_ = true;
+}
+
 CaretHost* Document::find_host() const {
     if (active_host_) return active_host_;
     return caret_hosts_.empty() ? nullptr : caret_hosts_.front();
@@ -683,14 +688,14 @@ void Document::open_find(std::optional<std::string> query, bool replace) {
     auto* host = find_host();
     if (!host) return;
     host->open_find(std::move(query), replace);
-    find_requested_.emit(host);
+    focus_requested_.emit(host);
 }
 
 void Document::step_find(int direction) {
     auto* host = find_host();
     if (!host) return;
     host->step_find(direction);
-    find_requested_.emit(host);
+    focus_requested_.emit(host);
 }
 
 void Document::close_find() {

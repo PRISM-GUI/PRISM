@@ -404,9 +404,13 @@ public:
     void close_find();
     // What a menu's "Toggle Comment" or "Move Line Up" does: edits the lines selected in the view last used.
     void edit_lines(LineEdit what);
-    // Fires after open_find or step_find reached a view, with the editor that holds the bar: its node
-    // draws again and takes the keyboard, so typing goes to the bar.
-    core::SenderHub<const CaretHost*>& on_find_request() { return find_requested_; }
+    // Gives the keyboard to the view last used, so that typing goes to the text: for a file just opened, or a
+    // place gone to. Waits for a view as set_caret does.
+    void focus();
+    [[nodiscard]] bool take_focus_wanted() { return std::exchange(focus_wanted_, false); }
+    // Fires after focus, open_find or step_find reached a view, with its editor: its node draws again and
+    // takes the keyboard.
+    core::SenderHub<const CaretHost*>& on_focus_request() { return focus_requested_; }
     void note_active(CaretHost* host) { active_host_ = host; }
     // The find bar an editor had when it went, kept when no other editor shows the document: a view
     // built again (the tabs of a list, a section opened again) makes a new editor, which takes it.
@@ -541,7 +545,8 @@ private:
     };
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
-    core::SenderHub<const CaretHost*> find_requested_;
+    core::SenderHub<const CaretHost*> focus_requested_;
+    bool focus_wanted_ = false;   // before any view
     FindMemory find_memory_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;

@@ -42,3 +42,35 @@ def test_a_document_says_whether_brackets_are_closed():
         m.doc.set_close_pairs(False)
         app.type_text("[")
         app.wait_until(lambda: m.doc.text.endswith("c = 3([)"), timeout=5)
+
+
+class Two(Model):
+    query = prism.text_field("")
+    second = prism.field(False)
+    a = prism.document("a")
+    b = prism.document("b")
+
+    def view(self, vb):
+        vb.vstack(
+            lambda: (
+                vb.widget(self.query),
+                vb.code_editor(self.a, "python", rows=5),
+                vb.visible_if(self.second, lambda: vb.code_editor(self.b, "python", rows=5)),
+            )
+        )
+
+
+def test_focus_gives_the_keyboard_to_the_editor_even_one_shown_just_now():
+    m = Two()
+    with prism.headless(m) as app:
+        m.query.focus()
+        app.type_text("q")
+        app.wait_until(lambda: m.query.value == "q", timeout=5)
+        m.a.focus()
+        app.type_text("1")
+        app.wait_until(lambda: "1" in m.a.text, timeout=5)
+        m.second.value = True
+        m.b.focus()
+        app.type_text("2")
+        app.wait_until(lambda: "2" in m.b.text, timeout=5)
+        assert m.query.value == "q" and "2" not in m.a.text

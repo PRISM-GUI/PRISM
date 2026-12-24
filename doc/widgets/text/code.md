@@ -80,6 +80,8 @@ completion list then updates, and the hover is asked again. `doc.caret()` and
 `doc.set_caret(...)` move every editor showing the document, and `doc.on_caret()` reports each
 move.
 
+`doc.focus()` gives the keyboard to the editor: call it when the user opens a file, or they must click before typing.
+
 `doc.jump_to(range)` is for a place the user asked for: a definition, a search hit, an error. It selects the
 range, brings its line to the middle of the view (a line already near the middle stays where it is) and
 lights it for about a second. `set_caret` only scrolls as far as needed, as typing does.

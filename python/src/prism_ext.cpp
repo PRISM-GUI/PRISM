@@ -636,6 +636,10 @@ static void bind_plot(nb::module_& m) {
              "showing this document brings its line to the middle, unless it is near it already, and "
              "lights it for a moment. `end`, a (block, byte): the text up to there is selected. "
              "Any thread: posted to the logic thread.")
+        .def("focus", &BoundDocument::focus,
+             "Give the keyboard to the editor showing this document that was last used, so that typing "
+             "goes to the text: for a file just opened. Before an editor shows it, the first one takes it. "
+             "Any thread: posted to the logic thread.")
         .def("observe_caret", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
         }, nb::arg("callback"),

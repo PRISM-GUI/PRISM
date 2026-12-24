@@ -523,6 +523,10 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, width, tabs] { d->set_indent({.width = width, .tabs = tabs}); });
     }
+    void focus() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->focus(); });
+    }
     void set_close_pairs(bool on) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, on] { d->set_close_pairs(on); });

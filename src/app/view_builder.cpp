@@ -453,7 +453,7 @@ std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc
         links->push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
-        links->push_back(doc.on_find_request().connect([dirty](const text::CaretHost*) { dirty(); }));
+        links->push_back(doc.on_focus_request().connect([dirty](const text::CaretHost*) { dirty(); }));
         return Connection{std::make_shared<std::function<void()>>([links] {
             for (auto& l : *links) l.disconnect();
         })};
@@ -531,7 +531,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
     n.layout_kind = LayoutKind::Canvas;
     n.on_change = text_wakeup(doc);
     n.on_focus_request = [&doc, host = editor.get()](std::function<void()> focus) {
-        return doc.on_find_request().connect([focus, host](const text::CaretHost* asked) {
+        if (doc.take_focus_wanted()) focus();
+        return doc.on_focus_request().connect([focus, host](const text::CaretHost* asked) {
             if (asked == host) focus();
         });
     };
