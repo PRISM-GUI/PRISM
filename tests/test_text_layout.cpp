@@ -279,3 +279,15 @@ TEST_CASE("a centred block's lines each stand in the middle") {
     CHECK(out.lines[0].runs[0].x == 10.f);
     CHECK(out.lines[1].runs[0].x == 20.f);
 }
+
+TEST_CASE("a page's first and second level headings stand on a line, and what follows keeps clear of it") {
+    const auto heading = [](int level, int inside = 0) {
+        return layout_block(Block{.text = "Title", .kind = BlockKind::heading, .level = level, .inside = inside}, {}, prose(500));
+    };
+    CHECK(heading(1).header_rule);
+    CHECK(heading(2).header_rule);
+    CHECK(heading(2).after > 0.f);
+    CHECK_FALSE(heading(3).header_rule);
+    CHECK(heading(3).after == 0.f);
+    CHECK_FALSE(heading(1, 1).header_rule);   // in a list
+}

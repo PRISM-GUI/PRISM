@@ -209,6 +209,11 @@ float left_when_centred(const Block& b, const std::vector<Piece>& pieces, std::s
     return std::max(0.f, 0.5f * (avail - measure(b, pieces, from, trim_spaces(b.text, from, to), st)));
 }
 
+// As on GitHub: a page's two highest headings stand on a line; not one in a list or a quote.
+bool has_rule(const Block& b, const LayoutStyle& st) {
+    return prose(st) && b.kind == BlockKind::heading && b.level <= 2 && b.inside == 0;
+}
+
 // The margin and marker a block's kind gives it, and the space above and below it.
 void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above, float& below) {
     const auto& t = theme_of(st);
@@ -219,7 +224,11 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
         return st.width > 0.f ? std::min(wanted, 0.5f * st.width) : wanted;
     };
     switch (b.kind) {
-    case BlockKind::heading: above = 0.6f * em; below = 0.3f * em; break;
+    case BlockKind::heading:
+        above = 0.6f * em;
+        below = 0.3f * em;
+        out.header_rule = has_rule(b, st);
+        break;
     case BlockKind::quote: out.indent = 1.2f * em; out.quote_bar = true; break;
     case BlockKind::bullet:
     case BlockKind::ordered: 
@@ -308,7 +317,7 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     BlockLayout out;
     float above = 0.f, below = 0.f;
     frame(out, block, st, above, below);
-    if (block.space_after && !block.loose) out.after = space_between(st);
+    if ((block.space_after && !block.loose) || has_rule(block, st)) out.after = space_between(st);
     auto pieces = pieces_of(block, computed, st);
     if (block.kind == BlockKind::table_row) {
         layout_row(out, block, pieces, st, above);

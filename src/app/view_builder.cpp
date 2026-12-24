@@ -709,8 +709,9 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
                        built_shown, key](Node& target) {
         *built_shown = shown.get();
         ViewBuilder vb{tree, target};
-        // The button row lies over the editor's top, left of its minimap.
-        vb.layers([] { return std::vector<Rect>{Rect{Point{X{0}, Y{0}}, Size{Width{1e6f}, Height{34.f}}}}; }, [&] {
+        // The button lies over the editor's top, left of its minimap; the preview begins under it.
+        static constexpr float button_row = 34.f;
+        vb.layers([] { return std::vector<Rect>{Rect{Point{X{0}, Y{0}}, Size{Width{1e6f}, Height{button_row}}}}; }, [&] {
             vb.hstack([&] {
                 vb.keep_as(key, [&] {
                     auto editor = vb.code_editor(doc, lang);
@@ -722,7 +723,10 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
                 if (shown.get()) {
                     vb.handle();
                     vb.previewed_ = state->scroll;
-                    vb.vstack([&] { preview(vb); });
+                    vb.vstack([&] {
+                        vb.gap(button_row);
+                        preview(vb);
+                    });
                     vb.previewed_.reset();
                 }
             });

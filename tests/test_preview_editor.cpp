@@ -80,6 +80,7 @@ TEST_CASE("the preview shows beside the editor; the corner button hides it and s
     REQUIRE(preview);
     REQUIRE(button);
     CHECK(preview->origin.x.raw() > editor->origin.x.raw());   // beside it, on the right
+    CHECK(preview->origin.y.raw() >= button->origin.y.raw() + button->extent.h.raw());   // the button covers none of it
 
     route_event(tree, snap.get(), MouseButton{button->center(), buttons::left, true});
     route_event(tree, snap.get(), MouseButton{button->center(), buttons::left, false});
