@@ -48,6 +48,17 @@ def test_hover_tells_each_span_once_and_none_when_the_pointer_leaves(board):
     assert [s and s.label for s in seen] == ["load", None]
 
 
+def test_a_span_has_its_own_colour_and_tooltip(board):
+    board.plot.set_spans([0], [10], labels=["load"], colors=["#ff0000"], tips=["a tile"])
+    assert "a tile" in prism._hover_at(board, MIDDLE, row(0))
+    board.plot.set_spans([0], [10], labels=["load"], colors="#ff0000")
+    assert "load — 10 s" in prism._hover_at(board, MIDDLE, row(0))
+    with pytest.raises(ValueError, match="colors has 2 values and starts has 1"):
+        board.plot.set_spans([0], [10], colors=["#ff0000", None])
+    with pytest.raises(ValueError, match="tips has 0 values and starts has 1"):
+        board.plot.set_spans([0], [10], tips=[])
+
+
 def test_spans_take_any_sequence_of_numbers(board):
     board.plot.set_spans(array.array("d", [0.0]), (1.0,), lanes=range(1), labels=("x",))
     assert "x" in prism._texts(board)
@@ -412,6 +423,19 @@ def test_the_x_range_is_read_set_and_told(board):
     assert board.plot.x_range == (0.0, 40.0)
     with pytest.raises(ValueError, match="range"):
         board.plot.x_range = (20, 10)
+
+
+def test_the_y_range_is_read_and_set_rows_going_down_from_0(board):
+    board.plot.set_spans([0, 0, 0], [10, 10, 10], lanes=[0, 1, 2], row_height=0)
+    assert board.plot.y_range == (-3.0, 0.0)
+    board.plot.y_range = (-3, -2)
+    assert board.plot.y_range == (-3.0, -2.0) and board.plot.x_range == (0.0, 10.0)
+    hits = []
+    board.plot.observe_click(hits.append)
+    prism._click_at(board, MIDDLE, 120)   # the one row left fills the plot
+    assert hits[0].lane == 2
+    board.plot.y_range = None
+    assert board.plot.y_range == (-3.0, 0.0)
 
 
 @pytest.mark.parametrize(

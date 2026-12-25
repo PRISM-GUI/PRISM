@@ -413,7 +413,7 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 |---|---|---|
 | `set_flame_graph(stacks, *, unit="", roots="top", row_height=20)` | Where time or memory went. `stacks` is folded text (`"main;load;read 12"` a line), `{("main", "load"): 12}` or a list of `(frames, weight)`. | `FrameHit`: `name`, `path`, `total`, `own`, `share` |
 | `set_timeline(tracks, *, unit="s", row_height=20)` | `{"main": [(start, end, label), ...], ...}`, or a list of `(name, intervals)`. | `IntervalHit`: `track`, `track_index`, `index`, `start`, `end`, `label` |
-| `set_spans(starts, ends, *, lanes=None, labels=None, lane_names=None, unit="s", row_height=20)` | Rectangles in rows you choose. | `SpanHit`: `index`, `start`, `end`, `lane`, `label` |
+| `set_spans(starts, ends, *, lanes=None, labels=None, lane_names=None, colors=None, tips=None, unit="s", row_height=20)` | Rectangles in rows you choose, each with a colour and a tooltip of its own if you give them. | `SpanHit`: `index`, `start`, `end`, `lane`, `label` |
 | `set_bars(names, values, *, colors=None, horizontal=False, unit="")` | A bar for each name. The tooltip gives the whole name. `horizontal=True` makes a list to scroll, for long names. | `BarHit`: `index`, `name`, `value` |
 | `set_histogram(samples, *, bins=None, range=None, unit="")` | How many samples fall in each interval. | `BarHit`, with `start` and `end` |
 | `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. `scale="log10"` colours by the logarithm and writes powers of ten; `"log"` writes dB, `"db"` for values that are dB already. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
@@ -423,6 +423,7 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | Member | What it does |
 |---|---|
 | `x_range`, `observe_x_range(cb)` | The x shown now, `(low, high)`; set it to zoom there, `None` to show everything. `cb(low, high)` when it changes, by the user or the app. |
+| `y_range` | The y shown now, `(low, high)`, as `x_range`. The rows of `set_spans()` go down from 0: row 2 is from -3 to -2. |
 | `link(*others)` | These plots, one below the other, show the same x with the same margins: a zoom of one is a zoom of all. `link()` alone takes the plot out. |
 | `cursors`, `observe_cursors(cb)` | The two cursors of a waves graph, `(first, second)`, each a time or `None`; `cb(first, second)` when one moves. |
 | `picked_row` | The row last clicked in a waves graph, or `None`; set it to pick another. |

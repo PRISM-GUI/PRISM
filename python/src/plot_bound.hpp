@@ -86,8 +86,8 @@ inline void set_log10_axes(const PlotOps& h, bool x, bool y) {
 }
 
 inline void set_spans(const PlotOps& h, nb::object starts, nb::object ends, nb::object lanes, nb::object labels,
-                      nb::object lane_names, const std::string& unit, double row_height) {
-    h.post([data = spans_of(starts, ends, lanes, labels), style = span_style(unit), rows = row_height_of(row_height),
+                      nb::object lane_names, nb::object colors, nb::object tips, const std::string& unit, double row_height) {
+    h.post([data = spans_of(starts, ends, lanes, labels, colors, tips), style = span_style(unit), rows = row_height_of(row_height),
             names = lane_names.is_none() ? std::vector<std::string>{} : texts_of(lane_names, "lane_names")](PyPlot& p) {
         p.show(PyPlot::Graph::Spans, true, [&](PyPlot& plot) {
             plot.lane_height = rows;
@@ -166,6 +166,14 @@ inline void set_x_range(const PlotOps& h, nb::handle range) {
     h.post([ends](PyPlot& p) {
         if (ends) p.set_visible_x(ends->first, ends->second);
         else p.fit_x();
+    });
+}
+
+inline void set_y_range(const PlotOps& h, nb::handle range) {
+    const auto ends = range_of(range);
+    h.post([ends](PyPlot& p) {
+        if (ends) p.set_visible_y(ends->first, ends->second);
+        else p.fit_y();
     });
 }
 
@@ -272,6 +280,14 @@ void bind_axes(nb::class_<H>& c) {
          }, [](const H& h, nb::object range) { set_x_range(h, range); }, nb::for_setter(nb::arg("range").none()),
              "(low, high): what the x axis shows, the user's zoom included (dispatched read). Set it to zoom there; "
              "None shows the whole width and follows the data again.")
+        .def_prop_rw("y_range", [](const H& h) {
+             return h.template read<std::pair<double, double>>([](PyPlot& p) {
+                 const auto shown = p.visible_y();
+                 return std::pair{shown.min, shown.max};
+             });
+         }, [](const H& h, nb::object range) { set_y_range(h, range); }, nb::for_setter(nb::arg("range").none()),
+             "(low, high): what the y axis shows, as x_range for the x. The rows of set_spans() go down from 0: row 2 is "
+             "from -3 to -2.")
         .def("link", [](const H& h, nb::args others) { link_plots(h, others); },
              "link(*others): these plots, placed one below the other, show the same x: a zoom of one is a zoom of all, "
              "they start with the x of all their data, and their margins are the same, so that their axes line up. "
@@ -312,14 +328,17 @@ void bind_axes(nb::class_<H>& c) {
 template <typename H>
 void bind_graphs(nb::class_<H>& c) {
     c.def("set_spans", [](const H& h, nb::object starts, nb::object ends, nb::object lanes, nb::object labels,
-                          nb::object lane_names, std::string unit, double row_height) {
-             set_spans(h, starts, ends, lanes, labels, lane_names, unit, row_height);
+                          nb::object lane_names, nb::object colors, nb::object tips, std::string unit, double row_height) {
+             set_spans(h, starts, ends, lanes, labels, lane_names, colors, tips, unit, row_height);
          }, nb::arg("starts"), nb::arg("ends"), nb::kw_only(), nb::arg("lanes") = nb::none(), nb::arg("labels") = nb::none(),
-         nb::arg("lane_names") = nb::none(), nb::arg("unit") = "s", nb::arg("row_height") = 20.0,
+         nb::arg("lane_names") = nb::none(), nb::arg("colors") = nb::none(), nb::arg("tips") = nb::none(),
+         nb::arg("unit") = "s", nb::arg("row_height") = 20.0,
          "Show rectangles from starts[i] to ends[i], in row lanes[i] (0 is the top one; None: all in "
          "row 0), named labels[i]. Lists or numpy arrays of one length. lane_names names the rows. "
          "unit prints the durations: 's' as '4 ms', another as '12 MB'. row_height is in pixels, 0 "
-         "stretches the rows to the plot. Replaces the graph shown before. A click gives a SpanHit.")
+         "stretches the rows to the plot. colors: '#rrggbb' for all, or a list with one (or None) for each; "
+         "None: one by the label. tips are what the tooltips say, in place of the name and the duration. "
+         "Replaces the graph shown before. A click gives a SpanHit.")
         .def("set_timeline", [](const H& h, nb::object tracks, std::string unit, double row_height) {
              set_timeline(h, tracks, unit, row_height);
          }, nb::arg("tracks"), nb::kw_only(), nb::arg("unit") = "s", nb::arg("row_height") = 20.0,

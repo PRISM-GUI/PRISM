@@ -40,18 +40,33 @@ inline std::vector<int> lanes_of(nb::handle lanes, std::size_t count) {
     return out;
 }
 
-inline prism::plot::SpanData spans_of(nb::handle starts_in, nb::handle ends_in, nb::handle lanes_in, nb::handle labels_in) {
+// One colour for all, one (or None) for each, or None for the theme's.
+inline std::vector<std::optional<Color>> colors_of(nb::handle h, const char* others, std::size_t count) {
+    if (h.is_none()) return std::vector<std::optional<Color>>(count);
+    if (nb::isinstance<nb::str>(h)) return std::vector<std::optional<Color>>(count, hex_color(nb::cast<std::string>(h)));
+    std::vector<std::optional<Color>> out;
+    for (const nb::object& item : items_of(h, "colors"))
+        out.push_back(item.is_none() ? std::nullopt : std::optional{hex_color(text_of(item, fmt::format("colors[{}]", out.size())))});
+    check_same_length("colors", out.size(), others, count);
+    return out;
+}
+
+inline prism::plot::SpanData spans_of(nb::handle starts_in, nb::handle ends_in, nb::handle lanes_in, nb::handle labels_in,
+                                       nb::handle colors_in, nb::handle tips_in) {
     const auto starts = numbers_of<double>(starts_in, "starts");
     const auto ends = numbers_of<double>(ends_in, "ends");
     check_same_length("starts", starts.size(), "ends", ends.size());
     const auto lanes = lanes_of(lanes_in, starts.size());
     auto labels = labels_in.is_none() ? std::vector<std::string>(starts.size()) : texts_of(labels_in, "labels");
     check_same_length("labels", labels.size(), "starts", starts.size());
+    const auto colors = colors_of(colors_in, "starts", starts.size());
+    auto tips = tips_in.is_none() ? std::vector<std::string>(starts.size()) : texts_of(tips_in, "tips");
+    check_same_length("tips", tips.size(), "starts", starts.size());
     std::vector<prism::plot::Span> spans;
     spans.reserve(starts.size());
     for (std::size_t i = 0; i < starts.size(); ++i) {
         check_interval(starts[i], ends[i], fmt::format("span {}", i));
-        spans.push_back({starts[i], ends[i], lanes[i], std::move(labels[i])});
+        spans.push_back({starts[i], ends[i], lanes[i], std::move(labels[i]), std::move(tips[i]), colors[i]});
     }
     return prism::plot::SpanData{std::move(spans)};
 }
@@ -199,22 +214,11 @@ inline prism::plot::GridStyle grid_style_of(const std::string& colors, const std
     return style;
 }
 
-// One colour for all the bars, one (or None) for each, or None for the theme's.
-inline std::vector<std::optional<Color>> bar_colors_of(nb::handle h, std::size_t count) {
-    if (h.is_none()) return std::vector<std::optional<Color>>(count);
-    if (nb::isinstance<nb::str>(h)) return std::vector<std::optional<Color>>(count, hex_color(nb::cast<std::string>(h)));
-    std::vector<std::optional<Color>> out;
-    for (const nb::object& item : items_of(h, "colors"))
-        out.push_back(item.is_none() ? std::nullopt : std::optional{hex_color(text_of(item, fmt::format("colors[{}]", out.size())))});
-    check_same_length("colors", out.size(), "names", count);
-    return out;
-}
-
 inline prism::plot::BarData bars_of(nb::handle names_in, nb::handle values_in, nb::handle colors_in) {
     auto names = texts_of(names_in, "names");
     const auto values = numbers_of<double>(values_in, "values");
     check_same_length("names", names.size(), "values", values.size());
-    const auto colors = bar_colors_of(colors_in, names.size());
+    const auto colors = colors_of(colors_in, "names", names.size());
     std::vector<prism::plot::Bar> bars;
     bars.reserve(names.size());
     for (std::size_t i = 0; i < names.size(); ++i)

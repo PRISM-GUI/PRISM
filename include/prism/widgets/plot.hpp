@@ -917,6 +917,18 @@ struct PlotModel : KindLayer {
         v.scale_x = 1.0;
         view.set(v);
     }
+    // The same for y.
+    AxisRange visible_y()
+    {
+        const auto r = ranges(false);
+        const ViewTransform v = view.get();
+        return PlotMapping::apply_view(r.y, v.offset_y, v.scale_y);
+    }
+    void fit_y() { show_y(AxisRange{}); }
+    void set_visible_y(double low, double high)
+    {
+        if (std::isfinite(high - low) && high > low) show_y(AxisRange{low, high, false});
+    }
 
     void notify()
     {
@@ -986,6 +998,15 @@ struct PlotModel : KindLayer {
     }
 
   private:
+    void show_y(const AxisRange& range)
+    {
+        y_range.set(range);
+        ViewTransform v = view.get();
+        v.offset_y = 0.0;
+        v.scale_y = 1.0;
+        view.set(v);
+    }
+
     ResolvedRanges ranges(bool count_frame)
     {
         auto r = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), count_frame);

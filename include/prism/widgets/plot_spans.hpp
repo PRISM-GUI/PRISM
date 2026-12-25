@@ -25,6 +25,8 @@ struct Span {
     double end = 0.0;
     int lane = 0;
     std::string label;
+    std::string tip{};            // what the tooltip says; empty: the label and the duration
+    std::optional<Color> color{};   // none: one of the theme's, by the label
     bool operator==(const Span&) const = default;
 };
 
@@ -144,6 +146,8 @@ std::string fit_label(const TextMeasurer* m, std::string_view label, Width max_w
 // FNV-1a: the same label gets the same hash, so the same color, on every run and platform.
 std::uint32_t label_hash(std::string_view label);
 Color span_color(const Theme& t, std::uint32_t label_hash);
+// Span i's own colour, else the one its label gives it.
+Color span_color(const Theme& t, const SpanData& data, std::size_t i);
 // Dark text on a light fill, light text on a dark one.
 Color text_color_on(Color fill);
 

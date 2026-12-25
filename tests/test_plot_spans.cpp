@@ -335,6 +335,14 @@ TEST_CASE("si_duration: SI prefixes, unit chosen after rounding")
     CHECK(si_duration(-0.004) == "-4 ms");
 }
 
+TEST_CASE("a span has its own colour, or the one its label gives")
+{
+    const Color own = Color::rgba(1, 2, 3);
+    const SpanData data{std::vector{Span{0.0, 1.0, 0, "a", "", own}, Span{1.0, 2.0, 0, "a"}}};
+    CHECK(span_color(Theme{}, data, 0) == own);
+    CHECK(span_color(Theme{}, data, 1) == span_color(Theme{}, label_hash("a")));
+}
+
 TEST_CASE("GraphKind over spans: fit, describe")
 {
     GraphKind kind{SpanKind{SpanData{std::vector<Span>{{2.0, 6.0, 0, "a"}, {1.0, 3.0, 2, "b"}}}, {}}};
@@ -346,6 +354,7 @@ TEST_CASE("GraphKind over spans: fit, describe")
     CHECK(fit->y.max == 3.0);
     CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, "parse"}}) == "parse — 4 ms");
     CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, ""}}) == "4 ms");
+    CHECK(kind.describe(SpanHit{.span = Span{0.0, 0.004, 0, "parse", "a tile"}}) == "a tile");
 
     GraphKind empty{SpanKind{}};
     CHECK_FALSE(empty.fit().has_value());

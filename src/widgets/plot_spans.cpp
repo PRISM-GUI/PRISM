@@ -247,6 +247,11 @@ Color span_color(const Theme& t, std::uint32_t hash)
     return fade > 0.f ? ui::mix(hue, t.canvas_bg, fade) : hue;
 }
 
+Color span_color(const Theme& t, const SpanData& data, std::size_t i)
+{
+    return data.span(i).color.value_or(span_color(t, data.label_hash(i)));
+}
+
 Color text_color_on(Color fill)
 {
     const float luma = 0.299f * fill.r + 0.587f * fill.g + 0.114f * fill.b;
@@ -328,7 +333,7 @@ void draw_lane(DrawList& dl, const PlotMapping& map, const SpanXScale& xs, const
     merge_lane(kind.data, visible_spans(kind.data, lane, map.x_range.min, map.x_range.max), xs, blocks);
     for (const SpanBlock& b : blocks) {
         const bool single = b.count == 1;
-        const Color fill = single ? span_color(t, kind.data.label_hash(b.first)) : merged_block_color(t);
+        const Color fill = single ? span_color(t, kind.data, b.first) : merged_block_color(t);
         const float width = (b.right - b.left).raw();
         dl.filled_rect(Rect{Point{b.left, rows.top}, Size{Width{width > span_gap_min_width ? width - 1.f : width}, rows.height()}}, fill);
         if (single && kind.style.labels)
@@ -385,6 +390,7 @@ std::string SpanKind::describe(const KindHit& hit) const
     if (!span_hit) return {};
     const SpanHit& h = *span_hit;
     if (h.merged > 1) return fmt::format("{} spans", h.merged);
+    if (!h.span.tip.empty()) return h.span.tip;
     const double duration = h.span.end - h.span.start;
     std::string text = style.duration_format ? style.duration_format(duration) : si_duration(duration);
     if (h.span.label.empty()) return text;
