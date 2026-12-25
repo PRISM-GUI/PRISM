@@ -154,6 +154,9 @@ public:
     // (backends::mono_fonts() lists the installed ones), or "" for the one the app started with. What it lacks comes from
     // that one. False, and nothing changes, when the file is no font. Logic thread.
     bool set_mono_font(const std::string& path);
+    // Told each new theme, once the windows have it: the app's choice, or the OS's while it is followed
+    // (theme.is_dark() says which kind). For colours the app draws itself. Logic thread.
+    void on_theme_change(std::function<void(const Theme&)> fn) { theme_change_ = std::move(fn); }
     [[nodiscard]] bool system_prefers_dark() const { return system_dark_; }
     [[nodiscard]] const Theme& theme() const { return theme_; }   // the windows' current one
 
@@ -299,6 +302,7 @@ private:
     scheduler_type sched_;
     std::function<void(const FileDrop&)> file_drop_;
     std::function<bool()> may_close_;
+    std::function<void(const Theme&)> theme_change_;
     std::function<void(const InputEvent&)> input_injector_;
     bool follow_system_theme_ = false;
     // What a widget asked a window to show (WidgetTree::request_window), as that window's model.

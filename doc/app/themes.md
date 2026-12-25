@@ -152,7 +152,15 @@ A logo or a photo keeps its own colors: load it without `symbolic`.
 prism.set_theme("light")    # or "dark", "system", "classic_dark", "classic_light"
 ```
 
-It may be called from any thread while an app runs.
+It may be called from any thread while an app runs. `prism.theme()` says what the windows show now,
+`"light"` or `"dark"`, also while they follow the system; `prism.on_theme_change(callback)` tells the
+app when that changes, to draw its own pictures again:
+
+```python
+prism.on_theme_change(lambda name: chart.redraw(dark=name == "dark"))
+```
+
+In C++, `ctx.on_theme_change(fn)` gives `fn` each new theme.
 
 ## Pitfalls
 

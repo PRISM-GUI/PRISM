@@ -2293,17 +2293,36 @@ static void bind_app(nb::module_& m) {
             return g_ctx ? g_ctx->zoom() : 1.f;
         });
     }, "Test-only: the running app's zoom.");
-    m.def("_theme", []() -> std::string {
+    m.def("theme", []() -> std::string {
         return dispatch_sync_read<std::string>([] {
             AppContext* ctx = nullptr;
             {
                 std::lock_guard<std::mutex> lk(g_handle_mutex);
                 ctx = g_ctx;
             }
-            if (!ctx) return std::string{};
-            return ctx->theme().canvas_bg == light_theme().canvas_bg ? std::string{"light"} : std::string{"dark"};
+            return std::string{theme_kind(ctx ? ctx->theme() : Theme{})};
         });
-    }, "Test-only: the running app's theme, 'light' or 'dark'.");
+    }, "Any thread: 'light' or 'dark', what the windows really show, whoever chose it: the app, or the OS "
+       "while set_theme('system') follows it. 'dark', the look an app starts with, when none runs.");
+    m.def("on_theme_change", [](nb::object fn) {
+        auto holder = fn.is_none() ? nullptr : std::make_shared<PyHolder>(std::move(fn));
+        std::lock_guard<std::mutex> lk(g_theme_change_mutex);
+        g_theme_change.swap(holder);
+    }, nb::arg("callback").none(),
+       "callback(name) runs on the logic thread when the windows turn 'light' or 'dark', by set_theme() or because "
+       "the OS changed while it is followed: for pictures and colours the app makes itself. None removes it. Set it "
+       "before prism.run or while it runs.");
+    m.def("_simulate_system_theme", [](bool dark) {
+        wait_for_context("_simulate_system_theme");
+        (void)try_post_any_thread([dark] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->inject_input(prism::input::SystemTheme{dark});
+        });
+    }, nb::arg("dark"), "Test-only: the OS turns dark or light.");
     m.def("open_window", [](nb::object model, std::string title, int width, int height) {
         if (!nb::isinstance<PyModel>(model)) throw nb::type_error("open_window: needs a prism.Model");
         wait_for_context("prism.open_window");
@@ -2403,6 +2422,7 @@ static void bind_app(nb::module_& m) {
             });
             ctx.on_file_drop(&call_file_drop);
             ctx.on_close_request(&python_may_close);
+            ctx.on_theme_change(python_theme_change());
             handle_is_ready(ctx);
         };
         model_app(backend, window, model, setup);
@@ -2439,6 +2459,7 @@ static void bind_app(nb::module_& m) {
             });
             ctx.on_file_drop(&call_file_drop);
             ctx.on_close_request(&python_may_close);
+            ctx.on_theme_change(python_theme_change());
             handle_is_ready(ctx);
         };
         model_app(backend, window, model, setup);

@@ -211,6 +211,7 @@ void AppContext::apply_theme(const Theme& t) {
     asked_theme_ = t;
     theme_ = compact_ ? compact_spacing(t) : t;
     registry_->for_each([&](WindowId, WindowRegistry::Entry& e) { e.tree->set_theme(theme_); });
+    if (theme_change_) theme_change_(theme_);
 }
 
 void AppContext::set_compact(bool on) {

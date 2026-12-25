@@ -4841,11 +4841,56 @@ def test_set_theme_switches_a_running_app():
 
     with prism.headless(M()) as app:
         prism.set_theme("light")
-        app.wait_until(lambda: prism._theme() == "light", timeout=5)
+        app.wait_until(lambda: prism.theme() == "light", timeout=5)
         prism.set_theme("dark")
-        app.wait_until(lambda: prism._theme() == "dark", timeout=5)
+        app.wait_until(lambda: prism.theme() == "dark", timeout=5)
         prism.set_theme("system")  # the headless backend reports no preference: dark
-        app.wait_until(lambda: prism._theme() == "dark", timeout=5)
+        app.wait_until(lambda: prism.theme() == "dark", timeout=5)
+
+
+def test_an_app_chooses_its_layout_by_the_width_it_has():
+    class M(Model):
+        wide = prism.field(False)
+
+        def __init__(self):
+            super().__init__()
+            self.told = []
+
+        def on_width(self, width):
+            self.told.append(width)
+            self.wide.value = width > 100
+
+        def view(self, vb):
+            vb.measured(self.on_width, self.parts)
+
+        def parts(self):
+            pass
+
+    m = M()
+    with prism.headless(m) as app:
+        app.wait_until(lambda: m.wide.value, timeout=5)
+    assert len(m.told) == 1 and isinstance(m.told[0], int)
+
+
+def test_the_app_is_told_when_its_windows_turn_light_or_dark():
+    class M(Model):
+        x = prism.field(0)
+
+    told = []
+    assert prism.theme() == "dark"  # no app runs
+    prism.on_theme_change(told.append)
+    try:
+        with prism.headless(M()) as app:
+            prism.set_theme("system")
+            prism._simulate_system_theme(False)
+            app.wait_until(lambda: told == ["light"], timeout=5)
+            assert prism.theme() == "light"
+            prism.set_theme("classic_light")  # as light as before: nothing to tell
+            prism._simulate_system_theme(True)  # no longer followed
+            prism.set_theme("dark")
+            app.wait_until(lambda: told == ["light", "dark"], timeout=5)
+    finally:
+        prism.on_theme_change(None)
 
 
 def test_the_zoom_of_a_running_app():

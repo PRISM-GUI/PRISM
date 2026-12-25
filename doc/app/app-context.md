@@ -113,7 +113,8 @@ struct Clock {
 | `set_mono_font(path)` | The font of the code editors, logs, terminals and mono text areas of every window: a font file, or `""` for the one the app started with, which also draws what the file lacks. `backends::mono_fonts()` lists the fixed-width families installed and their files; call it from a worker thread. |
 | `follow_system_theme()` | Light or dark as the system is set, and when it changes. |
 | `system_prefers_dark()` | What the system asks for. |
-| `theme()` | The current theme. |
+| `theme()` | The current theme; `theme().is_dark()` says which kind it is. |
+| `on_theme_change(fn)` | `fn(theme)` each time the windows take a theme, chosen by the app or followed from the system. |
 | `remember_window_size(geometry)` | Keeps an `app::WindowGeometry` at the main window's size and place. `app::run` does it for you with settings. |
 
 ### The platform

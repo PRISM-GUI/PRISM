@@ -287,7 +287,12 @@ TEST_CASE("an app following the system theme turns light when the OS says so") {
     impl->events = {SystemTheme{false}};
     Backend backend{std::move(impl)};
     auto& window = backend.create_window({});
-    model_app(backend, window, model, [](AppContext& ctx) { ctx.follow_system_theme(); });
+    std::vector<bool> dark;
+    model_app(backend, window, model, [&](AppContext& ctx) {
+        ctx.on_theme_change([&](const ui::Theme& t) { dark.push_back(t.is_dark()); });
+        ctx.follow_system_theme();
+    });
+    CHECK(dark == std::vector<bool>{true, false});
     REQUIRE(b->last);
     CHECK(b->last->window.background == ui::light_theme().canvas_bg);
 }

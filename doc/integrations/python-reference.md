@@ -625,6 +625,8 @@ These need a running app; call them from any thread.
 | Function | What it does |
 |---|---|
 | `set_theme(name)` | `"light"`, `"dark"` or `"system"`. |
+| `theme()` | `"light"` or `"dark"`: what the windows really show, also when they follow the system. |
+| `on_theme_change(callback)` | `callback(name)` when the windows turn `"light"` or `"dark"`, by `set_theme` or with the system. For pictures and colours the app makes itself. `None` removes it. |
 | `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3 (1.25 is 25% larger). |
 | `set_mono_font(path)` | The font of the code editors, logs, terminals and mono text areas of every window: a font file, or `""` for the one the app started with. `ValueError` when the file is no font. |
 | `mono_fonts()` | The fixed-width families installed, `{name: file}`, to offer for it. Needs no running app; it opens every font file, so call it from a worker thread. |

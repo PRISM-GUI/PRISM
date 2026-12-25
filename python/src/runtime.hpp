@@ -62,6 +62,8 @@ static void call_file_drop(const prism::input::FileDrop& drop);
 static std::mutex g_close_request_mutex;
 static std::shared_ptr<struct PyHolder> g_close_request;
 static bool python_may_close();
+static std::mutex g_theme_change_mutex;
+static std::shared_ptr<struct PyHolder> g_theme_change;
 
 struct RunGuardReset {
     // Runs as run()/_run_headless() return, with the GIL held again: the windows are gone, so
@@ -432,6 +434,24 @@ static bool python_may_close() {
     try { return !fn->obj().is(nb::bool_(false)); }
     catch (...) { report_python_callback_error(); }
     return true;
+}
+
+static const char* theme_kind(const Theme& t) { return t.is_dark() ? "dark" : "light"; }
+
+// The callback of prism.on_theme_change, called when the windows turn light or dark, not for a theme of the same kind.
+static auto python_theme_change() {
+    return [dark = Theme{}.is_dark()](const Theme& t) mutable {
+        if (std::exchange(dark, t.is_dark()) == t.is_dark() || !Py_IsInitialized()) return;
+        std::shared_ptr<PyHolder> fn;
+        {
+            std::lock_guard<std::mutex> lk(g_theme_change_mutex);
+            fn = g_theme_change;
+        }
+        if (!fn) return;
+        nb::gil_scoped_acquire gil;
+        try { fn->obj(theme_kind(t)); }
+        catch (...) { report_python_callback_error(); }
+    };
 }
 
 static void call_file_drop(const prism::input::FileDrop& drop) {

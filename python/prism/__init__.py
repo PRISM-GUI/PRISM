@@ -98,7 +98,9 @@ from ._prism_ext import (
     mono_fonts,
     open_window,
     settings_dir,
-    _theme,
+    theme,
+    on_theme_change,
+    _simulate_system_theme,
     _zoom,
     on_close_request,
     on_file_drop,
@@ -294,6 +296,8 @@ __all__ = [
     "copy_text",
     "paste",
     "set_theme",
+    "theme",
+    "on_theme_change",
     "set_zoom",
     "set_mono_font",
     "mono_fonts",
@@ -479,7 +483,7 @@ def _atexit_clear():
     except Exception:
         pass
     # Kept by C++ globals, out of the collector's reach.
-    for take_back in (on_close_request, on_file_drop, on_error):
+    for take_back in (on_close_request, on_file_drop, on_theme_change, on_error):
         take_back(None)
     # run()/_run_headless() already disconnect the model they were given
     # (see _disconnect_model_observers there) before returning, so a Model
