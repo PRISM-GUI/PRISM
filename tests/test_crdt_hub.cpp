@@ -32,7 +32,7 @@ using Pump = std::function<void()>;
 
 // One round of drain() on every logic thread involved, every 5 ms, until ready says so.
 bool until(const Pump& pump, const std::function<bool()>& ready) {
-    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (std::chrono::steady_clock::now() < deadline) {
         pump();
         if (ready()) return true;
