@@ -130,7 +130,7 @@ Python threads talk to it:
 | `m.f.value` from any thread | The read asks the logic thread and waits for the answer. |
 | `m.f.add(n)` | An increment done on the logic thread: safe from many threads at once. |
 | `with prism.transaction():` | The writes inside reach the observers together, once. |
-| `prism.post(call)` | `call()` runs on the logic thread, after what your thread wrote before. From the logic thread, once what runs now is over. `False` when no app runs. |
+| `prism.post(call)` | `call()` runs on the logic thread, after what your thread wrote before. From the logic thread, once what runs now is over. The window shows its effects afterwards: a widget that `call` adds is not there yet for the next one. `False` when no app runs. |
 
 Never write `m.f.value += 1` from a worker: two threads can read the same old value. Use
 `m.f.add(1)`.
