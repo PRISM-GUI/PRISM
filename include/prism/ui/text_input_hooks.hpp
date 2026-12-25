@@ -4,12 +4,18 @@
 #include <prism/input/input_event.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace prism::ui {
+
+// When the keyboard was asked for: of those that waited for their widget, the last one asked for gets it.
+using FocusAsk = std::uint64_t;   // never 0
+using FocusCallback = std::function<void(FocusAsk)>;
+[[nodiscard]] FocusAsk next_focus_ask();
 
 // Extra keys an app can give to a text field or a text area. A handle holds the Field, not
 // the node its delegate edits, so the hooks are keyed by the field's address.
@@ -41,7 +47,7 @@ std::optional<std::size_t> placed_text_caret(const void* field, std::string_view
 // so typing replaces it. Asked before the widget exists (its panel is being opened), it is done
 // when the widget appears.
 void focus_text(const void* field);
-core::Connection on_text_focus(const void* field, std::function<void()> cb);
+core::Connection on_text_focus(const void* field, FocusCallback cb);
 
 // A picture pasted into the field, which can only hold text: the app keeps it. False, and nothing
 // happens, when no hook is registered.

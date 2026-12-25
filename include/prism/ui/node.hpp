@@ -3,6 +3,7 @@
 #include <prism/core/connection.hpp>
 #include <prism/ui/delegate.hpp>
 #include <prism/ui/frame.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 #include <prism/input/hit_test.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/render/scene_snapshot.hpp>
@@ -162,7 +163,7 @@ struct Node {
 
     // Type-erased subscription to the model asking for this leaf's keyboard focus (leaf nodes only):
     // the tree focuses the widget when it fires.
-    std::function<Connection(std::function<void()>)> on_focus_request;
+    std::function<Connection(FocusCallback)> on_focus_request;
 
     // Multiple dependencies for canvas nodes with depends_on()
     std::vector<std::function<Connection(std::function<void()>)>> dependencies;

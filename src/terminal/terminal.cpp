@@ -721,7 +721,9 @@ void Terminal::open_find() {
 void Terminal::view(app::ViewBuilder& vb) {
     auto& node = vb.canvas(*shown_).node_ref;
     node.on_change = subscribe(shown_->changed);
-    node.on_focus_request = subscribe(shown_->focus_asked);
+    node.on_focus_request = [shown = shown_](ui::FocusCallback focus) {
+        return shown->focus_asked.connect([focus = std::move(focus)] { focus(ui::next_focus_ask()); });
+    };
     node.build_widget = [self = shown_](ui::WidgetNode& wn) { self->make_widget(wn, self); };
 }
 

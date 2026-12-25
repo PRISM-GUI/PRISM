@@ -517,10 +517,10 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
     n.layout_kind = LayoutKind::Canvas;
     n.on_change = text_wakeup(doc);
     const bool page = editor->options().page;
-    if (!page) n.on_focus_request = [&doc, host = editor.get()](std::function<void()> focus) {
-        if (doc.take_focus_wanted()) focus();
-        return doc.on_focus_request().connect([focus, host](const text::CaretHost* asked) {
-            if (asked == host) focus();
+    if (!page) n.on_focus_request = [&doc, host = editor.get()](FocusCallback focus) {
+        if (const FocusAsk waited = doc.take_focus_wanted()) focus(waited);
+        return doc.on_focus_request().connect([&doc, focus, host](const text::CaretHost* asked) {
+            if (asked == host) focus(doc.focus_ask());
         });
     };
     n.build_widget = [&doc, editor, page](WidgetNode& wn) {

@@ -1,11 +1,11 @@
 #include <prism/ui/text_input_hooks.hpp>
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -39,7 +39,7 @@ struct ImageEntry {
 
 struct FocusEntry {
     std::uint64_t id = 0;
-    std::shared_ptr<const std::function<void()>> cb;
+    std::shared_ptr<const FocusCallback> cb;
 };
 
 struct PlacedCaret {
@@ -57,7 +57,7 @@ struct Registry {
     std::unordered_map<const void*, std::vector<CaretEntry>> carets;
     std::unordered_map<const void*, std::vector<ImageEntry>> images;
     std::unordered_map<const void*, std::vector<FocusEntry>> focuses;
-    std::unordered_set<const void*> focus_waits;   // asked while no widget showed the field
+    std::unordered_map<const void*, FocusAsk> focus_waits;   // asked while no widget showed the field
     std::unordered_map<const void*, PlacedCaret> placed;
 };
 
@@ -121,26 +121,32 @@ void text_caret_moved(const void* field, std::string_view text, std::size_t care
     for (const auto& e : copy) (*e.cb)(text, caret);
 }
 
+FocusAsk next_focus_ask() {
+    static std::atomic<FocusAsk> last{0};
+    return ++last;
+}
+
 void focus_text(const void* field) {
+    const FocusAsk ask = next_focus_ask();
     std::vector<FocusEntry> copy;
     {
         std::lock_guard<std::mutex> lock(registry().mutex);
         auto it = registry().focuses.find(field);
         if (it == registry().focuses.end()) {
-            registry().focus_waits.insert(field);
+            registry().focus_waits.insert_or_assign(field, ask);
             return;
         }
         copy = it->second;
     }
-    for (const auto& e : copy) (*e.cb)();
+    for (const auto& e : copy) (*e.cb)(ask);
 }
 
-core::Connection on_text_focus(const void* field, std::function<void()> cb) {
-    const bool waited = [&] {
+core::Connection on_text_focus(const void* field, FocusCallback cb) {
+    const auto waited = [&] {
         std::lock_guard<std::mutex> lock(registry().mutex);
-        return registry().focus_waits.erase(field) > 0;
+        return registry().focus_waits.extract(field);
     }();
-    if (waited) cb();
+    if (waited) cb(waited.mapped());
     return registered(field, registry().focuses, std::move(cb));
 }
 

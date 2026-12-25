@@ -406,8 +406,11 @@ public:
     void reveal_focused();
     // Each scroll area around `widget` moves as little as shows this part of it.
     void reveal(const WidgetNode& widget, DY from, Height tall);
-    // The model asks for widget `id`'s focus (ui::focus_text); a one-line field's text is selected.
-    void focus_asked(WidgetId id);
+    // The model asks for widget `id`'s focus (ui::focus_text); a one-line field's text is selected. An ask older
+    // than the last one that got it is late, unless nothing has the focus.
+    void focus_asked(WidgetId id, FocusAsk ask);
+    // The widgets kept under `key` (ViewBuilder::keep_as) are not shown again.
+    void drop_kept(const std::string& key) { parked_.erase(key); }
 
     // --- windows of the app's own, asked for by widgets (a dock's floating panels) ---
     // AppContext installs the opener; without one (tests, the browser) nothing opens.
@@ -648,7 +651,9 @@ private:
     WidgetId resting_id_ = 0;
     std::optional<TooltipState::clock::time_point> rest_due_;
     WidgetId focused_id_ = 0;
-    WidgetId focus_wanted_ = 0;   // see focus_asked()
+    struct FocusWanted { WidgetId id = 0; FocusAsk ask = 0; };
+    FocusWanted focus_wanted_;   // see focus_asked()
+    FocusAsk focus_ask_ = 0;     // the last one that got the focus
     bool focus_shown_ = false;   // see show_focus()
     WidgetId captured_id_ = 0;
     std::uint8_t captured_button_ = input::buttons::left;

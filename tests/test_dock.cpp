@@ -1237,6 +1237,47 @@ TEST_CASE("an open panel keeps its widgets across hide and show") {
     CHECK(after[0].first == before[0].first);
 }
 
+struct SideButton {
+    Field<Button> branch{{"main"}};
+    Field<Label<>> editor{{"code"}};
+    Field<TabBar<>> pages{};
+    Field<DockLayout> layout{{auto_hide_panel(DockLayout{dock_split(false, {dock_group({"git"}), dock_group({"editor"})})}, "git")}};
+    bool in_tabs = false;
+    void view(WidgetTree::ViewBuilder& vb) {
+        const auto row = [this](WidgetTree::ViewBuilder& p) { p.hstack([&] { p.widget(branch); p.spacer(); }); };
+        vb.dock(layout, {
+            {"git", "Git", [this, row](WidgetTree::ViewBuilder& p) {
+                if (in_tabs) p.tabs(pages, [&] { p.tab("Changes", row); });
+                else p.vstack([&] { row(p); });
+            }},
+            {"editor", "Editor", [&](WidgetTree::ViewBuilder& p) { p.widget(editor); }},
+        });
+    }
+};
+
+TEST_CASE("a button changed while its side panel is closed shows its new text when it opens") {
+    SideButton model;
+    SUBCASE("in a page of tabs") { model.in_tabs = true; }
+    SUBCASE("in a row") {}
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    std::uint64_t frame = 2;
+    const auto toggled = [&] {
+        press(tree, *snap, *tab_text_center(*snap, "Git"));
+        snap = tree.build_snapshot(900, 400, frame++);
+    };
+    toggled();
+    REQUIRE(drawn(*snap, "main").size() == 1);
+    toggled();
+    model.branch.set(Button{"a much longer name"});
+    SUBCASE("a frame drawn meanwhile") { snap = tree.build_snapshot(900, 400, frame++); }
+    SUBCASE("none") {}
+    toggled();
+    CHECK(drawn(*snap, "a much longer name").size() == 1);
+    CHECK(drawn(*snap, "main").empty());
+}
+
 TEST_CASE("the pointer resting on a side tab opens its panel") {
     Edges model;
     WidgetTree tree{model};
@@ -1589,6 +1630,41 @@ TEST_CASE("documents: one closed and opened again between two frames shows its n
     CHECK(text_rect(*snap, "NEW PAGE"));
 }
 
+namespace {
+struct Typed {
+    std::map<std::string, text::Document> texts;
+    List<std::string> open;
+    Field<Label<>> start{{"OPEN A FILE"}};
+    Field<DockLayout> layout{{dock_group({"start"})}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {}, {.names = &open,
+                             .build = [&](WidgetTree::ViewBuilder& p, const std::string& name) { p.text_editor(texts[name]); },
+                             .start = {"start", "Start", [&](WidgetTree::ViewBuilder& p) { p.widget(start); }}});
+    }
+};
+}
+
+TEST_CASE("documents: one opened again has the keyboard, not the page that was closed") {
+    Typed model;
+    WidgetTree tree{model};
+    const auto opened = [&] {
+        model.open.push_back("a.py");
+        model.texts["a.py"].focus();
+    };
+    opened();
+    std::uint64_t version = 0;
+    const auto drawn = [&] { (void)tree.build_snapshot(600, 400, ++version); };
+    drawn();
+    model.open.erase(0);
+    SUBCASE("frames after") { drawn(); drawn(); }
+    SUBCASE("before a frame") {}
+    opened();
+    drawn();
+    tree.dispatch(tree.focused_id(), TextInput{"z"});
+    drawn();
+    CHECK(model.texts["a.py"].text() == "z");
+}
+
 TEST_CASE("documents: a file moved to another group draws the next file there; picking a tab makes it current") {
     Editor model;
     WidgetTree tree{model};
@@ -1906,11 +1982,11 @@ struct Narrow {
     }
 };
 
+// Nothing for what is out of sight, which is not drawn.
 Rect visible_of(const SceneSnapshot& snap, std::string_view text) {
     for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
         for (auto& c : snap.draw_lists[i]->commands)
-            if (auto* t = std::get_if<TextCmd>(&c); t && t->text == text) return hit_area(snap, i);
-    FAIL("not drawn: " << text);
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text.starts_with(text)) return hit_area(snap, i);
     return {};
 }
 } // namespace
@@ -1920,16 +1996,15 @@ TEST_CASE("a row too wide for its side panel is cut at the panel's edge, not dra
     WidgetTree tree{model};
     tree.set_theme(classic_dark_theme());
     auto snap = tree.build_snapshot(900, 400, 1);
-    auto status = visible_of(*snap, "Status");
-    auto restore = visible_of(*snap, "Restore");
+    auto status = visible_of(*snap, "St");   // its name is cut: the row gives each button less
     auto grip = grip_rect(*snap);   // on the card's inner edge
     REQUIRE(grip);
     const float card_right = grip->origin.x.raw();
+    REQUIRE(status.extent.w.raw() > 0.f);
     REQUIRE(status.origin.x.raw() < card_right);
-    REQUIRE(restore.origin.x.raw() > status.origin.x.raw());
     const auto inside = [&](Rect r) { return r.extent.w.raw() <= 0.f || r.origin.x.raw() + r.extent.w.raw() <= card_right; };
-    CHECK(inside(visible_of(*snap, "Update all")));
-    CHECK(inside(restore));
+    CHECK(inside(visible_of(*snap, "Up")));
+    CHECK(inside(visible_of(*snap, "Re")));
 }
 
 TEST_CASE("an open side panel's grip lies on the card's edge, with no gap to reach across") {

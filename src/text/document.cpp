@@ -832,6 +832,11 @@ void Document::add_caret_host(CaretHost* host) {
 
 void Document::remove_caret_host(CaretHost* host) {
     if (active_host_ == host) active_host_ = nullptr;
+    // Asked in its last frame, it had no time to have the keyboard: the view that comes in its place gets it.
+    if (asked_host_ == host) {
+        asked_host_ = nullptr;
+        focus_wanted_ = focus_ask_;
+    }
     if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) {
         waiting_caret_ = WaitingCaret{host->anchor(), host->caret()};
     }
@@ -922,8 +927,14 @@ void Document::jump_to(Range target) {
 }
 
 void Document::focus() {
-    if (const auto* host = find_host()) focus_requested_.emit(host);
-    else focus_wanted_ = true;
+    if (const auto* host = find_host()) return ask_focus(host);
+    focus_wanted_ = focus_ask_ = ui::next_focus_ask();
+}
+
+void Document::ask_focus(const CaretHost* host) {
+    asked_host_ = host;
+    focus_ask_ = ui::next_focus_ask();
+    focus_requested_.emit(host);
 }
 
 CaretHost* Document::find_host() const {
@@ -935,14 +946,14 @@ void Document::open_find(std::optional<std::string> query, bool replace) {
     auto* host = find_host();
     if (!host) return;
     host->open_find(std::move(query), replace);
-    focus_requested_.emit(host);
+    ask_focus(host);
 }
 
 void Document::step_find(int direction) {
     auto* host = find_host();
     if (!host) return;
     host->step_find(direction);
-    focus_requested_.emit(host);
+    ask_focus(host);
 }
 
 void Document::close_find() {

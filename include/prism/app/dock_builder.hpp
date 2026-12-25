@@ -38,7 +38,8 @@ struct DockState {
     std::vector<std::string> floating;            // as built last
     std::vector<AutoHidden> auto_hidden;          // as built last
     std::map<std::string, std::size_t> closings;  // of each document: opened again, it is another page
-    bool opened_again = false;                    // since it was built last
+    std::vector<std::string> closed_keys;         // of the pages closed since it was built last
+    bool opened_again = false;                    // since then too
     std::map<std::string, WindowId> windows;      // floating panels' windows (0: asked for, not open yet)
     std::function<void(const std::string&)> shown;   // a group showed this panel (the user picked its tab)
     DockTabMenu tab_menu;
@@ -683,7 +684,10 @@ inline std::shared_ptr<std::vector<Connection>> follow_documents(const std::shar
         for (auto& name : now)
             if (!std::ranges::contains(*opened, name)) added.push_back(name);
         for (auto& name : *opened)
-            if (!std::ranges::contains(now, name)) ++state->closings[name];
+            if (!std::ranges::contains(now, name)) {
+                state->closed_keys.push_back(panel_key(*state, name));
+                ++state->closings[name];
+            }
         for (auto& name : added) state->opened_again |= state->closings.contains(name);
         *opened = now;
         // The start panel is placed like a document: back where the last one closed.
@@ -773,6 +777,7 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
         state->floating = fit.floating;
         state->auto_hidden = fit.auto_hidden;
         state->opened_again = false;
+        for (auto& key : std::exchange(state->closed_keys, {})) tree.drop_kept(key);
         ViewBuilder vb{tree, target};
         const dock_builder::Place where{*state, *shared_panels, layout, tree, {}};
         std::vector<std::string> hidden;

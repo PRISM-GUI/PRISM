@@ -5,6 +5,7 @@
 #include <prism/core/sum_tree.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/render/draw_list.hpp>
+#include <prism/ui/text_input_hooks.hpp>
 #include <prism/ui/tone.hpp>
 
 #include <compare>
@@ -536,7 +537,9 @@ public:
     // Gives the keyboard to the view last used, so that typing goes to the text: for a file just opened, or a
     // place gone to. Waits for a view as set_caret does.
     void focus();
-    [[nodiscard]] bool take_focus_wanted() { return std::exchange(focus_wanted_, false); }
+    // The ask that waits for a view, 0 without one; and the last one made.
+    [[nodiscard]] ui::FocusAsk take_focus_wanted() { return std::exchange(focus_wanted_, 0); }
+    [[nodiscard]] ui::FocusAsk focus_ask() const { return focus_ask_; }
     // Fires after focus, open_find or step_find reached a view, with its editor: its node draws again and
     // takes the keyboard.
     core::SenderHub<const CaretHost*>& on_focus_request() { return focus_requested_; }
@@ -725,7 +728,9 @@ private:
     core::SenderHub<const Position&> caret_moved_;
     core::SenderHub<> focused_;
     core::SenderHub<const CaretHost*> focus_requested_;
-    bool focus_wanted_ = false;   // before any view
+    void ask_focus(const CaretHost* host);
+    const CaretHost* asked_host_ = nullptr;
+    ui::FocusAsk focus_ask_ = 0, focus_wanted_ = 0;   // wanted: before any view
     FindMemory find_memory_;
     std::vector<Mark> marks_;
     std::vector<LineChange> line_changes_;

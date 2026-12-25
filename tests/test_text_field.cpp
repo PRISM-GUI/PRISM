@@ -1032,6 +1032,17 @@ TEST_CASE("a field asked for before it exists has the keyboard when it appears")
     CHECK(model.other.get().value == "other");
 }
 
+TEST_CASE("of two fields asked for before they exist, the last one asked for has the keyboard") {
+    Search model;
+    prism::ui::focus_text(&model.query);
+    prism::ui::focus_text(&model.other);
+    prism::WidgetTree tree(model);
+    (void)tree.build_snapshot(400, 300, 1);
+    tree.dispatch(tree.focused_id(), prism::TextInput{"new"});
+    CHECK(model.other.get().value == "new");
+    CHECK(model.query.get().value == "old");
+}
+
 TEST_CASE("a text longer than its one-line editor stays put under a click, and is selected by a drag") {
     using namespace prism;
     ui::TextEdit e{std::string(60, 'a'), 60, 60};

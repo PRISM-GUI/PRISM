@@ -506,7 +506,7 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
     };
 
     if constexpr (widget_node_detail::types_text<T>())
-        n.on_focus_request = [&field](std::function<void()> cb) { return on_text_focus(&field, std::move(cb)); };
+        n.on_focus_request = [&field](FocusCallback cb) { return on_text_focus(&field, std::move(cb)); };
 
     return n;
 }
