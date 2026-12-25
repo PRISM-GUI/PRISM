@@ -2114,6 +2114,39 @@ def test_module_global_self_capturing_observer_no_leak_at_exit():
     assert "leaked" not in result.stderr, result.stderr
 
 
+def test_callbacks_an_app_never_takes_back_do_not_leak_its_model_at_exit():
+    code = (
+        "import prism\n"
+        "class M(prism.Model):\n"
+        "    x = prism.field(0)\n"
+        "    def close(self): return True\n"
+        "    def dropped(self, paths, x, y): pass\n"
+        "    def failed(self, error): pass\n"
+        "m = M()\n"
+        "m.x.value = 1\n"
+        "prism.on_close_request(m.close)\n"
+        "prism.on_file_drop(m.dropped)\n"
+        "prism.on_error(m.failed)\n"
+    )
+    result = subprocess.run([sys.executable, "-c", code], env=os.environ, capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0, result.stderr
+    assert "leaked" not in result.stderr, result.stderr
+
+
+def test_a_watcher_told_to_call_its_owner_is_collected_with_it(tmp_path):
+    class Files:
+        def __init__(self):
+            self.watcher = prism.watch(tmp_path, self.changed, skip=self.skipped, batch=0.01)
+
+        def changed(self, changes): pass
+
+        def skipped(self, folder): return False
+
+    files = weakref.ref(Files())
+    gc.collect()
+    assert files() is None
+
+
 def test_run_headless_keeps_field_cache_so_post_run_reads_see_last_value():
     """Task 8 design point: run()'s new cleanup disconnects observers but must
     NOT clear the model's _prism_fields cache — clearing it would make the
@@ -5666,10 +5699,13 @@ def test_shortcuts_refuses_keys_it_does_not_know():
         name = prism.button("Name")
 
         def view(self, vb):
-            vb.shortcuts({"Hyper+Q": print}, lambda: vb.widget(self.name))
+            with pytest.raises(ValueError, match="Hyper"):
+                vb.shortcuts({"Hyper+Q": print}, lambda: vb.widget(self.name))
+            refused.append(True)
 
-    with pytest.raises(ValueError, match="Hyper"):
-        prism._texts(Bad())
+    refused = []
+    prism._texts(Bad())
+    assert refused
 
 
 def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders():

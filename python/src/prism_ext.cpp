@@ -40,7 +40,9 @@ static nb::object py_path(const std::filesystem::path& path) {
 
 struct PyWatcher {
     std::optional<prism::io::FileWatcher> watcher;
-    explicit PyWatcher(prism::io::FileWatcher w) : watcher(std::move(w)) {}
+    std::shared_ptr<PyHolder> on_change, skip;   // what the watcher calls, for the cyclic collector to see
+    PyWatcher(prism::io::FileWatcher w, std::shared_ptr<PyHolder> change, std::shared_ptr<PyHolder> skipped)
+        : watcher(std::move(w)), on_change(std::move(change)), skip(std::move(skipped)) {}
     PyWatcher(PyWatcher&&) = default;
     PyWatcher& operator=(PyWatcher&&) = default;
     ~PyWatcher() { stop(); }
@@ -56,6 +58,29 @@ struct PyWatcher {
         }
     }
     std::size_t watched_folders() const { return watcher ? watcher->watched_folders() : 0; }
+
+    static int traverse(PyObject* self, visitproc visit, void* arg) {
+        Py_VISIT(Py_TYPE(self));
+        if (!nb::inst_ready(self)) return 0;
+        const auto& w = *nb::inst_ptr<PyWatcher>(self);
+        if (w.on_change) Py_VISIT(w.on_change->obj.ptr());
+        if (w.skip) Py_VISIT(w.skip->obj.ptr());
+        return 0;
+    }
+    static int clear(PyObject* self) {
+        if (!nb::inst_ready(self)) return 0;
+        auto& w = *nb::inst_ptr<PyWatcher>(self);
+        w.stop();
+        if (w.on_change) w.on_change->obj.reset();
+        if (w.skip) w.skip->obj.reset();
+        return 0;
+    }
+};
+
+static PyType_Slot py_watcher_type_slots[] = {
+    {Py_tp_traverse, (void*)PyWatcher::traverse},
+    {Py_tp_clear, (void*)PyWatcher::clear},
+    {0, nullptr},
 };
 
 struct DelayHeadlessBackend final : BackendBase {
@@ -2068,7 +2093,7 @@ static void bind_app(nb::module_& m) {
     m.def("_fail_next_run", [](){ g_fail_next_run.store(true, std::memory_order_release); });
 
     // --- watching files (doc/design/file-watching.md) ---
-    nb::class_<PyWatcher>(m, "Watcher", "A folder tree being watched (prism.watch).")
+    nb::class_<PyWatcher>(m, "Watcher", nb::type_slots(py_watcher_type_slots), "A folder tree being watched (prism.watch).")
         .def("stop", &PyWatcher::stop, "Stops watching: no callback starts after this returns.")
         .def("watched_folders", &PyWatcher::watched_folders,
              "How many folders the system watches: one per folder with inotify (Linux), one otherwise.");
@@ -2080,11 +2105,13 @@ static void bind_app(nb::module_& m) {
         options.depth = depth;
         options.batch = std::chrono::milliseconds(static_cast<long>(batch * 1000));
         if (poll) options.poll = std::chrono::milliseconds(static_cast<long>(*poll * 1000));
+        std::shared_ptr<PyHolder> skipped;
         if (!skip.is_none()) {
-            auto holder = std::make_shared<PyHolder>(std::move(skip));
-            options.skip = [holder](const std::filesystem::path& folder) {
+            skipped = std::make_shared<PyHolder>(std::move(skip));
+            options.skip = [holder = skipped](const std::filesystem::path& folder) {
                 if (!Py_IsInitialized()) return false;
                 nb::gil_scoped_acquire gil;
+                if (!holder->obj.is_valid()) return false;   // collected while it stopped
                 try { return nb::cast<bool>(holder->obj(py_path(folder))); }
                 catch (...) { report_python_callback_error(); return false; }
             };
@@ -2094,6 +2121,7 @@ static void bind_app(nb::module_& m) {
             if (!Py_IsInitialized()) return;
             static constexpr const char* kinds[] = {"created", "modified", "removed", "rescan"};
             nb::gil_scoped_acquire gil;
+            if (!holder->obj.is_valid()) return;   // collected while it stopped
             try {
                 nb::list batch;
                 for (auto& c : changes)
@@ -2110,7 +2138,7 @@ static void bind_app(nb::module_& m) {
                             nb::make_tuple(made.error().value(), made.error().message(), root).ptr());
             throw nb::python_error();
         }
-        return PyWatcher{std::move(*made)};
+        return PyWatcher{std::move(*made), std::move(holder), std::move(skipped)};
     }, nb::arg("root"), nb::arg("on_change"), nb::kw_only(), nb::arg("skip") = nb::none(), nb::arg("depth") = -1,
        nb::arg("batch") = 0.05, nb::arg("poll") = nb::none(),
        "Watches the folder tree at root. on_change(changes) runs on the watcher's own thread with a "

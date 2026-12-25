@@ -465,6 +465,9 @@ def _atexit_clear():
         _prism_ext._observed_handles.clear()
     except Exception:
         pass
+    # Kept by C++ globals, out of the collector's reach.
+    for take_back in (on_close_request, on_file_drop, on_error):
+        take_back(None)
     # run()/_run_headless() already disconnect the model they were given
     # (see _disconnect_model_observers there) before returning, so a Model
     # left in a module global no longer trips nanobind's leak check once the
