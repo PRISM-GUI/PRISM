@@ -35,6 +35,7 @@ struct ViewOptions {
     bool current_line = false;                  // the caret's line shaded
     bool minimap = false;                       // the whole document shrunk in a column on the right
     std::string placeholder{};                  // shown, muted, while the document is empty
+    bool tinted = false;                        // on the theme's code background: set apart from the page around it
     bool follow_tail = false;                   // a log: lines appended while at the bottom keep it there
 };
 
@@ -80,6 +81,7 @@ public:
     // The minimap: each block a strip 2 px tall, its words bars in their colors, a band over what is
     // in sight. On a document taller than the column it scrolls along with the view.
     void show_minimap(bool on) { options_.minimap = on; }
+    void tint(bool on) { options_.tinted = on; }
     [[nodiscard]] float minimap_left() const { return minimap_left_; }
     [[nodiscard]] std::size_t minimap_first() const { return minimap_first_; }   // the block at its top
     [[nodiscard]] std::size_t minimap_rows() const { return minimap_rows_; }

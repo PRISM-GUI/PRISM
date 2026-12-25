@@ -64,6 +64,7 @@ Drag and drop is described in [Drag and drop](../../widgets/drag-and-drop.md).
 | `handle()` | a divider the user drags to resize its neighbours (a split) |
 | `remember_split(sizes)` | the current row or column's split sizes live in a `Field<ui::SplitSizes>` |
 | `layers(places, fn)` | children over one another: the first fills the area, each later one lies at the rectangle `places()` returns for it |
+| `with_corner(fn, over)` | what `fn` places, and what `over` places in its top right corner, as big as it asks |
 
 ## Frames
 
@@ -73,6 +74,7 @@ Drag and drop is described in [Drag and drop](../../widgets/drag-and-drop.md).
 | `status_bar(fn)` | a band of short texts | a row |
 | `group("Title", fn)` | an outline under a title | a column |
 | `card(fn)` | a raised surface, outlined | a column |
+| `part(fn)` | an outline; `.chosen(flag)`, `.note(text)`, `.on_press(fn)` | a column |
 | `section(expander, fn)` | a header that folds; `fn(ViewBuilder&)` builds the content only while open | a column |
 
 A block placed in a toolbar or status bar lays its widgets along the bar.

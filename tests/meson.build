@@ -145,6 +145,7 @@ headless_tests = {
   'drag' : files('test_drag.cpp'),
   'dock' : files('test_dock.cpp'),
   'outside_and_rest' : files('test_outside_and_rest.cpp'),
+  'parts' : files('test_parts.cpp'),
   'file_watcher' : files('test_file_watcher.cpp')
                    + (host_machine.system() == 'linux' ? files('../src/io/file_watcher_tree.cpp') : []),
   'settings' : files('test_settings.cpp'),

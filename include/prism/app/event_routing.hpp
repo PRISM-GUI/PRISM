@@ -271,8 +271,10 @@ inline void route_mouse_button(WidgetTree& tree, const SceneSnapshot& snap,
                                const InputEvent& ev, const MouseButton& mb) {
     bool tells = mb.pressed && tree.popup_owner() == 0 && !tree.dragging();
     auto target = tells ? hit_test(snap, mb.position) : std::nullopt;
+    const auto pressed_parts = tells ? tree.told_of_press(target.value_or(0)) : std::vector<std::function<void(int)>>{};   // before: the press may rebuild them
     route_mouse_button_to(tree, snap, ev, mb);
     if (tells) tree.notify_outside(target.value_or(0));
+    for (const auto& tell : pressed_parts) tell(mb.button == buttons::left ? std::max(1, static_cast<int>(mb.clicks)) : 1);
 }
 
 inline void route_mouse_scroll(WidgetTree& tree, const SceneSnapshot& snap,

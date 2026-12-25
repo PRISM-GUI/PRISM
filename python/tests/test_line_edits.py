@@ -191,6 +191,44 @@ def test_a_part_for_each_name_of_a_list():
         m.names.erase(0)
 
 
+class Parts(Cells):
+    chosen = prism.field(True)
+    note = prism.field("[1]")
+    tool = prism.button("Up", flat=True)
+
+    def __init__(self):
+        super().__init__()
+        self.presses = []
+
+    def view(self, vb):
+        vb.scroll(lambda: vb.each(self.names, self.cell), scrollbar="always")
+
+    def cell(self, vb, name):
+        content = lambda: vb.code_editor(self.docs[name], "python", grows=True, minimap=False, tinted=True)
+        vb.with_corner(
+            lambda: vb.part(content, chosen=self.chosen, note=self.note, on_press=self.presses.append),
+            lambda: vb.visible_if(self.chosen, lambda: vb.card(lambda: vb.hstack(self.tool))),
+        )
+
+
+def test_a_part_has_its_note_and_its_tools_while_chosen():
+    m = Parts()
+    m.names.erase(1)
+    assert {"[1]", "a1", "Up"} <= set(prism._texts(m))
+    m.chosen.value, m.note.value = False, "[2]"
+    texts = prism._texts(m)
+    assert "[2]" in texts and "Up" not in texts
+
+
+def test_an_unknown_place_for_a_scrollbar_is_refused(capfd):
+    class Wrong(Cells):
+        def view(self, vb):
+            vb.scroll(lambda: None, scrollbar="left")
+
+    prism._texts(Wrong())
+    assert "always" in capfd.readouterr().err
+
+
 def test_a_text_has_one_height(capfd):
     class Two(Code):
         def view(self, vb):

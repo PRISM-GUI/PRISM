@@ -90,6 +90,18 @@ std::vector<Entry> catalog_entries(Samples& s) {
         E{"Section", "Layout", "A titled part the user folds and unfolds; its content exists only while open.",
           "vb.section(advanced, [&](auto& inner) { inner.widget(verbose); });",
           [&s](Vb& vb) { vb.section(s.advanced, [&s](Vb& inner) { inner.widget(s.verbose); }); }},
+        E{"Part", "Layout", "One of the parts of a page among which the user chooses: .chosen() marks it, .note() writes in its margin, .on_press() hears of each press in it. vb.with_corner puts small tools over its corner.",
+          "vb.with_corner(\n    [&] { vb.part([&] { vb.widget(step); }).chosen(chosen).note(number); },\n    [&] { vb.card([&] { vb.hstack(up, down); }); });",
+          [&s](Vb& vb) {
+              vb.with_corner(
+                  [&] {
+                      vb.part([&] { vb.widget(s.part_step); vb.gap(30.f); })
+                          .chosen(s.part_chosen)
+                          .note(s.part_note)
+                          .on_press([&s](int) { s.part_chosen.set(!s.part_chosen.get()); });
+                  },
+                  [&] { vb.card([&] { vb.hstack(s.part_up, s.part_down); }); });
+          }},
         E{"Tabs", "Layout", "One page shown at a time. Over a core::List<T>, one tab per item: .closable() puts a close button on them (a middle click works too), .reorderable() lets them be dragged along the bar; both change the list.",
           "vb.tabs(shown, files, title, page).closable().reorderable();",
           [&s](Vb& vb) {

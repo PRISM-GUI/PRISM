@@ -23,15 +23,18 @@ namespace prism::ui {
 // Card: a raised surface on its own background (a floating panel over a dock).
 // NodeCard and NodeHeader: a node board's card and the band on top of it (src/app/node_board.cpp);
 // the header's colour comes from the family's name through the theme, so the look stays a name.
+// Part: one of the parts of a page (ViewBuilder::part): outlined, its note in a margin on the left, a bar there while it is chosen.
 // Page: a tab page's content, kept the theme's page margin from the page's edges; it draws nothing.
-enum class FrameLook { Toolbar, StatusBar, Group, Card, NodeCard, NodeHeader, Page };
+enum class FrameLook { Toolbar, StatusBar, Group, Card, NodeCard, NodeHeader, Page, Part };
 
 struct Framing {
     FrameLook look = FrameLook::Group;
-    std::string title{};   // a group's, drawn above its content
+    std::string title{};   // a group's, drawn above its content; a part's note
     std::string family{};  // a node header's family name, for its colour
     NodeShape shape = NodeShape::card;   // a node card's, and its header's
     bool title_only = false;   // a node header with nothing under it: its lower corners are the card's too
+    bool noted = false;    // a part with a margin for its note, though it has none now
+    bool chosen = false;   // a part's
     bool operator==(const Framing&) const = default;
 };
 
@@ -60,6 +63,9 @@ constexpr float node_dot_x = 12.f;
 constexpr float node_label_size = 10.f;
 constexpr float node_label_pad = 10.f;     // from the header's right edge to the name
 constexpr float node_label_gap = 8.f;      // between the title and the name
+constexpr float part_bar = 4.f;            // of the chosen part, on its left edge
+constexpr float part_margin = 56.f;        // of a part with a note, which is drawn in it
+constexpr float part_note_y = 13.f;        // level with the first line of a text in the part
 }
 
 // The header's family name, upper-cased as it is drawn.
@@ -88,6 +94,7 @@ inline Insets frame_insets(const Framing& f, const Theme* t = nullptr) {
     case FrameLook::StatusBar: return {8, 2, 8, 2};
     case FrameLook::Group: return {9, f.title.empty() ? 9.f : frame_detail::title_h + 6.f, 9, 9};
     case FrameLook::Card: return {1, 1, 1, 1};
+    case FrameLook::Part: return {f.noted ? frame_detail::part_margin : frame_detail::part_bar + 4.f, 4, 4, 4};
     case FrameLook::NodeCard:
         switch (f.shape) {
         case NodeShape::card: break;
@@ -157,6 +164,24 @@ inline void outline_node_shape(render::DrawList& dl, NodeShape shape, Rect r, Co
     dl.polyline(std::move(rim), c, thickness);
 }
 
+namespace frame_detail {
+inline void draw_part(render::DrawList& dl, const Framing& f, Size size, const Theme& t) {
+    const float w = size.w.raw(), h = size.h.raw(), radius = std::min(t.corner_radius, 6.f);
+    const Rect border{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1.f}, Height{h - 1.f}}};
+    const Color line = f.chosen ? mix(t.popup_border, t.accent, 0.6f) : t.popup_border;
+    if (radius > 0.f) dl.rounded_rect(border, line, radius, 1.f);
+    else dl.rect_outline(border, line, 1.f);
+    if (f.chosen) {
+        const Rect bar{Point{X{0}, Y{0}}, Size{Width{part_bar}, size.h}};
+        if (radius > 0.f) dl.rounded_rect(bar, t.accent, part_bar / 2.f);
+        else dl.filled_rect(bar, t.accent);
+    }
+    if (f.title.empty()) return;
+    const float width = text_width(t.measurer, f.title, title_size);
+    dl.text(f.title, Point{X{std::max(part_bar + 2.f, part_margin - 8.f - width)}, Y{part_note_y}}, title_size, f.chosen ? t.text : t.text_muted);
+}
+} // namespace frame_detail
+
 // What the frame draws behind its content, in the container's own coordinates.
 inline render::DrawList frame_draws(const Framing& f, Size size, const Theme& t) {
     using namespace render;
@@ -195,6 +220,7 @@ inline render::DrawList frame_draws(const Framing& f, Size size, const Theme& t)
         }
         break;
     }
+    case FrameLook::Part: frame_detail::draw_part(dl, f, size, t); break;
     case FrameLook::NodeCard:
         fill_node_shape(dl, f.shape, Rect{Point{X{0}, Y{0}}, size}, t.node_surface);
         outline_node_shape(dl, f.shape, Rect{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1}, Height{h - 1}}}, t.node_border, 1.f);

@@ -21,6 +21,7 @@ using namespace prism::render;
 namespace scrollbar {
     inline constexpr Width track_width{6.f};
     inline constexpr Width track_inset{8.f};
+    inline constexpr Width strip{10.f};   // what ScrollBarPolicy::Always keeps free beside the content
     inline constexpr Height min_thumb_h{20.f};
 
     inline Height thumb_height(Height viewport_h, Height content_h) {
@@ -111,11 +112,13 @@ struct LayoutNode {
     std::vector<LayoutNode> children;
     enum class Kind { Leaf, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board } kind = Kind::Leaf;
     std::vector<Rect> layer_rects;   // Kind::Layers: where children after the first lie, in its coordinates
+    bool layers_in_corner = false;   // Kind::Layers: in its top right corner instead, as big as they ask
     std::vector<Point> board_points;   // Kind::Board: where children after the first lie, in its coordinates
     BoardDraw board_under;   // Kind::Board: drawn above the first child, below the others
     BoardDraw board_over;    // Kind::Board: drawn above all its children
     float board_scale = 1.f;   // Kind::Board: its cards drawn and hit at this zoom, about its origin
     DY scroll_offset{0};        // only for Kind::Scroll and VirtualList
+    ScrollBarPolicy scrollbar = ScrollBarPolicy::Auto;   // only for Kind::Scroll
     Height scroll_content_h{0}; // total content height, for scrollbar rendering
     size_t vlist_visible_start = 0;  // first materialized item index (VirtualList only)
     Height vlist_item_height{0};     // uniform item height (VirtualList only)
@@ -377,7 +380,9 @@ inline Rect layout_detail::card_rect(const LayoutNode& board, std::size_t i, Rec
 
 // A layer's rect in the window: its place, kept inside the area (cut down if bigger).
 inline Rect layout_detail::layer_rect(const LayoutNode& node, std::size_t i, Rect area) {
-    const Rect r = i < node.layer_rects.size() ? node.layer_rects[i] : Rect{Point{X{0}, Y{0}}, Size{Width{320}, Height{240}}};
+    constexpr float edge = 4.f;   // from the corner
+    const Rect r = node.layers_in_corner ? Rect{Point{X{area.extent.w.raw() - node.children[i + 1].hint.cross - edge}, Y{edge}}, natural_size(node.children[i + 1].hint)}
+        : i < node.layer_rects.size() ? node.layer_rects[i] : Rect{Point{X{0}, Y{0}}, Size{Width{320}, Height{240}}};
     const float w = std::min(r.extent.w.raw(), area.extent.w.raw()), h = std::min(r.extent.h.raw(), area.extent.h.raw());
     const float x = std::clamp(r.origin.x.raw(), 0.f, area.extent.w.raw() - w);
     const float y = std::clamp(r.origin.y.raw(), 0.f, area.extent.h.raw() - h);
@@ -499,13 +504,15 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
 
     if (node.kind == LayoutNode::Kind::Scroll) {
         Height viewport_h = available.extent.h;
+        const Width content_w = node.scrollbar == ScrollBarPolicy::Always
+            ? Width{std::max(0.f, available.extent.w.raw() - scrollbar::strip.raw())} : available.extent.w;
         DY offset{0};
         for (auto& child : node.children) {
             Height main_size = child.hint.expand
                 ? Height{std::max(child.hint.preferred, viewport_h.raw())} : Height{child.hint.preferred};
             layout_arrange(child, {
                 Point{available.origin.x, available.origin.y + offset},
-                Size{available.extent.w, main_size}
+                Size{content_w, main_size}
             });
             offset += DY{main_size.raw()};
         }
@@ -753,6 +760,7 @@ inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optio
     clip_pop_dl.clip_pop();
     push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(clip_pop_dl));
 
+    if (node.scrollbar == ScrollBarPolicy::Never) return;
     scrollbar::emit_thumb(snap, node.id, node.allocated, node.scroll_content_h,
                           node.scroll_offset, *node.theme, clip);
 }

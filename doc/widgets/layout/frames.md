@@ -44,6 +44,43 @@ and no clicks.
 
 Set `open` from code to open or fold it. Keep the field in the settings to remember it.
 
+## Part
+
+A part is one of several on a page among which the user chooses: the cells of a notebook,
+the steps of a recipe. Its outline shows where it begins and ends.
+
+```cpp
+struct Step {
+    core::Field<bool> chosen{true};
+    core::Field<std::string> number{"[1]"};
+    core::Field<ui::TextArea<>> words{{.value = "Mix, then wait an hour."}};
+    core::Field<ui::Button> up{{.text = "Up", .flat = true}}, down{{.text = "Down", .flat = true}};
+
+    void view(app::ViewBuilder& vb) {
+        vb.with_corner(
+            [&] {
+                vb.part([&] { vb.widget(words); })
+                    .chosen(chosen)
+                    .note(number)
+                    .on_press([this](int) { chosen.set(true); });
+            },
+            [&] { vb.visible_if(chosen, [&] { vb.card([&] { vb.hstack(up, down); }); }); });
+    }
+};
+```
+
+| Call | Does |
+|---|---|
+| `vb.part(fn)` | outlines what `fn` places, a column |
+| `.chosen(flag)` | a bar on its left edge while the `Field<bool>` or `Derived<bool>` is true |
+| `.note(text)` | a few characters of a `Field<std::string>` in a margin on its left |
+| `.on_press(fn)` | `fn(clicks)` after each press in it, whatever it landed on; `2` for a double click |
+| `vb.with_corner(fn, over)` | what `fn` places, and what `over` places in its top right corner |
+
+The widget under the pointer has the press first: a double click in a text still chooses a word.
+
+In Python: `vb.part(fn, chosen=field, note=field, on_press=call)` and `vb.with_corner(fn, over)`.
+
 ## Toolbar and status bar
 
 ```cpp

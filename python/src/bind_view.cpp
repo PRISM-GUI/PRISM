@@ -187,7 +187,7 @@ void bind_view(nb::module_& m) {
              "its text, in a scroll area, which follows the caret. Ctrl+F "
              "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows) {
+                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows, bool tinted) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
@@ -209,11 +209,12 @@ void bind_view(nb::module_& m) {
                 }
                 auto handle = vb.code_editor(doc, language, read_only);
                 if (!minimap) std::move(handle).minimap(false);
+                if (tinted) std::move(handle).tinted();
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 set_height(std::move(handle), rows, grows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
              nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
-             nb::arg("minimap") = true, nb::arg("grows") = false,
+             nb::arg("minimap") = true, nb::arg("grows") = false, nb::arg("tinted") = false,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
@@ -224,10 +225,19 @@ void bind_view(nb::module_& m) {
              "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
              "fuzzy=True starts its fuzzy toggle on (ValueError with a preview). minimap: the whole text "
-             "small on the right (False with a preview: ValueError).")
-        .def("scroll", [](ViewBuilder& vb, nb::callable fn) { vb.scroll([&] { fn(); }); }, nb::arg("fn"),
+             "small on the right (False with a preview: ValueError). tinted: on the theme's background for code, set "
+             "apart from a page of texts it is among.")
+        .def("scroll", [](ViewBuilder& vb, nb::callable fn, const std::string& scrollbar) {
+                 using prism::ui::ScrollBarPolicy;
+                 const auto policy = scrollbar == "auto" ? ScrollBarPolicy::Auto
+                                   : scrollbar == "always" ? ScrollBarPolicy::Always
+                                   : scrollbar == "never" ? ScrollBarPolicy::Never
+                                   : throw nb::value_error("scroll(): scrollbar is \"auto\", \"always\" or \"never\"");
+                 vb.scroll(policy, [&] { fn(); });
+             }, nb::arg("fn"), nb::arg("scrollbar") = "auto",
              "What fn() places, as tall as it needs to be, in an area that scrolls: a long form, or a page of "
-             "editors with grows=True.")
+             "editors with grows=True. scrollbar: \"auto\" over the content when it overflows, \"always\" in a strip "
+             "of its own beside it, \"never\" for none.")
         .def("each", [](ViewBuilder& vb, nb::object keys, nb::callable build) {
                  if (!nb::isinstance<BoundList<std::string>>(keys))
                      throw nb::type_error("ViewBuilder.each: needs a list_field() handle of names (str)");
@@ -313,10 +323,37 @@ void bind_view(nb::module_& m) {
         .def("spacer", [](ViewBuilder& vb) { vb.spacer(); },
              "Elastic space: takes all the room left in the row or column, pushing what comes "
              "after it to the edge (a hstack's right side).")
+        .def("gap", [](ViewBuilder& vb, float points) { vb.gap(points); }, nb::arg("points"),
+             "A fixed gap along the current row or column.")
         .def("status_bar", [](ViewBuilder& vb, nb::callable fn) { vb.status_bar([&] { fn(); }); }, nb::arg("fn"),
              "A row of short status texts, usually last in the window.")
         .def("group", [](ViewBuilder& vb, std::string title, nb::callable fn) { vb.group(std::move(title), [&] { fn(); }); },
              nb::arg("title"), nb::arg("fn"), "Widgets that belong together, outlined, under a title.")
+        .def("card", [](ViewBuilder& vb, nb::callable fn) { vb.card([&] { fn(); }); }, nb::arg("fn"),
+             "A raised surface on its own background, outlined: what lies over other widgets.")
+        .def("part", [](ViewBuilder& vb, nb::callable fn, nb::object chosen, nb::object note, nb::object on_press) {
+                auto part = vb.part([&] { fn(); });
+                if (!chosen.is_none()) with_py_flag("ViewBuilder.part: chosen", chosen, [&](auto& f) { std::move(part).chosen(f); });
+                if (!note.is_none()) {
+                    if (!nb::isinstance<BoundField<std::string>>(note)) throw nb::type_error("ViewBuilder.part: note must be a field of text");
+                    std::move(part).note(*nb::cast<BoundField<std::string>&>(note).field);
+                }
+                if (!on_press.is_none())
+                    std::move(part).on_press([holder = std::make_shared<PyHolder>(std::move(on_press))](int clicks) {
+                        if (!Py_IsInitialized()) return;
+                        nb::gil_scoped_acquire gil;
+                        try { holder->obj(clicks); }
+                        catch (...) { report_python_callback_error(); }
+                    });
+            }, nb::arg("fn"), nb::arg("chosen") = nb::none(), nb::arg("note") = nb::none(), nb::arg("on_press") = nb::none(),
+             "One of the parts of a page among which the user chooses (a notebook's cells): what fn() places, outlined. "
+             "chosen: a bool field, a derived bool or a checkbox; a bar shows on its left while it is true. note: a field() "
+             "of a few characters, shown in a margin on its left. on_press(clicks): called on the logic thread after each "
+             "press in it, whatever it landed on; clicks is 2 for a double click.")
+        .def("with_corner", [](ViewBuilder& vb, nb::callable fn, nb::callable over) { vb.with_corner([&] { fn(); }, [&] { over(); }); },
+             nb::arg("fn"), nb::arg("over"),
+             "What fn() places and, over its top right corner, what over() places in a row, as big as it asks: the few "
+             "tools of a part, shown while it is chosen (visible_if, in over).")
         .def("vstack", [](ViewBuilder& vb, nb::args args){
             if (args.size() == 1 && nb::isinstance<nb::callable>(args[0])) {
                 auto fn = nb::cast<nb::callable>(args[0]);

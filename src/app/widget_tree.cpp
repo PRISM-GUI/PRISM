@@ -421,6 +421,13 @@ void WidgetTree::notify_outside(WidgetId target) {
         call(target);
 }
 
+std::vector<std::function<void(int)>> WidgetTree::told_of_press(WidgetId target) const {
+    std::vector<std::function<void(int)>> calls;
+    for (std::optional<WidgetId> at = target; at && *at != 0; at = parent_of(*at))
+        if (auto it = index_.find(*at); it != index_.end() && it->second->on_press) calls.push_back(it->second->on_press);
+    return calls;
+}
+
 bool WidgetTree::dismiss_focused() {
     if (focused_id_ == 0) return false;
     auto calls = outside_calls(root_, [&](WidgetId id) { return holds(id, focused_id_); });
@@ -955,6 +962,7 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.name = node.name;
     wn.tooltip = node.tooltip;
     wn.frame = node.frame;
+    wn.frame_now = node.frame_now;
     wn.flush = node.flush;
     wn.menu_bar = node.menu_bar;
     if (node.menu_bar) {
@@ -970,12 +978,14 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.build_content = node.build_content;
     wn.content_stale = node.content_stale;
     wn.layer_places = node.layer_places;
+    wn.layers_in_corner = node.layers_in_corner;
     wn.board_places = node.board_places;
     wn.board_under = node.board_under;
     wn.board_scale = node.board_scale;
     wn.claims = node.claims;
     wn.on_outside = node.on_outside;
     wn.on_rest = node.on_rest;
+    wn.on_press = node.on_press;
     if (node.on_width) {
         wn.width_watch = std::make_shared<WidthWatch>(node.on_width);
         std::erase_if(width_watched_, [this](WidgetId id) { return !index_.contains(id); });   // rebuilt since
@@ -1173,6 +1183,16 @@ void WidgetTree::connect_visibles(Node& node, WidgetNode& wn) {
         }));
 }
 
+void WidgetTree::connect_frame(Node& node, WidgetNode& wn) {
+    for (auto& subscribe : node.frame_follows)
+        wn.connections.push_back(subscribe([this, id = wn.id] {
+            auto it = index_.find(id);
+            if (it == index_.end()) return;
+            it->second->dirty = true;
+            if (building_) changed_while_building_.push_back(id);
+        }));
+}
+
 void WidgetTree::release_disabled(WidgetNode& w) {
     widget_detail::for_each_node(w, [this](WidgetNode& n) {
         if (focused_id_ == n.id) clear_focus();
@@ -1228,6 +1248,7 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
     if (std::exchange(wn.reused, false)) return;   // put back: its subscriptions came with it
     connect_enablers(node, wn);
     connect_visibles(node, wn);
+    connect_frame(node, wn);
     if (node.is_leaf) {
         connect_on_change_dirty(node, wn);
         connect_deps_dirty(node, wn);

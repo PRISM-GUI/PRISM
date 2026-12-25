@@ -261,7 +261,7 @@ float Widget<Button>::intrinsic_width(const Field<Button>& f, const WidgetNode& 
     float icon = b.icon ? icon_size + icon_gap : 0.f;
     const auto* m = node_theme(n).measurer;
     float keys = b.shortcut.key ? shortcut_gap + text_width(m, shortcut_text(b.shortcut), 14.f) : 0.f;
-    return std::max(48.f, 16.f + icon + text_width(m, b.text, 14.f) + keys);   // 8 pt each side
+    return std::max(b.flat ? 34.f : 48.f, 16.f + icon + text_width(m, b.text, 14.f) + keys);   // 8 pt each side
 }
 
 void Widget<Button>::describe(const Field<Button>& f, AccessInfo& a) {
@@ -290,8 +290,10 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
     if (gradient)
         delegate_detail::fill_gradient(dl, box, delegate_detail::gradient_state(theme_fill, state, vs.pressed || vs.hovered),
                                        t.corner_radius);
-    else
+    else if (!b.flat || down || vs.hovered)
         delegate_detail::fill_box(dl, box, bg, t.corner_radius);
+    else
+        dl.filled_rect(box, Color::rgba(0, 0, 0, 0));   // nothing to see, all of it to press
     // Only a primary button is outlined: a border is what marks a text field.
     if (b.primary)
         delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, h - Height{1.f}),

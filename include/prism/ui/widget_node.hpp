@@ -95,6 +95,7 @@ struct WidgetNode {
     // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.
     std::function<std::string(const WidgetNode&, core::Point)> tooltip_at{};
     std::optional<Framing> frame;           // a Row/Column's look around its content (ui/frame.hpp)
+    std::function<void(Framing&)> frame_now;   // see Node::frame_now
     bool focus_on_open = false;           // focused when the popup holding it opens
     // Null: always enabled. Otherwise read live: false greys the widget out and the tree gives
     // it no input, focus, hover or press (see make_disableable).
@@ -108,6 +109,7 @@ struct WidgetNode {
     std::function<void(Node&)> build_content;   // see Node::build_content
     std::function<bool()> content_stale;
     std::function<std::vector<Rect>()> layer_places;   // see Node::layer_places
+    bool layers_in_corner = false;                     // see Node::layers_in_corner
     std::function<std::vector<Point>()> board_places;   // see Node::board_places
     BoardDraw board_under;
     BoardDraw board_over;
@@ -115,6 +117,7 @@ struct WidgetNode {
     std::function<std::optional<WidgetId>(const InputEvent&)> claims;   // see Node::claims
     std::function<void(WidgetId)> on_outside;   // see Node::on_outside
     std::function<void()> on_rest;      // see Node::on_rest
+    std::function<void(int)> on_press;  // see Node::on_press
     std::function<void()> on_focused;   // the keyboard came to it
     bool content_built = false;   // build_content has run (its content may well be empty)
     std::string keep_key;   // see Node::keep_key

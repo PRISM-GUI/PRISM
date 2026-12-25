@@ -25,7 +25,15 @@ They need no scroll area.
 | `vb.scroll(policy, fn)` | the same, with a scrollbar policy |
 | `vb.scroll(area, fn)` | the same, with the position in a `Field<ui::ScrollArea>` |
 
-`ui::ScrollBarPolicy` is `Auto` (shown when the content overflows), `Always` or `Never`.
+`ui::ScrollBarPolicy` says where the scrollbar goes:
+
+| Policy | The scrollbar |
+|---|---|
+| `Auto` | lies over the content's right edge when there is something to scroll |
+| `Always` | has a strip of its own beside the content, which is so never covered |
+| `Never` | is not drawn; the wheel and the keys still scroll |
+
+In Python: `vb.scroll(fn, scrollbar="always")`.
 
 ## `ui::ScrollArea`
 

@@ -310,8 +310,10 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.id = node.id;
         container.source = &node;
         container.theme = node.theme;
-        if (auto* ss = node.find_state<ScrollState>())
+        if (auto* ss = node.find_state<ScrollState>()) {
             container.scroll_offset = ss->offset_y;
+            container.scrollbar = ss->scrollbar;
+        }
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::VirtualList) {
@@ -356,6 +358,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.source = &node;
         container.theme = node.theme;
         if (node.layer_places) container.layer_rects = node.layer_places();
+        container.layers_in_corner = node.layers_in_corner;
         build_layers(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Board) {
@@ -392,6 +395,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         if (auto* ss = node.find_state<SplitState>(); ss && ss->engaged)
             container.split_sizes = shown_pane_sizes(node, ss->pane_sizes);
         container.frame = node.frame;
+        if (container.frame && node.frame_now) node.frame_now(*container.frame);
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else {

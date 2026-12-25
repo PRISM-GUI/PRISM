@@ -384,3 +384,24 @@ TEST_CASE("Tab to a field out of sight scrolls it into sight") {
         CHECK(r->origin.y.raw() + r->extent.h.raw() <= 200.5f);
     }
 }
+
+TEST_CASE("the scrollbar policy: beside the content, over it, or none") {
+    struct Page {
+        Field<TextArea<>> tall{{.value = "a", .rows = 40}};
+        ScrollBarPolicy policy;
+        void view(WidgetTree::ViewBuilder& vb) { vb.scroll(policy, [&] { vb.widget(tall); }); }
+    };
+    auto seen = [](ScrollBarPolicy policy) {
+        Page page{.policy = policy};
+        WidgetTree tree{page};
+        auto snap = tree.build_snapshot(200, 100, 1);
+        const auto id = tree.leaf_ids()[0];
+        for (const auto& [found, rect] : snap->geometry)
+            if (found == id) return std::pair{rect.extent.w.raw(), !snap->scrollbar_geometry.empty()};
+        return std::pair{0.f, false};
+    };
+    const auto [over, over_shown] = seen(ScrollBarPolicy::Auto);
+    CHECK(over_shown);
+    CHECK(seen(ScrollBarPolicy::Always) == std::pair{over - scrollbar::strip.raw(), true});
+    CHECK(seen(ScrollBarPolicy::Never) == std::pair{over, false});
+}

@@ -479,6 +479,11 @@ public:
             view->show_minimap(on);
             return std::move(*this);
         }
+        // On the theme's background for code: set apart from a page of texts it is among.
+        TextHandle&& tinted() && {
+            view->tint(true);
+            return std::move(*this);
+        }
         TextHandle&& rows(int n) && {
             node_ref.canvas_text_height = [view = view, n](const Theme& t) { return view->height_of_rows(n, t); };
             return std::move(*this);
@@ -963,6 +968,53 @@ public:
     // A raised surface on its own background, outlined: what lies over other widgets (a card
     // in vb.layers).
     WidgetId card(std::invocable auto&& fn) { return framed(LayoutKind::Column, {FrameLook::Card}, fn); }
+
+    // One of the parts of a page among which the user chooses (a notebook's cells): outlined, so that it is
+    // clear where it begins and ends. What part() returns says more of it.
+    struct PartHandle {
+        Node& node_ref;
+        std::set<const void*>& placed_ref;
+        // A bar on its left edge while `flag` (a bool Field or Derived) is true.
+        template <typename Flag>
+        PartHandle&& chosen(Flag& flag) && {
+            follow(flag, [on = view_builder_detail::enabler_of(flag).get](Framing& f) { f.chosen = on(); });
+            return std::move(*this);
+        }
+        // A few characters of a string Field in a margin on its left ("[12]").
+        template <typename Text>
+        PartHandle&& note(Text& text) && {
+            node_ref.frame->noted = true;
+            follow(text, [&text](Framing& f) { f.title = text.get(); });
+            return std::move(*this);
+        }
+        // Run after each press in it, whatever it landed on, which has had it first; `clicks`: 2 for a double click.
+        PartHandle&& on_press(std::function<void(int clicks)> told) && {
+            node_ref.on_press = std::move(told);
+            return std::move(*this);
+        }
+
+    private:
+        void follow(auto& field, std::function<void(Framing&)> say) {
+            placed_ref.insert(&field);
+            node_ref.frame_follows.push_back(view_builder_detail::adapt_on_change(field));
+            node_ref.frame_now = [before = std::move(node_ref.frame_now), say = std::move(say)](Framing& f) {
+                if (before) before(f);
+                say(f);
+            };
+        }
+    };
+    PartHandle part(std::invocable auto&& fn) { return {push_container(LayoutKind::Column, fn, Framing{.look = FrameLook::Part}), placed_}; }
+
+    // What `fn` places, and over its top right corner what `over` places, as big as it asks: the few tools
+    // of a part, shown while it is chosen (visible_if, in `over`).
+    WidgetId with_corner(std::invocable auto&& fn, std::invocable auto&& over) {
+        auto& n = push_container(LayoutKind::Layers, [&] {
+            push_container(LayoutKind::Column, fn);
+            push_container(LayoutKind::Row, over);
+        });
+        n.layers_in_corner = true;
+        return n.id;
+    }
 
     // A titled section the user folds and unfolds: `state`'s header, then the content `build`
     // places (as a tab's builder does), built only while the section is open -- folded-away

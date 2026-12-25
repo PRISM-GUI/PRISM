@@ -295,6 +295,8 @@ public:
     // Light dismiss (ViewBuilder::dismissable): runs the on_outside of every container that does
     // not hold `target` (0: of all of them).
     void notify_outside(WidgetId target);
+    // The on_press of the containers holding `target`, the innermost first (ViewBuilder::part).
+    [[nodiscard]] std::vector<std::function<void(int)>> told_of_press(WidgetId target) const;
     // Escape: runs the on_outside of the containers holding the focus, and clears the focus;
     // false if there is none.
     bool dismiss_focused();
@@ -735,6 +737,7 @@ private:
     // focus, hover, press and popup it held.
     void connect_enablers(Node& node, WidgetNode& wn);
     void connect_visibles(Node& node, WidgetNode& wn);
+    void connect_frame(Node& node, WidgetNode& wn);
 
     // Lets go of the focus, hover, press and popups held by `w` or anything below it.
     void release_disabled(WidgetNode& w);

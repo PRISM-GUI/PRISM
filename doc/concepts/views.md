@@ -177,7 +177,7 @@ struct Desk {
 };
 ```
 
-`vb.scroll(ScrollBarPolicy::Always, fn)` keeps the bar.
+`vb.scroll(ScrollBarPolicy::Always, fn)` keeps a strip free for the bar.
 `vb.scroll(field, fn)` with a `Field<ui::ScrollArea>` lets the app read and set the position.
 Lists, tables, trees and text views scroll on their own: they need no scroll area.
 

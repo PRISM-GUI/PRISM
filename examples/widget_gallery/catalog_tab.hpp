@@ -77,6 +77,11 @@ struct Samples {
     prism::core::Field<prism::ui::Label<>> status{{"Saved"}};
     prism::core::Field<prism::ui::Checkbox> grouped{{.checked = true, .label = "Inside a group"}};
     prism::core::Field<prism::ui::Expander> advanced{{.title = "Advanced"}};
+    prism::core::Field<bool> part_chosen{true};
+    prism::core::Field<std::string> part_note{"[1]"};
+    prism::core::Field<prism::ui::Checkbox> part_step{{.checked = true, .label = "One of the cells of a notebook"}};
+    prism::core::Field<prism::ui::Button> part_up{{.text = "Up", .primary = false, .flat = true}};
+    prism::core::Field<prism::ui::Button> part_down{{.text = "Down", .primary = false, .flat = true}};
     prism::core::Field<prism::ui::Checkbox> verbose{{.checked = false, .label = "Verbose logs"}};
     prism::core::Field<prism::ui::ProgressBar> progress{{.value = 0.7, .label = "70%"}};
     prism::core::Field<prism::ui::ProgressBar> busy{{.value = 0.0, .busy = true}};

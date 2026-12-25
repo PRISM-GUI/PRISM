@@ -1374,6 +1374,21 @@ TEST_CASE("an editor that grows is as tall as its text, and the area around it f
     CHECK(caret_top + 21.f <= 210.5f);
 }
 
+TEST_CASE("a text as tall as it asks never shows a scrollbar, whatever its height rounds to") {
+    for (float size = 11.f; size < 40.f; size += 0.37f) {
+        Document doc{"One line"};
+        View view(doc, {.size = size, .padding = 8.3f});
+        render::DrawList dl;
+        ui::Theme theme;
+        theme.measurer = &fixed;
+        view.draw(dl, {core::Width{300}, core::Height{100}}, theme);
+        const float above = 1234.7f;   // its place in the page takes digits from it
+        const float room = (above + view.ask_whole_height()) - above;
+        view.draw(dl, {core::Width{300}, core::Height{room}}, theme);
+        CHECK(view.content_h.raw() <= view.viewport_h.raw());
+    }
+}
+
 TEST_CASE("a part keeps its widgets and the keyboard as others come, go and move") {
     Notebook n;
     const auto b = n.editors()[1]->id;

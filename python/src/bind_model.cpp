@@ -104,7 +104,7 @@ void bind_model(nb::module_& m) {
                 return make_bound_progress(std::move(owner), p);
             }, nb::arg("value"), nb::arg("min"), nb::arg("max"), nb::arg("label"), nb::arg("busy") = false)
         .def("_add_button_internal", [](PyModel& self, std::string text, std::optional<std::string> icon, std::string keys,
-                                        std::optional<bool> checked, bool primary){
+                                        std::optional<bool> checked, bool primary, bool flat){
                 auto img = icon_of("button", icon);
                 prism::ui::Shortcut shortcut{};
                 if (!keys.empty()) {
@@ -113,10 +113,10 @@ void bind_model(nb::module_& m) {
                     shortcut = *s;
                 }
                 auto [owner, p] = self.add_widget_slot(Button{.text = std::move(text), .click_count = 0, .icon = std::move(img),
-                                                              .primary = primary, .shortcut = shortcut, .checked = checked});
+                                                              .primary = primary && !flat, .shortcut = shortcut, .checked = checked, .flat = flat});
                 return make_bound_button(std::move(owner), p);
             }, nb::arg("text"), nb::arg("icon") = nb::none(), nb::arg("shortcut") = "",
-               nb::arg("checked") = nb::none(), nb::arg("primary") = true)
+               nb::arg("checked") = nb::none(), nb::arg("primary") = true, nb::arg("flat") = false)
         .def("_add_combobox_internal", [](PyModel& self, std::string v, std::vector<std::string> options, std::string placeholder){
                 auto [owner, p] = self.add_widget_slot(ComboBox{.value = std::move(v), .placeholder = std::move(placeholder),
                                                                 .max_length = 0, .options = std::move(options)});

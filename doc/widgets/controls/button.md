@@ -52,10 +52,11 @@ A toggle notifies too. Read its state with `value(bold)`, which is `checked` (fa
 | `click_count` | `std::uint64_t` | `0` | counts the clicks; each click notifies |
 | `icon` | `std::shared_ptr<const render::Image>` | none | a 16 pt image left of the text |
 | `primary` | `bool` | `true` | `false` draws a quieter button, for a Cancel beside an OK |
+| `flat` | `bool` | `false` | with `primary = false`: no box until the pointer is on it, for a row of small tools |
 | `shortcut` | `ui::Shortcut` | none | presses the button from anywhere in the window, shown after the text |
 | `checked` | `std::optional<bool>` | none | set: a toggle; each click flips it, and it is drawn pressed while true |
 
-In Python: `prism.button("Cancel", primary=False)` gives the quieter button, and
+In Python: `prism.button("Cancel", primary=False)` gives the quieter button, `flat=True` one without a box, and
 `handle.text = "Commit (3 staged)"` changes its label at any time.
 
 `render::load_image("save.png")` reads an icon from a PNG, JPEG or SVG file.

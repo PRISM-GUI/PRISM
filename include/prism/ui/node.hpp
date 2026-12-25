@@ -104,6 +104,9 @@ struct Node {
     std::string name;   // accessible name (reflected member name); copied to WidgetNode::name
     std::string tooltip;   // shown when the pointer rests on the widget; copied to WidgetNode
     std::optional<Framing> frame;   // a Row/Column's look around its content; copied to WidgetNode
+    // What the app's fields say of that look (a part's note, whether it is chosen): read at every layout. Copied too.
+    std::function<void(Framing&)> frame_now;
+    std::vector<std::function<Connection(std::function<void()>)>> frame_follows;   // tell when it may have changed
     bool focus_on_open = false;   // takes the focus when the popup holding it opens; copied too
     std::function<void(Node&)> popup_builder;   // ui::Popup content; copied to WidgetNode
     std::vector<Enabler> enablers;   // all true: enabled (none: always)
@@ -116,6 +119,8 @@ struct Node {
     std::function<bool()> content_stale;
     // LayoutKind::Layers: where the children after the first lie, in its coordinates. Copied too.
     std::function<std::vector<Rect>()> layer_places;
+    // LayoutKind::Layers without places: the children after the first in its top right corner, as big as they ask. Copied too.
+    bool layers_in_corner = false;
     // LayoutKind::Board: where the children after the first lie, in its coordinates, read at
     // every layout; and what it draws above its first child (under) and above all (over). Copied.
     std::function<std::vector<Point>()> board_places;
@@ -130,6 +135,8 @@ struct Node {
     // the focus out of it, or Escape is pressed inside it; given what was pressed or focused (0:
     // Escape, or nothing). Copied.
     std::function<void(WidgetId)> on_outside;
+    // Run after a press in this container, whatever it landed on, with how many clicks it ends (vb.part). Copied.
+    std::function<void(int)> on_press;
     // Resting hover (vb.rests): run when the pointer has stayed still on this container, or a
     // widget in it, for a moment. Copied.
     std::function<void()> on_rest;

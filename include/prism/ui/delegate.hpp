@@ -80,6 +80,8 @@ enum class FocusPolicy : uint8_t { none, tab_and_click, click };
 // board_places says, unclamped and clipped to it (a node editor's cards).
 enum class LayoutKind : uint8_t { Default, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board };
 
+// Auto: over the content, when it overflows. Always: its strip is kept free beside the content, which so
+// never lies under it nor changes width when it comes. Never: none is drawn; the wheel and the keys scroll.
 enum class ScrollBarPolicy : uint8_t { Auto, Always, Never };
 enum class ScrollEventPolicy : uint8_t { ConsumeAlways, BubbleAtBounds };
 
@@ -1067,6 +1069,8 @@ struct Button {
     bool primary = true;   // false: a quieter button beside the main one (a dialog's Cancel)
     Shortcut shortcut{};   // presses it from anywhere in the window, shown after the text
     std::optional<bool> checked{};   // set: a toggle, each click flips it; drawn pressed while true
+    // Without a box until the pointer is on it, and no wider than it needs: one of a row of small tools. Not primary.
+    bool flat = false;
     bool operator==(const Button&) const = default;
 };
 

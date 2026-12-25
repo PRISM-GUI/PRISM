@@ -482,12 +482,15 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     age_glow();
     const auto clamp_scroll = [&] {
         content_h = Height{total_height()};
+        // As tall as its room but for a rounding (grows()): all of it shows, nothing scrolls.
+        if (std::abs(content_h.raw() - viewport_h.raw()) < 0.5f) content_h = viewport_h;
         scroll = DY{std::clamp(scroll.raw(), 0.f, std::max(0.f, content_h.raw() - viewport_h.raw()))};
     };
     if (options_.follow_tail && (pin_ || (at_bottom_ && scroll.raw() == drawn_scroll_))) pin_to_bottom();
     clamp_scroll();
 
     dl.clip_push(Point{X{0}, Y{0}}, size);
+    if (options_.tinted) dl.filled_rect(Rect{Point{X{0}, Y{0}}, size}, theme.code_bg);
     if (options_.line_numbers) {   // the gutter: tinted, and a line between it and the text
         const float digit = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
         const float edge = pad + gutter_ - digit;
