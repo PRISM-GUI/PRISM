@@ -401,6 +401,7 @@ m.plot.set_labels(x="time (s)", y="value")
 | `clear_series()` | Removes them all. |
 | `set_labels(x=None, y=None)`, `x_label`, `y_label` | The axes' titles. |
 | `set_date_axis(on=True)` | The x are seconds since 1970 (UTC): round dates and times on the axis, and in full at the pointer and the cursors. |
+| `set_log10_axes(x=False, y=False)` | The x, the y, you give are base 10 logarithms (`numpy.log10(values)`): the axis writes the values they stand for, as powers of ten. |
 | `reset_view()` | Fits the view to the data. |
 | `series_count()`, `series_len(i)` | Reads. |
 | `notify()` | Redraw after changing series in place. |
@@ -415,7 +416,7 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | `set_spans(starts, ends, *, lanes=None, labels=None, lane_names=None, unit="s", row_height=20)` | Rectangles in rows you choose. | `SpanHit`: `index`, `start`, `end`, `lane`, `label` |
 | `set_bars(names, values, *, colors=None, horizontal=False, unit="")` | A bar for each name. The tooltip gives the whole name. `horizontal=True` makes a list to scroll, for long names. | `BarHit`: `index`, `name`, `value` |
 | `set_histogram(samples, *, bins=None, range=None, unit="")` | How many samples fall in each interval. | `BarHit`, with `start` and `end` |
-| `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
+| `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. `scale="log10"` colours by the logarithm and writes powers of ten; `"log"` writes dB, `"db"` for values that are dB already. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
 | `set_waves(waves, *, end=None, tick=None, row_height=20)` | Digital signals, one a row: `[(name, times, values)]`. `values` is a `str` for a bit, a letter a change (`"01xz"`), or a list of texts for a bus. `end`: until when the last values hold. `tick`: seconds in a unit of the times. | `WaveHit`: `index`, `name`, `value`, `time`, `start`, `end` |
 | `clear_graph()` | Nothing; the series stay. | |
 

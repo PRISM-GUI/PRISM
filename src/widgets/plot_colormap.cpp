@@ -114,16 +114,25 @@ core::Color color_at(ColorMap map, float t)
     return {};
 }
 
+std::optional<std::pair<float, float>> ValueScale::fixed_range() const
+{
+    if (!range) return std::nullopt;
+    const auto end = [&](float v) { return kind == Log10 ? scale_value(*this, v) : v; };
+    const std::pair<float, float> ends = std::minmax(end(range->first), end(range->second));
+    return std::isfinite(ends.first) && std::isfinite(ends.second) ? std::optional{ends} : std::nullopt;
+}
+
 float scale_value(const ValueScale& scale, float v)
 {
     if (scale.kind == ValueScale::Linear || std::isnan(v)) return v;
+    if (scale.kind == ValueScale::Log10) return v > 0.f ? std::log10(v) : std::numeric_limits<float>::quiet_NaN();
     if (scale.already_db) return v == -std::numeric_limits<float>::infinity() ? db_floor : v;
     return v <= 0.f ? db_floor : std::max(db_floor, 10.f * std::log10(v));
 }
 
 std::pair<float, float> value_range(std::span<const float> values, const ValueScale& scale)
 {
-    if (scale.fixed()) return std::minmax(scale.range->first, scale.range->second);
+    if (const auto fixed = scale.fixed_range()) return *fixed;
     const auto all = extremes(values, scale);
     if (!all) return {0.f, 1.f};
     if (scale.exact) return *all;

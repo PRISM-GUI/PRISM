@@ -88,6 +88,7 @@ headless_tests = {
   'plot_bars' : files('test_plot_bars.cpp'),
   'image_view' : files('test_image_view.cpp'),
   'plot_dates' : files('test_plot_dates.cpp'),
+  'plot_powers' : files('test_plot_powers.cpp'),
   'plot_waves' : files('test_plot_waves.cpp'),
   'transaction' : files('test_transaction.cpp'),
   'transaction_cycle_guard' : files('test_transaction_cycle_guard.cpp'),

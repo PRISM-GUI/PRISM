@@ -272,7 +272,8 @@ concept DrawsStateless = requires(const K& k, DrawList& dl, const PlotMapping& m
 // A kind: its fit, draw, hit (whichever alternative of KindHit it produces) and describe. Optional
 // members, each with a default: `static constexpr bool lanes` (false: y is data, not lanes; default
 // true), `revision()` (bumped when its data changes, so the plot refits; default 0),
-// `describe(h, x_axis_format)` (the plot's x tick format, for kinds that print an x value),
+// `describe(h, x_axis_format)` or `describe(h, x_axis_format, y_axis_format)` (how the plot's axes write
+// a number, for kinds that print an x or a y),
 // `right_margin(measurer)` and `draw_margin(dl, map, t, cache)` (something beside the plot, a
 // colour bar; default none).
 template <typename K>
@@ -308,9 +309,9 @@ class GraphKind {
         model_->draw(dl, map, t, cache);
     }
     std::optional<KindHit> hit(const PlotMapping& map, Point p) const { return model_->hit(map, p); }
-    std::string describe(const KindHit& h, const AxisFormat& x_axis_format = {}) const
+    std::string describe(const KindHit& h, const AxisFormat& x_axis_format = {}, const AxisFormat& y_axis_format = {}) const
     {
-        return model_->describe(h, x_axis_format);
+        return model_->describe(h, x_axis_format, y_axis_format);
     }
     // Whether its y is lanes (spans) or data (grids).
     bool lanes() const { return model_->lanes(); }
@@ -330,7 +331,7 @@ class GraphKind {
         virtual KindCache make_cache() const = 0;
         virtual void draw(DrawList&, const PlotMapping&, const Theme&, KindCache&) const = 0;
         virtual std::optional<KindHit> hit(const PlotMapping&, Point) const = 0;
-        virtual std::string describe(const KindHit&, const AxisFormat&) const = 0;
+        virtual std::string describe(const KindHit&, const AxisFormat&, const AxisFormat&) const = 0;
         virtual bool lanes() const = 0;
         virtual std::uint64_t revision() const = 0;
         virtual Width right_margin(const TextMeasurer*) const = 0;
@@ -354,9 +355,11 @@ class GraphKind {
             }
         }
         std::optional<KindHit> hit(const PlotMapping& map, Point p) const override { return kind.hit(map, p); }
-        std::string describe(const KindHit& h, const AxisFormat& x_axis_format) const override
+        std::string describe(const KindHit& h, const AxisFormat& x_axis_format, const AxisFormat& y_axis_format) const override
         {
-            if constexpr (requires { kind.describe(h, x_axis_format); }) return kind.describe(h, x_axis_format);
+            if constexpr (requires { kind.describe(h, x_axis_format, y_axis_format); })
+                return kind.describe(h, x_axis_format, y_axis_format);
+            else if constexpr (requires { kind.describe(h, x_axis_format); }) return kind.describe(h, x_axis_format);
             else return kind.describe(h);
         }
         bool lanes() const override

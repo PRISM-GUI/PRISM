@@ -48,6 +48,7 @@ struct PlotShowcase {
 | `revision` | `Field<std::uint32_t>` | bumped by `notify()`: the data changed |
 | `x_tick_format` | `std::function<std::string(double)>` | how x ticks print; empty: plain numbers |
 | `x_dates` | `bool` | the x are seconds since 1970 (UTC): round dates and times on the axis, and in full at the pointer and the cursors |
+| `x_log10`, `y_log10` | `bool` | the numbers given are base 10 logarithms: the axis writes the values they stand for, as powers of ten (`10⁴`, or `20`, `50` when zoomed in), and the pointer too. In a `PlotGroup`, `x_log10` is the group's and `y_log10` each panel's |
 
 | Method | Does |
 |---|---|
@@ -396,8 +397,9 @@ const std::size_t slot = waterfall.add_grid(
 `plot::GridStyle` picks:
 
 - the colour map: `Viridis`, `Magma`, `Inferno`, `Grey` or `Diverging`;
-- the value scale: linear, or log, which prints power as dB (set `already_db` when the values
-  already are). With no fixed `range`, the scale follows the data on screen; set one to hold it.
+- the value scale: linear; log10, which writes the values as powers of ten on a logarithmic
+  colour scale (zero and negative values are transparent); or log, which prints power as dB (set
+  `already_db` when the values already are). With no fixed `range`, the scale follows the data on screen; set one to hold it.
   A few cells far from the others (a hot pixel) do not stretch it: they take the end colour, and
   the tooltip gives their value. Set `exact` to go from the smallest value to the largest anyway.
   In linear, -inf is transparent, so under Mean a pixel whose cells include -inf is transparent

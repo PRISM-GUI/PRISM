@@ -1,4 +1,5 @@
 #include <prism/widgets/plot_grid_kind.hpp>
+#include <prism/widgets/plot_powers.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <fmt/format.h>
 #include <algorithm>
@@ -234,19 +235,22 @@ void show_texels(GridDrawCache& c, std::pair<int, int> changed)
 
 std::string value_text(const GridStyle& s, double v)
 {
+    if (s.scale.kind == ValueScale::Log10) return s.value_format ? s.value_format(std::pow(10.0, v)) : power_text(v);
     if (s.value_format) return s.value_format(v);
     return fmt::format("{:.3g}", v) + (s.scale.kind == ValueScale::Log ? " dB" : "");
+}
+
+TickList bar_ticks(const GridStyle& s, double lo, double hi, int most)
+{
+    return s.scale.kind == ValueScale::Log10 ? power_ticks(lo, hi, most).at : nice_ticks(lo, hi, most);
 }
 
 // The values the colour bar's labels are measured with: its ticks when the range is fixed,
 // else wide values of the kind the auto range gives.
 TickList probe_values(const GridStyle& s)
 {
-    if (const auto& r = s.scale.range; s.scale.fixed()) {
-        // In order, the way value_range reads it: reversed ends are a zero range, one tick.
-        const auto [lo, hi] = std::minmax(r->first, r->second);
-        return nice_ticks(lo, hi, 6);
-    }
+    if (const auto fixed = s.scale.fixed_range()) return bar_ticks(s, fixed->first, fixed->second, 6);
+    if (s.scale.kind == ValueScale::Log10) return {std::log10(8.88e-12)};
     if (s.scale.kind == ValueScale::Log) return {-188.0, -0.888};
     return {-8.88e8, -0.000888};
 }
@@ -362,7 +366,7 @@ void draw_color_bar(DrawList& dl, const PlotMapping& map, const Theme& t, const 
     const auto [lo, hi] = c.range;
     const float h = bar.extent.h.raw();
     const X right = bar.origin.x + DX{bar_width};
-    for (double v : nice_ticks(lo, hi, std::clamp(int(h / 40.f), 2, 6))) {
+    for (double v : bar_ticks(s, lo, hi, std::clamp(int(h / 40.f), 2, 6))) {
         const double f = hi > lo ? (v - double(lo)) / (double(hi) - double(lo)) : 0.5;
         if (!(f >= -1e-9 && f <= 1.0 + 1e-9)) continue;
         const Y y = map.bottom() - DY{float(f) * h};
@@ -371,12 +375,12 @@ void draw_color_bar(DrawList& dl, const PlotMapping& map, const Theme& t, const 
     }
 }
 
-std::string describe_cell(const CellHit& c, const GridStyle& s, const AxisFormat& x_axis_format)
+std::string describe_cell(const CellHit& c, const GridStyle& s, const AxisFormat& x_axis_format, const AxisFormat& y_axis_format)
 {
     const double x = 0.5 * (c.x0 + c.x1);
     const double y = 0.5 * (c.y0 + c.y1);
     const std::string xs = s.x_format ? s.x_format(x) : x_axis_format ? x_axis_format(x) : fmt::format("{:.6g}", x);
-    const std::string ys = s.y_format ? s.y_format(y) : fmt::format("{:.6g}", y);
+    const std::string ys = s.y_format ? s.y_format(y) : y_axis_format ? y_axis_format(y) : fmt::format("{:.6g}", y);
     return xs + " — " + ys + ": " + value_text(s, scale_value(s.scale, float(c.value)));
 }
 

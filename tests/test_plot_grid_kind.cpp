@@ -538,6 +538,21 @@ TEST_CASE("hover over a grid cell sets hovered_cell and shows x — y: value")
     CHECK(has_text(rig.draw(plot), fmt::format("t=2.5 — 1.5: {:.3g} dB", 10.0 * std::log10(21.0))));
 }
 
+TEST_CASE("log10 colours: the colour bar and the tooltip write powers of ten, and an axis of powers its energies")
+{
+    PlotRig rig;
+    PlotModel plot;
+    EvenGrid grid = even(4, 3);
+    for (std::size_t i = 0; i < grid.values.size(); ++i) grid.values[i] = std::pow(10.f, static_cast<float>(i % 6));
+    plot.add_grid(std::move(grid), {.scale = {.kind = ValueScale::Log10}});
+    plot.y_log10 = true;
+    const auto map = plot.mapping(rig.bounds, rig.theme.measurer);
+    rig.send(plot, MouseMove{map.to_pixel(0.5, 1.5)});
+    const auto drawn = rig.draw(plot);
+    CHECK(has_text(drawn, "10⁵"));
+    CHECK(has_text(drawn, "0.5 — 31.62: 10¹"));
+}
+
 TEST_CASE("a grid on an epoch axis, drawn at a non-zero canvas origin: no blank columns, hover on the right row")
 {
     PlotRig rig;

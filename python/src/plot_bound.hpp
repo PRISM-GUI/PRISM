@@ -77,6 +77,14 @@ inline void set_date_axis(const PlotOps& h, bool on) {
     });
 }
 
+inline void set_log10_axes(const PlotOps& h, bool x, bool y) {
+    h.post([x, y](PyPlot& p) {
+        p.x_log10 = x;
+        p.y_log10 = y;
+        p.notify();
+    });
+}
+
 inline void set_spans(const PlotOps& h, nb::object starts, nb::object ends, nb::object lanes, nb::object labels,
                       nb::object lane_names, const std::string& unit, double row_height) {
     h.post([data = spans_of(starts, ends, lanes, labels), style = span_style(unit), rows = row_height_of(row_height),
@@ -252,6 +260,10 @@ void bind_axes(nb::class_<H>& c) {
         .def("set_date_axis", [](const H& h, bool on) { set_date_axis(h, on); }, nb::arg("on") = true,
              "The x are seconds since 1970-01-01 00:00 UTC: the axis shows round dates and times, and the pointer and "
              "the cursors say theirs in full. Stays until it is turned off.")
+        .def("set_log10_axes", [](const H& h, bool x, bool y) { set_log10_axes(h, x, y); }, nb::kw_only(),
+             nb::arg("x") = false, nb::arg("y") = false,
+             "The x, the y, you give are base 10 logarithms (numpy.log10(values)): the axis writes the values they "
+             "stand for, as powers of ten. Stays until it is turned off.")
         .def_prop_rw("x_range", [](const H& h) {
              return h.template read<std::pair<double, double>>([](PyPlot& p) {
                  const auto shown = p.visible_x();

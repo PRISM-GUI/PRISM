@@ -118,7 +118,8 @@ Width color_bar_width(const GridStyle& style, const TextMeasurer* m);
 // `map` in canvas coordinates; the bar sits right of the plot area.
 void draw_color_bar(DrawList& dl, const PlotMapping& map, const Theme& t, const GridStyle& style,
                     const GridDrawCache& cache);
-std::string describe_cell(const CellHit& c, const GridStyle& style, const AxisFormat& x_axis_format);
+std::string describe_cell(const CellHit& c, const GridStyle& style, const AxisFormat& x_axis_format,
+                          const AxisFormat& y_axis_format = {});
 
 // The index of the cell of [0, count) whose extent holds v.
 template <typename Extent>
@@ -196,10 +197,10 @@ struct GridKind {
         return h;
     }
 
-    std::string describe(const KindHit& h, const AxisFormat& x_axis_format = {}) const
+    std::string describe(const KindHit& h, const AxisFormat& x_axis_format = {}, const AxisFormat& y_axis_format = {}) const
     {
         const auto* c = std::get_if<CellHit>(&h);
-        return c ? grid_detail::describe_cell(*c, style, x_axis_format) : std::string{};
+        return c ? grid_detail::describe_cell(*c, style, x_axis_format, y_axis_format) : std::string{};
     }
 
     Width right_margin(const TextMeasurer* m) const

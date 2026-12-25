@@ -453,6 +453,21 @@ def test_an_axis_of_dates_shows_round_times_and_the_day_they_share(board):
     assert "Epoch" in prism._texts(board)
 
 
+def test_an_axis_of_logarithms_writes_the_values(board):
+    board.plot.replace_series([1, 2, 3], [2, 3, 4])
+    board.plot.set_log10_axes(y=True)
+    assert "10³" in prism._texts(board)
+    board.plot.set_log10_axes()
+    assert "10³" not in prism._texts(board)
+
+
+def test_colours_by_the_logarithm_write_powers_of_ten(board):
+    board.plot.set_grid([[1, 100], [10_000, 0]], scale="log10")
+    assert {"10⁰", "10⁴"} <= set(prism._texts(board))
+    with pytest.raises(ValueError, match="above zero"):
+        board.plot.set_grid([[1, 2]], scale="log10", range=(0, 10))
+
+
 def test_series_with_a_name_are_in_the_legend(board):
     board.plot.replace_series([([0, 1], [0, 1], "#ff0000", "Bx"), ([0, 1], [1, 0], None, "By"), ([0, 1], [1, 1])])
     assert [text for text in prism._texts(board) if text.startswith("B")] == ["Bx", "By"]
@@ -489,21 +504,6 @@ def test_a_picture_is_zoomed():
         look.picture.zoom = -1
 
 
-class Stack(prism.Model):
-    top = prism.plot_field()
-    bottom = prism.plot_field()
-
-    def view(self, vb):
-        vb.canvas(self.top)
-        vb.canvas(self.bottom)
-
-
-def test_linked_plots_show_the_same_x():
-    stack = Stack()
-    stack.top.replace_series([0, 10], [0, 1])
-    stack.bottom.replace_series([5, 30], [0, 1_000_000])
-    stack.top.link(stack.bottom)
-    prism._texts(stack)  # drawn once: they agree
 # A pixel of two colours, one after the other every 20 ms.
 _GIF = (
     b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\xff!\xff\x0bNETSCAPE2.0\x03\x01\0\0\0"
@@ -525,6 +525,21 @@ def test_a_gif_is_taken_by_the_view_and_by_a_page():
     prism._texts(page)
 
 
+class Stack(prism.Model):
+    top = prism.plot_field()
+    bottom = prism.plot_field()
+
+    def view(self, vb):
+        vb.canvas(self.top)
+        vb.canvas(self.bottom)
+
+
+def test_linked_plots_show_the_same_x():
+    stack = Stack()
+    stack.top.replace_series([0, 10], [0, 1])
+    stack.bottom.replace_series([5, 30], [0, 1_000_000])
+    stack.top.link(stack.bottom)
+    prism._texts(stack)  # drawn once: they agree
     low, high = stack.top.x_range
     assert low <= 0 and high >= 30
     assert stack.bottom.x_range == (low, high)

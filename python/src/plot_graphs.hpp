@@ -167,12 +167,15 @@ inline prism::plot::ValueScale value_scale_of(const std::string& scale, nb::hand
     using prism::plot::ValueScale;
     ValueScale out = choice_of<ValueScale>(scale, "scale", {{"linear", ValueScale{}},
                                                             {"log", ValueScale{.kind = ValueScale::Log}},
-                                                            {"db", ValueScale{.kind = ValueScale::Log, .already_db = true}}});
+                                                            {"db", ValueScale{.kind = ValueScale::Log, .already_db = true}},
+                                                            {"log10", ValueScale{.kind = ValueScale::Log10}}});
     if (is_text(range)) {
         out.exact = choice_of<bool>(text_of(range, "range"), "range", {{"full", true}});
         return out;
     }
-    if (const auto ends = range_of(range)) out.range = {static_cast<float>(ends->first), static_cast<float>(ends->second)};
+    const auto ends = range_of(range);
+    if (ends && out.kind == ValueScale::Log10 && ends->first <= 0) raise_value("range must be above zero with scale=\"log10\"");
+    if (ends) out.range = {static_cast<float>(ends->first), static_cast<float>(ends->second)};
     return out;
 }
 
@@ -190,7 +193,9 @@ inline prism::plot::GridStyle grid_style_of(const std::string& colors, const std
                     .scale = value_scale_of(scale, range),
                     .reduce = choice_of<Reduce>(reduce, "reduce", {{"max", Reduce::Max}, {"mean", Reduce::Mean}}),
                     .orientation = rows_up ? GridOrientation::FrequencyX : GridOrientation::TimeX};
-    if (!unit.empty()) style.value_format = [unit](double v) { return fmt::format("{:.3g} {}", v, unit); };
+    const bool powers = style.scale.kind == ValueScale::Log10;
+    if (!unit.empty())
+        style.value_format = [unit, powers](double v) { return powers ? fmt::format("{} {}", power_text(std::log10(v)), unit) : fmt::format("{:.3g} {}", v, unit); };
     return style;
 }
 

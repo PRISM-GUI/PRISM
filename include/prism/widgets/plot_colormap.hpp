@@ -15,7 +15,8 @@ enum class ColorMap { Viridis, Magma, Inferno, Grey, Diverging };
 // the map. Grey runs black to white, Diverging blue to white to red (0.5 is white).
 core::Color color_at(ColorMap map, float t);
 
-// What a cell value means before it is coloured. Log shows 10*log10(v) (dB, for power) unless
+// What a cell value means before it is coloured. Log10 colours by the logarithm (base 10) and writes the
+// values, as powers of ten; zero and what is below it are transparent, and `range` is in values. Log shows 10*log10(v) (dB, for power) unless
 // the values already are dB (`already_db`); v <= 0 (and -inf, in either mode) reads as db_floor
 // rather than -inf, so an empty bin is the bottom of the map, not a hole. +inf and NaN are
 // transparent. In Linear, -inf is transparent too: under Mean, a pixel whose cells include -inf
@@ -26,15 +27,17 @@ core::Color color_at(ColorMap map, float t);
 inline constexpr float db_floor = -200.f;
 
 struct ValueScale {
-    enum Kind { Linear, Log } kind = Linear;
+    enum Kind { Linear, Log, Log10 } kind = Linear;
     bool already_db = false;
     std::optional<std::pair<float, float>> range = std::nullopt;
     bool exact = false;   // without `range`: from the smallest value to the largest, whatever they are
 
-    bool fixed() const { return range && std::isfinite(range->first) && std::isfinite(range->second); }
+    bool fixed() const { return fixed_range().has_value(); }
+    // `range` as the colours use it, in order: logarithms for Log10. None when it is unset, not finite, or has no logarithm.
+    std::optional<std::pair<float, float>> fixed_range() const;
 };
 
-// `v` in the displayed unit. NaN stays NaN.
+// `v` in the displayed unit (its logarithm for Log10). NaN stays NaN.
 float scale_value(const ValueScale& scale, float v);
 
 // The range to colour `values` with: `scale.range` when set, else that of the finite scaled values,

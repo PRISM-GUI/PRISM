@@ -124,6 +124,7 @@ prism_lib_sources = [
   'widgets/plot_render.cpp',
   'widgets/image_view.cpp',
   'widgets/plot_dates.cpp',
+  'widgets/plot_powers.cpp',
   'widgets/plot_spans.cpp',
   'widgets/plot_colormap.cpp',
   'widgets/plot_colormap_tables.cpp',

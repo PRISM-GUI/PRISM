@@ -230,6 +230,7 @@ constexpr Height margin_top{10.f};
 constexpr Width margin_right{10.f};
 constexpr float margin_edge = 4.f; // between the canvas edge and the outermost axis text
 constexpr float tick_len = 5.f; // axis-polymorphic: used as both a horizontal and vertical tick length
+constexpr float short_tick_len = 3.f;   // of a mark without a label
 constexpr float tick_gap = tick_len + 2.f; // from the plot's edge to its tick labels
 constexpr float tick_font_size = 11.f;
 constexpr float label_font_size = 12.f;
@@ -238,6 +239,7 @@ constexpr float label_font_size = 12.f;
 struct AxisTitles {
     bool x = false;
     bool y = false;
+    bool y_log10 = false;   // the y are logarithms: their labels ("2.5×10⁴") are as wide as they need
 };
 
 inline std::string y_tick_text(double v) { return fmt::format("{:.6g}", v); }
@@ -307,8 +309,12 @@ inline Width left_margin(Width widest_label, const TextMeasurer* m, AxisTitles t
     return Width{margin_edge + title + widest_label.raw() + tick_gap};
 }
 
+// The widest label of an axis of powers of ten (plot_powers.hpp).
+Width widest_power_label(const AxisRange& range, const TextMeasurer* m);
+
 inline Width left_margin(const AxisRange& y, const TextMeasurer* m, AxisTitles titles)
 {
+    if (titles.y_log10) return left_margin(widest_power_label(y, m), m, titles);
     return left_margin(widest_y_tick_label(y_ticks_for(y), m), m, titles);
 }
 
@@ -376,8 +382,10 @@ struct TickArrays {
     TickList x;
     TickList y;
     const LaneAxis* lanes = nullptr;   // y ticks are lane middles, labelled by lane, no y grid lines
-    std::vector<std::string> x_labels{};   // of an axis of dates, one for each x; else empty
-    std::string during{};                  // what those labels share: "2025-01-03"
+    std::vector<std::string> x_labels{};   // of an axis of dates or of powers, one for each x; else empty
+    std::string during{};                  // what the dates share: "2025-01-03"
+    std::vector<std::string> y_labels{};   // of an axis of powers, one for each y; else empty
+    TickList x_between{}, y_between{};     // marks without a label: the 2, 3 ... 9 of each power
 };
 
 // Up to 6 x ticks, fewer when the plot is too narrow for their labels side by side (the
@@ -395,6 +403,10 @@ TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const 
 
 // Puts the round dates of an x axis in seconds since 1970 in `ticks`, as many as have room side by side.
 void set_date_ticks(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m);
+
+// Puts the powers of ten of an axis of logarithms in `ticks`, as many as have room.
+void set_power_ticks_x(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m);
+void set_power_ticks_y(TickArrays& ticks, const PlotMapping& map);
 
 // The x between two pixels: how precise a text about one is worth being.
 inline double x_step(const PlotMapping& map) { return (map.x_range.max - map.x_range.min) / std::max(1.f, map.plot_area.extent.w.raw()); }
@@ -446,7 +458,14 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
 {
     auto label_width = [&](const std::string& s) { return Width{text_width(t.measurer, s, tick_font_size)}; };
 
+    for (const double ty : ticks.y_between)
+        if (const Y y = map.to_pixel(0.0, ty).y; y >= map.top() && y <= map.bottom())
+            dl.line(Point{map.left() - DX{short_tick_len}, y}, Point{map.left(), y}, t.border, 1.f);
+
     if (draw_x_axis) {
+        for (const double tx : ticks.x_between)
+            if (const X x = map.to_pixel(tx, 0.0).x; x >= map.left() && x <= map.right())
+                dl.line(Point{x, map.bottom()}, Point{x, map.bottom() + DY{short_tick_len}}, t.border, 1.f);
         for (std::size_t i = 0; i < ticks.x.size(); ++i) {
             const double tx = ticks.x[i];
             X x = map.to_pixel(tx, 0.0).x;
@@ -461,12 +480,13 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
         }
     }
 
-    for (double ty : ticks.y) {
+    for (std::size_t i = 0; i < ticks.y.size(); ++i) {
+        const double ty = ticks.y[i];
         Y y = map.to_pixel(0.0, ty).y;
         if (y < map.top() || y > map.bottom()) continue;
         dl.line(Point{map.left() - DX{tick_len}, y},
                 Point{map.left(), y}, t.border, 1.f);
-        auto label = y_tick_label(ty, ticks.lanes);
+        auto label = i < ticks.y_labels.size() ? ticks.y_labels[i] : y_tick_label(ty, ticks.lanes);
         Width label_w = label_width(label);
         const float values_w = ticks.lanes ? ticks.lanes->values_width.raw() : 0.f;
         dl.text(std::move(label),
@@ -681,7 +701,8 @@ void draw_legend(DrawList& dl, const PlotMapping& map, std::vector<LegendEntry> 
 // `label`: the "(x, y)" box by the crosshair; off while another tooltip (a grid cell's) is shown.
 inline void draw_cursor(DrawList& dl, const PlotMapping& map,
                         const CursorState& cursor, const Theme& t, bool label = true,
-                        const std::function<std::string(double)>& x_format = {})
+                        const std::function<std::string(double)>& x_format = {},
+                        const std::function<std::string(double)>& y_format = {})
 {
     if (!cursor.visible) return;
 
@@ -694,8 +715,8 @@ inline void draw_cursor(DrawList& dl, const PlotMapping& map,
             Point{map.right(), px.y}, crosshair_color, 1.f);
     if (!label) return;
 
-    auto text = x_format ? fmt::format("({}, {:.4g})", x_format(cursor.data_x), cursor.data_y)
-                         : fmt::format("({:.4g}, {:.4g})", cursor.data_x, cursor.data_y);
+    const auto said = [](const auto& format, double v) { return format ? format(v) : fmt::format("{:.4g}", v); };
+    auto text = fmt::format("({}, {})", said(x_format, cursor.data_x), said(y_format, cursor.data_y));
     const float width = text_width(t.measurer, text, label_font_size) + 4.f;
     X tx = px.x + DX{10.f};
     Y ty = px.y - DY{20.f};
@@ -720,7 +741,8 @@ inline void draw_vertical_cursor(DrawList& dl, const PlotMapping& map,
 // y-scale and no single mouse-derived y-value would be meaningful across panels.
 template <typename SeriesRange>
 void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
-                                  const SeriesRange& series, double data_x, const Theme& t)
+                                  const SeriesRange& series, double data_x, const Theme& t,
+                                  const std::function<std::string(double)>& y_format = {})
 {
 
 
@@ -762,7 +784,7 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
 
         dl.circle(px, 3.f, s.style().color, 0.f);
 
-        auto label = fmt::format("{:.4g}", value);
+        auto label = y_format ? y_format(value) : fmt::format("{:.4g}", value);
         Width label_w{text_width(t.measurer, label, label_font_size)};
         X tx = px.x + DX{8.f};
         Y ty = px.y - DY{16.f};
@@ -773,6 +795,14 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
         dl.filled_rect(Rect{Point{tx - DX{2.f}, ty - DY{2.f}}, Size{label_w + Width{4.f}, Height{16.f}}}, t.surface);
         dl.text(std::move(label), Point{tx, ty}, label_font_size, s.style().color);
     }
+}
+
+inline Width widest_label(const TickArrays& ticks, const TextMeasurer* m)
+{
+    if (ticks.y_labels.empty()) return widest_y_tick_label(ticks.y, m);
+    float widest = 0.f;
+    for (const std::string& label : ticks.y_labels) widest = std::max(widest, text_width(m, label, tick_font_size));
+    return Width{widest};
 }
 
 inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArrays& ticks,
@@ -792,7 +822,7 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
 
     if (!y_label.empty()) {
         const float title_h = line_height(t.measurer, label_font_size);
-        X lx = map.left() - DX{tick_gap + (ticks.lanes ? ticks.lanes->widest : widest_y_tick_label(ticks.y, t.measurer)).raw() + title_h / 2.f};
+        X lx = map.left() - DX{tick_gap + (ticks.lanes ? ticks.lanes->widest : widest_label(ticks, t.measurer)).raw() + title_h / 2.f};
         Y cy = map.top() + (map.bottom() - map.top()) / 2.f;
         dl.text(y_label, Point{lx, cy}, label_font_size, t.text, 90.f, TextAnchor::Center);
     }

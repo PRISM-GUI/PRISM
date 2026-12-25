@@ -4,6 +4,7 @@
 #include <prism/input/input_event.hpp>
 #include <prism/ui/widget_node.hpp>
 #include <prism/widgets/plot_dates.hpp>
+#include <prism/widgets/plot_powers.hpp>
 #include <prism/widgets/plot_render.hpp>
 #include <prism/widgets/plot_spans.hpp>
 #include <prism/widgets/plot_bars.hpp>
@@ -462,9 +463,9 @@ class KindLayer {
     void draw_kind_margins(DrawList& dl, const PlotMapping& map, const Theme& t) const;
     // The selected span's outline and the hovered one's tooltip, over everything else.
     // The tooltip only while the pointer is on the plot (`pointer_here`).
-    // A grid cell's tooltip prints x with `x_tick_format` unless its style names a format.
+    // A grid cell's tooltip prints x with `x_tick_format` and y with `y_format` unless its style names a format.
     void draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
-                           bool pointer_here, const AxisFormat& x_tick_format = {}) const;
+                           bool pointer_here, const AxisFormat& x_tick_format = {}, const AxisFormat& y_format = {}) const;
     // Hover and click, after the plot's own input (pan, zoom), with the mapping that input used.
     // `press_was_here`: the left button went down on this plot (at `press_at`).
     // Returns what a click landed on, for the caller to end with emit_kind_click.
@@ -541,6 +542,12 @@ class KindLayer {
     CutNames x_cut_;
 };
 
+// What the numbers of the axes are.
+struct AxisKinds {
+    bool x_dates = false;                    // seconds since 1970
+    bool x_log10 = false, y_log10 = false;   // logarithms: the axis writes the powers of ten
+};
+
 template <PlotCursor C>
 void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
                        const AxisRange& x_range, const AxisRange& y_range,
@@ -555,7 +562,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
                        Width min_left = Width{0.f},
                        bool cursor_set_by_app = false,
                        Width min_right = Width{0.f},
-                       bool x_dates = false)
+                       const AxisKinds& axes = {})
 {
     PRISM_PROFILE_SCOPE("plot");
     auto& t = *node.theme;
@@ -567,15 +574,20 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         PRISM_PROFILE_SCOPE("plot mapping and ticks");
         const Width right{std::max(min_right.raw(), kinds ? kinds->right_margin(t.measurer).raw() : 0.f)};
         auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
-                                 AxisTitles{.x = !x_label.empty() || x_dates, .y = !y_label.empty()}, lanes, min_left, right,
+                                 AxisTitles{.x = !x_label.empty() || axes.x_dates, .y = !y_label.empty(), .y_log10 = axes.y_log10}, lanes, min_left, right,
                                  name_axis ? &*name_axis : nullptr);
         auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value(), x_tick_format);
-        if (x_dates && !name_axis) set_date_ticks(tk, m, t.measurer);
+        if (axes.x_dates && !name_axis) set_date_ticks(tk, m, t.measurer);
+        else if (axes.x_log10 && !name_axis) set_power_ticks_x(tk, m, t.measurer);
+        if (axes.y_log10 && !lanes) set_power_ticks_y(tk, m);
         return std::pair{m, tk};
     }();
     const double step = x_step(map);
-    const AxisFormat x_text = x_dates ? AxisFormat{[step](double x) { return date_text(x, step); }} : x_tick_format;
-    const AxisFormat apart = x_dates ? AxisFormat{[step](double x) { return duration_text(x, step); }} : AxisFormat{};
+    const AxisFormat x_text = axes.x_dates   ? AxisFormat{[step](double x) { return date_text(x, step); }}
+                              : axes.x_log10 ? AxisFormat{power_text}
+                                             : x_tick_format;
+    const AxisFormat y_text = axes.y_log10 ? AxisFormat{power_text} : AxisFormat{};
+    const AxisFormat apart = axes.x_dates ? AxisFormat{[step](double x) { return duration_text(x, step); }} : AxisFormat{};
     draw_background(dl, map.plot_area, t);
 
     // Inside clip_push, coordinates are local (origin = {0,0})
@@ -601,7 +613,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         const bool box_tooltip = pointer_here && kinds && kinds->hovers_box();
         if (show_cursor && lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
         else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !box_tooltip && !(kinds && kinds->has_point_tips()),
-                                          x_dates ? x_text : AxisFormat{});
+                                          axes.x_dates || axes.x_log10 ? x_text : AxisFormat{}, y_text);
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own
@@ -610,10 +622,10 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         auto c = cursor.get();
         draw_vertical_cursor(dl, local_map, c.data_x, c.visible, t);
         if (c.visible)
-            draw_series_values_at_cursor(dl, local_map, series, c.data_x, t);
+            draw_series_values_at_cursor(dl, local_map, series, c.data_x, t, y_text);
     }
     if (kinds) kinds->draw_cursor_lines(dl, local_map, t);
-    if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_text);
+    if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_text, y_text);
     if (kinds && pointer_here && cursor.get().visible) kinds->draw_point_tip(dl, local_map, t, cursor.get().data_x);
     dl.clip_pop();
     PRISM_PROFILE_SCOPE("plot labels");
@@ -831,6 +843,8 @@ struct PlotModel : KindLayer {
     Field<uint32_t> revision{0};
     std::function<std::string(double)> x_tick_format;  // empty => plain numeric ticks
     bool x_dates = false;   // x is seconds since 1970 (UTC): round dates and times, before x_tick_format
+    // The x, the y, are base 10 logarithms of what they stand for: the axis writes the powers of ten.
+    bool x_log10 = false, y_log10 = false;
 
     // Transient interaction state
     DragMode drag_mode = DragMode::None;
@@ -936,7 +950,7 @@ struct PlotModel : KindLayer {
         render_plot_panel(dl, bounds, node, resolved.x, resolved.y, view.get(), cursor,
                           std::span<const Series>(series_), x_label.get(), y_label.get(), true,
                           x_tick_format, revision.get(), std::span<SeriesDrawCache>(draw_caches_), this,
-                          lined_up.left, cursor.get() != pointer_cursor_, lined_up.right, x_dates);
+                          lined_up.left, cursor.get() != pointer_cursor_, lined_up.right, {x_dates, x_log10, y_log10});
     }
 
     void handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds);
@@ -980,7 +994,7 @@ struct PlotModel : KindLayer {
     }
     Width right_needed(const TextMeasurer* m) const { return Width{std::max(right_margin(m).raw(), lined_up.right.raw())}; }
 
-    AxisTitles titles() const { return AxisTitles{.x = !x_label.get().empty() || x_dates, .y = !y_label.get().empty()}; }
+    AxisTitles titles() const { return AxisTitles{.x = !x_label.get().empty() || x_dates, .y = !y_label.get().empty(), .y_log10 = y_log10}; }
 
     std::vector<Series> series_;
     // Per-series memoized polylines, slot-aligned with series_ (cleared on any
@@ -1030,6 +1044,7 @@ class PlotPanel : public KindLayer {
                                      // x pan/zoom is shared via PlotGroup::x_view instead)
     Field<std::string> y_label{""};
     Field<uint32_t> revision{0};
+    bool y_log10 = false;   // y is a base 10 logarithm: the axis writes the powers of ten
 
     DragMode drag_mode = DragMode::None;
     Point drag_start_pixel{};
@@ -1100,7 +1115,7 @@ class PlotPanel : public KindLayer {
     struct LeftMarginKey {
         double y_min = 0.0, y_max = 0.0;   // 0 when a lane axis sets the width
         float lane_widest = 0.f;
-        bool lanes = false, x_title = false, y_title = false;
+        bool lanes = false, x_title = false, y_title = false, y_log10 = false;
         const TextMeasurer* measurer = nullptr;
         bool operator==(const LeftMarginKey&) const = default;
     };
@@ -1115,6 +1130,7 @@ class PlotGroup {
     Field<std::string> x_label{""};
     std::function<std::string(double)> x_tick_format;  // empty => plain numeric ticks
     bool x_dates = false;   // x is seconds since 1970 (UTC): round dates and times, before x_tick_format
+    bool x_log10 = false;   // x is a base 10 logarithm: the axis writes the powers of ten
 
     PlotGroup() = default;
     PlotGroup(PlotGroup&&) = delete;
@@ -1215,7 +1231,7 @@ PlotPanel::watched_fields()
 
 inline AxisTitles PlotPanel::titles() const
 {
-    return AxisTitles{.x = !group_->x_label.get().empty() || group_->x_dates, .y = !y_label.get().empty()};
+    return AxisTitles{.x = !group_->x_label.get().empty() || group_->x_dates, .y = !y_label.get().empty(), .y_log10 = y_log10};
 }
 
 inline bool PlotPanel::has_content() const
@@ -1244,7 +1260,7 @@ inline Width PlotPanel::left_needed(const TextMeasurer* m)
     const auto lanes = lane_axis(m);
     const AxisTitles t = titles();
     const LeftMarginKey key{lanes ? 0.0 : y.min, lanes ? 0.0 : y.max, lanes ? lanes->widest.raw() : 0.f,
-                            lanes.has_value(), t.x, t.y, m};
+                            lanes.has_value(), t.x, t.y, t.y_log10, m};
     if (left_margin_memo_ && left_margin_memo_->first == key) return left_margin_memo_->second;
     const Width margin = plot_left_margin(y, m, t, lanes ? &*lanes : nullptr);
     left_margin_memo_ = {key, margin};
@@ -1282,7 +1298,7 @@ inline void PlotPanel::canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
                       group_->x_label.get(), y_label.get(), draw_x_axis_,
                       group_->x_tick_format, revision.get(),
                       std::span<SeriesDrawCache>(draw_caches_), this, group_->common_left(node.theme->measurer), false,
-                      group_->common_right(node.theme->measurer), group_->x_dates);
+                      group_->common_right(node.theme->measurer), {group_->x_dates, group_->x_log10, y_log10});
 }
 
 inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds)

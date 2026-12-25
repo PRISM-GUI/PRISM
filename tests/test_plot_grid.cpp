@@ -403,6 +403,11 @@ TEST_CASE("log scale: 1 is 0 dB, 100 is 20 dB, 0 and negatives hit the floor, ne
     CHECK(scale_value(log, -5.f) == db_floor);
     CHECK(std::isfinite(scale_value(log, 1e-30f)));
     CHECK(is_nan(scale_value(log, nanf_v)));
+    const ValueScale powers{.kind = ValueScale::Log10, .range = std::pair{1.f, 1000.f}};
+    CHECK(scale_value(powers, 100.f) == doctest::Approx(2.0));
+    CHECK(std::isnan(scale_value(powers, 0.f)));
+    CHECK(value_range(std::vector<float>{5.f}, powers).second == doctest::Approx(3.0));
+    CHECK_FALSE(ValueScale{.kind = ValueScale::Log10, .range = std::pair{0.f, 10.f}}.fixed());
     const ValueScale already{.kind = ValueScale::Log, .already_db = true};
     CHECK(scale_value(already, -30.f) == -30.f);
     CHECK(scale_value(ValueScale{}, 42.f) == 42.f);

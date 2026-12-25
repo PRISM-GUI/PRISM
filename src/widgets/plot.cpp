@@ -340,7 +340,7 @@ void KindLayer::draw_kind_margins(DrawList& dl, const PlotMapping& map, const Th
 }
 
 void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
-                                  bool pointer_here, const AxisFormat& x_tick_format) const
+                                  bool pointer_here, const AxisFormat& x_tick_format, const AxisFormat& y_format) const
 {
     if (const auto& s = selected.get(); s && s->kind < kinds_.size() && span_in_view(map, s->span))
         dl.rect_outline(span_rect(map, s->span), t.text, selection_thickness);
@@ -349,7 +349,7 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
                      map.to_pixel(pointer_x, 0.0).x, t);
     if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size()) {
         const Rect at = pointer_in_cell(map, *c);
-        draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format), at, at.origin.x, t);
+        draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format, y_format), at, at.origin.x, t);
     }
     if (const auto& b = hovered_bar.get(); pointer_here && b && b->kind < kinds_.size()) {
         dl.filled_rect(bar_strip(map, *b), Color::rgba(t.text.r, t.text.g, t.text.b, 28));
