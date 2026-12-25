@@ -16,6 +16,7 @@
 #include <map>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <vector>
 
 namespace prism::app::node_board_detail {
@@ -469,7 +470,7 @@ nodes::Emphasis shown_emphasis(const nodes::Diagram& diagram, const nodes::LinkR
 
 // The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit. Good until the
 // next call.
-const std::vector<LinkRun>& link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+std::span<const LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
     const auto* measurer = parts.tree->theme().measurer;
     if (!parts.routes) parts.routes = std::make_shared<RouteMemo>();
     RouteMemo& memo = *parts.routes;
@@ -542,7 +543,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     draw_group_frames(dl, frames, scale, t);
     const auto sequence = parts.diagram->sequence() ? sequence_shape(parts, rect_of, scale, t.measurer) : SequenceShape{};
     draw_sequence_back(dl, sequence, scale, t);
-    const auto& runs = link_runs(parts, rect_of, scale);
+    const auto runs = link_runs(parts, rect_of, scale);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const bool faint : {true, false})   // what stands out goes over what does not
         for (const auto& run : runs)
@@ -568,7 +569,8 @@ std::vector<core::Rect> group_frame_rects(const NodeBoardParts& parts, const std
     for (const auto& [id, frame] : group_frames(parts, rect_of, 1.f, parts.tree->theme().measurer)) out.push_back(frame);
     if (parts.diagram->sequence())
         std::ranges::copy(sequence_rects(sequence_shape(parts, rect_of, 1.f, parts.tree->theme().measurer)), std::back_inserter(out));
-    for (const auto& run : link_runs(parts, rect_of, 1.f)) {   // a loop's lane and its label lie outside the cards
+    const auto runs = link_runs(parts, rect_of, 1.f);
+    for (const auto& run : runs) {   // a loop's lane and its label lie outside the cards
         std::ranges::transform(run.path, std::back_inserter(out), [](core::Point p) { return core::Rect{p, {}}; });
         if (!run.opt.label.empty()) out.push_back(run.pill);
     }
@@ -589,7 +591,7 @@ float distance_to_path(const std::vector<core::Point>& path, core::Point p) {
 // A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
     const float scale = parts.graph->view().zoom;
-    const auto& runs = link_runs(parts, rect_of, scale);
+    const auto runs = link_runs(parts, rect_of, scale);
     for (const auto& run : runs)
         if (!run.opt.label.empty() && run.pill.contains(p)) return run.id;
     std::optional<nodes::LinkId> best;
