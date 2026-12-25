@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches: ['**']   # not a tag: its commit is tested on its branch
   pull_request:
 
 concurrency:
