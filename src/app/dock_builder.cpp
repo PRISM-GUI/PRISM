@@ -671,7 +671,7 @@ std::shared_ptr<std::vector<Connection>> follow_documents(const std::shared_ptr<
                              std::vector<DockPanel> fixed, DockDocuments documents, Field<DockLayout>& layout) {
     auto docs = std::make_shared<DockDocuments>(std::move(documents));
     auto opened = std::make_shared<std::vector<std::string>>();
-    auto sync = [state, panels, fixed = std::move(fixed), docs, opened, &layout] {
+    auto sync = [state, panels, fixed = std::move(fixed), docs, opened, &layout](bool first = false) {
         std::vector<std::string> now(docs->names->begin(), docs->names->end());
         auto all = fixed;
         if (now.empty() && !docs->start.name.empty()) all.push_back(docs->start);
@@ -694,12 +694,15 @@ std::shared_ptr<std::vector<Connection>> follow_documents(const std::shared_ptr<
         auto shown = now.empty() && !docs->start.name.empty() ? std::vector{docs->start.name} : now;
         auto placed = fitted(open_documents(layout.get(), shown, home), state->names);
         auto current = docs->current ? docs->current->get() : std::string{};
-        layout.set(placed);
+        const bool asked = std::ranges::contains(now, current);
+        layout.set(first && asked ? show_docked(placed, current) : placed);
         if (!docs->current) return;
-        if (!added.empty()) docs->current->set(added.back());
-        else if (!std::ranges::contains(now, current)) docs->current->set(next_current(placed, now));
+        if (first) {   // none was opened just now: the one the app names, else one in front
+            if (!asked && !now.empty()) docs->current->set(next_current(placed, now));
+        } else if (!added.empty()) docs->current->set(added.back());
+        else if (!asked) docs->current->set(next_current(placed, now));
     };
-    sync();
+    sync(true);
     auto links = std::make_shared<std::vector<Connection>>();
     auto& list = *docs->names;
     links->push_back(list.on_insert().connect([sync](std::size_t, const std::string&) { sync(); }));

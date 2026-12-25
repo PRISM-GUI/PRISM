@@ -1587,6 +1587,26 @@ struct Editor {
 };
 }  // namespace dock_test
 
+TEST_CASE("documents: with files open from the start, the one in front in the saved layout is current, or the one asked for is shown") {
+    Editor model;
+    for (const char* name : {"a.py", "b.py", "c.py"}) model.opens(name);
+    DockLayout saved{.root = dock_group({"a.py", "b.py", "c.py"})};
+    saved.root.active = 1;
+    model.layout.set(saved);
+
+    SUBCASE("the layout decides") {
+        WidgetTree tree{model};
+        CHECK(model.current.get() == "b.py");
+        CHECK(text_rect(*tree.build_snapshot(600, 400, 1), "TEXT OF b.py"));
+    }
+    SUBCASE("the app does") {
+        model.current.set("a.py");
+        WidgetTree tree{model};
+        CHECK(model.current.get() == "a.py");
+        CHECK(text_rect(*tree.build_snapshot(600, 400, 1), "TEXT OF a.py"));
+    }
+}
+
 TEST_CASE("documents: the start panel stands in until a file opens in its place, then files join the current one") {
     Editor model;
     WidgetTree tree{model};

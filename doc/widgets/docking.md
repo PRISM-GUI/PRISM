@@ -66,6 +66,8 @@ vb.dock(layout, {{"files", "Files", files_panel}},
 - A name added to the list gets a closable panel, in the group of the current document
   (else the last opened one still docked, else the start panel's), shown there and made
   current.
+- Names in the list when the window opens keep their places in the saved layout. `current` is shown
+  if it names one of them, else it becomes the one in front.
 - Closing a document's tab removes its name from the list; the document shown in its
   place becomes current. With the last one closed, the start panel comes back there.
 - Resting the pointer on a document's tab shows its `tooltip`, if the function is set
