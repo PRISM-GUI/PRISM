@@ -208,6 +208,7 @@ private:
     ViewOptions options_;
     const Highlighter* highlighter_ = nullptr;
     LayoutStyle style_{};        // what the cache and the estimates were made with
+    unsigned theme_taken_ = 0;   // of style_.theme: the tree writes a new one at the same address
     core::SumTree<float, Heights, HeightOf> heights_;
     std::unordered_map<Key, BlockLayout, KeyHash> cache_;
     // Highlighting: each block's end state, right for blocks before valid_. Past an edit (blocks
@@ -325,6 +326,7 @@ private:
     void draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     [[nodiscard]] float text_end(const BlockLayout& l) const;   // of its last line, from its left
     // The gutter's dot (a breakpoint, else a diagnostic) and the paused line's arrow.
+    void draw_bookmark(render::DrawList& dl, const BlockLayout& l, float top, const ui::Theme& theme) const;
     void draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     // A note after the last row of its line, clipped at the text column's right edge.
     void draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,

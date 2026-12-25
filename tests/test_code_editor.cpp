@@ -205,6 +205,24 @@ int match_rects(const render::SceneSnapshot& snap, const ui::Theme& t) {
 }
 } // namespace
 
+TEST_CASE("another theme gives the lines already drawn its colours") {
+    Source src;
+    app::WidgetTree tree{src};
+    tree.set_text_measurer(&fixed);
+    tree.set_theme(ui::dark_theme());
+    const auto keyword = [&](std::uint64_t version) {
+        const auto snap = tree.build_snapshot(400, 300, version);
+        tree.clear_dirty();
+        for (const auto& dl : snap->draw_lists)
+            if (auto* t = text_cmd(*dl, "return")) return t->color;
+        return render::Color{};
+    };
+    CHECK(keyword(1) == ui::dark_theme().syntax_keyword);
+    tree.set_theme(ui::light_theme());
+    CHECK(keyword(2) == ui::light_theme().syntax_keyword);
+    CHECK(ui::dark_theme().syntax_keyword != ui::light_theme().syntax_keyword);
+}
+
 TEST_CASE(".highlights(field): the app's ranges are drawn, focused or not, and follow the field") {
     Marked m;
     app::WidgetTree tree{m};
@@ -1354,6 +1372,27 @@ TEST_CASE("a conditional breakpoint is a red dot with a mark inside; a logpoint 
         CHECK(triangle->color == theme.breakpoint);
     }
     CHECK(circles_of(dl, theme.breakpoint).size() == 2);   // the plain dot and the conditional's, not the logpoint's
+}
+
+TEST_CASE("a bookmark is a ribbon left of the number, with the line's breakpoint or problem still shown") {
+    Document doc{"alpha\nbeta\ngamma"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+    doc.set_gutter_marks({{0, GutterMarkKind::bookmark}, {1, GutterMarkKind::bookmark}, {1, GutterMarkKind::breakpoint}, {2, GutterMarkKind::bookmark}});
+    doc.set_marks({{{{2, 0}, {2, 5}}, prism::text::MarkKind::error}});
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+
+    const float number = text_cmd(dl, "1")->origin.x.raw();
+    std::vector<core::Rect> ribbons;
+    for (const auto& c : dl.commands)
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color == theme.accent && r->rect.origin.x.raw() < number) ribbons.push_back(r->rect);
+    REQUIRE(ribbons.size() == 3);
+    for (const core::Rect& r : ribbons) CHECK(r.origin.x.raw() + r.extent.w.raw() <= number);
+    CHECK(circles_of(dl, theme.breakpoint).size() == 1);
+    CHECK(circles_of(dl, theme.error).size() == 1);
+
+    doc.insert({0, 0}, "new\n");
+    CHECK(doc.gutter_marks()[0] == GutterMark{1, GutterMarkKind::bookmark});
 }
 
 TEST_CASE("a logpoint's diamond fills whole on the software rasterizer") {

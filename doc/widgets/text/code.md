@@ -99,7 +99,7 @@ edited, and to show values beside the lines. A press on the gutter calls the doc
 click callback with the line's block and does nothing else (no caret, no selection). Breakpoint marks
 are a filled dot (`breakpoint`), a hollow one (`breakpoint_disabled`), a dot with a white "="
 inside (`breakpoint_conditional`) or a diamond (`logpoint`), and hide a diagnostic's dot on the same line; an edit above moves
-them with their line, and an app that keeps its own list reads them back with `doc.gutter_marks()`
+them with their line. A `bookmark` is a ribbon left of the line's number, beside any other mark of the line. An app that keeps its own list reads them back with `doc.gutter_marks()`
 or hears of the move through `doc.observe_gutter_marks(fn)` (not called for its own
 `set_gutter_marks`). A press below the last line, and the second press of a double click, are not
 reported. The paused line is shaded across, gets an arrow in the gutter, and scrolls into

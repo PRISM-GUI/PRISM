@@ -766,13 +766,13 @@ static void bind_plot(nb::module_& m) {
              "block past the end.")
         .def("clear", &BoundDocument::clear, "Empty the document, no undo step. Any thread: posted.")
         .def("set_gutter_marks", &BoundDocument::set_gutter_marks, nb::arg("marks"),
-             "Replace the breakpoint dots, as [(block, kind)] or [(block, kind, tag)], tag an int of the app's choosing, with kind \"breakpoint\" (a filled "
+             "Replace the marks beside the line numbers, as [(block, kind)] or [(block, kind, tag)], tag an int of the app's choosing, with kind \"breakpoint\" (a filled "
              "dot), \"breakpoint-disabled\" (hollow), \"breakpoint-conditional\" (a dot with a mark "
-             "inside) or \"logpoint\" (a diamond); another kind raises ValueError. A breakpoint hides a "
-             "diagnostic's dot on its line; an edit above moves the dot with its line, and its tag with it (the tag is gone "
+             "inside), \"logpoint\" (a diamond) or \"bookmark\" (a ribbon left of the number, beside any other mark); another "
+             "kind raises ValueError. A breakpoint hides a diagnostic's dot on its line; an edit above moves the dot with its line, and its tag with it (the tag is gone "
              "only with the dot). Any thread: posted.")
         .def("gutter_marks", &BoundDocument::gutter_marks,
-             "The breakpoint dots now, as [(block, kind, tag)] (tag None when the app gave none): after "
+             "The marks beside the line numbers now, as [(block, kind, tag)] (tag None when the app gave none): after "
              "edits moved them, not just what set_gutter_marks gave. Waits for the logic thread's answer.")
         .def("paused_line", &BoundDocument::paused_line, "The paused line, or None; follows edits.")
         .def("observe_gutter_marks", [](nb::object self, nb::callable cb) {

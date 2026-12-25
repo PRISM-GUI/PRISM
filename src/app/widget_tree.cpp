@@ -32,6 +32,7 @@ void WidgetTree::set_theme(Theme t) {
     t.measurer = theme_.measurer;
     t.clipboard = theme_.clipboard;
     t.url_opener = theme_.url_opener;
+    t.taken = theme_.taken + 1;
     theme_ = t;
     mark_all_dirty_impl(root_);
     tooltip_dirty_ = true;

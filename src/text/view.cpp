@@ -408,13 +408,14 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     minimap_left_ = size.w.raw() - pad - map + minimap_margin;
     const float width = size.w.raw() - 2.f * pad - gutter_ - map;
     if (const bool wrap = doc_.wrap().value_or(options_.wrap);
-        width != style_.width || wrap != style_.wrap || &theme != style_.theme || theme.measurer != style_.measurer) {
+        width != style_.width || wrap != style_.wrap || &theme != style_.theme || theme.taken != theme_taken_ || theme.measurer != style_.measurer) {
         const std::size_t first = block_at(scroll.raw());
         const float above = scroll.raw() - block_top(first);
         const bool shown = style_.theme != nullptr;   // before, a scroll offset was meant for the heights to come
         style_.width = width;
         style_.wrap = wrap;
         style_.theme = &theme;
+        theme_taken_ = theme.taken;
         style_.measurer = theme.measurer;
         cache_.clear();
         widest_ = 0.f;
@@ -598,9 +599,21 @@ void draw_breakpoint(render::DrawList& dl, Point dot, float radius, GutterMarkKi
         dl.filled_polygon({Point{X{x - h}, Y{y}}, Point{X{x + h}, Y{y}}, Point{X{x}, Y{y + h}}}, theme.breakpoint);
         break;
     }
+    case GutterMarkKind::bookmark: break;   // drawn elsewhere: draw_bookmark
     }
 }
 } // namespace
+
+// A ribbon, its end cut in a V. The room left of the widest number is 1.25 characters, and a missed line's stripe takes 3 px.
+void View::draw_bookmark(render::DrawList& dl, const BlockLayout& l, float top, const ui::Theme& theme) const {
+    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
+    const float half = std::max(2.f, std::round(0.35f * digit)), height = std::round(1.1f * digit);
+    const float x = std::round(options_.padding + 3.f), y = std::round(top + l.lines.front().y + 0.5f * l.lines.front().height - 0.5f * (height + half));
+    const auto at = [&](float dx, float dy) { return Point{X{x + dx}, Y{y + dy}}; };
+    dl.filled_rect(Rect{at(0.f, 0.f), Size{Width{2.f * half}, Height{height}}}, theme.accent);
+    dl.filled_polygon({at(0.f, height), at(half, height), at(0.f, height + half)}, theme.accent);
+    dl.filled_polygon({at(half, height), at(2.f * half, height), at(2.f * half, height + half)}, theme.accent);
+}
 
 void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
                              const ui::Theme& theme) const {
@@ -609,7 +622,13 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
     const float radius = std::max(2.f, 0.28f * digit);
     const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
     const Point dot{X{left - 0.5f * digit}, Y{middle}};
-    const auto breakpoint = std::ranges::find(doc_.gutter_marks(), i, &GutterMark::block);
+    const auto here = [&](bool bookmark) {
+        return std::ranges::find_if(doc_.gutter_marks(), [&](const GutterMark& m) {
+            return m.block == i && (m.kind == GutterMarkKind::bookmark) == bookmark;
+        });
+    };
+    if (here(true) != doc_.gutter_marks().end()) draw_bookmark(dl, l, top, theme);
+    const auto breakpoint = here(false);
     if (breakpoint != doc_.gutter_marks().end()) {
         draw_breakpoint(dl, dot, radius, breakpoint->kind, theme);
     } else {

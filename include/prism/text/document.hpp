@@ -177,8 +177,9 @@ struct LineCoverage {
 };
 
 // A debugger's breakpoint in the gutter, on a block. It wins over a diagnostic's dot there. A
-// conditional breakpoint is a dot with a mark inside; a logpoint is a diamond.
-enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled, breakpoint_conditional, logpoint };
+// conditional breakpoint is a dot with a mark inside; a logpoint is a diamond. A bookmark has its own
+// place, left of the line's number: a line can have both.
+enum class GutterMarkKind : std::uint8_t { breakpoint, breakpoint_disabled, breakpoint_conditional, logpoint, bookmark };
 
 struct GutterMark {
     std::size_t block = 0;

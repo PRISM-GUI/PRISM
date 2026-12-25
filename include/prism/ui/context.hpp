@@ -196,6 +196,9 @@ struct Theme {
     Color node_family_default = Color::rgba(154, 161, 178);   // a family not in the table
     bool  dark = true;   // the dark look or the light one: picks an app family's colour (set_family_color)
 
+    // Another number each time a widget tree takes a theme, at the same address: what keeps colours goes by it.
+    unsigned taken = 0;
+
     // How text is measured; set by the widget tree from the backend. Null = monospace estimate.
     // Points at a backend-owned object: do not copy a Theme holding it beyond the backend's
     // lifetime. Set before the logic thread starts recording; read only on the logic thread.

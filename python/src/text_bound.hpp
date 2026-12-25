@@ -314,11 +314,12 @@ inline nb::tuple ansi_line_to_python(const prism::text::AnsiLine& line) {
     return nb::make_tuple(line.text, spans_to_python(line.spans));
 }
 
-inline constexpr std::array<std::pair<std::string_view, prism::text::GutterMarkKind>, 4> gutter_mark_names{{
+inline constexpr std::array<std::pair<std::string_view, prism::text::GutterMarkKind>, 5> gutter_mark_names{{
     {"breakpoint", prism::text::GutterMarkKind::breakpoint},
     {"breakpoint-disabled", prism::text::GutterMarkKind::breakpoint_disabled},
     {"breakpoint-conditional", prism::text::GutterMarkKind::breakpoint_conditional},
     {"logpoint", prism::text::GutterMarkKind::logpoint},
+    {"bookmark", prism::text::GutterMarkKind::bookmark},
 }};
 
 inline std::string_view gutter_mark_name(prism::text::GutterMarkKind kind) {
@@ -332,7 +333,7 @@ inline prism::text::GutterMark gutter_mark_from(const nb::tuple& given) {
     const auto known = std::ranges::find(gutter_mark_names, name, &decltype(gutter_mark_names)::value_type::first);
     if (known == gutter_mark_names.end())
         throw nb::value_error(("unknown gutter mark \"" + name + "\" (expected breakpoint, breakpoint-disabled, "
-                               "breakpoint-conditional or logpoint)").c_str());
+                               "breakpoint-conditional, logpoint or bookmark)").c_str());
     const auto tag = given.size() == 3 && !given[2].is_none() ? std::optional{nb::cast<std::int64_t>(given[2])} : std::nullopt;
     return {nb::cast<std::size_t>(given[0]), known->second, tag};
 }
