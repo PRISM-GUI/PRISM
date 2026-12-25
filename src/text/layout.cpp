@@ -51,6 +51,8 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::comment: l.color = t.syntax_comment; l.font.italic = true; break;
     case Style::preprocessor: l.color = t.syntax_preprocessor; break;
     case Style::function: l.color = t.syntax_function; break;
+    case Style::parameter: l.font.italic = true; break;   // no colour more: arguments are everywhere
+    case Style::property: l.color = t.syntax_property; break;
     case Style::match: l.background = t.text_match; break;
     case Style::current_match: l.background = t.text_selection; break;
     case Style::error: case Style::warning: l.underline = true; break;

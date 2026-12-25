@@ -73,7 +73,8 @@ Its `info` is a code block's language, or a list item's marker (`"•"`, `"3."`)
 | Styles | For |
 |---|---|
 | `strong`, `emphasis`, `code`, `strike`, `link` | rich text |
-| `keyword`, `type`, `string`, `number`, `comment`, `preprocessor`, `function` | code colors |
+| `keyword`, `type`, `string`, `number`, `comment`, `preprocessor`, `function`, `property` | code colors |
+| `parameter` | an argument of a function: italic |
 | `match`, `current_match`, `error`, `warning` | decorations |
 
 ## Watching changes

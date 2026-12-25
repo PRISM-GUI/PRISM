@@ -105,7 +105,7 @@ widget. `_hover` and `_active` variants are used under the pointer and while pre
 | Dividers | `divider`, `divider_hover` | The handle between split panes. |
 | Editing | `cursor`, `text_selection`, `text_match` | The caret; selected text; search hits. |
 | Documents | `link`, `code_bg`, `current_line`, `gutter` | Links; code blocks; a code editor's caret line and line-number column. |
-| Syntax | `syntax_keyword`, `syntax_type`, `syntax_string`, `syntax_number`, `syntax_comment`, `syntax_preprocessor`, `syntax_function` | The colors of highlighted code. |
+| Syntax | `syntax_keyword`, `syntax_type`, `syntax_string`, `syntax_number`, `syntax_comment`, `syntax_preprocessor`, `syntax_function`, `syntax_property` | The colors of highlighted code. |
 | Popups | `popup_bg`, `popup_border`, `popup_highlight`, `scrim` | Menus and drop-down lists; the row under the pointer; the shade behind a modal dialog. |
 | Errors | `error` | Input that was refused. |
 | Tables | `table_row_even`, `table_row_odd`, `table_selected`, `table_header`, `table_divider`, `table_header_divider`, `table_header_text` | Table rows, the selection, the header. |

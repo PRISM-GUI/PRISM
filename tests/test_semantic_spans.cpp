@@ -65,6 +65,15 @@ TEST_CASE("a semantic span's colour wins over the syntax's, whose italic stays")
     CHECK(r.drawn("f").color == theme.syntax_function);
 }
 
+TEST_CASE("a property has a colour of its own, an argument is only italic") {
+    Rig r{"def f(a): a.b"};
+    r.doc.set_semantic_spans({{0, 6, 7, Style::parameter}, {0, 12, 13, Style::property}});
+    CHECK(r.drawn("b").color == theme.syntax_property);
+    CHECK_FALSE(r.drawn("b").font.italic);
+    CHECK(r.drawn("a").font.italic);
+    CHECK(r.drawn("a").color == theme.text);
+}
+
 TEST_CASE("semantic spans follow edits to the byte; one whose text is changed goes") {
     const Spans all{{0, 0, 3, Style::type}, {0, 4, 7, Style::type}, {1, 0, 5, Style::type}, {2, 0, 4, Style::type}};
     const auto after = [&](Range what, std::string_view with) {

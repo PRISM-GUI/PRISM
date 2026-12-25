@@ -54,6 +54,7 @@ enum class Style : std::uint8_t {
     on_ansi_bright_black, on_ansi_bright_red, on_ansi_bright_green, on_ansi_bright_yellow, on_ansi_bright_blue,
     on_ansi_bright_magenta, on_ansi_bright_cyan, on_ansi_bright_white,   // a terminal's SGR background colours
     hint,   // small and muted: an InlayHint
+    parameter, property,   // code, as a language server tells it: an argument of a function, a member of an object
 };
 
 // The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.

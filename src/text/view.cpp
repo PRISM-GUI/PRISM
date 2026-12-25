@@ -64,6 +64,7 @@ std::optional<render::Color> minimap_color(Style s, const ui::Theme& t) {
     case Style::comment: return t.syntax_comment;
     case Style::preprocessor: return t.syntax_preprocessor;
     case Style::function: return t.syntax_function;
+    case Style::property: return t.syntax_property;
     case Style::link: return t.link;
     default:
         if (const auto i = terminal_index(s)) return t.terminal[static_cast<std::size_t>(*i)];
