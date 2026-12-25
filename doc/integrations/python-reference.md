@@ -449,6 +449,8 @@ class Notes(prism.Model):
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
 | `set_wrap(on)` | Whether long lines go on in the next row, in every view of the document. Until then a code editor and a log do not. Any thread: posted. |
+| `observe_sections(callback)` | `callback(sections)` when sections were opened or closed, by the user or the app, with `sections` as they are then: `[(head, count, closed)]`. |
+| `set_lit_lines(lines)`, `lit_lines` | Lines the app points at, by their numbers from 0, shaded in a colour of their own; those lit now. They follow the edits. |
 | `set_uses(uses)`, `uses` | The other uses of the name under the caret: `[(line, begin, end)]`, a wash behind them until the next edit; those lit now. |
 | `set_call_hint(at, text, lit=(0, 0), note="")` | What a call takes, on a card above `at`, the place of its opening bracket. The bytes `lit` of `text`, the argument typed now, are bold. |
 | `end_call_hint()`, `call_hint` | Takes the card away (Escape does too); the text shown, or `None`. |

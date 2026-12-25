@@ -354,6 +354,19 @@ doc.end_call_hint()
 
 Your program says when: on a bracket or a comma for the first, when the caret rests for the second. Escape takes the card away too.
 
+## Lines of your own to show
+
+`set_lit_lines` shades whole lines in a colour kept for that (`Theme::lit_line`): those the instruction chosen beside comes
+from, those a search in another panel found. They follow the edits until you set others.
+
+```cpp
+doc.set_lit_lines({3, 4, 9});
+```
+
+```python
+doc.set_lit_lines([3, 4, 9])   # [] for none
+```
+
 ## Long lines
 
 A code editor does not wrap: a line longer than the window goes on to the right, and Shift with the wheel scrolls to it.

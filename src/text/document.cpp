@@ -142,6 +142,14 @@ std::vector<GutterMark> shifted_gutter_marks(std::vector<GutterMark> marks, std:
     return out;
 }
 
+std::vector<std::size_t> shifted_blocks(const std::vector<std::size_t>& blocks, std::size_t first, std::size_t removed,
+                                        std::size_t inserted, std::size_t survivor) {
+    std::vector<std::size_t> out;
+    for (std::size_t block : blocks)
+        if (const auto b = shifted_block(block, first, removed, inserted, survivor)) out.push_back(*b);
+    return out;
+}
+
 std::vector<LineCoverage> shifted_coverage(std::vector<LineCoverage> lines, std::size_t first,
                                            std::size_t removed, std::size_t inserted) {
     std::erase_if(lines, [&](const LineCoverage& c) { return c.block >= first && c.block < first + removed; });
@@ -230,11 +238,14 @@ void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::si
     auto phantoms = shifted_phantom_lines(phantom_lines_, first, removed, inserted, survivor);
     const bool phantoms_moved = phantoms != phantom_lines_;
     phantom_lines_ = std::move(phantoms);
+    auto lit = shifted_blocks(lit_lines_, first, removed, inserted, survivor);
+    const bool lit_moved = lit != lit_lines_;
+    lit_lines_ = std::move(lit);
     auto coverage = shifted_coverage(line_coverage_, first, removed, inserted);
     const bool coverage_moved = coverage != line_coverage_;
     line_coverage_ = std::move(coverage);
     if (!gutter_moved && paused == paused_line_) {
-        if (phantoms_moved || coverage_moved) marks_changed_.emit();
+        if (phantoms_moved || coverage_moved || lit_moved) marks_changed_.emit();
         return;
     }
     gutter_marks_ = std::move(gutter);
@@ -972,6 +983,15 @@ void Document::set_changed_words(std::vector<Range> words) {
     std::ranges::sort(words, {}, &Range::begin);
     if (words == changed_words_) return;
     changed_words_ = std::move(words);
+    marks_changed_.emit();
+}
+
+void Document::set_lit_lines(std::vector<std::size_t> blocks) {
+    std::erase_if(blocks, [this](std::size_t b) { return b >= size(); });
+    std::ranges::sort(blocks);
+    blocks.erase(std::ranges::unique(blocks).begin(), blocks.end());
+    if (blocks == lit_lines_) return;
+    lit_lines_ = std::move(blocks);
     marks_changed_.emit();
 }
 

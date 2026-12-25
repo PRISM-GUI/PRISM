@@ -144,6 +144,17 @@ def test_the_wrapping_of_long_lines_is_chosen_while_it_runs():
         app.wait_until(lambda: m.doc.wrap is False, 5)
 
 
+def test_lines_an_app_lights():
+    m = Code()
+    with prism.headless(m) as app:
+        m.doc.set_lit_lines([1])
+        assert m.doc.lit_lines == [1]
+        m.doc.replace((0, 0), (0, 0), "first\n")
+        app.wait_until(lambda: m.doc.lit_lines == [2], 5)
+        m.doc.set_lit_lines([])
+        assert m.doc.lit_lines == []
+
+
 def test_a_calls_hint_and_a_names_uses():
     m = Code()
     with prism.headless(m) as app:

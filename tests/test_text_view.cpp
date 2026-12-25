@@ -1225,6 +1225,28 @@ TEST_CASE("a name's uses are lit until the next edit") {
     CHECK(lit() == 0);
 }
 
+TEST_CASE("lit lines have a colour of their own, and follow the edits") {
+    Document doc{"one\ntwo\nthree"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const auto lit = [&] {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        return std::ranges::count_if(dl.commands, [&](const auto& c) {
+            const auto* r = std::get_if<render::FilledRect>(&c);
+            return r && r->color == theme.lit_line;
+        });
+    };
+    doc.set_lit_lines({2, 1, 2, 99});
+    CHECK(doc.lit_lines() == std::vector<std::size_t>{1, 2});
+    CHECK(lit() == 2);
+    doc.insert({0, 0}, "zero\n");
+    CHECK(doc.lit_lines() == std::vector<std::size_t>{2, 3});
+    doc.erase({{2, 0}, {3, 0}});
+    CHECK(doc.lit_lines().size() == 1);
+    doc.set_lit_lines({});
+    CHECK(lit() == 0);
+}
+
 // --- Editors as tall as their text, one above another ------------------------------------------------
 
 namespace {

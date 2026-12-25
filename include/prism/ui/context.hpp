@@ -117,6 +117,7 @@ struct Theme {
     Color info            = Color::rgba(90, 160, 235);  // a diagnostic's least kind
     Color breakpoint      = Color::rgba(226, 64, 64);   // a debugger's breakpoint dot in a gutter
     Color paused_line     = Color::rgba(230, 200, 60, 60);    // the line a debugger is stopped on
+    Color lit_line        = Color::rgba(140, 110, 255, 56);   // lines an app lights (Document::set_lit_lines)
     Color line_note       = Color::rgba(130, 145, 170);       // a note after a line's text: an inline value
     Color line_added      = Color::rgba(80, 190, 110);  // a gutter's bar: lines new since the last commit
     Color line_modified   = Color::rgba(90, 160, 235);  // changed since

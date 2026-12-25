@@ -769,6 +769,14 @@ struct BoundDocument {
         for (const auto& [block, begin, end] : words) converted.push_back({{block, begin}, {block, end}});
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_changed_words(converted); });
     }
+    void set_lit_lines(std::vector<std::size_t> blocks) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, blocks = std::move(blocks)] { d->set_lit_lines(blocks); });
+    }
+    std::vector<std::size_t> lit_lines() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<std::size_t>>([d] { return d->lit_lines(); });
+    }
     void set_uses(const std::vector<PyWord>& uses) {
         auto* d = &bound();
         std::vector<prism::text::Range> converted;

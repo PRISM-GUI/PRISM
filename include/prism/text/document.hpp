@@ -581,6 +581,11 @@ public:
     void set_changed_words(std::vector<Range> words);
     [[nodiscard]] const std::vector<Range>& changed_words() const { return changed_words_; }
 
+    // Lines the app points at (those an assembly line comes from, a match shown beside): shaded across in a colour of
+    // their own. They follow edits.
+    void set_lit_lines(std::vector<std::size_t> blocks);
+    [[nodiscard]] const std::vector<std::size_t>& lit_lines() const { return lit_lines_; }   // in order
+
     // The other uses of the name under the caret, each in one block: a wash behind them, gone at the next edit.
     void set_uses(std::vector<Range> uses);
     [[nodiscard]] const std::vector<Range>& uses() const { return uses_; }
@@ -655,6 +660,7 @@ private:
     void sections_changed(std::vector<Section> sections);
     [[nodiscard]] std::vector<std::pair<std::string, bool>> closed_by_text() const;
     std::vector<Range> changed_words_;   // by position
+    std::vector<std::size_t> lit_lines_;
     std::vector<Range> uses_;
     std::optional<CallHint> call_hint_;
     core::SenderHub<> folds_changed_;

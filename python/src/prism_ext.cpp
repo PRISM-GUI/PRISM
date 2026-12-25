@@ -641,6 +641,10 @@ static void bind_plot(nb::module_& m) {
              "What changed within lines: [(block, begin, end)] in bytes, shown stronger than the tint of "
              "set_line_changes. An edited line loses its own. Each call replaces all of them. Any "
              "thread: posted.")
+        .def("set_lit_lines", &BoundDocument::set_lit_lines, nb::arg("blocks"),
+             "Lines the app points at (those an assembly line comes from), by their numbers from 0: shaded across in a "
+             "colour of their own, moved by edits. Replaces those set before; [] for none. Any thread: posted.")
+        .def_prop_ro("lit_lines", &BoundDocument::lit_lines, "The lines lit now, in order; they follow edits. A read.")
         .def("set_uses", &BoundDocument::set_uses, nb::arg("uses"),
              "The other uses of the name under the caret: [(block, begin, end)] in bytes, a wash behind them "
              "until the next edit. Each call replaces all of them. Any thread: posted.")

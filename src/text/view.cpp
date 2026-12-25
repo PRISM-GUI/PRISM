@@ -841,6 +841,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     const bool caret_here = marks && marks->caret.block == i;
     if (options_.current_line && caret_here)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.current_line);
+    if (std::ranges::binary_search(doc_.lit_lines(), i))
+        dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.lit_line);
     if (doc_.paused_line() == i)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.paused_line);
     if (glow_ && glow_->block == i) {
