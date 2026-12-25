@@ -235,10 +235,13 @@ namespace app_run_detail {
 
 namespace {
 // Debug builds: a field set by every build republishes forever; say once which widget shows it.
+// More frames than an animation has whose steps are taken in the build, as the glide of a tidied board.
+[[maybe_unused]] constexpr std::size_t most_in_a_row = 120;
+
 void warn_if_built_in_a_loop([[maybe_unused]] std::size_t in_a_row, [[maybe_unused]] const std::vector<WidgetId>& changed) {
 #ifndef NDEBUG
     static bool warned = false;
-    if (in_a_row > 3 && !changed.empty() && !std::exchange(warned, true))
+    if (in_a_row > most_in_a_row && !changed.empty() && !std::exchange(warned, true))
         std::fprintf(stderr, "prism: widget %llu changes in every frame's build, so every frame asks for another\n",
                      static_cast<unsigned long long>(changed.front()));
 #endif
