@@ -356,3 +356,105 @@ TEST_CASE("a right click on a list row or a table row selects it") {
     f.right_click("cat");
     CHECK(f.m.table_picked.get() == std::vector<size_t>{2});
 }
+
+// --- in a popup that holds widgets ---
+
+namespace {
+struct Branches {
+    Field<Label<>> page{{"page"}};
+    Field<ContextMenu> page_menu{{.items = {{"Of the page"}}}};
+    Field<Popup> pop{{.open = true, .modal = true}};
+    List<std::string> names;
+    Field<std::optional<std::size_t>> picked{std::nullopt};
+    Field<ContextMenu> row_menu{{.items = {{"Rename"}, {"Delete"}}}};
+    bool with_menu = true;
+    Branches() { for (auto s : {"main", "topic", "old"}) names.push_back(s); }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.widget(page);
+            vb.context_menu(page_menu);
+            vb.popup(pop, [&](WidgetTree::ViewBuilder& p) {
+                p.list(names).selection(picked);
+                if (with_menu) p.context_menu(row_menu);
+            });
+        });
+    }
+};
+
+struct BranchesFixture {
+    Branches m;
+    WidgetTree tree;
+    std::unique_ptr<SceneSnapshot> snap;
+    uint64_t version = 0;
+    explicit BranchesFixture(bool with_menu = true) : m(), tree((m.with_menu = with_menu, m)) {
+        tree.set_theme(classic_dark_theme());
+        frame();
+    }
+    void frame() { snap = tree.build_snapshot(600, 400, ++version); }
+    void press(Point at, uint8_t button) {
+        route_event(tree, snap.get(), MouseButton{at, button, true});
+        route_event(tree, snap.get(), MouseButton{at, button, false});
+        frame();
+    }
+    void press(std::string_view text, uint8_t button) {
+        auto at = text_at(*snap, text);
+        REQUIRE(at);
+        press(*at + Offset{DX{2}, DY{2}}, button);
+    }
+};
+} // namespace
+
+TEST_CASE("a right click in a modal popup opens the popup's menu over it, on the row under the pointer") {
+    BranchesFixture f;
+    const auto row = text_at(*f.snap, "topic");
+    REQUIRE(row);
+    f.press("topic", buttons::right);
+    CHECK(f.m.picked.get() == std::optional<std::size_t>{1});
+    const auto item = text_at(*f.snap, "Delete");
+    REQUIRE(item);
+    CHECK(item->x.raw() >= row->x.raw());
+    CHECK(item->y.raw() > row->y.raw());
+    CHECK(f.snap->viewport.w.raw() > item->x.raw());
+    const auto drawn_at = [&](std::string_view text) {
+        return std::ranges::find_if(f.snap->overlay.commands, [&](const DrawCmd& c) {
+            auto* t = std::get_if<TextCmd>(&c);
+            return t && t->text == text;
+        });
+    };
+    CHECK(drawn_at("old") < drawn_at("Rename"));   // over the popup's own content
+
+    f.press("Delete", buttons::left);
+    CHECK(f.m.row_menu.get().chosen == std::optional<std::size_t>{1});
+    CHECK(f.m.pop.get().open);
+    CHECK_FALSE(text_at(*f.snap, "Delete"));
+    f.press("main", buttons::left);   // the popup has the mouse again
+    CHECK(f.m.picked.get() == std::optional<std::size_t>{0});
+}
+
+TEST_CASE("Escape and a press elsewhere close a menu over a popup, not the popup") {
+    BranchesFixture f;
+    f.press("main", buttons::right);
+    REQUIRE(text_at(*f.snap, "Rename"));
+    route_event(f.tree, f.snap.get(), KeyPress{keys::escape, 0});
+    f.frame();
+    CHECK_FALSE(text_at(*f.snap, "Rename"));
+    CHECK(f.m.pop.get().open);
+    f.press("main", buttons::right);
+    f.press(Point{X{2}, Y{2}}, buttons::left);
+    CHECK_FALSE(text_at(*f.snap, "Rename"));
+    CHECK(f.m.pop.get().open);
+}
+
+TEST_CASE("a right click in a popup without a menu does not open the page's") {
+    BranchesFixture f{false};
+    f.press("topic", buttons::right);
+    CHECK_FALSE(text_at(*f.snap, "Of the page"));
+    CHECK(f.tree.open_content_popup());
+}
+
+TEST_CASE("a right click on a popup's empty space opens its menu") {
+    BranchesFixture f;
+    const auto card = f.snap->overlay_geometry.front().second;
+    f.press(card.origin + Offset{DX{4}, DY{4}}, buttons::right);
+    CHECK(text_at(*f.snap, "Rename"));
+}

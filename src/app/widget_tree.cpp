@@ -180,12 +180,15 @@ std::optional<WidgetId> WidgetTree::claimed(WidgetId hit, const input::InputEven
 }
 
 [[nodiscard]] std::optional<WidgetId> WidgetTree::context_menu_for(std::optional<WidgetId> hit, Point p) const {
+    const WidgetNode* popup = open_content_popup();   // what is under it opens nothing
+    const WidgetId top = popup ? popup->children.front().id : root_.id;
     WidgetId current = hit.value_or(container_at(root_, p).id);
+    if (popup && current == popup->id) current = container_at(popup->children.front(), p).id;   // the card's own ground
     while (true) {
         if (auto it = index_.find(current); it != index_.end())
             for (const auto& c : it->second->children)
                 if (c.context_menu) return c.id;
-        if (current == root_.id) return std::nullopt;
+        if (current == top || current == root_.id) return std::nullopt;
         auto parent = parent_map_.find(current);
         current = parent != parent_map_.end() ? parent->second : root_.id;
     }
