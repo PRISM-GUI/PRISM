@@ -268,6 +268,7 @@ struct Completion {
     std::string label;      // what the list shows and the typing is matched against
     std::string insert{};   // what replaces the word; empty: the label
     std::string detail{};   // shown muted on the right: "keyword", a type, a signature
+    bool snippet = false;   // `insert` is one: Document::insert_snippet
     bool operator==(const Completion&) const = default;
 };
 
@@ -343,6 +344,7 @@ struct CaretHost {
     [[nodiscard]] virtual std::vector<Range> selections() const = 0;   // each {anchor, caret}, the main one last
     virtual void set_selections(const std::vector<Range>& all) = 0;
     virtual void complete(bool asked) = 0;
+    virtual void insert_snippet(std::string_view source) = 0;
     [[nodiscard]] virtual std::pair<std::size_t, std::size_t> visible_lines() const = 0;   // the first, how many
     virtual void scroll_to(std::size_t block, LinePlace place) = 0;
 };
@@ -356,6 +358,7 @@ struct Change {
 // The text from `begin` to `old_end` gave way to one that ends at `new_end`: what an edit did, to the byte.
 struct Replaced {
     Position begin, old_end, new_end;
+    bool exact = true;   // else worked out from the two texts (an undo, a reload): several edits may be in it
     bool operator==(const Replaced&) const = default;
 };
 
@@ -498,6 +501,10 @@ public:
     // More carets in the view last used: what is typed then goes to all of them. Escape leaves one.
     void add_carets(AddCaret where);
     void set_selections(const std::vector<Range>& all);   // as selections() gives them, in the view last used
+    // Puts a snippet (text/snippet.hpp: `for ${1:x} in ${2:xs}:\n\t$0`) in place of the selection, at each caret of the
+    // view last used: Tab and Shift+Tab then go from stop to stop, until Escape or the last one. Its other lines take the
+    // margin of the caret's, its tabs the document's indent. Nothing without a view.
+    void insert_snippet(std::string_view source);
     void set_caret(Position at, bool extend = false);
     // Goes to a place the user asked for (a definition, a search hit, an error): every view showing
     // the document selects `target`, its caret at the start, brings the line to the middle unless it

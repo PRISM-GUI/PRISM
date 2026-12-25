@@ -474,6 +474,34 @@ doc.selections                 # [((block, byte), (block, byte)), ...]
 
 `doc.caret()` and `doc.selection()` are those of the newest caret, which the view follows.
 
+## Snippets
+
+A snippet is text with stops, written as language servers write them. `insert_snippet` puts one in place of the
+selection and selects its first stop. Tab goes to the next stop, Shift+Tab back.
+
+```cpp
+doc.insert_snippet("for ${1:x} in ${2:xs}:\n\t$0");
+```
+
+```python
+doc.insert_snippet("for ${1:x} in ${2:xs}:\n\t$0")
+```
+
+| Written | Means |
+|---|---|
+| `$1`, `${1}` | a stop |
+| `${1:name}` | a stop with a text, selected when Tab comes to it; other stops may be in it |
+| `$1` again | the same stop at another place: what is typed goes to both |
+| `${1\|one,two\|}` | a choice: the first one is put in |
+| `$0` | where the caret ends; without it, the end of the snippet |
+| `\$`, `\}`, `\\` | the characters themselves |
+
+The last stop or Escape ends it, and Tab indents again. So does a caret moved out of the stop, or an undo. The
+snippet's tabs become the document's indent, and its lines take the margin of the caret's line. With several carets,
+each gets the snippet. A variable (`$TM_FILENAME`) gives its default or nothing, and transforms are left out.
+
+A [completion](completion.md) with `snippet` set inserts one.
+
 ## Keys of your own: modal editing
 
 `set_key_handler` gives your application what is pressed, typed or pasted in the document's editors, before the menus,

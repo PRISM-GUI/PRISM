@@ -121,6 +121,7 @@ headless_tests = {
   'code_editor' : files('test_code_editor.cpp'),
   'completion' : files('test_completion.cpp'),
   'inlay_hints' : files('test_inlay_hints.cpp'),
+  'snippet' : files('test_snippet.cpp'),
   'fuzzy' : files('test_fuzzy.cpp'),
   'list_tabs' : files('test_list_tabs.cpp'),
   'find' : files('test_find.cpp'),

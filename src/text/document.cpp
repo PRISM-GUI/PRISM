@@ -265,7 +265,7 @@ Replaced difference(std::string_view before, std::string_view now, std::size_t f
     std::size_t back = 0;
     while (back < shorter - front && before[before.size() - 1 - back] == now[now.size() - 1 - back]) ++back;
     const Position begin = after_bytes({first, 0}, before.substr(0, front));
-    return {begin, after_bytes(begin, before.substr(front, before.size() - back - front)), after_bytes(begin, now.substr(front, now.size() - back - front))};
+    return {begin, after_bytes(begin, before.substr(front, before.size() - back - front)), after_bytes(begin, now.substr(front, now.size() - back - front)), false};
 }
 
 std::string joined_text(const std::vector<Block>& blocks) {
@@ -835,6 +835,13 @@ std::optional<Range> Document::selection() const {
 std::vector<Range> Document::selections() const {
     if (const auto* host = find_host()) return host->selections();
     return waiting_caret_ ? std::vector{Range{waiting_caret_->anchor, waiting_caret_->caret}} : std::vector<Range>{};
+}
+
+void Document::insert_snippet(std::string_view source) {
+    auto* host = find_host();
+    if (!host) return;
+    host->insert_snippet(source);
+    marks_changed_.emit();   // the first stop is selected after the last edit: drawn again
 }
 
 void Document::add_carets(AddCaret where) {

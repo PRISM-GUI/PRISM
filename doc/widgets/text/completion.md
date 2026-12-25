@@ -40,6 +40,7 @@ So every editor matches the same way, whatever the source.
 | `label` | `std::string` | what the list shows, and what typing is matched against |
 | `insert` | `std::string` | what replaces the word; empty: the label |
 | `detail` | `std::string` | shown muted on the right: "keyword", a type, a signature |
+| `snippet` | `bool` | `insert` is a [snippet](code.md#snippets): its first stop is selected once it is in |
 
 A `text::Completer` is `std::function<std::vector<text::Completion>(const text::Document&, text::Position)>`:
 it gets the document and the caret.

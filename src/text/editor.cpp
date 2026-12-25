@@ -708,6 +708,7 @@ bool Editor::taken_by_application(const input::InputEvent& ev) {
     if (k && k->key == keys::escape) {
         close_completion();
         end_call_hint();
+        end_snippets();
     }
     return true;
 }
@@ -724,6 +725,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         if (k->key == keys::escape && end_call_hint()) return true;
+        if (snippet_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();
         completion_wanted_.reset();
@@ -1224,6 +1226,7 @@ bool Editor::completion_key(const input::KeyPress& k) {
 void Editor::take(std::size_t item) {
     const Completion c = std::move(completing_->items[item]);
     completing_.reset();
+    if (c.snippet) return insert_snippet(c.insert.empty() ? c.label : c.insert, [this] { return Range{word_start(), caret_}; });
     doc_.break_undo_group();
     at_each([&](std::size_t) {
         caret_ = anchor_ = doc_.replace({word_start(), caret_}, c.insert.empty() ? c.label : c.insert);

@@ -232,3 +232,21 @@ def test_an_edit_of_the_app_is_undone_apart_from_what_was_typed():
         for before in ("formatted\n", "onex\n", "one\n"):
             assert m.a.undo()
             assert m.a.text == before
+
+def test_a_snippet_is_filled_with_tab_put_in_by_a_call_or_by_a_completion():
+    m = Two()
+    m.a.set_text("")
+    m.a.set_completer(lambda block, byte: [("def", "def ${1:name}():\n\t$0", "keyword", True)])
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.insert_snippet("for ${1:x} in ${2:xs}: $1$0")
+        app.wait_until(lambda: m.a.text == "for x in xs: x", timeout=5)
+        app.type_text("1")
+        app.press_keys(["Tab"])
+        app.type_text("2")
+        app.press_keys(["Tab"])
+        app.wait_until(lambda: m.a.text == "for 1 in 2: 1", timeout=5)
+        m.a.set_text("")
+        app.press_keys(["Ctrl+Space", "Enter"])
+        app.type_text("2")
+        app.wait_until(lambda: m.a.text == "def 2():\n    ", timeout=5)

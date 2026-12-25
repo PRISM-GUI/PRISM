@@ -5,6 +5,7 @@
 #include <prism/text/complete.hpp>
 #include <prism/text/document.hpp>
 #include <prism/text/find_bar.hpp>
+#include <prism/text/snippet.hpp>
 #include <prism/text/view.hpp>
 #include <prism/ui/clipboard.hpp>
 #include <prism/ui/cursor.hpp>
@@ -32,7 +33,9 @@
 // Keys: arrows (Ctrl: by word), Home/End (the visual line; Ctrl: the document), Page Up/Down,
 // Shift to select, Backspace/Delete (Ctrl: a word), Enter, Ctrl+A/C/X/Z/Y, Ctrl+Shift+Z; Tab and
 // Shift+Tab indent when tab_inserts. Mouse: click, Shift+click, drag, double click (a word), triple
-// click (a line); a right press moves the caret there, unless it is on the selection. With a completer: typing a word, or Ctrl+Space, opens a list of completions
+// click (a line). While a snippet is filled (Document::insert_snippet), Tab and Shift+Tab go to its next and
+// previous stop, the same one at several places typed at all of them; Escape ends that.
+// A right press moves the caret there, unless it is on the selection. With a completer: typing a word, or Ctrl+Space, opens a list of completions
 // under the caret (text/complete.hpp); Up/Down pick, Enter or Tab take, Escape closes it.
 // Find: Ctrl+F opens a find bar (Ctrl+H adds the replace row, editable only), F3 / Shift+F3 step,
 // Escape closes it (an open completion list first). A document with no other editor keeps the bar
@@ -87,6 +90,8 @@ public:
     [[nodiscard]] std::vector<Range> selections() const override;
     void add_carets(AddCaret where) override;
     void set_selections(const std::vector<Range>& all) override;
+    void insert_snippet(std::string_view source) override;
+    [[nodiscard]] bool in_snippet() const;   // the caret is in the stop being filled: Tab goes to the next
     void complete(bool asked) override;   // the list for the word at the caret (asked: even for none)
     [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const override { return view.visible_lines(); }
     void scroll_to(std::size_t block, LinePlace place) override { view.place_line(block, place); }
@@ -183,6 +188,13 @@ private:
         [[nodiscard]] Position end() const { return std::max(caret, anchor); }
     };
     std::vector<Cursor> others_;
+    std::vector<SnippetStops> snippets_;   // those being filled, one put in another's stop after it
+    core::Connection follow_snippets_;
+    void insert_snippet(std::string_view source, const std::function<Range()>& over);
+    void fill_snippet(SnippetStops stops);
+    void select_stop();
+    void end_snippets();
+    bool snippet_key(const input::KeyPress& k);
     bool at_each_ = false;        // an edit goes from caret to caret: nothing is shown before its end
     bool edited_ = false;         // ... and changed the document
     bool whole_words_ = false;    // the word at the caret was picked: the next ones are whole words too

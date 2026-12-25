@@ -546,7 +546,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const bool selected = editor->options().page && !editor->selection().empty();
             const bool of_page = editor->options().page && !in_box && mods::shortcut(k.mods) && (k.key == keys::a || (selected && k.key == keys::c));
             const bool hinted = editor->has_call_hint() && k.key == keys::escape;
-            return editor->completing() || several || hinted || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
+            const bool filling = editor->in_snippet() && !in_box && (k.key == keys::tab || k.key == keys::escape);
+            return editor->completing() || several || hinted || filling || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };

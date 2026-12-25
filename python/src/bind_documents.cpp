@@ -50,6 +50,12 @@ void bind_plot(nb::module_& m) {
              "Another caret in the editor last used, so that typing goes to each: \"above\" or \"below\" those "
              "there are, on the \"next_match\" of the selected text (first the word at the caret is selected) or on "
              "\"all_matches\". Escape leaves one caret. Any thread: posted.")
+        .def("insert_snippet", &BoundDocument::insert_snippet, nb::arg("source"),
+             "Put a snippet in place of the selection in the editor last used, as language servers write them: "
+             "\"for ${1:x} in ${2:xs}:\\n\\t$0\". Tab and Shift+Tab go from stop to stop, what is typed in one goes to every "
+             "place with its number, and Escape or the last stop ($0, else the end) ends it. Its tabs become the "
+             "document's indent and its lines take the margin of the caret's. Nothing happens without an editor, or in a "
+             "read-only one. Any thread: posted.")
         .def("highlighted", &BoundDocument::highlighted, nb::arg("block"),
              "One block's spans as (start, end, style), byte offsets in the block's text; style "
              "is the highlighter's name (\"keyword\", \"comment\"...). Empty without a language.")
@@ -218,7 +224,8 @@ void bind_plot(nb::module_& m) {
              "posted to the logic thread.")
         .def("set_completer", &BoundDocument::set_completer, nb::arg("source"),
              "Call source(block, byte) when completion opens, returning [(label, insert, "
-             "detail)]. Called on the logic thread; it must not block — call "
+             "detail)] or [(label, insert, detail, snippet)]: with snippet True, insert is one, as "
+             "insert_snippet() takes it. Called on the logic thread; it must not block — call "
              "refresh_completion() when a later answer arrives.")
         .def("refresh_completion", &BoundDocument::refresh_completion,
              "Re-ask the completer for an open completion list. Any thread: posted.")

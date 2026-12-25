@@ -148,6 +148,7 @@ inline prism::text::Completion completion_from(nb::handle item) {
     if (n > 0) c.label = nb::cast<std::string>(parts[0]);
     if (n > 1) c.insert = nb::cast<std::string>(parts[1]);
     if (n > 2) c.detail = nb::cast<std::string>(parts[2]);
+    if (n > 3) c.snippet = nb::cast<bool>(parts[3]);
     return c;
 }
 
@@ -615,6 +616,10 @@ struct BoundDocument {
             throw nb::value_error("Document.add_carets: \"above\", \"below\", \"next_match\" or \"all_matches\"");
         auto* d = &bound();
         list_op_dispatch(owner, [d, what = found->second] { d->add_carets(what); });
+    }
+    void insert_snippet(const std::string& source) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, source] { d->insert_snippet(source); });
     }
     void set_selections(const std::vector<BlockBytePair>& ranges) {
         if (ranges.empty()) throw nb::value_error("Document.set_selections: at least one selection");
