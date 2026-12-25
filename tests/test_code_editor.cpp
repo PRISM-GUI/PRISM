@@ -1160,6 +1160,32 @@ TEST_CASE("a selection set before an editor shows the document is selected in it
     CHECK(doc.selection() == Range{{0, 4}, {1, 5}});       // and keeps it for the next editor
 }
 
+TEST_CASE("several carets set before an editor shows the document, or left by the one before, are all there in the next") {
+    Document doc{"one two\nthree\nfour"};
+    const std::vector<Range> three{{{0, 0}, {0, 3}}, {{1, 5}, {1, 0}}, {{2, 1}, {2, 1}}};
+    doc.set_selections(three);
+    CHECK(doc.selections() == three);
+    CHECK(doc.caret() == Position{2, 1});
+    {
+        Editor ed{doc};
+        CHECK(ed.selections() == three);
+    }
+    CHECK(doc.selections() == three);   // its tab was left for another one
+    Editor back{doc};
+    CHECK(back.selections() == three);
+    Editor beside{doc};
+    CHECK(beside.selections() == std::vector<Range>{{{0, 0}, {0, 0}}});
+}
+
+TEST_CASE("one caret set before an editor shows the document takes the place of several") {
+    Document doc{"one two\nthree"};
+    doc.set_selections({{{0, 0}, {0, 3}}, {{1, 0}, {1, 2}}});
+    doc.set_caret({1, 4});
+    CHECK(doc.selections() == std::vector<Range>{{{1, 4}, {1, 4}}});
+    Editor ed{doc};
+    CHECK(ed.selections() == std::vector<Range>{{{1, 4}, {1, 4}}});
+}
+
 TEST_CASE("the caret outlives the editor: the next editor of the document opens there") {
     Document doc{"one\ntwo"};
     {

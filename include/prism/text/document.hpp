@@ -727,7 +727,10 @@ private:
     struct WaitingCaret {
         Position anchor, caret;
         bool jump = false;
+        std::vector<Range> others{};   // the other carets, as selections() gives them
     };
+    [[nodiscard]] static WaitingCaret waiting_for(std::vector<Range> all);   // not empty
+    [[nodiscard]] static std::vector<Range> all_of(const WaitingCaret& waiting);
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
     core::SenderHub<> focused_;

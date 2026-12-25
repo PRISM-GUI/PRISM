@@ -820,11 +820,24 @@ void Document::set_language(std::string name) {
     language_changed_.emit();
 }
 
+Document::WaitingCaret Document::waiting_for(std::vector<Range> all) {
+    const Range main = all.back();
+    all.pop_back();
+    return {.anchor = main.begin, .caret = main.end, .others = std::move(all)};
+}
+
+std::vector<Range> Document::all_of(const WaitingCaret& waiting) {
+    std::vector<Range> all = waiting.others;
+    all.push_back({waiting.anchor, waiting.caret});
+    return all;
+}
+
 void Document::add_caret_host(CaretHost* host) {
     if (!host || std::ranges::find(caret_hosts_, host) != caret_hosts_.end()) return;
     caret_hosts_.push_back(host);
     if (auto waiting = std::exchange(waiting_caret_, std::nullopt)) {
         if (waiting->jump) return host->jump_to({waiting->caret, waiting->anchor});
+        if (!waiting->others.empty()) return host->set_selections(all_of(*waiting));
         host->set_caret(waiting->anchor, false);
         if (waiting->caret != waiting->anchor) host->set_caret(waiting->caret, true);
     }
@@ -838,7 +851,7 @@ void Document::remove_caret_host(CaretHost* host) {
         focus_wanted_ = focus_ask_;
     }
     if (std::erase(caret_hosts_, host) && caret_hosts_.empty()) {
-        waiting_caret_ = WaitingCaret{host->anchor(), host->caret()};
+        waiting_caret_ = waiting_for(host->selections());
     }
 }
 
@@ -857,7 +870,7 @@ std::optional<Range> Document::selection() const {
 
 std::vector<Range> Document::selections() const {
     if (const auto* host = find_host()) return host->selections();
-    return waiting_caret_ ? std::vector{Range{waiting_caret_->anchor, waiting_caret_->caret}} : std::vector<Range>{};
+    return waiting_caret_ ? all_of(*waiting_caret_) : std::vector<Range>{};
 }
 
 void Document::insert_snippet(std::string_view source) {
@@ -879,7 +892,7 @@ void Document::set_selections(const std::vector<Range>& all) {
         host->set_selections(all);
         marks_changed_.emit();
     } else if (!all.empty()) {
-        waiting_caret_ = WaitingCaret{all.back().begin, all.back().end};
+        waiting_caret_ = waiting_for(all);
     }
 }
 
