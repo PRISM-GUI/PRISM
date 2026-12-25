@@ -1,10 +1,10 @@
 #include "node_board_parts.hpp"
 
+#include "diagram_routes.hpp"
+
 #include <numbers>
 #include <prism/app/widget_tree.hpp>
-#include <prism/nodes/back_route.hpp>
 #include <prism/nodes/wire_geometry.hpp>
-#include <prism/nodes/wire_route.hpp>
 #include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
@@ -131,122 +131,6 @@ const Probe* shown_probe(const NodeBoardParts& parts) {
 
 namespace {
 
-// The point at `fraction` along a card's far edge (`far`: right or bottom) or near edge (left or top).
-core::Point on_edge(core::Rect card, nodes::WireAxis axis, bool far_side, float fraction) {
-    const float x = card.origin.x.raw(), y = card.origin.y.raw(), w = card.extent.w.raw(), h = card.extent.h.raw();
-    if (axis == nodes::WireAxis::vertical) return {core::X{x + w * fraction}, core::Y{y + (far_side ? h : 0.f)}};
-    return {core::X{x + (far_side ? w : 0.f)}, core::Y{y + h * fraction}};
-}
-
-// Where a card sits along the edges links meet: its centre y, or its centre x when they run down.
-float centre_along(const core::Rect& r, nodes::WireAxis axis) {
-    return axis == nodes::WireAxis::vertical ? r.origin.x.raw() + r.extent.w.raw() / 2.f
-                                             : r.origin.y.raw() + r.extent.h.raw() / 2.f;
-}
-
-// Where link `i` of `kept` meets an edge, as a fraction of its length: the links of that card side
-// (`same` says which) are ordered by the position along the edge of the card at their other end (`by`), ties in link
-// order (so parallel links of one pair fan out), so wires do not cross needlessly; the k-th of n is at (k + 1) / (n + 1).
-float spread(const std::vector<nodes::LinkRecord>& kept, std::size_t i, const auto& same, const auto& by) {
-    const auto n = std::ranges::count_if(kept, same);
-    std::size_t rank = 0;
-    for (std::size_t j = 0; j < kept.size(); ++j)
-        if (same(kept[j]) && (by(kept[j]) < by(kept[i]) || (by(kept[j]) == by(kept[i]) && j < i))) ++rank;
-    return static_cast<float>(rank + 1) / static_cast<float>(n + 1);
-}
-
-struct LinkRun {
-    nodes::LinkId id;
-    core::Point from, to;
-    int weight;
-    nodes::LinkOptions opt;
-    nodes::WireAxis axis;
-    std::size_t rank, siblings;   // among the links of the same pair, in link order
-    std::vector<core::Point> path;   // drawn, labelled and hit: round the cards between its ends
-    std::optional<core::Point> label_at{};   // where its label goes, beside; else along the path
-    bool label_before = false;       // on the left of label_at, or above it
-    core::Rect pill{};               // of its label: place_labels
-};
-
-bool same_pair(const nodes::LinkRecord& a, const nodes::LinkRecord& b) { return a.from == b.from && a.to == b.to; }
-
-std::size_t parallel_count(const std::vector<nodes::LinkRecord>& kept, std::size_t i) {
-    return static_cast<std::size_t>(std::ranges::count_if(kept, [&](const auto& x) { return same_pair(x, kept[i]); }));
-}
-
-std::size_t parallel_rank(const std::vector<nodes::LinkRecord>& kept, std::size_t i) {
-    return static_cast<std::size_t>(
-        std::ranges::count_if(kept.begin(), kept.begin() + static_cast<std::ptrdiff_t>(i), [&](const auto& x) { return same_pair(x, kept[i]); }));
-}
-
-constexpr float route_margin = 12.f;   // how far a link stays from a card it goes round, at zoom 1
-
-// What a link's route goes round: every card but the two it joins, and the frames of the groups neither is in.
-std::vector<core::Rect> in_the_way(const std::map<nodes::NodeId, core::Rect>& rects, const std::map<nodes::GroupId, core::Rect>& frames,
-                                   const nodes::Diagram& diagram, nodes::NodeId from, nodes::NodeId to) {
-    std::vector<core::Rect> out;
-    const auto around_from = nodes::DiagramBoard::groups_around(diagram, from), around_to = nodes::DiagramBoard::groups_around(diagram, to);
-    for (const auto& [id, frame] : frames)
-        if (!std::ranges::contains(around_from, id) && !std::ranges::contains(around_to, id)) out.push_back(frame);
-    for (const auto& [id, r] : rects)
-        if (id != from && id != to) out.push_back(r);
-    return out;
-}
-
-// `at`, on an edge of the card's rect, moved in to where a decision's slanted side is.
-core::Point onto_shape(core::Point at, const core::Rect& r, ui::NodeShape shape, float scale) {
-    if (shape != ui::NodeShape::decision) return at;
-    const float half = r.extent.h.raw() / 2.f, in = std::min(ui::node_point * scale, r.extent.w.raw() / 3.f);
-    if (half <= 0.f || in <= 0.f) return at;
-    const float x0 = r.origin.x.raw(), x1 = x0 + r.extent.w.raw(), middle = r.origin.y.raw() + half;
-    const float x = at.x.raw(), y = at.y.raw();
-    if (x <= x0 || x >= x1) {   // on a side: towards the middle by how far it is from the point
-        const float by = in * std::abs(y - middle) / half;
-        return {core::X{x <= x0 ? x0 + by : x1 - by}, at.y};
-    }
-    const float from_side = std::min(x - x0, x1 - x);
-    if (from_side >= in) return at;
-    const float by = half * from_side / in;
-    return {at.x, core::Y{y < middle ? middle - by : middle + by}};
-}
-
-// Where each link of a diagram runs: from its source card's right edge to its target's left edge
-// (bottom to top when they run top to bottom: `axis_of` says, link by link), spread along each edge as `spread` says, round the other cards
-// (routed_wire). A link to a card with no rect, or one that goes back (loop_runs), is left out.
-// simplify: every link ranks against its card's other links and is routed against every card on
-// every paint (and every link click), O(links * (links + cards)) with a list of the other cards
-// per link; a call graph of tens of cards is nothing, but hundreds want the ends and routes kept
-// until the cards move.
-std::vector<LinkRun> link_ends(const std::vector<nodes::LinkRecord>& links,
-                               const std::map<nodes::NodeId, core::Rect>& rects, const std::map<nodes::GroupId, core::Rect>& frames,
-                               const nodes::Diagram& diagram, const auto& axis_of, float scale) {
-    const auto shape_of = [&](nodes::NodeId id) { return diagram.card(id).shape; };
-    std::vector<nodes::LinkRecord> kept;
-    std::ranges::copy_if(links, std::back_inserter(kept), [&](const nodes::LinkRecord& l) {
-        return rects.contains(l.from) && rects.contains(l.to) && !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis_of(l));
-    });
-    std::vector<LinkRun> out;
-    std::vector<core::Rect> taken;   // the lanes of the links routed so far: the next one runs beside them
-    for (std::size_t i = 0; i < kept.size(); ++i) {
-        const auto& l = kept[i];
-        const nodes::WireAxis axis = axis_of(l);
-        const auto leaves = [&](const nodes::LinkRecord& x) { return x.from == l.from && axis_of(x) == axis; };
-        const auto enters = [&](const nodes::LinkRecord& x) { return x.to == l.to && axis_of(x) == axis; };
-        const auto target_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.to), axis); };
-        const auto source_at = [&](const nodes::LinkRecord& x) { return centre_along(rects.at(x.from), axis); };
-        const core::Point from = onto_shape(on_edge(rects.at(l.from), axis, true, spread(kept, i, leaves, target_at)),
-                                            rects.at(l.from), shape_of(l.from), scale);
-        const core::Point to = onto_shape(on_edge(rects.at(l.to), axis, false, spread(kept, i, enters, source_at)),
-                                          rects.at(l.to), shape_of(l.to), scale);
-        const auto around = in_the_way(rects, frames, diagram, l.from, l.to);
-        auto route = nodes::routed_wire(from, to, axis, around, route_margin * scale, taken, nodes::min_reach * scale);
-        taken.insert(taken.end(), route.lanes.begin(), route.lanes.end());
-        out.push_back({l.id, from, to, l.weight, l.opt, axis, parallel_rank(kept, i), parallel_count(kept, i),
-                       std::move(route.path)});
-    }
-    return out;
-}
-
 // A link's stroke: the base grows with log2 of its weight, capped so a huge weight stays readable.
 float link_width(int weight) {
     return thin_wire * std::min(1.f + std::log2(static_cast<float>(std::max(weight, 1))) / 4.f, 2.5f);
@@ -289,9 +173,7 @@ std::vector<core::Point> arrowhead(const HeadFrame& f, float width) {
 constexpr float dash_on = 6.f, dash_off = 4.f;   // px at scale 1
 constexpr float thick_factor = 2.f;
 constexpr float diamond_length = 16.f, diamond_half_width = 5.f;
-constexpr float label_text_size = 11.f;
-constexpr float label_pad_x = 6.f, label_pad_y = 2.f, label_radius = 8.f;
-constexpr float label_gap = 4.f;   // between the pill and the wire
+constexpr float label_radius = 8.f;
 
 core::Point lerp(core::Point a, core::Point b, float f) {
     return {core::X{a.x.raw() + (b.x.raw() - a.x.raw()) * f}, core::Y{a.y.raw() + (b.y.raw() - a.y.raw()) * f}};
@@ -362,9 +244,20 @@ std::vector<core::Point> as_strip(std::vector<core::Point> loop) {
     return loop;
 }
 
+// The heads made of lines: two for an open arrow, a cross where a message is lost.
+std::vector<std::vector<core::Point>> head_lines(const HeadFrame& f, float width, nodes::LinkHead head) {
+    const float half = head_half_width(arrow_half_width, width);
+    if (head == nodes::LinkHead::open) return {{f.at(arrow_length, half), f.tip, f.at(arrow_length, -half)}};
+    return {{f.at(0.f, half), f.at(2.f * half, -half)}, {f.at(0.f, -half), f.at(2.f * half, half)}};
+}
+
 void draw_head(render::DrawList& dl, const std::vector<core::Point>& curve, float scale, float width,
                nodes::LinkHead head, Color color, const ui::Theme& t) {
     if (head == nodes::LinkHead::none) return;
+    if (head == nodes::LinkHead::open || head == nodes::LinkHead::cross) {
+        for (auto& line : head_lines(head_frame(curve, scale), width, head)) dl.polyline(std::move(line), color, zoomed(width, scale, 1.f));
+        return;
+    }
     auto outline = head_outline(curve, scale, width, head);
     const bool hollow = head == nodes::LinkHead::triangle || head == nodes::LinkHead::open_diamond;
     if (!hollow) return dl.filled_polygon(as_strip(std::move(outline)), color);
@@ -396,8 +289,8 @@ core::Point along(const std::vector<core::Point>& curve, float fraction) {
 // A label's pill, the one rect painted and hit. Alone, it is centred on the wire and lifted clear of it.
 // The k-th of n parallel links puts its pill (k + 1) / (n + 1) of the way along its wire, so the pills do
 // not stack; the first half of them go above (left to right) or left of (top to bottom) their wire, the
-// rest below or right of it, so a pill meets neither another nor the other wire.
-// simplify: a third parallel link's pill can still touch a neighbour's wire; only fans of two are clear.
+// rest below or right of it, so a pill meets neither another nor the other wire. Links fanned apart have
+// room for theirs between them: all half way, on one side.
 // The pill on one side of the wire at `at`: `before` is above it (left of it when stacked across a vertical wire).
 core::Rect pill_beside(core::Point at, core::Size box, float lift, bool across, bool before) {
     if (across)
@@ -409,25 +302,14 @@ core::Rect pill_beside(core::Point at, core::Size box, float lift, bool across, 
             box};
 }
 
-bool rects_overlap(const core::Rect& a, const core::Rect& b) {
-    return a.origin.x.raw() < b.origin.x.raw() + b.extent.w.raw() && b.origin.x.raw() < a.origin.x.raw() + a.extent.w.raw() &&
-           a.origin.y.raw() < b.origin.y.raw() + b.extent.h.raw() && b.origin.y.raw() < a.origin.y.raw() + a.extent.h.raw();
-}
-
-core::Size label_size(const std::string& label, float scale, const ui::TextMeasurer* measurer) {
-    const float size = label_text_size * scale;
-    return {core::Width{ui::text_width(measurer, label, size) + 2.f * label_pad_x * scale},
-            core::Height{ui::line_height(measurer, size) + 2.f * label_pad_y * scale}};
-}
-
 // Where a label may go, best first: at its place along the wire, on its usual side, then on the other, then a
 // little before or after. A loop's, or a message to its own sender's, has only one place.
 std::vector<core::Rect> label_places(const LinkRun& run, float scale, const ui::TextMeasurer* measurer) {
     const core::Size box = label_size(run.opt.label, scale, measurer);
     if (run.label_at) return {pill_beside(*run.label_at, box, label_gap * scale, run.axis == nodes::WireAxis::vertical, run.label_before)};
-    const float usual = static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1);
+    const float usual = run.fanned ? 0.5f : static_cast<float>(run.rank + 1) / static_cast<float>(run.siblings + 1);
     const float lift = zoomed(link_width(run.weight), scale, 1.f) / 2.f + label_gap * scale;
-    const bool before = 2 * run.rank < run.siblings;
+    const bool before = run.fanned || 2 * run.rank < run.siblings;
     const bool across = run.axis == nodes::WireAxis::vertical && run.siblings > 1;
     std::vector<core::Rect> out;
     for (const float slide : {0.f, -0.1f, 0.1f, -0.2f, 0.2f, -0.3f, 0.3f}) {
@@ -437,31 +319,19 @@ std::vector<core::Rect> label_places(const LinkRun& run, float scale, const ui::
     return out;
 }
 
-// Whether `run`'s wire goes under `pill`. The box of each piece of the path stands for the piece: exact for
-// a straight lane, near enough for the short pieces of a curve.
-bool runs_under(const LinkRun& run, const core::Rect& pill) {
-    for (std::size_t i = 1; i < run.path.size(); ++i) {
-        const core::Point a = run.path[i - 1], b = run.path[i];
-        const core::Rect piece{{std::min(a.x, b.x), std::min(a.y, b.y)},
-                               {core::Width{std::abs(b.x.raw() - a.x.raw())}, core::Height{std::abs(b.y.raw() - a.y.raw())}}};
-        if (rects_overlap(pill, piece)) return true;
-    }
-    return false;
-}
-
-// Gives every label its pill: its first place that covers no card, no pill given before, and no other
+// Gives every label its pill: its first place that covers nothing of `kept` (cards, titles), no pill given before, and no other
 // link's wire, whose label it would seem to be; else one on a wire; else the first of all.
 // simplify: in link order, never moving one already placed; every place is held against every wire, on every
 // paint. Upgrade path: keep the pills until a card moves.
-void place_labels(std::vector<LinkRun>& runs, const std::vector<core::Rect>& cards, float scale, const ui::TextMeasurer* measurer) {
-    std::vector<core::Rect> taken = cards;
+void place_labels(std::vector<LinkRun>& runs, const std::vector<core::Rect>& kept, float scale, const ui::TextMeasurer* measurer) {
+    std::vector<core::Rect> taken = kept;
     const auto place = [&](LinkRun& run) {
         const auto places = label_places(run, scale, measurer);
         const auto free = [&](const core::Rect& pill) {
             return std::ranges::none_of(taken, [&](const core::Rect& r) { return rects_overlap(pill, r); });
         };
         const auto clear = [&](const core::Rect& pill) {
-            return free(pill) && std::ranges::none_of(runs, [&](const LinkRun& other) { return other.id != run.id && runs_under(other, pill); });
+            return free(pill) && std::ranges::none_of(runs, [&](const LinkRun& other) { return other.id != run.id && runs_under(other.path, pill); });
         };
         auto best = std::ranges::find_if(places, clear);
         if (best == places.end()) best = std::ranges::find_if(places, free);
@@ -505,39 +375,15 @@ void draw_link(render::DrawList& dl, const LinkRun& run, bool selected, float sc
     const float width = link_width(run.weight);
     const Color color = selected ? t.accent : link_color(run.opt.emphasis, t);
     const bool diamond = run.opt.head == nodes::LinkHead::diamond || run.opt.head == nodes::LinkHead::open_diamond;
-    draw_stroke(dl, diamond ? shortened(curve, diamond_length * scale) : curve, run.opt.style, width, scale, color);
+    const std::vector<core::Point> back(curve.rbegin(), curve.rend());
+    auto stroke = diamond ? shortened(curve, diamond_length * scale) : curve;
+    if (diamond && run.opt.both_ways) {
+        std::ranges::reverse(stroke);
+        stroke = shortened(stroke, diamond_length * scale);
+    }
+    draw_stroke(dl, stroke, run.opt.style, width, scale, color);
     draw_head(dl, curve, scale, width, run.opt.head, color, t);
-}
-
-constexpr float loop_gap = 16.f;   // from a card to a loop's lane, at zoom 1
-
-// Of the links that run along `axis`: those that go back, and those of connect() from a card to itself (link() keeps a recursion undrawn).
-std::vector<LinkRun> loop_runs(const std::vector<nodes::LinkRecord>& links, const std::map<nodes::NodeId, core::Rect>& rects,
-                               nodes::WireAxis axis, const auto& axis_of, float scale, const ui::TextMeasurer* measurer) {
-    std::vector<core::Rect> cards;
-    std::map<nodes::NodeId, std::size_t> place;
-    for (const auto& [id, r] : rects) {
-        place.emplace(id, cards.size());
-        cards.push_back(r);
-    }
-    std::vector<nodes::LinkRecord> kept;
-    std::vector<nodes::BackLink> loops;
-    for (const auto& l : links) {
-        if (!rects.contains(l.from) || !rects.contains(l.to) || (l.by_link && l.from == l.to)) continue;
-        if (axis_of(l) != axis || !nodes::goes_back(rects.at(l.from), rects.at(l.to), axis)) continue;
-        const auto size = label_size(l.opt.label, scale, measurer);
-        const float room = l.opt.label.empty() ? 0.f : axis == nodes::WireAxis::vertical ? size.w.raw() : size.h.raw();
-        kept.push_back(l);
-        loops.push_back({place.at(l.from), place.at(l.to), room});
-    }
-    auto routes = nodes::back_routes(loops, cards, axis, loop_gap * scale);
-    std::vector<LinkRun> out;
-    for (std::size_t i = 0; i < kept.size(); ++i) {
-        const auto &l = kept[i];
-        const core::Point from = routes[i].path.front(), to = routes[i].path.back();
-        out.push_back({l.id, from, to, l.weight, l.opt, axis, 0, 1, std::move(routes[i].path), routes[i].middle, routes[i].before});
-    }
-    return out;
+    if (run.opt.both_ways) draw_head(dl, back, scale, width, run.opt.head, color, t);
 }
 
 // A sequence diagram's messages, drawn and hit as links are.
@@ -588,6 +434,17 @@ std::map<nodes::GroupId, core::Rect> group_frames(const NodeBoardParts& parts, c
     return out;
 }
 
+// Where each group's title is written: a patch over its frame's band.
+std::map<nodes::GroupId, core::Rect> title_patches(const std::map<nodes::GroupId, nodes::GroupRecord>& groups,
+                                                   const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::TextMeasurer* measurer) {
+    const float size = group_title_size * scale, inset = group_title_inset * scale;
+    std::map<nodes::GroupId, core::Rect> out;
+    for (const auto& [id, frame] : frames)
+        out[id] = {frame.origin + core::Offset{core::DX{inset / 2.f}, core::DY{(nodes::group_title_band * scale - size) / 2.f}},
+                   core::Size{core::Width{ui::text_width(measurer, groups.at(id).title, size) + inset}, core::Height{ui::line_height(measurer, size)}}};
+    return out;
+}
+
 } // namespace
 
 nodes::Emphasis own_emphasis(const nodes::Diagram& diagram, const nodes::LinkRecord& l) {
@@ -610,13 +467,16 @@ nodes::Emphasis shown_emphasis(const nodes::Diagram& diagram, const nodes::LinkR
     return touches && own != l.opt.emphasis && own == nodes::Emphasis::muted ? nodes::Emphasis::normal : own;
 }
 
-// The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit.
-std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
+// The diagram's links where its cards lie in `rect_of`'s coordinates: what is drawn and what is hit. Good until the
+// next call.
+const std::vector<LinkRun>& link_runs(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, float scale) {
     const auto* measurer = parts.tree->theme().measurer;
+    if (!parts.routes) parts.routes = std::make_shared<RouteMemo>();
+    RouteMemo& memo = *parts.routes;
     if (parts.diagram->sequence()) {
-        auto out = message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram);
-        place_labels(out, {}, scale, measurer);
-        return out;
+        memo = {.shown = message_runs(sequence_shape(parts, rect_of, scale, measurer), *parts.diagram)};
+        place_labels(memo.shown, {}, scale, measurer);
+        return memo.shown;
     }
     std::map<nodes::NodeId, core::Rect> rects;
     for (const auto& [id, card] : parts.cards)
@@ -630,17 +490,20 @@ std::vector<LinkRun> link_runs(const NodeBoardParts& parts, const ui::BoardRectO
         // On a map of dependencies most links are faint: thin too, or their weights hide those that count.
         if (parts.diagram->dependencies() && !own && l.opt.emphasis == nodes::Emphasis::muted) l.weight = 1;
     }
-    const auto axis_of = [&](const nodes::LinkRecord& l) {
-        const auto direction = nodes::DiagramBoard::direction_between(*parts.diagram, l.from, l.to);
-        return direction == nodes::TidyDirection::top_to_bottom ? nodes::WireAxis::vertical : nodes::WireAxis::horizontal;
-    };
-    auto out = link_ends(links, rects, group_frames(parts, rect_of, scale, measurer), *parts.diagram, axis_of, scale);
-    for (const auto axis : {nodes::WireAxis::horizontal, nodes::WireAxis::vertical})
-        std::ranges::move(loop_runs(links, rects, axis, axis_of, scale, measurer), std::back_inserter(out));
-    std::vector<core::Rect> cards;
-    std::ranges::copy(rects | std::views::values, std::back_inserter(cards));
-    place_labels(out, cards, scale, measurer);
-    return out;
+    const auto revision = nodes::DiagramBoard::revision(*parts.diagram);
+    const bool as_before = memo.revision == revision && memo.scale == scale && memo.measurer == measurer && memo.links == links;
+    if (const auto by = as_before ? moved_together(memo.rects, rects) : std::nullopt) {
+        memo.shown = moved(memo.made, *by);
+        return memo.shown;
+    }
+    const auto frames = group_frames(parts, rect_of, scale, measurer);
+    auto out = route_links(links, rects, frames, *parts.diagram, scale, measurer);
+    std::vector<core::Rect> kept;
+    std::ranges::copy(rects | std::views::values, std::back_inserter(kept));
+    std::ranges::copy(title_patches(nodes::DiagramBoard::groups(*parts.diagram), frames, scale, measurer) | std::views::values, std::back_inserter(kept));
+    place_labels(out, kept, scale, measurer);
+    memo = {revision, scale, measurer, std::move(links), std::move(rects), out, out};
+    return memo.shown;
 }
 
 constexpr float group_fill_alpha = 0.08f;     // the muted text colour over the board, under the cards
@@ -665,16 +528,11 @@ std::size_t framed_ancestors(const std::map<nodes::GroupId, nodes::GroupRecord>&
 // Over the wires, on a patch of the frame's own look, so a wire crossing a title does not strike it through.
 void draw_group_titles(render::DrawList& dl, const std::map<nodes::GroupId, nodes::GroupRecord>& groups,
                        const std::map<nodes::GroupId, core::Rect>& frames, float scale, const ui::Theme& t) {
-    const float size = group_title_size * scale, inset = group_title_inset * scale;
-    for (const auto& [id, frame] : frames) {
-        const auto& title = groups.at(id).title;
-        const core::Point at = frame.origin + core::Offset{core::DX{inset}, core::DY{(nodes::group_title_band * scale - size) / 2.f}};
-        const core::Rect patch{core::Point{at.x - core::DX{inset / 2.f}, at.y},
-                               core::Size{core::Width{ui::text_width(t.measurer, title, size) + inset}, core::Height{ui::line_height(t.measurer, size)}}};
+    for (const auto& [id, patch] : title_patches(groups, frames, scale, t.measurer)) {
         dl.rounded_rect(patch, t.node_board_bg, group_radius * scale / 2.f);
         for (std::size_t layer = 0; layer <= framed_ancestors(groups, frames, id); ++layer)
             dl.rounded_rect(patch, faded(t.text_muted, group_fill_alpha), group_radius * scale / 2.f);
-        dl.text(title, at, size, t.text_muted);
+        dl.text(groups.at(id).title, patch.origin + core::Offset{core::DX{group_title_inset * scale / 2.f}, core::DY{0.f}}, group_title_size * scale, t.text_muted);
     }
 }
 
@@ -684,7 +542,7 @@ void draw_links(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     draw_group_frames(dl, frames, scale, t);
     const auto sequence = parts.diagram->sequence() ? sequence_shape(parts, rect_of, scale, t.measurer) : SequenceShape{};
     draw_sequence_back(dl, sequence, scale, t);
-    const auto runs = link_runs(parts, rect_of, scale);
+    const auto& runs = link_runs(parts, rect_of, scale);
     const auto selected = nodes::DiagramBoard::selected_link(*parts.diagram);
     for (const bool faint : {true, false})   // what stands out goes over what does not
         for (const auto& run : runs)
@@ -731,7 +589,7 @@ float distance_to_path(const std::vector<core::Point>& path, core::Point p) {
 // A press on a label's pill picks its link; else the link whose wire is nearest, within reach.
 std::optional<nodes::LinkId> link_at(const NodeBoardParts& parts, const ui::BoardRectOf& rect_of, core::Point p) {
     const float scale = parts.graph->view().zoom;
-    const auto runs = link_runs(parts, rect_of, scale);
+    const auto& runs = link_runs(parts, rect_of, scale);
     for (const auto& run : runs)
         if (!run.opt.label.empty() && run.pill.contains(p)) return run.id;
     std::optional<nodes::LinkId> best;

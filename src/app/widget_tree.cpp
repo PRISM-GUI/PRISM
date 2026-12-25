@@ -972,6 +972,8 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
         }
     } else {
         wn.is_container = true;
+        wn.canvas_min_width = node.canvas_min_width;
+        wn.canvas_min_height = node.canvas_min_height;
         if (node.layout_kind == LayoutKind::Scroll) {
             ScrollState ss;
             ss.scrollbar = node.scroll_bar_policy;

@@ -84,6 +84,9 @@ The code that draws it:
 
 Show it as any other diagram: `vb.diagram(diagram)`.
 
+A board fills the space it is given. In a scroll area there is none to fill: say its height,
+`vb.diagram(diagram).min_size(Height{300})` (Python: `vb.diagram(d, height=300)`); `vb.node_board(graph)` takes it too.
+
 ## Links: labels, styles and heads
 
 `link(from, to, weight)` draws a plain arrow. `connect(from, to, LinkOptions)` adds a link with a
@@ -95,10 +98,14 @@ look, and always adds a new one, even beside one between the same pair; it retur
 | `label` | any text | a pill on the wire in the card colour, opaque, so the text stays legible; click it to select the link |
 | `style` | `solid`, `dashed`, `thick` | a plain wire, a dashed one (unconfirmed, optional), a heavier one |
 | `head` | `arrow`, `triangle`, `diamond`, `open_diamond`, `none` | *uses*, *extends*, *owns*, *has*, no head |
+| | `open`, `cross` | a message nobody waits for, one that is lost |
+| `both_ways` | `true` | a head at each end |
+| `from_group`, `to_group` | an `add_group()` id | the link leaves, or enters, the frame of the group that holds its card: an arrow of the whole group |
 | `emphasis` | `normal`, `flagged`, `muted` | the usual colour, the error colour, a faint one |
 
 A label stands beside its own link, half way. When a card, another label or another link's wire is already there, it
-slides along the link to the first free place, so two labels do not cover each other where links cross.
+slides along the link to the first free place, so two labels do not cover each other where links cross. A group's title
+is kept clear too. Three labelled links or more between the same two cards go apart half way, to leave each label its room.
 
 `link_options(id)` reads a link back and `links_between(from, to)` lists the ids between two cards.
 `set_link_emphasis(id, emphasis)` repaints one link without moving anything.

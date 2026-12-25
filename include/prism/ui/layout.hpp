@@ -132,7 +132,7 @@ struct LayoutNode {
     // one's width, so the fields beside them start at the same x.
     bool form = false;
     std::optional<float> canvas_min_width;   // only meaningful for Kind::Canvas
-    std::optional<float> canvas_min_height;  // only meaningful for Kind::Canvas
+    std::optional<float> canvas_min_height;  // Kind::Canvas and Kind::Board
     // Set by prism::app::widget_layout_detail::build_layout() for Leaf/Canvas/Handle nodes -- lets
     // layout_flatten() read/update that widget's snapshot-assembly cache directly,
     // without threading a WidgetId->WidgetNode* lookup through this free function.
@@ -343,6 +343,7 @@ inline void arrange_uniform_rows(LayoutNode& node, Rect available, Height item_h
 } // namespace layout_detail
 
 namespace layout_detail {
+SizeHint said_size(const LayoutNode& node, LayoutAxis parent_axis);
 inline void measure_node(LayoutNode& node, LayoutAxis parent_axis);
 inline Rect layer_rect(const LayoutNode& node, std::size_t i, Rect area);
 inline Size natural_size(const SizeHint& vertical);
@@ -375,6 +376,14 @@ inline void layout_measure(LayoutNode& node, LayoutAxis parent_axis) {
     node.measured_axis = parent_axis;
 }
 
+// A canvas or a board: as large as said, else what it is given.
+inline SizeHint layout_detail::said_size(const LayoutNode& node, LayoutAxis parent_axis) {
+    const bool horiz = parent_axis == LayoutAxis::Horizontal;
+    const auto along = horiz ? node.canvas_min_width : node.canvas_min_height;
+    const auto across = horiz ? node.canvas_min_height : node.canvas_min_width;
+    return {.preferred = along.value_or(0), .cross = across.value_or(0), .expand = !along};
+}
+
 inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis) {
     switch (node.kind) {
     case LayoutNode::Kind::Spacer:
@@ -384,13 +393,9 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
             ? SizeHint{.preferred = node.spacer_size, .expand = false}
             : SizeHint{.preferred = 0, .expand = true, .expand_axis = layout_detail::axis_flag(parent_axis)};
         return;
-    case LayoutNode::Kind::Canvas: {
-        bool horiz = (parent_axis == LayoutAxis::Horizontal);
-        std::optional<float> min_size = horiz ? node.canvas_min_width : node.canvas_min_height;
-        std::optional<float> min_across = horiz ? node.canvas_min_height : node.canvas_min_width;
-        node.hint = {.preferred = min_size.value_or(0), .cross = min_across.value_or(0), .expand = !min_size};
+    case LayoutNode::Kind::Canvas:
+        node.hint = layout_detail::said_size(node, parent_axis);
         return;
-    }
     case LayoutNode::Kind::Leaf: {
         auto bb = content_draws(node).bounding_box();
         bool horiz = (parent_axis == LayoutAxis::Horizontal);
@@ -432,7 +437,7 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
     case LayoutNode::Kind::Board:   // takes what it is given; the cards take what they need
         for (std::size_t i = 0; i < node.children.size(); ++i)
             layout_measure(node.children[i], i == 0 ? parent_axis : LayoutAxis::Vertical);
-        node.hint = SizeHint{.expand = true};
+        node.hint = layout_detail::said_size(node, parent_axis);
         return;
     case LayoutNode::Kind::Tabs: {
         if (node.children.size() >= 1)
@@ -763,30 +768,32 @@ inline void flatten_page(LayoutNode& page, SceneSnapshot& snap, std::optional<Re
     push_entry(snap, 0, Rect{}, std::move(close));
 }
 
-// simplify: a depth-first walk per call; an id-to-rect map built once per flatten if boards
-// with many cards and wires show up in profiles.
-inline std::optional<Rect> find_rect(const LayoutNode& node, WidgetId id) {
-    if (node.id == id) return node.allocated;
-    for (auto& child : node.children)
-        if (auto r = find_rect(child, id)) return r;
-    return std::nullopt;
+using RectsById = std::vector<std::pair<WidgetId, Rect>>;   // sorted
+
+inline void collect_rects(const LayoutNode& node, const input::Placed& place, Point board, RectsById& out) {
+    out.emplace_back(node.id, place.to_window(Rect{Point{} + (node.allocated.origin - board), node.allocated.extent}));
+    for (auto& child : node.children) collect_rects(child, place, board, out);
 }
 
-// The cards (children after the first) zoomed about the board's origin, as they are drawn.
-inline std::optional<Rect> board_rect_of(const LayoutNode& board, WidgetId id) {
+// Where each widget of a board is drawn in it: the cards (children after the first) zoomed about its origin.
+inline RectsById board_rects(const LayoutNode& board) {
+    RectsById out;
     for (std::size_t i = 0; i < board.children.size(); ++i)
-        if (auto r = find_rect(board.children[i], id)) {
-            const input::Placed cards{Rect{}, i == 0 ? 1.f : board.board_scale};
-            return cards.to_window(Rect{Point{} + (r->origin - board.allocated.origin), r->extent});
-        }
-    return std::nullopt;
+        collect_rects(board.children[i], input::Placed{Rect{}, i == 0 ? 1.f : board.board_scale}, board.allocated.origin, out);
+    std::ranges::stable_sort(out, {}, &std::pair<WidgetId, Rect>::first);
+    return out;
+}
+
+inline std::optional<Rect> rect_of(const RectsById& rects, WidgetId id) {
+    const auto it = std::ranges::lower_bound(rects, id, {}, &std::pair<WidgetId, Rect>::first);
+    return it == rects.end() || it->first != id ? std::nullopt : std::optional{it->second};
 }
 
 // Hit testing skips id 0, so a board's drawings never hide the cards under them.
-inline void flatten_board_draw(const LayoutNode& board, const BoardDraw& draw, SceneSnapshot& snap) {
+inline void flatten_board_draw(const LayoutNode& board, const BoardDraw& draw, const RectsById& rects, SceneSnapshot& snap) {
     if (!draw) return;
     DrawList dl;
-    draw(dl, [&board](WidgetId id) { return board_rect_of(board, id); }, board.board_scale);
+    draw(dl, [&rects](WidgetId id) { return rect_of(rects, id); }, board.board_scale);
     translate_draw_list(dl, DX{board.allocated.origin.x.raw()}, DY{board.allocated.origin.y.raw()});
     // The board's own drawing may push clips of its own; a push nested in another one of this
     // list is resolved here, while this build still owns the list alone.
@@ -894,10 +901,11 @@ inline void flatten_board(LayoutNode& node, SceneSnapshot& snap, std::optional<R
     clip_dl.clip_push(node.allocated.origin, node.allocated.extent);
     push_entry(snap, node.id, node.allocated, std::move(clip_dl), clip);
     if (!node.children.empty()) layout_flatten(node.children[0], snap, inside);
-    flatten_board_draw(node, node.board_under, snap);
+    const RectsById rects = board_rects(node);
+    flatten_board_draw(node, node.board_under, rects, snap);
     if (node.board_scale == 1.f) flatten_cards(node, snap, inside);
     else flatten_zoomed_cards(node, snap, inside);
-    flatten_board_draw(node, node.board_over, snap);
+    flatten_board_draw(node, node.board_over, rects, snap);
     DrawList pop_dl;
     pop_dl.clip_pop();
     push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(pop_dl));

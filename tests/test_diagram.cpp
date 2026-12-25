@@ -1305,6 +1305,233 @@ TEST_CASE("a link goes round the frame of a group that holds neither of its ends
 }
 
 namespace {
+// A board of `d`, laid out and drawn.
+struct Drawn {
+    nodes::Diagram& d;
+    WidgetTree tree;
+    std::unique_ptr<SceneSnapshot> snap;
+    explicit Drawn(nodes::Diagram& diagram) : d(diagram), tree(*this) {
+        for (std::uint64_t v = 1; v < 3; ++v) snap = tree.build_snapshot(1000, 700, v);
+    }
+    void view(WidgetTree::ViewBuilder& vb) { vb.diagram(d); }
+    template <class Cmd>
+    std::vector<Cmd> all() const {
+        std::vector<Cmd> out;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* x = std::get_if<Cmd>(&c)) out.push_back(*x);
+        return out;
+    }
+    std::vector<std::vector<Point>> wires() const {   // more than a head's points
+        std::vector<std::vector<Point>> out;
+        for (auto& p : all<render::Polyline>())
+            if (p.points.size() > 5) out.push_back(p.points);
+        return out;
+    }
+    std::optional<Rect> box_of(std::string_view text) const {
+        for (auto& t : all<TextCmd>())
+            if (t.text == text) return Rect{t.origin, {Width{ui::text_width(nullptr, t.text, t.size)}, Height{t.size}}};
+        return std::nullopt;
+    }
+};
+
+bool passes_under(const std::vector<Point>& path, const Rect& r) {
+    for (std::size_t i = 1; i < path.size(); ++i)
+        for (int k = 0; k <= 20; ++k) {
+            const float f = static_cast<float>(k) / 20.f;
+            const Point p{X{path[i - 1].x.raw() + f * (path[i].x.raw() - path[i - 1].x.raw())}, Y{path[i - 1].y.raw() + f * (path[i].y.raw() - path[i - 1].y.raw())}};
+            if (strictly_in(r, p)) return true;
+        }
+    return false;
+}
+
+bool overlap(const Rect& p, const Rect& q) {
+    return p.origin.x.raw() < q.origin.x.raw() + q.extent.w.raw() && q.origin.x.raw() < p.origin.x.raw() + p.extent.w.raw() &&
+           p.origin.y.raw() < q.origin.y.raw() + q.extent.h.raw() && q.origin.y.raw() < p.origin.y.raw() + p.extent.h.raw();
+}
+}
+
+TEST_CASE("the labels of three or more links between the same cards touch no wire of the others") {
+    for (const auto direction : {nodes::TidyDirection::left_to_right, nodes::TidyDirection::top_to_bottom})
+        for (const int n : {3, 4, 5}) {
+            CAPTURE(n);
+            const bool down = direction == nodes::TidyDirection::top_to_bottom;
+            nodes::Diagram d;
+            d.set_direction(direction);
+            const auto a = d.add({.title = "a", .at = P(300, 40)}), b = d.add({.title = "b", .at = down ? P(300, 400) : P(700, 40)});
+            for (int k = 0; k < n; ++k) d.connect(a, b, {.label = "says " + std::to_string(k)});
+            const Drawn drawn{d};
+            const auto wires = drawn.wires();
+            REQUIRE(wires.size() == static_cast<std::size_t>(n));
+            for (int k = 0; k < n; ++k) {
+                const auto label = drawn.box_of("says " + std::to_string(k));
+                REQUIRE(label);
+                for (const auto& wire : wires) CHECK_FALSE(passes_under(wire, *label));
+            }
+        }
+}
+
+TEST_CASE("three parallel links stay close where a card is in the way of going apart") {
+    nodes::Diagram d;
+    const auto a = d.add({.title = "a", .at = P(20, 100)}), b = d.add({.title = "b", .at = P(500, 100)});
+    d.add({.title = "near", .at = P(250, 140), .tooltip = "near"});
+    for (int k = 0; k < 3; ++k) d.connect(a, b, {.label = "l" + std::to_string(k)});
+    const Drawn drawn{d};
+    std::optional<Rect> near;
+    for (auto& [id, r] : drawn.snap->geometry)
+        if (drawn.tree.tooltip_of(id) == "near") near = r;
+    REQUIRE(near);
+    for (const auto& wire : drawn.wires()) CHECK_FALSE(passes_under(wire, *near));
+}
+
+TEST_CASE("a label does not cover a group's title") {
+    nodes::Diagram d;
+    const auto group = d.add_group("a group's long title, over the wire");
+    const auto a = d.add({.title = "a", .at = P(20, 92)});
+    const auto in = d.add({.title = "in", .at = P(300, 140), .group = group});
+    d.add({.title = "beside", .at = P(520, 140), .group = group});
+    const auto out = d.add({.title = "out", .at = P(800, 92)});
+    d.connect(a, out, {.label = "goes over"});
+    d.connect(a, in, {.label = "goes in here"});
+    const Drawn drawn{d};
+    const auto title = drawn.box_of("a group's long title, over the wire");
+    REQUIRE(title);
+    for (const auto* label : {"goes over", "goes in here"}) {
+        CAPTURE(label);
+        REQUIRE(drawn.box_of(label));
+        CHECK_FALSE(overlap(*title, *drawn.box_of(label)));
+    }
+}
+
+TEST_CASE("two links of a card do not cross as they leave it when one goes round something") {
+    nodes::Diagram d;
+    const auto a = d.add({.title = "a", .at = P(20, 200)});
+    d.add({.title = "wall", .at = P(260, 60)});
+    d.add({.title = "wall", .at = P(260, 110)});
+    d.add({.title = "wall", .at = P(260, 160)});
+    const auto high = d.add({.title = "high", .at = P(600, 150)});    // straight behind the wall: from under it
+    const auto low = d.add({.title = "low", .at = P(600, 190)});
+    d.connect(a, high);
+    d.connect(a, low);
+    const Drawn drawn{d};
+    const auto wires = drawn.wires();
+    REQUIRE(wires.size() == 2);
+    const auto y_at = [](const std::vector<Point>& path, float x) {
+        for (std::size_t i = 1; i < path.size(); ++i)
+            if (path[i].x.raw() >= x) return path[i].y.raw();
+        return path.back().y.raw();
+    };
+    const bool first_above = wires[0].front().y < wires[1].front().y;
+    for (const float x : {180.f, 220.f, 255.f}) CHECK((y_at(wires[0], x) < y_at(wires[1], x)) == first_above);
+}
+
+TEST_CASE("a link of a whole group leaves its frame, and enters another's") {
+    nodes::Diagram d;
+    const auto left = d.add_group("left"), right = d.add_group("right");
+    const auto a = d.add({.title = "a", .at = P(40, 60), .group = left});
+    d.add({.title = "b", .at = P(40, 160), .group = left});
+    const auto c = d.add({.title = "c", .at = P(500, 60), .group = right});
+    d.add({.title = "e", .at = P(500, 220), .group = right});
+    d.connect(a, c, {.from_group = left, .to_group = right});
+    d.connect(a, c, {.from_group = right});   // not the group of a: as if not said
+    const Drawn drawn{d};
+    const auto wires = drawn.wires();
+    REQUIRE(wires.size() == 2);
+    CHECK(wires[0].front().x > wires[1].front().x);
+    CHECK(wires[0].back().x < wires[1].back().x);
+    CHECK(wires[0].back().y.raw() > wires[1].back().y.raw() + 20.f);   // half way down the frame, not at the card
+    CHECK(d.link_options(d.links_between(a, c)[0]).to_group == right);
+}
+
+TEST_CASE("a link of a whole group that goes back runs clear of its frame") {
+    nodes::Diagram d;
+    const auto group = d.add_group("group");
+    const auto a = d.add({.title = "a", .at = P(60, 60)});
+    const auto b = d.add({.title = "b", .at = P(500, 60), .group = group});
+    d.add({.title = "c", .at = P(500, 160), .group = group});
+    d.connect(b, a, {.from_group = group});
+    const Drawn drawn{d};
+    REQUIRE(drawn.wires().size() == 1);
+    const auto wire = drawn.wires()[0];
+    CHECK(wire.front().y.raw() > 160.f);   // from under the frame, not under b
+}
+
+TEST_CASE("a board in a scroll area is as tall as said") {
+    struct Page {
+        nodes::Diagram d;
+        WidgetId board = 0;
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.scroll([&] { board = vb.diagram(d).min_size(Height{250.f}); });
+        }
+    } m;
+    m.d.add({.title = "a", .at = P(20, 20)});
+    WidgetTree tree{m};
+    for (std::uint64_t v = 1; v < 3; ++v) (void)tree.build_snapshot(600, 400, v);
+    REQUIRE(tree.laid_out_at(m.board));
+    CHECK(tree.laid_out_at(m.board)->extent.h.raw() == 250.f);
+    CHECK(tree.laid_out_at(m.board)->extent.w.raw() > 500.f);
+}
+
+namespace {
+struct Counting : ui::TextMeasurer {
+    mutable int of_label = 0;
+    float width(std::string_view text, float size, render::FontStyle) const override {
+        of_label += text == "a label";
+        return static_cast<float>(text.size()) * size / 2.f;
+    }
+    float line_height(float size, render::FontStyle) const override { return 1.4f * size; }
+};
+}
+
+TEST_CASE("links are routed again when something of theirs changes, not at every publish") {
+    nodes::Diagram d;
+    const auto a = d.add({.title = "a", .at = P(20, 20)}), b = d.add({.title = "b", .at = P(500, 60)});
+    const auto link = d.connect(a, b, {.label = "a label"});
+    const Counting measurer;
+    Drawn drawn{d};
+    drawn.tree.set_text_measurer(&measurer);
+    std::uint64_t v = 10;
+    const auto measured = [&] {
+        const int before = measurer.of_label;
+        drawn.snap = drawn.tree.build_snapshot(1000, 700, ++v);
+        drawn.tree.clear_dirty();
+        return measurer.of_label - before;
+    };
+    measured();
+    measured();
+    CHECK(measured() == 0);
+    const auto start = drawn.wires()[0].front();
+    const Point label = drawn.box_of("a label")->origin;
+    route_event(drawn.tree, drawn.snap.get(), MouseButton{P(300, 400), buttons::left, true});
+    route_event(drawn.tree, drawn.snap.get(), MouseMove{P(330, 410), 1});
+    route_event(drawn.tree, drawn.snap.get(), MouseButton{P(330, 410), buttons::left, false});
+    CHECK(measured() == 0);   // a pan: all moved alike
+    CHECK(drawn.wires()[0].front().x.raw() == doctest::Approx(start.x.raw() + 30.f));
+    CHECK(drawn.box_of("a label")->origin.y.raw() == doctest::Approx(label.y.raw() + 10.f));
+    d.set_link_emphasis(link, nodes::Emphasis::flagged);
+    CHECK(measured() > 0);
+    d.connect(b, a);
+    CHECK(measured() > 0);
+}
+
+TEST_CASE("the open and the lost head are lines, and both ways draws two") {
+    const auto count = [](nodes::LinkOptions opt) {
+        nodes::Diagram d;
+        const auto a = d.add({.title = "a", .at = P(40, 60)}), b = d.add({.title = "b", .at = P(500, 60)});
+        d.connect(a, b, opt);
+        const Drawn drawn{d};
+        const auto lines = drawn.all<render::Polyline>().size() - drawn.wires().size();
+        return std::pair{lines, drawn.all<render::FilledPolygon>().size()};
+    };
+    using nodes::LinkHead;
+    const std::size_t bare = count({.head = LinkHead::none}).second;
+    CHECK(count({.head = LinkHead::open}) == std::pair{std::size_t{1}, bare});
+    CHECK(count({.head = LinkHead::cross}) == std::pair{std::size_t{2}, bare});
+    CHECK(count({.head = LinkHead::arrow, .both_ways = true}) == std::pair{std::size_t{0}, bare + 2});
+    CHECK(count({.head = LinkHead::open, .both_ways = true}).first == 2);
+}
+
+namespace {
 struct Uses {
     nodes::Diagram diagram;
     nodes::CardId app = diagram.add({.title = "app", .at = P(20, 20)});

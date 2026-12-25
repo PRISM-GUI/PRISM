@@ -43,13 +43,19 @@ struct CardOptions {
 
 using LinkId = std::uint32_t;
 enum class LinkStyle { solid, dashed, thick, hidden };   // hidden: not drawn nor clicked, tidy alone counts it
-enum class LinkHead { arrow, triangle, diamond, open_diamond, none };   // uses, extends, owns, has
+// uses, extends, owns, has; none; open: a message nobody waits for; cross: one that is lost
+enum class LinkHead { arrow, triangle, diamond, open_diamond, none, open, cross };
 struct LinkOptions {
     std::string label{};
     LinkStyle style = LinkStyle::solid;
     LinkHead head = LinkHead::arrow;
     int span = 1;   // tidy puts the target at least this many columns (rows, top to bottom) after the source
     Emphasis emphasis = Emphasis::normal;
+    bool both_ways = false;   // a head at each end
+    // The link leaves (enters) the frame of this group rather than its card, which the group must hold, and not the
+    // card at the other end; ignored otherwise. tidy goes by the cards.
+    GroupId from_group = 0, to_group = 0;
+    bool operator==(const LinkOptions&) const = default;
 };
 
 struct GroupRecord {
@@ -65,6 +71,7 @@ struct LinkRecord {
     int weight;
     LinkOptions opt;
     bool by_link;
+    bool operator==(const LinkRecord&) const = default;
 };
 
 // A read-only board (vb.diagram): cards and the links between them, as a call graph or a class
@@ -173,6 +180,7 @@ private:
     std::vector<TidyLink> tidy_links() const;
     std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
     void add_step(SequenceStep step);
+    void changed();   // drawn again, its links routed again
     void pressed(CardId id, int clicks) const;
     void activate(CardId id) const;
     void link_pressed(LinkId id) const;
@@ -186,6 +194,7 @@ private:
     std::vector<SequenceStep> steps_;   // what a sequence diagram shows, top to bottom
     bool sequence_ = false;
     LinkId next_link_ = 1;
+    std::uint64_t revision_ = 0;
     std::optional<LinkId> selected_;
     std::optional<CardId> selected_card_;
     std::map<CardId, int> pinned_;

@@ -972,11 +972,13 @@ static void bind_diagram(nb::module_& m) {
              "emphasis or shape raises ValueError.")
         .def("connect", &PyDiagram::connect, nb::arg("from_"), nb::arg("to"), nb::arg("label") = "",
              nb::arg("style") = "solid", nb::arg("head") = "arrow", nb::arg("emphasis") = "normal", nb::arg("span") = 1,
+             nb::arg("both_ways") = false, nb::arg("from_group") = 0u, nb::arg("to_group") = 0u,
              "A link from_ to to, returning its id (0 for an unknown card). Unlike link(), repeating "
              "a pair makes another link. style: \"solid\", \"dashed\", \"thick\", \"hidden\" (not drawn: only tidy() counts it); head: \"arrow\", "
-             "\"triangle\", \"diamond\", \"open_diamond\", \"none\"; emphasis: \"normal\", \"flagged\", "
-             "\"muted\"; span: tidy() puts to at least that many ranks after from_. An unknown string raises "
-             "ValueError.")
+             "\"triangle\", \"diamond\", \"open_diamond\", \"none\", \"open\" (a message nobody waits for), \"cross\" (one that is "
+             "lost); emphasis: \"normal\", \"flagged\", \"muted\"; span: tidy() puts to at least that many ranks after from_; "
+             "both_ways: a head at each end; from_group, to_group: the link leaves, or enters, the frame of that add_group(), "
+             "which holds the card. An unknown string raises ValueError.")
         .def("links_between", &PyDiagram::links_between, nb::arg("from_"), nb::arg("to"),
              "The ids of the links from_ to to, made by connect() or link(), in the order made.")
         .def("set_card_emphasis", &PyDiagram::set_card_emphasis, nb::arg("card"), nb::arg("emphasis"),
@@ -1335,12 +1337,13 @@ static void bind_view(nb::module_& m) {
              "Show a terminal field, filling the space it is given. While it has the focus it gets every key, "
              "Tab, Escape and Ctrl+C included, but Ctrl+Shift+C and Ctrl+Shift+V (copy, paste) and the "
              "terminal's app_keys. Show it in one place at a time: its grid has one size.")
-        .def("diagram", [](ViewBuilder& vb, nb::object h) {
+        .def("diagram", [](ViewBuilder& vb, nb::object h, std::optional<float> height) {
                 if (!nb::isinstance<PyDiagram>(h)) throw nb::type_error("ViewBuilder.diagram: needs a prism.Diagram");
-                vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());
-            }, nb::arg("diagram"),
+                auto board = vb.diagram(nb::cast<PyDiagram&>(h).shared_diagram());
+                if (height) board.min_size(prism::core::Height{*height});
+            }, nb::arg("diagram"), nb::arg("height") = nb::none(),
              "Show a prism.Diagram: cards and links, with pan, zoom and fit. The board keeps the "
-             "diagram alive.")
+             "diagram alive. height: in a scroll area, where there is no space to fill.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot handle (plot_field()).")
         .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy){ py_tree_dispatch(vb, h, detail, filter, fuzzy); },

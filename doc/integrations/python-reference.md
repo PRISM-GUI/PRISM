@@ -313,7 +313,7 @@ standalone tree, for tests. To open the node the app cares about: `tree.expand(t
 ### Diagrams
 
 A read-only board of cards and links, such as a call graph. `prism.Diagram()` is a standalone
-handle; show it with `vb.diagram(d)`, which keeps it alive.
+handle; show it with `vb.diagram(d)`, which keeps it alive (`height=300` in a scroll area, where there is no space to fill).
 
 ```python
 d = prism.Diagram()
@@ -333,10 +333,11 @@ class Calls(prism.Model):
 `position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`.
 `png(max_side=1600)` returns the whole diagram as a PNG file's bytes, drawn without a window, for a
 report or an agent. It uses the diagram's own zoom and pan: draw a diagram that no window shows.
-`connect(from_, to, label="", style="solid", head="arrow", emphasis="normal")` returns a link id
+`connect(from_, to, label="", style="solid", head="arrow", emphasis="normal", both_ways=False, from_group=0, to_group=0)` returns a link id
 and, unlike `link()`, makes another link when the pair repeats; `links_between(from_, to)` lists
 the ids (those of `link()` too). `style` is `"solid"`, `"dashed"` or `"thick"`; `head` is
-`"arrow"`, `"triangle"`, `"diamond"`, `"open_diamond"` or `"none"` (uses, extends, owns, has);
+`"arrow"`, `"triangle"`, `"diamond"`, `"open_diamond"` or `"none"` (uses, extends, owns, has), `"open"` or `"cross"` (a message nobody waits for, one that is lost);
+`both_ways=True` puts a head at each end; `from_group` and `to_group` make the link leave, or enter, the frame of the group that holds the card;
 `emphasis` is `"normal"`, `"flagged"` or `"muted"`, also in `add()`, `set_card_emphasis(card, e)`
 and `set_link_emphasis(link, e)`. An unknown string raises `ValueError` naming the allowed ones.
 `add_group(title, parent=0, direction=None)` returns a group id; cards added with `group=id` are framed

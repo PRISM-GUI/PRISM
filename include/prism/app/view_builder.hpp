@@ -297,7 +297,6 @@ class ViewBuilder {
     std::shared_ptr<EditorScroll> previewed_;   // set while a previewed_editor's preview builds
     TabsState* current_tabs_state_ = nullptr;
     NodeBoardParts* board_ = nullptr;   // set while a node_board builds its cards: vb.port records there
-    WidgetId board_of(nodes::Graph& graph, nodes::Diagram* diagram);   // node_board and diagram
 
     Node& current_parent() {
         return stack_.empty() ? target_ : *stack_.back();
@@ -449,6 +448,15 @@ public:
         }
         CanvasHandle& min_size(Height h) { node_ref.canvas_min_height = h.raw(); return *this; }
         CanvasHandle& min_size(Width w) { node_ref.canvas_min_width = w.raw(); return *this; }
+    };
+
+    // Returned by node_board() and diagram(): a board fills the space it is given, or is as tall as said (inside a
+    // scroll area, where there is no space to fill).
+    struct BoardHandle {
+        Node& node_ref;
+        BoardHandle& min_size(Height h) { node_ref.canvas_min_height = h.raw(); return *this; }
+        BoardHandle& min_size(Width w) { node_ref.canvas_min_width = w.raw(); return *this; }
+        operator WidgetId() const { return node_ref.id; }
     };
 
     // Returned by text_view(), text_editor() and code_editor(): a text fills the space it is given,
@@ -905,14 +913,19 @@ public:
     // A node editor (prism/nodes/graph.hpp): each node a card at its position (a header with its
     // title and family, then its view()), the wires drawn between the cards' port rows. Built
     // again when a node comes or goes; moving one or adding a wire rebuilds no widget.
-    WidgetId node_board(nodes::Graph& graph);
+    BoardHandle node_board(nodes::Graph& graph);
     // A read-only board (prism/nodes/diagram.hpp): the same cards, pan, zoom and fit, with a link
     // drawn from the right edge of one card to the left edge of another instead of wires between
     // ports. A click on a card's header calls the diagram's on_click, a double click or Enter on
     // the selected card its on_activate.
-    WidgetId diagram(nodes::Diagram& diagram);
+    BoardHandle diagram(nodes::Diagram& diagram);
     // The same, the board sharing ownership: the diagram lives as long as the board does.
-    WidgetId diagram(std::shared_ptr<nodes::Diagram> diagram);
+    BoardHandle diagram(std::shared_ptr<nodes::Diagram> diagram);
+
+private:
+    BoardHandle board_of(nodes::Graph& graph, nodes::Diagram* diagram);   // node_board and diagram
+
+public:
     // The blocks a user can add to a node_board of `graph` (nodes/node_kind.hpp): a row each, with
     // its family's colour and its title. Dragging one onto the board adds it where it is dropped;
     // double-clicking it, or Enter on the focused row, adds it at the board's visible top-left,

@@ -50,7 +50,7 @@ CardId Diagram::add(CardOptions opt) {
 GroupId Diagram::add_group(std::string title, GroupId parent, std::optional<TidyDirection> direction) {
     const GroupId id = static_cast<GroupId>(groups_.size() + 1);
     groups_.emplace(id, GroupRecord{std::move(title), groups_.contains(parent) ? parent : 0, direction});
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
     return id;
 }
 
@@ -65,7 +65,7 @@ void Diagram::link(CardId from, CardId to, int weight) {
         return;
     else
         mine->weight = weight;
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 LinkId Diagram::connect(CardId from, CardId to, LinkOptions opt) {
@@ -103,31 +103,36 @@ void Diagram::copy_from(const Diagram& from) {
     roles_.reset();
     direction_ = from.direction_;
     legend_ = from.legend_;
+    changed();
+}
+
+void Diagram::changed() {
+    ++revision_;
     graph_.layout.set(graph_.layout.get() + 1);
 }
 
 void Diagram::add_step(SequenceStep step) {
     steps_.push_back(std::move(step));
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 void Diagram::set_sequence(bool on) {
     if (on == sequence_) return;
     sequence_ = on;
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 void Diagram::set_legend(Legend legend) {
     if (legend == legend_) return;
     legend_ = std::move(legend);
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 void Diagram::set_dependencies(bool on) {
     if (on == dependencies_) return;
     dependencies_ = on;
     roles_.reset();
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 const std::map<LinkId, LinkRole>& Diagram::link_roles() const {
@@ -176,14 +181,14 @@ void Diagram::set_card_emphasis(CardId id, Emphasis emphasis) {
     const auto it = cards_.find(id);
     if (it == cards_.end() || it->second.emphasis == emphasis) return;
     it->second.emphasis = emphasis;
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 void Diagram::set_link_emphasis(LinkId id, Emphasis emphasis) {
     const auto it = std::ranges::find(links_, id, &LinkRecord::id);
     if (it == links_.end() || it->opt.emphasis == emphasis) return;
     it->opt.emphasis = emphasis;
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 std::vector<TidyLink> Diagram::tidy_links() const {
@@ -208,7 +213,7 @@ TidyDirection Diagram::direction_between(CardId from, CardId to) const {
 void Diagram::set_direction(TidyDirection direction) {
     if (direction == direction_) return;
     direction_ = direction;
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 void Diagram::clear() {
@@ -221,7 +226,7 @@ void Diagram::clear() {
     selected_.reset();
     selected_card_.reset();
     pinned_.clear();
-    graph_.layout.set(graph_.layout.get() + 1);
+    changed();
 }
 
 std::vector<CardId> Diagram::cards() const { return graph_.nodes(); }

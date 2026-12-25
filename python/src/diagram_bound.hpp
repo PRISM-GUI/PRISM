@@ -28,7 +28,7 @@ inline constexpr std::pair<std::string_view, LinkStyle> styles[] = {
     {"hidden", LinkStyle::hidden}};
 inline constexpr std::pair<std::string_view, LinkHead> heads[] = {
     {"arrow", LinkHead::arrow}, {"triangle", LinkHead::triangle}, {"diamond", LinkHead::diamond},
-    {"open_diamond", LinkHead::open_diamond}, {"none", LinkHead::none}};
+    {"open_diamond", LinkHead::open_diamond}, {"none", LinkHead::none}, {"open", LinkHead::open}, {"cross", LinkHead::cross}};
 inline constexpr std::pair<std::string_view, TidyDirection> directions[] = {
     {"left_to_right", TidyDirection::left_to_right}, {"top_to_bottom", TidyDirection::top_to_bottom}};
 
@@ -95,11 +95,13 @@ struct PyDiagram {
     }
 
     prism::nodes::LinkId connect(prism::nodes::CardId from, prism::nodes::CardId to, std::string label,
-                                 const std::string& style, const std::string& head, const std::string& emphasis, int span) {
+                                 const std::string& style, const std::string& head, const std::string& emphasis, int span,
+                                 bool both_ways, prism::nodes::GroupId from_group, prism::nodes::GroupId to_group) {
         auto d = &state->diagram;
         const prism::nodes::LinkOptions opt{.label = std::move(label), .style = diagram_names::style(style),
                                             .head = diagram_names::head(head), .span = span,
-                                            .emphasis = diagram_names::emphasis(emphasis)};
+                                            .emphasis = diagram_names::emphasis(emphasis), .both_ways = both_ways,
+                                            .from_group = from_group, .to_group = to_group};
         return dispatch_sync_read<prism::nodes::LinkId>([=] { return d->connect(from, to, opt); });
     }
 

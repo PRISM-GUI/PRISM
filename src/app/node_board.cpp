@@ -474,18 +474,17 @@ void forget_removed_nodes(NodeBoardParts& parts) {
 
 } // namespace
 
-WidgetId ViewBuilder::node_board(nodes::Graph& graph) { return board_of(graph, nullptr); }
+ViewBuilder::BoardHandle ViewBuilder::node_board(nodes::Graph& graph) { return board_of(graph, nullptr); }
 
-WidgetId ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(nodes::DiagramBoard::graph(diagram), &diagram); }
+ViewBuilder::BoardHandle ViewBuilder::diagram(nodes::Diagram& diagram) { return board_of(nodes::DiagramBoard::graph(diagram), &diagram); }
 
-WidgetId ViewBuilder::diagram(std::shared_ptr<nodes::Diagram> diagram) {
-    const auto id = this->diagram(*diagram);
-    auto& board = current_parent().children.back();
+ViewBuilder::BoardHandle ViewBuilder::diagram(std::shared_ptr<nodes::Diagram> diagram) {
+    auto& board = this->diagram(*diagram).node_ref;
     board.board_places = [keep = std::move(diagram), places = std::move(board.board_places)] { return places(); };
-    return id;
+    return {board};
 }
 
-WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
+ViewBuilder::BoardHandle ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
     placed_.insert(&graph.structure);
     placed_.insert(&graph.layout);
     auto parts = std::make_shared<NodeBoardParts>();
@@ -542,7 +541,7 @@ WidgetId ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagram* diagram) {
         draw_board_legend(dl, *parts, rect_of, theme);
     };
     current_parent().children.push_back(std::move(b));
-    return current_parent().children.back().id;
+    return {current_parent().children.back()};
 }
 
 ViewBuilder::LeafHandle ViewBuilder::port(nodes::Port& p) {

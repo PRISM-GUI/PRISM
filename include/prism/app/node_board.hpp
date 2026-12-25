@@ -59,6 +59,7 @@ struct Probe {
 };
 
 struct NodeBoardParts;
+namespace node_board_detail { struct RouteMemo; }
 
 // The empty board: dragging it pans every node, clicking it selects the wire there (or nothing),
 // and with the focus it takes on a click, Delete removes what is selected.
@@ -112,6 +113,7 @@ struct NodeBoardParts {
     std::deque<core::Field<ui::Label<>>> labels;   // a deque: the widgets point at them
     std::deque<NodeGrip> grips;                     // likewise
     std::optional<Glide> glide;   // a tidy under way
+    mutable std::shared_ptr<node_board_detail::RouteMemo> routes;   // a diagram's links as last worked out
     BoardBackground background;
     ui::WidgetId background_id = 0;
     ui::WidgetId board_id = 0;

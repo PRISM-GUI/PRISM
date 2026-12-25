@@ -277,6 +277,21 @@ def test_an_unknown_enum_string_raises_value_error_naming_the_allowed_ones():
     assert diagram.links_between(a, b) == []
 
 
+def test_heads_of_messages_and_links_of_whole_groups():
+    diagram = prism.Diagram()
+    group = diagram.add_group("group")
+    a, b = diagram.add(title="a", group=group), diagram.add(title="b", at=(400, 0))
+    links = [
+        diagram.connect(a, b, head="open"),
+        diagram.connect(a, b, head="cross"),
+        diagram.connect(a, b, both_ways=True),
+        diagram.connect(a, b, from_group=group),
+        diagram.connect(b, a, to_group=group),
+    ]
+    assert diagram.links_between(a, b) + diagram.links_between(b, a) == links
+    assert diagram.png().startswith(b"\x89PNG")
+
+
 def test_emphasis_setters_accept_unknown_ids():
     diagram = prism.Diagram()
     a = diagram.add(title="a", lines=["x: int", "y: str"], emphasis="flagged")
