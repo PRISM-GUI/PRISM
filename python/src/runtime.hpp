@@ -210,51 +210,54 @@ inline void ensure_idle_wake() {
 // direct dispatch on the same thread.
 inline std::recursive_mutex g_direct_dispatch_mutex;
 
+// The window closed and its logic thread is at its last turn: lets that end, so that what this thread does with the
+// model comes after it. Half a second at most: the logic thread may be waiting for this one (a worker it joins).
+inline void let_it_end() {
+    if (prism::core::may_change_model()) return;
+    std::optional<nb::gil_scoped_release> release;
+    if (Py_IsInitialized() && holds_gil()) release.emplace();
+    for (int i = 0; i < 500 && !prism::core::may_change_model(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
+
+// With no app to ask, or none any more: on this thread. A reader may work on a copy of its own (a picture of a
+// diagram), whose changes are let through.
+template <typename T>
+T read_here(const std::function<T()>& reader) {
+    std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+    struct Lent {
+        bool before = std::exchange(prism::core::model_lent(), true);
+        ~Lent() { prism::core::model_lent() = before; }
+    } lent;
+    return reader();
+}
+
+enum class AppState { None, Open, Closed };
+
+inline AppState app_state() {
+    std::lock_guard<std::mutex> lk(g_handle_mutex);
+    if (!g_has_handle.load(std::memory_order_acquire) || !g_post_handle) return AppState::None;
+    if (g_app_closed.load(std::memory_order_acquire)) return AppState::Closed;
+    const auto closed = g_post_handle->closed.lock();
+    return closed && !closed->load(std::memory_order_acquire) ? AppState::Open : AppState::Closed;
+}
+
 template <typename T>
 T dispatch_sync_read(std::function<T()> reader) {
     if (prism::app::detail_is_logic_thread()) return reader();
     let_it_start();
-    // Pre-run or post-close: direct read (single-threaded / drained).
-    // Shutdown narrow window: closed=true but a drain continuation may still
-    // be queued; wait briefly for the queue to empty before unsync read.
-    {
-        std::shared_ptr<mpsc_queue<std::function<void()>>> qcopy;
-        bool do_direct = false;
-        {
-            std::lock_guard<std::mutex> lk(g_handle_mutex);
-            // The reader never runs under g_handle_mutex: it may take it itself, to read g_ctx.
-            if (!g_has_handle.load(std::memory_order_acquire) || !g_post_handle) {
-                do_direct = true;
-            } else if (g_app_closed.load(std::memory_order_acquire)) {
-                qcopy = g_post_handle->queue.lock();
-                do_direct = true;
-            } else {
-                auto closed_flag = g_post_handle->closed.lock();
-                if (!closed_flag || closed_flag->load(std::memory_order_acquire)) {
-                    qcopy = g_post_handle->queue.lock();
-                    do_direct = true;
-                }
-            }
-        }
-        if (do_direct) {
-            if (qcopy) {
-                for (int i = 0; i < 50 && !qcopy->empty(); ++i)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-            }
-            std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
-            return reader();
-        }
-    }
+    const AppState state = app_state();   // the reader never runs under g_handle_mutex: it may take it itself, to read g_ctx
+    if (state == AppState::Closed) let_it_end();
+    if (state != AppState::Open) return read_here(reader);
     auto prom = std::make_shared<std::promise<T>>();
     auto fut = prom->get_future();
-    PostResult pr = try_post_via_handle_impl([reader = std::move(reader), prom]() mutable {
+    PostResult pr = try_post_via_handle_impl([reader, prom]() mutable {
         try { prom->set_value(reader()); }
         catch (...) { try { prom->set_exception(std::current_exception()); } catch (...) {} }
     }, false);
-    if (pr != PostResult::Posted) {
-        // fallback: NoApp/Closed handled above, but safety
-        std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
-        return reader();
+    if (pr != PostResult::Posted) {   // closed since
+        let_it_end();
+        return read_here(reader);
     }
     // Block caller (off logic thread) until logic thread runs reader — release GIL while
     // waiting, same guard as the spins above (this thread may not hold the GIL here either).

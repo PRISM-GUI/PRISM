@@ -11,10 +11,14 @@ namespace prism::core {
 // shared object that hides its symbols (a Python extension does), and the copies disagree.
 extern std::atomic<std::thread::id> logic_thread;
 
+// True on a thread that changes fields no app shows (its own copy of something), or that acts while the
+// logic thread waits for it: its changes are let through. Per thread.
+bool& model_lent();
+
 // Whether this thread may change the model now: no app runs, or this is its logic thread.
 inline bool may_change_model() {
-    auto owner = logic_thread.load(std::memory_order_relaxed);
-    return owner == std::thread::id{} || owner == std::this_thread::get_id();
+    auto owner = logic_thread.load(std::memory_order_acquire);
+    return owner == std::thread::id{} || owner == std::this_thread::get_id() || model_lent();
 }
 
 // A model change from a thread that may not make one. Always on, not only under assert: a

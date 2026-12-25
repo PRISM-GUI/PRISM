@@ -12,6 +12,11 @@
 namespace prism::core {
 std::atomic<std::thread::id> logic_thread{};
 
+bool& model_lent() {
+    thread_local bool lent = false;
+    return lent;
+}
+
 [[noreturn]] void model_thread_violation() {
     std::fputs("prism: a model field set off the app's logic thread: hand it over "
                "with AppContext::post, Shared<T> or Channel<T>\n", stderr);

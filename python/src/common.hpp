@@ -31,6 +31,7 @@ inline bool holds_gil() { return PyGILState_Check() != 0; }
 #include <prism/render/moving_picture.hpp>
 #include <prism/core/shared.hpp>
 #include <prism/core/channel.hpp>
+#include <prism/core/logic_thread.hpp>
 #include <prism/core/connection.hpp>
 #include <prism/core/error_hub.hpp>
 #include <prism/core/transaction.hpp>
