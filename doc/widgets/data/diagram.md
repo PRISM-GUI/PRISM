@@ -230,7 +230,8 @@ the accent colour.
 The diagram keeps one selection, a card or a link. `selected_card()` and `selected_link()` read
 it: a click on a card selects the card, a click on a link selects the link, and a click on the
 background clears both. The background click calls neither `on_click` nor `on_link_click`, so read
-the selection (or poll it) to know it was cleared. `clear()` clears it too.
+the selection (or poll it) to know it was cleared. `clear()` clears it too. `select(id)` selects a card from
+the program, as when a search finds it: `on_click` does not run.
 
 ```cpp
 diagram.on_link_click = [&](nodes::LinkId id) {
@@ -254,6 +255,7 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `add_note(text, from, to, side)` | there, a note over lifelines, or `NoteSide::left` or `right` of one |
 | `open_frame(title)`, `add_section(title)`, `close_frame()` | there, a frame round the steps between: a loop, an alternative and its other cases |
 | `on_link_click`, `selected_link()`, `selected_card()` | a press near a link or on a label; the link last clicked; the card last clicked |
+| `select(id)` | selects a card as a click would, without calling `on_click` |
 | `set_legend(Legend)` | what the colours mean; see [legend](#legend) |
 | `clear()` | removes every card and link; the legend stays |
 | `copy_from(diagram)` | becomes a copy of it, for another board |

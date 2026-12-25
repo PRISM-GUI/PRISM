@@ -125,6 +125,10 @@ struct PyDiagram {
         return dispatch_sync_read<std::optional<prism::nodes::CardId>>([d] { return d->selected_card(); });
     }
 
+    void select(prism::nodes::CardId id) {
+        post([id](prism::nodes::Diagram& g) { g.select(id); });
+    }
+
     std::optional<prism::nodes::LinkId> selected_link() const {
         auto d = &state->diagram;
         return dispatch_sync_read<std::optional<prism::nodes::LinkId>>([d] { return d->selected_link(); });

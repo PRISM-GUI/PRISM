@@ -488,6 +488,8 @@ void bind_diagram(nb::module_& m) {
         .def("selected_card", &PyDiagram::selected_card,
              "The id of the card last clicked, None when there is none (a click on the background or "
              "on a link clears it).")
+        .def("select", &PyDiagram::select, nb::arg("card_id"),
+             "Selects the card as if it had been clicked, without calling on_click; an unknown id does nothing.")
         .def("selected_link", &PyDiagram::selected_link,
              "The id of the link last clicked, None when there is none.")
         .def("link", [](PyDiagram& d, prism::nodes::CardId from, prism::nodes::CardId to, int weight) {

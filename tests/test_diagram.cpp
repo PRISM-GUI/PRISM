@@ -926,6 +926,33 @@ TEST_CASE("selected_card and selected_link say what is selected, and a backgroun
     CHECK_FALSE(f.m.diagram.selected_card());
 }
 
+TEST_CASE("a card the program selects is drawn as one that was clicked, and a click elsewhere takes over") {
+    Fixture f;
+    f.m.diagram.connect(f.m.main, f.m.run);
+    f.frame();
+    const auto shapes = [&] { return f.all<RoundedRect>().size() + f.all<RectOutline>().size(); };
+    const auto alone = shapes();
+    f.click(f.on_title("parse"));
+    const auto clicked = shapes();
+    CHECK(clicked > alone);
+    f.m.clicked.clear();
+    f.click(wire_middle(f, 0));
+    CHECK(shapes() == alone);
+    f.m.diagram.select(f.m.parse);
+    CHECK(f.m.diagram.selected_card() == f.m.parse);
+    CHECK_FALSE(f.m.diagram.selected_link());
+    f.frame();
+    CHECK(shapes() == clicked);
+    CHECK(f.m.diagram.selected_card() == f.m.parse);   // the board did not take it back
+    CHECK(f.m.clicked.empty());
+    f.click(f.on_title("load"));
+    CHECK(f.m.diagram.selected_card() == f.m.load);
+    f.m.diagram.select(f.m.main);
+    f.m.diagram.select(9999);   // no such card
+    f.frame();
+    CHECK(f.m.diagram.selected_card() == f.m.main);
+}
+
 TEST_CASE("clear inside on_link_click does not touch the gone link") {
     Fixture f;
     f.m.diagram.connect(f.m.main, f.m.run);

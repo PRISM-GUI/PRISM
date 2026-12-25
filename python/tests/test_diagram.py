@@ -326,6 +326,9 @@ def test_selected_card_follows_the_clicks_and_a_background_click_clears_it():
     prism._click_at(board, 300.0, 250.0)
     assert diagram.selected_card() is None
     assert diagram.selected_link() is None
+    diagram.select(ids["main"])
+    diagram.select(9999)
+    assert diagram.selected_card() == ids["main"]
 
 
 def test_a_link_click_callback_that_refers_to_its_diagram_does_not_leak_it():

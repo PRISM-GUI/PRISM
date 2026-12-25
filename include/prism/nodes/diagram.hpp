@@ -161,6 +161,8 @@ public:
     // The card last clicked, outlined, its links in full and the others faint, until a link or the background is clicked or the diagram is
     // cleared; nullopt when none. At most one of selected_card() and selected_link() is set.
     std::optional<CardId> selected_card() const { return selected_card_; }
+    // As if the card had been clicked, without on_click; an unknown id does nothing.
+    void select(CardId);
     // The link last clicked, drawn in the accent colour until a card or the background is clicked
     // or the diagram is cleared.
     std::optional<LinkId> selected_link() const { return selected_; }

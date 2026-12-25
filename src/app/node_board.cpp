@@ -452,7 +452,13 @@ void view_as_asked(nodes::Graph& graph, NodeBoardParts& parts) {
     if (stable) parts.fit_waits = 0;
 }
 
+// A program may have chosen a card since the last look (Diagram::select).
+void take_selection(NodeBoardParts& parts) {
+    if (parts.diagram) parts.selected.node = parts.diagram->selected_card();
+}
+
 std::vector<core::Point> places(nodes::Graph& graph, NodeBoardParts& parts) {
+    take_selection(parts);
     view_as_asked(graph, parts);
     std::vector<core::Point> out;
     out.reserve(parts.built.size());
@@ -465,6 +471,7 @@ std::vector<core::Point> places(nodes::Graph& graph, NodeBoardParts& parts) {
 // simplify: O(ports x nodes) per removal (a linear lookup of each port's node); fine for tens of
 // nodes. Keep a set of the live ids, built once per call, if boards grow past that.
 void forget_removed_nodes(NodeBoardParts& parts) {
+    take_selection(parts);
     const auto gone = [&](nodes::NodeId id) { return !std::ranges::contains(parts.graph->nodes(), id); };
     std::erase_if(parts.ports, [&](const auto& kv) { return gone(kv.second.ref.node); });
     std::erase_if(parts.cards, [&](const auto& kv) { return gone(kv.first); });

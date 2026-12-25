@@ -177,6 +177,13 @@ int Diagram::weight(CardId from, CardId to) const {
     return any == links_.end() ? 0 : any->weight;
 }
 
+void Diagram::select(CardId id) {
+    if (!cards_.contains(id)) return;
+    selected_card_ = id;
+    selected_.reset();
+    changed();
+}
+
 void Diagram::set_card_emphasis(CardId id, Emphasis emphasis) {
     const auto it = cards_.find(id);
     if (it == cards_.end() || it->second.emphasis == emphasis) return;

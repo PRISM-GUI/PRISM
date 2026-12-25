@@ -351,7 +351,8 @@ puts what everything uses last, implied links are faint, those that close a circ
 `set_legend(links, families)` says what the colours mean, in the board's corner and in pictures: `[("flagged", "not found")]`,
 `[("class", "classes")]`; only what the diagram shows is listed. `on_link_click(callback)` calls `callback(link_id)` when a link
 or its label is clicked, and `selected_link()` returns that id (`None` when none). `selected_card()`
-returns the id of the card last clicked (`None` when none); a click on the background clears both.
+returns the id of the card last clicked (`None` when none); a click on the background clears both. `select(card_id)` selects one
+from the program.
 
 ```python
 a = d.add(title="Shape", lines=["area(): float"], group=d.add_group("geometry"))
