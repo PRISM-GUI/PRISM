@@ -13,7 +13,8 @@
   `accesskit-0.25.0/src/lib.rs` from static.crates.io), never by hand, and check that the method
   reproduces the values already in the enum.
 - `app::build_access_tree(tree)` (`include/prism/app/access_tree.hpp`) turns the widget tree into a
-  tree of `AccessNode`s: what a bridge sends as its initial tree.
+  tree of `AccessNode`s: what a bridge sends as its initial tree. Tables, lists and tab pages are nodes that
+  hold what is in them; stacks, splits and scroll areas are not nodes.
 - Tests: `tests/test_access.cpp`, plus `describe` checks next to each widget's tests.
 
 ## What a bridge needs
@@ -22,8 +23,8 @@
    for every platform and every Python wheel.
 2. **One platform adapter per OS**: AT-SPI over D-Bus on Linux, UI Automation on Windows,
    NSAccessibility on macOS, each attached to the SDL window (AccessKit's C examples include SDL).
-3. **Bounds**: each node's rectangle on screen. The snapshot geometry has it; `AccessNode` doesn't
-   carry it yet.
+3. **Bounds**: `AccessNode::bounds` is each node's rectangle in the window, as last laid out; the bridge
+   adds the window's place.
 4. **Actions** from the screen reader (click, focus, increment/decrement, set value, scroll), routed
    back into the widget tree as input.
 5. **Incremental updates**: send the nodes whose `AccessInfo` changed after each publish, plus focus.

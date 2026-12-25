@@ -818,9 +818,7 @@ struct Picture {
 template <>
 struct Widget<Picture> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::none;
-    // simplify: AccessKit has an Image role; add it to ui::Role (computed from the crate's
-    // source, see ui/access.hpp) when the accessibility bridge lands. A label until then.
-    static constexpr Role access_role = Role::Label;
+    static constexpr Role access_role = Role::Image;
     static void describe(const Field<Picture>& f, AccessInfo& a) { a.name = f.get().description; }
 
     static Size box(const Picture& p);
@@ -847,8 +845,7 @@ template <>
 struct Widget<Link> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr float font_size = 14.f;
-    // simplify: AccessKit has a Link role; add it to ui::Role with the accessibility bridge.
-    static constexpr Role access_role = Role::Button;
+    static constexpr Role access_role = Role::Link;
     static void describe(const Field<Link>& f, AccessInfo& a) { a.name = f.get().text; }
     static float intrinsic_width(const Field<Link>& f, const WidgetNode& n) {
         return 8.f + text_width(node_theme(n).measurer, f.get().text, font_size);

@@ -84,3 +84,38 @@ TEST_CASE("the accessibility tree lists the widgets, without layout-only contain
     CHECK(root.children[0].info.name == "user");   // the reflected member name, in any build
 #endif
 }
+
+TEST_CASE("a picture is an image and a link a link") {
+    static_assert(prism::ui::access_role_of<prism::Picture>() == Role::Image);
+    static_assert(prism::ui::access_role_of<prism::Link>() == Role::Link);
+}
+
+namespace {
+struct Pages {
+    prism::Field<prism::Button> above{{"Above"}};
+    prism::Field<prism::TabBar<>> tabs{};
+    prism::Field<prism::Button> on_page{{"On the page"}};
+    void view(prism::WidgetTree::ViewBuilder& vb) {
+        vb.widget(above);
+        vb.tabs(tabs, [&] { vb.tab("One", [&](prism::WidgetTree::ViewBuilder& page) { page.widget(on_page); }); });
+    }
+};
+}
+
+TEST_CASE("each node says where it is, and a tab's page holds its widgets") {
+    Pages pages;
+    prism::WidgetTree tree(pages);
+    (void)tree.build_snapshot(400, 300, 1);
+    const auto root = prism::app::build_access_tree(tree);
+    CHECK(root.bounds.extent.w.raw() == 400.f);
+    REQUIRE(root.children.size() == 2);
+    const auto &above = root.children[0], &panel = root.children[1];
+    CHECK(above.bounds.extent.h.raw() > 0.f);
+    CHECK(panel.info.role == Role::TabPanel);
+    CHECK(panel.bounds.origin.y.raw() >= above.bounds.extent.h.raw());
+    CHECK(panel.bounds.extent.w.raw() == 400.f);
+    REQUIRE(panel.children.size() == 2);   // the bar, the button
+    CHECK(panel.children[0].info.role == Role::TabList);
+    CHECK(panel.children[1].info.name == "On the page");
+    CHECK(panel.children[1].bounds.origin.y.raw() > panel.bounds.origin.y.raw());
+}
