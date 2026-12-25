@@ -119,6 +119,20 @@ Collections are not fields: a `core::List<T>` is shown by [a list](data/list.md)
 [a table](data/table.md), and a tree source by [a tree](data/tree.md).
 A `text::Document` is shown by [a text view or an editor](text.md).
 
+## What to include
+
+`#include <prism/prism.hpp>` brings every type of the table above, and lists, tables, trees and docks.
+The larger widgets have a header of their own, so a program that has none does not pay for them:
+
+| Header | Brings |
+|---|---|
+| `prism/widgets/plot.hpp` | [plots](graphics/plot.md) |
+| `prism/widgets/image_view.hpp` | [a picture to zoom and move](graphics/image-view.md) |
+| `prism/widgets/chooser.hpp` | [the chooser](popups/chooser.md) |
+| `prism/nodes/graph.hpp`, `prism/nodes/diagram.hpp` | [node boards](data/node-board.md) and [diagrams](data/diagram.md) |
+| `prism/terminal/terminal.hpp` | [a terminal](text/terminal.md) |
+| `prism/ui/icons.hpp` | [the names of the icons](controls/icons.md) |
+
 Widgets match on concepts, not on exact types.
 Your own string type works in a `Label<>` if it behaves like a string.
 Any scoped enum gets a dropdown, without registering it.

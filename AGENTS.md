@@ -164,6 +164,12 @@ program), `nodes` (node editors:
 `platform` (`frame_app`: the runtime for framebuffer targets, `FrameStats`), `dev` (devices:
 `SpscRing` for now).
 
+Where a widget goes. A type a `Field` holds (a button, a choice): the type and its `Widget<T>` in
+`ui/delegate.hpp`, its drawing and input in `delegates/<family>_delegates.hpp` and `src/delegates/`. What
+`WidgetTree` lays out itself (list, table, tree, dock, frame): `ui/`. A block or a canvas an application places,
+which the rest of PRISM does not need (plot, image view, chooser): `widgets/`, and not in `prism/prism.hpp`. The families of the
+manual (`doc/widgets/`), of the gallery's catalog and of `doc/widgets/index.md` are the same: add the widget to the three.
+
 Non-template code goes in `src/<module>/<header>.cpp` (libprism), not in the header: headers keep
 templates, reflection code and short getters, so each file that includes them parses less. Never
 add a mutable `inline` variable to a header: a Python extension hides its symbols and gets its own

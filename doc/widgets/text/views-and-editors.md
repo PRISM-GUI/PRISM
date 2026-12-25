@@ -9,7 +9,7 @@ the text looks.
 | `vb.text_editor(doc, options)` | yes | prose, unless the options say otherwise |
 | `vb.code_view(doc, language)` | no, but selectable | code: mono, colors, long lines scroll sideways |
 | `vb.code_editor(doc, language)` | yes | code: colors, line numbers, the caret's line shaded, a minimap, brackets matched, Tab indents, completion |
-| `vb.log_view(doc)` | no | a log: mono, no wrap, coloured lines, clickable links, follows the end; see [Log view](log_view.md) |
+| `vb.log_view(doc)` | no | a log: mono, no wrap, coloured lines, clickable links, follows the end; see [Log view](log-view.md) |
 
 ```cpp
 struct Editor {
@@ -67,7 +67,7 @@ Resting on a link shows where it leads.
 | `current_line` | `bool` | `false` | the caret's line shaded |
 | `minimap` | `bool` | `false` | the whole document, shrunk, in a column on the right |
 | `tinted` | `bool` | `false` | on the theme's background for code, apart from the page around it: `vb.code_editor(doc).tinted()` |
-| `follow_tail` | `bool` | `false` | text added while the view is at the bottom keeps it there, wrapped text included (a chat transcript); scrolling up stops that until the user scrolls back down. In Python: `vb.text_view(h, follow_tail=True)`. See [Log view](log_view.md) |
+| `follow_tail` | `bool` | `false` | text added while the view is at the bottom keeps it there, wrapped text included (a chat transcript); scrolling up stops that until the user scrolls back down. In Python: `vb.text_view(h, follow_tail=True)`. See [Log view](log-view.md) |
 
 ## `text::EditorOptions`
 
