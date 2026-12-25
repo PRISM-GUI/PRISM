@@ -1,6 +1,7 @@
 """prism.Diagram: the read-only board of cards and links (vb.diagram)."""
 
 import gc
+import re
 import weakref
 
 import pytest
@@ -389,6 +390,17 @@ def test_svg_is_the_diagram_as_it_stands_and_a_shape_has_a_name():
     assert diagram.svg(light=True) != svg
     with pytest.raises(ValueError):
         diagram.add(title="x", shape="star")
+
+
+def test_svg_lays_the_cards_out_when_it_was_asked_and_no_window_did():
+    diagram = prism.Diagram()
+    names = ("one", "two", "three")
+    first, second, third = (diagram.add(title=name) for name in names)
+    diagram.connect(first, second)
+    diagram.connect(first, third)
+    diagram.tidy(pinned={third: 1})
+    places = {re.search(rf'<text[^>]* x="([^"]+)" y="([^"]+)"[^>]*>{name}<', diagram.svg()).groups() for name in names}
+    assert len(places) == 3
 
 
 def test_png_works_while_an_app_runs_and_leaves_its_board_alone():

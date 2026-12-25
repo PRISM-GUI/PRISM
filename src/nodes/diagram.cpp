@@ -103,6 +103,12 @@ void Diagram::copy_from(const Diagram& from) {
     roles_.reset();
     direction_ = from.direction_;
     legend_ = from.legend_;
+    if (from.graph_.tidy_requested()) {   // not done yet: no board has shown it
+        std::map<CardId, int> pinned;
+        for (const auto& [id, column] : from.pinned_)
+            if (const auto mine = cards.find(id); mine != cards.end()) pinned.emplace(mine->second, column);
+        tidy(std::move(pinned));
+    }
     changed();
 }
 

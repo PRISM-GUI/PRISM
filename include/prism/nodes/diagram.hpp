@@ -114,7 +114,8 @@ public:
     void set_link_emphasis(LinkId, Emphasis);
     void clear();
     // `from`'s cards where they are now, its groups, links and steps, in place of this one's: another
-    // board of the same diagram, whose zoom and pan are its own. The callbacks stay as they are.
+    // board of the same diagram, whose zoom and pan are its own. A tidy() that `from` waits for is asked here
+    // too. The callbacks stay as they are.
     void copy_from(const Diagram& from);
     std::vector<CardId> cards() const;
     // An unknown id (never added, or cleared) throws std::out_of_range, here and in position().
