@@ -98,9 +98,10 @@ inline bool splits(const WidgetNode& n) {
 }
 
 // The passes after layout skip kept subtrees, so none may hold what they look for: a drop
-// target, a popup, a scroll view to clamp (a text area's) or a scrollbar fading out.
+// target, a popup or a scrollbar fading out. A text's scroll offset is clamped when it is drawn.
 inline bool holds_what_passes_look_for(WidgetNode& n) {
-    return n.drag.accepts || n.popup_area || n.popup_builder || get_scroll_view(n);
+    const auto scrolled = get_scroll_view(n);
+    return n.drag.accepts || n.popup_area || n.popup_builder || (scrolled && scrolled->show_ticks > 0);
 }
 
 // The last publish's layout children of one node, walked in order to find each widget's own.

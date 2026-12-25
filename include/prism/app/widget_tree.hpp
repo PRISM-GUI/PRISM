@@ -601,6 +601,10 @@ public:
     // the screen. Starts on when PRISM_SHOW_BLOCKS is set (the README captures use it).
     void show_blocks(bool on) { show_blocks_ = on; }   // the overlay is redrawn every publish
 
+    // For a test that reads a snapshot's texts: a widget scrolled out of its container is drawn all the same. Else its place
+    // is in the snapshot, with no draws.
+    void draw_out_of_sight(bool on) { draws_unseen_ = on; }
+
     void set_debug_highlight(std::optional<WidgetId> id) {
         highlight_id_ = id;
         mark_dirty_by_id(root_.id);
@@ -654,6 +658,7 @@ private:
     WindowOpener window_opener_;
     std::function<void(WindowId)> window_closer_;
     std::optional<WidgetId> highlight_id_;
+    bool draws_unseen_ = false;
     bool show_blocks_ = std::getenv("PRISM_SHOW_BLOCKS") != nullptr;
     ScrollbarDrag scrollbar_drag_;
     SplitDrag split_drag_;

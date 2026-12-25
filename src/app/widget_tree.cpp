@@ -835,6 +835,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
     SceneSnapshot* snap = &out;
     snap->version = version;
     snap->window = window_colors;
+    snap->draws_unseen = draws_unseen_;
     snap->viewport = Size{Width{w}, Height{h}};
     {
         PRISM_PROFILE_SCOPE("flatten");

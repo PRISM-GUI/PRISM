@@ -307,6 +307,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_texts: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(600, 400, 1);
         snap = tree.build_snapshot(600, 400, 2);
         std::vector<std::string> out;
@@ -323,6 +324,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_text_colors: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(600, 400, 1);
         snap = tree.build_snapshot(600, 400, 2);
         std::vector<std::pair<std::string, std::tuple<int, int, int, int>>> out;
@@ -338,6 +340,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_drag_text: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
         auto rect_of = [&](const std::string& text) -> Rect {
             for (std::size_t i = 0; i < snap->draw_lists.size(); ++i)
@@ -372,6 +375,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_click: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
         Point at{};
         bool found = false;
@@ -382,15 +386,15 @@ void bind_app(nb::module_& m) {
                     found = true;
                     break;
                 }
-        if (!found) throw nb::value_error(("no widget shows " + text).c_str());
-        const auto button = right ? prism::input::buttons::right : prism::input::buttons::left;
-        const auto count = static_cast<std::uint8_t>(clicks);
-        using prism::app::widget_detail::route_event;
         for (std::size_t i = 0; i < snap->overlay.commands.size() && !found; ++i)   // in an open popup
             if (auto* t = std::get_if<prism::render::TextCmd>(&snap->overlay.commands[i]); t && t->text == text) {
                 at = Point{t->origin.x + DX{5}, t->origin.y + DY{4}};
                 found = true;
             }
+        if (!found) throw nb::value_error(("no widget shows " + text).c_str());
+        const auto button = right ? prism::input::buttons::right : prism::input::buttons::left;
+        const auto count = static_cast<std::uint8_t>(clicks);
+        using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
         route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
@@ -399,6 +403,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_click_wire: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
         std::vector<const prism::render::Polyline*> wires;
         for (auto& dl : snap->draw_lists)
@@ -427,6 +432,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_hover_at: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
         using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseMove{Point{X{x}, Y{y}}});
@@ -444,6 +450,7 @@ void bind_app(nb::module_& m) {
         if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
             throw std::runtime_error("_hover_tooltip: not while an app is running");
         WidgetTree tree{model};
+        tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
         Point at{};
         bool found = false;

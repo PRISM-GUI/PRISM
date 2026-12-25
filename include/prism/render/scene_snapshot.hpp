@@ -57,6 +57,8 @@ struct SceneSnapshot {
     // drag where the track is on top (its entry in geometry, or in overlay_geometry in a popup).
     std::vector<std::pair<WidgetId, Rect>> scrollbar_geometry;
 
+    bool draws_unseen = false;   // WidgetTree::draw_out_of_sight: also what is scrolled away has its draws in it
+
     // Instrumentation, populated by WidgetTree::build_snapshot(). Not part of the
     // rendered scene -- for the debug tree inspector / perf overlay.
     double build_time_ms = 0.0;
@@ -76,6 +78,7 @@ struct SceneSnapshot {
         overlay.clear();
         title_bar.clear();
         menus_right = 0.f;
+        draws_unseen = false;
         version = 0;
         window = {};
         viewport = Size{Width{0}, Height{0}};

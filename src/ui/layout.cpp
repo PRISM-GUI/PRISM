@@ -8,6 +8,11 @@ namespace prism::ui::layout_detail {
 using render::ViewTransform;
 using render::scale_draw_list;
 
+const std::shared_ptr<const DrawList>& no_draws() {
+    static const auto none = std::make_shared<const DrawList>();
+    return none;
+}
+
 namespace {
 
 // How long each list of a snapshot was before a subtree was flattened into it.

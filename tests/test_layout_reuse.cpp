@@ -237,10 +237,10 @@ TEST_CASE("a text area's scrollbar fades out among kept rows") {
     auto* area = find_node(tree.root(), [](WidgetNode& n) { return std::any_cast<TextAreaEditState>(&n.edit_state); });
     REQUIRE(area);
     auto& st = *std::any_cast<TextAreaEditState>(&area->edit_state);
-    st.show_ticks = 5;
+    tree.scroll_to(area->id, DY{0});   // shows it for 30 frames
     s.frame();
     s.frame();
-    CHECK(st.show_ticks == 3);
+    CHECK(st.show_ticks == 28);
 }
 
 TEST_CASE("a column of small widgets is as wide as they say, not the 200 px they first draw at") {
@@ -329,4 +329,94 @@ TEST_CASE("showing a hidden child lays it out, and hiding it again takes it out"
     m.shown.set(false);
     snap = settled(tree, m);
     CHECK_FALSE(rect_showing(*snap, "hidden section").extent.w.raw() > 0.f);
+}
+
+// --- a long column of heavy children ---
+
+namespace {
+struct Cell {
+    Field<Label<>> count{{"[1]"}};
+    Field<Button> play{{"Run"}};
+    text::Document code{"import numpy as np\nfor k in range(10):\n    print(k)"};
+};
+
+struct Notebook {
+    std::array<Cell, 100> cells{};
+    Field<ContextMenu> menu{{.items = {{"Add a cell"}}}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.scroll([&] {
+            vb.vstack([&] {
+                for (Cell& c : cells)
+                    vb.vstack([&] {
+                        vb.hstack(c.count, c.play);
+                        vb.code_editor(c.code, "python").grows();
+                    });
+                vb.context_menu(menu);
+            });
+        });
+    }
+};
+
+struct Reader {
+    WidgetTree tree;
+    std::uint64_t version = 0;
+    std::unique_ptr<SceneSnapshot> snap;
+    explicit Reader(Notebook& m) : tree(m) { settle(); }
+    void frame() {
+        snap = tree.build_snapshot(500, 400, ++version);
+        tree.clear_dirty();
+    }
+    void settle() { for (int i = 0; i < 5; ++i) frame(); }
+    void scroll_to(float y) {
+        tree.scroll_to(tree.root().children[0].id, DY{y});
+        settle();
+    }
+    // Ids are given in order: those of two trees of one model are the same.
+    std::vector<std::pair<WidgetId, Rect>> seen() const { return geometry(*snap); }
+};
+}
+
+TEST_CASE("a long column: what is out of sight is not drawn, what did not change keeps its layout") {
+    Notebook m;
+    Reader r{m};
+    CHECK(r.snap->draw_command_count < 300);   // 100 cells: some 5500
+    CHECK(input::find_widget_rect(*r.snap, r.tree.leaf_ids().back()));   // it still has a place
+    CHECK(r.snap->layout_nodes_reused >= 100 * 5);   // a stack, a row, a label, a button and an editor each
+    m.cells[0].count.set({"[2]"});
+    r.frame();
+    CHECK(r.snap->layout_nodes_reused >= 99 * 5);
+    m.cells[0].code.insert({0, 0}, "x");
+    r.frame();
+    CHECK(r.snap->layout_nodes_reused >= 99 * 5);
+}
+
+TEST_CASE("a long column: cells are where a tree built anew puts them, wherever one scrolls and whatever changed out of sight") {
+    Notebook m;
+    Reader r{m};
+    const auto same_as_new = [&](float y) {
+        r.scroll_to(y);
+        Reader anew{m};
+        anew.scroll_to(y);
+        CHECK(r.seen() == anew.seen());
+        CHECK(r.snap->overlay.size() == anew.snap->overlay.size());   // the scrollbar
+    };
+    same_as_new(3000.f);
+    m.cells[2].code.insert({0, 0}, "one\ntwo\nthree\n");   // above, out of sight
+    m.cells[90].code.erase({{0, 0}, {2, 0}});               // below
+    m.cells[50].count.set({"[a longer text]"});
+    r.settle();
+    same_as_new(3000.f);
+    same_as_new(0.f);
+    same_as_new(1e6f);
+}
+
+TEST_CASE("a long column: its right-click menu opens though it is declared far below") {
+    Notebook m;
+    Reader r{m};
+    app::widget_detail::route_event(r.tree, r.snap.get(), input::MouseButton{Point{X{10}, Y{10}}, input::buttons::right, true});
+    CHECK(r.tree.popup_owner() != 0);
+    r.frame();
+    const auto area = app::widget_detail::popup_area(r.tree, *r.snap);
+    REQUIRE(area);
+    CHECK(area->origin.y.raw() == doctest::Approx(10.f));
 }

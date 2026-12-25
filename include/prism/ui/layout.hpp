@@ -634,6 +634,9 @@ inline void push_geometry(SceneSnapshot& snap, WidgetId id, Rect rect, std::opti
     snap.scale.push_back(1.f);
 }
 
+// The entry of what is out of sight: one list for all.
+[[nodiscard]] const std::shared_ptr<const DrawList>& no_draws();
+
 inline void push_entry(SceneSnapshot& snap, WidgetId id, Rect rect, DrawList dl,
                        std::optional<Rect> clip = std::nullopt) {
     push_geometry(snap, id, rect, clip);
@@ -801,6 +804,12 @@ inline void flatten_board_draw(const LayoutNode& board, const BoardDraw& draw, c
     push_entry(snap, 0, board.allocated, std::move(dl));
 }
 
+// A card wholly outside is not flattened: nothing of it would show.
+inline bool shows_in(Rect r, Rect visible) {
+    const Rect seen = r.intersect(visible);
+    return seen.extent.w.raw() > 0 && seen.extent.h.raw() > 0;
+}
+
 inline void flatten_node_draws(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {
     const bool clipped_by_ancestor = clip.has_value();
     // A popup anchor (context menu, dialog) draws nothing in place, but routing needs its
@@ -827,6 +836,20 @@ inline void flatten_node_draws(LayoutNode& node, SceneSnapshot& snap, std::optio
         && node.widget->cached_snapshot_draws
         && node.widget->cached_screen_rect == node.allocated;
 
+    // Canvas nodes fill their allocation; leaf widgets use drawn content bounds
+    // (bounding_box() moves with the draws, clips included, so it is measured before).
+    const auto measured_hit_rect = [&] {
+        if (node.kind == LayoutNode::Kind::Canvas) return node.allocated;
+        if (anchor_only) return Rect{node.allocated.origin, Size{Width{0}, Height{0}}};
+        const Rect drawn = draws.bounding_box();
+        return Rect{drawn.origin + (node.allocated.origin - Point{}), drawn.extent};
+    };
+    if (clip && !shows_in(node.allocated, *clip) && !snap.draws_unseen) {   // its place, which routing and tests ask for
+        push_geometry(snap, node.id, measured_hit_rect(), clip);
+        snap.draw_lists.push_back(no_draws());
+        return;
+    }
+
     Rect hit_rect;
     std::shared_ptr<const DrawList> entry;
     if (cache_hit) {
@@ -835,12 +858,7 @@ inline void flatten_node_draws(LayoutNode& node, SceneSnapshot& snap, std::optio
     } else {
         DX dx{node.allocated.origin.x.raw()};
         DY dy{node.allocated.origin.y.raw()};
-        // Canvas nodes fill their allocation; leaf widgets use drawn content bounds
-        // (bounding_box() moves with the draws, clips included, so it is measured before).
-        Rect drawn = draws.bounding_box();
-        hit_rect = node.kind == LayoutNode::Kind::Canvas ? node.allocated
-                 : anchor_only ? Rect{node.allocated.origin, Size{Width{0}, Height{0}}}
-                               : Rect{drawn.origin + Offset{dx, dy}, drawn.extent};
+        hit_rect = measured_hit_rect();
 
         // Copied here, for the widgets that are on screen, not when the layout tree is built.
         auto clipped = std::make_shared<DrawList>();
@@ -878,12 +896,6 @@ inline void flatten_overlays(LayoutNode& node, SceneSnapshot& snap) {
     snap.overlay_geometry.push_back({node.id, node.overlay_draws.bounding_box()});
     for (auto& cmd : node.overlay_draws.commands)
         snap.overlay.commands.push_back(std::move(cmd));
-}
-
-// A card wholly outside is not flattened: nothing of it would show.
-inline bool shows_in(Rect r, Rect visible) {
-    const Rect seen = r.intersect(visible);
-    return seen.extent.w.raw() > 0 && seen.extent.h.raw() > 0;
 }
 
 // `inside`: the part of the board that shows, in the cards' own (unzoomed) coordinates.
