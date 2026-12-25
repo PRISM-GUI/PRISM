@@ -35,6 +35,7 @@ def test_wrong_words_and_widths_are_refused():
 def test_a_document_says_whether_brackets_are_closed():
     m = Code()
     with prism.headless(m) as app:
+        m.doc.focus()
         m.doc.set_caret(2, 5)
         app.wait_until(lambda: m.doc.caret == (2, 5), timeout=5)
         app.type_text("(")
@@ -78,7 +79,7 @@ def test_focus_gives_the_keyboard_to_the_editor_even_one_shown_just_now():
 
 def test_typing_goes_to_every_caret():
     m = Two()
-    m.a.text = "foo\nbar foo\n"
+    m.a.set_text("foo\nbar foo\n")
     with prism.headless(m) as app:
         m.a.focus()
         m.a.set_caret(0, 1)
@@ -96,7 +97,7 @@ def test_typing_goes_to_every_caret():
 
 def test_a_key_handler_takes_what_it_wants_before_the_editor():
     m = Two()
-    m.a.text = "abc\n"
+    m.a.set_text("abc\n")
     told = []
 
     def handler(kind, value):
@@ -106,7 +107,7 @@ def test_a_key_handler_takes_what_it_wants_before_the_editor():
     with prism.headless(m) as app:
         m.a.set_key_handler(handler)
         m.a.focus()
-        app.press_keys("Esc", "Ctrl+D")
+        app.press_keys(["Esc", "Ctrl+D"])
         app.type_text("j")
         app.type_text("z")
         app.wait_until(lambda: m.a.text == "zabc\n", timeout=5)
@@ -119,7 +120,7 @@ def test_a_key_handler_takes_what_it_wants_before_the_editor():
 
 def test_selections_shape_and_place_are_set_from_python():
     m = Two()
-    m.a.text = "line\n" * 300
+    m.a.set_text("line\n" * 300)
     with prism.headless(m) as app:
         m.a.focus()
         m.a.set_selections([((1, 0), (1, 2)), ((2, 3), (2, 1))])
@@ -179,13 +180,13 @@ def test_a_part_for_each_name_of_a_list():
         m.names.erase(0)
 
 
-def test_a_text_has_one_height():
+def test_a_text_has_one_height(capfd):
     class Two(Code):
         def view(self, vb):
             vb.code_editor(self.doc, rows=3, grows=True)
 
-    with pytest.raises(ValueError, match="one height"):
-        prism._texts(Two())
+    prism._texts(Two())
+    assert "one height" in capfd.readouterr().err
 
 
 def test_a_document_says_when_the_keyboard_comes_to_it():
@@ -194,7 +195,8 @@ def test_a_document_says_when_the_keyboard_comes_to_it():
     m.a.observe_focus(lambda: told.append("a"))
     m.b.observe_focus(lambda: told.append("b"))
     with prism.headless(m) as app:
-        m.b.text = "new"
+        m.second.value = True
+        m.b.set_text("new")
         m.b.set_caret(0, 2)
         m.a.focus()
         app.wait_until(lambda: "a" in told, timeout=5)
@@ -205,7 +207,7 @@ def test_a_document_says_when_the_keyboard_comes_to_it():
 
 def test_an_edit_of_the_app_is_undone_apart_from_what_was_typed():
     m = Two()
-    m.a.text = "one\n"
+    m.a.set_text("one\n")
     with prism.headless(m) as app:
         m.a.focus()
         m.a.set_caret(0, 3)
