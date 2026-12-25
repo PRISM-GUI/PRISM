@@ -4,10 +4,12 @@
 
 #include <prism/core/utf8.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <mutex>
 #include <unordered_map>
+#include <utility>
 
 // stb_truetype with the allocator wired to std::malloc/free; the implementation goes into this
 // one .cpp (STB_TRUETYPE_IMPLEMENTATION below). <cstdlib> first: the macros below expand inside
@@ -34,6 +36,25 @@ std::uint32_t size_code(float size) {
 int units_per_em(const stbtt_fontinfo& info) {
     const unsigned char* head = info.data + info.head;
     return (head[18] << 8) | head[19];
+}
+
+// The letters that take two columns (Unicode's East Asian Width W and F, in blocks).
+bool is_wide(std::uint32_t c) {
+    static constexpr std::pair<std::uint32_t, std::uint32_t> blocks[] = {
+        {0x1100, 0x115F}, {0x2E80, 0x303E}, {0x3041, 0x4DBF}, {0x4E00, 0xA4CF}, {0xA960, 0xA97F},
+        {0xAC00, 0xD7A3}, {0xF900, 0xFAFF}, {0xFE30, 0xFE6F}, {0xFF01, 0xFF60}, {0xFFE0, 0xFFE6},
+        {0x1F300, 0x1F64F}, {0x1F680, 0x1F6FF}, {0x1F900, 0x1F9FF}, {0x20000, 0x3FFFD}};
+    return std::ranges::any_of(blocks, [c](auto block) { return c >= block.first && c <= block.second; });
+}
+
+// In font units. A wide letter the face lacks is as wide as it is high, as every font that has it draws
+// it: a picture saved as SVG is read with such a font.
+int advance_of(const stbtt_fontinfo& info, int upem, std::uint32_t codepoint) {
+    const int glyph = stbtt_FindGlyphIndex(&info, static_cast<int>(codepoint));
+    if (glyph == 0 && is_wide(codepoint)) return upem;
+    int advance = 0, bearing = 0;
+    stbtt_GetGlyphHMetrics(&info, glyph, &advance, &bearing);
+    return advance;
 }
 
 } // namespace
@@ -88,9 +109,7 @@ float Fonts::width(std::string_view s, float size, FontStyle style) const {
         const std::size_t next = utf8::next(s, i);
         const std::uint32_t cp = decode_codepoint(s, i);
         if (prev != 0) w += stbtt_GetCodepointKernAdvance(&info, static_cast<int>(prev), static_cast<int>(cp)) * scale;
-        int adv = 0, lsb = 0;
-        stbtt_GetCodepointHMetrics(&info, static_cast<int>(cp), &adv, &lsb);
-        w += adv * scale;
+        w += advance_of(info, impl_->upem[face], cp) * scale;
         prev = cp;
         i = next;
     }
@@ -116,9 +135,7 @@ float Fonts::ascent(float size, FontStyle style) const {
 
 float Fonts::advance(int face, std::uint32_t codepoint, float size) const {
     if (!impl_->ok[face]) return 0.f;
-    int adv = 0, lsb = 0;
-    stbtt_GetCodepointHMetrics(&impl_->faces[face], static_cast<int>(codepoint), &adv, &lsb);
-    return adv * impl_->scale(face, size);
+    return advance_of(impl_->faces[face], impl_->upem[face], codepoint) * impl_->scale(face, size);
 }
 
 float Fonts::kern(int face, std::uint32_t prev, std::uint32_t next, float size) const {
@@ -143,9 +160,7 @@ std::shared_ptr<const Fonts::Glyph> Fonts::glyph(int face, std::uint32_t codepoi
     const float scale = impl_->scale(face, size);
     stbtt_fontinfo& info = impl_->faces[face];
     const int gi = stbtt_FindGlyphIndex(&info, static_cast<int>(codepoint));
-    int adv = 0, lsb = 0;
-    stbtt_GetGlyphHMetrics(&info, gi, &adv, &lsb);
-    g->advance = adv * scale;
+    g->advance = advance_of(info, impl_->upem[face], codepoint) * scale;
     int w = 0, h = 0, xoff = 0, yoff = 0;
     unsigned char* bmp = stbtt_GetGlyphBitmap(&info, scale, scale, gi, &w, &h, &xoff, &yoff);
     g->w = w;  g->h = h;  g->xoff = xoff;  g->yoff = yoff;

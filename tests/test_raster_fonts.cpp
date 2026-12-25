@@ -105,3 +105,11 @@ TEST_CASE("a UTF-8 string measures per code point, not per byte") {
     CHECK(w > 0.f);
     CHECK(w == doctest::Approx(fonts.advance(prism::raster::Fonts::kRegular, 0xE9, 16.f)));
 }
+
+TEST_CASE("a wide letter the face lacks is as wide as it is high; another one it lacks is not") {
+    prism::raster::Fonts fonts;
+    CHECK(fonts.width("\u65e5\u672c\uac00", 20.f, FontStyle{}) == doctest::Approx(60.f));
+    CHECK(fonts.advance(prism::raster::Fonts::kRegular, 0x65E5, 20.f) == doctest::Approx(20.f));
+    CHECK(fonts.glyph(prism::raster::Fonts::kRegular, 0x65E5, 20.f)->advance == doctest::Approx(20.f));
+    CHECK(fonts.width("\u0e01", 20.f, FontStyle{}) < 19.f);   // Thai
+}
