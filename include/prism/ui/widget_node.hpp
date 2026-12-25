@@ -75,6 +75,12 @@ struct WidthWatch {
 };
 
 struct WidgetNode {
+    // In src/ui/nodes.cpp: made in each file that has one, they took it 5 s to compile.
+    WidgetNode();
+    ~WidgetNode();
+    WidgetNode(WidgetNode&&) noexcept;
+    WidgetNode& operator=(WidgetNode&&) noexcept;
+
     WidgetId id = 0;
     // Read for every node on every publish: kept together, at the front. A WidgetNode spans
     // dozens of cache lines; spread out, these cost a miss each (bench_widget_scale).

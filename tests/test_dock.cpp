@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/app/dock_builder.hpp>
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <prism/ui/dock.hpp>

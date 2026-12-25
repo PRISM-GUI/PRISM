@@ -99,6 +99,14 @@ struct Enabler {
 };
 
 struct Node {
+    // In src/ui/nodes.cpp: made in each file that has one, they took it 4 s to compile.
+    Node();
+    ~Node();
+    Node(const Node&);
+    Node(Node&&) noexcept;
+    Node& operator=(const Node&);
+    Node& operator=(Node&&) noexcept;
+
     WidgetId id = 0;
     bool is_leaf = false;
     std::string name;   // accessible name (reflected member name); copied to WidgetNode::name

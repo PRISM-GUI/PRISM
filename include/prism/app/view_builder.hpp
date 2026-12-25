@@ -730,7 +730,7 @@ public:
     };
 
     // A dock (doc/design/drag-and-docking.md): the panels arranged as `layout` says, in splits
-    // and tab groups, then the documents' panels. Defined in app/dock_builder.hpp.
+    // and tab groups, then the documents' panels. Defined in src/app/dock_builder.cpp.
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels);
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents);
     void dock(Field<DockLayout>& layout, std::vector<DockPanel> panels, DockDocuments documents, DockTabMenu tab_menu);
@@ -1678,5 +1678,3 @@ public:
 };
 
 } // namespace prism::app
-
-#include <prism/app/dock_builder.hpp>
