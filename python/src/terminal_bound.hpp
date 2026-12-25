@@ -69,6 +69,18 @@ struct SlotTerminal : SlotBase {
     }
 };
 
+[[noreturn]] inline void raise_os_error(std::error_code why, const std::string& name) {
+#ifdef _WIN32
+    if (why.category() == std::system_category()) {   // one of Windows' own numbers
+        PyErr_SetExcFromWindowsErrWithFilename(PyExc_OSError, why.value(), name.c_str());
+        throw nb::python_error();
+    }
+#endif
+    errno = why.default_error_condition().value();
+    PyErr_SetFromErrnoWithFilename(PyExc_OSError, name.c_str());
+    throw nb::python_error();
+}
+
 struct BoundTerminal {
     std::shared_ptr<SlotTerminal> owner;
 
@@ -108,15 +120,12 @@ struct BoundTerminal {
     void run(std::vector<std::string> command, std::string folder, std::map<std::string, std::string> environment) const {
         auto slot = owner;
         const std::string name = command.empty() ? "" : command.front();
-        const prism::term::Program program{std::move(command), std::filesystem::path{folder}, std::move(environment)};
+        const prism::term::Program program{std::move(command), std::filesystem::path{std::u8string{folder.begin(), folder.end()}}, std::move(environment)};
         const auto failed = dispatch_sync_read<std::error_code>([slot, program] {
             const auto ran = slot->term.run(program);
             return ran ? std::error_code{} : ran.error();
         });
-        if (!failed) return;
-        errno = failed.default_error_condition().value();
-        PyErr_SetFromErrnoWithFilename(PyExc_OSError, name.c_str());
-        throw nb::python_error();
+        if (failed) raise_os_error(failed, name);
     }
     void post(std::function<void()> fn) const { list_op_dispatch(owner, std::move(fn)); }
     template <typename T, typename F>
@@ -150,7 +159,8 @@ inline void bind_terminal(nb::module_& m) {
         .def("run", &BoundTerminal::run, nb::arg("command"), nb::arg("cwd") = "", nb::arg("env") = std::map<std::string, std::string>{},
              "Run a program of this computer here, [\"bash\"] say, in place of the one that ran before: it gets "
              "the keys and the size itself. cwd: where it starts, the app's own folder if empty; env: added to "
-             "the app's environment. OSError when it cannot start. Linux and macOS.")
+             "the app's environment. OSError when it cannot start. On Windows it needs Windows 10 1809; a batch "
+             "file is run by cmd.exe, its arguments quoted so that they start no other command.")
         .def("stop", [](BoundTerminal& t) { (void)t.read<bool>([](Terminal& term) { term.stop(); return true; }); },
              "Hang up on the program run() started, as closing a terminal's window does. on_exit is not called.")
         .def("send", [](BoundTerminal& t, nb::bytes b) { t.post([s = t.owner, text = std::string(b.c_str(), b.size())] { s->term.send(text); }); },

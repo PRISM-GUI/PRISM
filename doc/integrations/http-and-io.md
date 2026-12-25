@@ -259,7 +259,8 @@ if (conn) {
 
 ### Local programs
 
-`io::Pty` runs a program of this computer in a pseudo terminal, on Linux and macOS.
+`io::Pty` runs a program of this computer in a pseudo terminal: Linux, macOS, and Windows from 10 1809 on.
+On Windows it was never run outside Wine yet; [what differs there](../widgets/text/terminal.md#on-windows).
 To show one, use a [terminal](../widgets/text/terminal.md): it does all of this for you.
 
 ```cpp
@@ -274,7 +275,7 @@ if (shell) (void)shell->write(io::as_bytes("ls\r"));
 | `read_some(into)` | Waits for output. 0 once the program ended and everything was read. |
 | `resize(columns, rows)` | Tells the program its new size. |
 | `busy()` | The shell is running a command. |
-| `exit_code()` | The exit code, or 128 plus the signal that ended it. Nothing while it runs. |
+| `exit_code()` | The exit code, or 128 plus the signal that ended it (Windows' own code there). Nothing while it runs. |
 | `close()` | Hangs up, as closing a terminal window does. A program that ignores it is killed. |
 
 ### Pitfalls

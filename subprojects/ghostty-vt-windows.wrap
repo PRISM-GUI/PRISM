@@ -1,4 +1,5 @@
 # Ghostty's own Windows build of its terminal engine, a DLL (see ghostty-vt.wrap): no Zig needed.
+# pyproject.toml names the folder too (repair-wheel-command).
 [wrap-file]
 directory = ghostty-vt-1.1.0-x86_64-windows-gnu
 source_url = https://release.files.ghostty.org/libghostty-vt/1.1.0/ghostty-vt-1.1.0-x86_64-windows-gnu.zip

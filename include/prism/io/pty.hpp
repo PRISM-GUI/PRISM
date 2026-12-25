@@ -1,6 +1,7 @@
 #pragma once
 // io::Pty: a local program run in a pseudo terminal, as a terminal window runs a shell. What it
-// prints and reads is raw bytes; term::Terminal::run shows them. Linux and macOS.
+// prints and reads is raw bytes; term::Terminal::run shows them. Linux, macOS, and Windows from 10
+// 1809 on (ConPTY), where the bytes are UTF-8 whatever the program writes in.
 #include <prism/io/byte_stream.hpp>
 
 #include <cstdint>
@@ -14,7 +15,9 @@
 namespace prism::io {
 
 struct PtyOptions {
-    std::vector<std::string> command;                // the program, looked up in PATH, and its arguments
+    // The program, looked up in PATH, and its arguments. On Windows a batch file is run by cmd.exe, and
+    // refused with an argument that cannot be said to it safely.
+    std::vector<std::string> command;
     std::filesystem::path folder;                    // where it starts; empty: the app's own
     std::map<std::string, std::string> environment;  // added to the app's own, or in place of it there
     std::uint16_t columns = 80, rows = 24;
@@ -35,11 +38,14 @@ public:
     std::expected<std::size_t, std::error_code> read_some(std::span<std::byte> into);
     void resize(std::uint16_t columns, std::uint16_t rows);
 
-    // Another program runs in front of the one started: a shell is running a command.
+    // Another program runs in front of the one started: a shell is running a command. On Windows, any
+    // it started that still runs, one with a window of its own too.
     [[nodiscard]] bool busy() const;
-    // The exit code, or 128 plus the signal that ended it; nothing while it runs.
+    // The exit code, or 128 plus the signal that ended it (Windows: its own code, -1073741510 after a
+    // Ctrl+C); nothing while it runs.
     [[nodiscard]] std::optional<int> exit_code() const;
-    // Hangs up, as closing a terminal's window does; what has not ended shortly after is killed.
+    // Hangs up, as closing a terminal's window does; what has not ended shortly after is killed. On
+    // Windows that ends every program in the terminal, one left in the background too.
     void close();
 
 private:

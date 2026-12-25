@@ -193,8 +193,12 @@ if host_machine.system() != 'none'
     prism_lib_sources += 'io/file_watcher_none.cpp'
   endif
   # io::Pty: a program in a pseudo terminal.
-  pty_kind = {'linux' : 'posix', 'darwin' : 'posix'}
-  prism_lib_sources += 'io/pty_' + pty_kind.get(host_machine.system(), 'none') + '.cpp'
+  pty_sources = {
+    'linux' : ['io/pty_posix.cpp'],
+    'darwin' : ['io/pty_posix.cpp'],
+    'windows' : ['io/pty_windows.cpp', 'io/windows_command.cpp'],
+  }
+  prism_lib_sources += pty_sources.get(host_machine.system(), ['io/pty_none.cpp'])
 endif
 if host_machine.system() != 'none'
   if profiling_enabled
@@ -489,8 +493,8 @@ endif
 
 # The terminal (terminal/terminal.hpp): Ghostty's engine behind prism-terminal, static like syntax.
 # It is written in Zig, taken from the PATH or from the `ziglang` Python package; on Windows its
-# prebuilt DLL serves, but only when asked for (-Dterminal=enabled): not tried yet. simplify: no cross
-# build, until a target needs one (Zig can target it).
+# prebuilt DLL serves (x86_64). simplify: no cross build, until a target needs one (Zig can target it),
+# and no Windows on Arm, though Ghostty has a DLL for it: nothing of PRISM is built there.
 prism_terminal_dep = dependency('', required : false)
 if terminal_on and host_machine.system() != 'emscripten' and not meson.is_cross_build()
   zig_version = ['>=0.17', '<0.18']
@@ -510,8 +514,9 @@ if terminal_on and host_machine.system() != 'emscripten' and not meson.is_cross_
       error('terminal: Zig 0.17 not found (`pip install "ziglang==0.17.*"` is enough)')
     endif
   endif
-  if host_machine.system() == 'windows' and host_machine.cpu_family() == 'x86_64' and get_option('terminal').enabled()
-    ghostty_vt_dep = subproject('ghostty-vt-windows').get_variable('ghostty_vt_dep')
+  if host_machine.system() == 'windows' and host_machine.cpu_family() == 'x86_64'
+    ghostty_vt_windows = subproject('ghostty-vt-windows')
+    ghostty_vt_dep = ghostty_vt_windows.get_variable('ghostty_vt_dep')
     terminal_engine_found = true
   else
     terminal_engine_found = host_machine.system() != 'windows' and zig.found()

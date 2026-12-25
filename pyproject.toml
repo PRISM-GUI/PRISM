@@ -93,9 +93,10 @@ config-settings = { "setup-args" = ["-Dsdl3:default_library=shared"] }
 [tool.cibuildwheel.windows]
 # MSVC, as in ci.yml's msvc job: meson knows no c++26 for it, c++latest is its newest. PRISM's
 # libraries are static there, so the extension holds them all; delvewheel adds the C++ runtime
-# (msvcp140.dll), which python.org's CPython does not ship.
+# (msvcp140.dll), which python.org's CPython does not ship, and the terminal's engine, a DLL of
+# Ghostty's own that the build unpacked there (subprojects/ghostty-vt-windows.wrap).
 before-build = "pip install delvewheel"
-repair-wheel-command = "delvewheel repair -w {dest_dir} {wheel}"
+repair-wheel-command = "delvewheel repair --add-path subprojects/ghostty-vt-1.1.0-x86_64-windows-gnu/bin -w {dest_dir} {wheel}"
 config-settings = { "setup-args" = ["-Dcpp_std=c++latest", "-Dmagic_enum:test=false",
   "-Dsdl3_image:werror=false", "-Dsdl3_image:warning_level=0",
   "-Dlibunibreak:werror=false", "-Dlibunibreak:warning_level=0",

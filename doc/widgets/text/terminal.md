@@ -48,7 +48,21 @@ Show it in one place at a time: its grid has one size.
 | `busy()` | Whether the shell is running a command. Ask before closing. |
 | `stop()` | Hangs up, as closing a terminal window does. |
 
-`run` works on Linux and macOS. Destroying the terminal ends its program.
+Destroying the terminal ends its program.
+
+### On Windows
+
+`run` needs Windows 10 1809 or later (it uses ConPTY); before, it says it is not supported.
+It has been tried with Wine only so far, never on a real Windows.
+
+- The program is looked up in `PATH`, never in the current folder. `.exe` and the like may be left out.
+- A batch file (`.bat`, `.cmd`) is run by `cmd.exe`. Its arguments are quoted so that they start no other command.
+  One with a line break is refused.
+- What the program prints reaches the terminal as UTF-8. A program that writes bytes in another encoding
+  than its console's shows wrong letters, as in any other terminal: `chcp 65001` sets it to UTF-8.
+- `busy()` counts every program the shell started that still runs, one with a window of its own too.
+- `stop()` ends every program in the terminal, those in the background too. A program with a window lives on,
+  unless the shell takes more than a second to end.
 
 ## Feeding it yourself
 
@@ -108,12 +122,13 @@ A program can set the clipboard but never read it.
 
 The terminal is Ghostty's engine, written in Zig.
 PRISM builds it when it finds Zig 0.17: `pip install "ziglang==0.17.*"` is enough.
-Without Zig it is left out, and nothing else changes. The Python packages include it on Linux and macOS.
+On Windows (x86_64) it takes the DLL Ghostty publishes instead, and needs no Zig: `ghostty-vt.dll` goes beside your program.
+Without Zig it is left out, and nothing else changes. The Python packages include it.
 In your Meson build, add `prism_terminal_dep` to your program's dependencies.
 
 ## Limits
 
-- Not on Windows yet, nor in the browser or on boards.
+- Not in the browser, on boards, or on Windows on Arm.
 - The cursor blinks when the program asks for it, until nothing moved it for 24 seconds.
 - Images are not shown.
 - A character the fonts lack shows as a box.

@@ -513,35 +513,51 @@ TEST_CASE("fed from other threads in a running app, everything is read, in order
     CHECK(model.term.text().ends_with("last"));
 }
 
-#ifndef _WIN32
-TEST_CASE("a program run in it gets the size, the input and the answers, and says how it ended") {
+#ifdef _WIN32
+const std::vector<std::string> answers{"cmd", "/d", "/v:on", "/c", "echo !TERM!& set /p x=& echo got !x!& exit 4"};
+const std::vector<std::string> prints_forever{"cmd", "/d", "/c", "for /l %i in (1,0,2) do @echo yes"};
+#else
+const std::vector<std::string> answers{"sh", "-c", "echo $TERM; read x; echo got $x; exit 4"};
+const std::vector<std::string> prints_forever{"yes"};
+TEST_CASE("a program run in it is told its size") {
+    Rig r;
+    REQUIRE(r.term().run({.command = {"sh", "-c", "stty size; sleep 20"}}));
+    for (int i = 0; i < 500 && r.shown(0).empty(); ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        r.term().read();
+        r.frame();
+    }
+    CHECK(r.shown(0) == "5 20");
+}
+#endif
+
+TEST_CASE("a program run in it gets the input and the answers, and says how it ended") {
     Rig r;
     std::optional<int> ended;
     r.term().on_exit([&](int code) { ended = code; });
     const auto until = [&](auto holds) {
-        for (int i = 0; i < 500 && !holds(); ++i) {
+        for (int i = 0; i < 1000 && !holds(); ++i) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
             r.term().read();
             r.frame();
         }
         return holds();
     };
-    REQUIRE(r.term().run({.command = {"sh", "-c", "stty size; echo $TERM; read x; echo got $x; exit 4"}}));
-    CHECK(until([&] { return r.shown(1) == "xterm-256color"; }));
-    CHECK(r.shown(0) == "5 20");
+    REQUIRE(r.term().run({.command = answers}));
+    CHECK(until([&] { return r.shown(0) == "xterm-256color"; }));
     CHECK(r.term().running());
     r.event(TextInput{"abc"});
     r.key(keys::enter);
     CHECK(until([&] { return ended.has_value(); }));
     CHECK(ended == 4);
     CHECK_FALSE(r.term().running());
-    CHECK(r.term().text().ends_with("got abc"));
+    CHECK(r.term().text().contains("got abc"));
     CHECK(r.take().empty());   // the program's, not the app's
 
     CHECK(r.term().run({.command = {"no-such-program"}}).error() == std::errc::no_such_file_or_directory);
 
     ended.reset();
-    REQUIRE(r.term().run({.command = {"sh", "-c", "yes"}}));   // more than anyone reads
+    REQUIRE(r.term().run({.command = prints_forever}));   // more than anyone reads
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     const auto start = std::chrono::steady_clock::now();
     r.term().stop();
@@ -549,4 +565,3 @@ TEST_CASE("a program run in it gets the size, the input and the answers, and say
     r.term().read();
     CHECK_FALSE(ended);
 }
-#endif

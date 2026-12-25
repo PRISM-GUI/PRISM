@@ -42,12 +42,16 @@ if python3.found()
       prism_cpp_args += ['-DPRISM_PYTHON_SYNTAX']
     endif
 
-    # The terminal: prism-terminal and Ghostty's engine linked in statically; without them,
+    # The terminal: prism-terminal and Ghostty's engine linked in statically (on Windows the engine is a DLL); without them,
     # has_terminal is False and prism.terminal() raises.
     python_terminal_deps = []
     if prism_terminal_dep.found()
       python_terminal_deps = [prism_terminal_dep]
       prism_cpp_args += ['-DPRISM_PYTHON_TERMINAL']
+      if host_machine.system() == 'windows'
+        # Python looks for an extension's DLLs beside it, not on PATH.
+        fs.copyfile(ghostty_vt_windows.get_variable('ghostty_vt_dll')[0], 'ghostty-vt.dll')
+      endif
     endif
 
     # The stable ABI from 3.12 (nanobind's floor): one abi3 wheel per platform serves every later

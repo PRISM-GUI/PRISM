@@ -1633,7 +1633,7 @@ def terminal(*, scrollback=10_000, font_size=13.0, app_keys=("Ctrl+Shift+P", "Ct
     """A terminal: it shows the bytes a program prints and gives the bytes its keys and mouse make.
 
     Show it with ``vb.terminal(h)``. ``h.run(["bash"])`` starts a program of this computer in it
-    (Linux and macOS). For anything else (a remote session, a serial port) feed it yourself:
+    (on Windows, 10 1809 or later). For anything else (a remote session, a serial port) feed it yourself:
     ``h.feed(data)`` from any thread, ``h.on_input(send)`` and ``h.on_resize(fn)``.
 
     *scrollback*: the lines kept above the screen. *app_keys*: the shortcuts left to the app while

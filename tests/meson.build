@@ -167,6 +167,7 @@ headless_tests = {
   'placed' : files('test_placed.cpp'),
   'latest' : files('test_latest.cpp'),
   'byte_stream' : files('test_byte_stream.cpp'),
+  'windows_command' : files('test_windows_command.cpp', '../src/io/windows_command.cpp'),
   'block_outline' : files('test_block_outline.cpp'),
   'color_picker' : files('test_color_picker.cpp'),
   'date_picker' : files('test_date_picker.cpp'),
@@ -485,8 +486,13 @@ if prism_markdown_dep.found()
 endif
 
 # io::Pty: a real program in a pseudo terminal.
-if host_machine.system() in ['linux', 'darwin'] and not meson.is_cross_build()
-  test('pty', executable('test_pty', files('test_pty.cpp'), dependencies : [prism_core_dep, doctest_dep]))
+pty_tests = {'linux' : 'test_pty.cpp', 'darwin' : 'test_pty.cpp', 'windows' : 'test_pty_windows.cpp'}
+if host_machine.system() in pty_tests and not meson.is_cross_build()
+  pty_deps = [prism_core_dep, doctest_dep]
+  if host_machine.system() == 'windows'
+    pty_deps += meson.get_compiler('cpp').find_library('shell32')   # CommandLineToArgvW
+  endif
+  test('pty', executable('test_pty', files(pty_tests[host_machine.system()]), dependencies : pty_deps), timeout : 120)
 endif
 
 # terminal/emulator.hpp: what a program's bytes show, and what its keys send.

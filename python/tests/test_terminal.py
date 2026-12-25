@@ -7,7 +7,13 @@ import pytest
 import prism
 
 pytestmark = pytest.mark.skipif(not prism.has_terminal, reason="built without prism-terminal")
-local = pytest.mark.skipif(sys.platform == "win32", reason="no local programs on Windows yet")
+WINDOWS = sys.platform == "win32"
+ANSWERS = (
+    ["cmd", "/d", "/v:on", "/c", "cd & echo !WHO!& set /p x=& echo got !x!& exit 3"]
+    if WINDOWS
+    else ["sh", "-c", "pwd; echo $WHO; read x; echo got $x; exit 3"]
+)
+PRINTS_FOREVER = ["cmd", "/d", "/c", "for /l %i in (1,0,2) do @echo yes"] if WINDOWS else ["yes"]
 
 
 class Shell(prism.Model):
@@ -70,14 +76,15 @@ def test_a_shortcut_it_does_not_know_is_refused():
         Shell().new_terminal(app_keys=["Ctrl+Nothing"])
 
 
-@local
 def test_run_says_why_it_cannot():
     with pytest.raises(FileNotFoundError, match="no-such-program"):
         Shell().term.run(["no-such-program"])
 
 
-@local
-def test_a_program_runs_in_a_running_app(tmp_path):
+@pytest.mark.parametrize("name", ["plain", "\u00e9t\u00e9"])
+def test_a_program_runs_in_a_running_app(tmp_path, name):
+    folder = tmp_path / name
+    folder.mkdir()
     m = Shell()
     ended, done = [], threading.Event()
     m.term.on_exit(lambda code: (ended.append(code), done.set()))
@@ -85,13 +92,13 @@ def test_a_program_runs_in_a_running_app(tmp_path):
 
     def drive():
         try:
-            m.term.run(["sh", "-c", "pwd; echo $WHO; read x; echo got $x; exit 3"], cwd=str(tmp_path), env={"WHO": "me"})
-            assert soon(lambda: "me" in m.term.text)
+            m.term.run(ANSWERS, cwd=str(folder), env={"WHO": "its-me"})
+            assert soon(lambda: "its-me" in m.term.text)
             seen["running"] = m.term.running
             m.term.send(b"hello\r")
             assert done.wait(10)
             seen["text"], seen["after"] = m.term.text, m.term.running
-            m.term.run(["sh", "-c", "yes"])   # still printing when the app ends
+            m.term.run(PRINTS_FOREVER)   # still printing when the app ends
         finally:
             prism.quit()
 
@@ -101,10 +108,19 @@ def test_a_program_runs_in_a_running_app(tmp_path):
         driver.join(30)
     assert ended == [3]
     assert seen["running"] and not seen["after"]
-    assert "got hello" in seen["text"] and tmp_path.name in seen["text"].replace("\n", "")
+    assert "got hello" in seen["text"] and name in seen["text"].replace("\n", "")
 
 
-@local
+@pytest.mark.skipif(not WINDOWS, reason="batch files are Windows'")
+def test_a_batch_file_runs_and_its_arguments_start_nothing(tmp_path):
+    (tmp_path / "say.cmd").write_bytes(b"@echo said>said\r\n")
+    m = Shell()
+    m.term.run([str(tmp_path / "say.cmd"), '"&echo x>other'], cwd=str(tmp_path))
+    assert soon(lambda: not m.term.running)
+    assert (tmp_path / "said").exists() and not (tmp_path / "other").exists()
+
+
+@pytest.mark.skipif(WINDOWS, reason="a shell's trap; tests/test_pty_windows.cpp does it there")
 def test_a_forgotten_terminal_ends_its_program(tmp_path):
     m = Shell()
     m.term.run(["sh", "-c", f"trap 'echo x > {tmp_path}/gone; exit' HUP; while :; do sleep 0.05; done"])

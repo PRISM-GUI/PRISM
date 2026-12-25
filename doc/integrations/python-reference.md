@@ -587,6 +587,27 @@ the GIL (see [Fuzzy matching](../widgets/text/find.md#fuzzy-matching)).
 prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [0, 4])
 ```
 
+### Terminals
+
+`prism.terminal(scrollback=10_000, font_size=13.0, app_keys=(...))` makes the field; place it with `vb.terminal(self.term)`.
+`m.new_terminal(...)` makes one at run time. `prism.has_terminal` tells whether this build has them: the wheels do, on Windows too.
+What it does is in [Terminal](../widgets/text/terminal.md).
+
+| Call | What it does |
+|---|---|
+| `run(command, cwd="", env={})` | Runs a program of this computer in it, `["bash"]` or `["pwsh"]`. `OSError` when it cannot start. |
+| `stop()` | Hangs up on it, as closing a terminal window does. |
+| `running`, `busy` | Whether it runs; whether a shell is running a command. |
+| `feed(data)` | Shows bytes that come from elsewhere. Any thread. |
+| `send(data)`, `paste(text)` | Types bytes; pastes text without asking `on_risky_paste`. |
+| `text`, `selected_text`, `title`, `size` | What it shows, and `(columns, rows)`. |
+| `on_exit(fn)` | `fn(code)`: 128 plus the signal that ended it; on Windows, Windows' own code. |
+| `on_input`, `on_resize` | What to send to a program that runs elsewhere. |
+| `on_title`, `on_status`, `on_bell`, `on_copy`, `on_risky_paste`, `on_link` | What the program or the user did. |
+| `clear()`, `focus()`, `open_find()`, `set_app_keys(keys)` | As in the menus of a terminal's window. |
+
+On Windows it needs Windows 10 1809, and was never run outside Wine yet.
+
 ## The ViewBuilder
 
 `view(self, vb)` receives it. Container functions take either handles or one function:

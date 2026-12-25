@@ -1,5 +1,4 @@
 // No pseudo terminal on this system: Pty::start says so.
-// simplify: Windows has one (ConPTY), not written yet.
 #include <prism/io/pty.hpp>
 
 namespace prism::io {

@@ -157,7 +157,7 @@ over the registered device backends, `RenderGate` for a device that outlives one
 serial in `prism-io` over Asio, `-Dio`), `text` (documents: `Document` over a `core::SumTree`,
 `View`/`Editor` behind `vb.text_view`/`text_editor`/`code_editor`, syntax highlighting, Markdown in
 `prism-markdown` over cmark-gfm, `-Dmarkdown`; doc/design/text-stack.md), `terminal` (namespace `term`: `Terminal`, a block, over `Emulator`; `prism-terminal`, static, over
-Ghostty's libghostty-vt, which Zig 0.17 builds: `-Dterminal`, off without Zig; `io::Pty` runs the
+Ghostty's libghostty-vt, which Zig 0.17 builds, or its own DLL on Windows: `-Dterminal`, off without Zig; `io::Pty` runs the
 program), `nodes` (node editors:
 `Graph` of app-owned nodes and typed `In`/`Out` ports, shown by `vb.node_board` in `app/node_board`), `raster` (software rasterizer, `prism-raster`),
 `platform` (`frame_app`: the runtime for framebuffer targets, `FrameStats`), `dev` (devices:
