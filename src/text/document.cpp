@@ -1173,8 +1173,8 @@ void Document::set_line_changes(std::vector<LineChange> changes, bool tint) {
 }
 
 namespace {
-// Lets each cell of `row` be the widest of its column.
-void widen(std::vector<Column>& columns, const Block& b) {
+// Lets each cell of `row` be the widest of its column; `most`: how many characters each column's widest has.
+void widen(std::vector<Column>& columns, std::vector<std::size_t>& most, const Block& b) {
     const std::string_view row = b.text;
     std::vector<Span> images;
     std::ranges::copy_if(b.spans, std::back_inserter(images), [](const Span& s) { return s.style == Style::image; });
@@ -1184,8 +1184,14 @@ void widen(std::vector<Column>& columns, const Block& b) {
     for (std::size_t start = 0; start != std::string_view::npos; ++c) {
         const std::size_t tab = row.find('\t', start);
         const auto cell = row.substr(start, tab == std::string_view::npos ? tab : tab - start);
-        if (c == columns.size()) columns.emplace_back();
-        if (characters(cell) > characters(columns[c].widest)) columns[c].widest = cell;
+        if (c == columns.size()) {
+            columns.emplace_back();
+            most.push_back(0);
+        }
+        if (const std::size_t n = characters(cell); n > most[c]) {
+            columns[c].widest = cell;
+            most[c] = n;
+        }
         const auto end = std::find_if(next, images.end(), [&](const Span& s) { return s.begin >= start + cell.size(); });
         if (next != end) columns[c].images.emplace_back(next, end);
         next = end;
@@ -1216,10 +1222,11 @@ void size_tables(std::vector<Block>& blocks) {
         std::vector<Column> columns;
         std::size_t last = first;
         for (; last < blocks.size() && blocks[last].kind == BlockKind::table_row && (last == first || blocks[last].level != 1); ++last)
-            widen(columns, blocks[last]);
+            widen(columns, most, blocks[last]);
         const auto shared = std::make_shared<const std::vector<Column>>(std::move(columns));
         for (; first < last; ++first) blocks[first].columns = shared;
     }
 }
 
 } // namespace prism::text
+        std::vector<std::size_t> most;

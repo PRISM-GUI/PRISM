@@ -6,7 +6,7 @@
 #include <prism/text/to_markdown.hpp>
 
 #include <algorithm>
-#include <chrono>
+#include <ctime>
 #include <string>
 #include <utility>
 #include <string_view>
@@ -269,17 +269,28 @@ std::string times(int n, std::string_view s) {
     for (int i = 0; i < n; ++i) out += s;
     return out;
 }
-// Read in time, and not blown up: how many bytes its spans hold. `source(2)` is the same document
-// at half its size: a slow machine may take longer, but then half as long for that one.
+// The processor's time for it, which other programs do not lengthen by running.
+double cost(const std::string& text) {
+    const std::clock_t from = std::clock();
+    (void)markdown(text);
+    return static_cast<double>(std::clock() - from) / CLOCKS_PER_SEC;
+}
+
+// `source(n)` is a document n times smaller than source(1). Four times the text takes four times the work, sixteen when the
+// cost grows as its square. A busy machine only adds to a measure, so the least of a few is right: tried again while it is not.
+bool in_proportion(auto source) {
+    double whole = cost(source(1)), quarter = cost(source(4));
+    for (int tries = 0; whole > 9 * quarter && whole > 0.05 && tries < 8; ++tries) {
+        whole = std::min(whole, cost(source(1)));
+        quarter = std::min(quarter, cost(source(4)));
+    }
+    return whole <= 9 * quarter || whole <= 0.05;
+}
+
+// Not blown up: how many bytes its spans hold.
 std::size_t weight(auto source) {
-    using Seconds = std::chrono::duration<double>;
-    const auto timed = [](const std::string& text) {
-        const auto start = std::chrono::steady_clock::now();
-        auto doc = markdown(text);
-        return std::pair{std::move(doc), Seconds(std::chrono::steady_clock::now() - start)};
-    };
-    const auto [doc, took] = timed(source(1));
-    if (took > Seconds(4)) CHECK(took < 3 * timed(source(2)).second);
+    CHECK(in_proportion(source));
+    const auto doc = markdown(source(1));
     std::size_t bytes = 0;
     for (std::size_t i = 0; i < doc.size(); ++i)
         for (const Span& sp : doc[i].spans) bytes += sizeof(Span) + sp.target.size();
@@ -296,6 +307,12 @@ TEST_CASE("a hostile document costs time and memory in proportion to its size") 
     CHECK(weight([](int n) { return times(20'000 / n, "a *b*\\\n"); }) < 5'000'000);                                   // many spans, many lines
     CHECK(weight([](int n) { return "<table><tr>" + times(30'000 / n, "<td><b>x</b>"); }) < 5'000'000);
     CHECK(weight([](int n) { return times(2'000 / n, "*a **b ") + times(5'000 / n, "c\\\n") + times(2'000 / n, "d** e*"); }) < 20'000'000);
+}
+
+TEST_CASE("a table with one very wide cell costs time in proportion to its size") {
+    CHECK(in_proportion([](int n) {
+        return "| a |\n|---|\n| " + std::string(100'000 / n, 'x') + " |\n" + times(20'000 / n, "| b |\n");
+    }));
 }
 
 TEST_CASE("a document nested deeper than any stack is read") {
