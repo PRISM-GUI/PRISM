@@ -302,3 +302,20 @@ TEST_CASE("two threads decode at the same time") {
     CHECK((*first)->pixels()[0] == 30);
     CHECK((*second)->pixels()[0] == 30);
 }
+
+TEST_CASE("a file with several pictures is told from one with a single picture") {
+    using namespace std::string_literals;
+    const std::string head = "GIF89a\x01\0\x01\0\x80\0\0"s + "\0\0\0\xff\xff\xff"s;   // two colours
+    const std::string picture = "\x2c\0\0\0\0\x01\0\x01\0\0\x02\x02\x44\x01\0"s;
+    const std::string pause = "\x21\xf9\x04\0\x0a\0\0\0"s;
+    CHECK_FALSE(is_animated(bytes_of(head + pause + picture + ";")));
+    CHECK(is_animated(bytes_of(head + pause + picture + pause + picture + ";")));
+    const std::string png = "\x89PNG\r\n\x1a\n"s + "\0\0\0\x01IHDRx\0\0\0\0"s;
+    CHECK(is_animated(bytes_of(png + "\0\0\0\x08" "acTL"s + std::string(12, '\0') + "\0\0\0\0IDAT\0\0\0\0"s)));
+    CHECK_FALSE(is_animated(bytes_of(png + "\0\0\0\0IDAT\0\0\0\0"s + "\0\0\0\x08" "acTL"s)));
+    CHECK_FALSE(is_animated(bytes_of(png + "\xff\xff\xff\xff" "junk"s)));
+    CHECK(is_animated(bytes_of("RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02"s)));
+    CHECK_FALSE(is_animated(bytes_of("RIFF\0\0\0\0WEBPVP8 "s)));
+    for (std::size_t cut = 0; cut < head.size() + 20; ++cut)   // cut anywhere: no reading past the end
+        CHECK_FALSE(is_animated(bytes_of((head + pause + picture).substr(0, cut))));
+}

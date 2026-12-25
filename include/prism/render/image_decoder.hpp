@@ -59,4 +59,8 @@ load_image(const std::filesystem::path& path, const DecodeOptions& options = {})
 std::expected<std::shared_ptr<const Image>, std::string>
 load_image(const std::filesystem::path& path, std::optional<core::Size> svg_size);
 
+// Whether the bytes are a GIF, a PNG or a WebP with several pictures, one after the other: decode_image gives the
+// first one only.
+bool is_animated(std::span<const std::byte> bytes);
+
 } // namespace prism::render

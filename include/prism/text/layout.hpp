@@ -48,6 +48,7 @@ struct Run {
     Look look{};
     std::shared_ptr<const render::Image> image{};   // drawn over the whole run instead of its words
     float image_height = 0.f;
+    bool first_of_many = false;       // the image is the first one of an animation
     bool tab = false;                 // a tab: the space to the next stop, nothing drawn
 };
 

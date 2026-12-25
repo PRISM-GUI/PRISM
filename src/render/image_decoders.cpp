@@ -10,6 +10,7 @@
 #include <iterator>
 #include <mutex>
 #include <shared_mutex>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -96,6 +97,60 @@ load_image(const std::filesystem::path& path, const DecodeOptions& options) {
 std::expected<std::shared_ptr<const Image>, std::string>
 load_image(const std::filesystem::path& path, std::optional<core::Size> svg_size) {
     return load_image(path, DecodeOptions{.fit = svg_size, .format = PixelFormat::rgba8888});
+}
+
+namespace {
+using Bytes = std::span<const std::byte>;
+
+// Zero past the end: the bytes may be cut anywhere.
+std::size_t byte_at(Bytes b, std::size_t at) { return at < b.size() ? std::to_integer<std::size_t>(b[at]) : 0; }
+bool says(Bytes b, std::size_t at, std::string_view word) {
+    return at + word.size() <= b.size()
+        && std::ranges::equal(b.subspan(at, word.size()), word, {}, {}, [](char c) { return std::byte{static_cast<unsigned char>(c)}; });
+}
+
+// A GIF's colours, three bytes each, when the flags say that it has some.
+std::size_t gif_colours(std::size_t flags) { return flags & 0x80 ? std::size_t{3} << ((flags & 7) + 1) : 0; }
+std::size_t after_gif_parts(Bytes b, std::size_t at) {
+    while (const std::size_t part = byte_at(b, at)) at += part + 1;
+    return at + 1;
+}
+
+// https://www.w3.org/Graphics/GIF/spec-gif89a.txt
+bool gif_moves(Bytes b) {
+    std::size_t pictures = 0;
+    std::size_t at = 13 + gif_colours(byte_at(b, 10));
+    while (at < b.size() && pictures < 2) {
+        const std::size_t kind = byte_at(b, at);
+        if (kind == 0x21) at = after_gif_parts(b, at + 2);
+        else if (kind == 0x2c) {
+            ++pictures;
+            at = after_gif_parts(b, at + 11 + gif_colours(byte_at(b, at + 9)));
+        } else break;
+    }
+    return pictures > 1;
+}
+
+// https://www.w3.org/TR/png-3/#acTL-chunk: before the first IDAT
+bool png_moves(Bytes b) {
+    for (std::size_t at = 8; at + 8 <= b.size();) {
+        if (says(b, at + 4, "acTL")) return true;
+        if (says(b, at + 4, "IDAT")) return false;
+        const std::size_t length = byte_at(b, at) << 24 | byte_at(b, at + 1) << 16 | byte_at(b, at + 2) << 8 | byte_at(b, at + 3);
+        if (length > b.size()) return false;
+        at += 12 + length;
+    }
+    return false;
+}
+
+// https://developers.google.com/speed/webp/docs/riff_container#extended_file_format
+bool webp_moves(Bytes b) { return says(b, 12, "VP8X") && byte_at(b, 20) & 0x02; }
+} // namespace
+
+bool is_animated(Bytes bytes) {
+    if (says(bytes, 0, "GIF8")) return gif_moves(bytes);
+    if (says(bytes, 1, "PNG")) return png_moves(bytes);
+    return says(bytes, 0, "RIFF") && says(bytes, 8, "WEBP") && webp_moves(bytes);
 }
 
 } // namespace prism::render

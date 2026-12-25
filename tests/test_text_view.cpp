@@ -743,6 +743,23 @@ TEST_CASE("a picture given to the document is drawn, there and in the text set a
     CHECK(images() == 0);
 }
 
+TEST_CASE("the first picture of an animation says that it is one, when it has the room") {
+    Document doc{std::vector{Block{.text = "see words", .spans = {{4, 9, Style::image, "a.gif"}}}}};
+    View view{doc};
+    const auto noted = [&](int w, int h, bool animated) {
+        doc.set_picture("a.gif", {*render::Image::from_rgba(w, h, std::vector<std::uint8_t>(static_cast<std::size_t>(w * h * 4))), 1.f, animated});
+        render::DrawList dl;
+        view.draw(dl, {core::Width{500}, core::Height{300}}, theme);
+        return std::ranges::any_of(dl.commands, [](const auto& c) {
+            const auto* t = std::get_if<render::TextCmd>(&c);
+            return t && t->text.starts_with("Animated");
+        });
+    };
+    CHECK(noted(400, 200, true));
+    CHECK_FALSE(noted(400, 200, false));
+    CHECK_FALSE(noted(80, 20, true));
+}
+
 TEST_CASE("a page's code is coloured by its fence's language, each block on its own") {
     const auto code = [](std::string text, std::string info, int line) {
         return Block{.text = std::move(text), .kind = BlockKind::code, .info = std::move(info), .source_line = line};

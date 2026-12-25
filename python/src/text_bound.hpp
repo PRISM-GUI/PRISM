@@ -427,6 +427,7 @@ struct BoundDocument {
             }
             if (!made) throw nb::value_error(("set_image(): " + made.error()).c_str());
             picture.image = *made;
+            picture.first_of_many = prism::render::is_animated(bytes);
         }
         list_op_dispatch(owner, [d, address = std::move(address), picture = std::move(picture)] { d->set_picture(address, picture); });
     }

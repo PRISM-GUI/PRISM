@@ -133,6 +133,7 @@ void size_tables(std::vector<Block>& blocks);
 struct Picture {
     std::shared_ptr<const render::Image> image;
     float scale = 1.f;
+    bool first_of_many = false;   // of an animation (render::is_animated): a note on it says so
 };
 using Pictures = std::map<std::string, Picture, std::less<>>;   // by address
 using DarkImages = std::map<std::string, std::string, std::less<>>;   // an image's address, that of its twin for dark themes

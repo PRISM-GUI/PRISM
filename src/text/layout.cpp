@@ -228,6 +228,7 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
         r.tab = p.tab;
         if (p.picture) {
             r.image = p.picture->image;
+            r.first_of_many = p.picture->first_of_many;
             r.image_height = p.height;
         }
         x += r.width;

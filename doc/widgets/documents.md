@@ -66,6 +66,9 @@ for (const std::string& address : readme.images())        // each once, as writt
         readme.set_picture(address, {*image});
 ```
 
+Of an animated GIF, PNG or WebP the first picture is shown. `Picture::first_of_many` puts a note on it that says so;
+`render::is_animated(bytes)` tells which files need it (Python's `set_image` does it by itself).
+
 A picture is as large as its pixels, or as the page's `width` and `height` ask, and never wider than the view.
 Give a `scale` of 2 with one made twice as large, so that it is sharp on a dense screen. Pictures stay for the
 texts you `reset` the document to later, such as a preview written again at each key. One that arrives late does not

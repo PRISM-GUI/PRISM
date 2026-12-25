@@ -833,6 +833,18 @@ std::optional<PhantomHit> View::phantom_at(Point p) {
     return std::nullopt;
 }
 
+namespace {
+// On the first picture of an animation, when it has the room.
+void draw_still_note(render::DrawList& dl, Rect picture, const ui::TextMeasurer* measurer) {
+    constexpr std::string_view note = "Animated: only its first picture is shown";
+    constexpr float size = 11.f, pad = 5.f;
+    const Size card{Width{ui::text_width(measurer, note, size) + 2.f * pad}, Height{ui::line_height(measurer, size) + pad}};
+    if (card.w.raw() > picture.extent.w.raw() || 2.f * card.h.raw() > picture.extent.h.raw()) return;
+    dl.rounded_rect(Rect{picture.origin, card}, render::Color::rgba(0, 0, 0, 160), 3.f);
+    dl.text(std::string{note}, picture.origin + core::Offset{DX{pad}, DY{pad / 2.f}}, size, render::Color::rgba(255, 255, 255));
+}
+} // namespace
+
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                       const ui::Theme& theme, float dx) const {
     const Block& b = shown_block(i);
@@ -892,7 +904,9 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         const float line_top = top + line.y;
         for (const Run& r : line.runs) {
             if (r.image) {
-                dl.image(r.image, Rect{Point{X{text_x + r.x}, Y{line_top + line.height - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}});
+                const Rect at{Point{X{text_x + r.x}, Y{line_top + line.height - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}};
+                dl.image(r.image, at);
+                if (r.first_of_many) draw_still_note(dl, at, style_.measurer);
                 continue;
             }
             const float run_h = ui::line_height(style_.measurer, r.look.size, r.look.font);
