@@ -305,7 +305,7 @@ inline bool open_menu_by_mnemonic(WidgetTree& tree, const KeyPress& kp) {
     if (!(kp.mods & mods::alt) || (kp.mods & (mods::ctrl | mods::gui | mods::shift))) return false;
     if (auto* owner = tree.popup_node(); owner && owner->popup_modal) return false;
     if (tree.popup_owner() == 0 && tree.focused_types_with_alt(kp)) return false;
-    auto menu = tree.menu_for_key(kp.key);
+    auto menu = tree.menu_for_key(kp);
     if (!menu) return false;
     tree.switch_menu(*menu);
     return true;
@@ -357,14 +357,14 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
         if (kp.key == keys::escape && !menu_keeps && (!owner || !owner->popup_modal)) tree.close_popup();
         else if (neighbour && !menu_keeps) tree.switch_menu(*neighbour);
         else if (!bar_step || menu_keeps || !tree.opens_menu(tree.popup_owner())) tree.dispatch(tree.popup_owner(), ev);
-        tree.swallow_next_text_input(menu_detail::is_mnemonic_key(kp.key));   // only a letter types
+        tree.swallow_next_text_input(menu_detail::types_a_letter(kp));   // only a letter types
         return;
     }
     bool focus_has_keys = tree.popup_owner() == 0 || tree.open_content_popup();   // a popup of widgets lends its focus the keys
     if (focus_has_keys && tree.focused_keeps(kp)) return tree.dispatch(tree.focused_id(), ev);
-    if (tree.popup_owner() == 0 && tree.trigger_shortcut(kp)) {   // not while a dialog is up
-        // Alt+O may send its letter as text too, where Ctrl+O never does.
-        tree.swallow_next_text_input((kp.mods & mods::alt) && menu_detail::is_mnemonic_key(kp.key));
+    if (focus_has_keys && tree.trigger_shortcut(kp)) {   // the window's not while a dialog is up
+        // Alt+O and a lone O may send their letter as text too, where Ctrl+O never does.
+        tree.swallow_next_text_input(!mods::shortcut(kp.mods) && menu_detail::types_a_letter(kp));
         return;
     }
     if (kp.key == keys::escape && tree.popup_owner() == 0 && tree.dismiss_focused()) return;

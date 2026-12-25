@@ -35,6 +35,12 @@ using namespace prism::ui;
 using namespace prism::app;
 
 namespace {
+// The letter the user's keyboard has on the key, when it is not ASCII: SDL's key code is a Latin keyboard's.
+char32_t letter_beyond_ascii(SDL_Scancode scancode) {
+    const SDL_Keycode key = SDL_GetKeyFromScancode(scancode, SDL_KMOD_NONE, false);
+    return key >= 0x80 && key < 0x110000 ? static_cast<char32_t>(key) : 0;
+}
+
 bool is_maximized(SDL_WindowID id) {
     auto* w = SDL_GetWindowFromID(id);
     return w && (SDL_GetWindowFlags(w) & SDL_WINDOW_MAXIMIZED);
@@ -615,7 +621,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                 case SDL_EVENT_KEY_DOWN:
                     if (platform_.has_menu_bar()
                         && is_mac_system_press({static_cast<int32_t>(ev.key.key), ev.key.mod})) break;
-                    event_cb(WindowEvent{wid, KeyPress{static_cast<int32_t>(ev.key.key), ev.key.mod}});
+                    event_cb(WindowEvent{wid, KeyPress{static_cast<int32_t>(ev.key.key), ev.key.mod,
+                                                               letter_beyond_ascii(ev.key.scancode)}});
                     // The clipboard is read here, on the main thread, and delivered as an event:
                     // widgets on the logic thread never wait for it.
                     if (mods::shortcut(ev.key.mod) && static_cast<int32_t>(ev.key.key) == keys::v)

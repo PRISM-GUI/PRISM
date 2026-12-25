@@ -84,7 +84,7 @@ std::optional<std::size_t> step(const Items& items, std::size_t from, int dir);
 
 std::size_t first_selectable(const Items& items);
 
-std::optional<std::size_t> item_for_key(const Items& items, std::int32_t key);
+std::optional<std::size_t> item_for_key(const Items& items, const KeyPress& kp);
 
 // The item a shortcut chooses, submenus included.
 std::optional<Path> path_for_shortcut(const Items& items, Shortcut pressed);
@@ -166,7 +166,7 @@ inline bool popup_key(auto& field, const KeyPress& kp, WidgetNode& node) {
         path.pop_back();
     } else if (kp.key == keys::enter || kp.key == keys::space) {
         if (path.back() < here.size() && selectable(here[path.back()])) activate(field, node, level, path.back());
-    } else if (auto i = item_for_key(here, kp.key); i && !mods::shortcut(kp.mods)) {
+    } else if (auto i = item_for_key(here, kp); i && !mods::shortcut(kp.mods)) {
         activate(field, node, level, *i);
     } else {
         return false;

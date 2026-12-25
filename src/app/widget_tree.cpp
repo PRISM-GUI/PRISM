@@ -211,9 +211,10 @@ static const WidgetNode* shown_menu(const WidgetNode& node, std::int32_t key) {
     return nullptr;
 }
 
-[[nodiscard]] std::optional<WidgetId> WidgetTree::menu_for_key(std::int32_t key) const {
-    const auto* menu = key == 0 ? nullptr : shown_menu(root_, key);
-    return menu ? std::optional{menu->id} : std::nullopt;
+[[nodiscard]] std::optional<WidgetId> WidgetTree::menu_for_key(const KeyPress& kp) const {
+    for (const auto letter : menu_detail::mnemonics_of(kp))
+        if (const auto* menu = letter == 0 ? nullptr : shown_menu(root_, letter)) return menu->id;
+    return std::nullopt;
 }
 
 void WidgetTree::set_system_menu_bar(bool on) {

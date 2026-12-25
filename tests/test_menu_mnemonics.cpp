@@ -183,9 +183,50 @@ TEST_CASE("two menus with the same letter: the first in the bar opens") {
     }
 }
 
+namespace {
+struct Russian {
+    Field<Menu> file{{.title = "&Файл", .items = {{"&Открыть"}, {"&Save"}}}};
+    Field<Menu> assets{{.title = "&Assets", .items = {{"x"}}}};
+    Field<Menu> edition{{.title = "&Édition", .items = {{"y"}}}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.hstack(file, assets, edition); }
+};
+}
+
+TEST_CASE("Alt and a letter beyond ASCII opens the menu marked with it") {
+    Russian m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(400, 300, 1);
+    const auto press = [&](KeyPress k) { route_event(tree, snap.get(), k); };
+    press({keys::a, mods::alt, U'ф'});   // the key a Latin keyboard has for A
+    CHECK(tree.popup_owner() == tree.leaf_ids()[0]);
+    press({'2', mods::alt, U'é'});
+    CHECK(tree.popup_owner() == tree.leaf_ids()[2]);
+    press({keys::a, mods::alt});
+    CHECK(tree.popup_owner() == tree.leaf_ids()[1]);
+    press({keys::a, mods::alt, U'ф'});
+    snap = tree.build_snapshot(400, 300, 2);
+    press({keys::j, 0, U'о'});
+    CHECK(tree.popup_owner() == 0);
+    CHECK(m.file.get().chosen == std::optional<std::size_t>{0});
+    CHECK(tree.swallows_text_input());
+    press({keys::s, mods::alt, U'ы'});   // no menu has it
+    CHECK(tree.popup_owner() == 0);
+}
+
+TEST_CASE("a Latin letter still opens its menu on another alphabet's keyboard") {
+    Russian m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(400, 300, 1);
+    m.file.set({.title = "&Файл", .items = {{"&Save"}}});
+    route_event(tree, snap.get(), KeyPress{keys::f, mods::alt, U'а'});   // the Cyrillic а: none has it
+    CHECK(tree.popup_owner() == 0);
+    route_event(tree, snap.get(), KeyPress{keys::a, mods::alt, U'ы'});
+    CHECK(tree.popup_owner() == tree.leaf_ids()[1]);
+}
+
 TEST_CASE("a mnemonic whose key cannot trigger it is not underlined") {
     DrawList dl;
-    menu_detail::draw_label(dl, "&Über", Point{X{0}, Y{0}}, Color::rgba(255, 255, 255), nullptr);
+    menu_detail::draw_label(dl, "&-", Point{X{0}, Y{0}}, Color::rgba(255, 255, 255), nullptr);
     for (auto& c : dl.commands) CHECK_FALSE(std::holds_alternative<Line>(c));
     DrawList ok;
     menu_detail::draw_label(ok, "&File", Point{X{0}, Y{0}}, Color::rgba(255, 255, 255), nullptr);

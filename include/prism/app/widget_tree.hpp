@@ -192,9 +192,9 @@ public:
         }
     }
 
-    // The menu whose title's mnemonic is `key` (Alt+key opens it), if any.
+    // The menu whose title's mnemonic is on the key pressed (Alt+key opens it), if any.
     // Two menus with the same letter: the first in layout order, as in Qt.
-    [[nodiscard]] std::optional<WidgetId> menu_for_key(std::int32_t key) const;
+    [[nodiscard]] std::optional<WidgetId> menu_for_key(const KeyPress& kp) const;
 
     // Frame versions, for input hit-tested against an older frame than the latest (see
     // WindowEvent::shown): routing records the event's frame; a change that moves content

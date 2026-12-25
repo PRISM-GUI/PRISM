@@ -18,7 +18,9 @@ struct MouseButton { Point position; uint8_t button; bool pressed; uint16_t mods
 // The wheel, with SDL's signs: dy > 0 turned away from the user (up), dx > 0 to the right.
 // mods: the keys held as it turned (a browser reports a trackpad pinch as Ctrl+wheel).
 struct MouseScroll { Point position; DX dx; DY dy; uint16_t mods = 0; };
-struct KeyPress    { int32_t key; uint16_t mods; };
+// `character`: the letter on the key of the user's keyboard when it is not ASCII (é, ф); `key` is then the one
+// a Latin keyboard has there, so Ctrl+C copies on a Russian one.
+struct KeyPress    { int32_t key; uint16_t mods; char32_t character = 0; };
 struct KeyRelease  { int32_t key; uint16_t mods; };
 struct TextInput   { std::string text; };
 struct Paste       { std::string text; };   // clipboard contents, read by the backend on Ctrl/Cmd+V

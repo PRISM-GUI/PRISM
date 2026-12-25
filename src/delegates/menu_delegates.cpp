@@ -138,9 +138,10 @@ std::size_t first_selectable(const Items& items) {
     return step(items, 0, +1).value_or(0);
 }
 
-std::optional<std::size_t> item_for_key(const Items& items, std::int32_t key) {
-    for (std::size_t i = 0; i < items.size(); ++i)
-        if (key != 0 && selectable(items[i]) && mnemonic_key(items[i].text) == key) return i;
+std::optional<std::size_t> item_for_key(const Items& items, const KeyPress& kp) {
+    for (const auto letter : mnemonics_of(kp))
+        for (std::size_t i = 0; i < items.size(); ++i)
+            if (letter != 0 && selectable(items[i]) && mnemonic_key(items[i].text) == letter) return i;
     return std::nullopt;
 }
 

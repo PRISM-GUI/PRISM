@@ -53,6 +53,15 @@ inline std::size_t offset(std::string_view s, std::size_t cp) {
     return i;
 }
 
+// The code point starting at byte i of valid UTF-8; 0 at its end.
+inline char32_t code_point(std::string_view s, std::size_t i) {
+    if (i >= s.size()) return 0;
+    const auto first = static_cast<unsigned char>(s[i]);
+    char32_t c = first < 0x80 ? first : first & (first >= 0xF0 ? 0x07u : first >= 0xE0 ? 0x0Fu : 0x1Fu);
+    for (const std::size_t end = next(s, i++); i < end; ++i) c = (c << 6) | (static_cast<unsigned char>(s[i]) & 0x3Fu);
+    return c;
+}
+
 // Valid UTF-8 without NUL bytes: NULs are dropped, invalid or overlong sequences become U+FFFD.
 // For text from outside (the clipboard); SDL's own text input is already valid.
 inline std::string sanitize(std::string_view s) {

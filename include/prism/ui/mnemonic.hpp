@@ -1,5 +1,10 @@
 #pragma once
 
+#include <prism/core/case_fold.hpp>
+#include <prism/core/utf8.hpp>
+#include <prism/input/input_event.hpp>
+
+#include <array>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -30,16 +35,22 @@ inline bool is_mnemonic_key(std::int32_t key) {
     return (key >= 'a' && key <= 'z') || (key >= '0' && key <= '9');
 }
 
-// The key that triggers the label's mnemonic (SDL key codes are lowercase ASCII), or 0.
-// simplify: ASCII letters and digits only; a non-ASCII mnemonic needs the key's character
-// from the backend (SDL_GetKeyFromScancode with the layout), not the raw key code.
+// The letter marked in the label, in lower case, or its digit; 0: none is marked, or a sign no key is known by.
 inline std::int32_t mnemonic_key(std::string_view label) {
-    auto m = parse_mnemonic(label);
+    const auto m = parse_mnemonic(label);
     if (m.underline == std::string::npos) return 0;
-    char c = m.text[m.underline];
-    if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return is_mnemonic_key(c) ? c : 0;
+    const auto c = static_cast<std::int32_t>(core::utf8::code_point(core::fold_case(m.text), m.underline));
+    return c >= 0x80 || is_mnemonic_key(c) ? c : 0;
 }
+
+// What a press may stand for among the marked letters, the likeliest first: the letter on the user's keyboard,
+// then the one a Latin keyboard has there.
+inline std::array<std::int32_t, 2> mnemonics_of(const input::KeyPress& kp) {
+    return {static_cast<std::int32_t>(kp.character), is_mnemonic_key(kp.key) ? kp.key : 0};
+}
+
+// Whether the press types a letter or a digit.
+inline bool types_a_letter(const input::KeyPress& kp) { return kp.character != 0 || is_mnemonic_key(kp.key); }
 
 } // namespace prism::ui::menu_detail
 
