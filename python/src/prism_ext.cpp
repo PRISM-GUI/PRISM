@@ -190,6 +190,21 @@ void bind_app(nb::module_& m) {
         });
     }, "Any thread. Ends the running app, without asking on_close_request: run() returns. "
        "Without a running app, does nothing.");
+    m.def("post", [](nb::callable call) {
+        auto run = [holder = std::make_shared<PyHolder>(std::move(call))] {
+            if (!Py_IsInitialized()) return;
+            nb::gil_scoped_acquire gil;
+            try { holder->obj(); }
+            catch (...) { report_python_callback_error(); }
+        };
+        if (txn_active()) {   // after what the transaction sets, which waits here for its end
+            txn_buffer().queue.emplace_back([run] { (void)try_post_any_thread(run); });
+            return true;
+        }
+        return try_post_any_thread(run) == PostResult::Posted;
+    }, nb::arg("call"),
+       "Any thread. Runs call() on the logic thread, after the values this thread has set; from the logic "
+       "thread, once what runs now is over. False, and nothing runs, when no app does.");
     m.def("shortcut_text", [](const std::string& keys, std::optional<bool> mac) {
         if (keys.empty()) return std::string{};
         const auto s = prism::ui::parse_shortcut(keys);
