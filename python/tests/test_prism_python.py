@@ -5448,6 +5448,22 @@ def test_a_popup_keeps_its_size_and_its_place():
     assert "alone" in prism._texts(page)
 
 
+def test_the_main_button_of_a_popup_has_the_keyboard_when_it_opens():
+    class Ask(prism.Model):
+        ask = prism.popup()
+        place = prism.choice(["here", "there"])
+        start = prism.button("Start")
+
+        def view(self, vb):
+            vb.popup(self.ask, lambda p: (p.widget(self.place), p.widget(self.start, focus_on_open=True)))
+
+    m = Ask()
+    with prism.headless(m, timeout=10) as app:
+        m.ask.open = True
+        app.press_keys(["Enter"])
+        app.wait_until(lambda: m.start.value == 1, 5)
+
+
 def test_a_right_click_in_a_popup_opens_the_popups_menu_not_the_pages():
     class Page(prism.Model):
         behind = prism.label("behind")

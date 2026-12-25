@@ -653,6 +653,14 @@ public:
     // part whose key stays keeps its widgets, their state and the focus. No key twice.
     void each(List<std::string>& keys, std::function<void(ViewBuilder&, const std::string&)> build);
 
+    // What `fn` places: its first widget has the focus when the popup holding it opens.
+    void with_focus_on_open(std::invocable auto&& fn) {
+        auto& parent = current_parent();
+        const auto first = parent.children.size();
+        fn();
+        if (first < parent.children.size()) parent.children[first].focus_on_open = true;
+    }
+
     // Gives the widgets `fn` places (at this level) the drag role `role`: what LeafHandle's
     // drag_source / drop_target set, spelled out, for bindings that build it themselves.
     void with_drag(const DragRole& role, std::invocable auto&& fn) {

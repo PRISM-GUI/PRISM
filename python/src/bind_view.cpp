@@ -21,10 +21,14 @@ void bind_view(nb::module_& m) {
             }, nb::arg("handle"), nb::arg("content"),
              "A popup holding the widgets content(vb) places; built each time it opens.")
         .def("widget", [](ViewBuilder& vb, nb::object h, nb::object enabled, nb::object drag,
-                          nb::object drop, nb::object accepts, nb::object visible) {
-                auto place = [&] {
-                    if (drag.is_none() && drop.is_none()) return py_widget_dispatch(vb, h);
+                          nb::object drop, nb::object accepts, nb::object visible, bool focus_on_open) {
+                auto place_widget = [&] {
+                    if (drag.is_none() && drop.is_none()) return (void) py_widget_dispatch(vb, h);
                     vb.with_drag(py_drag_role(drag, drop, accepts), [&] { py_widget_dispatch(vb, h); });
+                };
+                auto place = [&] {
+                    if (focus_on_open) vb.with_focus_on_open(place_widget);
+                    else place_widget();
                 };
                 auto place_enabled = [&] {
                     if (enabled.is_none()) place();
@@ -34,12 +38,14 @@ void bind_view(nb::module_& m) {
                 else py_visible_if(vb, visible, place_enabled);
             }, nb::arg("handle"), nb::arg("enabled") = nb::none(), nb::arg("drag") = nb::none(),
              nb::arg("drop") = nb::none(), nb::arg("accepts") = nb::none(), nb::arg("visible") = nb::none(),
+             nb::arg("focus_on_open") = false,
              "Add the widget for a bound scalar/shared/derived/slider/checkbox/list handle. "
              "enabled: a bool field, derived bool or checkbox; while false the widget is greyed out "
              "and takes no input. visible: the same kinds; while false the widget is out of the layout "
              "(no space, no input). drag: a callable giving the Python object a drag from this "
              "widget carries (None: nothing to drag). drop: callable(value, x, y) for objects "
-             "dropped here, of type accepts (a type or tuple of types; any object if None).")
+             "dropped here, of type accepts (a type or tuple of types; any object if None). focus_on_open: in a "
+             "popup, this widget has the keyboard when it opens, not the first one: a form's main button.")
         .def("table", [](ViewBuilder& vb, nb::object h, nb::object sort_column, bool descending, bool filter, bool fuzzy,
                         std::optional<std::size_t> stretch) {
                 if (!nb::isinstance<BoundTable>(h)) throw nb::type_error("ViewBuilder.table: needs a prism.table_field() handle");

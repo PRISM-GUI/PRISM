@@ -593,7 +593,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 
 | Call | What it does |
 |---|---|
-| `widget(h, enabled=None, drag=None, drop=None, accepts=None, visible=None)` | Places a handle's widget. `enabled`: a bool field or checkbox that greys it out while false. `visible`: the same kinds; while false the widget takes no space and no input. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
+| `widget(h, enabled=None, drag=None, drop=None, accepts=None, visible=None, focus_on_open=False)` | Places a handle's widget. `focus_on_open`: in a popup, it has the keyboard when the popup opens, not the first widget: a form's main button, so that Enter presses it. `enabled`: a bool field or checkbox that greys it out while false. `visible`: the same kinds; while false the widget takes no space and no input. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
 | `hstack(h1, h2, ...)` or `hstack(fn)` | Side by side. |
 | `vstack(h1, h2, ...)` or `vstack(fn)` | Stacked. |
 | `form(fn)` | A form: a column of `form_row` rows — every label as wide as the widest, so the fields start at the same x. |
