@@ -8,6 +8,7 @@
 
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 using prism::render::FontRole;
@@ -280,4 +281,45 @@ TEST_CASE("the symbols font draws what an application's own fonts lack: the icon
     for (const FontStyle style : {FontStyle{FontRole::Mono}, FontStyle{FontRole::Ui}, FontStyle{FontRole::Mono, true}})
         CHECK(TTF_FontHasGlyph(with.get(style, 14.f), icon));
     CHECK(with.get(FontRole::Mono, 20.f));   // a size change goes through the fallbacks
+}
+
+TEST_CASE("emoji draw from the bundled font, in every face, on the line of the text around") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet fonts;
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    const std::string target = "\xf0\x9f\x8e\xaf", pin = "\xf0\x9f\x93\x8d";
+    for (const prism::render::FontStyle style : {prism::render::FontStyle{FontRole::Ui}, {FontRole::Mono}, {FontRole::Ui, true}}) {
+        const auto a = fonts.rasterize(target, 14.f, style), b = fonts.rasterize(pin, 14.f, style), text = fonts.rasterize("ab", 14.f, style);
+        REQUIRE((a && b && text));
+        CHECK((a->width != b->width || a->rgba != b->rgba));   // two boxes would be the same
+        CHECK(std::abs(a->height - text->height) <= 1);
+    }
+}
+
+TEST_CASE("the system's Chinese, Japanese and Korean fonts are found by name, best first, at most one a language") {
+    const auto folder = std::filesystem::temp_directory_path() / "prism_cjk_fonts";
+    std::filesystem::create_directories(folder / "deep");
+    for (const char* name : {"NotoSansCJK-VF.ttc", "deep/wqy-zenhei.ttc", "deep/NotoSansCJK-Regular.ttc", "malgun.ttf", "Other.ttf"})
+        std::ofstream{folder / name};
+    const auto found = prism::backends::cjk_fonts_in({folder, folder / "nowhere"});
+    REQUIRE(found.size() == 3);
+    CHECK(std::filesystem::path{found[0].path}.filename() == "NotoSansCJK-Regular.ttc");
+    CHECK(found[0].face == 0);
+    CHECK(std::filesystem::path{found[1].path}.filename() == "NotoSansCJK-VF.ttc");
+    CHECK(found[1].face != 0);   // its regular weight
+    std::filesystem::remove_all(folder);
+}
+
+TEST_CASE("Chinese, Japanese and Korean letters draw from the system's fonts, where it has some") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet fonts;
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    REQUIRE(fonts.rasterize("ab", 14.f, {FontRole::Ui, true}));   // a face open before the first such letter has them too
+    const auto a = fonts.rasterize("\xe4\xb8\xad", 14.f, {FontRole::Ui, true}), b = fonts.rasterize("\xe6\x96\x87", 14.f, {FontRole::Ui, true});
+    REQUIRE((a && b));
+    if (prism::backends::cjk_fonts().empty()) {
+        MESSAGE("no such font here");
+        return;
+    }
+    CHECK((a->width != b->width || a->rgba != b->rgba));
 }

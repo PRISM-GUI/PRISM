@@ -31,6 +31,7 @@ float SdlTextMeasurer::width(std::string_view utf8, float size, ui::FontStyle st
     if (auto it = cache_.find(key); it != cache_.end()) return it->second;
 
     TTF_Font* f = font(size, style);
+    if (f) fonts_.make_ready_for(utf8);
     int w = 0, h = 0;
     if (!f || !TTF_GetStringSize(f, utf8.data(), utf8.size(), &w, &h))
         return ui::text_width(nullptr, utf8, size, style);   // not cached: before TTF_Init the fonts open later

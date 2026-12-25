@@ -1,4 +1,5 @@
 #include <prism/backends/sdl_font_set.hpp>
+#include <prism/backends/system_fonts.hpp>
 #include <prism/ui/text_bidi.hpp>
 
 #include <SDL3/SDL.h>
@@ -54,16 +55,46 @@ void SdlFontSet::open_script_fallbacks(const char* beside, float size) {
     }
 }
 
-void SdlFontSet::add_fallback(const char* path, float size) {
-    TTF_Font* f = open_extra(path, size);
+void SdlFontSet::add_fallback(const char* path, float size, int face) {
+    TTF_Font* f = open_extra(path, size, face);
     if (!f) return;
     for (TTF_Font* primary : {ui_, mono_, chosen_})
         if (primary) TTF_AddFallbackFont(primary, f);
+    for (TTF_Font* face_open : styled_)
+        if (face_open) TTF_AddFallbackFont(face_open, f);
     scripts_.push_back(f);
 }
 
-TTF_Font* SdlFontSet::open_extra(const char* path, float size) {
-    TTF_Font* f = TTF_OpenFont(path, size);
+namespace {
+// Kanji, kana, hangul, their punctuation and full-width forms.
+bool is_cjk(Uint32 c) {
+    return (c >= 0x1100 && c < 0x1200) || (c >= 0x2E80 && c < 0xA4D0) || (c >= 0xA960 && c < 0xA980) || (c >= 0xAC00 && c < 0xD800) ||
+           (c >= 0xF900 && c < 0xFB00) || (c >= 0xFE30 && c < 0xFE50) || (c >= 0xFF00 && c < 0xFFF0) || (c >= 0x20000 && c < 0x40000);
+}
+
+bool has_cjk(std::string_view text) {
+    if (std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0xE1; })) return false;
+    const char* at = text.data();
+    std::size_t left = text.size();
+    while (left > 0)
+        if (is_cjk(SDL_StepUTF8(&at, &left))) return true;
+    return false;
+}
+} // namespace
+
+void SdlFontSet::make_ready_for(std::string_view text) {
+    if (cjk_ready_ || !(ui_ || mono_) || !has_cjk(text)) return;
+    cjk_ready_ = true;
+    for (const FontFace& font : cjk_fonts()) add_fallback(font.path.c_str(), size_, font.face);
+}
+
+TTF_Font* SdlFontSet::open_extra(const char* path, float size, int face) {
+    const SDL_PropertiesID how = SDL_CreateProperties();
+    SDL_SetStringProperty(how, TTF_PROP_FONT_CREATE_FILENAME_STRING, path);
+    SDL_SetFloatProperty(how, TTF_PROP_FONT_CREATE_SIZE_FLOAT, size);
+    SDL_SetNumberProperty(how, TTF_PROP_FONT_CREATE_FACE_NUMBER, face);
+    TTF_Font* f = TTF_OpenFontWithProperties(how);
+    SDL_DestroyProperties(how);
     if (!f) return nullptr;
     TTF_SetFontHinting(f, TTF_HINTING_LIGHT_SUBPIXEL);
     extra_.push_back(f);
@@ -80,6 +111,7 @@ void SdlFontSet::close() {
     extra_.clear();
     scripts_.clear();
     styled_.fill(nullptr);
+    cjk_ready_ = false;
 }
 
 TTF_Font* SdlFontSet::get(render::FontStyle style, float px_size) {
@@ -216,6 +248,7 @@ std::optional<render::TextBitmap> SdlFontSet::rasterize_bidi(TTF_Font* font, std
 }
 
 std::optional<render::TextBitmap> SdlFontSet::rasterize(std::string_view text, float px_size, render::FontStyle style) {
+    make_ready_for(text);
     TTF_Font* font = get(style, px_size);
     if (!font || text.empty()) return std::nullopt;
     auto runs = ui::bidi_runs(text);

@@ -20,6 +20,18 @@ std::vector<FontFamily> mono_fonts();
 // The same, of these folders and what is in them.
 std::vector<FontFamily> mono_fonts_in(const std::vector<std::filesystem::path>& folders);
 
+// Where to read letters no bundled font has: a file, and which of its faces.
+struct FontFace {
+    std::string path;
+    int face = 0;
+    bool operator==(const FontFace&) const = default;
+};
+
+// This machine's Chinese, Japanese and Korean fonts, which are too large to bundle; looked for once, by their files' names.
+const std::vector<FontFace>& cjk_fonts();
+// The same, of these folders and what is in them.
+std::vector<FontFace> cjk_fonts_in(const std::vector<std::filesystem::path>& folders);
+
 // Whether the file is a font text can be drawn with.
 bool is_font(const std::string& path);
 

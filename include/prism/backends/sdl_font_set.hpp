@@ -18,8 +18,8 @@ namespace prism::backends {
 // the geometric symbols (password dot, dropdown arrow, check mark) and the Nerd Font icons, which
 // the mono font has. SDL_ttf does not resize fallbacks with their primary, so both fonts always
 // share one size. One instance per thread: a TTF_Font must not be used by two threads.
-// Script fonts found next to the UI font (Noto Sans Hebrew and Arabic, bundled) are fallbacks of
-// both, so right-to-left text draws real letters; they are resized with the others too.
+// Script fonts found next to the UI font (Noto Sans Hebrew and Arabic, Noto Emoji, bundled) are fallbacks of
+// both, so right-to-left text and emoji (in the text's one colour) draw real letters; they are resized with the others too.
 // simplify: a string mixing fonts (e.g. "abc●") baselines each glyph on its own font's ascent,
 // about 1 px apart at UI sizes; PRISM draws its symbols as separate text commands.
 class SdlFontSet {
@@ -43,17 +43,21 @@ public:
     // the regular file drawn bold or slanted by SDL_ttf. It has its regular face's fallbacks.
     TTF_Font* get(render::FontStyle style, float px_size);
 
+    // Before `text` is measured or drawn: the first one with a Chinese, Japanese or Korean letter opens the system's
+    // fonts for them (cjk_fonts()), as further fallbacks.
+    void make_ready_for(std::string_view text);
+
     // `text` in white at `px_size`, coverage in alpha (what a GPU renderer uploads and tints).
     std::optional<render::TextBitmap> rasterize(std::string_view text, float px_size, render::FontStyle style);
 
     // File names of the script fallbacks, looked for in the UI font's folder.
-    static constexpr std::array<const char*, 2> script_font_files{"NotoSansHebrew-Regular.ttf",
-                                                                  "NotoSansArabic-Regular.ttf"};
+    static constexpr std::array<const char*, 3> script_font_files{"NotoSansHebrew-Regular.ttf", "NotoSansArabic-Regular.ttf",
+                                                                  "NotoEmoji-Regular.ttf"};
 
 private:
     void open_script_fallbacks(const char* beside, float size);
-    void add_fallback(const char* path, float size);
-    TTF_Font* open_extra(const char* path, float size);   // a fallback-only font, kept in extra_
+    void add_fallback(const char* path, float size, int face = 0);
+    TTF_Font* open_extra(const char* path, float size, int face = 0);   // a fallback-only font, kept in extra_
     TTF_Font* styled(render::FontStyle style);
     int baseline_shift(TTF_Font* primary, std::string_view run) const;
     std::optional<render::TextBitmap> rasterize_bidi(TTF_Font* font, std::string_view text,
@@ -64,10 +68,11 @@ private:
     std::vector<TTF_Font*> extra_;   // fallbacks only: a copy of the UI font, the script fonts
     TTF_Font* chosen_ = nullptr;       // in extra_: the user's mono font
     TTF_Font* ui_copy_ = nullptr;      // in extra_: the UI font again, without fallbacks of its own
-    std::vector<TTF_Font*> scripts_;   // in extra_: Hebrew, Arabic, then the symbols
+    std::vector<TTF_Font*> scripts_;   // in extra_: Hebrew, Arabic, emoji, the symbols, then the system's
     std::array<TTF_Font*, 16> styled_{};   // in extra_: bold and italic faces, by FontStyle::key()
     std::string ui_path_, mono_path_, chosen_path_;
     float size_ = 0.f;
+    bool cjk_ready_ = false;
 };
 
 } // namespace prism::backends
