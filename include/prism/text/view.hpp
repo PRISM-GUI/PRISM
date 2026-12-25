@@ -127,6 +127,11 @@ public:
     // Geometry, in the view's coordinates ((0, 0) is its corner). Each lays out what it needs.
     [[nodiscard]] Position hit(core::Point p);                      // the position nearest a point
     [[nodiscard]] bool in_gutter(core::Point p) const { return gutter_ > 0.f && p.x.raw() < options_.padding + gutter_; }
+    // Of the gutter, the column of Document::set_margin_texts; and the text of the line under p there, when it has one.
+    [[nodiscard]] bool in_margin(core::Point p) const { return in_gutter(p) && p.x.raw() < options_.padding + margin_; }
+    [[nodiscard]] const MarginText* margin_text_under(core::Point p);
+    // What the pointer resting on block i's margin text shows: its tooltip, or a text that is cut in full.
+    [[nodiscard]] std::string margin_tip(std::size_t i) const;
     [[nodiscard]] bool below_text(core::Point p) const { return p.y.raw() - options_.padding + scroll.raw() >= content_h.raw(); }
     [[nodiscard]] core::Rect caret_rect(Position p);
     // For a view as tall as its text: the height to give it, and whether it is another one since asked.
@@ -225,6 +230,7 @@ private:
     std::size_t valid_ = 0;
     std::size_t edit_end_ = 0;
     float gutter_ = 0.f;
+    float margin_ = 0.f;      // of the gutter, the column of margin texts
     float triangles_ = 0.f;   // of the gutter, the column of the sections' triangles
     float widest_ = 0.f;   // the widest line laid out (no wrapping): how far scroll_x goes
     float minimap_left_ = 0.f;
@@ -332,6 +338,9 @@ private:
     void draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                     const ui::Theme& theme, float dx) const;
     void draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
+    float margin_text_size() const { return 0.85f * style_.size; }
+    // The margin texts of the blocks drawn, each once: beside its first line in sight.
+    void draw_margin_texts(render::DrawList& dl, const std::vector<std::pair<std::size_t, float>>& drawn, const ui::Theme& theme);
     // A section's triangle: in its column of the gutter, else after its first line.
     void draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const;
     [[nodiscard]] float text_end(const BlockLayout& l) const;   // of its last line, from its left

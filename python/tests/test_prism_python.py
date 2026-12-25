@@ -7840,6 +7840,28 @@ def test_line_coverage_is_set_and_read_back():
         app.wait_until(lambda: m.doc.line_coverage == [(0, False), (2, True)], 5)
 
 
+def test_margin_texts_are_shown_follow_edits_and_tell_a_press():
+    class Editor(prism.Model):
+        doc = prism.document("a\nb\nc")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m, pressed = Editor(), []
+    m.doc.set_margin_click(pressed.append)
+    m.doc.set_margin_texts([(0, 2, "Ann, today", "fix: a bug"), (2, 1, "Bo, 2024")])
+    prism._click(m, "Bo, 2024")
+    assert pressed == [2]
+    m.doc.replace((0, 0), (0, 0), "new\n")
+    assert m.doc.margin_texts == [(1, 2, "Ann, today", "fix: a bug"), (3, 1, "Bo, 2024", "")]
+    m.doc.set_margin_texts([])
+    assert m.doc.margin_texts == []
+    with pytest.raises(ValueError):
+        m.doc.set_margin_texts([(0, 1, "x")], limit=0)
+    with pytest.raises(TypeError):
+        m.doc.set_margin_texts([(0, "x")])
+
+
 def test_what_is_sent_before_the_app_starts_is_delivered():
     class Early(prism.Model):
         events = prism.channel(0)

@@ -194,6 +194,15 @@ struct GutterMark {
     bool operator==(const GutterMark&) const = default;
 };
 
+// A short text in a column left of the line numbers, for blocks [first, first + count): who wrote them and when.
+// Drawn once for neighbours that say the same. `tooltip`: shown when the pointer rests on it.
+struct MarginText {
+    std::size_t first = 0, count = 1;
+    std::string text{};
+    std::string tooltip{};
+    bool operator==(const MarginText&) const = default;
+};
+
 // A short text drawn after the end of a block's line: an inline value while a debugger is paused.
 // Not part of the document. `muted` is the note colour of the theme; the other tones are the
 // colours of a toned list row.
@@ -543,6 +552,16 @@ public:
     [[nodiscard]] const std::vector<GutterMark>& gutter_marks() const { return gutter_marks_; }
     void set_paused_line(std::optional<std::size_t> block);
     [[nodiscard]] std::optional<std::size_t> paused_line() const { return paused_line_; }
+    // The column of texts left of the line numbers, as wide as the longest text and `limit` characters at most: a longer
+    // one ends with an ellipsis. None: no column. They follow edits as breakpoints do; a new line has none. Where two
+    // overlap, the one that begins later goes on.
+    void set_margin_texts(std::vector<MarginText> texts, int limit = 30);
+    [[nodiscard]] const std::vector<MarginText>& margin_texts() const { return margin_texts_; }   // by block, apart
+    [[nodiscard]] const MarginText* margin_text_at(std::size_t block) const;
+    [[nodiscard]] int margin_columns() const { return margin_texts_.empty() ? 0 : margin_columns_; }   // its width in characters
+    // A press on a block's margin text; it moves no caret. The press never reaches the gutter click.
+    void set_margin_click(GutterClick fn) { margin_click_ = std::move(fn); }
+    [[nodiscard]] const GutterClick& margin_click() const { return margin_click_; }
     // Fires when an edit moved or dropped a breakpoint (not for set_gutter_marks), with the marks now.
     core::SenderHub<const std::vector<GutterMark>&>& on_gutter_marks_edited() { return gutter_marks_edited_; }
     core::SenderHub<std::size_t>& on_paused_reveal() { return paused_reveal_; }
@@ -658,6 +677,9 @@ private:
     std::vector<LineCoverage> line_coverage_;
     std::vector<GutterMark> gutter_marks_;
     std::optional<std::size_t> paused_line_;
+    std::vector<MarginText> margin_texts_;
+    int margin_columns_ = 0;
+    GutterClick margin_click_{};
     std::vector<LineNote> line_notes_;
     std::vector<PhantomLine> phantom_lines_;
     std::vector<Fold> folds_;   // by block, apart: those given and those of closed sections

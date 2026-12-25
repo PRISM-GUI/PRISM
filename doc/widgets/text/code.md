@@ -193,6 +193,26 @@ doc.set_line_coverage({{.block = 3, .covered = true}, {.block = 4, .covered = fa
 Edits move them with their lines, and an edited line loses its own. The colours are the theme's
 `line_added` and `line_deleted`. From Python: `doc.set_line_coverage(covered=[3], missed=[4])`.
 
+## Who wrote each line
+
+`set_margin_texts` adds a column of short, muted texts left of the line numbers, as `git blame` in other
+editors. Each is for a range of lines. Neighbours that say the same show it once, at the first of their lines in sight.
+
+```cpp
+doc.set_margin_texts({{.first = 0, .count = 12, .text = "Ann, 3 days ago", .tooltip = "fix: the empty file"},
+                      {.first = 12, .count = 1, .text = "Bo, May 2025"}});
+doc.set_margin_click([&](const text::Document&, std::size_t block) { show_commit_of(block); });
+```
+
+```python
+doc.set_margin_texts([(0, 12, "Ann, 3 days ago", "fix: the empty file"), (12, 1, "Bo, May 2025")])
+doc.set_margin_click(lambda block: show_commit_of(block))
+doc.set_margin_texts([])   # no column
+```
+
+The column is as wide as the longest text, 30 characters at most (`limit`); a longer one ends with "…", and the
+pointer resting on it shows it whole when it has no tooltip. Edits move them with their lines, and a new line has none.
+
 ## A preview beside the editor
 
 `vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text

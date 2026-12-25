@@ -602,6 +602,14 @@ bool Editor::right_press(core::Point at) {
     return true;
 }
 
+// The column of margin texts is no place for a caret or a breakpoint, whoever listens.
+bool Editor::margin_press(const input::MouseButton& b) {
+    if (!view.in_margin(b.position)) return false;
+    const GutterClick click = doc_.margin_click();   // a copy: the callback may replace itself
+    if (click && b.clicks <= 1 && view.margin_text_under(b.position)) click(doc_, view.hit(b.position).block);
+    return true;
+}
+
 bool Editor::mouse_button(const input::MouseButton& b) {
     if (b.button == input::buttons::right && b.pressed) return right_press(b.position);
     if (b.button != input::buttons::left) return false;
@@ -637,6 +645,7 @@ bool Editor::mouse_button(const input::MouseButton& b) {
             }
             return true;
         }
+    if (margin_press(b)) return true;
     if (doc_.gutter_click() && view.in_gutter(b.position)) {   // a debugger's toggle: no caret, no selection
         if (b.clicks <= 1 && !view.below_text(b.position)) {
             const GutterClick click = doc_.gutter_click();   // a copy: the callback may replace itself
@@ -982,6 +991,7 @@ bool Editor::mouse_move(const input::MouseMove& m) {
     over_bar_ = find_ && !dragging && find_rect_.contains(m.position);
     if (over_bar_) return find_hover(m.position);
     over_link_ = link_at(m.position).has_value();
+    over_margin_ = !dragging && doc_.margin_click() && view.margin_text_under(m.position);
     const bool underline_changed = underline_address(m);
     if (held && link_press_ && drag_link(m.position)) return false;
     if (held && dragging_map_) {
@@ -1003,12 +1013,12 @@ bool Editor::mouse_move(const input::MouseMove& m) {
 // The pointer rests on a new position: its old hover goes, and the source is asked once it stays
 // still. The same position again: nothing changes, so the rest goes on.
 bool Editor::hover_moved(core::Point pointer) {
-    const bool gutter = view.in_gutter(pointer);
+    const HoverPlace place = place_of(pointer);
     Position at = view.hit(pointer);
-    if (gutter) at.byte = 0;
-    if (hover_at_ == at && hover_gutter_ == gutter) return false;
+    if (place != HoverPlace::text) at.byte = 0;
+    if (hover_at_ == at && hover_place_ == place) return false;
     hover_at_ = at;
-    hover_gutter_ = gutter;
+    hover_place_ = place;
     hover_part_.reset();
     hover_rest(pointer);
     return true;
@@ -1054,6 +1064,19 @@ std::string Editor::ask_gutter_hover() const {
     return source ? source(doc_, hover_at_->block) : std::string{};
 }
 
+Editor::HoverPlace Editor::place_of(core::Point p) const {
+    return view.in_margin(p) ? HoverPlace::margin : view.in_gutter(p) ? HoverPlace::gutter : HoverPlace::text;
+}
+
+std::string Editor::ask_hover() const {
+    switch (hover_place_) {
+    case HoverPlace::margin: return view.margin_tip(hover_at_->block);
+    case HoverPlace::gutter: return ask_gutter_hover();
+    case HoverPlace::text: break;
+    }
+    return ask_text_hover();
+}
+
 void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
     if (hover_part_) {
         if (hover_text_.empty() && now >= hover_due_) hover_text_ = find_tip(*hover_part_);
@@ -1061,10 +1084,10 @@ void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
     }
     if (!hover_at_ || hover_asked_ == hover_at_ || now < hover_due_) return;
     hover_asked_ = hover_at_;
-    hover_text_ = hover_gutter_ ? ask_gutter_hover() : ask_text_hover();
+    hover_text_ = ask_hover();
     hover_card_.reset();
-    const HoverFormat& format = hover_gutter_ ? doc_.gutter_hover_format() : doc_.hover_format();
-    if (format && !hover_text_.empty()) hover_card_ = std::make_unique<HoverCard>(format, hover_text_);
+    const HoverFormat& format = hover_place_ == HoverPlace::gutter ? doc_.gutter_hover_format() : doc_.hover_format();
+    if (format && !hover_text_.empty() && hover_place_ != HoverPlace::margin) hover_card_ = std::make_unique<HoverCard>(format, hover_text_);
 }
 
 Editor::HoverCard::HoverCard(const HoverFormat& format, std::string_view text)

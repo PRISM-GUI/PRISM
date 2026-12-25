@@ -1716,3 +1716,102 @@ TEST_CASE("the wheel scrolls a hover card longer than it shows; a short one leav
     ed.draw_hover(dl, window, theme);
     CHECK_FALSE(ed.hover_scrolls());
 }
+
+namespace {
+const EditorOptions numbered{.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}};
+
+std::vector<std::string> texts_starting(const render::DrawList& dl, std::string_view with) {
+    std::vector<std::string> out;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text.starts_with(with)) out.push_back(t->text);
+    return out;
+}
+render::DrawList drawn(View& view) {
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    return dl;
+}
+} // namespace
+
+TEST_CASE("margin texts: a column as wide as the longest, left of the numbers; neighbours saying the same show it once") {
+    Document doc{"a\nb\nc\nd"};
+    Editor ed{doc, numbered};
+    const float plain = (drawn(ed.view), ed.view.caret_rect({0, 0}).origin.x.raw());
+    CHECK(doc.margin_columns() == 0);
+
+    doc.set_margin_texts({{0, 2, "@Ann"}, {2, 1, "@Ann"}, {3, 1, "@Robert"}});
+    const auto dl = drawn(ed.view);
+    CHECK(texts_starting(dl, "@") == std::vector<std::string>{"@Ann", "@Robert"});
+    CHECK(text_cmd(dl, "@Ann")->color == theme.text_muted);
+    CHECK(ed.view.caret_rect({0, 0}).origin.x.raw() == doctest::Approx(plain + 8.5f * 10.f));
+    CHECK(text_cmd(dl, "1")->origin.x.raw() >= 7 * 10.f);
+
+    doc.set_margin_texts({});
+    CHECK(texts_starting(drawn(ed.view), "@").empty());
+    CHECK(ed.view.caret_rect({0, 0}).origin.x.raw() == doctest::Approx(plain));
+}
+
+TEST_CASE("a margin text past the limit ends with an ellipsis, and its tip says it whole") {
+    Document doc{"a\nb"};
+    Editor ed{doc, numbered};
+    doc.set_margin_texts({{0, 1, "@élodie, today"}, {1, 1, "@Bo", "fix: a bug"}}, 6);
+    CHECK(doc.margin_columns() == 6);
+    CHECK(texts_starting(drawn(ed.view), "@") == std::vector<std::string>{"@élod\u2026", "@Bo"});
+    CHECK(ed.view.margin_tip(0) == "@élodie, today");
+    CHECK(ed.view.margin_tip(1) == "fix: a bug");
+}
+
+TEST_CASE("margin texts follow edits: a new line has none, a removed one takes its own along") {
+    using Texts = std::vector<MarginText>;
+    Document doc{"a\nb\nc\nd"};
+    doc.set_margin_texts({{0, 3, "@Ann"}, {3, 1, "@Bo"}});
+    int repaints = 0;
+    auto conn = doc.on_marks_change().connect([&] { ++repaints; });
+    doc.insert({1, 1}, "!");   // the line stays its author's
+    CHECK(doc.margin_texts() == Texts{{0, 3, "@Ann"}, {3, 1, "@Bo"}});
+    CHECK(repaints == 0);
+    doc.insert({1, 2}, "\nnew");
+    CHECK(doc.margin_texts() == Texts{{0, 2, "@Ann"}, {3, 1, "@Ann"}, {4, 1, "@Bo"}});
+    CHECK(repaints == 1);
+    doc.erase({{1, 0}, {2, 3}});
+    CHECK(doc.margin_text_at(0)->text == "@Ann");
+    doc.erase({{0, 0}, {3, 0}});
+    CHECK(doc.margin_texts() == Texts{{0, 1, "@Bo"}});
+}
+
+TEST_CASE("a margin text whose first lines are scrolled away shows at the first line in sight") {
+    Document doc{many_lines(100)};
+    Editor ed{doc, numbered};
+    doc.set_margin_texts({{0, 50, "@Ann"}, {50, 50, "@Bo"}});
+    (void)drawn(ed.view);
+    ed.view.scroll = core::DY{40.5f * 21.f};
+    const auto dl = drawn(ed.view);
+    CHECK(texts_starting(dl, "@") == std::vector<std::string>{"@Ann", "@Bo"});
+    CHECK(text_cmd(dl, "@Ann")->origin.y.raw() == 0.f);   // whole, on a line half out of sight
+}
+
+TEST_CASE("a press on a margin text tells the app its line; it moves no caret and toggles no breakpoint") {
+    Document doc{"a\nb\nc"};
+    std::vector<std::size_t> margin, gutter;
+    doc.set_gutter_click([&](const Document&, std::size_t block) { gutter.push_back(block); });
+    Editor ed{doc, numbered};
+    doc.set_margin_texts({{0, 2, "@Ann", "commit 1"}});
+    (void)drawn(ed.view);
+    const auto press = [&](float x, int line) {
+        return ed.handle(input::MouseButton{core::Point{core::X{x}, core::Y{21.f * static_cast<float>(line) + 5.f}}, input::buttons::left, true}, nullptr);
+    };
+    CHECK(press(5.f, 1));   // nobody listens
+    doc.set_margin_click([&](const Document&, std::size_t block) { margin.push_back(block); });
+    CHECK(press(5.f, 1));
+    CHECK(press(5.f, 2));   // a line without one
+    CHECK(margin == std::vector<std::size_t>{1});
+    CHECK(gutter.empty());
+    CHECK(press(70.f, 1));
+    CHECK(gutter == std::vector<std::size_t>{1});
+    CHECK(ed.caret() == Position{0, 0});
+
+    (void)ed.handle(input::MouseMove{core::Point{core::X{5.f}, core::Y{26.f}}, 0}, nullptr);
+    CHECK(ed.cursor() == ui::CursorShape::Pointer);
+    ed.hover_tick(*ed.hover_wake());
+    CHECK(ed.hover_text() == "commit 1");
+}

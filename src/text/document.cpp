@@ -21,6 +21,16 @@ std::vector<std::string_view> split_lines(std::string_view text) {
     return lines;
 }
 
+// The columns a text takes, roughly: a character past the alphabets (CJK, emoji) counts for two.
+int characters(std::string_view text) {
+    int n = 0;
+    for (const char c : text) {
+        const auto byte = static_cast<unsigned char>(c);
+        if ((byte & 0xC0) != 0x80) n += byte >= 0xE2 ? 2 : 1;
+    }
+    return n;
+}
+
 // `n` bytes inserted at `at`: spans after it move, a span around it grows, and a span ending
 // right there grows only if its style does.
 void spans_after_insert(std::vector<Span>& spans, std::size_t at, std::size_t n) {
@@ -165,6 +175,48 @@ std::vector<PhantomLine> shifted_phantom_lines(std::vector<PhantomLine> phantoms
     return phantoms;
 }
 
+// Those that touch and say the same are one, so that a file edited all day keeps few.
+void add_margin_text(std::vector<MarginText>& out, MarginText t) {
+    if (t.count == 0) return;
+    if (!out.empty() && out.back().first + out.back().count == t.first && out.back().text == t.text && out.back().tooltip == t.tooltip)
+        out.back().count += t.count;
+    else
+        out.push_back(std::move(t));
+}
+
+// Apart and by block: where two overlap, the one that begins later goes on.
+std::vector<MarginText> margin_texts_apart(std::vector<MarginText> texts) {
+    std::ranges::stable_sort(texts, {}, &MarginText::first);
+    for (std::size_t i = 0; i + 1 < texts.size(); ++i)
+        texts[i].count = std::min(texts[i].count, texts[i + 1].first - texts[i].first);
+    std::vector<MarginText> out;
+    for (MarginText& t : texts) add_margin_text(out, std::move(t));
+    return out;
+}
+
+std::vector<MarginText> shifted_margin_texts(std::vector<MarginText> texts, std::size_t first, std::size_t removed,
+                                             std::size_t inserted, std::size_t survivor) {
+    if (removed == inserted) return texts;
+    std::vector<MarginText> out;
+    const std::size_t past = first + removed;
+    for (MarginText& t : texts) {
+        const std::size_t end = t.first + t.count;
+        if (end <= first) {
+            add_margin_text(out, std::move(t));
+        } else if (t.first >= past) {
+            t.first = t.first - removed + inserted;
+            add_margin_text(out, std::move(t));
+        } else {
+            const auto part = [&](std::size_t from, std::size_t count) { add_margin_text(out, {from, count, t.text, t.tooltip}); };
+            if (t.first < first) part(t.first, first - t.first);
+            for (std::size_t b = std::max(t.first, first); b < std::min(end, past); ++b)
+                if (const auto to = shifted_block(b, first, removed, inserted, survivor)) part(*to, 1);
+            if (end > past) part(first + inserted, end - past);
+        }
+    }
+    return out;
+}
+
 std::vector<Section> closed_as(std::vector<Section> sections, const std::vector<Section>& before) {
     for (Section& s : sections) {
         const auto same = std::ranges::lower_bound(before, s.head, {}, &Section::head);
@@ -244,8 +296,10 @@ void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::si
     auto coverage = shifted_coverage(line_coverage_, first, removed, inserted);
     const bool coverage_moved = coverage != line_coverage_;
     line_coverage_ = std::move(coverage);
+    const bool margin_moved = !margin_texts_.empty() && removed != inserted;
+    margin_texts_ = shifted_margin_texts(std::move(margin_texts_), first, removed, inserted, survivor);
     if (!gutter_moved && paused == paused_line_) {
-        if (phantoms_moved || coverage_moved || lit_moved) marks_changed_.emit();
+        if (phantoms_moved || coverage_moved || lit_moved || margin_moved) marks_changed_.emit();
         return;
     }
     gutter_marks_ = std::move(gutter);
@@ -847,6 +901,24 @@ void Document::set_gutter_marks(std::vector<GutterMark> marks) {
     marks_changed_.emit();
 }
 
+void Document::set_margin_texts(std::vector<MarginText> texts, int limit) {
+    auto apart = margin_texts_apart(std::move(texts));
+    int columns = 0;
+    for (const MarginText& t : apart) columns = std::max(columns, characters(t.text));
+    columns = std::min(columns, std::max(1, limit));
+    if (apart == margin_texts_ && columns == margin_columns_) return;
+    margin_texts_ = std::move(apart);
+    margin_columns_ = columns;
+    marks_changed_.emit();
+}
+
+const MarginText* Document::margin_text_at(std::size_t block) const {
+    const auto after = std::ranges::upper_bound(margin_texts_, block, {}, &MarginText::first);
+    if (after == margin_texts_.begin()) return nullptr;
+    const MarginText& t = *std::prev(after);
+    return block < t.first + t.count ? &t : nullptr;
+}
+
 void Document::set_line_notes(std::vector<LineNote> notes) {
     if (notes == line_notes_) return;
     line_notes_ = std::move(notes);
@@ -1030,16 +1102,6 @@ void Document::set_line_changes(std::vector<LineChange> changes, bool tint) {
 }
 
 namespace {
-// The columns a text takes, roughly: a character past the alphabets (CJK, emoji) counts for two.
-int characters(std::string_view text) {
-    int n = 0;
-    for (const char c : text) {
-        const auto byte = static_cast<unsigned char>(c);
-        if ((byte & 0xC0) != 0x80) n += byte >= 0xE2 ? 2 : 1;
-    }
-    return n;
-}
-
 // Lets each cell of `row` be the widest of its column.
 void widen(std::vector<Column>& columns, const Block& b) {
     const std::string_view row = b.text;

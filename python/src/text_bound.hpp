@@ -35,6 +35,7 @@ struct SlotDocument : SlotBase {
     nb::object hover = nb::none();
     nb::object gutter_hover = nb::none();
     nb::object gutter_click = nb::none();
+    nb::object margin_click = nb::none();
     nb::object link_click = nb::none();
     nb::object phantom_click = nb::none();
     nb::object key_handler = nb::none();
@@ -45,6 +46,7 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_click.ptr()) visit(o, arg);
+        if (PyObject* o = margin_click.ptr()) visit(o, arg);
         if (PyObject* o = link_click.ptr()) visit(o, arg);
         if (PyObject* o = phantom_click.ptr()) visit(o, arg);
         if (PyObject* o = key_handler.ptr()) visit(o, arg);
@@ -54,6 +56,7 @@ struct SlotDocument : SlotBase {
         hover = nb::none();
         gutter_hover = nb::none();
         gutter_click = nb::none();
+        margin_click = nb::none();
         link_click = nb::none();
         phantom_click = nb::none();
         key_handler = nb::none();
@@ -63,6 +66,7 @@ struct SlotDocument : SlotBase {
         release_py_object_guarded(hover);
         release_py_object_guarded(gutter_hover);
         release_py_object_guarded(gutter_click);
+        release_py_object_guarded(margin_click);
         release_py_object_guarded(link_click);
         release_py_object_guarded(phantom_click);
         release_py_object_guarded(key_handler);
@@ -113,6 +117,14 @@ inline std::vector<prism::text::LineChange> line_changes_from(const std::vector<
         out.push_back({first, count, static_cast<prism::text::LineChangeKind>(at - line_change_kinds.begin())});
     }
     return out;
+}
+
+using PyMarginText = std::tuple<std::size_t, std::size_t, std::string, std::string>;   // first, count, text, tooltip
+
+inline prism::text::MarginText margin_text_from(const nb::tuple& t) {
+    if (t.size() != 3 && t.size() != 4) throw nb::type_error("a margin text is (first, count, text) or (first, count, text, tooltip)");
+    return {nb::cast<std::size_t>(t[0]), nb::cast<std::size_t>(t[1]), nb::cast<std::string>(t[2]),
+            t.size() == 4 ? nb::cast<std::string>(t[3]) : std::string{}};
 }
 
 inline std::vector<prism::text::Mark> marks_from(const std::vector<PyMark>& marks) {
@@ -187,13 +199,14 @@ inline prism::text::GutterHoverSource python_gutter_hover(SlotDocument* slot) {
     };
 }
 
-inline prism::text::GutterClick python_gutter_click(SlotDocument* slot) {
-    return [slot](const prism::text::Document&, std::size_t block) {
+// A press on a line's number or its margin text: `fn` is the member that holds which.
+inline prism::text::GutterClick python_line_click(SlotDocument* slot, nb::object SlotDocument::* fn) {
+    return [slot, fn](const prism::text::Document&, std::size_t block) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        if (slot->gutter_click.is_none()) return;
+        if ((slot->*fn).is_none()) return;
         try {
-            slot->gutter_click(block);
+            (slot->*fn)(block);
         } catch (...) {
             report_python_callback_error();
         }
@@ -866,7 +879,30 @@ struct BoundDocument {
         auto* slot = dynamic_cast<SlotDocument*>(owner.get());
         if (!slot) throw nb::value_error("set_gutter_click(): document handle is not bound to a Model");
         slot->gutter_click = fn;
-        list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_gutter_click(slot)); });
+        list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_line_click(slot, &SlotDocument::gutter_click)); });
+    }
+    // Any thread: posted.
+    void set_margin_texts(const std::vector<nb::tuple>& texts, int limit) {
+        if (limit < 1) throw nb::value_error("Document.set_margin_texts: limit is at least 1");
+        auto* d = &bound();
+        std::vector<prism::text::MarginText> converted;
+        for (const auto& t : texts) converted.push_back(margin_text_from(t));
+        list_op_dispatch(owner, [d, converted = std::move(converted), limit] { d->set_margin_texts(converted, limit); });
+    }
+    std::vector<PyMarginText> margin_texts() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyMarginText>>([d] {
+            std::vector<PyMarginText> out;
+            for (const auto& t : d->margin_texts()) out.emplace_back(t.first, t.count, t.text, t.tooltip);
+            return out;
+        });
+    }
+    void set_margin_click(nb::callable fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_margin_click(): document handle is not bound to a Model");
+        slot->margin_click = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_margin_click(python_line_click(slot, &SlotDocument::margin_click)); });
     }
     void set_link_click(nb::callable fn) {
         auto* d = &bound();

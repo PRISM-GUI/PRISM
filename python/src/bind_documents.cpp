@@ -237,6 +237,17 @@ void bind_plot(nb::module_& m) {
              "Call fn(block) when a line's number gutter is pressed (code_editor with line numbers): "
              "toggle a breakpoint. The press moves no caret and selects nothing. Logic thread, like "
              "set_hover().")
+        .def("set_margin_texts", &BoundDocument::set_margin_texts, nb::arg("texts"), nb::arg("limit") = 30,
+             "Short muted texts in a column left of the line numbers (code_editor), who wrote the lines and when: "
+             "[(first, count, text)] or [(first, count, text, tooltip)] for lines first to first + count - 1. Neighbours "
+             "that say the same show it once. The column is as wide as the longest text, *limit* characters at most: a "
+             "longer one ends with an ellipsis, and its tooltip says it whole. Edits move them; a new line has none. Each "
+             "call replaces all of them, [] takes the column away. Any thread: posted.")
+        .def_prop_ro("margin_texts", &BoundDocument::margin_texts,
+                     "The margin texts now: [(first, count, text, tooltip)], after edits moved them. A read.")
+        .def("set_margin_click", &BoundDocument::set_margin_click, nb::arg("fn"),
+             "Call fn(block) when a line's margin text is pressed; the press moves no caret. Logic thread, like "
+             "set_gutter_click().")
         .def("set_link_click", &BoundDocument::set_link_click, nb::arg("fn"),
              "Call fn(target) when a link in the text is clicked (a log_view's links, or any "
              "document with link spans): a press and release without moving. The click moves no "

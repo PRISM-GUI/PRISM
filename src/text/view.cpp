@@ -399,12 +399,14 @@ const BlockLayout& View::layout(std::size_t i) {
 void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     moves_at_.reset();
     const float pad = options_.padding;
-    gutter_ = triangles_ = 0.f;
+    gutter_ = triangles_ = margin_ = 0.f;
     if (options_.line_numbers) {
         const float digit = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
         // the numbers, then three characters' room: before the divider, the divider, after it
         triangles_ = doc_.sections().empty() ? 0.f : 1.25f * digit;
-        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit + triangles_;
+        if (const int columns = doc_.margin_columns())   // the texts, and a character and a half before the numbers
+            margin_ = (static_cast<float>(columns) + 1.5f) * ui::text_width(theme.measurer, "0", margin_text_size(), render::FontRole::Mono);
+        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit + triangles_ + margin_;
     }
     const float map = options_.minimap ? minimap_width : 0.f;
     minimap_left_ = size.w.raw() - pad - map + minimap_margin;
@@ -480,13 +482,15 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
         y += l.height;
     }
     if (!style_.wrap) dl.clip_pop();
-    if (options_.line_numbers)
+    if (options_.line_numbers) {
         for (const auto& [k, top] : drawn) {
             draw_number(dl, k, layout(k), top, theme);
             draw_line_changes(dl, k, layout(k), top, theme);
         }
-    else
+        draw_margin_texts(dl, drawn, theme);
+    } else {
         for (const auto& [k, top] : drawn) draw_triangle(dl, k, layout(k), top, theme);
+    }
     if (marks && marks->caret_shown && marks->caret.block < doc_.size()) {
         const std::size_t in_composition = composed(marks->caret.block) ? std::min(marks->preedit_caret, marks->preedit.size()) : 0;
         const Rect r = rect_of(marks->caret.block, shown_byte(marks->caret) + in_composition);
@@ -534,12 +538,54 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     const render::Color plain = caret_here ? theme.text : theme.text_muted;
     const render::Color color = !coverage ? plain : coverage->covered ? theme.line_added : theme.line_deleted;
     if (coverage && !coverage->covered)
-        dl.filled_rect(Rect{Point{X{options_.padding}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, color);
+        dl.filled_rect(Rect{Point{X{options_.padding + margin_}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, color);
     dl.text(number, Point{X{left - 1.75f * digit - triangles_ - w}, Y{top + l.lines.front().y}}, style_.size,
             color, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
     draw_gutter_marks(dl, i, l, top, theme);
     draw_triangle(dl, i, l, top, theme);
+}
+
+namespace {
+// `text` within `columns` characters, the last one an ellipsis when it is longer.
+std::string cut_to(const std::string& text, int columns) {
+    const auto most = static_cast<std::size_t>(columns);
+    if (core::utf8::count(text) <= most) return text;
+    return text.substr(0, core::utf8::offset(text, most - 1)) + "\u2026";
+}
+} // namespace
+
+// Those of a run whose first lines are scrolled away stay at the top, as long as the run goes on.
+void View::draw_margin_texts(render::DrawList& dl, const std::vector<std::pair<std::size_t, float>>& drawn, const ui::Theme& theme) {
+    if (margin_ <= 0.f) return;
+    const float size = margin_text_size();
+    const render::FontStyle font{render::FontRole::Mono};
+    const float text_h = ui::line_height(style_.measurer, size, font);
+    dl.clip_push(Point{X{options_.padding}, Y{0}}, Size{Width{margin_}, Height{viewport_h.raw() + 2.f * options_.padding}});
+    const std::string* above = nullptr;
+    for (const auto& [i, top] : drawn) {
+        const MarginText* t = doc_.margin_text_at(i);
+        if (t && (!above || *above != t->text)) {
+            const Line& line = layout(i).lines.front();
+            const float wanted = top + line.y + line.height - text_h;   // on the line of the text beside it
+            const MarginText* next = doc_.margin_text_at(i + 1);
+            const bool goes_on = next && next->text == t->text;
+            const float y = goes_on ? std::max(wanted, options_.padding) : wanted;
+            dl.text(cut_to(t->text, doc_.margin_columns()), Point{X{0}, Y{y}}, size, theme.text_muted, 0.f, render::TextAnchor::TopLeft, font);
+        }
+        above = t ? &t->text : nullptr;
+    }
+    dl.clip_pop();
+}
+
+const MarginText* View::margin_text_under(Point p) {
+    return in_margin(p) && !below_text(p) ? doc_.margin_text_at(hit(p).block) : nullptr;
+}
+
+std::string View::margin_tip(std::size_t i) const {
+    const MarginText* t = doc_.margin_text_at(i);
+    if (!t) return {};
+    return t->tooltip.empty() && cut_to(t->text, doc_.margin_columns()) != t->text ? t->text : t->tooltip;
 }
 
 void View::draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const {
@@ -610,7 +656,7 @@ void draw_breakpoint(render::DrawList& dl, Point dot, float radius, GutterMarkKi
 void View::draw_bookmark(render::DrawList& dl, const BlockLayout& l, float top, const ui::Theme& theme) const {
     const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
     const float half = std::max(2.f, std::round(0.35f * digit)), height = std::round(1.1f * digit);
-    const float x = std::round(options_.padding + 3.f), y = std::round(top + l.lines.front().y + 0.5f * l.lines.front().height - 0.5f * (height + half));
+    const float x = std::round(options_.padding + margin_ + 3.f), y = std::round(top + l.lines.front().y + 0.5f * l.lines.front().height - 0.5f * (height + half));
     const auto at = [&](float dx, float dy) { return Point{X{x + dx}, Y{y + dy}}; };
     dl.filled_rect(Rect{at(0.f, 0.f), Size{Width{2.f * half}, Height{height}}}, theme.accent);
     dl.filled_polygon({at(0.f, height), at(half, height), at(0.f, height + half)}, theme.accent);

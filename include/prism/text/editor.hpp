@@ -147,11 +147,11 @@ public:
     // True once after the bar's drawing scrolled the view to uncover the match: draw again.
     [[nodiscard]] bool take_view_moved() { return std::exchange(view_moved_, false); }
 
-    // The pointer's shape at the last mouse move: a hand over a link a click would follow, with Ctrl
+    // The pointer's shape at the last mouse move: a hand over a link a click would follow or a margin text, with Ctrl
     // held over a web address too, the text beam elsewhere, the arrow over the find bar (which no text lies under).
     [[nodiscard]] ui::CursorShape cursor() const {
         if (over_bar_ && find_) return ui::CursorShape::Default;
-        return over_link_ ? ui::CursorShape::Pointer : ui::CursorShape::Text;
+        return over_link_ || over_margin_ ? ui::CursorShape::Pointer : ui::CursorShape::Text;
     }
 
     // What the pointer rests on: the document's hover source, asked once the pointer has stayed
@@ -205,6 +205,7 @@ private:
     bool key_at_each(const input::KeyPress& k, const ui::Clipboard* clipboard);
     void replayed();
     bool over_link_ = false;
+    bool over_margin_ = false;   // the pointer is over a margin text that a press reports
     bool over_bar_ = false;   // the pointer is over the find bar
     // A press on a link, kept until its release (a click) or a drag past the slop (a selection).
     struct LinkPress {
@@ -243,7 +244,8 @@ private:
     core::Rect list_{};             // where the list was drawn
     std::size_t list_first_ = 0;    // its first row shown
     std::optional<Position> hover_at_;       // the position the pointer rests on
-    bool hover_gutter_ = false;              // ... in the gutter: hover_at_ is then the line's start
+    enum class HoverPlace { text, gutter, margin };
+    HoverPlace hover_place_ = HoverPlace::text;   // beside the text, hover_at_ is the line's start
     core::Point hover_pointer_{};            // where the pointer is, for the tooltip
     std::optional<FindPart> hover_part_;     // the bar's button the pointer rests on: its tip shows once the rest ends
     std::optional<Position> hover_asked_;    // the position last asked about
@@ -261,6 +263,7 @@ private:
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
+    bool margin_press(const input::MouseButton& b);
     bool right_press(core::Point at);
     struct Link { std::string target; Range range; bool plain = false; };   // plain: an address in the text, no link of the document's
     [[nodiscard]] const Span* link_span(Position at) const;
@@ -306,6 +309,8 @@ private:
     void tell_caret();                           // the view's marks follow the caret, and it scrolls to it
     std::string ask_text_hover() const;
     std::string ask_gutter_hover() const;
+    std::string ask_hover() const;
+    [[nodiscard]] HoverPlace place_of(core::Point p) const;
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
     void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
     View::Marks marks();
