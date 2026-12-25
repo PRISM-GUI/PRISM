@@ -564,6 +564,22 @@ TEST_CASE("sections by indent: one under each line whose next is further in, wit
     CHECK(code_sections("int f() {\n\tif (x)\n\t    y;\n  \n}\n") == std::vector<Section>{{0, 2}, {1, 1}});
 }
 
+TEST_CASE("a brace left open holds the lines as far in as it, up to the one that ends it") {
+    CHECK(code_sections("class A {\npublic:\n  int x;\nprivate:\n  int y;\n};\nint z;") ==
+          std::vector<Section>{{0, 4}, {1, 1}, {3, 1}});
+    CHECK(code_sections("namespace a {   // one\nnamespace b {\nint x;\n}\nint y;\n} // namespace a\nint z;") ==
+          std::vector<Section>{{0, 4}, {1, 1}});
+    CHECK(code_sections("namespace a { namespace b {\nint x;\n}}\nint z;") == std::vector<Section>{{0, 1}});
+    CHECK(code_sections("if (a) {\nb;\n} else {\nc;\n}") == std::vector<Section>{{0, 1}, {2, 1}});
+    CHECK(code_sections("call([] {\n  x;\n});\ny;") == std::vector<Section>{{0, 1}});
+    CHECK(code_sections("puts(\"{\");\na;\nb;").empty());                // in a text
+    CHECK(code_sections("f {\n  a;\nb;\nc;") == std::vector<Section>{{0, 1}});   // never ended: by the indent
+    Document d{"a\nb\n}"};
+    d.set_sections_by_indent(true);
+    d.insert({0, 1}, " {");
+    CHECK(d.sections() == std::vector<Section>{{0, 1}});
+}
+
 TEST_CASE("a closed section hides its lines, and one inside it stays closed when it opens") {
     Document d{"def f():\n    if x:\n        y\n    z\nend"};
     d.set_sections_by_indent(true);

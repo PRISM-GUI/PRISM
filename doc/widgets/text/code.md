@@ -469,7 +469,9 @@ doc.complete()                           # the completions, as after a typed let
 ## Folding code: sections
 
 `set_sections_by_indent` puts a triangle beside each line whose next one is further in: a press on it
-closes what is under, and the line then ends with "…". It follows the text as it changes.
+closes what is under, and the line then ends with "…". It follows the text as it changes. A line that ends
+with a `{` also holds the lines that are not further in, up to its `}`: a namespace's content, a class's
+`public:`.
 
 ```cpp
 doc.set_sections_by_indent(true);

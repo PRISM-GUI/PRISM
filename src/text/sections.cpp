@@ -22,33 +22,99 @@ std::optional<std::size_t> indent_of(std::string_view line) {
     return std::nullopt;
 }
 
+// What a line says of the sections: how far in it is, the braces it ends that were open before it, and those it leaves
+// open for the lines after. A line leaves some open only when it ends with one, a comment aside: a brace in a text
+// ("{") says nothing.
+struct Shape {
+    std::size_t indent = 0, ends = 0, opens = 0;
+    bool operator==(const Shape&) const = default;
+};
+
+bool ends_with_brace(std::string_view line) {
+    const std::size_t brace = line.rfind('{');
+    if (brace == std::string_view::npos) return false;
+    const std::string_view after = line.substr(brace + 1);
+    const std::size_t next = after.find_first_not_of(" \t\r");
+    return next == std::string_view::npos || after.substr(next).starts_with("//") || after.substr(next).starts_with("/*");
+}
+
+std::optional<Shape> shape_of(std::string_view line) {
+    const auto indent = indent_of(line);
+    if (!indent) return std::nullopt;
+    Shape shape{.indent = *indent};
+    const bool starts_with_end = line[line.find_first_not_of(" \t")] == '}';
+    for (const char c : line) {
+        if (c == '{') ++shape.opens;
+        else if (c == '}' && shape.opens > 0) --shape.opens;
+        else if (c == '}') ++shape.ends;
+    }
+    if (!starts_with_end) shape.ends = 0;
+    if (!ends_with_brace(line)) shape.opens = 0;
+    return shape;
+}
+
+// A line whose followers may be under it: those further in, and with braces left open those as far in too, up to the
+// one ending them (a namespace's content, a class's "public:"). `last_further_in`: where it ends if none does.
 struct Open {
-    std::size_t head = 0, indent = 0;
+    std::size_t head = 0, indent = 0, braces = 0;
+    std::optional<std::size_t> last_further_in{};
+};
+
+class SectionFinder {
+public:
+    void line(std::size_t at, const Shape& shape) {
+        leave_further_in_than(shape.indent);
+        end_braces(shape.indent, shape.ends);
+        if (as_far_in(shape.indent) && open_.back().braces == 0) leave();
+        if (as_far_in(shape.indent) && !open_.back().last_further_in) open_.back().last_further_in = last_;
+        open_.push_back({at, shape.indent, shape.opens});
+        last_ = at;
+    }
+    std::vector<Section> found() && {
+        while (!open_.empty()) leave();
+        std::ranges::sort(out_, {}, &Section::head);
+        return std::move(out_);
+    }
+
+private:
+    void add(std::size_t head, std::size_t end) {
+        if (end > head) out_.push_back({.head = head, .count = end - head});
+    }
+    void leave() {
+        add(open_.back().head, open_.back().last_further_in.value_or(last_));
+        open_.pop_back();
+    }
+    void leave_further_in_than(std::size_t indent) {
+        while (!open_.empty() && open_.back().indent > indent) leave();
+    }
+    bool as_far_in(std::size_t indent) const { return !open_.empty() && open_.back().indent == indent; }
+    void end_braces(std::size_t indent, std::size_t ends) {
+        while (ends > 0 && as_far_in(indent)) {
+            Open& top = open_.back();
+            const std::size_t ended = std::min(ends, top.braces);
+            ends -= ended;
+            top.braces -= ended;
+            if (top.braces > 0) return;
+            if (ended > 0) top.last_further_in.reset();   // all of it, up to here
+            leave();
+        }
+    }
+
+    std::vector<Section> out_;
+    std::vector<Open> open_;
+    std::size_t last_ = 0;   // the last line that is not blank
 };
 } // namespace
 
 std::vector<Section> sections_by_indent(const Document& doc) {
-    std::vector<Section> out;
-    std::vector<Open> open;   // the lines whose followers may be further in, each further in than the one before
-    std::size_t last = 0;     // the last line that is not blank
-    const auto close_down_to = [&](std::size_t indent) {
-        for (; !open.empty() && open.back().indent >= indent; open.pop_back())
-            if (last > open.back().head) out.push_back({.head = open.back().head, .count = last - open.back().head});
-    };
-    for (std::size_t i = 0; i < doc.size(); ++i) {
-        const auto indent = indent_of(doc[i].text);
-        if (!indent) continue;
-        close_down_to(*indent);
-        open.push_back({i, *indent});
-        last = i;
-    }
-    close_down_to(0);
-    std::ranges::sort(out, {}, &Section::head);
-    return out;
+    SectionFinder finder;
+    for (std::size_t i = 0; i < doc.size(); ++i)
+        if (const auto shape = shape_of(doc[i].text)) finder.line(i, *shape);
+    return std::move(finder).found();
 }
 
 bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after) {
-    return before.size() == 1 && after.size() == 1 && indent_of(before[0].text) == indent_of(after[0].text);
+    return before.size() == 1 && after.size() == 1 && shape_of(before[0].text) == shape_of(after[0].text);
 }
 
 std::vector<Section> shifted_sections(std::vector<Section> sections, std::size_t first, std::size_t removed,

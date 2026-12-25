@@ -567,7 +567,7 @@ public:
     void set_sections(std::vector<Section> sections);
     [[nodiscard]] const std::vector<Section>& sections() const { return sections_; }   // by head
     [[nodiscard]] const Section* section_at(std::size_t head) const;
-    // Code: a section under each line whose next one is further in, kept so as the text changes.
+    // Code: a section under each line whose next one is further in, or that leaves a brace open, kept so as the text changes.
     // simplify: an edit that adds a line or changes an indent reads every line's; upgrade: the lines around the edit only, for
     // files over 100 000 lines.
     void set_sections_by_indent(bool on);
