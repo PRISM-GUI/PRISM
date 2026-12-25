@@ -236,7 +236,8 @@ void bind_graphs(nb::class_<H>& c) {
          "up y. rows and columns say where: the start of each, or its edges (one more), increasing; "
          "None counts 0, 1, 2. NaN is a hole. colors: viridis, magma, inferno, grey, diverging. "
          "scale: linear, log (powers, shown in dB) or db (already dB). range: (low, high) in the "
-         "scale's unit, None to follow the data. reduce: max or mean, where cells share a pixel. "
+         "scale's unit; None follows the data, and a few cells far from the others do not stretch it; "
+         "'full' follows them too. reduce: max or mean, where cells share a pixel. "
          "Replaces the graph shown before. A click gives a CellHit.")
         .def("set_bars", [](const H& h, nb::object names, nb::object values, nb::object colors, bool horizontal, std::string unit) {
              set_bars(h, names, values, colors, horizontal, unit);

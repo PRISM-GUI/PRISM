@@ -2,6 +2,7 @@
 #include <doctest.h>
 #include <prism/widgets/plot_colormap.hpp>
 #include <prism/widgets/plot_grid.hpp>
+#include <algorithm>
 #include <thread>
 #include <array>
 #include <cmath>
@@ -692,4 +693,129 @@ TEST_CASE("live grid staging has its own capacity, never more than history, and 
     CHECK(g.drain() == 8);
     CHECK(g.dropped() == 12);
     for (std::size_t r = 0; r < 8; ++r) CHECK(g.value(r, 0) == float(12 + r));
+}
+
+namespace {
+
+// Values from 0 to 9 in no order.
+std::vector<float> noise(std::size_t n)
+{
+    std::vector<float> out(n);
+    for (std::size_t i = 0; i < n; ++i) out[i] = float((i * 7919 + i / 13) % 10);
+    return out;
+}
+
+struct Reads {
+    std::vector<float> values;
+    std::size_t cells = 0;
+};
+
+Reads read(const GridSource auto& g, const PlotMapping& m, std::size_t w, std::size_t h, Reduce r, GridOrientation o,
+           RowPyramid* pyramid)
+{
+    Reads out{std::vector<float>(w * h), 0};
+    out.cells = resample(g, m, o, r, out.values, Width{float(w)}, Height{float(h)}, nullptr, {}, pyramid);
+    return out;
+}
+
+bool same_values(const std::vector<float>& a, const std::vector<float>& b)
+{
+    return std::ranges::equal(a, b, [](float x, float y) { return x == y || (std::isnan(x) && std::isnan(y)); });
+}
+
+EvenGrid long_grid()
+{
+    EvenGrid g{.row_count = 50'003, .bin_count = 3, .values = noise(3 * 50'003)};
+    for (std::size_t i = 0; i < g.values.size(); i += 97) g.values[i] = nanf_v;
+    for (std::size_t r = 20'000; r < 24'000; ++r) g.values[3 * r + 1] = r % 2 ? nanf_v : inff_v;   // no data
+    g.values[3 * 41'234 + 2] = 5000.f;
+    return g;
+}
+
+}  // namespace
+
+TEST_CASE("one hot pixel does not stretch the automatic range, unless exact")
+{
+    auto v = noise(100'000);
+    v[54'321] = 1e6f;
+    v[77] = -1e6f;
+    const auto robust = value_range(v, ValueScale{});
+    CHECK(robust.first < 0.f);
+    CHECK(robust.first >= -5.f);
+    CHECK(robust.second > 9.f);
+    CHECK(robust.second <= 14.f);
+    CHECK(value_range(v, ValueScale{.exact = true}) == std::pair<float, float>(-1e6f, 1e6f));
+}
+
+TEST_CASE("without outliers the automatic range is the exact one")
+{
+    const auto v = noise(100'000);
+    CHECK(value_range(v, ValueScale{}) == std::pair<float, float>(0.f, 9.f));
+}
+
+TEST_CASE("one value nearly everywhere: the range takes what differs in")
+{
+    std::vector<float> v(100'000, 2.f);
+    v[500] = 7.f;
+    CHECK(value_range(v, ValueScale{}) == std::pair<float, float>(2.f, 7.f));
+}
+
+TEST_CASE("row blocks give every pixel the value its cells give, for far fewer reads")
+{
+    const EvenGrid g = long_grid();
+    const auto time_x = mapping(0, 50'003, 0, 3), frequency_x = mapping(0, 3, 0, 50'003);
+    const auto part = mapping(1'234.5, 47'000.25, 0, 3);
+    for (Reduce reduce : {Reduce::Max, Reduce::Mean}) {
+        RowPyramid pyramid;
+        pyramid.worth_cells = 1000;
+        const auto check = [&](const PlotMapping& m, std::size_t w, std::size_t h, GridOrientation o) {
+            const Reads cells = read(g, m, w, h, reduce, o, nullptr), blocks = read(g, m, w, h, reduce, o, &pyramid);
+            CHECK(same_values(cells.values, blocks.values));
+            return double(cells.cells) / double(blocks.cells);
+        };
+        CHECK(check(time_x, 50, 3, GridOrientation::TimeX) == 1.0);   // the first time reads the cells
+        CHECK(check(time_x, 50, 3, GridOrientation::TimeX) > 20.0);
+        CHECK(check(part, 37, 2, GridOrientation::TimeX) > 20.0);
+        CHECK(check(frequency_x, 3, 50, GridOrientation::FrequencyX) > 20.0);
+        CHECK(check(mapping(100, 200, 0, 3), 50, 3, GridOrientation::TimeX) == 1.0);   // zoomed in: nothing to save
+    }
+}
+
+TEST_CASE("row blocks follow a live grid while it fills, wraps and falls behind")
+{
+    LiveGrid g(2, 1000, 1.0, 0.0, 1.0, 600);
+    RowPyramid pyramid;
+    pyramid.worth_cells = 1;
+    int pushed = 0;
+    const auto push = [&](int rows) {
+        for (int i = 0; i < rows; ++i, ++pushed)
+            g.push(std::vector<float>{float((pushed * 31) % 101), float((pushed * 17) % 89)}, double(pushed));
+        g.drain();
+    };
+    std::size_t cells = 0, reads = 0;
+    for (int rows : {100, 1, 15, 200, 300, 7, 600, 600, 600, 3, 64, 500, 500, 500, 11}) {
+        push(rows);
+        const double end = double(pushed);
+        const auto m = mapping(std::max(0.0, end - 1000.0), end, 0, 2);
+        const Reads direct = read(g, m, 3, 2, Reduce::Mean, GridOrientation::TimeX, nullptr);
+        const Reads blocks = read(g, m, 3, 2, Reduce::Mean, GridOrientation::TimeX, &pyramid);
+        CHECK(same_values(direct.values, blocks.values));
+        cells += direct.cells;
+        reads += blocks.cells;
+    }
+    CHECK(reads < cells / 4);
+}
+
+TEST_CASE("row blocks of values that changed are not read")
+{
+    EvenGrid g{.row_count = 10'000, .bin_count = 1, .values = noise(10'000)};
+    const auto m = mapping(0, 10'000, 0, 1);
+    RowPyramid pyramid;
+    pyramid.worth_cells = 1000;
+    for (int i = 0; i < 3; ++i) read(g, m, 10, 1, Reduce::Max, GridOrientation::TimeX, &pyramid);
+    g.values[5'500] = 77.f;
+    ++g.version;
+    CHECK(read(g, m, 10, 1, Reduce::Max, GridOrientation::TimeX, &pyramid).values[5] == 77.f);
+    CHECK(read(g, m, 10, 1, Reduce::Max, GridOrientation::TimeX, &pyramid).values[5] == 77.f);
+    CHECK(read(g, m, 10, 1, Reduce::Mean, GridOrientation::TimeX, &pyramid).values[5] < 10.f);
 }

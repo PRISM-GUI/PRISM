@@ -395,6 +395,8 @@ const std::size_t slot = waterfall.add_grid(
 - the colour map: `Viridis`, `Magma`, `Inferno`, `Grey` or `Diverging`;
 - the value scale: linear, or log, which prints power as dB (set `already_db` when the values
   already are). With no fixed `range`, the scale follows the data on screen; set one to hold it.
+  A few cells far from the others (a hot pixel) do not stretch it: they take the end colour, and
+  the tooltip gives their value. Set `exact` to go from the smallest value to the largest anyway.
   In linear, -inf is transparent, so under Mean a pixel whose cells include -inf is transparent
   (its mean is -inf); under Max the finite value wins;
 - the reduction where many cells share a pixel: `Max` or `Mean`;
@@ -420,8 +422,9 @@ Moving the pointer over the grid sets the plot's `hovered_cell` field and shows 
 ### Performance
 
 A grid resamples to an image the size of the plot. A full redraw (the first frame, a zoom, a
-resize, a style change) reads every cell in view, so a zoomed-out view of a very large grid is
-slow to redraw; panning and the rows a live grid appends resample only the new strip, and a
+resize, a style change) reads the cells in view. When a pixel covers many rows of a large grid, the
+plot keeps blocks of rows already reduced, from the second redraw on, and reads those instead: a
+twelfth more memory for `Max`, a quarter for `Mean`. Panning and the rows a live grid appends resample only the new strip, and a
 steady view costs nothing. A live waterfall rewrites that same image in place: it keeps a few
 images and rewrites one no earlier frame still holds, so it allocates none once they exist, and
 the backends upload only the rows that changed (a following waterfall changes every row as it

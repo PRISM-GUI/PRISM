@@ -273,6 +273,143 @@ struct Accumulator {
 
 }  // namespace grid_detail
 
+// Blocks of 16, 64, 256... rows of a grid, each bin of a block already reduced: a pixel that covers a
+// thousand rows reads a few dozen values instead. resample() builds it, the second time it reads
+// many cells of the same data, so that data redrawn once and replaced costs nothing more. Rows appended to a
+// live grid extend it. Memory: a twelfth of the values for Max, a quarter for Mean.
+class RowPyramid {
+  public:
+    // The reads one resample() must save before the blocks are built or used.
+    std::size_t worth_cells = std::size_t{1} << 20;
+
+    // Whether the blocks cover the rows of `g`: brings them up to date if they already served, or
+    // could have, for this data.
+    template <GridSource S>
+    bool ready(const S& g, Reduce reduce);
+    // Adds the cells rows x bins of the grid ready() was given; returns how many values it read.
+    template <GridSource S>
+    std::size_t add(grid_detail::Accumulator& acc, const S& g, IndexRange rows, IndexRange bins) const;
+
+    static constexpr std::size_t first_block = 16;   // rows; four times more at each level
+
+  private:
+    // The blocks of one size. A live grid drops its oldest rows: the slots go round.
+    struct Level {
+        std::size_t rows = 0;
+        std::size_t slots = 0;
+        std::vector<float> max;             // Max: NaN when the block has no data
+        std::vector<double> sum;            // Mean
+        std::vector<std::uint32_t> count;   // Mean
+    };
+
+    void start(std::size_t bins, std::size_t capacity, Reduce reduce, std::uint64_t first_row);
+    void load(const Level& l, std::uint64_t block, std::size_t bin, grid_detail::Accumulator& acc) const;
+    void store(Level& l, std::uint64_t block);   // from line_
+    // Calls build(level index, block) for the blocks complete at `end` that were not at end_.
+    template <typename Build>
+    void each_new_block(std::uint64_t oldest, std::uint64_t end, const Build& build);
+
+    std::vector<Level> levels_;
+    std::vector<grid_detail::Accumulator> line_;   // one a bin: the block being built
+    std::size_t bins_ = 0;
+    std::size_t capacity_ = 0;
+    Reduce reduce_ = Reduce::Max;
+    std::uint64_t revision_ = 0;
+    std::uint64_t end_ = 0;      // rows are numbered from the first ever appended; built up to here
+    std::uint64_t oldest_ = 0;   // the number of the grid's row 0
+    bool seen_ = false;
+};
+
+namespace grid_detail {
+
+template <GridSource S>
+std::size_t row_capacity(const S& g)
+{
+    if constexpr (requires { g.history(); }) return g.history();
+    else return g.rows();
+}
+
+// The number of the grid's row 0, counting from the first ever appended.
+template <GridSource S>
+std::uint64_t oldest_row(const S& g)
+{
+    if constexpr (requires { g.appended_since(std::uint64_t{}); }) return g.revision() - g.rows();
+    else return 0;
+}
+
+// Whether `g` still holds the rows it had at `revision`, or their successors.
+template <GridSource S>
+bool only_appended(const S& g, std::uint64_t revision)
+{
+    if constexpr (requires { g.appended_since(revision); }) return g.revision() >= revision;
+    else return g.revision() == revision;
+}
+
+inline std::size_t total(const std::vector<IndexRange>& ranges, std::size_t first, std::size_t last)
+{
+    std::size_t n = 0;
+    for (std::size_t i = first; i < last; ++i) n += ranges[i].size();
+    return n;
+}
+
+}  // namespace grid_detail
+
+template <typename Build>
+void RowPyramid::each_new_block(std::uint64_t oldest, std::uint64_t end, const Build& build)
+{
+    for (std::size_t l = 0; l < levels_.size(); ++l) {
+        const std::uint64_t size = levels_[l].rows;
+        for (std::uint64_t block = std::max(end_ / size, (oldest + size - 1) / size); (block + 1) * size <= end; ++block)
+            build(l, block);
+    }
+}
+
+template <GridSource S>
+bool RowPyramid::ready(const S& g, Reduce reduce)
+{
+    using namespace grid_detail;
+    const std::uint64_t oldest = oldest_row(g), end = oldest + g.rows();
+    const bool same = seen_ && reduce == reduce_ && g.bins() == bins_ && row_capacity(g) == capacity_ && only_appended(g, revision_);
+    if (!same) start(g.bins(), row_capacity(g), reduce, oldest);
+    revision_ = g.revision();
+    oldest_ = oldest;
+    if (!same) return false;
+    each_new_block(oldest, end, [&](std::size_t l, std::uint64_t block) {
+        line_.assign(bins_, {});
+        if (l == 0) {
+            for (std::uint64_t r = block * first_block; r < (block + 1) * first_block; ++r)
+                for (std::size_t b = 0; b < bins_; ++b) line_[b].add(g.value(std::size_t(r - oldest), b));
+        } else {
+            for (std::uint64_t child = 4 * block; child < 4 * block + 4; ++child)
+                for (std::size_t b = 0; b < bins_; ++b) load(levels_[l - 1], child, b, line_[b]);
+        }
+        store(levels_[l], block);
+    });
+    end_ = end;
+    return true;
+}
+
+template <GridSource S>
+std::size_t RowPyramid::add(grid_detail::Accumulator& acc, const S& g, IndexRange rows, IndexRange bins) const
+{
+    std::size_t reads = 0;
+    std::uint64_t row = oldest_ + rows.first;
+    const std::uint64_t end = oldest_ + rows.last;
+    while (row < end) {
+        const Level* widest = nullptr;
+        for (const Level& l : levels_) {
+            if (row % l.rows != 0 || row + l.rows > end) break;
+            widest = &l;
+        }
+        for (std::size_t b = bins.first; b < bins.last; ++b)
+            if (widest) load(*widest, row / widest->rows, b, acc);
+            else acc.add(g.value(std::size_t(row - oldest_), b));
+        reads += bins.size();
+        row += widest ? widest->rows : 1;
+    }
+    return reads;
+}
+
 // The pixels [col0, col1) x [row0, row1) of an output, clamped to it; the default is all of it.
 struct PixelWindow {
     std::size_t col0 = 0;
@@ -290,12 +427,13 @@ struct PixelWindow {
 // tests and profiling.
 // Cost: O(pixels) plus the cells covered, found by a binary search per pixel column and row, not
 // per pixel. No allocation when `scratch` is reused.
-// simplify: a pixel's Max or Mean walks all its cells, so a grid zoomed far out (1M rows in a
-// pixel column) costs O(cells) per frame. Upgrade: a row-block pyramid per bin (the max over
-// 2^k-row blocks for Max, the sum over them for Mean), built once per revision in the kind's cache
-// and appended to for a LiveGrid, making a texel's reduction O(bins covered x log rows).
+// `pyramid`, kept from one call to the next for one source, makes the redraws of a grid zoomed far out
+// read blocks of rows instead of every cell; the values are the same.
+// simplify: only rows have blocks. A grid of a million bins still reads each bin a pixel covers;
+// upgrade: blocks of bins too, if such a grid ever shows up.
 std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrientation o, Reduce reduce,
-                     std::span<float> out, Width w, Height h, GridScratch* scratch = nullptr, PixelWindow window = {})
+                     std::span<float> out, Width w, Height h, GridScratch* scratch = nullptr, PixelWindow window = {},
+                     RowPyramid* pyramid = nullptr)
 {
     using namespace grid_detail;
     const std::size_t nw = pixel_count(w.raw());
@@ -318,19 +456,25 @@ std::size_t resample(const GridSource auto& g, const PlotMapping& map, GridOrien
         fill_ranges(s.columns, nw, c0, c1, bins, bin_ext, pm, GridAxis::X);
         fill_ranges(s.pixel_rows, nh, r0, r1, rows, row_ext, pm, GridAxis::Y);
     }
+    const std::size_t across = total(s.columns, c0, c1), down = total(s.pixel_rows, r0, r1);
+    const std::size_t cells = across * down;
+    const std::size_t rows_per_pixel = time_x ? across / std::max<std::size_t>(c1 - c0, 1) : down / std::max<std::size_t>(r1 - r0, 1);
+    const bool blocks = pyramid && cells >= pyramid->worth_cells && rows_per_pixel >= 2 * RowPyramid::first_block
+                        && pyramid->ready(g, reduce);
     std::size_t visited = 0;
     for (std::size_t py = r0; py < r1; ++py) {
         const IndexRange ys = s.pixel_rows[py];
         for (std::size_t px = c0; px < c1; ++px) {
             const IndexRange xs = s.columns[px];
+            const IndexRange cell_rows = time_x ? xs : ys, cell_bins = time_x ? ys : xs;
             Accumulator acc;
-            if (time_x)
-                for (std::size_t ix = xs.first; ix < xs.last; ++ix)
-                    for (std::size_t iy = ys.first; iy < ys.last; ++iy) acc.add(g.value(ix, iy));
-            else
-                for (std::size_t iy = ys.first; iy < ys.last; ++iy)
-                    for (std::size_t ix = xs.first; ix < xs.last; ++ix) acc.add(g.value(iy, ix));
-            visited += xs.size() * ys.size();
+            if (blocks) {
+                visited += pyramid->add(acc, g, cell_rows, cell_bins);
+            } else {
+                for (std::size_t r = cell_rows.first; r < cell_rows.last; ++r)
+                    for (std::size_t b = cell_bins.first; b < cell_bins.last; ++b) acc.add(g.value(r, b));
+                visited += cell_rows.size() * cell_bins.size();
+            }
             out[py * nw + px] = acc.result(reduce);
         }
     }

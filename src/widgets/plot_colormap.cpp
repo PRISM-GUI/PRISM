@@ -4,6 +4,7 @@
 #include <bit>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace prism::plot {
 
@@ -50,6 +51,54 @@ float position_in(std::pair<float, float> range, float v)
     return std::clamp((v - lo) / (hi - lo), 0.f, 1.f);
 }
 
+// `v` scaled when it counts for the automatic range: finite, and not on the floor.
+std::optional<float> ranged_value(const ValueScale& scale, float v)
+{
+    const float s = scale_value(scale, v);
+    const bool floored = scale.kind == ValueScale::Log && s <= db_floor;
+    return std::isfinite(s) && !floored ? std::optional{s} : std::nullopt;
+}
+
+std::optional<std::pair<float, float>> extremes(std::span<const float> values, const ValueScale& scale)
+{
+    float lo = std::numeric_limits<float>::infinity();
+    float hi = -lo;
+    for (float v : values)
+        if (const auto s = ranged_value(scale, v)) {
+            lo = std::min(lo, *s);
+            hi = std::max(hi, *s);
+        }
+    return lo <= hi ? std::optional{std::pair{lo, hi}} : std::nullopt;
+}
+
+constexpr std::size_t most_samples = 1024;
+
+// The index of sample `i`: all in turn when they are few, else steps of the golden ratio, which
+// spread evenly over `n` without following its rows or columns.
+std::size_t sample_index(std::size_t i, std::size_t n)
+{
+    if (n <= most_samples) return i;
+    constexpr double golden = 0.6180339887498949;
+    const double turns = golden * static_cast<double>(i);
+    return std::min(static_cast<std::size_t>((turns - std::floor(turns)) * static_cast<double>(n)), n - 1);
+}
+
+// The range of the middle 98 % of the values, {0, 0} when no sample is finite.
+std::pair<float, float> bulk_range(std::span<const float> values, const ValueScale& scale)
+{
+    std::array<float, most_samples> samples;
+    std::size_t n = 0;
+    for (std::size_t i = 0; i < std::min(values.size(), most_samples); ++i)
+        if (const auto s = ranged_value(scale, values[sample_index(i, values.size())])) samples[n++] = *s;
+    if (n == 0) return {0.f, 0.f};
+    const std::size_t cut = n / 100;
+    const auto all = std::span(samples).first(n);
+    std::ranges::nth_element(all, all.begin() + std::ptrdiff_t(cut));
+    const float lo = all[cut];
+    std::ranges::nth_element(all, all.begin() + std::ptrdiff_t(n - 1 - cut));
+    return {lo, all[n - 1 - cut]};
+}
+
 }  // namespace
 
 core::Color color_at(ColorMap map, float t)
@@ -74,18 +123,14 @@ float scale_value(const ValueScale& scale, float v)
 
 std::pair<float, float> value_range(std::span<const float> values, const ValueScale& scale)
 {
-    if (scale.range && std::isfinite(scale.range->first) && std::isfinite(scale.range->second))
-        return std::minmax(scale.range->first, scale.range->second);
-    float lo = std::numeric_limits<float>::infinity();
-    float hi = -lo;
-    for (float v : values) {
-        const float s = scale_value(scale, v);
-        const bool floored = scale.kind == ValueScale::Log && s <= db_floor;
-        if (!std::isfinite(s) || floored) continue;
-        lo = std::min(lo, s);
-        hi = std::max(hi, s);
-    }
-    return lo <= hi ? std::pair<float, float>(lo, hi) : std::pair<float, float>(0.f, 1.f);
+    if (scale.fixed()) return std::minmax(scale.range->first, scale.range->second);
+    const auto all = extremes(values, scale);
+    if (!all) return {0.f, 1.f};
+    if (scale.exact) return *all;
+    const auto [lo, hi] = bulk_range(values, scale);
+    const float room = 0.5f * (hi - lo);
+    if (!(room > 0.f)) return *all;   // one value nearly everywhere: whatever differs is what there is to see
+    return {std::max(all->first, lo - room), std::min(all->second, hi + room)};
 }
 
 void colorize(std::span<const float> values, const ValueScale& scale, std::pair<float, float> range, ColorMap map,

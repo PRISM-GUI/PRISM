@@ -1,5 +1,6 @@
 #pragma once
 #include <prism/core/types.hpp>
+#include <cmath>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -20,23 +21,29 @@ core::Color color_at(ColorMap map, float t);
 // transparent. In Linear, -inf is transparent too: under Mean, a pixel whose cells include -inf
 // is transparent (its mean is -inf); under Max the finite value wins. `range` is in the displayed
 // unit (dB for Log);
-// unset, or with a non-finite end, it follows the data (value_range).
+// unset, or with a non-finite end, it follows the data (value_range): a few cells far from the
+// others do not stretch it, they take the map's end colour, unless `exact`.
 inline constexpr float db_floor = -200.f;
 
 struct ValueScale {
     enum Kind { Linear, Log } kind = Linear;
     bool already_db = false;
     std::optional<std::pair<float, float>> range = std::nullopt;
+    bool exact = false;   // without `range`: from the smallest value to the largest, whatever they are
+
+    bool fixed() const { return range && std::isfinite(range->first) && std::isfinite(range->second); }
 };
 
 // `v` in the displayed unit. NaN stays NaN.
 float scale_value(const ValueScale& scale, float v);
 
-// The range to colour `values` with: `scale.range` when set, else the min and max of the finite
-// scaled values, {0, 1} when there are none. Floored dB values are left out, so silence or an
+// The range to colour `values` with: `scale.range` when set, else that of the finite scaled values,
+// {0, 1} when there are none: from the min to the max, or, unless `scale.exact`, no further than
+// half the spread of the middle 98 % of them past its ends. Floored dB values are left out, so silence or an
 // exact-zero bin does not stretch the range down to -200 dB. What goes in is what the resampler produced for the
 // visible pixels, so it is exact for what is on screen.
-// simplify: min/max is spoiled by one hot pixel; upgrade to percentiles (say 2% and 98%).
+// Percentiles are those of about a thousand samples spread over the values, all of them when there
+// are fewer; no allocation.
 std::pair<float, float> value_range(std::span<const float> values, const ValueScale& scale);
 
 // One packed pixel per value (bytes r, g, b, a in memory order): the scaled value placed in

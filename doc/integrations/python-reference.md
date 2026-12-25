@@ -418,7 +418,8 @@ m.plot.observe_click(lambda hit: print("open", hit.name))
 item, and `cb(None)` when it is on none. Both run on the logic thread and last as long as the plot
 does. Numbers are lists, tuples or numpy arrays. Wrong data raises `TypeError` or `ValueError` at
 the call, and says which item. Every call works from any thread. `unit` prints the amounts: `"s"`
-as `4 ms`, another as `12 MB`. The kinds are the C++ ones: see [Plot](../widgets/graphics/plot.md).
+as `4 ms`, another as `12 MB`. A grid's colours follow its values, less a few far from the others:
+`range="full"` counts them all, `range=(low, high)` holds the colours. The kinds are the C++ ones: see [Plot](../widgets/graphics/plot.md).
 
 `prism.PlotHandle()` is a standalone plot, for tests.
 

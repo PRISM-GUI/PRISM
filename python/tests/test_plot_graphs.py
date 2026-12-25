@@ -200,6 +200,16 @@ def test_a_click_on_a_grid_gives_the_cell(board):
     assert [s and (s.row, s.column) for s in seen] == [(0, 1), None]
 
 
+def test_a_hot_cell_does_not_stretch_the_colours_unless_asked(board):
+    values = [[(r * c) % 10 for c in range(40)] for r in range(40)]
+    values[7][7] = 100_000
+    labels = lambda: {t for t in prism._texts(board) if t.startswith("1e+05") or t.endswith("e+04")}
+    board.plot.set_grid(values)
+    assert not labels()
+    board.plot.set_grid(values, range="full")
+    assert labels()
+
+
 def test_a_waterfall_puts_its_columns_along_x(board):
     hits = []
     board.plot.observe_click(hits.append)
@@ -220,6 +230,7 @@ def test_a_waterfall_puts_its_columns_along_x(board):
         (dict(values=[[1, 2]], scale="dB"), ValueError, "'db'"),
         (dict(values=[[1, 2]], range=(1, 1)), ValueError, "range"),
         (dict(values=[[1, 2]], range=(1, 2, 3)), ValueError, "range"),
+        (dict(values=[[1, 2]], range="all"), ValueError, "'full'"),
     ],
 )
 def test_bad_grids_raise(board, arguments, error, says):

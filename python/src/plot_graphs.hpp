@@ -168,6 +168,10 @@ inline prism::plot::ValueScale value_scale_of(const std::string& scale, nb::hand
     ValueScale out = choice_of<ValueScale>(scale, "scale", {{"linear", ValueScale{}},
                                                             {"log", ValueScale{.kind = ValueScale::Log}},
                                                             {"db", ValueScale{.kind = ValueScale::Log, .already_db = true}}});
+    if (is_text(range)) {
+        out.exact = choice_of<bool>(text_of(range, "range"), "range", {{"full", true}});
+        return out;
+    }
     if (const auto ends = range_of(range)) out.range = {static_cast<float>(ends->first), static_cast<float>(ends->second)};
     return out;
 }

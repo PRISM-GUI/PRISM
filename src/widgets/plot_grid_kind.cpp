@@ -242,13 +242,28 @@ std::string value_text(const GridStyle& s, double v)
 // else wide values of the kind the auto range gives.
 TickList probe_values(const GridStyle& s)
 {
-    if (const auto& r = s.scale.range; r && std::isfinite(r->first) && std::isfinite(r->second)) {
+    if (const auto& r = s.scale.range; s.scale.fixed()) {
         // In order, the way value_range reads it: reversed ends are a zero range, one tick.
         const auto [lo, hi] = std::minmax(r->first, r->second);
         return nice_ticks(lo, hi, 6);
     }
     if (s.scale.kind == ValueScale::Log) return {-188.0, -0.888};
     return {-8.88e8, -0.000888};
+}
+
+// While a grid scrolls, the robust range moves a little with every row: following it each time
+// would recolour the whole image, and make the colours shimmer.
+bool close_enough(std::pair<float, float> a, std::pair<float, float> b)
+{
+    const float slack = 0.1f * (b.second - b.first);
+    return std::abs(a.first - b.first) <= slack && std::abs(a.second - b.second) <= slack;
+}
+
+std::pair<float, float> next_range(const GridDrawCache& c, const GridPlan& plan, const ValueScale& scale)
+{
+    const auto range = value_range(c.values, scale);
+    const bool keep = !plan.full && !scale.fixed() && !scale.exact && close_enough(range, c.range);
+    return keep ? c.range : range;
 }
 
 }  // namespace
@@ -301,7 +316,7 @@ std::array<PixelWindow, 2> windows(const GridPlan& p, const GridLattice& l, Grid
 
 void finish_image(GridDrawCache& c, const GridPlan& plan, const GridStyle& s, GridOrientation o)
 {
-    const auto range = value_range(c.values, s.scale);
+    const auto range = next_range(c, plan, s.scale);
     const bool recolour_all = plan.full || range != c.range;
     c.range = range;
     if (recolour_all) colorize(c.values, s.scale, range, s.map, c.rgba);

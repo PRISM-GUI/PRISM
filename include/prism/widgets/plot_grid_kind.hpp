@@ -54,6 +54,7 @@ struct GridDrawCache {
     std::vector<float> values;            // per texel, row-major: what resample() wrote
     std::vector<std::uint32_t> rgba;      // per texel: values coloured
     GridScratch scratch;
+    RowPyramid pyramid;                   // for a grid zoomed far out
     // Images take turns: the most recently written one nobody else holds is rewritten in place
     // (Image::rewrite). Earlier frames hold theirs: on the frame runtime up to three while the
     // grid draws (the one the render thread draws, the one shown, the old lists of the slot
@@ -169,7 +170,7 @@ struct GridKind {
             for (const PixelWindow& w : grid_detail::windows(plan, cache.lattice, style.orientation))
                 cache.cells_read += resample(*source, texels, style.orientation, style.reduce, cache.values,
                                              Width{float(cache.lattice.cols)}, Height{float(cache.lattice.rows)},
-                                             &cache.scratch, w);
+                                             &cache.scratch, w, &cache.pyramid);
             grid_detail::finish_image(cache, plan, style, style.orientation);
         }
         if (style.color_bar && !cache.gradient) cache.gradient = grid_detail::gradient_image(style.map);

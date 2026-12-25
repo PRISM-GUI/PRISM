@@ -180,6 +180,47 @@ std::pair<double, double> LiveGrid::row_extent(std::size_t r) const
     return {x, std::min(x + dx_, next)};
 }
 
+void RowPyramid::start(std::size_t bins, std::size_t capacity, Reduce reduce, std::uint64_t first_row)
+{
+    bins_ = bins;
+    capacity_ = capacity;
+    reduce_ = reduce;
+    end_ = first_row;
+    seen_ = true;
+    levels_.clear();
+    for (std::size_t rows = first_block; rows <= capacity; rows *= 4)
+        levels_.push_back({.rows = rows, .slots = capacity / rows + 1, .max = {}, .sum = {}, .count = {}});
+}
+
+void RowPyramid::load(const Level& l, std::uint64_t block, std::size_t bin, grid_detail::Accumulator& acc) const
+{
+    const std::size_t at = std::size_t(block % l.slots) * bins_ + bin;
+    if (reduce_ == Reduce::Max) {
+        if (std::isnan(l.max[at])) return;
+        acc.max = std::fmax(acc.max, l.max[at]);
+        ++acc.n;
+    } else {
+        acc.sum += l.sum[at];
+        acc.n += l.count[at];
+    }
+}
+
+void RowPyramid::store(Level& l, std::uint64_t block)
+{
+    const std::size_t first = std::size_t(block % l.slots) * bins_;
+    if (reduce_ == Reduce::Max) {
+        l.max.resize(l.slots * bins_);
+        for (std::size_t b = 0; b < bins_; ++b) l.max[first + b] = line_[b].result(Reduce::Max);
+        return;
+    }
+    l.sum.resize(l.slots * bins_);
+    l.count.resize(l.slots * bins_);
+    for (std::size_t b = 0; b < bins_; ++b) {
+        l.sum[first + b] = line_[b].sum;
+        l.count[first + b] = std::uint32_t(line_[b].n);
+    }
+}
+
 namespace grid_detail {
 
 std::size_t pixel_count(float extent)

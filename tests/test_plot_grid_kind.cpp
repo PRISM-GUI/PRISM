@@ -78,7 +78,7 @@ bool same_values(std::span<const float> a, std::span<const float> b)
     return true;
 }
 
-// The texels a full resample gives over the cache's lattice, and their colours.
+// The texels a full resample gives over the cache's lattice, and their colours in its range.
 struct Expected {
     std::vector<float> values;
     std::vector<std::uint32_t> rgba;
@@ -92,7 +92,11 @@ Expected full_resample(const S& g, const GridDrawCache& c, const GridStyle& styl
     resample(g, c.lattice.mapping(), style.orientation, style.reduce, e.values, Width{float(c.lattice.cols)},
              Height{float(c.lattice.rows)});
     e.rgba.assign(e.values.size(), 0u);
-    colorize(e.values, style.scale, value_range(e.values, style.scale), style.map, e.rgba);
+    const auto fresh = value_range(e.values, style.scale);
+    const float slack = 0.1001f * (fresh.second - fresh.first);   // what a scrolling grid may keep
+    CHECK(std::abs(c.range.first - fresh.first) <= slack);
+    CHECK(std::abs(c.range.second - fresh.second) <= slack);
+    colorize(e.values, style.scale, c.range, style.map, e.rgba);
     return e;
 }
 
@@ -963,4 +967,46 @@ TEST_CASE("the colour bar measures a reversed fixed range in order, like the sam
     const auto w_b = grid_detail::color_bar_width(reversed, &b);
     CHECK(w_a == w_b);
     CHECK(a.texts == b.texts);
+}
+
+TEST_CASE("a grid zoomed far out: the redraws after the first read blocks of rows")
+{
+    PlotRig rig;
+    EvenGrid g{.row_count = 300'000, .bin_count = 8, .values = {}};
+    for (std::size_t i = 0; i < g.row_count * g.bin_count; ++i) g.values.push_back(float((i * 7919) % 101));
+    GridDrawCache cache;
+    const GridKind<EvenGrid> kind{std::make_shared<const EvenGrid>(std::move(g)), {}};
+    std::vector<std::size_t> reads;
+    for (double end : {300'000.0, 290'000.0, 280'000.0}) {
+        DrawList dl;
+        kind.draw(dl, mapping({0, end, false}, {0, 8, false}, 300, 100), rig.theme, cache);
+        reads.push_back(cache.cells_read);
+    }
+    CHECK(reads[0] > 2'000'000);
+    CHECK(reads[1] < reads[0] / 20);
+    CHECK(reads[2] < reads[0] / 20);
+}
+
+TEST_CASE("a scrolling waterfall keeps its colours while the values' range hardly moves")
+{
+    Waterfall wf{.bins = 32, .history = 200, .style = {}, .w = 200, .h = 64};
+    LiveGrid& g = *wf.grid;
+    int n = 0;
+    const auto push = [&](float top) {
+        std::vector<float> row(32);
+        for (std::size_t b = 0; b < 32; ++b) row[b] = top * float((std::size_t(n) * 13 + b * 7) % 100) / 100.f;
+        g.push(row, 0.5 * double(n++));
+        g.drain();
+    };
+    for (int i = 0; i < 200; ++i) push(100.f);
+    wf.draw();
+    const auto range = wf.cache.range;
+    for (int i = 0; i < 20; ++i) {
+        push(i % 2 ? 101.f : 99.f);
+        wf.draw();
+        CHECK(wf.cache.range == range);
+    }
+    for (int i = 0; i < 200; ++i) push(1000.f);
+    wf.draw();
+    CHECK(wf.cache.range.second > 900.f);
 }
