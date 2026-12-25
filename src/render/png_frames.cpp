@@ -82,7 +82,7 @@ std::string PngFrames::read(Bytes file) {
             break;
         } else if (name == "acTL" && length == 8) {
             animated = true;
-            const std::uint32_t plays = std::min(number(data, 4), 0x7FFFFFFFu);
+            const std::uint32_t plays = std::min<std::uint32_t>(number(data, 4), 0x7FFFFFFFu);
             plays_ = plays == 0 ? std::nullopt : std::optional{static_cast<int>(plays)};
         } else if (name == "fcTL") {
             if (!read_frame(data)) break;
