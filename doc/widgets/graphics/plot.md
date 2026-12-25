@@ -47,10 +47,11 @@ struct PlotShowcase {
 | `cursor` | `Field<plot::CursorState>` | where the crosshair is |
 | `revision` | `Field<std::uint32_t>` | bumped by `notify()`: the data changed |
 | `x_tick_format` | `std::function<std::string(double)>` | how x ticks print; empty: plain numbers |
+| `x_dates` | `bool` | the x are seconds since 1970 (UTC): round dates and times on the axis, and in full at the pointer and the cursors |
 
 | Method | Does |
 |---|---|
-| `add_series(source, style)` | adds a series |
+| `add_series(source, style)` | adds a series; one whose `style.name` is set is in the legend, at the top right |
 | `add_series(xs, ys, style)` | adds a series from two vectors |
 | `remove_series(index)`, `clear_series()` | removes series |
 | `series_count()`, `series_len(index)` | counts |

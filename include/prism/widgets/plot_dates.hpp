@@ -18,4 +18,7 @@ struct DateTicks {
 // `time` in full, as precise as the distance between two pixels, `step`, asks: "2025-01-03 14:30:05.250".
 [[nodiscard]] std::string date_text(double time, double step);
 
+// The time between two dates: "0.25 s", "3 min 20 s", "2 h 5 min", "4 d 6 h".
+[[nodiscard]] std::string duration_text(double seconds, double step);
+
 } // namespace prism::plot

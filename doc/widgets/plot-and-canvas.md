@@ -7,6 +7,7 @@ A plot is a canvas PRISM ships: scientific line plots with zoom, pan and a cross
 |---|---|
 | [Canvas](graphics/canvas.md) | your own drawing, and your own mouse and key handling |
 | [Plot](graphics/plot.md) | line plots of large series |
+| [Image view](graphics/image-view.md) | a picture that is zoomed and moved |
 
 ```{toctree}
 :maxdepth: 1
@@ -14,4 +15,5 @@ A plot is a canvas PRISM ships: scientific line plots with zoom, pan and a cross
 
 graphics/canvas
 graphics/plot
+graphics/image-view
 ```

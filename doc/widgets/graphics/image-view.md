@@ -1,0 +1,25 @@
+# Image view
+
+A picture to look at closely. The wheel zooms where the pointer is, a drag moves the picture, and a double click goes
+from all of it to its real size and back.
+
+```cpp
+struct Look {
+    widgets::ImageView picture;
+
+    Look() { picture.show(*render::load_image("map.png")); }
+
+    void view(app::ViewBuilder& vb) { vb.canvas(picture); }
+};
+```
+
+It is in `prism/widgets/image_view.hpp`. For a picture that is only shown, use [`ui::Picture`](../controls/picture.md).
+
+| Member | What it does |
+|---|---|
+| `show(image)` | Shows another picture, or none. One of the same size keeps the zoom and the place, so you can compare two. |
+| `fit()` | All of it, as large as the room there is, but no larger than it is. The start. |
+| `set_scale(scale)` | How large a pixel of the picture is drawn, from 0.01 to 64. |
+| `zoom` | The `Field` holding both: `scale`, and `fits` while all of it is shown. |
+
+With the keyboard, once it is clicked: `+` and `-` zoom, `1` is the real size and `0` all of it.

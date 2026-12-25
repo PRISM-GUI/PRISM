@@ -3,6 +3,7 @@
 #include <prism/render/draw_list.hpp>
 #include <prism/input/input_event.hpp>
 #include <prism/ui/widget_node.hpp>
+#include <prism/widgets/plot_dates.hpp>
 #include <prism/widgets/plot_render.hpp>
 #include <prism/widgets/plot_spans.hpp>
 #include <prism/widgets/plot_bars.hpp>
@@ -54,6 +55,7 @@ struct SeriesStyle {
     float thickness = 2.f;
     bool fill = false;
     double baseline = 0.0;
+    std::string name{};   // in the plot's legend; empty: not in it
 };
 
 class Series {
@@ -475,7 +477,9 @@ class KindLayer {
     void draw_point_tip(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x) const;
     // The cursors' lines, over the plot, then their times on the x axis (canvas mapping).
     void draw_cursor_lines(DrawList& dl, const PlotMapping& map, const Theme& t) const;
-    void draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format = {}) const;
+    // `apart` writes the distance between the two; without it, `x_tick_format` does.
+    void draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format = {},
+                           const AxisFormat& apart = {}) const;
     // Emits point_clicked: the last thing done with an event, a listener may replace the plot's data.
     void route_point_click(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
 
@@ -550,7 +554,8 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
                        KindLayer* kinds = nullptr,
                        Width min_left = Width{0.f},
                        bool cursor_set_by_app = false,
-                       Width min_right = Width{0.f})
+                       Width min_right = Width{0.f},
+                       bool x_dates = false)
 {
     PRISM_PROFILE_SCOPE("plot");
     auto& t = *node.theme;
@@ -562,11 +567,15 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         PRISM_PROFILE_SCOPE("plot mapping and ticks");
         const Width right{std::max(min_right.raw(), kinds ? kinds->right_margin(t.measurer).raw() : 0.f)};
         auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
-                                 AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()}, lanes, min_left, right,
+                                 AxisTitles{.x = !x_label.empty() || x_dates, .y = !y_label.empty()}, lanes, min_left, right,
                                  name_axis ? &*name_axis : nullptr);
         auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value(), x_tick_format);
+        if (x_dates && !name_axis) set_date_ticks(tk, m, t.measurer);
         return std::pair{m, tk};
     }();
+    const double step = x_step(map);
+    const AxisFormat x_text = x_dates ? AxisFormat{[step](double x) { return date_text(x, step); }} : x_tick_format;
+    const AxisFormat apart = x_dates ? AxisFormat{[step](double x) { return duration_text(x, step); }} : AxisFormat{};
     draw_background(dl, map.plot_area, t);
 
     // Inside clip_push, coordinates are local (origin = {0,0})
@@ -582,6 +591,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     {
         PRISM_PROFILE_SCOPE("plot series");
         draw_series(dl, local_map, series, data_revision, draw_caches);
+        draw_legend(dl, local_map, legend_of(series), t);
     }
     if constexpr (requires (C c) { c.data_y; }) {
         // The pointer's cursor is not cleared when the pointer leaves for another widget: draw it
@@ -590,7 +600,8 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         const bool show_cursor = pointer_here || cursor_set_by_app;
         const bool box_tooltip = pointer_here && kinds && kinds->hovers_box();
         if (show_cursor && lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
-        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !box_tooltip && !(kinds && kinds->has_point_tips()));
+        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !box_tooltip && !(kinds && kinds->has_point_tips()),
+                                          x_dates ? x_text : AxisFormat{});
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own
@@ -602,7 +613,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
             draw_series_values_at_cursor(dl, local_map, series, c.data_x, t);
     }
     if (kinds) kinds->draw_cursor_lines(dl, local_map, t);
-    if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_tick_format);
+    if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_text);
     if (kinds && pointer_here && cursor.get().visible) kinds->draw_point_tip(dl, local_map, t, cursor.get().data_x);
     dl.clip_pop();
     PRISM_PROFILE_SCOPE("plot labels");
@@ -611,7 +622,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     if (name_axis && draw_x_axis) draw_names(dl, map, names, t);
     draw_axes_labels(dl, map, ticks, x_label, y_label, t, draw_x_axis, name_axis ? &names : nullptr);
     if (kinds) kinds->draw_kind_margins(dl, map, t);
-    if (kinds && draw_x_axis) kinds->draw_cursor_times(dl, map, t, x_tick_format);
+    if (kinds && draw_x_axis) kinds->draw_cursor_times(dl, map, t, x_text, apart);
 }
 
 // A press that moves no further than this is a click (selects a span), not the start of a pan.
@@ -819,6 +830,7 @@ struct PlotModel : KindLayer {
     Field<CursorState> cursor{};
     Field<uint32_t> revision{0};
     std::function<std::string(double)> x_tick_format;  // empty => plain numeric ticks
+    bool x_dates = false;   // x is seconds since 1970 (UTC): round dates and times, before x_tick_format
 
     // Transient interaction state
     DragMode drag_mode = DragMode::None;
@@ -868,7 +880,7 @@ struct PlotModel : KindLayer {
     // The x range on show, zoom and pan included.
     AxisRange visible_x()
     {
-        const auto r = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), false);
+        const auto r = ranges(false);
         const ViewTransform v = view.get();
         return PlotMapping::apply_view(r.x, v.offset_x, v.scale_x);
     }
@@ -917,15 +929,14 @@ struct PlotModel : KindLayer {
     {
         auto resolved = [&] {
             PRISM_PROFILE_SCOPE("plot auto-fit");
-            return resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_),
-                                           autofit_cache, kind_set());
+            return ranges(true);
         }();
         if (draw_caches_.size() != series_.size())
             draw_caches_.assign(series_.size(), SeriesDrawCache{});
         render_plot_panel(dl, bounds, node, resolved.x, resolved.y, view.get(), cursor,
                           std::span<const Series>(series_), x_label.get(), y_label.get(), true,
                           x_tick_format, revision.get(), std::span<SeriesDrawCache>(draw_caches_), this,
-                          Width{0.f}, cursor.get() != pointer_cursor_);
+                          lined_up.left, cursor.get() != pointer_cursor_, lined_up.right, x_dates);
     }
 
     void handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds);
@@ -934,16 +945,42 @@ struct PlotModel : KindLayer {
     // synthetic event or read where a span is.
     PlotMapping mapping(Rect bounds, const TextMeasurer* m = nullptr)
     {
-        auto resolved = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_),
-                                                autofit_cache, kind_set());
+        const auto resolved = ranges(true);
         const auto lanes = lane_axis(m);
         const auto names = name_axis(m);
         return compute_mapping(bounds, resolved.x, resolved.y, view.get(), std::span<const Series>(series_), true, m,
-                               titles(), lanes ? &*lanes : nullptr, Width{0.f}, right_margin(m), names ? &*names : nullptr);
+                               titles(), lanes ? &*lanes : nullptr, lined_up.left, right_needed(m), names ? &*names : nullptr);
+    }
+
+    // For plots one below the other, placed by the app, that show the same x: what this one needs, and what all of
+    // them agreed on (the widest margins, one x range while nobody zooms), which is drawn. A PlotGroup does it itself.
+    struct LineUp {
+        Width left{0.f}, right{0.f};
+        std::optional<AxisRange> x{};
+        bool operator==(const LineUp&) const = default;
+    };
+    LineUp lined_up{};
+    LineUp needs(const TextMeasurer* m)
+    {
+        const auto own = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), false);
+        const ViewTransform v = view.get();
+        const auto lanes = lane_axis(m);
+        const bool has_x = x_range.get().auto_fit
+                           && (!kinds().empty() || std::ranges::any_of(series_, [](const Series& s) { return s.size() > 0; }));
+        return {plot_left_margin(PlotMapping::apply_view(own.y, v.offset_y, v.scale_y), m, titles(), lanes ? &*lanes : nullptr),
+                right_margin(m), has_x ? std::optional{own.x} : std::nullopt};
     }
 
   private:
-    AxisTitles titles() const { return AxisTitles{.x = !x_label.get().empty(), .y = !y_label.get().empty()}; }
+    ResolvedRanges ranges(bool count_frame)
+    {
+        auto r = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), count_frame);
+        if (x_range.get().auto_fit && lined_up.x) r.x = *lined_up.x;
+        return r;
+    }
+    Width right_needed(const TextMeasurer* m) const { return Width{std::max(right_margin(m).raw(), lined_up.right.raw())}; }
+
+    AxisTitles titles() const { return AxisTitles{.x = !x_label.get().empty() || x_dates, .y = !y_label.get().empty()}; }
 
     std::vector<Series> series_;
     // Per-series memoized polylines, slot-aligned with series_ (cleared on any
@@ -964,7 +1001,9 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                              PlotInputExtras{.kinds = kind_set(),
                                                              .lanes = lanes ? &*lanes : nullptr,
                                                              .lock_y = locks_y(!series_.empty()),
-                                                             .min_right = right_margin(m),
+                                                             .ranges = ranges(true),
+                                                             .min_left = lined_up.left,
+                                                             .min_right = right_needed(m),
                                                              .names = names ? &*names : nullptr,
                                                              .wheel_scrolls_rows = wheel_scrolls_rows});
     if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
@@ -1075,6 +1114,7 @@ class PlotGroup {
     Field<PlotGroupCursor> cursor{};
     Field<std::string> x_label{""};
     std::function<std::string(double)> x_tick_format;  // empty => plain numeric ticks
+    bool x_dates = false;   // x is seconds since 1970 (UTC): round dates and times, before x_tick_format
 
     PlotGroup() = default;
     PlotGroup(PlotGroup&&) = delete;
@@ -1175,7 +1215,7 @@ PlotPanel::watched_fields()
 
 inline AxisTitles PlotPanel::titles() const
 {
-    return AxisTitles{.x = !group_->x_label.get().empty(), .y = !y_label.get().empty()};
+    return AxisTitles{.x = !group_->x_label.get().empty() || group_->x_dates, .y = !y_label.get().empty()};
 }
 
 inline bool PlotPanel::has_content() const
@@ -1242,7 +1282,7 @@ inline void PlotPanel::canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
                       group_->x_label.get(), y_label.get(), draw_x_axis_,
                       group_->x_tick_format, revision.get(),
                       std::span<SeriesDrawCache>(draw_caches_), this, group_->common_left(node.theme->measurer), false,
-                      group_->common_right(node.theme->measurer));
+                      group_->common_right(node.theme->measurer), group_->x_dates);
 }
 
 inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds)

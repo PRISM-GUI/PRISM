@@ -86,6 +86,7 @@ headless_tests = {
   'plot_timeline' : files('test_plot_timeline.cpp'),
   'plot_flame' : files('test_plot_flame.cpp'),
   'plot_bars' : files('test_plot_bars.cpp'),
+  'image_view' : files('test_image_view.cpp'),
   'plot_dates' : files('test_plot_dates.cpp'),
   'plot_waves' : files('test_plot_waves.cpp'),
   'transaction' : files('test_transaction.cpp'),

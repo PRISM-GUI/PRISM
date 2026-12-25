@@ -156,4 +156,20 @@ std::string date_text(double time, double step) {
     return iso_day(m) + " " + clock(m.seconds, step < minute, decimals);
 }
 
+std::string duration_text(double seconds, double step) {
+    if (!std::isfinite(seconds)) return {};
+    const std::string sign = seconds < 0.0 ? "-" : "";
+    const double length = std::abs(seconds);
+    if (length < minute) return sign + text("%.*f s", decimals_of(std::max(step, 1e-6)), length);
+    struct Unit { double size; const char* name; };
+    constexpr std::array units{Unit{day, "d"}, Unit{hour, "h"}, Unit{minute, "min"}, Unit{second, "s"}};
+    const auto* large = std::ranges::find_if(units, [&](const Unit& u) { return length >= u.size; });
+    const Unit& small = *std::next(large);
+    const double whole = std::round(length / small.size) * small.size;
+    const double count = std::floor(whole / large->size);
+    const double rest = std::round((whole - count * large->size) / small.size);
+    const std::string first = sign + text("%.0f %s", count, large->name);
+    return rest > 0.0 ? first + text(" %.0f %s", rest, small.name) : first;
+}
+
 } // namespace prism::plot

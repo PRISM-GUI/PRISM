@@ -1,4 +1,5 @@
 #include <prism/widgets/plot_render.hpp>
+#include <prism/widgets/plot_dates.hpp>
 #include <prism/widgets/plot_spans.hpp>
 #include <algorithm>
 #include <cmath>
@@ -32,6 +33,22 @@ TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const 
         if (static_cast<float>(ticks.size()) * (widest + 2.f * tick_font_size) <= width) break;
     }
     return ticks;
+}
+
+void set_date_ticks(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m)
+{
+    const float width = map.plot_area.extent.w.raw();
+    DateTicks dates;
+    for (int most = 8; most >= 1; --most) {
+        dates = date_ticks(map.x_range.min, map.x_range.max, most);
+        float widest = 0.f;
+        for (const std::string& label : dates.labels) widest = std::max(widest, text_width(m, label, tick_font_size));
+        if (static_cast<float>(dates.at.size()) * (widest + 2.f * tick_font_size) <= width) break;
+    }
+    ticks.x = {};
+    for (const double at : dates.at) ticks.x.push_back(at);
+    ticks.x_labels = std::move(dates.labels);
+    ticks.during = std::move(dates.during);
 }
 
 TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order)
@@ -119,6 +136,34 @@ std::string fit_middle(const TextMeasurer* m, std::string_view text, Width max_w
         else hi = kept - 1;
     }
     return lo < 2 ? std::string{} : without_middle(text, count, lo);
+}
+
+void draw_legend(DrawList& dl, const PlotMapping& map, std::vector<LegendEntry> entries, const Theme& t)
+{
+    constexpr float margin = 8.f, pad = 6.f, dash = 14.f, most_of_plot = 0.6f;
+    const float row = line_height(t.measurer, label_font_size) + 2.f;
+    const float width = map.plot_area.extent.w.raw(), height = map.plot_area.extent.h.raw();
+    const auto rows = static_cast<std::size_t>(std::max(0.f, (most_of_plot * height - 2.f * pad) / row));
+    if (entries.empty() || rows == 0) return;
+    const std::size_t more = entries.size() > rows ? entries.size() - rows + 1 : 0;
+    if (more > 0) {
+        entries.resize(rows);
+        entries.back() = {fmt::format("+ {} more", more), Color::rgba(0, 0, 0, 0)};
+    }
+    float widest = 0.f;
+    for (LegendEntry& e : entries) {
+        e.name = fit_middle(t.measurer, e.name, Width{most_of_plot * width - dash - 3.f * pad}, label_font_size);
+        widest = std::max(widest, text_width(t.measurer, e.name, label_font_size));
+    }
+    const Size box{Width{widest + dash + 3.f * pad}, Height{static_cast<float>(entries.size()) * row + 2.f * pad}};
+    const Point at{map.right() - DX{box.w.raw() + margin}, map.top() + DY{margin}};
+    dl.rounded_rect(Rect{at, box}, Color::rgba(t.surface.r, t.surface.g, t.surface.b, 215), 4.f);
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+        const Y top = at.y + DY{pad + static_cast<float>(i) * row};
+        const Y middle = top + DY{row / 2.f};
+        dl.line(Point{at.x + DX{pad}, middle}, Point{at.x + DX{pad + dash}, middle}, entries[i].color, 2.f);
+        dl.text(std::move(entries[i].name), Point{at.x + DX{2.f * pad + dash}, top + DY{1.f}}, label_font_size, t.text);
+    }
 }
 
 } // namespace prism::plot

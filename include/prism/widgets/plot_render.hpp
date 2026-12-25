@@ -376,6 +376,8 @@ struct TickArrays {
     TickList x;
     TickList y;
     const LaneAxis* lanes = nullptr;   // y ticks are lane middles, labelled by lane, no y grid lines
+    std::vector<std::string> x_labels{};   // of an axis of dates, one for each x; else empty
+    std::string during{};                  // what those labels share: "2025-01-03"
 };
 
 // Up to 6 x ticks, fewer when the plot is too narrow for their labels side by side (the
@@ -390,6 +392,12 @@ inline int x_tick_target(const PlotMapping& map, const TextMeasurer* m)
 
 // The same for labels an app's format writes: as many ticks, from 6 down, as have room for them all.
 TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const std::function<std::string(double)>& format);
+
+// Puts the round dates of an x axis in seconds since 1970 in `ticks`, as many as have room side by side.
+void set_date_ticks(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m);
+
+// The x between two pixels: how precise a text about one is worth being.
+inline double x_step(const PlotMapping& map) { return (map.x_range.max - map.x_range.min) / std::max(1.f, map.plot_area.extent.w.raw()); }
 
 // The lane ticks of a lane axis, without those past its last lane (a fixed-row window shows blank beyond).
 inline TickList lane_ticks_below(const AxisRange& y, Height plot_height, const TextMeasurer* m, const LaneAxis& lanes)
@@ -439,12 +447,13 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
     auto label_width = [&](const std::string& s) { return Width{text_width(t.measurer, s, tick_font_size)}; };
 
     if (draw_x_axis) {
-        for (double tx : ticks.x) {
+        for (std::size_t i = 0; i < ticks.x.size(); ++i) {
+            const double tx = ticks.x[i];
             X x = map.to_pixel(tx, 0.0).x;
             if (x < map.left() || x > map.right()) continue;
             dl.line(Point{x, map.bottom()},
                     Point{x, map.bottom() + DY{tick_len}}, t.border, 1.f);
-            auto label = x_tick_format ? x_tick_format(tx) : fmt::format("{:.6g}", tx);
+            auto label = i < ticks.x_labels.size() ? ticks.x_labels[i] : x_tick_format ? x_tick_format(tx) : fmt::format("{:.6g}", tx);
             Width label_w = label_width(label);
             dl.text(std::move(label),
                     Point{x - DX{label_w.raw() / 2.f}, map.bottom() + DY{tick_len + 2.f}},
@@ -651,9 +660,28 @@ void draw_series(DrawList& dl, const PlotMapping& map, const SeriesRange& series
     }
 }
 
+struct LegendEntry {
+    std::string name;
+    Color color;
+};
+
+// The series that have a name, in order.
+template <typename SeriesRange>
+std::vector<LegendEntry> legend_of(const SeriesRange& series)
+{
+    std::vector<LegendEntry> out;
+    for (const auto& s : series)
+        if (!s.style().name.empty()) out.push_back({s.style().name, s.style().color});
+    return out;
+}
+
+// At the top right of the plot, over the series: as many as fit in most of its height, then how many more there are.
+void draw_legend(DrawList& dl, const PlotMapping& map, std::vector<LegendEntry> entries, const Theme& t);
+
 // `label`: the "(x, y)" box by the crosshair; off while another tooltip (a grid cell's) is shown.
 inline void draw_cursor(DrawList& dl, const PlotMapping& map,
-                        const CursorState& cursor, const Theme& t, bool label = true)
+                        const CursorState& cursor, const Theme& t, bool label = true,
+                        const std::function<std::string(double)>& x_format = {})
 {
     if (!cursor.visible) return;
 
@@ -666,13 +694,15 @@ inline void draw_cursor(DrawList& dl, const PlotMapping& map,
             Point{map.right(), px.y}, crosshair_color, 1.f);
     if (!label) return;
 
-    auto text = fmt::format("({:.4g}, {:.4g})", cursor.data_x, cursor.data_y);
+    auto text = x_format ? fmt::format("({}, {:.4g})", x_format(cursor.data_x), cursor.data_y)
+                         : fmt::format("({:.4g}, {:.4g})", cursor.data_x, cursor.data_y);
+    const float width = text_width(t.measurer, text, label_font_size) + 4.f;
     X tx = px.x + DX{10.f};
     Y ty = px.y - DY{20.f};
-    if (tx + DX{120.f} > map.right()) tx = px.x - DX{130.f};
+    if (tx + DX{width} > map.right()) tx = std::max(map.left() + DX{2.f}, px.x - DX{10.f + width});
     if (ty < map.top()) ty = px.y + DY{10.f};
 
-    dl.filled_rect(Rect{Point{tx - DX{2.f}, ty - DY{2.f}}, Size{Width{120.f}, Height{18.f}}}, t.surface);
+    dl.filled_rect(Rect{Point{tx - DX{2.f}, ty - DY{2.f}}, Size{Width{width}, Height{18.f}}}, t.surface);
     dl.text(std::move(text), Point{tx, ty}, label_font_size, t.text);
 }
 
@@ -753,10 +783,11 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
     // so the midpoint is computed via the algebraically valid a + (b-a)/2 form.
     X cx = map.left() + (map.right() - map.left()) / 2.f;
 
-    if (draw_x_axis && !x_label.empty()) {
-        const float w = text_width(t.measurer, x_label, label_font_size);
+    const std::string x_title = x_label.empty() || ticks.during.empty() ? x_label + ticks.during : x_label + ", " + ticks.during;
+    if (draw_x_axis && !x_title.empty()) {
+        const float w = text_width(t.measurer, x_title, label_font_size);
         const float under_ticks = tick_gap + x_label_room(names, t.measurer).raw();
-        dl.text(x_label, Point{cx - DX{w / 2.f}, map.bottom() + DY{under_ticks}}, label_font_size, t.text);
+        dl.text(x_title, Point{cx - DX{w / 2.f}, map.bottom() + DY{under_ticks}}, label_font_size, t.text);
     }
 
     if (!y_label.empty()) {

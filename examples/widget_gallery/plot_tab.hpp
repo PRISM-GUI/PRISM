@@ -4,6 +4,7 @@
 
 #include "../sdr_waterfall/radio_source.hpp"
 #include <prism/prism.hpp>
+#include <prism/widgets/image_view.hpp>
 #include <prism/widgets/plot.hpp>
 
 #include <complex>
@@ -28,6 +29,8 @@ struct PlotTab {
     // Compile time per file, one bar a row (the wheel scrolls), and how many files take how long.
     prism::plot::PlotModel file_times;
     prism::plot::PlotModel time_spread;
+    // The wheel zooms it, a drag moves it, a double click fits it again.
+    prism::widgets::ImageView closeup;
     // A live waterfall of the synthetic radio: one spectrum row per 1/30 s, pushed into a
     // LiveGrid the plot drains on the UI clock.
     prism::core::Field<prism::ui::Label<>> waterfall_title{{.value = "Live waterfall -- one spectrum row per 1/30 s "

@@ -396,14 +396,16 @@ void KindLayer::draw_cursor_lines(DrawList& dl, const PlotMapping& map, const Th
 
 // simplify: two cursors nearer than their times are wide: the first one's covers the second one's.
 // Upgrade: put them side by side.
-void KindLayer::draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format) const
+void KindLayer::draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format,
+                                  const AxisFormat& apart) const
 {
     const auto text = [&](double x) { return x_tick_format ? x_tick_format(x) : fmt::format("{:.9g}", x); };
     const PlotCursors c = cursors.get();
     if (c.second) draw_cursor_time(dl, map, *c.second, text(*c.second), second_cursor_color(t), t);
     if (!c.first) return;
-    const std::string apart = c.second ? "  Δ " + text(std::abs(*c.first - *c.second)) : std::string{};
-    draw_cursor_time(dl, map, *c.first, text(*c.first) + apart, t.primary, t);
+    const auto distance = [&](double x) { return apart ? apart(x) : text(x); };
+    const std::string beside = c.second ? "  Δ " + distance(std::abs(*c.first - *c.second)) : std::string{};
+    draw_cursor_time(dl, map, *c.first, text(*c.first) + beside, t.primary, t);
 }
 
 void KindLayer::set_point_tips(PointTips tips)

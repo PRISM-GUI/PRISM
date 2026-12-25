@@ -1,4 +1,5 @@
 #include "plot_tab.hpp"
+#include "gallery_icons.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -105,6 +106,7 @@ PlotTab::PlotTab() {
     wire.on(amplitude, refresh);
     wire.on(show_cos, refresh);
     update();
+    closeup.show(picture_of("info.svg", 512));
 }
 
 void PlotTab::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const prism::ui::WidgetNode& node) {
@@ -174,6 +176,8 @@ void PlotTab::view(prism::app::ViewBuilder& vb) {
         vb.canvas(file_times).min_size(prism::core::Height{150});
         vb.handle();
         vb.canvas(time_spread);
+        vb.handle();
+        vb.canvas(closeup);
     });
     vb.widget(waterfall_title);
     vb.canvas(waterfall).min_size(prism::core::Height{160});
@@ -200,9 +204,9 @@ void PlotTab::update() {
     }
     auto colors = prism::plot::default_series_colors(prism::ui::default_theme());
     plot.clear_series();
-    plot.add_series(prism::plot::XYData{xs, sin_ys}, prism::plot::SeriesStyle{colors[0], 2.f});
+    plot.add_series(prism::plot::XYData{xs, sin_ys}, prism::plot::SeriesStyle{.color = colors[0], .name = "sine"});
     if (value(show_cos))
-        plot.add_series(prism::plot::XYData{std::move(xs), std::move(cos_ys)}, prism::plot::SeriesStyle{colors[2], 2.f});
+        plot.add_series(prism::plot::XYData{std::move(xs), std::move(cos_ys)}, prism::plot::SeriesStyle{.color = colors[2], .name = "cosine"});
     plot.notify();
 }
 

@@ -45,4 +45,5 @@ A picture takes no focus and no input. Setting a new image redraws it.
 ## See also
 
 - [Button](button.md) and [Menu](../popups/menu.md) items: both take an `icon`.
+- [Image view](../graphics/image-view.md): a picture the user zooms and moves.
 - [Canvas](../graphics/canvas.md): `dl.image(img, rect)` draws an image among your own drawing.

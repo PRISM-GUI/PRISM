@@ -65,6 +65,15 @@ TEST_CASE("before 1970, and what is no date") {
     CHECK(date_text(1e13, 1.0) == "");
 }
 
+TEST_CASE("the time between two dates") {
+    CHECK(duration_text(0.25, 0.01) == "0.25 s");
+    CHECK(duration_text(200.0, 1.0) == "3 min 20 s");
+    CHECK(duration_text(2 * hour + 300.0, 1.0) == "2 h 5 min");
+    CHECK(duration_text(4 * day + 6 * hour, 1.0) == "4 d 6 h");
+    CHECK(duration_text(-120.0, 1.0) == "-2 min");
+    CHECK(duration_text(std::nan(""), 1.0) == "");
+}
+
 TEST_CASE("a time in full, as precise as the pixels are apart") {
     const double at = jan_3 + 14 * hour + 30 * 60 + 5.25;
     CHECK(date_text(at, 0.001) == "2025-01-03 14:30:05.250");
