@@ -7,6 +7,8 @@ source_fallback_url = https://github.com/mesonbuild/wrapdb/releases/download/sdl
 # Our build file, not WrapDB's (see packagefiles/sdl3_image/meson.build): `meson wrap update`
 # would bring theirs back.
 patch_directory = sdl3_image
+# The first bytes of a picture were read from before its buffer.
+diff_files = sdl3_image-gif.patch
 
 [provide]
 sdl3_image = sdl3_image_dep

@@ -1,0 +1,10 @@
+--- a/src/IMG_gif.c
++++ b/src/IMG_gif.c
+@@ -457,6 +457,7 @@
+     if (flag) {
+         state->curbit = 0;
+         state->lastbit = 0;
++        state->last_byte = 2;   /* before the first block, buf holds the two bytes kept from none */
+         state->done = FALSE;
+         return 0;
+     }
