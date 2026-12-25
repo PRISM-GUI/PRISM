@@ -7070,7 +7070,7 @@ def test_text_set_by_the_program_puts_the_caret_at_its_end():
 
     m = Form()
     with prism.headless(m) as app:
-        app.press_keys(["Tab"])
+        app.press_keys("Tab")
         m.query.value = ">"   # the palette opens with its prompt typed
         app.type_text("ping")
         app.wait_until(lambda: m.query.value.endswith("g"), 5)

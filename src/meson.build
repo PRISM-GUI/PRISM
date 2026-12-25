@@ -71,6 +71,7 @@ prism_lib_sources = [
   'core/case_fold.cpp',
   'core/shared_state.cpp',
   'render/damage.cpp',
+  'render/gif_frames.cpp',
   'render/image_ops.cpp',
   'render/png_encode.cpp',
   'render/scene_snapshot.cpp',

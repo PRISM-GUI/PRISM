@@ -219,6 +219,7 @@ headless_tests = {
   'diagram_picture' : files('test_diagram_picture.cpp'),
   'raster_fonts' : files('test_raster_fonts.cpp'),
   'raster_pixel' : files('test_raster_pixel.cpp'),
+  'gif_frames' : files('test_gif_frames.cpp'),
   'image_ops' : files('test_image_ops.cpp'),
   'paint_image' : files('test_paint_image.cpp'),
   'spsc_ring' : files('test_spsc_ring.cpp'),

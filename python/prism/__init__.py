@@ -2164,14 +2164,14 @@ class App:
         _request_quit()
 
     def press_keys(self, keys):
-        """Any thread except the logic thread. Presses *keys* in the running app.
+        """Any thread except the logic thread. Presses *keys* (one, or a list) in the running app.
 
         Each key is a name the menus take (``"Tab"``, ``"Ctrl+Space"``,
         ``"F12"``); they are delivered to whatever has focus, as the window
         would deliver them, and this returns once the logic thread has handled
         them.
         """
-        _inject_input(list(keys), "")
+        _inject_input([keys] if isinstance(keys, str) else list(keys), "")
 
     def type_text(self, text):
         """Any thread except the logic thread. Types *text* into the focused widget of the

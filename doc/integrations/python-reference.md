@@ -592,7 +592,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `quit()` | Any thread. Ends the running app without asking `on_close_request`, so `run` returns (a start window that hands over to another, a Quit menu item). Without a running app, does nothing. |
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |
-| `App.press_keys(keys)`, `App.type_text(text)` | Sends keys (`"Tab"`, `"Ctrl+S"`, ...) or typed text to the running app's focused widget, and waits for it to be handled. |
+| `App.press_keys(keys)`, `App.type_text(text)` | Sends one key or a list of them (`"Tab"`, `"Ctrl+S"`, ...) or typed text to the running app's focused widget, and waits for it to be handled. |
 | `shortcut_text(keys)` | Keys as a menu shows them on this system: `"Ctrl+S"`, `"Cmd+S"` on a Mac. |
 | `raise_window()` | Any thread. Brings the main window to the front, un-minimised. Some systems (Wayland) only let it ask for attention. |
 | `App.quit()`, `App.is_running` | Ends the app; whether it runs. |
