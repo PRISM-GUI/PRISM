@@ -57,6 +57,14 @@ struct WaveHit {
 
 using PlotHit = std::variant<SpanHit, IntervalHit, FrameHit, CellHit, BarHit, WaveHit>;
 
+struct PyPlot;
+
+// Plots that show the same x with the same margins (plot.link).
+struct PlotLink {
+    std::vector<PyPlot*> plots;
+    bool copying = false;
+};
+
 struct PyPlot : prism::plot::PlotModel {
     enum class Graph { None, Spans, Timeline, Flame, Grid, Bars, BarRows, Histogram, Waves };
 
@@ -75,6 +83,29 @@ struct PyPlot : prism::plot::PlotModel {
         watching_.push_back(hovered_wave.on_change().connect([this](const auto&) { emit_hover(); }));
         watching_.push_back(x_range.on_change().connect([this](const auto&) { emit_x_shown(); }));
         watching_.push_back(view.on_change().connect([this](const auto&) { emit_x_shown(); }));
+    }
+
+    ~PyPlot() { leave_link(); }
+    PyPlot(const PyPlot&) = delete;
+    PyPlot& operator=(const PyPlot&) = delete;
+
+    void join_link(const std::shared_ptr<PlotLink>& link) {
+        leave_link();
+        link_ = link;
+        link->plots.push_back(this);
+        if (link->plots.front() != this) take_x_of(*link->plots.front());
+        notify();
+    }
+    void leave_link() {
+        if (!link_) return;
+        std::erase(link_->plots, this);
+        link_.reset();
+        lined_up = {};
+    }
+
+    void canvas(DrawList& dl, Rect bounds, const WidgetNode& node) {
+        if (link_) line_up(node.theme->measurer);
+        PlotModel::canvas(dl, bounds, node);
     }
 
     // Takes the graph shown away and lets `add` put its own. The user's zoom stays when the same
@@ -150,7 +181,37 @@ struct PyPlot : prism::plot::PlotModel {
         hovering.emit(std::move(now));
     }
 
+    void line_up(const TextMeasurer* m) {
+        LineUp all;
+        for (PyPlot* p : link_->plots) {
+            const LineUp one = p->needs(m);
+            all.left = std::max(all.left, one.left);
+            all.right = std::max(all.right, one.right);
+            if (one.x) all.x = all.x ? prism::plot::AxisRange{std::min(all.x->min, one.x->min), std::max(all.x->max, one.x->max), false} : one.x;
+        }
+        for (PyPlot* p : link_->plots)
+            if (std::exchange(p->lined_up, all) != all && p != this) p->notify();
+    }
+
+    void take_x_of(const PyPlot& other) {
+        x_range.set(other.x_range.get());
+        auto v = view.get();
+        v.offset_x = other.view.get().offset_x;
+        v.scale_x = other.view.get().scale_x;
+        view.set(v);
+    }
+
+    void give_x_to_linked() {
+        if (!link_ || link_->copying) return;
+        const auto link = link_;
+        link->copying = true;
+        for (PyPlot* p : std::vector{link->plots})
+            if (p != this) p->take_x_of(*this);
+        link->copying = false;
+    }
+
     void emit_x_shown() {
+        give_x_to_linked();
         const auto shown = visible_x();
         const std::pair now{shown.min, shown.max};
         if (now == told_x_) return;
@@ -158,6 +219,7 @@ struct PyPlot : prism::plot::PlotModel {
         x_shown.emit(shown.min, shown.max);
     }
 
+    std::shared_ptr<PlotLink> link_;
     std::pair<double, double> told_x_{};
     Graph shows_ = Graph::None;
     std::vector<std::string> track_names_;

@@ -229,6 +229,23 @@ struct PyTableData {
         for (size_t i = 0; i < count; ++i) out[i] = nb::cast<std::string>(nb::str(cell_text(first + i, column)));
         return out;
     }
+    // sorted_rows(col, descending): every row number, in order; None, or no such method, the table sorts by the
+    // texts. An exception is reported, and the table sorts.
+    std::optional<std::vector<size_t>> sorted_rows(size_t c, bool descending) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "sorted_rows") || o.attr("sorted_rows").is_none()) return std::nullopt;
+        try {
+            nb::object rows = o.attr("sorted_rows")(c, descending);
+            if (rows.is_none()) return std::nullopt;
+            std::vector<size_t> out;
+            for (auto row : nb::iter(rows)) out.push_back(nb::cast<size_t>(nb::int_(nb::borrow(row))));
+            return out;
+        } catch (...) {
+            report_python_callback_error();
+            return std::nullopt;
+        }
+    }
     std::string_view header(size_t c) const {
         nb::gil_scoped_acquire g;
         auto o = *held;
@@ -499,7 +516,7 @@ struct BoundTable {
 // (see try_post_via_handle_impl's drain path), so it must not construct any nb::
 // object — TreeRow is plain C++ data, safe to copy there. The namedtuple
 // conversion happens back on the calling (GIL-holding) thread, in *_to_pylist below.
-static std::vector<prism::ui::TreeRow> snapshot_tree_rows(const prism::ui::TreeController* p) {
+inline std::vector<prism::ui::TreeRow> snapshot_tree_rows(const prism::ui::TreeController* p) {
     std::vector<prism::ui::TreeRow> out;
     out.reserve(p->rows.size());
     for (size_t i = 0; i < p->rows.size(); ++i) out.push_back(p->rows[i]);
@@ -509,8 +526,8 @@ static std::vector<prism::ui::TreeRow> snapshot_tree_rows(const prism::ui::TreeC
 // selected, checked) rather than anonymous dicts, so rows[0].label works. Created in
 // NB_MODULE; deliberately leaked — a static nb::object would decref at static
 // destruction, possibly after interpreter finalization.
-static nb::object* g_tree_row_type = nullptr;
-static nb::list tree_rows_to_pylist(const std::vector<prism::ui::TreeRow>& rows) {
+inline nb::object* g_tree_row_type = nullptr;
+inline nb::list tree_rows_to_pylist(const std::vector<prism::ui::TreeRow>& rows) {
     nb::list out;
     for (auto& r : rows) {
         out.append((*g_tree_row_type)(

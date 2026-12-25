@@ -72,6 +72,7 @@ from ._prism_ext import (
     syntax_for,
     syntax_names,
     PlotHandle,
+    BoundImageView,
     SpanHit,
     IntervalHit,
     FrameHit,
@@ -215,6 +216,8 @@ class TableSource(Protocol):
             def cell_graph(self, row: int, col: int) -> dict | None: ...  # a history's lanes, before the text
             def cell_fill(self, row: int, col: int) -> str | None: ...  # behind the text: "#RRGGBB" or "#RRGGBBAA"
             def cell_tooltip(self, row: int, col: int) -> str | None: ...
+            # optional: every row number in the order of a column, instead of the table reading and sorting its texts
+            def sorted_rows(self, col: int, descending: bool) -> Iterable[int] | None: ...
     """
 
     def column_count(self) -> int: ...
@@ -269,6 +272,8 @@ __all__ = [
     "syntax_for",
     "syntax_names",
     "plot_field",
+    "image_view",
+    "BoundImageView",
     "tree_field",
     "TreeSource",
     "TreeNodeId",
@@ -656,7 +661,7 @@ class _FieldDescriptor(_Descriptor):
                 self.default, self.meta["options"], self.meta["placeholder"]
             )
         elif self.kind == "popup":
-            h = instance._add_popup_internal(self.meta["modal"], self.meta["width"])
+            h = instance._add_popup_internal(**self.meta)
         elif self.kind == "label":
             h = instance._add_label_internal(
                 self.default, self.meta["heading"], self.meta["wrap"]
@@ -1190,15 +1195,18 @@ def context_menu(items):
     return _FieldDescriptor(0, kind="context_menu", meta={"items": _menu_items(items)})
 
 
-def popup(modal=True, *, width=320):
+def popup(modal=True, *, width=320, height=0, near_top=False):
     """A popup that holds widgets (C++ ``Popup``): place them with
     ``vb.popup(handle, lambda p: ...)`` in ``view``. ``.open`` (or ``.value``)
     shows or hides it. A modal popup keeps the focus and the clicks until it
     closes; Escape closes either kind, and a click outside closes a non-modal one.
-    ``width`` is the least it takes, in a window that has the room.
+    ``width`` and ``height`` are the least it takes, in a window that has the room:
+    with a height it keeps its size while a list in it gets shorter. ``near_top``
+    puts a modal one near the top of the window instead of its middle.
     """
+    size = {"width": float(width), "height": float(height)}
     return _FieldDescriptor(
-        False, kind="popup", meta={"modal": bool(modal), "width": float(width)}
+        False, kind="popup", meta={"modal": bool(modal), "near_top": bool(near_top), **size}
     )
 
 
@@ -1657,6 +1665,14 @@ class _PlotDescriptor(_Descriptor):
         return h
 
 
+class _ImageViewDescriptor(_Descriptor):
+    def _allocate(self, instance):
+        cache, h = self._cached(instance)
+        if h is None:
+            h = cache[self.name] = instance._add_image_view_internal()
+        return h
+
+
 _TREE_METHODS = (
     "root_count",
     "root_at",
@@ -1732,6 +1748,17 @@ class _TreeDescriptor(_Descriptor):
         h = instance._add_tree_internal(src)  # type: ignore[attr-defined]
         cache[self.name] = h
         return h
+
+
+def image_view():
+    """
+    A picture to look at closely, placed with ``vb.canvas(self.picture)``: the wheel zooms
+    where the pointer is, a drag moves it, a double click goes from all of it to its real
+    size and back. ``self.picture.set_image(data)`` shows the bytes of an image file;
+    ``.zoom`` reads and sets how large it is (``None``: all of it). For a picture that is
+    only shown, see ``prism.picture()``.
+    """
+    return _ImageViewDescriptor()
 
 
 def plot_field():

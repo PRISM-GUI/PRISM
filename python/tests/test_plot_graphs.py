@@ -433,3 +433,95 @@ def test_bad_waves_raise(board, waves, error, says):
 def test_a_tick_must_last(board):
     with pytest.raises(ValueError, match="tick"):
         board.plot.set_waves(WAVES, tick=0)
+
+
+JAN_3 = 1735862400  # 2025-01-03 00:00 UTC
+
+
+def test_an_axis_of_dates_shows_round_times_and_the_day_they_share(board):
+    board.plot.replace_series([JAN_3, JAN_3 + 6 * 3600], [0, 1])
+    board.plot.x_range = (JAN_3 + 3600, JAN_3 + 5 * 3600)
+    assert "2025-01-03" not in prism._texts(board)
+    board.plot.set_date_axis()
+    texts = prism._texts(board)
+    assert {"02:00", "03:00", "04:00", "2025-01-03"} <= set(texts)
+    board.plot.set_labels(x="Epoch")
+    assert "Epoch, 2025-01-03" in prism._texts(board)
+    board.plot.cursors = (JAN_3 + 7200, JAN_3 + 9000)
+    assert any(text.startswith("2025-01-03 02:00") and text.endswith("\u0394 30 min") for text in prism._texts(board))
+    board.plot.set_date_axis(False)
+    assert "Epoch" in prism._texts(board)
+
+
+def test_series_with_a_name_are_in_the_legend(board):
+    board.plot.replace_series([([0, 1], [0, 1], "#ff0000", "Bx"), ([0, 1], [1, 0], None, "By"), ([0, 1], [1, 1])])
+    assert [text for text in prism._texts(board) if text.startswith("B")] == ["Bx", "By"]
+    board.plot.replace_series([([0, 1], [i, i], None, f"line {i}") for i in range(40)])
+    assert "+ " in " ".join(prism._texts(board))
+    assert "line 39" not in prism._texts(board)
+    board.plot.replace_series([0, 1], [0, 1])
+    board.plot.add_series([0, 1], [1, 0], name="Bz")
+    assert "Bz" in prism._texts(board)
+
+
+class Look(prism.Model):
+    picture = prism.image_view()
+
+    def view(self, vb):
+        vb.canvas(self.picture)
+
+
+def test_a_picture_is_zoomed():
+    look = Look()
+    assert (look.picture.size, look.picture.zoom) == (None, None)
+    look.picture.set_image(b'<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"/>')
+    assert look.picture.size == (40, 20)
+    prism._texts(look)
+    look.picture.zoom = 2
+    assert look.picture.zoom == 2.0
+    look.picture.zoom = None
+    assert look.picture.zoom is None
+    look.picture.set_image(None)
+    assert look.picture.size is None
+    with pytest.raises(ValueError, match="set_image"):
+        look.picture.set_image(b"no picture")
+    with pytest.raises(ValueError, match="zoom"):
+        look.picture.zoom = -1
+
+
+class Stack(prism.Model):
+    top = prism.plot_field()
+    bottom = prism.plot_field()
+
+    def view(self, vb):
+        vb.canvas(self.top)
+        vb.canvas(self.bottom)
+
+
+def test_linked_plots_show_the_same_x():
+    stack = Stack()
+    stack.top.replace_series([0, 10], [0, 1])
+    stack.bottom.replace_series([5, 30], [0, 1_000_000])
+    stack.top.link(stack.bottom)
+    prism._texts(stack)  # drawn once: they agree
+    low, high = stack.top.x_range
+    assert low <= 0 and high >= 30
+    assert stack.bottom.x_range == (low, high)
+    stack.bottom.x_range = (6, 8)
+    assert stack.top.x_range == (6.0, 8.0)
+    stack.top.x_range = None
+    assert stack.bottom.x_range == (low, high)
+    stack.top.link()
+    stack.bottom.x_range = (6, 8)
+    assert stack.top.x_range != (6.0, 8.0)
+    with pytest.raises(TypeError, match="needs plots"):
+        stack.top.link("bottom")
+
+
+def test_a_link_outlives_its_plots():
+    first, second = Stack(), prism.PlotHandle()
+    second.replace_series([0, 100], [0, 1])
+    first.top.link(first.bottom, second)
+    del second
+    first.top.x_range = (1, 2)
+    assert first.bottom.x_range == (1.0, 2.0)

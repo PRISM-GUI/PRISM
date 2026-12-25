@@ -13,28 +13,32 @@ struct SeriesSpec {
     prism::plot::SeriesStyle style;
 };
 
-inline SeriesSpec series_of(nb::handle xs, nb::handle ys, const std::string& color, float thickness, bool fill) {
-    SeriesSpec out{{numbers_of<double>(xs, "xs"), numbers_of<double>(ys, "ys")}, {.thickness = thickness, .fill = fill}};
+inline SeriesSpec series_of(nb::handle xs, nb::handle ys, const std::string& color, float thickness, bool fill,
+                            const std::string& name = {}) {
+    SeriesSpec out{{numbers_of<double>(xs, "xs"), numbers_of<double>(ys, "ys")}, {.thickness = thickness, .fill = fill, .name = name}};
     check_same_length("xs", out.data.xs.size(), "ys", out.data.ys.size());
     if (!color.empty()) out.style.color = hex_color(color);
     return out;
 }
 
-// [(xs, ys), (xs, ys, color), ...]
+// [(xs, ys), (xs, ys, color), (xs, ys, color, name), ...]
 inline std::vector<SeriesSpec> series_list_of(nb::handle list, float thickness) {
-    constexpr const char* shape = "replace_series(): each series must be (xs, ys) or (xs, ys, color)";
+    constexpr const char* shape = "replace_series(): each series must be (xs, ys), (xs, ys, color) or (xs, ys, color, name)";
     std::vector<SeriesSpec> out;
     for (const nb::object& item : items_of(list, "the series")) {
-        if (!nb::isinstance<nb::tuple>(item) || nb::len(item) < 2 || nb::len(item) > 3) raise_type(shape);
+        if (!nb::isinstance<nb::tuple>(item) || nb::len(item) < 2 || nb::len(item) > 4) raise_type(shape);
         const nb::tuple t = nb::borrow<nb::tuple>(item);
-        const bool colored = nb::len(t) == 3 && !t[2].is_none();
-        out.push_back(series_of(t[0], t[1], colored ? text_of(t[2], "color") : std::string{}, thickness, false));
+        const auto text_at = [&](std::size_t i, const char* what) {
+            return nb::len(t) > i && !t[i].is_none() ? text_of(t[i], what) : std::string{};
+        };
+        out.push_back(series_of(t[0], t[1], text_at(2, "color"), thickness, false, text_at(3, "name")));
     }
     return out;
 }
 
-inline void add_series(const PlotOps& h, nb::object xs, nb::object ys, const std::string& color, float thickness, bool fill) {
-    h.post([spec = series_of(xs, ys, color, thickness, fill)](PyPlot& p) { p.add_series(spec.data, spec.style); });
+inline void add_series(const PlotOps& h, nb::object xs, nb::object ys, const std::string& color, float thickness, bool fill,
+                       const std::string& name) {
+    h.post([spec = series_of(xs, ys, color, thickness, fill, name)](PyPlot& p) { p.add_series(spec.data, spec.style); });
 }
 
 inline void replace_series(const PlotOps& h, nb::object xs, nb::object ys, nb::object color, float thickness, bool fill) {
@@ -63,6 +67,13 @@ inline void set_labels(const PlotOps& h, std::optional<std::string> x, std::opti
     h.post([x = std::move(x), y = std::move(y)](PyPlot& p) {
         if (x) p.x_label.set(*x);
         if (y) p.y_label.set(*y);
+    });
+}
+
+inline void set_date_axis(const PlotOps& h, bool on) {
+    h.post([on](PyPlot& p) {
+        p.x_dates = on;
+        p.notify();
     });
 }
 
@@ -150,6 +161,25 @@ inline void set_x_range(const PlotOps& h, nb::handle range) {
     });
 }
 
+// `others`: BoundPlot or PlotHandle, whichever each is.
+inline void link_plots(const PlotOps& h, const nb::args& others) {
+    std::vector<PlotOps> all{h};
+    for (nb::handle other : others) {
+        if (nb::isinstance<BoundPlot>(other)) all.push_back(nb::cast<const BoundPlot&>(other));
+        else if (nb::isinstance<PlotHandle>(other)) all.push_back(nb::cast<const PlotHandle&>(other));
+        else raise_type("link(): needs plots");
+    }
+    h.post([all = std::move(all)](PyPlot& p) {
+        if (all.size() < 2) {
+            p.leave_link();
+            return p.notify();
+        }
+        const auto link = std::make_shared<PlotLink>();
+        for (const PlotOps& each : all)
+            if (each.plot && !std::ranges::contains(link->plots, each.plot)) each.plot->join_link(link);
+    });
+}
+
 inline void clear_graph(const PlotOps& h) {
     h.post([](PyPlot& p) { p.show(PyPlot::Graph::None, true, [](PyPlot&) {}); });
 }
@@ -180,11 +210,12 @@ inline nb::object observe_cursors(nb::object self, const PlotOps& h, nb::callabl
 
 template <typename H>
 void bind_series(nb::class_<H>& c) {
-    c.def("add_series", [](const H& h, nb::object xs, nb::object ys, std::string color, float thickness, bool fill) {
-             add_series(h, xs, ys, color, thickness, fill);
+    c.def("add_series", [](const H& h, nb::object xs, nb::object ys, std::string color, float thickness, bool fill, std::string name) {
+             add_series(h, xs, ys, color, thickness, fill, name);
          }, nb::arg("xs"), nb::arg("ys"), nb::arg("color") = "", nb::arg("thickness") = 2.f, nb::arg("fill") = false,
+             nb::arg("name") = "",
          "Append a series; xs and ys are lists or numpy arrays of one length. color is '#rrggbb' "
-         "(malformed strings raise ValueError at the call site).")
+         "(malformed strings raise ValueError at the call site). A series with a name is in the legend.")
         .def("set_point_tips", [](const H& h, nb::object xs, nb::object texts) { set_point_tips(h, xs, texts); },
              nb::arg("xs"), nb::arg("texts"),
              "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
@@ -203,7 +234,8 @@ void bind_series(nb::class_<H>& c) {
          }, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
              nb::arg("color") = nb::none(), nb::arg("thickness") = 2.f, nb::arg("fill") = false,
              "Atomically replace all series: replace_series(xs, ys) for one series, or "
-             "replace_series([(xs, ys, color), ...]) for several.")
+             "replace_series([(xs, ys, color, name), ...]) for several: color and name may be left out or None. "
+             "Those with a name are in the legend.")
         .def("series_count", [](const H& h) { return h.template read<std::size_t>([](const PyPlot& p) { return p.series_count(); }); },
              "Dispatched read. Number of series.")
         .def("series_len", [](const H& h, std::size_t i) {
@@ -217,6 +249,9 @@ void bind_axes(nb::class_<H>& c) {
              set_labels(h, std::move(x), std::move(y));
          }, nb::kw_only(), nb::arg("x") = nb::none(), nb::arg("y") = nb::none(),
          "Set axis labels; None leaves the axis unchanged.")
+        .def("set_date_axis", [](const H& h, bool on) { set_date_axis(h, on); }, nb::arg("on") = true,
+             "The x are seconds since 1970-01-01 00:00 UTC: the axis shows round dates and times, and the pointer and "
+             "the cursors say theirs in full. Stays until it is turned off.")
         .def_prop_rw("x_range", [](const H& h) {
              return h.template read<std::pair<double, double>>([](PyPlot& p) {
                  const auto shown = p.visible_x();
@@ -225,6 +260,10 @@ void bind_axes(nb::class_<H>& c) {
          }, [](const H& h, nb::object range) { set_x_range(h, range); }, nb::for_setter(nb::arg("range").none()),
              "(low, high): what the x axis shows, the user's zoom included (dispatched read). Set it to zoom there; "
              "None shows the whole width and follows the data again.")
+        .def("link", [](const H& h, nb::args others) { link_plots(h, others); },
+             "link(*others): these plots, placed one below the other, show the same x: a zoom of one is a zoom of all, "
+             "they start with the x of all their data, and their margins are the same, so that their axes line up. "
+             "Replaces the links they had; link() alone takes this plot out of its own.")
         .def("observe_x_range", [](nb::object self, nb::callable cb) {
              return observe_plot(self, nb::cast<const H&>(self), &PyPlot::x_shown, cb);
          }, nb::arg("callback"),

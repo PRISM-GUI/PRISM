@@ -216,7 +216,7 @@ struct PyDiagram {
     }
 };
 
-static PyType_Slot py_diagram_type_slots[] = {
+inline PyType_Slot py_diagram_type_slots[] = {
     {Py_tp_traverse, (void*)PyDiagram::traverse},
     {Py_tp_clear, (void*)PyDiagram::clear},
     {0, nullptr},

@@ -89,6 +89,7 @@ List handle:
 | `observe_update(cb)` | `cb(index, value)` on each change of a row. |
 | `selected` | The selected row, or `None` (with `vb.list(h, selectable=True)`). Assignable. |
 | `observe_selected(cb)` | `cb(row)` when the selection changes. |
+| `observe_click(cb)` | `cb(row)` at each left click on a row, also on the one already selected. Keys do not call it. |
 
 ## Input widgets
 
@@ -232,7 +233,7 @@ Dock layouts are built from:
 |---|---|
 | `dock_group(*panels, active=0)` | Panels, by name, as tabs; `active` shown. |
 | `dock_split(*parts, vertical=False, sizes=None)` | Groups or splits side by side, or stacked if `vertical`. |
-| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.news` the panels with something not seen yet, a dot on their tab until they are shown (`.add_news(name, says="")` adds one, unless it is shown now; `says`: what the pointer resting on the tab reads until then, kept in `.news_says`); `.set_tooltip(name, text)` what it reads otherwise, on the tab or the side bar's icon (`""` gives back the tooltip of the dock; `.tooltips` lists them); `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
+| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.shown` the panels in sight, and `.observe_shown(cb)` calls `cb(names)` when they change, to fill a panel only once it is looked at; `.news` the panels with something not seen yet, a dot on their tab until they are shown (`.add_news(name, says="")` adds one, unless it is shown now; `says`: what the pointer resting on the tab reads until then, kept in `.news_says`); `.marked` the panels with a dot until you take it off (files not saved); `.set_tooltip(name, text)` what it reads otherwise, on the tab or the side bar's icon (`""` gives back the tooltip of the dock; `.tooltips` lists them); `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
 
 ```python
 layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"),
@@ -272,6 +273,7 @@ class App(prism.Model):
 | `cell_graph(row, col)` | A history before the text, or `None`: `{"dot": 0, "color": 0, "hollow": False, "lines": [(0, 1, "below", 1)], "labels": [("main", 0)]}`. A line goes from a lane to a lane; its span is `"through"`, `"above"` (to the dot) or `"below"` (from it). |
 | `cell_fill(row, col)` | A colour behind the text, `"#RRGGBB"` or `"#RRGGBBAA"`, or `None`. |
 | `cell_tooltip(row, col)` | What the pointer resting on the cell says; `None` or `""`: its text when it is cut. |
+| `sorted_rows(col, descending)` | Every row number, in the order of the column, when the source sorts faster than the table can read its texts, or by something else (a date); `None`: the table sorts by the texts, as it always does while filtered. |
 | `cell_choices(row, col)` | The values an editable cell takes, as a list of `str`, or `None` for free text. Editing the cell (double-click or F2) opens a drop-down of them; picking one calls `set_cell`. Asked when an edit starts, and once per cell for the arrow until the data changes (`refresh()`). |
 
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order
@@ -367,6 +369,17 @@ thread, reads wait for it. Callbacks run on the logic thread with the GIL; an ex
 `prism.on_error`. They live as long as the board does, so `d` may go out of scope after
 `vb.diagram(d)`; a callback may `clear()` and rebuild the diagram, or set another callback.
 
+### A picture to look at closely
+
+`prism.image_view()` makes the field; place it with `vb.canvas(self.picture)`. The wheel zooms where the pointer is, a
+drag moves the picture, a double click goes from all of it to its real size and back.
+
+| Member | What it does |
+|---|---|
+| `set_image(data)` | Shows the bytes of an image file, or nothing with `None`. Another picture of the same size keeps the zoom. |
+| `zoom` | How large a pixel of the picture is drawn; `None`: all of it is shown. Read it or set it. |
+| `size` | `(width, height)` of the picture, or `None`. |
+
 ### Plots
 
 ```python
@@ -382,10 +395,11 @@ m.plot.set_labels(x="time (s)", y="value")
 
 | Member | What it does |
 |---|---|
-| `add_series(xs, ys, color="", thickness=2.0, fill=False)` | Adds a series. `color` is `"#rrggbb"`. `xs` and `ys` are lists or numpy arrays of one length, else `ValueError`. |
-| `replace_series(xs, ys)` or `replace_series([(xs, ys, color), ...])` | Replaces every series in one step. |
+| `add_series(xs, ys, color="", thickness=2.0, fill=False, name="")` | Adds a series. `color` is `"#rrggbb"`. A series with a `name` is in the plot's legend. `xs` and `ys` are lists or numpy arrays of one length, else `ValueError`. |
+| `replace_series(xs, ys)` or `replace_series([(xs, ys, color, name), ...])` | Replaces every series in one step. `color` and `name` may be left out. |
 | `clear_series()` | Removes them all. |
 | `set_labels(x=None, y=None)`, `x_label`, `y_label` | The axes' titles. |
+| `set_date_axis(on=True)` | The x are seconds since 1970 (UTC): round dates and times on the axis, and in full at the pointer and the cursors. |
 | `reset_view()` | Fits the view to the data. |
 | `series_count()`, `series_len(i)` | Reads. |
 | `notify()` | Redraw after changing series in place. |
@@ -407,6 +421,7 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | Member | What it does |
 |---|---|
 | `x_range`, `observe_x_range(cb)` | The x shown now, `(low, high)`; set it to zoom there, `None` to show everything. `cb(low, high)` when it changes, by the user or the app. |
+| `link(*others)` | These plots, one below the other, show the same x with the same margins: a zoom of one is a zoom of all. `link()` alone takes the plot out. |
 | `cursors`, `observe_cursors(cb)` | The two cursors of a waves graph, `(first, second)`, each a time or `None`; `cb(first, second)` when one moves. |
 | `picked_row` | The row last clicked in a waves graph, or `None`; set it to pick another. |
 

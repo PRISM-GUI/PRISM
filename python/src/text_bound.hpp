@@ -419,15 +419,8 @@ struct BoundDocument {
         if (!(scale > 0.f)) throw nb::value_error("set_image(): scale must be positive");
         prism::text::Picture picture{nullptr, scale};
         if (data) {
-            const std::span bytes{static_cast<const std::byte*>(data->data()), data->size()};
-            std::expected<std::shared_ptr<const prism::render::Image>, std::string> made;
-            {
-                nb::gil_scoped_release release;
-                made = prism::render::decode_image(bytes);
-            }
-            if (!made) throw nb::value_error(("set_image(): " + made.error()).c_str());
-            picture.image = *made;
-            picture.first_of_many = prism::render::is_animated(bytes);
+            picture.image = image_of_bytes(*data, "set_image()");
+            picture.first_of_many = prism::render::is_animated({static_cast<const std::byte*>(data->data()), data->size()});
         }
         list_op_dispatch(owner, [d, address = std::move(address), picture = std::move(picture)] { d->set_picture(address, picture); });
     }

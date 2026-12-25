@@ -236,7 +236,9 @@ inline std::function<void(ViewBuilder&)> py_tooltip_for(nb::object h, std::strin
 inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = false, bool selectable = false,
                              bool follow_tail = false) {
     auto place = [&](auto& bound) {
-        auto handle = vb.list(*bound.list);
+        auto handle = vb.list(*bound.list, [clicked = bound.clicked](std::size_t row, const auto&) {
+            if (clicked) clicked->emit(row);
+        });
         if (reorderable) std::move(handle).reorderable();
         if (selectable) std::move(handle).selection(*bound.selected);
         if (follow_tail) std::move(handle).follow_tail();
@@ -357,7 +359,7 @@ inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::obj
 }
 
 // The keys of vb.shortcuts: {"Ctrl+D": fn}. The caller holds the GIL.
-static std::vector<prism::ui::KeyAction> key_actions_of(const nb::dict& keys) {
+inline std::vector<prism::ui::KeyAction> key_actions_of(const nb::dict& keys) {
     std::vector<prism::ui::KeyAction> out;
     for (auto [name, fn] : keys) {
         const auto text = nb::cast<std::string>(name);
@@ -373,7 +375,7 @@ static std::vector<prism::ui::KeyAction> key_actions_of(const nb::dict& keys) {
 }
 
 // The same from a function giving the dict, called at each key press.
-static std::function<std::vector<prism::ui::KeyAction>()> python_key_actions(nb::object keys) {
+inline std::function<std::vector<prism::ui::KeyAction>()> python_key_actions(nb::object keys) {
     if (nb::isinstance<nb::dict>(keys)) return [fixed = key_actions_of(nb::cast<nb::dict>(keys))] { return fixed; };
     if (!nb::isinstance<nb::callable>(keys)) throw nb::type_error("shortcuts: expected a dict of keys to functions, or a function returning one");
     return [ask = std::make_shared<PyHolder>(std::move(keys))]() -> std::vector<prism::ui::KeyAction> {

@@ -5065,6 +5065,25 @@ def test_a_list_selection_follows_the_keys_and_the_app():
     assert t.items.selected is None
 
 
+def test_a_list_tells_each_click_also_on_the_selected_row():
+    clicked = []
+
+    class Pick(prism.Model):
+        items = prism.list_field(["a", "b", "c"])
+
+        def view(self, vb):
+            vb.list(self.items, selectable=True)
+
+    pick = Pick()
+    pick.items.observe_click(lambda row: clicked.append((row, pick.items.selected)))
+    pick.items.selected = 0
+    assert not clicked
+    prism._click_at(pick, 20, 10)
+    prism._click_at(pick, 20, 10)
+    prism._press_keys(pick, ["Tab", "Down"])
+    assert clicked == [(0, 0), (0, 0)]
+
+
 def test_a_following_list_shows_its_newest_rows():
     class Console(prism.Model):
         lines = prism.list_field([f"line {i}" for i in range(200)])
@@ -5388,6 +5407,43 @@ def test_news_of_a_panel_stay_until_it_is_shown():
     ide.layout.value = prism.dock_group("editor", "log", active=1)
     assert ide.layout.news == []
     assert prism.in_front() is False  # no app runs
+
+
+def test_a_marked_panel_keeps_its_dot_while_it_is_shown():
+    ide = _ide()
+    ide.layout.value = prism.dock_group("editor", "log")
+    ide.layout.marked = ["editor"]
+    assert ide.layout.marked == ["editor"]
+    assert ide.layout.news == []
+    ide.layout.marked = []
+    assert ide.layout.marked == []
+
+
+def test_a_popup_keeps_its_size_and_its_place():
+    class Page(prism.Model):
+        pick = prism.popup(width=300, height=200, near_top=True)
+        name = prism.label("alone")
+
+        def view(self, vb):
+            vb.popup(self.pick, lambda p: p.widget(self.name))
+
+    page = Page()
+    page.pick.open = True
+    assert "alone" in prism._texts(page)
+
+
+def test_an_app_hears_which_panels_are_in_sight():
+    ide = _ide()
+    ide.layout.value = prism.dock_group("editor", "log")
+    ide.layout.auto_hidden = [{"name": "files", "side": "left"}]
+    assert ide.layout.shown == ["editor"]
+    seen = []
+    ide.layout.observe_shown(seen.append)
+    ide.layout.auto_open = "files"
+    ide.layout.set_tooltip("log", "12 lines")  # nothing else is shown by this
+    ide.layout.auto_open = ""
+    ide.layout.value = prism.dock_group("editor", "log", active=1)
+    assert seen == [["editor", "files"], ["editor"], ["log"]]
 
 
 def test_the_app_changes_what_a_panel_s_tab_reads():
@@ -7822,6 +7878,47 @@ def test_a_tooltip_on_every_text_kind_and_on_a_menu():
             vb.vstack(self.title, self.name, self.notes, self.secret, self.file)
 
     assert sorted(prism._tooltips(Form())) == ["t-area", "t-field", "t-label", "t-menu", "t-password"]
+
+
+def test_a_table_source_gives_its_own_order_of_rows():
+    class Sizes(prism.TableSource):
+        sizes = ["9 KB", "2 MB", "300 B"]
+        order = [2, 0, 1]
+
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return 3
+
+        def cell_text(self, row, col):
+            return self.sizes[row]
+
+        def sorted_rows(self, col, descending):
+            return reversed(self.order) if descending else self.order
+
+    class Page(prism.Model):
+        files = prism.table_field(Sizes())
+
+        def view(self, vb):
+            vb.table(self.files)
+
+    page = Page()
+    shown = lambda: [text for text in prism._texts(page) if text in Sizes.sizes]  # noqa: E731
+    page.files.sort = (0, False)
+    assert shown() == ["300 B", "9 KB", "2 MB"]
+    page.files.sort = (0, True)
+    assert shown() == ["2 MB", "9 KB", "300 B"]
+    Sizes.order = None  # reversed(None) raises: said, and the table sorts by the texts
+    errors = []
+    prism.on_error(errors.append)
+    try:
+        page.files.refresh()
+        page.files.sort = (0, True)
+        assert shown() == ["300 B", "9 KB", "2 MB"]
+        assert errors
+    finally:
+        prism.on_error(None)
 
 
 def test_a_table_cell_draws_a_history_before_its_text():

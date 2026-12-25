@@ -52,7 +52,9 @@ inline void py_canvas_dispatch(ViewBuilder& vb, nb::object h) {
     if (nb::isinstance<BoundPlot>(h)) {
         auto& b = nb::cast<BoundPlot&>(h);
         vb.canvas(*b.plot);   // it lists the fields it repaints on (watched_fields)
-    } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected BoundPlot)");
+    } else if (nb::isinstance<BoundImageView>(h)) {
+        vb.canvas(*nb::cast<BoundImageView&>(h).view);
+    } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected a plot or an image view)");
 }
 inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true, bool filter = false, bool fuzzy = false) {
     if (nb::isinstance<BoundTree>(h)) {
@@ -246,6 +248,12 @@ struct PyModel {
         slots.push_back(s);
         return {s, p};
     }
+    BoundImageView add_image_view_slot() {
+        auto s = std::make_shared<SlotImageView>();
+        std::lock_guard<std::mutex> lk(slots_mutex);
+        slots.push_back(s);
+        return {s, &s->view};
+    }
     std::pair<std::shared_ptr<SlotBase>, SlotTable*> add_table_slot(nb::object py_obj) {
         auto s = std::make_shared<SlotTable>(std::move(py_obj));
         auto* p = s.get();
@@ -354,7 +362,7 @@ struct PyModel {
 // side: a cycle through them (Model -> slot -> callback -> Model) is
 // invisible to and unbreakable by the GC. See nanobind's refleaks.rst
 // "Reference cycles" section for the pattern.
-static int pymodel_tp_traverse(PyObject* self, visitproc visit, void* arg) {
+inline int pymodel_tp_traverse(PyObject* self, visitproc visit, void* arg) {
     Py_VISIT(Py_TYPE(self));
     if (!nb::inst_ready(self)) return 0; // constructor may not have run yet
     PyModel* m = nb::inst_ptr<PyModel>(self);
@@ -367,13 +375,13 @@ static int pymodel_tp_traverse(PyObject* self, visitproc visit, void* arg) {
     return 0;
 }
 
-static int pymodel_tp_clear(PyObject* self) {
+inline int pymodel_tp_clear(PyObject* self) {
     if (!nb::inst_ready(self)) return 0; // constructor may not have run yet — see tp_traverse
     nb::inst_ptr<PyModel>(self)->release_py_refs();
     return 0;
 }
 
-static PyType_Slot pymodel_type_slots[] = {
+inline PyType_Slot pymodel_type_slots[] = {
     {Py_tp_traverse, (void*)pymodel_tp_traverse},
     {Py_tp_clear, (void*)pymodel_tp_clear},
     {0, nullptr},
@@ -388,9 +396,9 @@ static PyType_Slot pymodel_type_slots[] = {
 // still fully alive) before shutdown, so the only thing actually leaked is one now-empty
 // WeakSet container. Upgrade path: a Py_AtExit callback if a hard release guarantee is
 // ever needed instead of relying on atexit ordering.
-static PyObject* g_observed_handles = nullptr;
+inline PyObject* g_observed_handles = nullptr;
 
-static nb::handle observed_handles() {
+inline nb::handle observed_handles() {
     if (!g_observed_handles) {
         nb::object ws = nb::module_::import_("weakref").attr("WeakSet")();
         g_observed_handles = ws.release().ptr();
@@ -422,7 +430,7 @@ static nb::handle observed_handles() {
 // that as "referenced from outside," which keeps the whole cycle alive forever regardless of
 // what else also references the same callback; mirroring `cb` elsewhere without first making
 // the receivers_ side weak would not have fixed anything).
-static nb::object keep_connection(nb::object self, Connection conn, nb::callable cb) {
+inline nb::object keep_connection(nb::object self, Connection conn, nb::callable cb) {
     nb::object result = nb::cast(std::move(conn));
     nb::dict d = self.attr("__dict__");
     // setdefault, not contains()-then-[]= : the two-step check-then-set race
@@ -685,7 +693,12 @@ void bind_list(nb::module_& m, const char* suffix) {
                      "A removal keeps it on the same item. Any thread.")
         .def("observe_selected", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundList<T>&>(self).observe_selected(cb), cb);
-        }, nb::arg("callback"), kObserveDoc);
+        }, nb::arg("callback"), kObserveDoc)
+        .def("observe_click", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundList<T>&>(self).observe_click(cb), cb);
+        }, nb::arg("callback"),
+             "callback(row) runs on the logic thread at each left click on a row, also on the one already selected; "
+             "keys and the app itself do not call it. After .selected has the row.");
 }
 
 // Module-wide Python error hub backing prism.on_error(). Mirrors g_observed_handles above:
@@ -693,13 +706,13 @@ void bind_list(nb::module_& m, const char* suffix) {
 // `static nb::object` whose destructor would run (and decref into a torn-down interpreter)
 // during C++ static teardown after Py_Finalize. on_error() always decrefs the handler it
 // replaces, so nothing accumulates here.
-static std::mutex g_error_handler_mutex;
-static PyObject* g_error_handler = nullptr;
+inline std::mutex g_error_handler_mutex;
+inline PyObject* g_error_handler = nullptr;
 
 // Same stderr fallback error_hub.hpp's default_error_handler prints for a plain C++
 // exception_ptr, plus the Python-specific case: a caught nb::python_error gets Python's
 // own traceback printer instead of ex.what().
-static void print_default_error(std::exception_ptr e) {
+inline void print_default_error(std::exception_ptr e) {
     try {
         std::rethrow_exception(e);
     } catch (nb::python_error& pe) {
@@ -720,7 +733,7 @@ static void print_default_error(std::exception_ptr e) {
 
 // Builds the object passed to a Python on_error handler: nb::python_error already carries
 // the original Python exception instance; anything else becomes a RuntimeError.
-static nb::object exception_to_python(std::exception_ptr e) {
+inline nb::object exception_to_python(std::exception_ptr e) {
     try {
         std::rethrow_exception(e);
     } catch (nb::python_error& pe) {
@@ -737,7 +750,7 @@ static nb::object exception_to_python(std::exception_ptr e) {
 // already held by the caller, so it acquires the GIL itself and only if the interpreter is
 // up at all. If this handler throws, report_unhandled_error() (error_hub.hpp) is already
 // guarded to fall back to its own stderr default — never call it re-entrantly here.
-static void python_error_hub(std::exception_ptr e) {
+inline void python_error_hub(std::exception_ptr e) {
     if (!Py_IsInitialized()) {
         print_default_error(e);
         return;
@@ -769,7 +782,7 @@ static void python_error_hub(std::exception_ptr e) {
 // Every Python callback wrapper below routes a caught exception here instead of printing
 // or silently swallowing it — see task-11-brief.md. Only valid inside a catch block
 // (relies on std::current_exception()).
-static void report_python_callback_error() {
+inline void report_python_callback_error() {
     prism::core::report_unhandled_error(std::current_exception());
 }
 
@@ -781,7 +794,7 @@ static void report_python_callback_error() {
 // more precise than watching the alive/dead count, which a full disconnect()
 // cleans up either way and so can't distinguish the redundant reference from a
 // correctly-single-owned one.
-static int64_t standalone_state_use_count(nb::object h) {
+inline int64_t standalone_state_use_count(nb::object h) {
     if (nb::isinstance<SharedHandle<int>>(h)) return nb::cast<SharedHandle<int>&>(h).shared.use_count();
     if (nb::isinstance<SharedHandle<double>>(h)) return nb::cast<SharedHandle<double>&>(h).shared.use_count();
     if (nb::isinstance<SharedHandle<std::string>>(h)) return nb::cast<SharedHandle<std::string>&>(h).shared.use_count();
@@ -797,9 +810,9 @@ static int64_t standalone_state_use_count(nb::object h) {
 // delay_ms elapses or _request_quit() is called from any thread. Single-instance
 // (only one _run_headless can be active at a time, enforced by g_run_guard), so a
 // plain global condition variable + flag is enough — no per-instance state needed.
-static std::mutex g_headless_cv_mutex;
-static std::condition_variable g_headless_cv;
-static std::atomic<bool> g_headless_quit_requested{false};
+inline std::mutex g_headless_cv_mutex;
+inline std::condition_variable g_headless_cv;
+inline std::atomic<bool> g_headless_quit_requested{false};
 
 // Runs the same drain a mutation-queue post/tick already does (drain_queue_loop,
 // whose tail is AppContext's shared drain_publish — WidgetTree::drain_shared(),
@@ -808,7 +821,7 @@ static std::atomic<bool> g_headless_quit_requested{false};
 // run ends so a post/Shared-write made just before quit() is not dropped (the
 // end sets the mutation queue's closed flag, after which any later post is a
 // silent no-op).
-static void final_drain_before_close() {
+inline void final_drain_before_close() {
     std::optional<AppContext::PostHandle> hopt;
     {
         std::lock_guard<std::mutex> lk(g_handle_mutex);

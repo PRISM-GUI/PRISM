@@ -5,12 +5,12 @@
 
 // Defined near NB_MODULE below, alongside the rest of the prism.on_error() error hub —
 // forward-declared here since every Python callback wrapper in this file uses it.
-static void report_python_callback_error();
+inline void report_python_callback_error();
 
 // Python-facing spelling of a scalar field type, for TypeError messages (validator
 // rejects, derived recompute cast failures).
 template <typename T>
-static const char* py_type_name() {
+inline const char* py_type_name() {
     if constexpr (std::is_same_v<T, int>) return "int";
     else if constexpr (std::is_same_v<T, double>) return "float";
     else if constexpr (std::is_same_v<T, std::string>) return "str";
@@ -20,17 +20,17 @@ static const char* py_type_name() {
 
 // Global PostHandle for off-thread posting (set during prism.run, cleared after).
 // Holds weak_ptrs to the mutation queue so post after model_app returns is not UAF.
-static std::mutex g_handle_mutex;
-static std::optional<AppContext::PostHandle> g_post_handle;
+inline std::mutex g_handle_mutex;
+inline std::optional<AppContext::PostHandle> g_post_handle;
 // The running app's context, for its platform services (file dialogs, message boxes); set by
 // run()/_run_headless()'s setup, cleared with g_post_handle. Guarded by g_handle_mutex.
-static AppContext* g_ctx = nullptr;
+inline AppContext* g_ctx = nullptr;
 // What other threads changed during a start-up, however long it is: it belongs to the logic thread
 // already, so a direct write would race with it. In order, for handle_is_ready(). Guarded by g_handle_mutex.
-static std::vector<std::function<void()>> g_startup_posts;
-static std::atomic<bool> g_has_handle{false};
-static std::atomic<bool> g_run_guard{false};
-static std::atomic<bool> g_app_closed{false};
+inline std::vector<std::function<void()>> g_startup_posts;
+inline std::atomic<bool> g_has_handle{false};
+inline std::atomic<bool> g_run_guard{false};
+inline std::atomic<bool> g_app_closed{false};
 // simplify: g_app_closed is global, not per-generation. After run we clear it
 // immediately so next test's pre-run dispatch is NoApp (direct) not Closed.
 // This drops the post-close guarantee for late posts from the *old* Model
@@ -43,7 +43,7 @@ static std::atomic<bool> g_app_closed{false};
 // model_app() itself throwing (no real path exists to trigger that from Python;
 // every callback model_app calls synchronously is already exception-guarded).
 // Exercises RunGuardReset below: a second run() after the forced failure must work.
-static std::atomic<bool> g_fail_next_run{false};
+inline std::atomic<bool> g_fail_next_run{false};
 
 // run()/_run_headless() must reset g_run_guard/g_has_handle/g_post_handle/g_app_closed
 // on every exit path, including model_app() throwing — otherwise a failed run leaves
@@ -53,17 +53,17 @@ static std::atomic<bool> g_fail_next_run{false};
 // success or exception.
 // prism.on_file_drop's callback, called on the logic thread for every drop; may be set before a
 // run or during it.
-static std::mutex g_file_drop_mutex;
-static std::shared_ptr<struct PyHolder> g_file_drop;
+inline std::mutex g_file_drop_mutex;
+inline std::shared_ptr<struct PyHolder> g_file_drop;
 // Models shown by prism.open_window, kept alive while their windows may exist (until the run ends).
-static std::mutex g_window_models_mutex;
-static std::vector<std::shared_ptr<struct PyHolder>> g_window_models;
-static void call_file_drop(const prism::input::FileDrop& drop);
-static std::mutex g_close_request_mutex;
-static std::shared_ptr<struct PyHolder> g_close_request;
-static bool python_may_close();
-static std::mutex g_theme_change_mutex;
-static std::shared_ptr<struct PyHolder> g_theme_change;
+inline std::mutex g_window_models_mutex;
+inline std::vector<std::shared_ptr<struct PyHolder>> g_window_models;
+inline void call_file_drop(const prism::input::FileDrop& drop);
+inline std::mutex g_close_request_mutex;
+inline std::shared_ptr<struct PyHolder> g_close_request;
+inline bool python_may_close();
+inline std::mutex g_theme_change_mutex;
+inline std::shared_ptr<struct PyHolder> g_theme_change;
 
 struct RunGuardReset {
     // Runs as run()/_run_headless() return, with the GIL held again: the windows are gone, so
@@ -89,7 +89,7 @@ struct RunGuardReset {
 
 enum class PostResult { Posted, NoApp, Closed };
 
-static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void()>>>& q,
+inline void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void()>>>& q,
                              const std::shared_ptr<prism::core::PendingFlag>& sf,
                              const std::shared_ptr<std::function<void()>>& tp) {
     do {
@@ -118,21 +118,21 @@ static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void
 // True while another thread's start-up is under way: the run began, its handle is not set yet. Never on
 // the threads that do it (one builds the first view, the logic thread publishes it): the handle comes
 // after what they do now.
-static bool starts_elsewhere() {
+inline bool starts_elsewhere() {
     return g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
            !prism::app::detail_building_first_view() && !prism::app::detail_is_logic_thread();
 }
 
 // Lets that start-up finish, so that what this thread does next comes after it: only a thread that holds
 // the GIL may keep it from that. No longer than a second: a long start-up does not hold the others.
-static void let_it_start() {
+inline void let_it_start() {
     if (!starts_elsewhere() || !Py_IsInitialized() || !holds_gil()) return;
     nb::gil_scoped_release release;
     for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
 }
 
-static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_logic_thread) {
+inline PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_logic_thread) {
     if (!allow_logic_thread && prism::app::detail_is_logic_thread()) return PostResult::NoApp;
     let_it_start();
     std::optional<AppContext::PostHandle> hopt;
@@ -176,12 +176,12 @@ static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
     return PostResult::Posted;
 }
 
-static PostResult try_post_any_thread(std::function<void()> fn) {
+inline PostResult try_post_any_thread(std::function<void()> fn) {
     return try_post_via_handle_impl(std::move(fn), true);
 }
 
 // In a run's setup, on the logic thread: other threads may post from here on, after what they gave during the start-up.
-static void handle_is_ready(AppContext& ctx) {
+inline void handle_is_ready(AppContext& ctx) {
     {
         std::lock_guard<std::mutex> lk(g_handle_mutex);
         g_post_handle = ctx.post_handle();
@@ -194,7 +194,7 @@ static void handle_is_ready(AppContext& ctx) {
     (void)try_post_any_thread([] {});   // the queue is drained at the loop's first turn
 }
 
-static void ensure_idle_wake() {
+inline void ensure_idle_wake() {
     if (prism::app::detail_in_mutation_batch()) return;
     (void)try_post_any_thread([] {});
 }
@@ -208,7 +208,7 @@ static void ensure_idle_wake() {
 // app starts — the 3.14t segfault in test_worker_pool_plot_example). Recursive:
 // a direct mutation can fire on_change into Python code that re-enters another
 // direct dispatch on the same thread.
-static std::recursive_mutex g_direct_dispatch_mutex;
+inline std::recursive_mutex g_direct_dispatch_mutex;
 
 template <typename T>
 T dispatch_sync_read(std::function<T()> reader) {
@@ -370,7 +370,7 @@ template <typename T> T apply_validator(nb::object self, T v);
 // flag — only fall back to leaking (`.release()`) when there's truly no GIL to
 // decref under and no interpreter left to acquire one on. Shared by every site that
 // used to duplicate this dance: PyHolder, SlotDerived, SlotTree, WeakCallback.
-static void release_py_object_guarded(nb::object& obj) {
+inline void release_py_object_guarded(nb::object& obj) {
     if (!obj.ptr()) return;
     if (holds_gil()) { obj.reset(); return; }
     if (!Py_IsInitialized()) { obj.release(); return; }
@@ -399,7 +399,7 @@ struct PyHolder {
 // Waits through a run's startup (it began, but its setup has not stored the context yet), giving
 // up the GIL meanwhile since startup may need it to build the view. False outside a run. Call
 // without g_handle_mutex; then check g_ctx again under it (the run may end in between).
-static bool wait_for_app() {
+inline bool wait_for_app() {
     if (prism::app::detail_building_first_view()) return false;   // the handle comes after this build
     for (int i = 0; i < 1000; ++i) {
         {
@@ -417,13 +417,13 @@ static bool wait_for_app() {
     return false;
 }
 
-static void wait_for_context(const char* who) {
+inline void wait_for_context(const char* who) {
     if (!wait_for_app())
         throw std::runtime_error(std::string(who) + " needs a running app (prism.run or prism.headless)");
 }
 
 // Only False keeps the window open: a callback that raises, or forgets to answer, traps nobody.
-static bool python_may_close() {
+inline bool python_may_close() {
     std::shared_ptr<PyHolder> fn;
     {
         std::lock_guard<std::mutex> lk(g_close_request_mutex);
@@ -436,10 +436,10 @@ static bool python_may_close() {
     return true;
 }
 
-static const char* theme_kind(const Theme& t) { return t.is_dark() ? "dark" : "light"; }
+inline const char* theme_kind(const Theme& t) { return t.is_dark() ? "dark" : "light"; }
 
 // The callback of prism.on_theme_change, called when the windows turn light or dark, not for a theme of the same kind.
-static auto python_theme_change() {
+inline auto python_theme_change() {
     return [dark = Theme{}.is_dark()](const Theme& t) mutable {
         if (std::exchange(dark, t.is_dark()) == t.is_dark() || !Py_IsInitialized()) return;
         std::shared_ptr<PyHolder> fn;
@@ -454,7 +454,7 @@ static auto python_theme_change() {
     };
 }
 
-static void call_file_drop(const prism::input::FileDrop& drop) {
+inline void call_file_drop(const prism::input::FileDrop& drop) {
     std::shared_ptr<PyHolder> fn;
     {
         std::lock_guard<std::mutex> lk(g_file_drop_mutex);
@@ -526,7 +526,7 @@ void field_add_dispatch(nb::object self, std::shared_ptr<void> keep, Field<T>* f
 // _standalone_state_alive_count() — a regression probe for the self-owning-hub leak
 // fixed below: state must reach zero once every handle referencing it is gone and
 // disconnected, not just have its Python wrapper object collected.
-static std::atomic<int64_t> g_standalone_state_alive{0};
+inline std::atomic<int64_t> g_standalone_state_alive{0};
 
 template <typename U, typename... Args>
 std::shared_ptr<U> make_tracked_state(Args&&... args) {
@@ -643,7 +643,7 @@ private:
 
 // Shared one-sentence docstring for every observe*() .def below (see keep_connection()'s
 // rationale comment further down for the full ownership story).
-static constexpr const char* kObserveDoc =
+inline constexpr const char* kObserveDoc =
     "Any thread. The subscription lives as long as this handle (or its Model) does -- "
     "keep a reference to the handle to keep the observer firing; disconnect() on the "
     "returned Connection ends it early.";
@@ -690,7 +690,7 @@ struct StandaloneDrainers {
     }
 };
 
-static void register_standalone_drainer(std::shared_ptr<std::function<void()>> fn) {
+inline void register_standalone_drainer(std::shared_ptr<std::function<void()>> fn) {
     auto& reg = StandaloneDrainers::instance();
     std::lock_guard<std::mutex> lk(reg.m);
     reg.fns.push_back(std::move(fn));
@@ -699,7 +699,7 @@ static void register_standalone_drainer(std::shared_ptr<std::function<void()>> f
 // Called from a handle's destructor after it has reset its own drain_fn shared_ptr (so its
 // entry is now expired); sweeps out every expired entry, not just this one, so the registry
 // doesn't accumulate dead weak_ptrs across many short-lived standalone handles.
-static void prune_expired_standalone_drainers() {
+inline void prune_expired_standalone_drainers() {
     auto& reg = StandaloneDrainers::instance();
     std::lock_guard<std::mutex> lk(reg.m);
     reg.fns.erase(std::remove_if(reg.fns.begin(), reg.fns.end(),
@@ -707,7 +707,7 @@ static void prune_expired_standalone_drainers() {
                   reg.fns.end());
 }
 
-static void drain_standalone() {
+inline void drain_standalone() {
     std::vector<std::weak_ptr<std::function<void()>>> snapshot;
     {
         auto& reg = StandaloneDrainers::instance();
@@ -757,6 +757,7 @@ template <typename T>
 struct SlotList : SlotBase {
     List<T> list;
     Field<std::optional<std::size_t>> selected{std::nullopt};   // vb.list(h, selectable=True)
+    SenderHub<const std::size_t&> clicked;
     explicit SlotList(std::vector<T> init = {}) { for (auto v : init) list.push_back(v); }
     void build(ViewBuilder& vb) override { vb.list(list); }
 };

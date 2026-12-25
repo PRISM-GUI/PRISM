@@ -508,6 +508,18 @@ inline BoundChoice make_bound_choice(std::shared_ptr<SlotBase> owner, Field<Choi
     return h;
 }
 
+// The bytes of an image file decoded, on the calling thread and without the GIL; ValueError if they cannot be read.
+inline std::shared_ptr<const Image> image_of_bytes(const nb::bytes& data, const char* who) {
+    const std::span bytes{static_cast<const std::byte*>(data.data()), data.size()};
+    std::expected<std::shared_ptr<const Image>, std::string> made;
+    {
+        nb::gil_scoped_release release;
+        made = prism::render::decode_image(bytes);
+    }
+    if (!made) throw nb::value_error((std::string{who} + ": " + made.error()).c_str());
+    return *made;
+}
+
 // An image file, as a picture shows it; ValueError if it cannot be read.
 inline std::shared_ptr<const Image> picture_image(const std::string& path, std::optional<Size> box) {
     auto loaded = prism::render::load_image(path, box);
@@ -895,6 +907,7 @@ struct BoundList {
     std::shared_ptr<SlotBase> owner;
     List<T>* list = nullptr;
     Field<std::optional<std::size_t>>* selected = nullptr;
+    SenderHub<const std::size_t&>* clicked = nullptr;
     std::optional<std::size_t> get_selected() const {
         if (!selected) return std::nullopt;
         auto* f = selected;
@@ -908,6 +921,12 @@ struct BoundList {
     Connection observe_selected(nb::callable cb) {
         if (!selected) throw nb::value_error("observe_selected(): handle is not bound to a Model");
         auto c = selected->on_change().connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
+    }
+    Connection observe_click(nb::callable cb) {
+        if (!clicked) throw nb::value_error("observe_click(): handle is not bound to a Model");
+        auto c = clicked->connect(WeakCallback(cb));
         if (owner) c.keep_alive(owner);
         return c;
     }
@@ -969,3 +988,8 @@ struct BoundList {
         return c;
     }
 };
+template <typename T>
+BoundList<T> bound_list(std::shared_ptr<SlotBase> owner, List<T>* list) {
+    auto& slot = static_cast<SlotList<T>&>(*owner);
+    return {std::move(owner), list, &slot.selected, &slot.clicked};
+}
