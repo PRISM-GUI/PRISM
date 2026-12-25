@@ -1477,7 +1477,9 @@ void WidgetTree::materialize_table(WidgetNode& node) {
         ts->row_height = Height{24.f};
 
     if (ts->choosing && ts->choosing->row >= ts->row_count()) close_table_choice(node.id);   // its row went away
+    if (ts->reading) ts->shifted_at = last_built_version_;   // more rows come between those shown
     refresh_order(*ts);
+    if (ts->reading) node.redraw_at = now();   // the rest of a slow source, in the next frame
     auto shown = static_cast<float>(shown_columns(*ts).size());
     ts->auto_column_w = shown > 0 && !ts->stretch_column ? std::max(120.f, ts->viewport_w.raw() / shown) : 120.f;
     ts->scroll_x = DX{std::min(ts->scroll_x.raw(), max_scroll_x(*ts))};

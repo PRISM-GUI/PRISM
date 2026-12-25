@@ -219,15 +219,14 @@ struct PyTableData {
         return nb::hasattr(o, "cell_text") ? nb::cast<std::string>(nb::str(o.attr("cell_text")(r, c))) : std::string{};
     }
     // The GIL taken and the method looked up once, not once a cell: what makes a filter over many rows quick.
-    std::vector<std::string> column_texts(size_t c) const {
+    std::vector<std::string> column_texts(size_t c, size_t first, size_t count) const {
         nb::gil_scoped_acquire g;
-        const size_t rows = row_count();
-        std::vector<std::string> out(rows);
+        std::vector<std::string> out(count);
         auto o = *held;
         if (!nb::hasattr(o, "cell_text")) return out;
         nb::object cell_text = o.attr("cell_text");
         nb::object column = nb::int_(c);
-        for (size_t r = 0; r < rows; ++r) out[r] = nb::cast<std::string>(nb::str(cell_text(r, column)));
+        for (size_t i = 0; i < count; ++i) out[i] = nb::cast<std::string>(nb::str(cell_text(first + i, column)));
         return out;
     }
     std::string_view header(size_t c) const {

@@ -14,6 +14,7 @@
 #include <fmt/format.h>
 #include <cassert>
 #include <charconv>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -60,9 +61,10 @@ struct TableSource {
     // A column's width until the user drags its edge (the least one of the stretched column); 0, or unset: the
     // table's own choice.
     std::function<float(size_t col)> column_width{};
-    // Every cell's text of a column in one go, for a source where a call costs more than the text (Python's). What
-    // the filter reads through it is kept until the source says it changed: typing a word reads the cells once.
-    std::function<std::vector<std::string>(size_t col)> column_texts{};
+    // The texts of `count` cells of a column, from row `first`, in one go: for a source where a call costs more
+    // than the text (Python's). What the filter reads through it is kept until the source says it changed, and is
+    // read a slice a frame: typing a word reads the cells once, and never holds the window.
+    std::function<std::vector<std::string>(size_t col, size_t first, size_t count)> column_texts{};
 };
 
 template <typename T>
@@ -82,11 +84,11 @@ std::function<bool(size_t, size_t, std::string_view)> column_set_cell(T& data) {
         return {};
 }
 
-// The source's column_texts(col), if it has one.
+// The source's column_texts(col, first, count), if it has one.
 template <ColumnStorage T>
-std::function<std::vector<std::string>(size_t)> column_all_texts(T& data) {
-    if constexpr (requires(size_t c) { { data.column_texts(c) } -> std::convertible_to<std::vector<std::string>>; })
-        return [d = &data](size_t c) -> std::vector<std::string> { return d->column_texts(c); };
+std::function<std::vector<std::string>(size_t, size_t, size_t)> column_slice_texts(T& data) {
+    if constexpr (requires(size_t n) { { data.column_texts(n, n, n) } -> std::convertible_to<std::vector<std::string>>; })
+        return [d = &data](size_t c, size_t first, size_t count) -> std::vector<std::string> { return d->column_texts(c, first, count); };
     else
         return {};
 }
@@ -188,7 +190,7 @@ TableSource wrap_column_storage(T& data) {
         .cell_choices = column_cell_choices(data),
         .align_right = column_align_right_of(data),
         .column_width = column_width_of(data),
-        .column_texts = column_all_texts(data),
+        .column_texts = column_slice_texts(data),
     };
 }
 
@@ -566,7 +568,7 @@ struct PRISM_SHARED_TYPE TableState {
     mutable std::unordered_map<std::uint64_t, bool> choice_cells;
 
     // The filter (vb.table(...).filter()): the rows shown are the rows matching its text
-    // (ui::matching_rows). `app_filter`: the app's field holds the text instead of `filter`.
+    // (ui::refresh_order). `app_filter`: the app's field holds the text instead of `filter`.
     // `filtered` and `order_filter`: what `order` was built with (ui::refresh_order).
     Field<std::string> filter{};
     Field<std::string>* app_filter = nullptr;
@@ -578,8 +580,18 @@ struct PRISM_SHARED_TYPE TableState {
     std::string order_filter;
     bool order_fuzzy = false;
     std::vector<size_t> order_columns;   // the columns it was matched in
-    // By source column, the texts read for the filter (TableSource::column_texts), until the data changes.
-    std::vector<std::optional<std::vector<std::string>>> kept_texts;
+    // By source column, the texts read for the filter (TableSource::column_texts) from the first row on, until the
+    // data changes; `kept_rows`: how many rows it had.
+    std::vector<std::vector<std::string>> kept_texts;
+    size_t kept_rows = 0;
+    // A slow source is read for this long a frame (ui::refresh_order). `reading`: rows are left to read; `found`:
+    // those matching so far, in their order, among the `searched` first ones. `keeps_shown`: the data changed under
+    // the same filter, and the rows shown before stay until all is read.
+    std::chrono::nanoseconds read_time = std::chrono::milliseconds{8};
+    bool reading = false;
+    bool keeps_shown = false;
+    std::vector<size_t> found;
+    size_t searched = 0;
 
     // The columns shown, by source index, in screen order; empty: all of them, in the source's
     // order. vb.table(...).columns(field) makes the app's field the one used.

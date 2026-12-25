@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <iterator>
 #include <numeric>
@@ -14,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace prism::ui {
@@ -58,7 +60,7 @@ inline std::vector<SortKey> sort_keys(const TableSource& src, size_t column) {
     std::vector<SortKey> keys;
     keys.reserve(n);
     if (src.column_texts) {
-        for (std::string& text : src.column_texts(column)) keys.push_back(make_sort_key(std::move(text)));
+        for (std::string& text : src.column_texts(column, 0, n)) keys.push_back(make_sort_key(std::move(text)));
         keys.resize(n);
         return keys;
     }
@@ -114,8 +116,6 @@ inline bool row_matches(const TableSource& src, size_t row, std::span<const size
 } // namespace table_detail
 
 // The source rows matching `text`, ascending; every row when `text` has no words.
-// simplify: a full pass per text change; scan only the rows still shown when the text grows,
-// when perf_lab's 100k rows need it.
 inline std::vector<size_t> matching_rows(const TableSource& src, std::span<const size_t> columns,
                                          std::string_view text, bool fuzzy = false) {
     auto words = table_detail::filter_words(text);
@@ -231,38 +231,92 @@ inline void rank_order(TableState& ts, size_t hidden, size_t rows) {
     for (size_t pos = 0; pos < ts.order.size(); ++pos) ts.rank[ts.order[pos]] = pos;
 }
 
-// What the filter and its sort read: `rows` rows of the source, or, when a call to it is slow (column_texts), of the
-// texts of `columns` kept from the last time. Valid while `ts` is.
-inline TableSource filter_source(TableState& ts, const std::vector<size_t>& columns, size_t rows) {
-    TableSource read;
-    read.row_count = [rows] { return rows; };
-    if (!ts.source.column_texts) {
-        read.cell_text = ts.source.cell_text;
-        return read;
+inline constexpr size_t rows_a_slice = 512;
+
+inline void read_texts_to(TableState& ts, size_t column, size_t last) {
+    auto& texts = ts.kept_texts[column];
+    if (texts.size() >= last) return;
+    auto more = ts.source.column_texts(column, texts.size(), last - texts.size());
+    texts.insert(texts.end(), std::make_move_iterator(more.begin()), std::make_move_iterator(more.end()));
+    texts.resize(last);
+}
+
+// Reads `columns` of a source whose calls are slow, slice after slice, for ts.read_time (to the end with `whole`):
+// how many of its `rows` rows are read.
+inline size_t read_texts(TableState& ts, const std::vector<size_t>& columns, size_t rows, bool whole) {
+    const auto until = std::chrono::steady_clock::now() + ts.read_time;
+    ts.kept_texts.resize(std::max(ts.kept_texts.size(), columns.empty() ? 0 : std::ranges::max(columns) + 1));
+    size_t read = rows;
+    for (const size_t c : columns) read = std::min(read, ts.kept_texts[c].size());
+    while (read < rows) {
+        read = std::min(rows, read + rows_a_slice);
+        for (const size_t c : columns) read_texts_to(ts, c, read);
+        if (!whole && std::chrono::steady_clock::now() >= until) break;
     }
-    if (ts.order_stale || !ts.changed_rows.empty()) ts.kept_texts.clear();
-    for (const size_t c : columns) {
-        if (ts.kept_texts.size() <= c) ts.kept_texts.resize(c + 1);
-        auto& texts = ts.kept_texts[c];
-        if (texts && texts->size() == rows) continue;
-        texts = ts.source.column_texts(c);
-        texts->resize(rows);
-    }
-    read.cell_text = [&texts = ts.kept_texts](size_t r, size_t c) { return (*texts[c])[r]; };
     return read;
 }
 
-// The matching rows, in sort order when sorted: the view of a filtered table.
-inline void filter_order(TableState& ts, std::optional<SortSpec> spec, size_t rows) {
+// The source itself, or, when its calls are slow, the texts kept of it. Valid while `ts` is.
+inline TableSource filter_source(const TableState& ts) {
+    TableSource read;
+    if (ts.source.column_texts)
+        read.cell_text = [&texts = ts.kept_texts](size_t r, size_t c) { return texts[c][r]; };
+    else
+        read.cell_text = ts.source.cell_text;
+    return read;
+}
+
+// The rows matching among the `last` first ones, in sort order when sorted: those not searched yet are searched,
+// sorted and merged into ts.found.
+inline void search_rows_to(TableState& ts, std::span<const size_t> shown, std::optional<SortSpec> spec, size_t last) {
+    const TableSource source = filter_source(ts);
+    const auto words = filter_words(filter_text(ts));
+    const bool fuzzy = filter_is_fuzzy(ts);
+    const auto before = static_cast<std::ptrdiff_t>(ts.found.size());
+    for (size_t r = ts.searched; r < last; ++r)
+        if (row_matches(source, r, shown, words, fuzzy)) ts.found.push_back(r);
+    ts.searched = last;
+    if (!spec) return;
+    for (size_t r = ts.keys.size(); r < last; ++r) ts.keys.push_back(make_sort_key(source.cell_text(r, spec->column)));
+    const auto less = row_less(ts.keys, spec->descending);
+    std::sort(ts.found.begin() + before, ts.found.end(), less);
+    std::inplace_merge(ts.found.begin(), ts.found.begin() + before, ts.found.end(), less);
+}
+
+inline void search_again(TableState& ts) {
+    ts.found.clear();
+    ts.searched = 0;
+    ts.keys.clear();
+}
+
+// Whether the filter asks what ts.order was built for: only the data can have changed.
+inline bool same_question(const TableState& ts, std::optional<SortSpec> spec) {
+    return ts.filtered && ts.order_spec == spec && ts.order_filter == filter_text(ts)
+        && ts.order_fuzzy == filter_is_fuzzy(ts) && ts.order_columns == shown_columns(ts);
+}
+
+// The matching rows, in sort order when sorted: the view of a filtered table. Of a slow source, those of the rows
+// read so far. simplify: data that changes while it is read is read to its end at once, as nothing would ever show
+// of a source that changes faster than it is read.
+inline void filter_order(TableState& ts, std::optional<SortSpec> spec, size_t rows, bool whole) {
+    const bool changed = ts.order_stale || !ts.changed_rows.empty() || ts.kept_rows != rows;
+    const bool same = same_question(ts, spec);
+    if (changed) {
+        ts.kept_texts.clear();
+        ts.kept_rows = rows;
+    }
+    if (changed || !same || !ts.reading) search_again(ts);
+    if (!same) ts.keeps_shown = false;
+    else if (!ts.reading) ts.keeps_shown = true;
     const auto shown = shown_columns(ts);
     auto read = shown;
     if (spec) read.push_back(spec->column);
-    const TableSource source = filter_source(ts, read, rows);
-    ts.order = matching_rows(source, shown, filter_text(ts), filter_is_fuzzy(ts));
-    if (spec) {
-        ts.keys = sort_keys(source, spec->column);
-        std::ranges::stable_sort(ts.order, row_less(ts.keys, spec->descending));
-    }
+    const size_t last = ts.source.column_texts ? read_texts(ts, read, rows, whole || (changed && ts.reading)) : rows;
+    search_rows_to(ts, shown, spec, last);
+    ts.reading = last < rows;
+    if (!ts.reading) ts.order = std::exchange(ts.found, {});
+    else if (!ts.keeps_shown) ts.order = ts.found;
+    else std::erase_if(ts.order, [rows](size_t r) { return r >= rows; });
     ts.changed_rows.clear();
     ts.filtered = true;
     rank_order(ts, hidden_row, rows);
@@ -277,31 +331,32 @@ inline void keep_current_shown(TableState& ts) {
 }
 } // namespace table_detail
 
-inline void refresh_order(TableState& ts) {
+// Of a slow source being filtered, some rows are read (ts.reading: the next call goes on); `whole` reads them all.
+inline void refresh_order(TableState& ts, bool whole = false) {
     prune_selection(ts);
     // Counted once: a source another thread fills may say more a moment later, and what is built here must agree.
     const size_t count = ts.row_count();
     auto spec = ts.sort.get();
     if (spec && spec->column >= ts.columns()) spec.reset();
     if (!table_detail::filter_words(filter_text(ts)).empty()) {
-        if (ts.filtered && !ts.order_stale && ts.order_spec == spec && ts.order_filter == filter_text(ts)
-            && ts.order_fuzzy == filter_is_fuzzy(ts) && ts.order_columns == shown_columns(ts)
-            && ts.changed_rows.empty() && ts.rank.size() == count)
+        if (table_detail::same_question(ts, spec) && !ts.order_stale && !ts.reading && ts.changed_rows.empty()
+            && ts.rank.size() == count)
             return;
-        table_detail::filter_order(ts, spec, count);
+        table_detail::filter_order(ts, spec, count, whole);
         ts.order_spec = spec;
         ts.order_filter = filter_text(ts);
         ts.order_fuzzy = filter_is_fuzzy(ts);
         ts.order_columns = shown_columns(ts);
         ts.order_stale = false;
-        table_detail::keep_current_shown(ts);
+        if (!ts.reading) table_detail::keep_current_shown(ts);
         return;
     }
     if (ts.filtered) {   // the filter was cleared: everything below starts over
         ts.filtered = false;
+        ts.reading = false;
         ts.order_filter.clear();
         ts.order.clear();
-        ts.keys.clear();
+        table_detail::search_again(ts);
         ts.kept_texts.clear();
         ts.order_stale = true;
     }
@@ -494,6 +549,7 @@ inline void select_all(TableState& ts) {
 // Hands the source a cell's new text; false: it refuses it.
 inline bool write_cell(TableState& ts, size_t row, size_t column, std::string_view text) {
     ts.kept_texts.clear();
+    if (ts.reading) ts.order_stale = true;
     return ts.source.set_cell(row, column, text);
 }
 inline bool editable(const TableState& ts) { return static_cast<bool>(ts.source.set_cell); }

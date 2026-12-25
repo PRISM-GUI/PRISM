@@ -5581,6 +5581,43 @@ def test_a_table_filter_set_from_code_narrows_the_rows():
     assert "cpu" in texts and "mem" not in texts
 
 
+def test_a_long_table_is_filtered_a_part_at_a_time():
+    rows = 300_000
+
+    class Long:
+        read = 0
+
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return rows
+
+        def cell_text(self, row, col):
+            self.read += 1
+            return f"line {row}"
+
+        def header(self, col):
+            return "Line"
+
+    src = Long()
+
+    class Board(prism.Model):
+        lines = prism.table_field(src)
+
+        def view(self, vb):
+            vb.table(self.lines, filter=True)
+
+    b = Board()
+    with prism.headless(b, timeout=60) as app:
+        app.wait_until(lambda: src.read > 0, 10)
+        src.read = 0
+        b.lines.filter = str(rows - 1)
+        app.wait_until(lambda: src.read > 0, 10)
+        assert src.read < rows  # it answers while the rest is read
+        app.wait_until(lambda: src.read >= rows, 30)
+
+
 def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders():
     class Src(prism.TreeSource):
         names = {1: "src", 2: "main.cpp", 3: "util.py"}

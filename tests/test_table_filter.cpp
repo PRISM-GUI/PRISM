@@ -504,11 +504,15 @@ TEST_CASE("a table narrowed after its first frame stops drawing the Fuzzy button
 }
 
 namespace {
-// A source whose calls are slow: it hands a whole column over, and counts what is asked of it.
+// A source whose calls are slow: it hands a slice of a column over, and counts what is asked of it.
 struct SlowNames : Names {
     mutable int cells = 0, columns = 0;
     std::string cell_text(size_t r, size_t c) const { ++cells; return Names::cell_text(r, c); }
-    std::vector<std::string> column_texts(size_t c) const { ++columns; return c == 0 ? name : size; }
+    std::vector<std::string> column_texts(size_t c, size_t first, size_t count) const {
+        ++columns;
+        const auto from = (c == 0 ? name : size).begin() + static_cast<std::ptrdiff_t>(first);
+        return {from, from + static_cast<std::ptrdiff_t>(count)};
+    }
     bool set_cell(size_t r, size_t c, std::string_view t) { (c == 0 ? name : size)[r] = t; return true; }
 };
 }
@@ -620,9 +624,9 @@ struct GrowingNames : SlowNames {
     mutable size_t said = 3;
     size_t row_count() const { return said++; }
     std::string cell_text(size_t r, size_t) const { return "a" + std::to_string(r); }
-    std::vector<std::string> column_texts(size_t c) const {
+    std::vector<std::string> column_texts(size_t c, size_t first, size_t count) const {
         std::vector<std::string> out;
-        for (size_t r = 0; r < said; ++r) out.push_back(cell_text(r, c));
+        for (size_t r = first; r < first + count; ++r) out.push_back(cell_text(r, c));
         return out;
     }
 };
@@ -635,7 +639,7 @@ TEST_CASE("a table whose rows grow while it is filtered and sorted keeps to one 
     const auto agree = [&] {
         for (const size_t r : ts.order) REQUIRE(r < ts.rank.size());
         for (const auto& texts : ts.kept_texts)
-            if (texts) CHECK(texts->size() == ts.rank.size());
+            if (!texts.empty()) CHECK(texts.size() == ts.rank.size());
     };
     ts.filter.set("a");
     for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); CHECK(ts.order.size() == ts.rank.size()); }
@@ -643,6 +647,144 @@ TEST_CASE("a table whose rows grow while it is filtered and sorted keeps to one 
     for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); }
     ts.filter.set("");
     for (int i = 0; i < 5; ++i) { refresh_order(ts); agree(); }
+}
+
+namespace {
+// 2000 rows, "row 0" on, read a slice at a time: read_time is 0.
+struct LongNames : SlowNames {
+    LongNames() {
+        name.clear();
+        size.clear();
+        for (int i = 0; i < 2000; ++i) {
+            name.push_back("row " + std::to_string(i));
+            size.push_back(std::to_string(i % 7));
+        }
+    }
+};
+TableState read_by_slices(LongNames& data) {
+    TableState ts;
+    ts.source = wrap_column_storage(data);
+    ts.read_time = std::chrono::nanoseconds{0};
+    return ts;
+}
+size_t refreshes_until_read(TableState& ts) {
+    size_t n = 1;
+    for (refresh_order(ts); ts.reading; refresh_order(ts)) ++n;
+    return n;
+}
+}
+
+TEST_CASE("a slow source is searched a slice at a time, the rows found so far shown") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.selected_row.set(1999);
+    ts.filter.set("row");
+    refresh_order(ts);
+    CHECK(ts.reading);
+    CHECK(ts.order.size() == table_detail::rows_a_slice);
+    CHECK(ts.selected_row.get() == 1999u);   // not read yet: not said to be hidden
+    CHECK(refreshes_until_read(ts) == 3);
+    CHECK(ts.order.size() == 2000);
+    CHECK(data.columns == 8);
+    ts.filter.set("row 199");
+    CHECK(refreshes_until_read(ts) == 1);    // from what is kept
+    CHECK(shown(ts).size() == 12);   // 199, 1199, 1990 to 1999
+}
+
+TEST_CASE("typing on while a slow source is read goes on from what was read") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.filter.set("ro");
+    refresh_order(ts);
+    ts.filter.set("row");
+    CHECK(refreshes_until_read(ts) == 3);
+    CHECK(ts.order.size() == 2000);
+    CHECK(data.columns == 8);
+}
+
+TEST_CASE("the rows of a slow source are in sort order at every slice") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.sort.set(SortSpec{.column = 1, .descending = true});
+    ts.filter.set("9");
+    TableState whole = read_by_slices(data);
+    whole.sort.set(ts.sort.get());
+    whole.filter.set("9");
+    refresh_order(whole, true);
+    CHECK_FALSE(whole.reading);
+    do {
+        refresh_order(ts);
+        const auto less = table_detail::row_less(ts.keys, true);
+        CHECK(std::ranges::is_sorted(ts.order, less));
+    } while (ts.reading);
+    CHECK(ts.order == whole.order);
+}
+
+TEST_CASE("a slow source told to have changed keeps the rows shown until it is read again") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.filter.set("row");
+    refreshes_until_read(ts);
+    data.name[0] = "gone";
+    ts.order_stale = true;
+    refresh_order(ts);
+    CHECK(ts.reading);
+    CHECK(ts.order.size() == 2000);
+    CHECK(refreshes_until_read(ts) == 3);
+    CHECK(ts.order.size() == 1999);
+    ts.order_stale = true;
+    refresh_order(ts);
+    ts.order_stale = true;   // again, before it was read: to the end at once
+    refresh_order(ts);
+    CHECK_FALSE(ts.reading);
+}
+
+TEST_CASE("a cell edited while a slow source is read") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.filter.set("row");
+    refresh_order(ts);
+    REQUIRE(write_cell(ts, 0, 0, "edited"));
+    refreshes_until_read(ts);
+    CHECK(ts.order.size() == 1999);
+    CHECK(ts.order.front() == 1);
+}
+
+TEST_CASE("Enter in the filter box waits for the whole of a slow source") {
+    LongNames data;
+    auto ts = read_by_slices(data);
+    ts.filter_shown = true;
+    ts.row_height = Height{24.f};
+    ts.filter.set("row 1999");
+    ts.filter_edit = TextEdit{"row 1999"};
+    handle_table_input(ts, KeyPress{keys::enter, 0});
+    CHECK(ts.selected_row.get() == 1999u);
+}
+
+TEST_CASE("a table asks for the next frame until its slow source is read") {
+    struct Page {
+        LongNames data;
+        Field<std::string> text{};
+        void view(WidgetTree::ViewBuilder& vb) { vb.table(data).filter(text); }
+    } page;
+    WidgetTree tree(page);
+    (void)tree.build_snapshot(400, 300, 1);
+    auto& ts = table_of(tree);
+    ts.read_time = std::chrono::nanoseconds{0};
+    tree.clear_dirty();
+    CHECK_FALSE(tree.next_wake());
+    page.text.set("row");
+    std::uint64_t frame = 2;
+    (void)tree.build_snapshot(400, 300, frame++);
+    tree.clear_dirty();
+    while (tree.next_wake() && frame < 20) {
+        tree.tick(tree.now());
+        CHECK(tree.any_dirty());
+        (void)tree.build_snapshot(400, 300, frame++);
+        tree.clear_dirty();
+    }
+    CHECK(view_count(ts) == 2000);
+    CHECK(frame < 10);
 }
 
 TEST_CASE("a click in the filter's text puts the caret there; a double click selects the word") {

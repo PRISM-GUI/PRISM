@@ -137,7 +137,7 @@ inline TableInputResult filter_press(TableState& ts, const MouseButton& mb) {
 // Down or Enter: from the box to the first row shown, if any.
 inline void leave_filter_for_rows(TableState& ts) {
     ts.filter_edit.reset();
-    refresh_order(ts);   // the text changed since the last frame
+    refresh_order(ts, true);   // the text changed since the last frame
     if (view_count(ts) == 0) return;
     select_single(ts, source_row(ts, 0));
     reveal_current(ts);
