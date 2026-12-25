@@ -365,9 +365,9 @@ Color link_color(nodes::Emphasis emphasis, const ui::Theme& t) {
 
 namespace {
 
-// A label's text: the theme's, or the link's own faint colour when muted. Its pill stays opaque.
+// A label's text: the theme's, quieter when muted but to be read, unlike the line. Its pill stays opaque.
 Color label_text_color(nodes::Emphasis emphasis, const ui::Theme& t) {
-    return emphasis == nodes::Emphasis::muted ? link_color(emphasis, t) : t.text;
+    return emphasis == nodes::Emphasis::muted ? t.text_muted : t.text;
 }
 
 // A selected link wins over its emphasis colour.

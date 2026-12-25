@@ -847,7 +847,7 @@ TEST_CASE("a flagged link draws in the theme's error colour; a muted one fainter
     f.m.d.connect(f.m.a, f.m.b, {.label = "lbl", .emphasis = nodes::Emphasis::muted});
     f.redraw();
     for (const auto& t : f.all<TextCmd>())
-        if (t.text == "lbl") CHECK(t.color.a < 255);
+        if (t.text == "lbl") CHECK((t.color.r == faint.r && t.color.b == faint.b && t.color.a == faint.a));   // to be read
     const auto pill = pill_behind(f, "lbl");
     REQUIRE(pill);
     for (const auto& r : f.all<RoundedRect>())
