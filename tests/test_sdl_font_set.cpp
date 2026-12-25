@@ -323,3 +323,15 @@ TEST_CASE("Chinese, Japanese and Korean letters draw from the system's fonts, wh
     }
     CHECK((a->width != b->width || a->rgba != b->rgba));
 }
+
+TEST_CASE("a text with a zero byte, or cut in the middle of a letter, is drawn or not, and ends") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet fonts;
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    using namespace std::string_literals;
+    for (const std::string& text : {"a\0\xe2\x80\x99"s, "\0"s, "\xe4\xb8"s, "\xff\xfe"s, hebrew + "\0 b"s, "\xe4\xb8\xad\0\xe6\x96\x87"s}) {
+        fonts.make_ready_for(text);
+        fonts.rasterize(text, 14.f, FontRole::Ui);
+    }
+    CHECK(fonts.rasterize("ab", 14.f, FontRole::Ui));
+}

@@ -226,7 +226,7 @@ jobs:
       - name: Run tests under node
         run: |
           source "$HOME/emsdk/emsdk_env.sh"
-          meson test -C builddir --print-errorlogs
+          meson test -C builddir --print-errorlogs -t 3
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

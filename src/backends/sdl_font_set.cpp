@@ -1,5 +1,6 @@
 #include <prism/backends/sdl_font_set.hpp>
 #include <prism/backends/system_fonts.hpp>
+#include <prism/core/utf8.hpp>
 #include <prism/ui/text_bidi.hpp>
 
 #include <SDL3/SDL.h>
@@ -74,10 +75,8 @@ bool is_cjk(Uint32 c) {
 
 bool has_cjk(std::string_view text) {
     if (std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0xE1; })) return false;
-    const char* at = text.data();
-    std::size_t left = text.size();
-    while (left > 0)
-        if (is_cjk(SDL_StepUTF8(&at, &left))) return true;
+    for (std::size_t i = 0; i < text.size(); i = core::utf8::next(text, i))   // not SDL_StepUTF8: a zero byte stops it for ever
+        if (is_cjk(core::utf8::code_point(text, i))) return true;
     return false;
 }
 } // namespace
@@ -211,12 +210,8 @@ render::TextBitmap concat(const std::vector<Piece>& pieces) {
 
 // The first character of `run` that is not a space (spaces come from any font).
 Uint32 first_letter(std::string_view run) {
-    const char* p = run.data();
-    size_t left = run.size();
-    while (left > 0) {
-        Uint32 cp = SDL_StepUTF8(&p, &left);
-        if (cp != ' ' && cp != '\t') return cp;
-    }
+    for (std::size_t i = 0; i < run.size(); i = core::utf8::next(run, i))
+        if (const Uint32 cp = core::utf8::code_point(run, i); cp != ' ' && cp != '\t') return cp;
     return 0;
 }
 } // namespace
