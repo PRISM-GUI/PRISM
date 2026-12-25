@@ -8,7 +8,6 @@
 namespace prism::render {
 namespace {
 
-constexpr long long most_pixels = 50'000'000;
 constexpr std::size_t most_frames = 20'000;
 constexpr int most_codes = 4096;
 
@@ -127,15 +126,13 @@ std::expected<GifFrames, std::string> GifFrames::open(std::vector<std::byte> fil
     if (wrong.empty()) wrong = gif.read_frames(r);
     if (!wrong.empty()) return std::unexpected(std::move(wrong));
     gif.file_ = std::move(file);
-    gif.canvas_.resize(static_cast<std::size_t>(gif.width_) * static_cast<std::size_t>(gif.height_) * 4);
     return gif;
 }
 
 std::string GifFrames::read_header(Reading& r) {
     if (r.text(6) != "GIF89a" && r.text(6) != "GIF87a") return "it is no GIF";
     r.skip(6);
-    width_ = r.word();
-    height_ = r.word();
+    const int width = r.word(), height = r.word();
     const int packed = r.byte();
     r.skip(2);
     if (packed & 0x80) {
@@ -143,8 +140,10 @@ std::string GifFrames::read_header(Reading& r) {
         palette_ = r.at;
         r.skip(static_cast<std::size_t>(colors_) * 3);
     }
-    if (r.cut || width_ == 0 || height_ == 0) return "the GIF is cut short";
-    return static_cast<long long>(width_) * height_ > most_pixels ? "the GIF has too many pixels" : "";
+    if (r.cut || width == 0 || height == 0) return "the GIF is cut short";
+    if (static_cast<long long>(width) * height > FrameCanvas::most_pixels) return "the GIF has too many pixels";
+    canvas_.resize(width, height);
+    return "";
 }
 
 std::string GifFrames::read_frames(Reading& r) {
@@ -201,41 +200,18 @@ bool GifFrames::read_frame(Reading& r, Frame frame) {
     frame.data = r.at;
     const int color_bits = r.byte();
     if (r.cut || color_bits < 1 || color_bits > 8) return false;
-    if (static_cast<long long>(frame.w) * frame.h > most_pixels) return false;
+    if (static_cast<long long>(frame.w) * frame.h > FrameCanvas::most_pixels) return false;
     r.skip_blocks();
     frames_.push_back(frame);
     return true;
 }
 
 GifFrames::Shown GifFrames::next() {
-    int first = 0, last = height_;
     const Frame& frame = frames_[next_];
-    if (next_ == 0) {
-        std::ranges::fill(canvas_, std::uint8_t{0});
-    } else {
-        const Frame& previous = frames_[next_ - 1];
-        leave(previous);
-        const bool gone = previous.after != After::stays;
-        first = std::clamp(gone ? std::min(previous.y, frame.y) : frame.y, 0, height_);
-        last = std::clamp(gone ? std::max(previous.y + previous.h, frame.y + frame.h) : frame.y + frame.h, first, height_);
-    }
-    if (frame.after == After::taken_back) before_ = canvas_;
+    const auto rows = canvas_.make_ready(next_ == 0 ? nullptr : &frames_[next_ - 1], frame);
     draw(frame);
     next_ = (next_ + 1) % frames_.size();
-    return {frame.lasts, first, last};
-}
-
-void GifFrames::leave(const Frame& frame) {
-    if (frame.after == After::taken_back) {
-        canvas_.swap(before_);
-        return;
-    }
-    if (frame.after != After::cleared) return;
-    const int left = std::min(frame.x, width_), right = std::min(frame.x + frame.w, width_);
-    for (int y = frame.y; y < std::min(frame.y + frame.h, height_); ++y) {
-        const auto row = canvas_.begin() + (static_cast<std::ptrdiff_t>(y) * width_) * 4;
-        std::fill(row + left * 4, row + right * 4, std::uint8_t{0});
-    }
+    return {frame.lasts, rows.first, rows.last};
 }
 
 void GifFrames::draw(const Frame& frame) {
@@ -244,9 +220,9 @@ void GifFrames::draw(const Frame& frame) {
     each_color(CodeBits{file, frame.data + 1}, std::to_integer<int>(file[frame.data]), static_cast<long long>(frame.w) * frame.h,
                [&](std::uint8_t color) {
         const int x = frame.x + column;
-        if (x < width_ && y < height_ && color != frame.transparent && color < frame.colors) {
+        if (x < canvas_.width() && y < canvas_.height() && color != frame.transparent && color < frame.colors) {
             const auto rgb = file.subspan(frame.palette + color * 3u, 3);
-            auto* pixel = &canvas_[(static_cast<std::size_t>(y) * static_cast<std::size_t>(width_) + static_cast<std::size_t>(x)) * 4];
+            const auto pixel = canvas_.pixel(x, y);
             for (std::size_t i = 0; i < 3; ++i) pixel[i] = std::to_integer<std::uint8_t>(rgb[i]);
             pixel[3] = 255;
         }

@@ -6,6 +6,9 @@ namespace prism::render {
 
 namespace {
 constexpr std::chrono::milliseconds out_of_sight{1000};
+
+std::chrono::milliseconds lasts(std::chrono::milliseconds shown) { return shown; }
+std::chrono::milliseconds lasts(const GifFrames::Shown& shown) { return shown.lasts; }
 }
 
 std::shared_ptr<const Image> MovingPicture::at(time_point now) {
@@ -18,26 +21,29 @@ std::shared_ptr<const Image> MovingPicture::at(time_point now) {
 }
 
 bool MovingPicture::goes_on() const {
-    if (frames_.count() < 2) return false;
-    return !frames_.plays() || played_ < frames_.count() * static_cast<std::size_t>(*frames_.plays());
+    return std::visit([&](const auto& frames) {
+        return frames.count() > 1 && (!frames.plays() || played_ < frames.count() * static_cast<std::size_t>(*frames.plays()));
+    }, frames_);
 }
 
 void MovingPicture::advance() {
-    const auto frame = frames_.next();
+    const auto stays = std::visit([](auto& frames) { return lasts(frames.next()); }, frames_);
     ++played_;
-    if (goes_on()) *next_ += std::max(frame.lasts, std::chrono::milliseconds{1});
+    if (goes_on()) *next_ += std::max(stays, std::chrono::milliseconds{1});
     else next_.reset();
 }
 
 void MovingPicture::draw() {
-    const auto pixels = frames_.canvas();
+    const auto pixels = std::visit([](const auto& frames) { return frames.canvas(); }, frames_);
     shown_.reset();
     for (const auto& image : kept_)
         if (Image::rewrite(image, 0, image->height(), [&](std::span<std::uint8_t> to) { std::ranges::copy(pixels, to.begin()); })) {
             shown_ = image;
             return;
         }
-    shown_ = Image::from_rgba(frames_.width(), frames_.height(), {pixels.begin(), pixels.end()}).value_or(nullptr);
+    shown_ = std::visit([&](const auto& frames) {
+        return Image::from_rgba(frames.width(), frames.height(), {pixels.begin(), pixels.end()}).value_or(nullptr);
+    }, frames_);
     kept_.push_back(shown_);
 }
 

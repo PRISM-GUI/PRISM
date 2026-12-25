@@ -521,12 +521,12 @@ inline std::shared_ptr<const Image> image_of_bytes(const nb::bytes& data, const 
     return *made;
 }
 
-// The frames of a GIF with several, to play them; null for any other image.
+// The frames of a GIF or a PNG with several, to play them; null for any other image.
 inline std::shared_ptr<prism::render::MovingPicture> frames_of_bytes(const nb::bytes& data) {
     const std::span bytes{static_cast<const std::byte*>(data.data()), data.size()};
     if (!prism::render::is_animated(bytes)) return nullptr;
-    auto frames = prism::render::GifFrames::open({bytes.begin(), bytes.end()});
-    return frames ? std::make_shared<prism::render::MovingPicture>(std::move(*frames)) : nullptr;
+    auto moving = prism::render::open_animation({bytes.begin(), bytes.end()});
+    return moving ? std::make_shared<prism::render::MovingPicture>(std::move(*moving)) : nullptr;
 }
 
 // An image file, as a picture shows it; ValueError if it cannot be read.

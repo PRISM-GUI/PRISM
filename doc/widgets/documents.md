@@ -66,9 +66,9 @@ for (const std::string& address : readme.images())        // each once, as writt
         readme.set_picture(address, {*image});
 ```
 
-A GIF plays when its frames are given too, as `Picture::moving`:
-`std::make_shared<render::MovingPicture>(*render::GifFrames::open(bytes))` (`prism/render/moving_picture.hpp`).
-It costs nothing while it is out of sight. Of an animated PNG or WebP the first picture is shown;
+A GIF or an animated PNG plays when its frames are given too, as `Picture::moving`:
+`std::make_shared<render::MovingPicture>(*render::open_animation(bytes))` (`prism/render/image_decoder.hpp`).
+It costs nothing while it is out of sight. Of an animated WebP the first picture is shown;
 `Picture::first_of_many` puts a note on it that says so, and `render::is_animated(bytes)` tells which files need it.
 Python's `set_image` does all of this by itself.
 

@@ -1,7 +1,9 @@
 """The graphs of a plot from Python: set_spans, set_timeline, set_flame_graph, set_grid, set_bars, set_histogram."""
 
 import array
+import struct
 import threading
+import zlib
 
 import pytest
 
@@ -585,15 +587,33 @@ _GIF = (
 )
 
 
+def _png_chunk(name, data):
+    return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+
+# The same, as an animated PNG.
+_PNG = (
+    b"\x89PNG\r\n\x1a\n"
+    + _png_chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+    + _png_chunk(b"acTL", struct.pack(">II", 2, 0))
+    + _png_chunk(b"fcTL", struct.pack(">IIIIIHHBB", 0, 1, 1, 0, 0, 2, 100, 0, 0))
+    + _png_chunk(b"IDAT", zlib.compress(b"\0\xff\0\0"))
+    + _png_chunk(b"fcTL", struct.pack(">IIIIIHHBB", 1, 1, 1, 0, 0, 2, 100, 0, 0))
+    + _png_chunk(b"fdAT", struct.pack(">I", 2) + zlib.compress(b"\0\0\0\xff"))
+    + _png_chunk(b"IEND", b"")
+)
+
+
 @pytest.mark.skipif(not prism.has_markdown, reason="no Markdown in this build")
-def test_a_gif_is_taken_by_the_view_and_by_a_page():
+@pytest.mark.parametrize("moving", [_GIF, _PNG], ids=["gif", "png"])
+def test_a_moving_picture_is_taken_by_the_view_and_by_a_page(moving):
     class Page(prism.Model):
-        doc = prism.document("![](a.gif)", markdown=True)
+        doc = prism.document("![](a.picture)", markdown=True)
 
     look, page = Look(), Page()
-    look.picture.set_image(_GIF)
-    page.doc.set_image("a.gif", _GIF)
-    assert look.picture.size == (1, 1) and page.doc.images() == ["a.gif"]
+    look.picture.set_image(moving)
+    page.doc.set_image("a.picture", moving)
+    assert look.picture.size == (1, 1) and page.doc.images() == ["a.picture"]
     prism._texts(look)
     prism._texts(page)
 

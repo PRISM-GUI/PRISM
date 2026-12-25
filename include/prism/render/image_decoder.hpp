@@ -2,6 +2,7 @@
 
 #include <prism/core/types.hpp>
 #include <prism/render/draw_list.hpp>
+#include <prism/render/moving_picture.hpp>
 
 #include <cstddef>
 #include <expected>
@@ -62,5 +63,7 @@ load_image(const std::filesystem::path& path, std::optional<core::Size> svg_size
 // Whether the bytes are a GIF, a PNG or a WebP with several pictures, one after the other: decode_image gives the
 // first one only.
 bool is_animated(std::span<const std::byte> bytes);
+// One of these to play; an error for any other file, for one that cannot be read, and for a WebP.
+std::expected<MovingPicture, std::string> open_animation(std::vector<std::byte> file);
 
 } // namespace prism::render

@@ -134,7 +134,7 @@ bool gif_moves(Bytes b) {
 // https://www.w3.org/TR/png-3/#acTL-chunk: before the first IDAT
 bool png_moves(Bytes b) {
     for (std::size_t at = 8; at + 8 <= b.size();) {
-        if (says(b, at + 4, "acTL")) return true;
+        if (says(b, at + 4, "acTL")) return !says(b, at + 8, std::string_view{"\0\0\0\1", 4});
         if (says(b, at + 4, "IDAT")) return false;
         const std::size_t length = byte_at(b, at) << 24 | byte_at(b, at + 1) << 16 | byte_at(b, at + 2) << 8 | byte_at(b, at + 3);
         if (length > b.size()) return false;
@@ -151,6 +151,12 @@ bool is_animated(Bytes bytes) {
     if (says(bytes, 0, "GIF8")) return gif_moves(bytes);
     if (says(bytes, 1, "PNG")) return png_moves(bytes);
     return says(bytes, 0, "RIFF") && says(bytes, 8, "WEBP") && webp_moves(bytes);
+}
+
+std::expected<MovingPicture, std::string> open_animation(std::vector<std::byte> file) {
+    const auto moving = [](auto frames) { return MovingPicture{std::move(frames)}; };
+    if (says(file, 0, "GIF8")) return GifFrames::open(std::move(file)).transform(moving);
+    return PngFrames::open(std::move(file), [](Bytes png) { return decode_image(png).value_or(nullptr); }).transform(moving);
 }
 
 } // namespace prism::render

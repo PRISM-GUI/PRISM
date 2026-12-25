@@ -312,6 +312,7 @@ TEST_CASE("a file with several pictures is told from one with a single picture")
     CHECK(is_animated(bytes_of(head + pause + picture + pause + picture + ";")));
     const std::string png = "\x89PNG\r\n\x1a\n"s + "\0\0\0\x01IHDRx\0\0\0\0"s;
     CHECK(is_animated(bytes_of(png + "\0\0\0\x08" "acTL"s + std::string(12, '\0') + "\0\0\0\0IDAT\0\0\0\0"s)));
+    CHECK_FALSE(is_animated(bytes_of(png + "\0\0\0\x08" "acTL\0\0\0\1"s + std::string(8, '\0') + "\0\0\0\0IDAT\0\0\0\0"s)));   // one frame
     CHECK_FALSE(is_animated(bytes_of(png + "\0\0\0\0IDAT\0\0\0\0"s + "\0\0\0\x08" "acTL"s)));
     CHECK_FALSE(is_animated(bytes_of(png + "\xff\xff\xff\xff" "junk"s)));
     CHECK(is_animated(bytes_of("RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02"s)));
