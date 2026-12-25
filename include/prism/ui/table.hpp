@@ -609,6 +609,7 @@ struct PRISM_SHARED_TYPE TableState {
     // vb.table(...).sort(field): the app's field and `sort` follow each other.
     Connection app_sort_watch, app_sort_report;
     std::function<void(size_t)> on_activate;   // vb.table(...).on_activate
+    Field<std::optional<size_t>>* app_reveal = nullptr;   // vb.table(...).reveal(field): the row to scroll to, taken once shown
 
     std::vector<float> column_widths;  // by source column: user-resized widths; 0 or missing = auto
     float auto_column_w = 120.f;

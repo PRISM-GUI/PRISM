@@ -395,12 +395,13 @@ struct SlotTable : SlotBase {
     Field<std::optional<prism::ui::SortSpec>> sort{};
     bool sort_seeded = false;      // the same, for sort_column: a rebuilt view keeps the user's sort
     Field<std::vector<std::size_t>> selection{};   // the selected rows, in the source
+    Field<std::optional<std::size_t>> to_reveal{};
     prism::core::SenderHub<std::size_t> activated;
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
     ViewBuilder::TableBuilder place(ViewBuilder& vb) {
         auto t = vb.table(data);
-        t.depends_on(revision).columns(columns).sort(sort).selection(selection).on_activate([this](std::size_t row) { activated.emit(row); });
+        t.depends_on(revision).columns(columns).sort(sort).selection(selection).reveal(to_reveal).on_activate([this](std::size_t row) { activated.emit(row); });
         return t;
     }
     void build(ViewBuilder& vb) override { place(vb); }
@@ -450,6 +451,11 @@ struct BoundTable {
         if (!slot) return;
         auto* s = slot;
         list_op_dispatch(owner, [s, rows = std::move(rows)] { s->selection.set(rows); });
+    }
+    void reveal(std::size_t row) {
+        if (!slot) return;
+        auto* s = slot;
+        list_op_dispatch(owner, [s, row] { s->to_reveal.set(row); });
     }
     Connection observe_selection(nb::callable cb) {
         if (!slot) throw nb::value_error("observe_selection(): handle is not bound to a Model");

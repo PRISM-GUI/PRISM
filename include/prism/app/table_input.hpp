@@ -33,6 +33,21 @@ inline void reveal_current(TableState& ts) {
     ts.scroll_y = widget_detail::reveal_row_offset(top, ts.row_height, ts.scroll_y, ts.viewport_h, max_scroll_y(ts));
 }
 
+// The row the app asked to see (vb.table(...).reveal), once the table has a size and its rows are read.
+inline void reveal_asked(TableState& ts) {
+    if (!ts.app_reveal || !ts.app_reveal->get() || ts.viewport_h.raw() <= 0.f || ts.reading) return;
+    const size_t row = *ts.app_reveal->get();
+    if (row < ts.row_count() && view_position(ts, row) == hidden_row) {   // shown by the next frame
+        filter_field(ts).set("");
+        if (ts.filter_edit) ts.filter_edit = TextEdit{};
+        return;
+    }
+    ts.app_reveal->set(std::nullopt);
+    if (row >= ts.row_count()) return;
+    select_single(ts, row);
+    reveal_current(ts);
+}
+
 inline bool in_filter_box(const TableState& ts, Point local) { return local.y.raw() < filter_band_height(ts).raw(); }
 inline bool in_header(const TableState& ts, Point local) {
     return !in_filter_box(ts, local) && local.y.raw() < header_height(ts).raw();

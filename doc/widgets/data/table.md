@@ -109,6 +109,7 @@ The [gallery's Data tab](https://prism-gui.github.io/PRISM/widget_gallery.html) 
 | `.sort(column, descending = false)` | the starting sort; the user changes it by clicking a header |
 | `.sort(field)` | a `Field<std::optional<SortSpec>>` that follows the user's sort, and sorts when set; empty: the source's order |
 | `.on_activate(f)` | calls `f(row)`, a source row, when a row is opened: Enter, or a double-click on a cell that is not editable |
+| `.reveal(field)` | setting the `Field<std::optional<std::size_t>>` to a source row selects it alone and scrolls to it, clearing a filter that hides it; the table then empties the field. Set before the table shows, it waits for it |
 | `.stretch(column)` | this column takes the width the others leave; without it, all share the width equally |
 | `.filter()` | a filter box above the header; with `.filter(text)`, the app's `Field<std::string>` holds it (see *Filtering*) |
 | `.columns(field)` | a `Field<std::vector<std::size_t>>` of the columns shown, in order; empty: all |

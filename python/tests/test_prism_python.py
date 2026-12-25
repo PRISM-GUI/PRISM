@@ -5651,6 +5651,33 @@ def test_a_table_tells_the_selected_rows_and_takes_them():
     assert b.readings.selection == [0] and told == [[1], [0]]
 
 
+def test_a_table_goes_to_a_row():
+    class Many:
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return 500
+
+        def cell_text(self, row, col):
+            return f"row {row}"
+
+    class Board(prism.Model):
+        rows = prism.table_field(Many())
+
+        def view(self, vb):
+            vb.table(self.rows, filter=True)
+
+    b = Board()
+    with prism.headless(b) as app:
+        b.rows.filter = "row 7"
+        b.rows.reveal(400)
+        app.wait_until(lambda: b.rows.selection == [400], timeout=5)
+        assert b.rows.filter == ""  # it hid the row
+        b.rows.reveal(5000)
+    assert b.rows.selection == [400]
+
+
 def test_a_table_filter_set_from_code_narrows_the_rows():
     class Board(prism.Model):
         readings = prism.table_field(_Readings())
@@ -6763,12 +6790,16 @@ def test_sections_open_and_close():
             vb.code_editor(self.doc, language="python")
 
     m = M()
+    told = []
+    m.doc.observe_sections(told.append)
     with prism.headless(m):
         assert m.doc.sections == []
         m.doc.set_sections_by_indent()
         assert m.doc.sections == [(0, 2, False), (1, 1, False)]
+        assert told == []
         m.doc.close_section(2)
         assert m.doc.sections == [(0, 2, False), (1, 1, True)] and m.doc.folds == [(2, 1, "")]
+        assert told == [[(0, 2, False), (1, 1, True)]]
         m.doc.open_section(1)
         m.doc.close_sections()
         assert m.doc.folds == [(1, 2, "")]

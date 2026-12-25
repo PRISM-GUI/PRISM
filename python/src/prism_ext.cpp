@@ -645,6 +645,11 @@ static void bind_plot(nb::module_& m) {
              "Closes the innermost open section that line `block` begins or is in. Any thread: posted.")
         .def("open_section", &BoundDocument::open_section, nb::arg("block"),
              "Opens the closed section that line `block` begins, or that hides it. Any thread: posted.")
+        .def("observe_sections", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_sections(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback(sections) when sections are opened or closed, by the user or the app, with .sections as it "
+             "is then: to keep which are closed.")
         .def("close_sections", &BoundDocument::close_sections, "Closes every section. Any thread: posted.")
         .def("open_sections", &BoundDocument::open_sections, "Opens every section. Any thread: posted.")
         .def("set_changed_words", &BoundDocument::set_changed_words, nb::arg("words"),
@@ -860,6 +865,9 @@ static void bind_tree_table(nb::module_& m) {
                      "order. A click on a header changes it; setting it sorts. Any thread.")
         .def_prop_rw("selection", &BoundTable::get_selection, &BoundTable::set_selection,
                      "The selected rows, by their row in the source, ascending. Setting it selects rows. Any thread.")
+        .def("reveal", &BoundTable::reveal, nb::arg("row"),
+             "Selects a row alone, by its place in the source, and scrolls to it, clearing the filter when it hides "
+             "the row; past the end, does nothing. A table not shown yet does it when it is. Any thread: posted.")
         .def("observe_selection", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundTable&>(self).observe_selection(cb), cb);
         }, nb::arg("callback"), kObserveDoc)

@@ -489,6 +489,9 @@ hide.
 doc.set_sections([(11, 20, False)])   # head, count, closed
 ```
 
+`doc.on_folds_change()` (in Python `doc.observe_sections(callback)`, given the sections) tells when one was
+opened or closed, by the user or the app: to open the file next time as it was left.
+
 A closed section opens as a fold does: a jump, a search hit or an edit that goes in. An edit of its
 first line leaves it closed. Without line numbers, as in `text_view`, the triangle comes after the
 line and a press anywhere on the line does it: a Markdown page's `<details>` is a section.

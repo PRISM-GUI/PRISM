@@ -6,6 +6,7 @@
 #include <prism/app/widget_tree.hpp>
 #include <prism/core/list.hpp>
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -196,4 +197,48 @@ TEST_CASE("a stretched column takes what the others leave, and never less than i
     CHECK(column_edges(ts) == std::vector<float>{0.f, 260.f, 380.f, 500.f});
     ts.viewport_w = Width{200.f};
     CHECK(column_edges(ts) == std::vector<float>{0.f, 120.f, 240.f, 360.f});
+}
+
+namespace {
+struct Many {
+    size_t column_count() const { return 1; }
+    size_t row_count() const { return 500; }
+    std::string_view header(size_t) const { return "Name"; }
+    std::string cell_text(size_t r, size_t) const { return "row " + std::to_string(r); }
+};
+struct Long {
+    Many data;
+    Field<std::vector<size_t>> picked;
+    Field<std::string> filter;
+    Field<std::optional<size_t>> wanted;
+    void view(WidgetTree::ViewBuilder& vb) { vb.table(data).selection(picked).filter(filter).reveal(wanted); }
+};
+bool on_screen(const TableState& ts, size_t row) {
+    const float top = static_cast<float>(view_position(ts, row)) * ts.row_height.raw() - ts.scroll_y.raw();
+    return top >= 0.f && top + ts.row_height.raw() <= ts.viewport_h.raw() + 0.5f;
+}
+} // namespace
+
+TEST_CASE("the app shows a row by setting a field, even before the table is drawn") {
+    Long doc;
+    doc.wanted = 400;
+    WidgetTree tree{doc};
+    std::uint64_t version = 0;
+    const auto draw = [&] { for (int i = 0; i < 3; ++i) { (void)tree.build_snapshot(400, 300, ++version); tree.clear_dirty(); } };
+    draw();
+    auto& ts = table_state(tree);
+    CHECK(on_screen(ts, 400));
+    CHECK(doc.picked.get() == std::vector<size_t>{400});
+    CHECK_FALSE(doc.wanted.get());
+    doc.filter = "row 7";
+    draw();
+    doc.wanted = 3;   // the filter hides it
+    CHECK(tree.any_dirty());
+    draw();
+    CHECK(doc.filter.get().empty());
+    CHECK(on_screen(ts, 3));
+    doc.wanted = 9000;
+    draw();
+    CHECK(doc.picked.get() == std::vector<size_t>{3});
+    CHECK_FALSE(doc.wanted.get());
 }

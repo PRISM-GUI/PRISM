@@ -739,13 +739,20 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, on] { d->set_sections_by_indent(on); });
     }
+    static std::vector<PySection> sections_of(const prism::text::Document& d) {
+        std::vector<PySection> out;
+        for (const auto& s : d.sections()) out.emplace_back(s.head, s.count, s.closed);
+        return out;
+    }
     std::vector<PySection> sections() const {
         auto* d = &bound();
-        return dispatch_sync_read<std::vector<PySection>>([d] {
-            std::vector<PySection> out;
-            for (const auto& s : d->sections()) out.emplace_back(s.head, s.count, s.closed);
-            return out;
-        });
+        return dispatch_sync_read<std::vector<PySection>>([d] { return sections_of(*d); });
+    }
+    Connection observe_sections(nb::callable cb) {
+        auto* d = &bound();
+        auto conn = d->on_folds_change().connect([d, call = WeakCallback(cb)] { call(sections_of(*d)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
     }
     void close_section(std::size_t block) {
         auto* d = &bound();

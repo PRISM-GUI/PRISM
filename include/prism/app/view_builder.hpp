@@ -426,6 +426,14 @@ public:
             if (node_ref.table_state) node_ref.table_state->on_activate = std::move(open);
             return *this;
         }
+        // Setting `row` to a source row selects it alone and scrolls to it, clearing a filter that hides it. The table
+        // then empties the field: one set before the table shows waits for it.
+        TableBuilder& reveal(Field<std::optional<size_t>>& row) {
+            placed_ref.insert(&row);
+            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(row));
+            if (node_ref.table_state) node_ref.table_state->app_reveal = &row;
+            return *this;
+        }
         // This source column takes the width the others leave, instead of all sharing it equally.
         TableBuilder& stretch(size_t column) {
             if (node_ref.table_state) node_ref.table_state->stretch_column = column;
