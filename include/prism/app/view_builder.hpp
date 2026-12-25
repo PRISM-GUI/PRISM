@@ -1331,6 +1331,7 @@ public:
         std::function<void(std::size_t)> close{};             // its button, or a middle click on it
         std::function<void(std::size_t)> detach{};            // a double click, or the bar's button (shown tab)
         std::function<void(std::size_t)> auto_hide{};         // the bar's auto-hide button (shown tab)
+        std::string detach_says{}, auto_hide_says{};          // what the pointer resting on those buttons reads
         Field<ContextMenu>* menu = nullptr;                   // its popup opens on a right press in the bar
         std::function<void(std::optional<std::size_t>)> menu_tab{};   // that press: the tab under it, if any
     };
@@ -1442,10 +1443,12 @@ private:
             auto tips_ptr = state->tab_tooltips;
             bar.build_widget = [bar_build, names_ptr, tips_ptr, &field, closable = std::move(drag.closable),
                                 close = std::move(drag.close), detach = std::move(drag.detach),
-                                auto_hide = std::move(drag.auto_hide), menu_tab = std::move(drag.menu_tab)](WidgetNode& wn) {
+                                auto_hide = std::move(drag.auto_hide), menu_tab = std::move(drag.menu_tab),
+                                says = std::pair{drag.detach_says, drag.auto_hide_says}](WidgetNode& wn) {
                 wn.tab_names = names_ptr;
                 wn.tab_tooltips = tips_ptr;
-                wn.tooltip_at = [tips_ptr, &field](const WidgetNode& n, core::Point p) {
+                wn.tooltip_at = [tips_ptr, &field, says](const WidgetNode& n, core::Point p) {
+                    if (auto button = tabs_detail::button_says(n, p.x, says.first, says.second); !button.empty()) return button;
                     auto i = tabs_detail::tab_at(n, p.x);
                     if constexpr (requires { field.get().says; })
                         if (i && *i < field.get().says.size() && !field.get().says[*i].empty()) return field.get().says[*i];

@@ -61,6 +61,7 @@ struct DockLayout {
     std::vector<std::string> news{};       // panels with something the user has not seen: a dot on their tab
     std::map<std::string, std::string> news_says{};   // by panel: what the pointer resting on its tab reads while it has the dot
     std::map<std::string, std::string> tooltips{};    // by panel: what it reads otherwise; without one, the panel's own tooltip
+    std::vector<std::string> marked{};     // panels with a dot on their tab until the app takes it off: a file not saved
     bool operator==(const DockLayout&) const = default;
 };
 
@@ -117,6 +118,22 @@ inline bool shows(const DockNode& n, const std::string& name) {
 }
 inline bool shows(const DockLayout& layout, const std::string& name) {
     return layout.auto_open == name || std::ranges::contains(layout.floating, name) || shows(layout.root, name);
+}
+
+namespace dock_detail {
+inline void add_shown(const DockNode& n, std::vector<std::string>& out) {
+    if (is_group(n) && n.active < n.panels.size()) out.push_back(n.panels[n.active]);
+    for (const DockNode& part : n.parts) add_shown(part, out);
+}
+} // namespace dock_detail
+
+// Every panel shows() is true of.
+inline std::vector<std::string> shown_panels(const DockLayout& layout) {
+    std::vector<std::string> out;
+    dock_detail::add_shown(layout.root, out);
+    out.append_range(layout.floating);
+    if (!layout.auto_open.empty()) out.push_back(layout.auto_open);
+    return out;
 }
 
 // What a panel shown had to tell is no news any more.

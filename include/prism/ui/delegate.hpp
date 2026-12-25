@@ -290,6 +290,8 @@ struct Popup {
     bool open = false;
     bool modal = true;
     Width min_width{320.f};   // the card's, narrowed to the window
+    Height min_height{0.f};   // the card's: it then keeps its size while its content grows and shrinks below that
+    bool near_top = false;    // of a modal one: a tenth of the window from the top, where its first line stays put
     bool operator==(const Popup&) const = default;
 };
 

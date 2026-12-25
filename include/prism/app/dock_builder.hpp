@@ -210,11 +210,11 @@ inline DragRole dock_outer_role(DockState& state, Field<DockLayout>& layout) {
             .claims = [](DropPlace at) { return dock_edge_zone(at).has_value() || dock_side_bar_zone(at).has_value(); }};
 }
 
-// The places in `names` of the panels that have news.
+// The places in `names` of the panels with a dot: those that have news, and those the app marked.
 inline std::vector<std::size_t> news_among(const DockLayout& layout, const std::vector<std::string>& names) {
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < names.size(); ++i)
-        if (std::ranges::contains(layout.news, names[i])) out.push_back(i);
+        if (std::ranges::contains(layout.news, names[i]) || std::ranges::contains(layout.marked, names[i])) out.push_back(i);
     return out;
 }
 
@@ -302,6 +302,8 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
             .auto_hide = [names, &state = where.state, &layout = where.layout](std::size_t i) {
                 if (i < names.size()) layout.set(auto_hide_panel(fitted(layout.get(), state.names), names[i]));
             },
+            .detach_says = "Show in a window of its own",
+            .auto_hide_says = "Fold away to the side",
             .menu = &menu,
             .menu_tab = open_menu});
     });
@@ -323,6 +325,8 @@ inline DragRole card_move_role(DockState& state, Field<DockLayout>& layout) {
                                       at.at.y.raw() - c.grab.y.raw()));
             }};
 }
+
+inline constexpr const char* back_in_dock = "Put back in the dock";
 
 // A floating panel as a card over the dock: its title on a tab bar to drag it by, with the
 // button docking it back (and a close button, if it closes), over the panel itself, kept under
@@ -347,7 +351,8 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
             .close = [&panels = where.panels, &state = where.state, &layout = where.layout, name](std::size_t) {
                 close(panels, state, layout, name);
             },
-            .detach = again([](DockLayout l, const std::string& n) { return dock_panel(std::move(l), n); })});
+            .detach = again([](DockLayout l, const std::string& n) { return dock_panel(std::move(l), n); }),
+            .detach_says = back_in_dock});
     });
 }
 
@@ -582,7 +587,7 @@ inline std::function<void(ViewBuilder&)> window_of(const DockPanel& p, std::func
     return [bar, title = p.title, build = p.build, docks = std::move(docks)](ViewBuilder& vb) {
         vb.tabs(*bar, [&] {
             vb.tab(title, [build](ViewBuilder& inner) { inner.vstack([&] { build(inner); }); });
-        }, {.detach = docks});
+        }, {.detach = docks, .detach_says = back_in_dock});
     };
 }
 

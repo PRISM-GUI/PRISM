@@ -36,6 +36,8 @@ wire.on(options, [this](const auto&) { show(panel); });
 | `open` | `bool` | `false` | whether it shows; `show(p)` opens it |
 | `modal` | `bool` | `true` | `true`: centred over a dimmed window; `false`: a popover where it is declared |
 | `min_width` | `Width` | `320` | the least it takes; a narrower window narrows it |
+| `min_height` | `Height` | `0` | the least height it takes: it keeps its size while a list in it gets shorter |
+| `near_top` | `bool` | `false` | a modal one: near the top of the window instead of centred, so that its first line stays in place |
 
 ## The call
 

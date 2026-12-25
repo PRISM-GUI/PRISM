@@ -528,6 +528,23 @@ TEST_CASE("a popup is as wide as asked, within the window") {
     CHECK(f.tree.popup_node()->popup_area->extent.w.raw() < 5000.f);
 }
 
+TEST_CASE("a popup near the top keeps its height and its first line in place") {
+    Fixture f;
+    f.open();
+    f.model.prefs.update([](Popup& p) { p.near_top = true; });
+    f.frame();
+    const auto natural = *f.tree.popup_node()->popup_area;
+    f.model.prefs.update([](Popup& p) { p.min_height = Height{250.f}; });
+    f.frame();
+    const auto taller = *f.tree.popup_node()->popup_area;
+    CHECK(taller.extent.h.raw() == 250.f);
+    CHECK(natural.extent.h.raw() < 250.f);
+    CHECK(taller.origin.y.raw() <= natural.origin.y.raw());
+    f.model.prefs.update([](Popup& p) { p.near_top = false; });
+    f.frame();
+    CHECK(f.tree.popup_node()->popup_area->origin.y.raw() > taller.origin.y.raw());
+}
+
 namespace {
 // A dialog of 30 fields and a button, in a window that shows about ten.
 struct TallDialog {

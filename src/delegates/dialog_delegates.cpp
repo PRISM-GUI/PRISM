@@ -48,6 +48,8 @@ void Widget<Popup>::record(DrawList&, const Field<Popup>& field, WidgetNode& nod
     node.popup_content_open = field.get().open;
     node.popup_modal = field.get().modal;
     node.popup_min_width = field.get().min_width;
+    node.popup_min_height = field.get().min_height;
+    node.popup_near_top = field.get().near_top;
     if (!field.get().open) node.popup_area.reset();
 }
 

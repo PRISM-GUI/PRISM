@@ -148,6 +148,8 @@ struct WidgetNode {
     WidgetId focus_before_popup = 0;   // given back when the popup closes
     bool popup_scroll_closes = false;   // a wheel turn anywhere closes the popup and then scrolls as usual (a table's list)
     Width popup_min_width{320.f};   // the card's, narrowed to the window
+    Height popup_min_height{0.f};
+    bool popup_near_top = false;    // of a modal one, instead of centred
     bool popup_modal = false;   // outside presses are swallowed instead of closing the popup
     const Field<Menu>* menu = nullptr;   // the field of a menu title, for the system's menu bar
     bool menu_bar = false;       // see Node::menu_bar

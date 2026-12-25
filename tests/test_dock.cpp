@@ -1930,3 +1930,23 @@ TEST_CASE("an open side panel's grip lies on the card's edge, with no gap to rea
             card_right = std::max(card_right, r.origin.x.raw() + r.extent.w.raw());
     CHECK(grip->origin.x.raw() <= card_right);   // on the card's border, or under its drawn edge
 }
+
+TEST_CASE("a panel the app marked has a dot, shown or not, until the app takes it off") {
+    DockLayout l{dock_group({"a", "b"})};
+    l.marked = {"a"};
+    l.news = {"b"};
+    CHECK(app::dock_builder::group_tabs(fitted(l, {"a", "b"}), 0, {"a", "b"}).news == std::vector<std::size_t>{0, 1});
+    l.marked.clear();
+    CHECK(app::dock_builder::group_tabs(fitted(l, {"a", "b"}), 0, {"a", "b"}).news == std::vector<std::size_t>{1});
+}
+
+TEST_CASE("the buttons at the end of a row of tabs say what they do") {
+    WidgetNode node;
+    auto& es = node.get_or_create<TabBarEditState>();
+    es.detach = es.auto_hide = [](std::size_t) {};
+    es.auto_hide_x_range = {X{100}, X{120}};
+    es.detach_x_range = {X{120}, X{140}};
+    CHECK(tabs_detail::button_says(node, X{130}, "out", "aside") == "out");
+    CHECK(tabs_detail::button_says(node, X{110}, "out", "aside") == "aside");
+    CHECK(tabs_detail::button_says(node, X{50}, "out", "aside").empty());
+}

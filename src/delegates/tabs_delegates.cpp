@@ -195,6 +195,13 @@ std::optional<size_t> tab_at(const WidgetNode& bar, X x) {
     return std::nullopt;
 }
 
+std::string button_says(const WidgetNode& bar, X x, const std::string& detach, const std::string& auto_hide) {
+    const auto& es = bar.peek<TabBarEditState>();
+    if (es.detach && within(es.detach_x_range, x)) return detach;
+    if (es.auto_hide && within(es.auto_hide_x_range, x)) return auto_hide;
+    return {};
+}
+
 size_t insertion_at(const WidgetNode& bar, X x) {
     const auto& ranges = bar.peek<TabBarEditState>().header_x_ranges;
     for (size_t i = 0; i < ranges.size(); ++i)
