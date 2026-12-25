@@ -235,7 +235,7 @@ In C++, once at startup and before the app runs:
 #include <prism/text/syntax.hpp>
 
 text::syntax::install_repository_lookup();
-text::syntax::repository().add_folder("path/to/syntax");
+text::syntax::repository().add_folder("path/to/syntax");   // remove_folder(path) forgets it
 
 // Later, by the name the file defines (here "Rust"):
 vb.code_editor(doc, "Rust");

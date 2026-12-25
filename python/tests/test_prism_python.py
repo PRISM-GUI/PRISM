@@ -6454,6 +6454,19 @@ def test_syntax_folder_names_the_definitions_of_its_files(tmp_path):
     assert "Toy" in prism.syntax_names()
 
 
+@pytest.mark.skipif(not prism.has_syntax, reason="needs prism-syntax")
+def test_a_syntax_folder_can_be_taken_back(tmp_path):
+    (tmp_path / "gone.xml").write_text(
+        '<language name="GoneToy" section="Test" version="1" extensions="*.gone"><highlighting>'
+        '<contexts><context name="Normal" attribute="Normal" lineEndContext="#stay"/></contexts>'
+        '<itemDatas><itemData name="Normal" defStyleNum="dsNormal"/></itemDatas></highlighting></language>'
+    )
+    prism.syntax_folder(tmp_path)
+    assert prism.syntax_for("a.gone") == "GoneToy"
+    prism.remove_syntax_folder(tmp_path)
+    assert prism.syntax_for("a.gone") is None
+
+
 def test_syntax_folder_definition_colors_a_code_editor(tmp_path):
     if not prism.has_syntax:
         pytest.skip("built without prism-syntax")

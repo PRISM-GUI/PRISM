@@ -149,6 +149,9 @@ public:
     // Reads the headers of the *.xml files in `dir`. A file that does not read or parse is skipped. Added again, a
     // folder costs little: a file of the same size and date is not read a second time.
     void add_folder(const std::filesystem::path& dir);
+    // Forgets the definitions of `dir`, added before with this path; those it stood in front of are back. The views
+    // using one lose its colours.
+    void remove_folder(const std::filesystem::path& dir);
     // The highlighter of the definition with this name, or null.
     [[nodiscard]] const KdeHighlighter* by_name(std::string_view name) const;
     // The name of the definition whose file globs match `file_name`; highest priority wins.
@@ -164,11 +167,13 @@ private:
     // Whether the file is new, or changed since it was read.
     [[nodiscard]] bool is_news(const std::filesystem::path& file);
     void retire_highlighters();
+    void read_folder(const std::filesystem::path& dir);
     // The parsed definition with this name, or null (also for an unknown name).
     [[nodiscard]] std::shared_ptr<const Definition> definition(std::string_view name) const;
 
     std::map<std::string, RepositoryEntry, std::less<>> entries_;   // keyed by lowercase name
     std::map<std::filesystem::path::string_type, FileStamp> seen_;
+    std::vector<std::filesystem::path> folders_;   // in the order they were added
     std::vector<std::unique_ptr<KdeHighlighter>> retired_;          // replaced ones, kept for open views
 };
 

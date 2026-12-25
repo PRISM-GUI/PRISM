@@ -124,6 +124,21 @@ bool matches_any(const std::vector<string>& globs, string_view file_name) {
 } // namespace
 
 void Repository::add_folder(const fs::path& dir) {
+    if (!std::ranges::contains(folders_, dir)) folders_.push_back(dir);
+    read_folder(dir);
+    text::highlighters_changed().emit();
+}
+
+void Repository::remove_folder(const fs::path& dir) {
+    if (std::erase(folders_, dir) == 0) return;
+    retire_highlighters();
+    entries_.clear();
+    seen_.clear();
+    for (const auto& folder : folders_) read_folder(folder);
+    text::highlighters_changed().emit();
+}
+
+void Repository::read_folder(const fs::path& dir) {
     bool changed = false;
     for (const auto& file : xml_files(dir)) {
         if (!is_news(file)) continue;
@@ -141,7 +156,6 @@ void Repository::add_folder(const fs::path& dir) {
         if (!std::exchange(changed, true)) retire_highlighters();
         entries_.insert_or_assign(key, std::move(entry));
     }
-    text::highlighters_changed().emit();
 }
 
 bool Repository::is_news(const fs::path& file) {

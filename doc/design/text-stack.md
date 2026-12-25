@@ -124,7 +124,7 @@ that block until the end state stops changing (usually one block). Two implement
   file name; `KdeHighlighter` runs its contexts behind the same `Highlighter` interface. Equal
   context stacks give equal state numbers, so an edit re-highlights only until the state settles.
   Its styles map onto PRISM's `Style` values, so the theme colors them. Python:
-  `prism.syntax_folder`, `syntax_for`, `syntax_names`.
+  `prism.syntax_folder`, `remove_syntax_folder`, `syntax_for`, `syntax_names`.
 - **tree-sitter** (later, optional, on WrapDB): precise, but one grammar per language to bundle.
   It fits the same interface through a per-document parse.
 

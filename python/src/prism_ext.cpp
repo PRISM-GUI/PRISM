@@ -2489,6 +2489,17 @@ static void add_syntax_folder(const std::string& path) {
 #endif
 }
 
+static void remove_syntax_folder(const std::string& path) {
+#ifdef PRISM_PYTHON_SYNTAX
+    dispatch_sync_read<bool>([path] {
+        prism::text::syntax::repository().remove_folder(path);
+        return true;
+    });
+#else
+    throw nb::value_error("remove_syntax_folder: this build has no prism-syntax");
+#endif
+}
+
 static std::optional<std::string> syntax_name_for(const std::string& file_name) {
 #ifdef PRISM_PYTHON_SYNTAX
     return dispatch_sync_read<std::optional<std::string>>([file_name] {
@@ -2531,6 +2542,11 @@ static void bind_syntax(nb::module_& m) {
     }, nb::arg("path"),
          "Adds a folder of KDE syntax definitions (*.xml) to the ones code editors highlight with. "
          "Any thread: returns once the folder is loaded.");
+    m.def("remove_syntax_folder", [](nb::object path) {
+        remove_syntax_folder(nb::cast<std::string>(nb::module_::import_("os").attr("fspath")(path)));
+    }, nb::arg("path"),
+         "Forgets the definitions of a folder given to syntax_folder() with this path; those of the same name in "
+         "other folders are used again. Any thread: returns once it is done.");
     m.def("syntax_for", &syntax_name_for, nb::arg("file_name"),
           "The name of the syntax definition for a file name (\"Python\" for \"a.py\"), or None.");
     m.def("syntax_names", &syntax_definition_names, "The names of the syntax definitions loaded.");

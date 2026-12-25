@@ -105,6 +105,24 @@ TEST_CASE("a higher version in a later folder wins") {
     CHECK_FALSE(keyword_at(spans, 5, 10));
 }
 
+TEST_CASE("a folder removed takes its definitions with it, and those it hid are back") {
+    TempFolder first, second;
+    first.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>alpha</item>"));
+    second.write("toy.xml", toy_xml("Toy", "*.toy", 2, 0, "<item>beta</item>"));
+    second.write("other.xml", toy_xml("Other", "*.oth", 1, 0, "<item>kw</item>"));
+    Repository repo;
+    repo.add_folder(first.dir);
+    repo.add_folder(second.dir);
+    CHECK(keyword_at(highlight(*repo.by_name("toy"), "alpha beta"), 6, 10));
+    repo.remove_folder(second.dir);
+    CHECK(repo.names() == std::vector<std::string>{"Toy"});
+    CHECK(keyword_at(highlight(*repo.by_name("toy"), "alpha beta"), 0, 5));
+    CHECK(repo.name_for_file("a.oth") == std::nullopt);
+    repo.remove_folder(second.dir);   // not there: nothing
+    repo.add_folder(second.dir);
+    CHECK(repo.name_for_file("a.oth") == "Other");
+}
+
 TEST_CASE("a folder added again: only the files that changed are read") {
     TempFolder folder;
     folder.write("toy.xml", toy_xml("Toy", "*.toy", 1, 0, "<item>kw</item>"));
