@@ -43,6 +43,7 @@ enum class Style : std::uint8_t {
     strong, emphasis, code, strike, link,                              // rich text
     keyword, type, string, number, comment, preprocessor, function,    // code
     match, current_match, error, warning, inserted, deleted,            // decorations
+    removed_line,   // a diff's: as deleted, not struck through, since its "-" says it
     ansi_black, ansi_red, ansi_green, ansi_yellow, ansi_blue, ansi_magenta, ansi_cyan, ansi_white,
     ansi_bright_black, ansi_bright_red, ansi_bright_green, ansi_bright_yellow, ansi_bright_blue,
     ansi_bright_magenta, ansi_bright_cyan, ansi_bright_white,           // a terminal's SGR colours

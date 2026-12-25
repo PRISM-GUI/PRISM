@@ -226,7 +226,7 @@ std::optional<Style> diff_style(std::string_view line) {
         if (line.starts_with(h)) return Style::comment;
     if (line.starts_with("@@")) return Style::preprocessor;
     if (line.starts_with('+')) return Style::inserted;
-    if (line.starts_with('-')) return Style::deleted;
+    if (line.starts_with('-')) return Style::removed_line;
     return std::nullopt;
 }
 

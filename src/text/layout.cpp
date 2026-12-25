@@ -56,6 +56,7 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::error: case Style::warning: l.underline = true; break;
     case Style::inserted: l.background = t.text_inserted; break;
     case Style::deleted: l.background = t.text_deleted; l.strike = true; break;
+    case Style::removed_line: l.background = t.text_deleted; break;
     case Style::dim: l.color = t.text_muted; break;
     case Style::underline: l.underline = true; break;
     case Style::hint: l.color = t.text_muted; l.size *= 0.85f; break;
