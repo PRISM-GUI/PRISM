@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import sys
 
-zig, source, packages, work, output = sys.argv[1:]
+zig, version, source, packages, work, output = sys.argv[1:]
 # Absolute: Zig runs in the source folder. Everything it writes goes in the build folder.
 work = pathlib.Path(work).absolute()
 installed = work / "installed"
@@ -15,10 +15,13 @@ installed = work / "installed"
 macos = os.environ.get("MACOSX_DEPLOYMENT_TARGET") if sys.platform == "darwin" else None
 arch = {"arm64": "aarch64"}.get(platform.machine(), platform.machine())
 target = [f"-Dtarget={arch}-macos.{macos}"] if macos else []
+# The versions: without them Ghostty asks git, which answers with the tags of the project around it, and it refuses to
+# build on one that is not its own.
+versions = [f"-Dversion-string={version}", f"-Dlib-version-string={version}"]
 # baseline: a wheel runs on other machines than the one that built it.
 subprocess.run(
     [zig, "build", "--prefix", str(installed), "--system", packages, "--cache-dir", str(work / "cache"),
-     "-Doptimize=ReleaseFast", "-Dcpu=baseline", "-Dstrip=true", *target],
+     "-Doptimize=ReleaseFast", "-Dcpu=baseline", "-Dstrip=true", *versions, *target],
     cwd=source,
     env={**os.environ, "ZIG_GLOBAL_CACHE_DIR": str(work / "global-cache")},
     check=True,

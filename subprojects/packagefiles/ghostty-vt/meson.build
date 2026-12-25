@@ -7,7 +7,7 @@ packages_dir = subproject('ghostty-vt-deps').get_variable('packages_dir')
 # Upstream has no switch for the static library alone, so its shared one is built too, unused.
 archive = custom_target('libghostty-vt.a',
   output : 'libghostty-vt.a',
-  command : [find_program('python3'), files('build_with_zig.py'), find_program('zig'),
+  command : [find_program('python3'), files('build_with_zig.py'), find_program('zig'), meson.project_version(),
              meson.current_source_dir(), packages_dir, '@PRIVATE_DIR@', '@OUTPUT@'],
   console : true,
   install : true,   # prism-terminal, a static library too, needs it at link time
