@@ -22,6 +22,12 @@ std::string lane_value_text(const LaneAxis& lanes, double tick)
     return lanes.values[static_cast<std::size_t>(lane)];
 }
 
+bool lane_is_strong(const LaneAxis& lanes, double tick)
+{
+    const double lane = lane_space(tick, lanes.order);
+    return lane >= 0.0 && lane < static_cast<double>(lanes.strong.size()) && lanes.strong[static_cast<std::size_t>(lane)] != 0;
+}
+
 TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const std::function<std::string(double)>& format)
 {
     const float width = map.plot_area.extent.w.raw();

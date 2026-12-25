@@ -172,7 +172,7 @@ void KindLayer::forget_builder_state()
     if (x_names_from_bars_) x_names.set({});
     if (scroll_from_bars_) wheel_scrolls_rows = false;
     if (numbers_off_by_flame_) lane_numbers = true;
-    if (waves_) picked_lane.set(std::nullopt);
+    if (waves_) picked_lane.set(std::nullopt), drop_row.set(std::nullopt);
     waves_.reset();
     lane_labels_from_builder_ = x_names_from_bars_ = scroll_from_bars_ = numbers_off_by_flame_ = false;
 }
@@ -193,9 +193,12 @@ void KindLayer::forget_pointer_state()
 
 std::size_t KindLayer::add_waves(WaveData data, WaveStyle style)
 {
-    std::vector<std::string> names;
-    names.reserve(data.size());
-    for (std::size_t i = 0; i < data.size(); ++i) names.push_back(data.name(i));
+    std::vector<std::string> names(data.row_count());
+    headings_.assign(data.row_count(), 0);
+    for (std::size_t i = 0; i < data.size(); ++i) {
+        names[data.first_row(i)] = data.name(i);
+        headings_[data.first_row(i)] = data.wave(i).heading;
+    }
     lane_labels.set(std::move(names));
     lane_labels_from_builder_ = true;
     waves_ = WaveKind{std::make_shared<const WaveData>(std::move(data)), style};
@@ -208,9 +211,9 @@ void KindLayer::update_wave_values(const TextMeasurer* m)
     const auto time = cursors.get().first;
     if (wave_values_.valid && wave_values_.measurer == m && wave_values_.time == time) return;
     const WaveData& data = *waves_->data;
-    std::vector<std::string> texts;
+    std::vector<std::string> texts(time ? data.row_count() : 0);
     for (std::size_t i = 0; time && i < data.size(); ++i)
-        texts.push_back(fit_label(m, data.value_at(i, *time), lane_value_max_width, tick_font_size));
+        texts[data.first_row(i)] = fit_label(m, data.value_at(i, *time), lane_value_max_width, tick_font_size);
     const float widest = std::min(text_width(m, data.longest_value(), tick_font_size), lane_value_max_width.raw());
     wave_values_ = {std::move(texts), Width{widest + lane_value_gap}, time, m, true};
 }
@@ -224,14 +227,100 @@ void KindLayer::put_cursor(const PlotMapping& map, Point p, bool second)
 
 void KindLayer::step_cursor(bool forward)
 {
-    const auto lane = picked_lane.get();
-    if (!lane || *lane >= waves_->data->size()) return;
+    const auto row = picked_row();
+    if (!row) return;
     PlotCursors now = cursors.get();
     const double here = now.first.value_or(forward ? waves_->data->start() - 1.0 : waves_->data->end());
-    const auto there = forward ? waves_->data->next_change(*lane, here) : waves_->data->previous_change(*lane, here);
+    const auto there = forward ? waves_->data->next_change(*row, here) : waves_->data->previous_change(*row, here);
     if (!there) return;
     now.first = there;
     cursors.set(now);
+}
+
+std::optional<std::size_t> KindLayer::picked_row() const
+{
+    const auto lane = picked_lane.get();
+    if (!lane || !waves_) return lane;
+    return *lane < waves_->data->row_count() ? std::optional{waves_->data->signal_of_row(*lane)} : std::nullopt;
+}
+
+void KindLayer::pick_row(std::optional<std::size_t> row)
+{
+    if (row && waves_) row = *row < waves_->data->size() ? std::optional{waves_->data->first_row(*row)} : std::nullopt;
+    picked_lane.set(row);
+}
+
+std::optional<std::pair<std::size_t, std::size_t>> KindLayer::picked_lanes() const
+{
+    const auto lane = picked_lane.get();
+    if (!lane || *lane >= kinds_lane_count()) return std::nullopt;
+    if (!waves_) return std::pair{*lane, *lane + 1};
+    const std::size_t row = waves_->data->signal_of_row(*lane);
+    return std::pair{waves_->data->first_row(row), row + 1 < waves_->data->size() ? waves_->data->first_row(row + 1) : waves_->data->row_count()};
+}
+
+// Headings are passed over: they have no changes to go through.
+void KindLayer::step_row(bool down)
+{
+    const auto count = static_cast<std::ptrdiff_t>(waves_->data->size());
+    const auto now = picked_row();
+    std::ptrdiff_t i = now ? static_cast<std::ptrdiff_t>(*now) : down ? -1 : count;
+    const auto there = [&] { return i >= 0 && i < count; };
+    do i += down ? 1 : -1;
+    while (there() && waves_->data->wave(static_cast<std::size_t>(i)).heading);
+    if (there()) pick_row(static_cast<std::size_t>(i));
+}
+
+namespace {
+
+// The signal at the height of p, on its waves or on its name.
+std::optional<std::size_t> row_beside(const WaveData& data, const PlotMapping& map, Point p)
+{
+    if (p.y < map.top() || p.y > map.bottom() || p.x > map.right()) return std::nullopt;
+    const double lane = std::floor(lane_space(map.to_data(Point{map.left(), p.y}).second, map.lane_order));
+    if (!(lane >= 0.0 && lane < static_cast<double>(data.row_count()))) return std::nullopt;
+    return data.signal_of_row(static_cast<std::size_t>(lane));
+}
+
+// The row before which a name let go at p.y goes: the nearest edge between two of them.
+std::size_t gap_at(const WaveKind& waves, const PlotMapping& map, Y y)
+{
+    std::size_t gap = 0;
+    while (gap < waves.data->size()) {
+        const LaneRows rows = waves.rows_of(map, gap);
+        if (y.raw() < (rows.top.raw() + rows.bottom.raw()) / 2.f) break;
+        ++gap;
+    }
+    return gap;
+}
+
+}   // namespace
+
+void KindLayer::drop_name(const PlotMapping& map, Point release, Point press_at)
+{
+    drop_row.set(std::nullopt);
+    const auto from = row_beside(*waves_->data, map, press_at);
+    if (!from) return;
+    const std::size_t gap = gap_at(*waves_, map, release.y);
+    const std::size_t to = gap > *from ? gap - 1 : gap;
+    if (to != *from) row_moved.emit(*from, to);
+}
+
+void KindLayer::route_row_names(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at)
+{
+    const bool pressed_name = press_was_here && press_at.x < map.left();
+    if (const auto* move = std::get_if<MouseMove>(&ev); move && pressed_name && !is_click(press_at, move->position))
+        drop_row.set(gap_at(*waves_, map, move->position.y));
+    const auto* mb = std::get_if<MouseButton>(&ev);
+    if (!mb) return;
+    if (mb->button == buttons::right && mb->pressed)
+        if (const auto row = row_beside(*waves_->data, map, mb->position)) pick_row(row);
+    if (mb->button != buttons::left || mb->pressed || !pressed_name) return;
+    if (drop_row.get()) return drop_name(map, mb->position, press_at);
+    if (const auto row = row_beside(*waves_->data, map, mb->position)) {
+        pick_row(row);
+        row_name_clicked.emit(*row);   // last: a listener may replace the waves
+    }
 }
 
 std::size_t KindLayer::kinds_lane_count() const
@@ -252,6 +341,8 @@ std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
             axis.values = wave_values_.texts;
             axis.values_width = wave_values_.widest;
             axis.widest = axis.widest + axis.values_width;
+            axis.names_left = true;
+            axis.strong = headings_;
         }
         return axis;
     }
@@ -309,12 +400,19 @@ bool KindLayer::locks_y(bool has_series) const
 
 void KindLayer::draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t)
 {
-    if (const auto lane = picked_lane.get(); lane && *lane < kinds_lane_count()) {
-        const LaneRows rows = lane_rows(map, static_cast<int>(*lane));
-        dl.filled_rect(Rect{Point{map.left(), rows.top}, Size{map.plot_area.extent.w, rows.height()}},
+    if (const auto lanes = picked_lanes()) {
+        const Y top = lane_rows(map, static_cast<int>(lanes->first)).top;
+        const Y bottom = lane_rows(map, static_cast<int>(lanes->second) - 1).bottom;
+        dl.filled_rect(Rect{Point{map.left(), top}, Size{map.plot_area.extent.w, Height{(bottom - top).raw()}}},
                        Color::rgba(t.text.r, t.text.g, t.text.b, 22));
     }
     for (std::size_t k = 0; k < kinds_.size(); ++k) kinds_[k].draw(dl, map, t, extras_[k].cache);
+    if (const auto gap = drop_row.get(); gap && waves_ && waves_->data->size() > 0) {
+        const bool last = *gap >= waves_->data->size();
+        const LaneRows rows = waves_->rows_of(map, last ? waves_->data->size() - 1 : *gap);
+        const Y y = last ? rows.bottom : rows.top;
+        dl.line(Point{map.left(), y}, Point{map.right(), y}, t.primary, 2.f);
+    }
 }
 
 std::optional<std::size_t> KindLayer::margin_kind() const
@@ -453,6 +551,7 @@ std::optional<KindHit> KindLayer::route_kind_input(const InputEvent& ev, const P
                                                    Point press_at)
 {
     if (kinds_.empty()) return std::nullopt;
+    if (waves_) route_row_names(ev, map, press_was_here, press_at);
     if (std::holds_alternative<MouseLeave>(ev)) forget_hover();
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
         const auto h = map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt;
@@ -464,13 +563,15 @@ std::optional<KindHit> KindLayer::route_kind_input(const InputEvent& ev, const P
     }
     if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_ && (key->key == keys::left || key->key == keys::right))
         step_cursor(key->key == keys::right);
+    if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_ && (key->key == keys::up || key->key == keys::down))
+        step_row(key->key == keys::down);
     const auto at = clicked_at(ev, map, press_was_here, press_at);
     if (!at) return std::nullopt;
     const auto h = hit(map, *at);
     selected.set(alternative_of<SpanHit>(h));
     if (waves_) {
         put_cursor(map, *at, (std::get<MouseButton>(ev).mods & mods::shift) != 0);
-        if (const auto wave = alternative_of<WaveHit>(h)) picked_lane.set(wave->index);
+        if (const auto wave = row_beside(*waves_->data, map, *at)) pick_row(wave);
     }
     return h;
 }

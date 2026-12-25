@@ -418,7 +418,7 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | `set_bars(names, values, *, colors=None, horizontal=False, unit="")` | A bar for each name. The tooltip gives the whole name. `horizontal=True` makes a list to scroll, for long names. | `BarHit`: `index`, `name`, `value` |
 | `set_histogram(samples, *, bins=None, range=None, unit="")` | How many samples fall in each interval. | `BarHit`, with `start` and `end` |
 | `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. `scale="log10"` colours by the logarithm and writes powers of ten; `"log"` writes dB, `"db"` for values that are dB already. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
-| `set_waves(waves, *, end=None, tick=None, row_height=20)` | Digital signals, one a row: `[(name, times, values)]`. `values` is a `str` for a bit, a letter a change (`"01xz"`), or a list of texts for a bus. `end`: until when the last values hold. `tick`: seconds in a unit of the times. | `WaveHit`: `index`, `name`, `value`, `time`, `start`, `end` |
+| `set_waves(waves, *, end=None, tick=None, row_height=20)` | Digital signals, one a row: `[(name, times, values)]`. `values` is a `str` for a bit, a letter a change (`"01xz"`), or a list of texts for a bus. A signal is also a `dict` with more: see [Plot](../widgets/graphics/plot.md). `end`: until when the last values hold. `tick`: seconds in a unit of the times. | `WaveHit`: `index`, `name`, `value`, `time`, `start`, `end` |
 | `clear_graph()` | Nothing; the series stay. | |
 
 | Member | What it does |
@@ -427,7 +427,10 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | `y_range` | The y shown now, `(low, high)`, as `x_range`. The rows of `set_spans()` go down from 0: row 2 is from -3 to -2. |
 | `link(*others)` | These plots, one below the other, show the same x with the same margins: a zoom of one is a zoom of all. `link()` alone takes the plot out. |
 | `cursors`, `observe_cursors(cb)` | The two cursors of a waves graph, `(first, second)`, each a time or `None`; `cb(first, second)` when one moves. |
-| `picked_row` | The row last clicked in a waves graph, or `None`; set it to pick another. |
+| `picked_row`, `observe_picked_row(callback)` | The row last clicked in a waves graph, or `None`; set it to pick another. |
+| `observe_row_name_click(callback)`, `observe_row_moved(callback)` | In a waves graph, a click on a name, `callback(row)`, and a name dragged elsewhere, `callback(row, to)`: show the rows in their new order. |
+| `pointer` | `(x, y)` under the pointer, `None` when it is elsewhere. |
+| `right_click_resets` | `False` where a right click opens a menu instead of showing the whole plot. |
 
 ```python
 class Build(prism.Model):

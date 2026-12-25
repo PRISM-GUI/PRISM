@@ -446,32 +446,51 @@ one (Z) a line half way up.
 
 ```cpp
 plot.add_waves(plot::WaveData{{
-    {"clk", {0, 5, 10, 15, 20, 25}, "010101"},
-    {"data", {0, 7, 21}, std::vector<std::string>{"xx", "A5", "3C"}},
-    {"ready", {0, 12, 18}, "z10"},
+    {"clk", {{0, 5, 10, 15, 20, 25}, "010101"}},
+    {"data", {{0, 7, 21}, std::vector<std::string>{"xx", "A5", "3C"}}},
+    {"ready", {{0, 12, 18}, "z10"}},
 }, 30.0}, {.tick = 1e-9});
 ```
 
-A `plot::Wave` is `{name, times, values}`: at `times[i]` the signal becomes `values[i]`, and stays so until the
+A `plot::Wave` is `{name, {times, values}}`: at `times[i]` the signal becomes `values[i]`, and stays so until the
 next change. A bit's values are the letters of one string (`0`, `1`, `l`, `h`, `z`; any other is unknown). A bus
 has a list of texts, drawn as you wrote them. The second argument of `WaveData` says until when the last values
 hold. `tick` is how many seconds a unit of the times lasts: `1e-9` when they count nanoseconds. The axis and the
 tooltips then say `12 ns`, and the cursors stand on whole times.
 
+Times and values make a `plot::WaveChanges`. It never changes and a copy costs nothing: read a large simulation
+once, on another thread if it is long, then show its signals in another order or another radix by making a new
+`WaveData` from the same `WaveChanges`.
+
+A `Wave` has more members, all of them optional:
+
+| Member | Does |
+|---|---|
+| `radix`, `width` | the values are the bits of a bus of `width` bits, written in this radix: `Hex`, `Decimal`, `Signed`, `Binary`, `Octal` or `Ascii`; `Text`, as you gave them; above 256 bits a decimal is written in hexadecimal |
+| `color` | the colour of its line; unknown and floating values keep theirs |
+| `curve`, `rows` | a line as high as the value, from the least to the greatest, over that many rows |
+| `marks` | pairs of times, shaded in red between the two: where two simulations differ |
+| `heading` | no signal, only a name above the rows that follow |
+
 | In the plot | Does |
 |---|---|
 | the pointer on a row | says the signal, its value there, and from when to when it lasts |
 | a click | puts the cursor there, on the nearest change when one is close, and picks the row |
+| a click on a name | picks the row, and `row_name_clicked` says which |
+| a name dragged | asks for another place: `row_moved(from, to)`, and you show the rows in their new order |
 | Shift and a click | puts the second cursor; the time between the two is written |
 | the wheel | zooms the time about the pointer, down to a pixel; over the names, scrolls the rows |
 | the left and right arrows | move the cursor to the change before or after, in the picked row |
+| the up and down arrows | pick the row above or below |
+| a right click | picks the row; it also shows the whole plot, unless `right_click_resets` is false: set it so where it opens a menu |
 
 The values under the first cursor are listed beside the names.
 
 | Member | Type | Meaning |
 |---|---|---|
 | `cursors` | `Field<plot::PlotCursors>` | the two cursors, `first` and `second`, each a time or empty; set it to move them |
-| `picked_lane` | `Field<std::optional<std::size_t>>` | the row picked |
+| `picked_lane` | `Field<std::optional<std::size_t>>` | the row picked; `picked_row()` and `pick_row(i)` count the signals instead, one of which may take several rows |
+| `row_name_clicked`, `row_moved` | `core::SenderHub` | what is done to the names |
 | `hovered_wave` | `Field<std::optional<plot::WaveHit>>` | what is under the pointer: the row, its name and value, the time |
 | `on_wave_click` | `std::function<void(const plot::WaveHit&)>` | called on each click |
 
@@ -485,6 +504,19 @@ self.plot.set_waves([("clk", [0, 5, 10], "010"), ("data", [0, 7], ["xx", "A5"])]
 self.plot.x_range = (5, 12)          # zoom there; None: everything
 self.plot.cursors = (7, None)
 ```
+
+A dict says more than a tuple does:
+
+```python
+self.plot.set_waves([
+    {"name": "filter", "heading": True},
+    {"name": "output", "times": [0, 5, 9], "values": ["0000", "1111", "0101"], "width": 4, "radix": "signed", "curve": True, "rows": 3},
+    ("clk", [0, 5, 10], "010"),
+], end=20)
+```
+
+`prism.WaveChanges(times, values)` keeps the changes of a signal, for a dict's `"changes"` in the place of `"times"` and
+`"values"`: what is shown again is then not read again.
 
 ## Plot groups
 

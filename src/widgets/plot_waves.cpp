@@ -3,6 +3,7 @@
 #include <fmt/format.h>
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 namespace prism::plot {
 
@@ -13,31 +14,33 @@ constexpr float line_px = 1.5f;
 constexpr float grab = 5.f;            // pixels between a click and the change it means
 constexpr float text_pad = 4.f;
 
-std::size_t count_of(const WaveValues& v)
+// Both of one length, each change later than the one before and of another value.
+void clean(std::vector<double>& times, WaveValues& any_values)
 {
-    return std::visit([](const auto& values) { return values.size(); }, v);
-}
-
-void clean(Wave& w)
-{
-    w.times.resize(std::min(w.times.size(), count_of(w.values)));
     std::visit([&](auto& values) {
+        const std::size_t count = std::min(times.size(), values.size());
         std::size_t kept = 0;
-        for (std::size_t i = 0; i < w.times.size(); ++i) {
-            if (!std::isfinite(w.times[i])) continue;
-            if (kept > 0 && (w.times[i] <= w.times[kept - 1] || values[i] == values[kept - 1])) continue;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!std::isfinite(times[i])) continue;
+            if (kept > 0 && (times[i] <= times[kept - 1] || values[i] == values[kept - 1])) continue;
             if (kept != i) {
-                w.times[kept] = w.times[i];
+                times[kept] = times[i];
                 values[kept] = std::move(values[i]);
             }
             ++kept;
         }
-        w.times.resize(kept);
+        times.resize(kept);
         values.resize(kept);
-    }, w.values);
+    }, any_values);
 }
 
-const std::string& longer(const std::string& a, const std::string& b) { return b.size() > a.size() ? b : a; }
+std::size_t longest_of(const WaveValues& any_values)
+{
+    const auto* texts = std::get_if<std::vector<std::string>>(&any_values);
+    if (!texts) return std::get<std::string>(any_values).empty() ? 0 : 1;
+    const auto longest = std::ranges::max_element(*texts, {}, &std::string::size);
+    return longest == texts->end() ? 0 : longest->size();
+}
 
 WaveLevel bit_level(char c)
 {
@@ -49,12 +52,38 @@ WaveLevel bit_level(char c)
     }
 }
 
+constexpr int most_rows = 100;
+
+// NaN where a value is not known; all in the middle when they are the same.
+std::vector<float> heights_of(const Wave& w)
+{
+    if (!w.curve || w.changes.is_bit()) return {};
+    std::vector<double> numbers(w.changes.size());
+    for (std::size_t i = 0; i < numbers.size(); ++i) numbers[i] = wave_value_number(w.changes.value(i), w.width, w.radix);
+    double least = std::numeric_limits<double>::infinity(), most = -least;
+    for (const double n : numbers)
+        if (std::isfinite(n)) least = std::min(least, n), most = std::max(most, n);
+    std::vector<float> heights(numbers.size());
+    std::ranges::transform(numbers, heights.begin(), [&](double n) {
+        if (!std::isfinite(n)) return std::numeric_limits<float>::quiet_NaN();
+        return most > least ? static_cast<float>((n - least) / (most - least)) : 0.5f;
+    });
+    return heights;
+}
+
+std::size_t longest_text_of(const Wave& w)
+{
+    const bool as_given = w.changes.is_bit() || w.radix == WaveRadix::Text || w.changes.size() == 0;
+    return as_given ? w.changes.longest_value() : wave_value_length(w.width, w.radix);
+}
+
 struct RowPainter {
     DrawList& dl;
     const SpanXScale& xs;
     const PlotMapping& map;
     const Theme& t;
     LaneRows rows;
+    std::optional<Color> color{};   // the signal's own
 
     X left(const WaveRun& r) const { return xs.to_pixel(r.from); }
     Width width(const WaveRun& r) const { return Width{(xs.to_pixel(r.to) - xs.to_pixel(r.from)).raw()}; }
@@ -74,45 +103,101 @@ bool is_known(WaveLevel l) { return l == WaveLevel::Low || l == WaveLevel::High;
 
 void draw_bit_run(const RowPainter& p, const WaveRun& run, WaveLevel level, bool from_known)
 {
-    const Color wire = p.t.line_added;
+    const Color wire = p.color.value_or(p.t.line_added);
     if (run.changes > 1) return p.block(run, faded(wire, 170));
     if (from_known && is_known(level)) p.edge(run, wire);
+    if (level == WaveLevel::High) p.block(run, faded(wire, 30));
     if (is_known(level)) p.level_line(run, level == WaveLevel::High ? p.rows.top : p.low(), wire);
     else if (level == WaveLevel::Floating) p.level_line(run, p.middle(), p.t.warning);
     else p.block(run, faded(p.t.error, 110));
 }
 
-void draw_bus_text(const RowPainter& p, const WaveRun& run, std::string_view value)
+void draw_bus_text(const RowPainter& p, const WaveData& data, std::size_t i, const WaveRun& run)
 {
     const float line = line_height(p.t.measurer, tick_font_size);
     if (p.rows.height().raw() < line) return;
     const X left = std::max(p.left(run), p.map.left()) + DX{text_pad};
     const X right = std::min(p.left(run) + DX{p.width(run).raw()}, p.map.right()) - DX{text_pad / 2.f};
     if (right - left < DX{tick_font_size / 2.f}) return;
-    std::string text = fit_label(p.t.measurer, value, Width{(right - left).raw()}, tick_font_size);
+    std::string text = fit_label(p.t.measurer, data.text(i, run.change), Width{(right - left).raw()}, tick_font_size);
     if (text.empty()) return;
     p.dl.text(std::move(text), Point{left, p.rows.top + DY{(p.rows.height().raw() - line) / 2.f}}, tick_font_size, p.t.text);
 }
 
-void draw_bus_run(const RowPainter& p, const WaveRun& run, WaveLevel level, std::string_view value)
+void draw_bus_run(const RowPainter& p, const WaveData& data, std::size_t i, const WaveRun& run)
 {
-    const Color wire = level == WaveLevel::Unknown ? p.t.error : p.t.accent;
-    if (run.changes > 1) return p.block(run, faded(p.t.accent, 170));
+    const WaveLevel level = data.level(i, run.change);
+    const Color own = p.color.value_or(p.t.accent);
+    const Color wire = level == WaveLevel::Unknown ? p.t.error : own;
+    if (run.changes > 1) return p.block(run, faded(own, 170));
     if (level == WaveLevel::Floating) return p.level_line(run, p.middle(), p.t.warning);
     p.block(run, faded(wire, level == WaveLevel::Unknown ? 90 : 36));
     p.level_line(run, p.rows.top, wire);
     p.level_line(run, p.low(), wire);
     p.edge(run, wire);
-    draw_bus_text(p, run, value);
+    draw_bus_text(p, data, i, run);
+}
+
+// The heights a run takes: of all its changes when they are too close to be told apart.
+// simplify: every change in sight is read when the view holds more than the pixels do; a pyramid of the least and the
+// greatest would make a million of them cost what the pixels cost.
+std::pair<float, float> heights_in(const WaveData& data, std::size_t i, const WaveRun& run)
+{
+    float least = std::numeric_limits<float>::infinity(), most = -least;
+    for (std::size_t change = run.change + 1 - run.changes; change <= run.change; ++change)
+        if (const auto h = static_cast<float>(data.height(i, change)); std::isfinite(h)) least = std::min(least, h), most = std::max(most, h);
+    return {least, most};
+}
+
+void draw_curve(const RowPainter& p, const WaveData& data, std::size_t i, std::span<const WaveRun> runs)
+{
+    const Color wire = p.color.value_or(p.t.accent);
+    const float room = p.rows.height().raw() - line_px;
+    const auto y_of = [&](float height) { return p.rows.top + DY{(1.f - height) * room}; };
+    std::optional<float> before;
+    for (const WaveRun& run : runs) {
+        const auto [least, most] = heights_in(data, i, run);
+        if (!(least <= most)) {
+            p.block(run, faded(p.t.error, 110));
+            before.reset();
+            continue;
+        }
+        const float from = std::min(least, before.value_or(least)), to = std::max(most, before.value_or(most));
+        const Width rise = run.changes > 1 ? p.width(run) : Width{line_px};
+        p.dl.filled_rect(Rect{Point{p.left(run), y_of(to)}, Size{rise, Height{(to - from) * room + line_px}}}, wire);
+        if (run.changes == 1) p.level_line(run, y_of(least), wire);
+        before = static_cast<float>(data.height(i, run.change));
+        if (!std::isfinite(*before)) before.reset();
+    }
+}
+
+void draw_heading(const RowPainter& p)
+{
+    p.dl.filled_rect(Rect{Point{p.map.left(), p.rows.top}, Size{p.map.plot_area.extent.w, p.rows.height()}}, faded(p.t.text, 14));
+}
+
+// Marks a pixel or less apart are drawn as one.
+void draw_marks(const RowPainter& p, const std::vector<std::pair<double, double>>& marks)
+{
+    auto mark = std::ranges::partition_point(marks, [&](const auto& m) { return m.second < p.map.x_range.min; });
+    while (mark != marks.end() && mark->first <= p.map.x_range.max) {
+        const X left = p.xs.to_pixel(mark->first);
+        X right = std::max(p.xs.to_pixel(mark->second), left + DX{2.f});
+        for (++mark; mark != marks.end() && p.xs.to_pixel(mark->first) <= right + DX{1.f}; ++mark)
+            right = std::max(right, p.xs.to_pixel(mark->second));
+        p.dl.filled_rect(Rect{Point{left, p.rows.top}, Size{Width{(right - left).raw()}, p.rows.height()}}, faded(p.t.error, 80));
+    }
 }
 
 void draw_row(const RowPainter& p, const WaveData& data, std::size_t i, std::span<const WaveRun> runs)
 {
+    if (data.wave(i).heading) return draw_heading(p);
+    if (data.wave(i).curve && !data.is_bit(i)) return draw_curve(p, data, i, runs);
     bool known_before = false;
     for (const WaveRun& run : runs) {
         const WaveLevel level = data.level(i, run.change);
         if (data.is_bit(i)) draw_bit_run(p, run, level, known_before);
-        else draw_bus_run(p, run, level, data.value(i, run.change));
+        else draw_bus_run(p, data, i, run);
         known_before = run.changes == 1 && is_known(level);
     }
 }
@@ -120,8 +205,8 @@ void draw_row(const RowPainter& p, const WaveData& data, std::size_t i, std::spa
 std::optional<std::size_t> row_at(const WaveData& data, const PlotMapping& map, Point p)
 {
     const double lane = std::floor(lane_space(map.to_data(p).second, map.lane_order));
-    if (!(lane >= 0.0 && lane < static_cast<double>(data.size()))) return std::nullopt;
-    return static_cast<std::size_t>(lane);
+    if (!(lane >= 0.0 && lane < static_cast<double>(data.row_count()))) return std::nullopt;
+    return data.signal_of_row(static_cast<std::size_t>(lane));
 }
 
 double pixel_time(const PlotMapping& map)
@@ -151,27 +236,47 @@ WaveLevel bus_level(std::string_view text)
     return only("0123456789abcdefABCDEFxXzZUW_") ? WaveLevel::Unknown : WaveLevel::Value;
 }
 
+WaveChanges::WaveChanges(std::vector<double> times, WaveValues values)
+{
+    clean(times, values);
+    const std::size_t longest = longest_of(values);
+    kept_ = std::make_shared<const Kept>(Kept{std::move(times), std::move(values), longest});
+}
+
+std::string_view WaveChanges::value(std::size_t change) const
+{
+    if (const auto* letters = std::get_if<std::string>(&kept_->values)) return std::string_view{*letters}.substr(change, 1);
+    return std::get<std::vector<std::string>>(kept_->values)[change];
+}
+
 WaveData::WaveData(std::vector<Wave> waves, std::optional<double> end) : waves_{std::move(waves)}
 {
     std::optional<double> first, last;
+    std::size_t longest = 0;
+    heights_.reserve(waves_.size());
+    first_rows_.reserve(waves_.size());
     for (Wave& w : waves_) {
-        clean(w);
-        if (w.times.empty()) continue;
-        first = std::min(first.value_or(w.times.front()), w.times.front());
-        last = std::max(last.value_or(w.times.back()), w.times.back());
-        if (const auto* texts = std::get_if<std::vector<std::string>>(&w.values))
-            for (const std::string& text : *texts) longest_value_ = longer(longest_value_, text);
-        else longest_value_ = longer(longest_value_, "0");
+        heights_.push_back(heights_of(w));
+        first_rows_.push_back(signal_of_row_.size());
+        signal_of_row_.resize(signal_of_row_.size() + static_cast<std::size_t>(std::clamp(w.rows, 1, most_rows)), first_rows_.size() - 1);
+        std::erase_if(w.marks, [](const auto& m) { return !(m.first <= m.second); });
+        std::ranges::sort(w.marks);
+        const auto times = w.changes.times();
+        if (times.empty()) continue;
+        first = std::min(first.value_or(times.front()), times.front());
+        last = std::max(last.value_or(times.back()), times.back());
+        longest = std::max(longest, longest_text_of(w));
     }
+    longest_value_.assign(longest, '0');
     start_ = first.value_or(0.0);
     end_ = std::max(last.value_or(start_), end && std::isfinite(*end) ? *end : start_);
     if (!(end_ > start_)) end_ = start_ + 1.0;
 }
 
-std::string_view WaveData::value(std::size_t i, std::size_t change) const
+std::string WaveData::text(std::size_t i, std::size_t change) const
 {
-    if (const auto* letters = std::get_if<std::string>(&waves_[i].values)) return std::string_view{*letters}.substr(change, 1);
-    return std::get<std::vector<std::string>>(waves_[i].values)[change];
+    if (is_bit(i)) return std::string{value(i, change)};
+    return wave_value_text(value(i, change), waves_[i].width, waves_[i].radix);
 }
 
 WaveLevel WaveData::level(std::size_t i, std::size_t change) const
@@ -186,10 +291,10 @@ std::optional<std::size_t> WaveData::change_at(std::size_t i, double time) const
     return after == t.begin() ? std::nullopt : std::optional{static_cast<std::size_t>(after - t.begin()) - 1};
 }
 
-std::string_view WaveData::value_at(std::size_t i, double time) const
+std::string WaveData::value_at(std::size_t i, double time) const
 {
     const auto change = change_at(i, time);
-    return change ? value(i, *change) : std::string_view{};
+    return change ? text(i, *change) : std::string{};
 }
 
 std::optional<double> WaveData::next_change(std::size_t i, double after) const
@@ -257,19 +362,28 @@ std::string wave_time_text(double time, double tick)
 std::optional<BothAxisFit> WaveKind::fit() const
 {
     if (!data || data->size() == 0) return std::nullopt;
-    return BothAxisFit{AxisRange{data->start(), data->end(), true}, AxisRange{0.0, static_cast<double>(data->size()), true}};
+    return BothAxisFit{AxisRange{data->start(), data->end(), true}, AxisRange{0.0, static_cast<double>(data->row_count()), true}};
 }
 
 void WaveKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, Cache& runs) const
 {
     const SpanXScale xs{map};
     if (!data || !xs.usable()) return;
-    const auto [first, last] = visible_lanes(map, static_cast<int>(data->size()));
-    for (int lane = first; lane < last; ++lane) {
+    const auto [first, last] = visible_lanes(map, static_cast<int>(data->row_count()));
+    if (first >= last) return;
+    for (std::size_t i = data->signal_of_row(static_cast<std::size_t>(first)); i <= data->signal_of_row(static_cast<std::size_t>(last) - 1); ++i) {
+        const RowPainter painter{dl, xs, map, t, rows_of(map, i), data->wave(i).color};
         runs.clear();
-        wave_runs(*data, static_cast<std::size_t>(lane), map.x_range.min, map.x_range.max, pixel_time(map), runs);
-        draw_row(RowPainter{dl, xs, map, t, lane_rows(map, lane)}, *data, static_cast<std::size_t>(lane), runs);
+        wave_runs(*data, i, map.x_range.min, map.x_range.max, pixel_time(map), runs);
+        draw_row(painter, *data, i, runs);
+        draw_marks(painter, data->wave(i).marks);
     }
+}
+
+LaneRows WaveKind::rows_of(const PlotMapping& map, std::size_t i) const
+{
+    const std::size_t next = i + 1 < data->size() ? data->first_row(i + 1) : data->row_count();
+    return LaneRows{lane_rows(map, static_cast<int>(data->first_row(i))).top, lane_rows(map, static_cast<int>(next) - 1).bottom};
 }
 
 double WaveKind::time_at(const PlotMapping& map, Point p) const
@@ -289,7 +403,7 @@ std::optional<WaveHit> WaveKind::hit(const PlotMapping& map, Point p) const
     const auto change = data->change_at(*row, pointer.first);
     if (!change) return std::nullopt;
     const auto times = data->times(*row);
-    return WaveHit{.index = *row, .name = data->name(*row), .value = std::string{data->value(*row, *change)},
+    return WaveHit{.index = *row, .name = data->name(*row), .value = data->text(*row, *change),
                    .time = time_at(map, p), .start = times[*change],
                    .end = *change + 1 < times.size() ? times[*change + 1] : data->end(),
                    .pointer_x = pointer.first, .pointer_y = pointer.second};

@@ -135,10 +135,9 @@ struct PyPlot : prism::plot::PlotModel {
     }
 
     void show_waves(prism::plot::WaveData data, prism::plot::WaveStyle style) {
-        const auto picked = picked_lane.get();
-        const std::size_t rows = data.size();
+        const auto picked = picked_row();
         add_waves(std::move(data), style);
-        if (picked && *picked < rows) picked_lane.set(picked);
+        pick_row(picked);
         x_tick_format = [tick = style.tick](double time) { return prism::plot::wave_time_text(time, tick); };
     }
 

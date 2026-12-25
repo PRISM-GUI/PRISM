@@ -258,6 +258,8 @@ struct LaneAxis {
     bool zoom_rows = false;                 // the y zoom (ViewTransform::scale_y) scales row_px
     std::span<const std::string> values{};  // a second column beside the names, one a lane
     Width values_width{};                   // its room, counted in `widest`; 0: no such column
+    bool names_left = false;                // names that start on one line, not end on one
+    std::span<const char> strong{};         // by lane, != 0: a name in the text's full colour (a heading)
 };
 // The height of a lane row at the view's y zoom.
 inline float lane_row_px(const LaneAxis& lanes, double scale_y)
@@ -283,6 +285,7 @@ constexpr Width lane_label_max_width{160.f};
 std::string lane_tick_text(const LaneAxis& lanes, double tick);
 // The value beside it; empty when the lane has none.
 std::string lane_value_text(const LaneAxis& lanes, double tick);
+bool lane_is_strong(const LaneAxis& lanes, double tick);
 constexpr float lane_value_gap = 8.f;      // between a lane's name and its value
 constexpr Width lane_value_max_width{100.f};
 // The middles of the lanes `y` shows (data y), every n-th lane when lanes are thinner than a label.
@@ -489,9 +492,10 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
         auto label = i < ticks.y_labels.size() ? ticks.y_labels[i] : y_tick_label(ty, ticks.lanes);
         Width label_w = label_width(label);
         const float values_w = ticks.lanes ? ticks.lanes->values_width.raw() : 0.f;
+        const bool from_left = ticks.lanes && ticks.lanes->names_left;
         dl.text(std::move(label),
-                Point{map.left() - DX{tick_gap + values_w + label_w.raw()}, y - DY{6.f}},
-                tick_font_size, t.text_muted);
+                Point{map.left() - DX{tick_gap + (from_left ? ticks.lanes->widest.raw() : values_w + label_w.raw())}, y - DY{6.f}},
+                tick_font_size, ticks.lanes && lane_is_strong(*ticks.lanes, ty) ? t.text : t.text_muted);
         if (values_w > 0.f)
             dl.text(lane_value_text(*ticks.lanes, ty), Point{map.left() - DX{tick_gap + values_w - lane_value_gap}, y - DY{6.f}},
                     tick_font_size, t.text);

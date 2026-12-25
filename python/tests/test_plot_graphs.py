@@ -438,6 +438,50 @@ def test_the_y_range_is_read_and_set_rows_going_down_from_0(board):
     assert board.plot.y_range == (-3.0, 0.0)
 
 
+def test_a_wave_says_how_it_is_written_and_drawn(board):
+    board.plot.set_waves(
+        [
+            {"name": "dut", "heading": True},
+            {"name": "level", "times": [0, 20], "values": ["11111110", "101"], "width": 8, "radix": "signed", "color": "#102030"},
+            {"name": "sine", "times": [0, 10, 20], "values": ["0", "1.5", "-1"], "curve": True, "rows": 3, "marks": [(5, 10)]},
+            ("clk", [0, 10], "01"),
+        ],
+        end=40,
+    )
+    assert {"dut", "level", "sine", "clk", "-2", "5"} <= set(prism._texts(board))
+
+
+def test_the_changes_of_a_wave_are_kept_once_and_shown_in_several_ways(board):
+    changes = prism.WaveChanges(array.array("q", [0, 10, 20]), ["1010", "1010", "1111"])
+    assert len(changes) == 2
+    for radix, text in (("hex", "A"), ("decimal", "10")):
+        board.plot.set_waves([{"name": "bus", "changes": changes, "width": 4, "radix": radix}], end=30)
+        assert text in prism._texts(board)
+    with pytest.raises(ValueError, match="the times of 'a wave' has 1 values"):
+        prism.WaveChanges([0], "01")
+    with pytest.raises(TypeError):
+        board.plot.set_waves([{"name": "bus", "changes": [1]}])
+
+
+def test_the_rows_of_waves_are_picked_and_moved(board):
+    picked, named, moved = [], [], []
+    board.plot.observe_picked_row(picked.append)
+    board.plot.observe_row_name_click(named.append)
+    board.plot.observe_row_moved(lambda row, to: moved.append((row, to)))
+    board.plot.set_waves([{"name": "top", "heading": True, "rows": 1}, *WAVES], end=40)
+    board.plot.picked_row = 2
+    prism._click_at(board, 10, row(1))
+    assert picked[-2:] == [2, 1]
+    assert named == [1]
+    assert board.plot.picked_row == 1
+    assert moved == []
+    assert board.plot.pointer is None
+    prism._hover_at(board, 380, row(1))
+    assert board.plot.pointer[0] > 30
+    board.plot.right_click_resets = False
+    assert board.plot.right_click_resets is False
+
+
 @pytest.mark.parametrize(
     "waves, error, says",
     [
@@ -446,6 +490,11 @@ def test_the_y_range_is_read_and_set_rows_going_down_from_0(board):
         ([("a", [0], [1])], TypeError, "the values of 'a'[0] must be a str"),
         ([("a", [0])], TypeError, "waves[0] must be (name, times, values)"),
         ("clk", TypeError, "waves must be a list"),
+        ([{"times": [0]}], ValueError, "waves[0] has no name"),
+        ([{"name": "a", "radix": "roman"}], ValueError, "the radix of 'a'"),
+        ([{"name": "a", "colour": "#fff"}], ValueError, "does not know: 'colour'"),
+        ([{"name": "a", "rows": 0}], ValueError, "the rows of 'a'"),
+        ([{"name": "a", "width": -1}], ValueError, "the width of 'a'"),
     ],
 )
 def test_bad_waves_raise(board, waves, error, says):

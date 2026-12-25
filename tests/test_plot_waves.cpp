@@ -56,21 +56,21 @@ bool says(const DrawList& dl, std::string_view text)
 
 WaveData some_waves()
 {
-    return WaveData{{{"clk", {0, 10, 20, 30, 40}, "01010"},
-                     {"data", {0, 20, 30}, std::vector<std::string>{"xx", "A5", "zz"}},
-                     {"ready", {10, 30}, "x1"}},
+    return WaveData{{{"clk", {{0, 10, 20, 30, 40}, "01010"}},
+                     {"data", {{0, 20, 30}, std::vector<std::string>{"xx", "A5", "zz"}}},
+                     {"ready", {{10, 30}, "x1"}}},
                     100.0};
 }
 
 WaveData fast_clock(std::size_t changes)
 {
-    Wave w{"clk", {}, std::string{}};
-    auto& letters = std::get<std::string>(w.values);
+    std::vector<double> times;
+    std::string letters;
     for (std::size_t i = 0; i < changes; ++i) {
-        w.times.push_back(static_cast<double>(i));
+        times.push_back(static_cast<double>(i));
         letters.push_back(i % 2 ? '1' : '0');
     }
-    return WaveData{{std::move(w)}};
+    return WaveData{{Wave{"clk", {std::move(times), std::move(letters)}}}};
 }
 
 std::vector<WaveRun> runs_of(const WaveData& d, std::size_t row, double from, double to, double pixel)
@@ -100,7 +100,7 @@ TEST_CASE("waves: the value at a time, and the changes around it")
 TEST_CASE("waves: changes that go back, repeat a value or are not finite are left out")
 {
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    const WaveData d{{{"a", {0, 5, 3, nan, 8, 9}, "010100"}}, 1.0};
+    const WaveData d{{{"a", {{0, 5, 3, nan, 8, 9}, "010100"}}}, 1.0};
     CHECK(std::ranges::equal(d.times(0), std::vector<double>{0, 5, 9}) == false);
     CHECK(std::ranges::equal(d.times(0), std::vector<double>{0, 5, 8}));
     CHECK(d.end() == 8.0);   // never before the last change
@@ -135,7 +135,7 @@ TEST_CASE("waves: runs are exact when there is room, and one block where there i
 
 TEST_CASE("waves: a short pulse in a long wait is still seen")
 {
-    const WaveData d{{{"irq", {0, 5000, 5001}, "010"}}, 10000.0};
+    const WaveData d{{{"irq", {{0, 5000, 5001}, "010"}}}, 10000.0};
     const auto runs = runs_of(d, 0, 0.0, 10000.0, 25.0);
     REQUIRE(runs.size() == 3);
     CHECK(runs[1].changes == 2);
@@ -248,7 +248,7 @@ TEST_CASE("waves: the wheel over the names scrolls the rows")
     PlotRig rig;
     PlotModel plot;
     std::vector<Wave> many;
-    for (int i = 0; i < 40; ++i) many.push_back({"s" + std::to_string(i), {0, 1}, "01"});
+    for (int i = 0; i < 40; ++i) many.push_back({"s" + std::to_string(i), {{0, 1}, "01"}});
     plot.add_waves(WaveData{std::move(many)});
     CHECK(says(rig.draw(plot), "s0"));
     const auto shown = plot.visible_x();
@@ -279,4 +279,186 @@ TEST_CASE("waves: clearing them takes the row lit and the names back")
     CHECK(plot.lane_labels.get().empty());
     rig.send(plot, KeyPress{keys::right, 0});   // nothing to step on
     rig.draw(plot);
+}
+
+TEST_CASE("waves: copies share their changes")
+{
+    const WaveChanges one{{0, 5}, std::vector<std::string>{"00", "11"}};
+    const WaveData d{{{"a", one, WaveRadix::Hex, 2}, {"b", one, WaveRadix::Binary, 2}}};
+    CHECK(d.times(0).data() == one.times().data());
+    CHECK(d.value(0, 1).data() == d.value(1, 1).data());
+    CHECK(d.text(0, 1) == "3");
+    CHECK(d.text(1, 1) == "11");
+    CHECK(WaveChanges{}.size() == 0);
+}
+
+TEST_CASE("wave values: the same bits in each radix")
+{
+    CHECK(wave_value_text("10100101", 8, WaveRadix::Hex) == "A5");
+    CHECK(wave_value_text("10100101", 8, WaveRadix::Decimal) == "165");
+    CHECK(wave_value_text("10100101", 8, WaveRadix::Signed) == "-91");
+    CHECK(wave_value_text("10100101", 8, WaveRadix::Octal) == "245");
+    CHECK(wave_value_text("0100100001101001", 16, WaveRadix::Ascii) == "Hi");
+    CHECK(wave_value_text("101", 8, WaveRadix::Binary) == "00000101");
+    CHECK(wave_value_text("101", 8, WaveRadix::Signed) == "5");      // the zeros a simulator leaves out
+    CHECK(wave_value_text("10000000", 8, WaveRadix::Signed) == "-128");
+    CHECK(wave_value_text("11111111", 8, WaveRadix::Signed) == "-1");
+    CHECK(wave_value_text("1", 70, WaveRadix::Hex) == "000000000000000001");
+    CHECK(wave_value_text(std::string(70, '1'), 70, WaveRadix::Decimal) == "1180591620717411303423");   // no integer holds it
+    CHECK(wave_value_text("idle", 0, WaveRadix::Text) == "idle");
+    CHECK(wave_value_text("", 8, WaveRadix::Hex) == "");
+}
+
+TEST_CASE("wave values: a bus too wide for a decimal that can be read is in hexadecimal")
+{
+    const std::string wide(256, '1'), wider(260, '1');
+    CHECK(wave_value_text(wide, 256, WaveRadix::Decimal).size() == 78);
+    CHECK(wave_value_text(wider, 260, WaveRadix::Decimal) == std::string(65, 'F'));
+    CHECK(wave_value_text(wider, 260, WaveRadix::Signed) == std::string(65, 'F'));
+    CHECK(wave_value_length(260, WaveRadix::Decimal) == 65);
+}
+
+TEST_CASE("wave values: unknown and floating bits are said")
+{
+    CHECK(wave_value_text("x", 8, WaveRadix::Hex) == "xx");
+    CHECK(wave_value_text("z0001", 8, WaveRadix::Hex) == "z1");
+    CHECK(wave_value_text("0000x001", 8, WaveRadix::Decimal) == "0x");
+    CHECK(std::isnan(wave_value_number("0x", 2, WaveRadix::Hex)));
+    CHECK(wave_value_number("11111110", 8, WaveRadix::Signed) == -2.0);
+    CHECK(wave_value_number("11111110", 8, WaveRadix::Hex) == 254.0);
+    CHECK(wave_value_number("-1.5", 0, WaveRadix::Text) == -1.5);
+    CHECK(std::isnan(wave_value_number("idle", 0, WaveRadix::Text)));
+}
+
+namespace {
+// A heading, a clock, a curve on three rows and a bus in decimal with a marked stretch.
+WaveData dressed_waves()
+{
+    return WaveData{{{.name = "dut", .heading = true},
+                     {.name = "clk", .changes = {{0, 10, 20}, std::string{"010"}}, .color = Color::rgba(1, 2, 3)},
+                     {.name = "level", .changes = {{0, 10, 20}, std::vector<std::string>{"00", "11", "01"}},
+                      .radix = WaveRadix::Decimal, .width = 2, .curve = true, .rows = 3},
+                     {.name = "count", .changes = {{0, 50}, std::vector<std::string>{"1100", "1"}},
+                      .radix = WaveRadix::Decimal, .width = 4, .marks = {{60, 70}, {20, 30}}}},
+                    100.0};
+}
+}   // namespace
+
+TEST_CASE("waves: a value is written in its row's radix, in its box, beside its name and in a hit")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(dressed_waves());
+    CHECK(says(rig.draw(plot), "12"));
+    plot.cursors.set({55.0, std::nullopt});
+    CHECK(dressed_waves().value_at(3, 55.0) == "1");
+    CHECK(says(rig.draw(plot), "1"));
+}
+
+TEST_CASE("waves: a curve goes from its least value to its greatest, over its rows")
+{
+    PlotRig rig;
+    PlotModel plot;
+    const WaveData d = dressed_waves();
+    CHECK(d.row_count() == 6);
+    CHECK(d.first_row(3) == 5);
+    CHECK(d.height(2, 0) == 0.0);
+    CHECK(d.height(2, 1) == 1.0);
+    CHECK(d.height(2, 2) == doctest::Approx(1.0 / 3.0));
+    plot.add_waves(d);
+    const auto lines = rects_of(rig.draw(plot), rig.theme.accent);
+    float top = 1e9f, bottom = 0.f;
+    for (const Rect& r : lines) {
+        if (r.origin.y >= rig.at(plot, 0, 5).y - DY{12}) continue;   // the bus below
+        top = std::min(top, r.origin.y.raw());
+        bottom = std::max(bottom, (r.origin.y + DY{r.extent.h.raw()}).raw());
+    }
+    CHECK(bottom - top == doctest::Approx(58.f).epsilon(0.05));   // three rows of 20 pixels, but for the gap
+}
+
+TEST_CASE("waves: a signal's own colour, and what is marked in red")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(dressed_waves());
+    const DrawList dl = rig.draw(plot);
+    CHECK_FALSE(rects_of(dl, Color::rgba(1, 2, 3)).empty());
+    const Color mark = Color::rgba(rig.theme.error.r, rig.theme.error.g, rig.theme.error.b, 80);
+    const auto marks = rects_of(dl, mark);
+    REQUIRE(marks.size() == 2);
+    CHECK(marks[0].origin.x < marks[1].origin.x);
+}
+
+TEST_CASE("waves: Up and Down light the row above and below, not a heading, and a curve once")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(dressed_waves());
+    std::vector<std::size_t> seen;
+    for (const auto key : {keys::down, keys::down, keys::down, keys::down, keys::up}) {
+        rig.send(plot, KeyPress{key, 0});
+        seen.push_back(*plot.picked_row());
+    }
+    CHECK(seen == std::vector<std::size_t>{1, 2, 3, 3, 2});
+    CHECK(plot.picked_lanes() == std::pair<std::size_t, std::size_t>{2, 5});
+}
+
+TEST_CASE("waves: Down past the last row in sight scrolls to it")
+{
+    PlotRig rig;
+    PlotModel plot;
+    std::vector<Wave> many;
+    for (int i = 0; i < 40; ++i) many.push_back({"s" + std::to_string(i), {{0, 1}, "01"}});
+    plot.add_waves(WaveData{std::move(many)});
+    for (int i = 0; i < 40; ++i) rig.send(plot, KeyPress{keys::down, 0});
+    CHECK(says(rig.draw(plot), "s39"));
+    CHECK_FALSE(says(rig.draw(plot), "s0"));
+    for (int i = 0; i < 40; ++i) rig.send(plot, KeyPress{keys::up, 0});
+    CHECK(says(rig.draw(plot), "s0"));
+}
+
+TEST_CASE("waves: a click on a name lights its row and says so, a drag of it asks for another place")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(some_waves());
+    std::vector<std::size_t> clicked;
+    std::vector<std::pair<std::size_t, std::size_t>> moved;
+    const auto one = plot.row_name_clicked.connect([&](std::size_t i) { clicked.push_back(i); });
+    const auto two = plot.row_moved.connect([&](std::size_t from, std::size_t to) { moved.emplace_back(from, to); });
+    const auto name = [&](int row) { return Point{X{12}, rig.at(plot, 0.0, row).y}; };
+    rig.click(plot, name(1));
+    CHECK(clicked == std::vector<std::size_t>{1});
+    CHECK(plot.picked_row() == std::size_t{1});
+    CHECK_FALSE(plot.cursors.get().first);   // no time was pointed at
+
+    const auto shown = plot.visible_x();
+    const auto drag = [&](int from, int to) {
+        rig.send(plot, MouseButton{name(from), buttons::left, true, 0});
+        rig.send(plot, MouseMove{name(to) + Offset{DX{0}, DY{4}}});
+        CHECK(plot.drop_row.get().has_value());
+        rig.send(plot, MouseButton{name(to) + Offset{DX{0}, DY{4}}, buttons::left, false, 0});
+        CHECK_FALSE(plot.drop_row.get().has_value());
+    };
+    drag(0, 2);
+    drag(2, 0);
+    drag(1, 0);   // let go below the first row's middle: where it was
+    CHECK(moved == std::vector<std::pair<std::size_t, std::size_t>>{{0, 2}, {2, 1}});
+    CHECK(clicked.size() == 1);
+    CHECK(plot.visible_x() == shown);
+}
+
+TEST_CASE("waves: a right click lights the row, and leaves the zoom where a menu opens")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(some_waves());
+    plot.right_click_resets = false;
+    plot.set_visible_x(10.0, 30.0);
+    rig.send(plot, MouseButton{rig.at(plot, 20.0, 2), buttons::right, true, 0});
+    CHECK(plot.picked_row() == std::size_t{2});
+    CHECK(plot.visible_x().min == 10.0);
+    plot.right_click_resets = true;
+    rig.send(plot, MouseButton{rig.at(plot, 20.0, 2), buttons::right, true, 0});
+    CHECK(plot.visible_x().max > 90.0);
 }

@@ -224,6 +224,22 @@ inline nb::object observe_cursors(nb::object self, const PlotOps& h, nb::callabl
     return keep_connection(self, std::move(connection), cb);
 }
 
+template <typename Sender>
+nb::object observe_rows(nb::object self, const PlotOps& h, Sender prism::plot::KindLayer::* sender, nb::callable cb) {
+    if (!h.plot) raise_value("this handle is not bound to a Model");
+    auto connection = ((*h.plot).*sender).connect([call = WeakCallback(cb)](auto... rows) { call(rows...); });
+    connection.keep_alive(h.owner);
+    return keep_connection(self, std::move(connection), cb);
+}
+
+inline nb::object observe_picked_row(nb::object self, const PlotOps& h, nb::callable cb) {
+    if (!h.plot) raise_value("this handle is not bound to a Model");
+    auto connection = h.plot->picked_lane.on_change().connect(
+        [call = WeakCallback(cb), plot = h.plot](const std::optional<std::size_t>&) { call(plot->picked_row()); });
+    connection.keep_alive(h.owner);
+    return keep_connection(self, std::move(connection), cb);
+}
+
 template <typename H>
 void bind_series(nb::class_<H>& c) {
     c.def("add_series", [](const H& h, nb::object xs, nb::object ys, std::string color, float thickness, bool fill, std::string name) {
@@ -311,12 +327,33 @@ void bind_axes(nb::class_<H>& c) {
          }, nb::arg("callback"),
              "callback(first, second) when a cursor is put, moved or taken away. The thread and lifetime of observe_click().")
         .def_prop_rw("picked_row", [](const H& h) {
-             return h.template read<std::optional<std::size_t>>([](PyPlot& p) { return p.picked_lane.get(); });
+             return h.template read<std::optional<std::size_t>>([](PyPlot& p) { return p.picked_row(); });
          }, [](const H& h, std::optional<std::size_t> row) {
-             h.post([row](PyPlot& p) { p.picked_lane.set(row); });
+             h.post([row](PyPlot& p) { p.pick_row(row); });
          }, nb::for_setter(nb::arg("row").none()),
              "The row of set_waves(), set_spans() or set_timeline() lit from side to side, or None. A click on waves "
-             "picks one, and Left and Right then go from one of its changes to the next.")
+             "or on their names picks one; Up and Down pick the next, Left and Right go from one of its changes to the next.")
+        .def("observe_picked_row", [](nb::object self, nb::callable cb) {
+             return observe_picked_row(self, nb::cast<const H&>(self), cb);
+         }, nb::arg("callback"), "callback(row) when picked_row changes, None for no row. The thread and lifetime of observe_click().")
+        .def("observe_row_name_click", [](nb::object self, nb::callable cb) {
+             return observe_rows(self, nb::cast<const H&>(self), &PyPlot::row_name_clicked, cb);
+         }, nb::arg("callback"), "callback(row) on a click on the name of a row of set_waves(). The thread and lifetime of observe_click().")
+        .def("observe_row_moved", [](nb::object self, nb::callable cb) {
+             return observe_rows(self, nb::cast<const H&>(self), &PyPlot::row_moved, cb);
+         }, nb::arg("callback"),
+             "callback(row, to) when the name of a row of set_waves() was dragged elsewhere: call set_waves() with the row moved "
+             "to place `to`. The thread and lifetime of observe_click().")
+        .def_prop_rw("right_click_resets", [](const H& h) {
+             return h.template read<bool>([](const PyPlot& p) { return p.right_click_resets; });
+         }, [](const H& h, bool resets) { h.post([resets](PyPlot& p) { p.right_click_resets = resets; }); },
+             "Whether a right click shows the whole plot again (the default). Set it to False where a right click opens a menu.")
+        .def_prop_ro("pointer", [](const H& h) {
+             return h.template read<std::optional<std::pair<double, double>>>([](PyPlot& p) -> std::optional<std::pair<double, double>> {
+                 const auto at = p.cursor.get();
+                 return at.visible ? std::optional{std::pair{at.data_x, at.data_y}} : std::nullopt;
+             });
+         }, "(x, y) under the pointer, None when it is not on the plot: for a menu opened there.")
         .def("reset_view", [](const H& h) { h.post([](PyPlot& p) { p.reset_view(); }); },
              "Zoom back to the whole of what is shown.")
         .def_prop_rw("x_label", [](const H& h) { return h.template read<std::string>([](const PyPlot& p) { return p.x_label.get(); }); },
@@ -392,6 +429,10 @@ void bind_graphs(nb::class_<H>& c) {
          "than 0, 1, l and h is unknown), or a list of texts for a bus, written as they are (an x among the digits is "
          "unknown). The last values hold until end. tick is how many seconds a unit of time lasts when the times "
          "count something (1e-12: picoseconds); clicks then fall on whole times. None: times are seconds. "
+         "A signal is also a dict of name, times, values and, as needed: radix (how the bits a bus's values are given in "
+         "are written: 'hex', 'decimal', 'signed', 'binary', 'octal', 'ascii'; 'text' as given) and width, its bits; color; "
+         "curve=True, a line as high as the value, over rows rows; marks, (start, end) pairs shaded in red; heading=True, only "
+         "a name, above the rows that follow. "
          "The values at the first cursor are beside the names. Replaces the graph shown before. A click gives a WaveHit.")
         .def("clear_graph", [](const H& h) { clear_graph(h); },
              "Remove what the last set_...() showed; the series stay.")
@@ -442,6 +483,12 @@ inline void bind_plot_hits(nb::module_& m) {
         .def_ro("x", &CellHit::x, "(start, end) on the x axis.")
         .def_ro("y", &CellHit::y, "(start, end) on the y axis.")
         .def("__repr__", [](const CellHit& h) { return fmt::format("CellHit(row={}, column={}, value={})", h.row, h.column, h.value); });
+    nb::class_<prism::plot::WaveChanges>(m, "WaveChanges",
+        "The changes of a signal, for a dict's \"changes\" in set_waves(): kept once, shown as often as you want.")
+        .def("__init__", [](prism::plot::WaveChanges* self, nb::object times, nb::object values) {
+             new (self) prism::plot::WaveChanges(wave_changes_of(times, values, "a wave"));
+         }, nb::arg("times"), nb::arg("values"), "The signal became values[i] at times[i], as in set_waves(). On any thread.")
+        .def("__len__", &prism::plot::WaveChanges::size, "How many there are, without those that repeat a value.");
     nb::class_<WaveHit>(m, "WaveHit", "A signal of BoundPlot.set_waves() under the pointer.")
         .def_ro("index", &WaveHit::index, "Its index in the list given.")
         .def_ro("name", &WaveHit::name)

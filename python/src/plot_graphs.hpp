@@ -239,16 +239,86 @@ inline void check_never_back(const std::vector<double>& times, const std::string
     if (bad != times.end()) raise_value(fmt::format("{}[{}] is before the one it follows", what, bad - times.begin() + 1));
 }
 
+inline prism::plot::WaveRadix wave_radix_of(const std::string& name, const std::string& wave) {
+    using prism::plot::WaveRadix;
+    static constexpr std::array radixes{std::pair{"text", WaveRadix::Text}, std::pair{"hex", WaveRadix::Hex},
+                                        std::pair{"decimal", WaveRadix::Decimal}, std::pair{"signed", WaveRadix::Signed},
+                                        std::pair{"binary", WaveRadix::Binary}, std::pair{"octal", WaveRadix::Octal},
+                                        std::pair{"ascii", WaveRadix::Ascii}};
+    for (const auto& [word, radix] : radixes)
+        if (name == word) return radix;
+    raise_value(fmt::format("the radix of '{}' must be text, hex, decimal, signed, binary, octal or ascii", wave));
+}
+
+inline std::vector<std::pair<double, double>> wave_marks_of(nb::handle h, const std::string& wave) {
+    std::vector<std::pair<double, double>> out;
+    for (const nb::object& item : items_of(h, "marks")) {
+        const auto ends = range_of(item);
+        if (!ends) raise_type(fmt::format("the marks of '{}' must be (start, end)", wave));
+        out.push_back(*ends);
+    }
+    return out;
+}
+
+// What a dict says of a signal besides its name, times and values.
+inline void dress_wave(prism::plot::Wave& wave, const nb::dict& said) {
+    constexpr int most_rows = 100;
+    constexpr std::int64_t most_bits = 1 << 20;
+    for (const auto& [key, value] : said) {
+        const std::string what = text_of(key, "a key of a wave");
+        if (what == "name" || what == "times" || what == "values" || what == "changes") continue;
+        if (what == "radix") wave.radix = wave_radix_of(text_of(value, "radix"), wave.name);
+        else if (what == "color") wave.color = value.is_none() ? std::nullopt : std::optional{hex_color(text_of(value, "color"))};
+        else if (what == "curve") wave.curve = nb::cast<bool>(value);
+        else if (what == "heading") wave.heading = nb::cast<bool>(value);
+        else if (what == "marks") wave.marks = wave_marks_of(value, wave.name);
+        else if (what == "width") {
+            const auto bits = nb::cast<std::int64_t>(value);
+            if (bits < 0 || bits > most_bits) raise_value(fmt::format("the width of '{}' must be from 0 to {}", wave.name, most_bits));
+            wave.width = static_cast<std::size_t>(bits);
+        } else if (what == "rows") {
+            wave.rows = nb::cast<int>(value);
+            if (wave.rows < 1 || wave.rows > most_rows) raise_value(fmt::format("the rows of '{}' must be from 1 to {}", wave.name, most_rows));
+        } else raise_value(fmt::format("'{}' has a key set_waves() does not know: '{}'", wave.name, what));
+    }
+}
+
+// (name, times, values), or a dict of these with what else is said of the signal.
+inline nb::tuple wave_parts(nb::handle h, std::size_t i) {
+    if (nb::isinstance<nb::tuple>(h) && nb::len(h) == 3) return nb::borrow<nb::tuple>(h);
+    if (!nb::isinstance<nb::dict>(h)) raise_type(fmt::format("waves[{}] must be (name, times, values)", i));
+    const nb::dict said = nb::borrow<nb::dict>(h);
+    if (!said.contains("name")) raise_value(fmt::format("waves[{}] has no name", i));
+    const nb::object times = said.contains("times") ? nb::object(said["times"]) : nb::list();
+    const nb::object values = said.contains("values") ? nb::object(said["values"]) : nb::list();
+    return nb::make_tuple(nb::object(said["name"]), times, values);
+}
+
+inline prism::plot::WaveChanges wave_changes_of(nb::handle times_in, nb::handle values_in, const std::string& wave) {
+    const std::string times_name = fmt::format("the times of '{}'", wave), values_name = fmt::format("the values of '{}'", wave);
+    auto times = numbers_of<double>(times_in, times_name);
+    check_never_back(times, times_name);
+    prism::plot::WaveValues values;
+    if (nb::isinstance<nb::str>(values_in)) values = nb::cast<std::string>(values_in);
+    else values = texts_of(values_in, values_name);
+    check_same_length(times_name, times.size(), values_name, std::visit([](const auto& v) { return v.size(); }, values));
+    return {std::move(times), std::move(values)};
+}
+
 inline prism::plot::Wave wave_of(nb::handle h, std::size_t i) {
-    if (!nb::isinstance<nb::tuple>(h) || nb::len(h) != 3) raise_type(fmt::format("waves[{}] must be (name, times, values)", i));
-    const nb::tuple parts = nb::borrow<nb::tuple>(h);
-    prism::plot::Wave wave{text_of(parts[0], fmt::format("the name of waves[{}]", i)), {}, {}};
-    const std::string times = fmt::format("the times of '{}'", wave.name), values = fmt::format("the values of '{}'", wave.name);
-    wave.times = numbers_of<double>(parts[1], times);
-    check_never_back(wave.times, times);
-    if (nb::isinstance<nb::str>(parts[2])) wave.values = nb::cast<std::string>(parts[2]);
-    else wave.values = texts_of(parts[2], values);
-    check_same_length(times, wave.times.size(), values, std::visit([](const auto& v) { return v.size(); }, wave.values));
+    const nb::tuple parts = wave_parts(h, i);
+    prism::plot::Wave wave{text_of(parts[0], fmt::format("the name of waves[{}]", i))};
+    if (nb::isinstance<nb::dict>(h)) {
+        const nb::dict said = nb::borrow<nb::dict>(h);
+        dress_wave(wave, said);
+        if (said.contains("changes")) {
+            const nb::object changes = said["changes"];
+            if (!nb::isinstance<prism::plot::WaveChanges>(changes)) raise_type(fmt::format("the changes of '{}' must be a WaveChanges", wave.name));
+            wave.changes = nb::cast<prism::plot::WaveChanges>(changes);
+            return wave;
+        }
+    }
+    wave.changes = wave_changes_of(parts[1], parts[2], wave.name);
     return wave;
 }
 
