@@ -997,6 +997,7 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     }
     wn.board_over = node.board_over;
     wn.keep_key = node.keep_key;
+    wn.when_empty = node.when_empty;
 #ifdef PRISM_DEBUG_TOOLS_ENABLED
     wn.debug_name = node.debug_name;
 #endif

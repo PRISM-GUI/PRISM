@@ -75,14 +75,14 @@ def test_in_a_transaction_it_comes_after_what_the_transaction_sets():
 
 def test_an_error_is_told_and_the_next_calls_run(monkeypatch):
     m, errors, done = _M(), [], []
-    prism.set_error_handler(lambda *error: errors.append(error))
+    prism.on_error(errors.append)
     try:
         with prism.headless(m, timeout=30) as app:
             prism.post(lambda: 1 / 0)
             prism.post(lambda: done.append(True))
             app.wait_until(lambda: done and errors, 20)
     finally:
-        prism.set_error_handler(None)
+        prism.on_error(None)
 
 
 def test_without_an_app_nothing_runs_and_it_says_so():

@@ -1,5 +1,6 @@
 #include <prism/ui/layout.hpp>
 #include <prism/render/view_transform.hpp>
+#include <prism/ui/when_empty.hpp>
 
 #include <iterator>
 
@@ -86,6 +87,13 @@ void flatten_zoomed_cards(LayoutNode& board, SceneSnapshot& snap, Rect inside) {
     for (std::size_t i = 1; i < board.children.size(); ++i) unzoom_overlays(board.children[i], board.board_scale);
     flatten_cards(board, snap, unzoom.apply(inside));
     zoom_entries(snap, from, zoom);
+}
+
+void flatten_when_empty(const LayoutNode& node, Rect room, SceneSnapshot& snap) {
+    if (!node.source || !node.source->when_empty || !node.theme || !node.children.empty() || node.scroll_content_h.raw() > 0.f) return;
+    DrawList words;
+    draw_when_empty(words, node.source->when_empty(), room, *node.theme);
+    if (!words.empty()) push_entry(snap, 0, room, std::move(words));
 }
 
 } // namespace prism::ui::layout_detail

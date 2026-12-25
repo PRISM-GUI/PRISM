@@ -64,6 +64,9 @@ inline void collect(const WidgetNode& node, WidgetId focused, std::vector<Access
     if (role)
         for (const auto& child : node.children) collect(child, focused, a.children);
     for (auto& part : parts_of(node)) a.children.push_back(part_node(node, std::move(part)));
+    if (role && node.children.empty() && node.when_empty)
+        if (std::string said = node.when_empty(); !said.empty())
+            a.children.push_back({{.role = ui::Role::Label, .name = std::move(said)}, 0, false, a.bounds, {}});
     out.push_back(std::move(a));
 }
 

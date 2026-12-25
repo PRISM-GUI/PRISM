@@ -117,6 +117,8 @@ struct Node {
     std::vector<std::function<Connection(std::function<void()>)>> frame_follows;   // tell when it may have changed
     bool focus_on_open = false;   // takes the focus when the popup holding it opens; copied too
     std::function<void(Node&)> popup_builder;   // ui::Popup content; copied to WidgetNode
+    // What a list, a table or a text says while it has nothing to show (vb.when_empty), read when drawn; copied to WidgetNode.
+    std::function<std::string()> when_empty;
     std::vector<Enabler> enablers;   // all true: enabled (none: always)
     std::vector<Enabler> visibles;   // all true: laid out (none: always); false: it is not
     DragRole drag;                   // copied to WidgetNode

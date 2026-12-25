@@ -32,6 +32,8 @@ container.
 | `vstack(a, b, ...)`, `hstack(a, b, ...)` | several values at once: fields, `Derived`s, `Shared`s, blocks. `vstack` opens a column, `hstack` a row |
 | `block(s)` | a nested struct, with its own `view()`, or (with reflection) as a column of its fields |
 | `tooltip_for(value, text)` | the tooltip a value's widget gets wherever it is placed later |
+| `tooltips_from(owner, find)` | the same for fields made while the app runs: `find(address of a field)` is asked for the text as each widget is placed |
+| `when_empty(words)` | what the list, table, tree or text placed just before says while it has nothing in it; `words`: text, or a function that gives it ([more](../../widgets/common.md)) |
 
 ### The widget handle
 

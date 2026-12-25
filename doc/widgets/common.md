@@ -98,6 +98,26 @@ A struct shown by reflection has no `view()` to put it in. Annotate the member i
 [[=core::tooltip<"Output level, in dB">]] core::Field<ui::Slider<>> gain;
 ```
 
+## Saying what is missing
+
+A list, a table, a tree, a log or a text that has nothing in it yet is a blank area.
+Say what will be there, and what brings it:
+
+```cpp
+vb.list(agents);
+vb.when_empty("No agent works here yet: + starts one.");
+```
+
+```python
+vb.log_view(self.build_lines)
+vb.when_empty("What a build prints shows here.")
+```
+
+`when_empty` goes right after the widget it speaks for.
+The sentence is muted, wraps in the widget's width, and leaves with the first row or character.
+A table or a tree whose filter hides every row says "Nothing matches" by itself, with or without `when_empty`.
+When the sentence changes, give a function returning it in C++, and a label's handle in Python: it is read each time the widget is drawn.
+
 ## Greying out
 
 A greyed-out widget takes no clicks, no keys and no focus.

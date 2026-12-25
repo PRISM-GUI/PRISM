@@ -7,8 +7,10 @@
 
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
+#include <prism/ui/when_empty.hpp>
 
 #include <algorithm>
+#include <cassert>
 #include <cmath>
 #include <any>
 #include <cstddef>
@@ -16,6 +18,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <utility>
 #include <variant>
@@ -315,6 +318,54 @@ void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
     });
 }
 
+namespace view_builder_detail {
+
+std::function<std::string()> nothing_matches(const std::shared_ptr<TableState>& table) {
+    return [table = std::weak_ptr{table}] {
+        const auto ts = table.lock();
+        return ts && ts->source.row_count && ts->row_count() > 0 ? "Nothing matches" : std::string{};
+    };
+}
+
+namespace {
+// The last thing under `node` that shows rows or a text; none when it holds neither.
+Node* shows_items(Node& node) {
+    using enum LayoutKind;
+    if (node.layout_kind == VirtualList || node.layout_kind == Table || (node.is_leaf && node.when_empty)) return &node;
+    for (auto& child : node.children | std::views::reverse)
+        if (Node* found = shows_items(child)) return found;
+    return nullptr;
+}
+} // namespace
+
+} // namespace view_builder_detail
+
+void ViewBuilder::tooltips_from(const void* owner, std::function<std::string(const void*)> find) {
+    tree_.tooltip_sources_.insert_or_assign(owner, std::move(find));
+}
+
+std::string ViewBuilder::declared_tooltip(const void* field) const {
+    if (const auto tip = tree_.field_tooltips_.find(field); tip != tree_.field_tooltips_.end()) return tip->second;
+    for (const auto& [owner, find] : tree_.tooltip_sources_)
+        if (auto tip = find(field); !tip.empty()) return tip;
+    return {};
+}
+
+void ViewBuilder::when_empty(std::string words) {
+    when_empty([words = std::move(words)] { return words; });
+}
+
+void ViewBuilder::when_empty(std::function<std::string()> words) {
+    auto& siblings = current_parent().children;
+    Node* shown = siblings.empty() ? nullptr : view_builder_detail::shows_items(siblings.back());
+    assert(shown && "when_empty() goes right after a list, a table, a tree or a text");
+    if (!shown) return;
+    shown->when_empty = [filtered = std::move(shown->when_empty), words = std::move(words)] {
+        std::string said = filtered ? filtered() : std::string{};
+        return said.empty() ? words() : said;
+    };
+}
+
 void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
     hstack([&] {
         Node container;
@@ -322,6 +373,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
         container.is_leaf = false;
         container.layout_kind = LayoutKind::VirtualList;
         container.vlist_item_count = ctrl.rows.size();
+        container.when_empty = [&ctrl] { return ctrl.filter.get().value.empty() ? std::string{} : "Nothing matches"; };
 
         container.build_widget = [&ctrl, container_id = container.id, &tree = tree_](WidgetNode& wn) {
             wn.focus_policy = FocusPolicy::tab_and_click;
@@ -510,12 +562,15 @@ void publish_inner_scroll(WidgetNode& node, const text::View& view) {
 
 // An editor, or a page to read, as a leaf: its view where the tree scrolls it (an aliasing pointer into the editor),
 // a text-input role so typed text and editing shortcuts reach it, the caret shown when focused.
+bool has_no_text(const text::Document& doc) { return doc.size() == 1 && doc[0].text.empty(); }
+
 Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor, WidgetId& next_id) {
     Node n;
     n.id = next_id++;
     n.is_leaf = true;
     n.layout_kind = LayoutKind::Canvas;
     n.on_change = text_wakeup(doc);
+    n.when_empty = [] { return std::string{}; };   // vb.when_empty finds it by this
     const bool page = editor->options().page;
     if (!page) n.on_focus_request = [&doc, host = editor.get()](FocusCallback focus) {
         if (const FocusAsk waited = doc.take_focus_wanted()) focus(waited);
@@ -552,7 +607,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
         wn.keeps_wheel = [editor](const MouseScroll& ms) { return ms.dy.raw() != 0.f && editor->hover_scrolls(); };
-        wn.record = [editor](WidgetNode& node) {
+        wn.record = [&doc, editor](WidgetNode& node) {
             static const Theme fallback{};
             const Theme& theme = node.theme ? *node.theme : fallback;
             node.draws.clear();
@@ -561,6 +616,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             if (!node.visual_state.focused) editor->view.marks.reset();   // no caret or selection unfocused
             editor->view.draw(node.draws, node.canvas_bounds.extent, theme);
             editor->view.marks = marks;
+            if (node.when_empty && has_no_text(doc)) draw_when_empty(node.draws, node.when_empty(), Rect{Point{X{0}, Y{0}}, node.canvas_bounds.extent}, theme);
             node.overlay_draws.clear();
             if (editor->find_bar()) {
                 render::DrawList bar;

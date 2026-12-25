@@ -636,6 +636,7 @@ private:
     // Address -> tooltip, from [[=core::tooltip<...>]] or ViewBuilder::tooltip_for(); applied
     // when the field is placed, however it is placed.
     std::unordered_map<const void*, std::string> field_tooltips_;
+    std::unordered_map<const void*, std::function<std::string(const void*)>> tooltip_sources_;   // ViewBuilder::tooltips_from
     WidgetId next_id_ = 1;
     std::vector<WidgetId> menu_bars_;     // the containers made by vb.menu_bar
     std::vector<WidgetId> width_watched_;   // those made by vb.measured

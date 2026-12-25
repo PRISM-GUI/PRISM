@@ -552,6 +552,10 @@ m = Ide()
 m.navigation.on_choice(lambda label: m.doc.set_caret(*m.definition_of(m.doc.caret)))
 ```
 
+A field whose existence depends on what is shown, a check box per file say, is made at run time with
+`m.new_field(prism.checkbox(False), "keep_a.py")`: any of the fields a class can declare, under a name of your
+own. The same name gives the same handle again.
+
 A file opened at run time gets its own document, and its own undo, from `m.new_document(text,
 markdown=False)`: the same handle `prism.document(...)` gives, for a file the app opens later.
 Shown one per tab by `vb.document_tabs`:
@@ -634,6 +638,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False, fuzzy=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts the box's ~ toggle on (the handle's `filter_fuzzy`). |
 | `tree(h, detail=True, filter=False, fuzzy=False)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its Fuzzy toggle on (the handle's `filter_fuzzy`). |
+| `when_empty(words)` | Right after a list, table, tree, text or log: what it says, muted, while it has nothing in it. `words`: text, or a label or field of text whose words change. |
 | `log_view(h, rows=0, fuzzy=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |

@@ -154,6 +154,15 @@ void bind_view(nb::module_& m) {
             }, nb::arg("flag"), nb::arg("fn"),
              "Everything fn() places is out of the layout while flag (a bool field, derived bool "
              "or checkbox) is false: no space, no paint, no input, no focus.")
+        .def("when_empty", [](ViewBuilder& vb, nb::object words) {
+                if (nb::isinstance<nb::str>(words)) vb.when_empty(nb::cast<std::string>(words));
+                else if (nb::isinstance<BoundLabel>(words)) vb.when_empty([said = nb::cast<BoundLabel&>(words).field] { return said->get().value; });
+                else if (nb::isinstance<BoundField<std::string>>(words)) vb.when_empty([said = nb::cast<BoundField<std::string>&>(words).field] { return said->get(); });
+                else throw nb::type_error("ViewBuilder.when_empty: words must be text, or a label or field of text");
+             }, nb::arg("words"),
+             "What the list, table, tree, text or log placed just before says, muted, while it has nothing in it: "
+             "what will be there, and what brings it. A label or a field of text instead: what it says at that time. "
+             "One whose filter hides every row says 'Nothing matches' by itself.")
         .def("list", [](ViewBuilder& vb, nb::object h, bool reorderable, bool selectable, bool follow_tail){
                 py_list_dispatch(vb, h, reorderable, selectable, follow_tail);
              },

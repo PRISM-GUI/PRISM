@@ -123,6 +123,7 @@ prism_lib_sources = [
   'ui/layout.cpp',
   'ui/node_family.cpp',
   'ui/nodes.cpp',
+  'ui/when_empty.cpp',
   'ui/cell_graph.cpp',
   'ui/side_bar.cpp',
   'ui/shortcut.cpp',

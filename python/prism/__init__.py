@@ -1933,6 +1933,24 @@ class Model(_ModelBase):
                     setattr(cls, name, descr2)
                     descr2.__set_name__(cls, name)
 
+    def new_field(self, field, name):
+        """A field made while the window runs, when their number depends on what it shows: a check box per file.
+
+        ``self.new_field(prism.checkbox(False), f"keep_{path}")`` gives the handle that a class-level field gives. The same
+        name gives the same handle again, as long as the model lives. ``vb.each`` builds a part for each of a list."""
+        if hasattr(type(self), name):
+            raise ValueError(f"{type(self).__name__}.{name} is there already: a field made at run time needs a name of its own")
+        if (made := self.__dict__.get("_prism_fields", {}).get(name)) is not None:
+            return made
+        field.__set_name__(type(self), name)
+        handle = field._allocate(self)
+        self._give_tooltip(handle, field)
+        return handle
+
+    def _give_tooltip(self, handle, field):
+        if field.tooltip:
+            self._set_tooltip_internal(handle, field.tooltip)  # type: ignore[attr-defined]
+
     def __init__(self, **kwargs):
         super().__init__()
         # register for atexit cleanup before nanobind leak check
@@ -1948,9 +1966,7 @@ class Model(_ModelBase):
         for cls in reversed(type(self).__mro__):
             for name, attr in cls.__dict__.items():
                 if isinstance(attr, _Descriptor):
-                    h = attr._allocate(self)
-                    if attr.tooltip:
-                        self._set_tooltip_internal(h, attr.tooltip)  # type: ignore[attr-defined]
+                    self._give_tooltip(attr._allocate(self), attr)
         # Apply kwargs overrides — each key must name a real descriptor,
         # so a typo'd field name fails loudly instead of silently setting
         # a plain attribute.

@@ -75,12 +75,22 @@ struct SliderAlloc {
 struct PyModel {
     std::vector<std::shared_ptr<SlotBase>> slots;
     std::mutex slots_mutex;
-    std::vector<std::function<void(ViewBuilder&)>> tooltips;   // guarded by slots_mutex
+    // What the fields' widgets say under the pointer, by field; read as widgets are placed, by trees that may outlive this.
+    struct Tooltips {
+        std::mutex mutex;
+        std::unordered_map<const void*, std::string> of;
+        std::string find(const void* field) {
+            std::lock_guard lk(mutex);
+            const auto it = of.find(field);
+            return it == of.end() ? std::string{} : it->second;
+        }
+    };
+    std::shared_ptr<Tooltips> tooltips = std::make_shared<Tooltips>();
 
     void set_tooltip(nb::object handle, std::string text) {
-        auto declare = py_tooltip_for(std::move(handle), std::move(text));
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        if (declare) tooltips.push_back(std::move(declare));
+        const void* field = py_field_of(std::move(handle));
+        std::lock_guard lk(tooltips->mutex);
+        if (field) tooltips->of.insert_or_assign(field, std::move(text));
     }
 
     std::pair<std::shared_ptr<SlotBase>, Field<int>*> add_int_slot(int v) {
@@ -300,10 +310,7 @@ struct PyModel {
     void set_view_callback(nb::object cb) { py_view_cb = std::move(cb); }
 
     void view(ViewBuilder& vb) {
-        {
-            std::lock_guard<std::mutex> lk(slots_mutex);
-            for (auto& declare : tooltips) declare(vb);
-        }
+        vb.tooltips_from(tooltips.get(), [tips = tooltips](const void* field) { return tips->find(field); });
         // Check callback with GIL held — nb::object copy/incref requires GIL.
         {
             nb::gil_scoped_acquire gil;

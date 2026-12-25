@@ -672,6 +672,9 @@ inline void flatten_popup_draws(LayoutNode& node, SceneSnapshot& snap) {
     for (auto& cmd : node.popup_draws.commands) snap.overlay.commands.push_back(std::move(cmd));
 }
 
+// A list's or a table's sentence, when it has no row: `room` is where rows would be.
+void flatten_when_empty(const LayoutNode& node, Rect room, SceneSnapshot& snap);
+
 inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {
     auto vp = node.allocated;
     Height item_h = node.vlist_item_height.raw() > 0 ? node.vlist_item_height : Height{24.f};
@@ -713,6 +716,8 @@ inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<R
     body_clip.clip_push(body_rect.origin, body_rect.extent);
     push_entry(snap, 0, body_rect, std::move(body_clip));
 
+    flatten_when_empty(node, body_rect, snap);
+
     // Flatten visible children with scroll offset only
     // (header offset already applied during layout_arrange)
     DY scroll_dy = node.scroll_offset;
@@ -736,6 +741,8 @@ inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optio
     DrawList clip_dl;
     clip_dl.clip_push(node.allocated.origin, node.allocated.extent);
     push_entry(snap, node.id, node.allocated, std::move(clip_dl), clip);
+
+    flatten_when_empty(node, node.allocated, snap);
 
     // Flatten visible children with scroll offset applied to entire subtree
     DY scroll_dy = node.scroll_offset;

@@ -168,6 +168,9 @@ struct ListRow {
     std::size_t index;
 };
 
+// What a table says when its filter hides every row: "Nothing matches"; "" when it has no row, or shows some.
+std::function<std::string()> nothing_matches(const std::shared_ptr<TableState>& table);
+
 // Each row of `items` drags itself, and takes a row of the same list: dropped on a row's upper
 // half it goes before it, on its lower half after it.
 template <typename T>
@@ -302,6 +305,8 @@ class ViewBuilder {
         return stack_.empty() ? target_ : *stack_.back();
     }
 
+    [[nodiscard]] std::string declared_tooltip(const void* field) const;   // tooltip_for, tooltips_from
+
     // Names a leaf after its enclosing field member (tree_.field_names_, populated by
     // build_node_tree()'s reflection walk) instead of node_leaf<T>'s generic value-type
     // fallback -- e.g. "count" instead of "int". No-op when the address isn't a reflected
@@ -309,9 +314,7 @@ class ViewBuilder {
     // entries recursively) or when this build lacks reflection support.
     template <typename T>
     void apply_field_name([[maybe_unused]] Node& leaf, [[maybe_unused]] T& observable) {
-        if (auto tip = tree_.field_tooltips_.find(static_cast<const void*>(&observable));
-            tip != tree_.field_tooltips_.end())
-            leaf.tooltip = tip->second;
+        if (auto tip = declared_tooltip(&observable); !tip.empty()) leaf.tooltip = std::move(tip);
 #if __cpp_impl_reflection
         auto it = tree_.field_names_.find(static_cast<const void*>(&observable));
         if (it == tree_.field_names_.end()) return;
@@ -603,6 +606,9 @@ public:
     void tooltip_for(Obs& observable, std::string text) {
         tree_.field_tooltips_[static_cast<const void*>(&observable)] = std::move(text);
     }
+    // The same for fields that come while the app runs (bindings): `find` is asked for a field's tooltip, by its
+    // address, each time one is placed. One `find` for each `owner`; it may be called after the owner is gone.
+    void tooltips_from(const void* owner, std::function<std::string(const void* field)> find);
 
     template <typename T>
     LeafHandle widget(Field<T>& field) {
@@ -738,6 +744,11 @@ public:
 public:
     // A right click anywhere in the current container opens this menu at the pointer.
     void context_menu(Field<ContextMenu>& menu) { widget(menu); }
+
+    // What the list, table, tree or text placed just before says, muted, while it has nothing in it: what will be there,
+    // and what brings it. One whose filter hides every row says "Nothing matches" by itself.
+    void when_empty(std::string words);
+    void when_empty(std::function<std::string()> words);   // read each time it is drawn
 
     // A modal dialog, shown when the app sets its `open` (see ui::Dialog): its title, its message
     // (selectable, scrolling when long), the widgets `content` places (a form; none by default)
@@ -1332,6 +1343,7 @@ public:
         state->source = wrap_column_storage(data);
         state->column_count = data.column_count();
         container.table_state = state;
+        container.when_empty = view_builder_detail::nothing_matches(state);
 
         current_parent().children.push_back(std::move(container));
         return TableBuilder{current_parent().children.back(), placed_};
@@ -1354,6 +1366,7 @@ public:
             return view_builder_detail::follow_selected_rows(list, rows);
         };
         container.table_state = state;
+        container.when_empty = view_builder_detail::nothing_matches(state);
 
         view_builder_detail::wire_list_signals(container, list);
 
@@ -1373,6 +1386,7 @@ public:
         state->source = wrap_soa_columns(data);
         state->column_count = state->source.column_count();
         container.table_state = state;
+        container.when_empty = view_builder_detail::nothing_matches(state);
 
         current_parent().children.push_back(std::move(container));
         return TableBuilder{current_parent().children.back(), placed_};

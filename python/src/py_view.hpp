@@ -190,49 +190,45 @@ inline void py_widget_dispatch(ViewBuilder& vb, nb::object h) {
     else if (nb::isinstance<BoundList<prism::ui::TonedText>>(h)) vb.list(*nb::cast<BoundList<prism::ui::TonedText>&>(h).list);
      else throw nb::type_error("ViewBuilder.widget: unsupported handle type");
 }
-// Declares `text` as the tooltip of the widget for handle `h`, wherever the view places it.
+// The field whose widget shows handle `h`, by its address: what its tooltip is kept under. Null: none.
 // Same handle kinds as py_widget_dispatch, minus lists (no single widget to hover).
-inline std::function<void(ViewBuilder&)> py_tooltip_for(nb::object h, std::string text) {
-    auto declare = [&](auto* obs) -> std::function<void(ViewBuilder&)> {
-        if (!obs) return {};
-        return [obs, text = std::move(text)](ViewBuilder& vb) { vb.tooltip_for(*obs, text); };
-    };
-    if (nb::isinstance<BoundField<int>>(h)) return declare(nb::cast<BoundField<int>&>(h).field);
-    if (nb::isinstance<BoundField<double>>(h)) return declare(nb::cast<BoundField<double>&>(h).field);
-    if (nb::isinstance<BoundField<std::string>>(h)) return declare(nb::cast<BoundField<std::string>&>(h).field);
-    if (nb::isinstance<BoundField<bool>>(h)) return declare(nb::cast<BoundField<bool>&>(h).field);
-    if (nb::isinstance<BoundShared<int>>(h)) return declare(nb::cast<BoundShared<int>&>(h).shared);
-    if (nb::isinstance<BoundShared<double>>(h)) return declare(nb::cast<BoundShared<double>&>(h).shared);
-    if (nb::isinstance<BoundShared<std::string>>(h)) return declare(nb::cast<BoundShared<std::string>&>(h).shared);
-    if (nb::isinstance<BoundShared<bool>>(h)) return declare(nb::cast<BoundShared<bool>&>(h).shared);
+inline const void* py_field_of(nb::object h) {
+    if (nb::isinstance<BoundField<int>>(h)) return static_cast<const void*>(nb::cast<BoundField<int>&>(h).field);
+    if (nb::isinstance<BoundField<double>>(h)) return static_cast<const void*>(nb::cast<BoundField<double>&>(h).field);
+    if (nb::isinstance<BoundField<std::string>>(h)) return static_cast<const void*>(nb::cast<BoundField<std::string>&>(h).field);
+    if (nb::isinstance<BoundField<bool>>(h)) return static_cast<const void*>(nb::cast<BoundField<bool>&>(h).field);
+    if (nb::isinstance<BoundShared<int>>(h)) return static_cast<const void*>(nb::cast<BoundShared<int>&>(h).shared);
+    if (nb::isinstance<BoundShared<double>>(h)) return static_cast<const void*>(nb::cast<BoundShared<double>&>(h).shared);
+    if (nb::isinstance<BoundShared<std::string>>(h)) return static_cast<const void*>(nb::cast<BoundShared<std::string>&>(h).shared);
+    if (nb::isinstance<BoundShared<bool>>(h)) return static_cast<const void*>(nb::cast<BoundShared<bool>&>(h).shared);
     if (nb::isinstance<BoundSliderValue>(h)) {
         auto& b = nb::cast<BoundSliderValue&>(h);
-        return b.field_h ? declare(b.field_h) : declare(b.field_v);
+        return b.field_h ? static_cast<const void*>(b.field_h) : static_cast<const void*>(b.field_v);
     }
-    if (nb::isinstance<BoundCheckboxValue>(h)) return declare(nb::cast<BoundCheckboxValue&>(h).field);
-    if (nb::isinstance<BoundRadio>(h)) return declare(nb::cast<BoundRadio&>(h).field);
-    if (nb::isinstance<BoundChoice>(h)) return declare(nb::cast<BoundChoice&>(h).field);
-    if (nb::isinstance<BoundPicture>(h)) return declare(nb::cast<BoundPicture&>(h).field);
-    if (nb::isinstance<BoundLink>(h)) return declare(nb::cast<BoundLink&>(h).field);
-    if (nb::isinstance<BoundCommandLink>(h)) return declare(nb::cast<BoundCommandLink&>(h).field);
-    if (nb::isinstance<BoundColor>(h)) return declare(nb::cast<BoundColor&>(h).field);
-    if (nb::isinstance<BoundDate>(h)) return declare(nb::cast<BoundDate&>(h).field);
-    if (nb::isinstance<BoundTime>(h)) return declare(nb::cast<BoundTime&>(h).field);
-    if (nb::isinstance<BoundExpander>(h)) return declare(nb::cast<BoundExpander&>(h).field);
-    if (nb::isinstance<BoundSpinBoxInt>(h)) return declare(nb::cast<BoundSpinBoxInt&>(h).field);
-    if (nb::isinstance<BoundSpinBoxFloat>(h)) return declare(nb::cast<BoundSpinBoxFloat&>(h).field);
-    if (nb::isinstance<BoundProgress>(h)) return declare(nb::cast<BoundProgress&>(h).field);
-    if (nb::isinstance<BoundButton>(h)) return declare(nb::cast<BoundButton&>(h).field);
-    if (nb::isinstance<BoundComboBox>(h)) return declare(nb::cast<BoundComboBox&>(h).field);
-    if (nb::isinstance<BoundMenu>(h)) return declare(nb::cast<BoundMenu&>(h).field);
-    if (nb::isinstance<BoundLabel>(h)) return declare(nb::cast<BoundLabel&>(h).field);
-    if (nb::isinstance<BoundTextArea>(h)) return declare(nb::cast<BoundTextArea&>(h).field);
-    if (nb::isinstance<BoundTextField>(h)) return declare(nb::cast<BoundTextField&>(h).field);
-    if (nb::isinstance<BoundPassword>(h)) return declare(nb::cast<BoundPassword&>(h).field);
-    if (nb::isinstance<BoundDerived<int>>(h)) return declare(nb::cast<BoundDerived<int>&>(h).derived);
-    if (nb::isinstance<BoundDerived<double>>(h)) return declare(nb::cast<BoundDerived<double>&>(h).derived);
-    if (nb::isinstance<BoundDerived<std::string>>(h)) return declare(nb::cast<BoundDerived<std::string>&>(h).derived);
-    if (nb::isinstance<BoundDerived<bool>>(h)) return declare(nb::cast<BoundDerived<bool>&>(h).derived);
+    if (nb::isinstance<BoundCheckboxValue>(h)) return static_cast<const void*>(nb::cast<BoundCheckboxValue&>(h).field);
+    if (nb::isinstance<BoundRadio>(h)) return static_cast<const void*>(nb::cast<BoundRadio&>(h).field);
+    if (nb::isinstance<BoundChoice>(h)) return static_cast<const void*>(nb::cast<BoundChoice&>(h).field);
+    if (nb::isinstance<BoundPicture>(h)) return static_cast<const void*>(nb::cast<BoundPicture&>(h).field);
+    if (nb::isinstance<BoundLink>(h)) return static_cast<const void*>(nb::cast<BoundLink&>(h).field);
+    if (nb::isinstance<BoundCommandLink>(h)) return static_cast<const void*>(nb::cast<BoundCommandLink&>(h).field);
+    if (nb::isinstance<BoundColor>(h)) return static_cast<const void*>(nb::cast<BoundColor&>(h).field);
+    if (nb::isinstance<BoundDate>(h)) return static_cast<const void*>(nb::cast<BoundDate&>(h).field);
+    if (nb::isinstance<BoundTime>(h)) return static_cast<const void*>(nb::cast<BoundTime&>(h).field);
+    if (nb::isinstance<BoundExpander>(h)) return static_cast<const void*>(nb::cast<BoundExpander&>(h).field);
+    if (nb::isinstance<BoundSpinBoxInt>(h)) return static_cast<const void*>(nb::cast<BoundSpinBoxInt&>(h).field);
+    if (nb::isinstance<BoundSpinBoxFloat>(h)) return static_cast<const void*>(nb::cast<BoundSpinBoxFloat&>(h).field);
+    if (nb::isinstance<BoundProgress>(h)) return static_cast<const void*>(nb::cast<BoundProgress&>(h).field);
+    if (nb::isinstance<BoundButton>(h)) return static_cast<const void*>(nb::cast<BoundButton&>(h).field);
+    if (nb::isinstance<BoundComboBox>(h)) return static_cast<const void*>(nb::cast<BoundComboBox&>(h).field);
+    if (nb::isinstance<BoundMenu>(h)) return static_cast<const void*>(nb::cast<BoundMenu&>(h).field);
+    if (nb::isinstance<BoundLabel>(h)) return static_cast<const void*>(nb::cast<BoundLabel&>(h).field);
+    if (nb::isinstance<BoundTextArea>(h)) return static_cast<const void*>(nb::cast<BoundTextArea&>(h).field);
+    if (nb::isinstance<BoundTextField>(h)) return static_cast<const void*>(nb::cast<BoundTextField&>(h).field);
+    if (nb::isinstance<BoundPassword>(h)) return static_cast<const void*>(nb::cast<BoundPassword&>(h).field);
+    if (nb::isinstance<BoundDerived<int>>(h)) return static_cast<const void*>(nb::cast<BoundDerived<int>&>(h).derived);
+    if (nb::isinstance<BoundDerived<double>>(h)) return static_cast<const void*>(nb::cast<BoundDerived<double>&>(h).derived);
+    if (nb::isinstance<BoundDerived<std::string>>(h)) return static_cast<const void*>(nb::cast<BoundDerived<std::string>&>(h).derived);
+    if (nb::isinstance<BoundDerived<bool>>(h)) return static_cast<const void*>(nb::cast<BoundDerived<bool>&>(h).derived);
     throw nb::type_error("tooltip: this kind of field has no single widget to hover");
 }
 

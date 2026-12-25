@@ -140,7 +140,7 @@ if python3.found()
     # directory (clang, asan, tsan) would test builddir's extension instead of this one.
     test('python_bindings',
       python3,
-      args : ['-m', 'pytest', meson.project_source_root() / 'python/tests/test_prism_python.py', meson.project_source_root() / 'python/tests/test_diagram.py', meson.project_source_root() / 'python/tests/test_terminal.py', meson.project_source_root() / 'python/tests/test_plot_graphs.py', meson.project_source_root() / 'python/tests/test_line_edits.py', meson.project_source_root() / 'python/tests/test_find.py', meson.project_source_root() / 'python/tests/test_log_view.py', meson.project_source_root() / 'python/tests/test_project_templates.py', '-q', '-ra', '--capture=sys', '--import-mode=importlib',
+      args : ['-m', 'pytest', meson.project_source_root() / 'python/tests', '-q', '-ra', '--capture=sys', '--import-mode=importlib',
               '-o', 'pythonpath=' + meson.project_build_root() / 'python'],
       env : python_bindings_env,
       depends : _prism_ext,

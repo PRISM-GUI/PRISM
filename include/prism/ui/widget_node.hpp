@@ -102,6 +102,8 @@ struct WidgetNode {
     std::function<std::string(const WidgetNode&, core::Point)> tooltip_at{};
     std::optional<Framing> frame;           // a Row/Column's look around its content (ui/frame.hpp)
     std::function<void(Framing&)> frame_now;   // see Node::frame_now
+    // What a list, a table or a text says while it has nothing to show (vb.when_empty), read when drawn.
+    std::function<std::string()> when_empty;
     bool focus_on_open = false;           // focused when the popup holding it opens
     // Null: always enabled. Otherwise read live: false greys the widget out and the tree gives
     // it no input, focus, hover or press (see make_disableable).
