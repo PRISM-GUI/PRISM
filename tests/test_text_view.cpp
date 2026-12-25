@@ -1443,7 +1443,7 @@ TEST_CASE("of a file that is one long line, only what is in sight is drawn, and 
         CAPTURE(wrap);
         const CountingHighlighter colours;
         View view{doc, {.family = render::FontRole::Mono, .wrap = wrap, .padding = 0, .highlighter = &colours, .minimap = true}};
-        render::DrawList dl, again, far;
+        render::DrawList dl, again, further;
         view.draw(dl, window, theme);
         CHECK(colours.letters < 1000);
         CHECK(letters_drawn(dl) < 2000);
@@ -1451,9 +1451,9 @@ TEST_CASE("of a file that is one long line, only what is in sight is drawn, and 
         CHECK(colours.letters < 1000);
         if (wrap) view.scroll = core::DY{50'000};
         else view.scroll_sideways(5'000'000.f);
-        view.draw(far, window, theme);
-        CHECK(letters_drawn(far) > 20);
-        CHECK(letters_drawn(far) < 2000);
+        view.draw(further, window, theme);
+        CHECK(letters_drawn(further) > 20);
+        CHECK(letters_drawn(further) < 2000);
     }
 }
 

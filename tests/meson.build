@@ -522,6 +522,9 @@ if prism_syntax_dep.found()
     timeout : 300)
 endif
 
+test('windows_names', find_program('python3'),
+  args : [files('check_windows_names.py'), meson.current_source_dir()])
+
 # crdt::Doc: model fields shared between replicas (doc/design/sync.md).
 if prism_crdt_dep.found()
   test('crdt_doc', executable('test_crdt_doc', files('test_crdt_doc.cpp'),
