@@ -130,3 +130,34 @@ TEST_CASE("set_options leaves no choice when there was none") {
     c.set_options({"b", "a"});
     CHECK_FALSE(c.selected.has_value());
 }
+
+namespace {
+// The width a choice among `options` gets in a row of `row_w`, beside a label.
+struct Row {
+    Field<Choice> choice;
+    Field<Label<>> after{{"after"}};
+    void view(WidgetTree::ViewBuilder& vb) { vb.hstack(choice, after); }
+};
+
+float width_in_row(std::vector<std::string> options, int row_w) {
+    Row m{.choice{{.options = std::move(options), .selected = 0}}};
+    WidgetTree tree{m};
+    const auto snap = tree.build_snapshot(row_w, 60, 1);
+    for (auto& [id, box] : snap->geometry)
+        if (id == tree.leaf_ids()[0]) return box.extent.w.raw();
+    return 0.f;
+}
+}  // namespace
+
+TEST_CASE("a choice asks for the room of its longest option, chosen or not, up to twice the usual width") {
+    const std::string longer(30, 'm');
+    CHECK(width_in_row({"a", "b"}, 1000) == 200.f);
+    const float fits = width_in_row({"a", longer}, 1000);
+    CHECK(fits > 200.f);
+    CHECK(fits < 400.f);
+    CHECK(width_in_row({"a", std::string(300, 'm')}, 1000) == 400.f);
+}
+
+TEST_CASE("in a row too narrow for it, a choice is cut and leaves its neighbour in the window") {
+    CHECK(width_in_row({"a", std::string(300, 'm')}, 260) < 250.f);
+}

@@ -3,6 +3,9 @@
 Four widgets pick one option among several. Which one depends on where the options come from,
 and on whether they should all be visible.
 
+A dropdown asks for the width of its longest option, from 200 to 400. In a row too narrow for it, it
+shrinks and the option ends in an ellipsis; its open list is as wide as they need, within the window.
+
 | Options | All visible | In a dropdown |
 |---|---|---|
 | an `enum` | `ui::Radio<E>` | the enum itself, or `ui::Dropdown<E>` |

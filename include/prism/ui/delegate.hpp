@@ -1247,6 +1247,8 @@ struct Widget<T> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::ComboBox;
 
+    static float intrinsic_width(const Field<T>& f, const WidgetNode& n);   // its longest option's, within limits
+    static GivesWay gives_way(const Field<T>&) { return GivesWay::Cut; }
     static void record(DrawList& dl, const Field<T>& field, WidgetNode& node);
     static void handle_input(Field<T>& field, const InputEvent& ev, WidgetNode& node);
 };
@@ -1256,6 +1258,8 @@ struct Widget<Dropdown<T>> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::ComboBox;
 
+    static float intrinsic_width(const Field<Dropdown<T>>& f, const WidgetNode& n);   // its longest option's, within limits
+    static GivesWay gives_way(const Field<Dropdown<T>>&) { return GivesWay::Cut; }
     static void record(DrawList& dl, const Field<Dropdown<T>>& field, WidgetNode& node);
     static void handle_input(Field<Dropdown<T>>& field, const InputEvent& ev, WidgetNode& node);
 };
@@ -1265,6 +1269,8 @@ struct Widget<Choice> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::ComboBox;
     static void describe(const Field<Choice>& f, AccessInfo& a);
+    static float intrinsic_width(const Field<Choice>& f, const WidgetNode& n);   // its longest option's, within limits
+    static GivesWay gives_way(const Field<Choice>&) { return GivesWay::Cut; }
     static void record(DrawList& dl, const Field<Choice>& field, WidgetNode& node);
     static void handle_input(Field<Choice>& field, const InputEvent& ev, WidgetNode& node);
 };

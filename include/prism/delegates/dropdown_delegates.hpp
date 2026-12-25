@@ -26,6 +26,9 @@ constexpr Height dd_option_h{28.f};
 void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resolver, size_t highlighted,
                       const Theme& t);
 
+// The width that shows the longest option whole: at least a field's usual one, at most twice it.
+float dropdown_width(const WidgetNode& node, const DropdownLabelResolver& resolver);
+
 void dropdown_record(DrawList& dl, WidgetNode& node,
                      const std::string& current_label,
                      const DropdownLabelResolver& resolver);
@@ -37,6 +40,12 @@ bool dropdown_handle_input(const InputEvent& ev, WidgetNode& node,
 } // namespace dropdown_detail
 
 // --- Widget<ScopedEnum T> method bodies ---
+
+template <ScopedEnum T>
+    requires (!TextEditable<T>)
+float Widget<T>::intrinsic_width(const Field<T>&, const WidgetNode& node) {
+    return dropdown_detail::dropdown_width(node, {[](size_t i) { return std::string(enum_label<T>(i)); }, enum_count<T>()});
+}
 
 template <ScopedEnum T>
     requires (!TextEditable<T>)
@@ -61,20 +70,24 @@ void Widget<T>::handle_input(Field<T>& field, const InputEvent& ev, WidgetNode& 
 
 // --- Widget<Dropdown<T>> method bodies ---
 
+namespace dropdown_detail {
+template <ScopedEnum T>
+DropdownLabelResolver labels_of(const Dropdown<T>& dd) {
+    return {.label_at = [&dd](size_t i) -> std::string { return dd.labels.empty() ? enum_label<T>(i) : dd.labels[i]; },
+            .count = enum_count<T>()};
+}
+} // namespace dropdown_detail
+
+template <ScopedEnum T>
+float Widget<Dropdown<T>>::intrinsic_width(const Field<Dropdown<T>>& field, const WidgetNode& node) {
+    return dropdown_detail::dropdown_width(node, dropdown_detail::labels_of(field.get()));
+}
+
 template <ScopedEnum T>
 void Widget<Dropdown<T>>::record(DrawList& dl, const Field<Dropdown<T>>& field,
                                     WidgetNode& node) {
-    auto& dd = field.get();
-    size_t idx = enum_index(dd.value);
-    bool has_custom = !dd.labels.empty();
-    std::string label = has_custom ? dd.labels[idx] : enum_label<T>(idx);
-    dropdown_detail::DropdownLabelResolver resolver{
-        .label_at = [&dd, has_custom](size_t i) -> std::string {
-            return has_custom ? dd.labels[i] : enum_label<T>(i);
-        },
-        .count = enum_count<T>()
-    };
-    dropdown_detail::dropdown_record(dl, node, label, resolver);
+    const auto resolver = dropdown_detail::labels_of(field.get());
+    dropdown_detail::dropdown_record(dl, node, resolver.label_at(enum_index(field.get().value)), resolver);
 }
 
 template <ScopedEnum T>

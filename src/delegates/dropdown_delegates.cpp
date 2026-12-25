@@ -39,6 +39,14 @@ void draw_option_list(DrawList& dl, Rect box, const DropdownLabelResolver& resol
     }
 }
 
+float dropdown_width(const WidgetNode& node, const DropdownLabelResolver& resolver) {
+    const float least = delegate_detail::default_widget_w.raw(), most = 2.f * least;
+    float w = least;
+    for (size_t i = 0; i < resolver.count && w < most; ++i)
+        w = std::max(w, text_width(node_theme(node).measurer, resolver.label_at(i), dd_font_size) + dd_padding.raw() + arrow_room);
+    return std::min(w, most);
+}
+
 void dropdown_record(DrawList& dl, WidgetNode& node,
                      const std::string& current_label,
                      const DropdownLabelResolver& resolver) {
@@ -138,14 +146,20 @@ bool dropdown_handle_input(const InputEvent& ev, WidgetNode& node,
 
 // --- Widget<Choice> method bodies ---
 
+namespace {
+dropdown_detail::DropdownLabelResolver options_of(const Choice& c) {
+    return {.label_at = [&c](size_t i) { return c.options[i]; }, .count = c.options.size()};
+}
+} // namespace
+
+float Widget<Choice>::intrinsic_width(const Field<Choice>& field, const WidgetNode& node) {
+    return dropdown_detail::dropdown_width(node, options_of(field.get()));
+}
+
 void Widget<Choice>::record(DrawList& dl, const Field<Choice>& field, WidgetNode& node) {
     const auto& c = field.get();
     auto* chosen = c.chosen();
-    dropdown_detail::DropdownLabelResolver resolver{
-        .label_at = [&c](size_t i) { return c.options[i]; },
-        .count = c.options.size()
-    };
-    dropdown_detail::dropdown_record(dl, node, chosen ? *chosen : c.placeholder, resolver);
+    dropdown_detail::dropdown_record(dl, node, chosen ? *chosen : c.placeholder, options_of(c));
 }
 
 void Widget<Choice>::handle_input(Field<Choice>& field, const InputEvent& ev, WidgetNode& node) {
