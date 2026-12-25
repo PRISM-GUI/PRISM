@@ -50,7 +50,10 @@ inline std::string text_of(nb::handle h, std::string_view what) {
 
 inline std::vector<std::string> texts_of(nb::handle h, std::string_view what) {
     std::vector<std::string> out;
-    for (const nb::object& item : items_of(h, what)) out.push_back(text_of(item, fmt::format("{}[{}]", what, out.size())));
+    for (const nb::object& item : items_of(h, what)) {
+        if (!nb::isinstance<nb::str>(item)) raise_type(fmt::format("{}[{}] must be a str", what, out.size()));
+        out.push_back(nb::cast<std::string>(item));
+    }
     return out;
 }
 

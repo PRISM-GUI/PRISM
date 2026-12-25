@@ -133,6 +133,23 @@ inline void set_histogram(const PlotOps& h, nb::object samples, std::optional<st
     });
 }
 
+inline void set_waves(const PlotOps& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height) {
+    h.post([data = waves_of(waves, end), style = wave_style_of(tick), rows = row_height_of(row_height)](PyPlot& p) {
+        p.show(PyPlot::Graph::Waves, true, [&](PyPlot& plot) {
+            plot.lane_height = rows;
+            plot.show_waves(data, style);
+        });
+    });
+}
+
+inline void set_x_range(const PlotOps& h, nb::handle range) {
+    const auto ends = range_of(range);
+    h.post([ends](PyPlot& p) {
+        if (ends) p.set_visible_x(ends->first, ends->second);
+        else p.fit_x();
+    });
+}
+
 inline void clear_graph(const PlotOps& h) {
     h.post([](PyPlot& p) { p.show(PyPlot::Graph::None, true, [](PyPlot&) {}); });
 }
@@ -149,6 +166,14 @@ nb::object observe_plot(nb::object self, const PlotOps& h, Hub PyPlot::* hub, nb
 inline nb::object observe_point_click(nb::object self, const PlotOps& h, nb::callable cb) {
     if (!h.plot) raise_value("this handle is not bound to a Model");
     auto connection = h.plot->point_clicked.connect(WeakCallback(cb));
+    connection.keep_alive(h.owner);
+    return keep_connection(self, std::move(connection), cb);
+}
+
+inline nb::object observe_cursors(nb::object self, const PlotOps& h, nb::callable cb) {
+    if (!h.plot) raise_value("this handle is not bound to a Model");
+    auto connection = h.plot->cursors.on_change().connect(
+        [call = WeakCallback(cb)](const prism::plot::PlotCursors& c) { call(c.first, c.second); });
     connection.keep_alive(h.owner);
     return keep_connection(self, std::move(connection), cb);
 }
@@ -192,6 +217,39 @@ void bind_axes(nb::class_<H>& c) {
              set_labels(h, std::move(x), std::move(y));
          }, nb::kw_only(), nb::arg("x") = nb::none(), nb::arg("y") = nb::none(),
          "Set axis labels; None leaves the axis unchanged.")
+        .def_prop_rw("x_range", [](const H& h) {
+             return h.template read<std::pair<double, double>>([](PyPlot& p) {
+                 const auto shown = p.visible_x();
+                 return std::pair{shown.min, shown.max};
+             });
+         }, [](const H& h, nb::object range) { set_x_range(h, range); }, nb::for_setter(nb::arg("range").none()),
+             "(low, high): what the x axis shows, the user's zoom included (dispatched read). Set it to zoom there; "
+             "None shows the whole width and follows the data again.")
+        .def("observe_x_range", [](nb::object self, nb::callable cb) {
+             return observe_plot(self, nb::cast<const H&>(self), &PyPlot::x_shown, cb);
+         }, nb::arg("callback"),
+             "callback(low, high) when the user or the app zooms or moves along x. Not when new data stretches the "
+             "axis. The thread and lifetime of observe_click().")
+        .def_prop_rw("cursors", [](const H& h) {
+             using Pair = std::pair<std::optional<double>, std::optional<double>>;
+             return h.template read<Pair>([](PyPlot& p) { return Pair{p.cursors.get().first, p.cursors.get().second}; });
+         }, [](const H& h, nb::object cursors) {
+             h.post([cursors = cursors_of(cursors)](PyPlot& p) { p.cursors.set(cursors); });
+         }, nb::for_setter(nb::arg("cursors").none()),
+             "(first, second): two x marked by a line across the plot, None for one that is not there; the time "
+             "between them is said under the first. Set a number, a pair or None. On waves a click puts the first, "
+             "Shift and a click the second.")
+        .def("observe_cursors", [](nb::object self, nb::callable cb) {
+             return observe_cursors(self, nb::cast<const H&>(self), cb);
+         }, nb::arg("callback"),
+             "callback(first, second) when a cursor is put, moved or taken away. The thread and lifetime of observe_click().")
+        .def_prop_rw("picked_row", [](const H& h) {
+             return h.template read<std::optional<std::size_t>>([](PyPlot& p) { return p.picked_lane.get(); });
+         }, [](const H& h, std::optional<std::size_t> row) {
+             h.post([row](PyPlot& p) { p.picked_lane.set(row); });
+         }, nb::for_setter(nb::arg("row").none()),
+             "The row of set_waves(), set_spans() or set_timeline() lit from side to side, or None. A click on waves "
+             "picks one, and Left and Right then go from one of its changes to the next.")
         .def("reset_view", [](const H& h) { h.post([](PyPlot& p) { p.reset_view(); }); },
              "Zoom back to the whole of what is shown.")
         .def_prop_rw("x_label", [](const H& h) { return h.template read<std::string>([](const PyPlot& p) { return p.x_label.get(); }); },
@@ -256,12 +314,21 @@ void bind_graphs(nb::class_<H>& c) {
          "from the smallest to the largest, in a number of bins that suits them. NaN and samples "
          "outside are left out. unit is the samples'. Replaces the graph shown before. A click gives a "
          "BarHit, whose start and end are the interval.")
+        .def("set_waves", [](const H& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height) {
+             set_waves(h, waves, end, tick, row_height);
+         }, nb::arg("waves"), nb::kw_only(), nb::arg("end") = nb::none(), nb::arg("tick") = nb::none(), nb::arg("row_height") = 20.0,
+         "Show digital signals, one a row: waves is a list of (name, times, values), where the signal became "
+         "values[i] at times[i]. values is one text for a bit, a letter a change ('01x1'; z floats, any other letter "
+         "than 0, 1, l and h is unknown), or a list of texts for a bus, written as they are (an x among the digits is "
+         "unknown). The last values hold until end. tick is how many seconds a unit of time lasts when the times "
+         "count something (1e-12: picoseconds); clicks then fall on whole times. None: times are seconds. "
+         "The values at the first cursor are beside the names. Replaces the graph shown before. A click gives a WaveHit.")
         .def("clear_graph", [](const H& h) { clear_graph(h); },
              "Remove what the last set_...() showed; the series stay.")
         .def("observe_click", [](nb::object self, nb::callable cb) {
              return observe_plot(self, nb::cast<const H&>(self), &PyPlot::clicked, cb);
          }, nb::arg("callback"),
-             "callback(hit) on a click on the graph shown: a SpanHit, IntervalHit, FrameHit, CellHit or BarHit, "
+             "callback(hit) on a click on the graph shown: a SpanHit, IntervalHit, FrameHit, CellHit, BarHit or WaveHit, "
              "as the set_...() that showed it says. Not on a block of spans too small to tell apart: "
              "zoom in first. On the logic thread; lives as long as this handle (or its Model) does.")
         .def("observe_hover", [](nb::object self, nb::callable cb) {
@@ -305,6 +372,14 @@ inline void bind_plot_hits(nb::module_& m) {
         .def_ro("x", &CellHit::x, "(start, end) on the x axis.")
         .def_ro("y", &CellHit::y, "(start, end) on the y axis.")
         .def("__repr__", [](const CellHit& h) { return fmt::format("CellHit(row={}, column={}, value={})", h.row, h.column, h.value); });
+    nb::class_<WaveHit>(m, "WaveHit", "A signal of BoundPlot.set_waves() under the pointer.")
+        .def_ro("index", &WaveHit::index, "Its index in the list given.")
+        .def_ro("name", &WaveHit::name)
+        .def_ro("value", &WaveHit::value, "Its value there.")
+        .def_ro("time", &WaveHit::time, "The time pointed at: that of a change next to the pointer, if there is one.")
+        .def_ro("start", &WaveHit::start, "Since when it has that value.")
+        .def_ro("end", &WaveHit::end, "Until when.")
+        .def("__repr__", [](const WaveHit& h) { return fmt::format("WaveHit(index={}, name='{}', value='{}', time={})", h.index, h.name, h.value, h.time); });
     nb::class_<BarHit>(m, "BarHit", "A bar of BoundPlot.set_bars() or set_histogram() under the pointer.")
         .def_ro("index", &BarHit::index, "Its index in the lists given, or among the histogram's bars.")
         .def_ro("name", &BarHit::name, "The name given; a histogram's bar has its interval, as text.")

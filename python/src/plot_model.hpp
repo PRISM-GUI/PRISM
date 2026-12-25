@@ -47,21 +47,34 @@ struct BarHit {
     bool operator==(const BarHit&) const = default;
 };
 
-using PlotHit = std::variant<SpanHit, IntervalHit, FrameHit, CellHit, BarHit>;
+struct WaveHit {
+    std::size_t index = 0;
+    std::string name, value;
+    double time = 0.0;
+    double start = 0.0, end = 0.0;
+    bool operator==(const WaveHit&) const = default;
+};
+
+using PlotHit = std::variant<SpanHit, IntervalHit, FrameHit, CellHit, BarHit, WaveHit>;
 
 struct PyPlot : prism::plot::PlotModel {
-    enum class Graph { None, Spans, Timeline, Flame, Grid, Bars, BarRows, Histogram };
+    enum class Graph { None, Spans, Timeline, Flame, Grid, Bars, BarRows, Histogram, Waves };
 
     SenderHub<PlotHit> clicked;
     SenderHub<std::optional<PlotHit>> hovering;
+    SenderHub<double, double> x_shown;
 
     PyPlot() {
         on_span_click = [this](const prism::plot::SpanHit& h) { emit_click(translated(h)); };
         on_cell_click = [this](const prism::plot::CellHit& h) { emit_click(translated(h)); };
         on_bar_click = [this](const prism::plot::BarHit& h) { emit_click(translated(h)); };
+        on_wave_click = [this](const prism::plot::WaveHit& h) { emit_click(translated(h)); };
         watching_.push_back(hovered.on_change().connect([this](const auto&) { emit_hover(); }));
         watching_.push_back(hovered_cell.on_change().connect([this](const auto&) { emit_hover(); }));
         watching_.push_back(hovered_bar.on_change().connect([this](const auto&) { emit_hover(); }));
+        watching_.push_back(hovered_wave.on_change().connect([this](const auto&) { emit_hover(); }));
+        watching_.push_back(x_range.on_change().connect([this](const auto&) { emit_x_shown(); }));
+        watching_.push_back(view.on_change().connect([this](const auto&) { emit_x_shown(); }));
     }
 
     // Takes the graph shown away and lets `add` put its own. The user's zoom stays when the same
@@ -72,6 +85,7 @@ struct PyPlot : prism::plot::PlotModel {
         lane_labels.set({});
         lane_order = prism::plot::LaneOrder::TopDown;
         lane_numbers = true;
+        x_tick_format = {};
         track_names_.clear();
         shows_ = graph;
         add(*this);
@@ -87,6 +101,14 @@ struct PyPlot : prism::plot::PlotModel {
     void show_flame(prism::plot::flame::FlameData data, prism::plot::SpanStyle style) {
         flame_total_ = data.total;
         add_flame_graph(std::move(data), std::move(style));
+    }
+
+    void show_waves(prism::plot::WaveData data, prism::plot::WaveStyle style) {
+        const auto picked = picked_lane.get();
+        const std::size_t rows = data.size();
+        add_waves(std::move(data), style);
+        if (picked && *picked < rows) picked_lane.set(picked);
+        x_tick_format = [tick = style.tick](double time) { return prism::plot::wave_time_text(time, tick); };
     }
 
   private:
@@ -107,10 +129,14 @@ struct PyPlot : prism::plot::PlotModel {
     std::optional<PlotHit> translated(const prism::plot::BarHit& h) const {
         return BarHit{h.index, h.name, h.value, h.start, h.end};
     }
+    std::optional<PlotHit> translated(const prism::plot::WaveHit& h) const {
+        return WaveHit{h.index, h.name, h.value, h.time, h.start, h.end};
+    }
     std::optional<PlotHit> under_pointer() const {
         if (const auto& h = hovered.get()) return translated(*h);
         if (const auto& h = hovered_cell.get()) return translated(*h);
         if (const auto& h = hovered_bar.get()) return translated(*h);
+        if (const auto& h = hovered_wave.get()) return translated(*h);
         return std::nullopt;
     }
     void emit_click(const std::optional<PlotHit>& hit) {
@@ -124,6 +150,15 @@ struct PyPlot : prism::plot::PlotModel {
         hovering.emit(std::move(now));
     }
 
+    void emit_x_shown() {
+        const auto shown = visible_x();
+        const std::pair now{shown.min, shown.max};
+        if (now == told_x_) return;
+        told_x_ = now;
+        x_shown.emit(shown.min, shown.max);
+    }
+
+    std::pair<double, double> told_x_{};
     Graph shows_ = Graph::None;
     std::vector<std::string> track_names_;
     double flame_total_ = 0.0;

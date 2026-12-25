@@ -254,6 +254,8 @@ struct LaneAxis {
     std::size_t count = 0;                  // lanes there are: numbers stop there (the window can show more)
     float row_px = 0.f;                     // fixed lane height in px; 0: lanes stretch to the plot's height
     bool zoom_rows = false;                 // the y zoom (ViewTransform::scale_y) scales row_px
+    std::span<const std::string> values{};  // a second column beside the names, one a lane
+    Width values_width{};                   // its room, counted in `widest`; 0: no such column
 };
 // The height of a lane row at the view's y zoom.
 inline float lane_row_px(const LaneAxis& lanes, double scale_y)
@@ -277,6 +279,10 @@ constexpr Width lane_label_max_width{160.f};
 
 // The text of the y tick at `tick` (a lane's middle, in data y).
 std::string lane_tick_text(const LaneAxis& lanes, double tick);
+// The value beside it; empty when the lane has none.
+std::string lane_value_text(const LaneAxis& lanes, double tick);
+constexpr float lane_value_gap = 8.f;      // between a lane's name and its value
+constexpr Width lane_value_max_width{100.f};
 // The middles of the lanes `y` shows (data y), every n-th lane when lanes are thinner than a label.
 TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order);
 
@@ -374,8 +380,6 @@ struct TickArrays {
 
 // Up to 6 x ticks, fewer when the plot is too narrow for their labels side by side (the
 // range's ends stand in for the widest label, with about two characters between labels).
-// simplify: ignores a custom x tick format (time axes); measure the formatted labels if those
-// overlap on narrow plots.
 inline int x_tick_target(const PlotMapping& map, const TextMeasurer* m)
 {
     const float widest = std::max(text_width(m, y_tick_text(map.x_range.min), tick_font_size),
@@ -383,6 +387,9 @@ inline int x_tick_target(const PlotMapping& map, const TextMeasurer* m)
     const float per_label = widest + 2.f * tick_font_size;
     return std::clamp(static_cast<int>(map.plot_area.extent.w.raw() / per_label), 2, 6);
 }
+
+// The same for labels an app's format writes: as many ticks, from 6 down, as have room for them all.
+TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const std::function<std::string(double)>& format);
 
 // The lane ticks of a lane axis, without those past its last lane (a fixed-row window shows blank beyond).
 inline TickList lane_ticks_below(const AxisRange& y, Height plot_height, const TextMeasurer* m, const LaneAxis& lanes)
@@ -394,9 +401,12 @@ inline TickList lane_ticks_below(const AxisRange& y, Height plot_height, const T
 }
 
 inline TickArrays compute_ticks(const PlotMapping& map, const TextMeasurer* m = nullptr,
-                                const LaneAxis* lanes = nullptr, bool names_on_x = false)
+                                const LaneAxis* lanes = nullptr, bool names_on_x = false,
+                                const std::function<std::string(double)>& x_format = {})
 {
-    TickList x = names_on_x ? TickList{} : nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
+    TickList x = names_on_x ? TickList{}
+                 : x_format ? formatted_x_ticks(map, m, x_format)
+                            : nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
     if (lanes && lanes_unlabelled(*lanes)) return {x, {}, lanes};
     if (lanes) return {x, lane_ticks_below(map.y_range, map.plot_area.extent.h, m, *lanes), lanes};
     return {x, y_ticks_for(map.y_range)};
@@ -449,9 +459,13 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
                 Point{map.left(), y}, t.border, 1.f);
         auto label = y_tick_label(ty, ticks.lanes);
         Width label_w = label_width(label);
+        const float values_w = ticks.lanes ? ticks.lanes->values_width.raw() : 0.f;
         dl.text(std::move(label),
-                Point{map.left() - DX{tick_gap + label_w.raw()}, y - DY{6.f}},
+                Point{map.left() - DX{tick_gap + values_w + label_w.raw()}, y - DY{6.f}},
                 tick_font_size, t.text_muted);
+        if (values_w > 0.f)
+            dl.text(lane_value_text(*ticks.lanes, ty), Point{map.left() - DX{tick_gap + values_w - lane_value_gap}, y - DY{6.f}},
+                    tick_font_size, t.text);
     }
 }
 

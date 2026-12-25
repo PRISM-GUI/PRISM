@@ -207,8 +207,21 @@ struct BarHit {
     bool operator==(const BarHit&) const = default;
 };
 
+// What a hit test on waves (plot_waves.hpp) found: the row, its value there and how long it holds. `time` is
+// the time meant: that of a change next to the pointer, else the pointer's.
+struct WaveHit {
+    std::size_t kind = 0;
+    std::size_t index = 0;
+    std::string name;
+    std::string value;
+    double time = 0.0;
+    double start = 0.0, end = 0.0;
+    double pointer_x = 0.0, pointer_y = 0.0;   // as in CellHit
+    bool operator==(const WaveHit&) const = default;
+};
+
 // What any graph kind's hit test returns; a plot routes each alternative to its own field.
-using KindHit = std::variant<SpanHit, CellHit, BarHit>;
+using KindHit = std::variant<SpanHit, CellHit, BarHit, WaveHit>;
 
 // Buffers a kind reuses from frame to frame, one per kind in a plot (the span kinds' `Cache`).
 struct KindDrawCache {

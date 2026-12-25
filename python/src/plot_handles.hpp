@@ -15,7 +15,7 @@ struct PlotOps {
         if (plot) list_op_dispatch(owner, [p = plot, change = std::move(change)] { change(*p); });
     }
     template <typename T>
-    T read(std::function<T(const PyPlot&)> reader) const {
+    T read(std::function<T(PyPlot&)> reader) const {
         return plot ? dispatch_sync_read<T>([p = plot, &reader] { return reader(*p); }) : T{};
     }
 };

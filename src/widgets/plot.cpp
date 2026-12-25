@@ -172,6 +172,8 @@ void KindLayer::forget_builder_state()
     if (x_names_from_bars_) x_names.set({});
     if (scroll_from_bars_) wheel_scrolls_rows = false;
     if (numbers_off_by_flame_) lane_numbers = true;
+    if (waves_) picked_lane.set(std::nullopt);
+    waves_.reset();
     lane_labels_from_builder_ = x_names_from_bars_ = scroll_from_bars_ = numbers_off_by_flame_ = false;
 }
 
@@ -180,12 +182,56 @@ void KindLayer::forget_hover()
     hovered.set(std::nullopt);
     hovered_cell.set(std::nullopt);
     hovered_bar.set(std::nullopt);
+    hovered_wave.set(std::nullopt);
 }
 
 void KindLayer::forget_pointer_state()
 {
     forget_hover();
     selected.set(std::nullopt);
+}
+
+std::size_t KindLayer::add_waves(WaveData data, WaveStyle style)
+{
+    std::vector<std::string> names;
+    names.reserve(data.size());
+    for (std::size_t i = 0; i < data.size(); ++i) names.push_back(data.name(i));
+    lane_labels.set(std::move(names));
+    lane_labels_from_builder_ = true;
+    waves_ = WaveKind{std::make_shared<const WaveData>(std::move(data)), style};
+    wave_values_.valid = false;
+    return add_kind(GraphKind{*waves_});
+}
+
+void KindLayer::update_wave_values(const TextMeasurer* m)
+{
+    const auto time = cursors.get().first;
+    if (wave_values_.valid && wave_values_.measurer == m && wave_values_.time == time) return;
+    const WaveData& data = *waves_->data;
+    std::vector<std::string> texts;
+    for (std::size_t i = 0; time && i < data.size(); ++i)
+        texts.push_back(fit_label(m, data.value_at(i, *time), lane_value_max_width, tick_font_size));
+    const float widest = std::min(text_width(m, data.longest_value(), tick_font_size), lane_value_max_width.raw());
+    wave_values_ = {std::move(texts), Width{widest + lane_value_gap}, time, m, true};
+}
+
+void KindLayer::put_cursor(const PlotMapping& map, Point p, bool second)
+{
+    PlotCursors now = cursors.get();
+    (second ? now.second : now.first) = waves_->time_at(map, p);
+    cursors.set(now);
+}
+
+void KindLayer::step_cursor(bool forward)
+{
+    const auto lane = picked_lane.get();
+    if (!lane || *lane >= waves_->data->size()) return;
+    PlotCursors now = cursors.get();
+    const double here = now.first.value_or(forward ? waves_->data->start() - 1.0 : waves_->data->end());
+    const auto there = forward ? waves_->data->next_change(*lane, here) : waves_->data->previous_change(*lane, here);
+    if (!there) return;
+    now.first = there;
+    cursors.set(now);
 }
 
 std::size_t KindLayer::kinds_lane_count() const
@@ -199,8 +245,16 @@ std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
     if (!any_lanes(kinds_)) return std::nullopt;
     lane_cut_.update(lane_labels.get(), m, lane_label_max_width);
     const bool zoom_rows = zoom_axes == ZoomAxes::Both;
-    if (!lane_cut_.names.empty())
-        return LaneAxis{lane_cut_.names, lane_order, lane_cut_.widest, true, kinds_lane_count(), lane_height, zoom_rows};
+    if (!lane_cut_.names.empty()) {
+        LaneAxis axis{lane_cut_.names, lane_order, lane_cut_.widest, true, kinds_lane_count(), lane_height, zoom_rows};
+        if (waves_) {
+            update_wave_values(m);
+            axis.values = wave_values_.texts;
+            axis.values_width = wave_values_.widest;
+            axis.widest = axis.widest + axis.values_width;
+        }
+        return axis;
+    }
     const std::size_t lanes = kinds_lane_count();
     const std::string highest = fmt::format("{}", lanes > 0 ? lanes - 1 : 0);
     const Width widest = lane_numbers ? Width{text_width(m, highest, tick_font_size)} : Width{0.f};
@@ -255,6 +309,11 @@ bool KindLayer::locks_y(bool has_series) const
 
 void KindLayer::draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t)
 {
+    if (const auto lane = picked_lane.get(); lane && *lane < kinds_lane_count()) {
+        const LaneRows rows = lane_rows(map, static_cast<int>(*lane));
+        dl.filled_rect(Rect{Point{map.left(), rows.top}, Size{map.plot_area.extent.w, rows.height()}},
+                       Color::rgba(t.text.r, t.text.g, t.text.b, 22));
+    }
     for (std::size_t k = 0; k < kinds_.size(); ++k) kinds_[k].draw(dl, map, t, extras_[k].cache);
 }
 
@@ -297,6 +356,54 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
         const Rect at{map.to_pixel(b->pointer_x, b->pointer_y), Size{Width{0.f}, Height{0.f}}};
         draw_tooltip(dl, map, kinds_[b->kind].describe(*b), at, at.origin.x, t);
     }
+    if (const auto& w = hovered_wave.get(); pointer_here && w && w->kind < kinds_.size()) {
+        const Rect at{map.to_pixel(w->pointer_x, w->pointer_y), Size{Width{0.f}, Height{0.f}}};
+        draw_tooltip(dl, map, kinds_[w->kind].describe(*w), at, at.origin.x, t);
+    }
+}
+
+namespace {
+
+Color second_cursor_color(const Theme& t) { return t.text_muted; }
+
+void draw_cursor_line(DrawList& dl, const PlotMapping& map, double x, Color c)
+{
+    if (x < map.x_range.min || x > map.x_range.max) return;
+    const X at = map.to_pixel(x, 0.0).x;
+    dl.line(Point{at, map.top()}, Point{at, map.bottom()}, c, 1.5f);
+}
+
+// `text` on a chip over the x axis, centred on x but inside the plot's width.
+void draw_cursor_time(DrawList& dl, const PlotMapping& map, double x, std::string text, Color c, const Theme& t)
+{
+    if (x < map.x_range.min || x > map.x_range.max) return;
+    const Size box{Width{text_width(t.measurer, text, tick_font_size) + 2.f * tooltip_pad},
+                   Height{line_height(t.measurer, tick_font_size) + 2.f}};
+    const X middle = map.to_pixel(x, 0.0).x - DX{box.w.raw() / 2.f};
+    const Point at{std::max(map.left(), std::min(middle, map.right() - DX{box.w.raw()})), map.bottom() + DY{tick_gap - 1.f}};
+    dl.filled_rect(Rect{at, box}, c);
+    dl.text(std::move(text), Point{at.x + DX{tooltip_pad}, at.y + DY{1.f}}, tick_font_size, text_color_on(c));
+}
+
+}   // namespace
+
+void KindLayer::draw_cursor_lines(DrawList& dl, const PlotMapping& map, const Theme& t) const
+{
+    const PlotCursors c = cursors.get();
+    if (c.second) draw_cursor_line(dl, map, *c.second, second_cursor_color(t));
+    if (c.first) draw_cursor_line(dl, map, *c.first, t.primary);
+}
+
+// simplify: two cursors nearer than their times are wide: the first one's covers the second one's.
+// Upgrade: put them side by side.
+void KindLayer::draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format) const
+{
+    const auto text = [&](double x) { return x_tick_format ? x_tick_format(x) : fmt::format("{:.9g}", x); };
+    const PlotCursors c = cursors.get();
+    if (c.second) draw_cursor_time(dl, map, *c.second, text(*c.second), second_cursor_color(t), t);
+    if (!c.first) return;
+    const std::string apart = c.second ? "  Δ " + text(std::abs(*c.first - *c.second)) : std::string{};
+    draw_cursor_time(dl, map, *c.first, text(*c.first) + apart, t.primary, t);
 }
 
 void KindLayer::set_point_tips(PointTips tips)
@@ -350,12 +457,19 @@ std::optional<KindHit> KindLayer::route_kind_input(const InputEvent& ev, const P
         hovered.set(alternative_of<SpanHit>(h));
         hovered_cell.set(alternative_of<CellHit>(h));
         hovered_bar.set(alternative_of<BarHit>(h));
+        hovered_wave.set(alternative_of<WaveHit>(h));
         return std::nullopt;
     }
+    if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_ && (key->key == keys::left || key->key == keys::right))
+        step_cursor(key->key == keys::right);
     const auto at = clicked_at(ev, map, press_was_here, press_at);
     if (!at) return std::nullopt;
     const auto h = hit(map, *at);
     selected.set(alternative_of<SpanHit>(h));
+    if (waves_) {
+        put_cursor(map, *at, (std::get<MouseButton>(ev).mods & mods::shift) != 0);
+        if (const auto wave = alternative_of<WaveHit>(h)) picked_lane.set(wave->index);
+    }
     return h;
 }
 
@@ -368,6 +482,8 @@ void KindLayer::emit_kind_click(const KindHit& h) const
         if (const auto hook = on_cell_click) hook(*cell);
     if (const auto* bar = std::get_if<BarHit>(&h))
         if (const auto hook = on_bar_click) hook(*bar);
+    if (const auto* wave = std::get_if<WaveHit>(&h))
+        if (const auto hook = on_wave_click) hook(*wave);
 }
 
 std::optional<AxisRange> KindLayer::click_zoom(const KindHit& h, const PlotMapping& map, double click_x) const

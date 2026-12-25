@@ -2,7 +2,7 @@
 
 A plot draws line series against two axes, and lets the user zoom and pan. It also draws
 [spans](#spans), [timelines](#timeline), [flame graphs](#flame-graph), [bars and
-histograms](#bars-and-histograms) and [spectrograms](#spectrogram). Python has them all: see
+histograms](#bars-and-histograms), [spectrograms](#spectrogram) and [digital signals](#waves). Python has them all: see
 [Plots](../../integrations/python-reference.md#plots) there.
 It is a canvas: place it with `vb.canvas(plot)`.
 
@@ -58,6 +58,8 @@ struct PlotShowcase {
 | `point_clicked` | a hub to `connect(f)`: `f(index)` on a click, with the nearest named point |
 | `notify()` | tells the plot its data changed: call it after changing a series |
 | `reset_view()` | back to the full range |
+| `visible_x()`, `set_visible_x(low, high)` | the x shown now, zoomed or not; shows that range |
+| `fit_x()` | the whole x range again, the y zoom as it is |
 
 `plot::AxisRange` is `{min, max, auto_fit}`. With `auto_fit` (the default), the axis fits the
 data. Set `auto_fit = false` with your own `min` and `max` to fix it.
@@ -146,7 +148,7 @@ a clock-time tick would print them wrongly.
 A `plot::SpanHit` holds the span, its lane, and `source_index`: its place in the list you gave.
 On a block of merged spans, `merged` is the number of spans in the drawn block, more than one, and `span` is the block's drawn extent, with no label: a click on a flame graph's block zooms to that extent.
 
-A kind of your own goes in with `add_kind(plot::GraphKind{...})`. The struct names its draw buffers as `using Cache = ...;` (one is made per kind in the plot and handed to every `draw`), and its `hit` returns a `plot::KindHit`, a `SpanHit`, a `CellHit` or a `BarHit`: the plot sets `hovered`, `hovered_cell` or `hovered_bar` from it, and passes it back to `describe(const plot::KindHit&)` for the tooltip. A click calls the function of its hit's type, and selects for span hits only.
+A kind of your own goes in with `add_kind(plot::GraphKind{...})`. The struct names its draw buffers as `using Cache = ...;` (one is made per kind in the plot and handed to every `draw`), and its `hit` returns a `plot::KindHit`, a `SpanHit`, a `CellHit`, a `BarHit` or a `WaveHit`: the plot sets `hovered`, `hovered_cell`, `hovered_bar` or `hovered_wave` from it, and passes it back to `describe(const plot::KindHit&)` for the tooltip. A click calls the function of its hit's type, and selects for span hits only.
 
 The plot forgets what is hovered when the pointer leaves it. A lane's name too wide for the axis
 is cut in the middle: of a path, the end is what tells it from the others.
@@ -432,6 +434,54 @@ scrolls, and uploads them all).
 
 `examples/sdr_waterfall/` runs the whole thing on a synthetic radio: a producer thread pushes
 spectrum rows into a `LiveGrid` the plot drains.
+
+## Waves
+
+Digital signals over time, one a row, as a logic analyser or a simulator shows them. A bit is a line up or
+down. A bus is a box with its value written in it where there is room. An unknown value (X) is red, a floating
+one (Z) a line half way up.
+
+```cpp
+plot.add_waves(plot::WaveData{{
+    {"clk", {0, 5, 10, 15, 20, 25}, "010101"},
+    {"data", {0, 7, 21}, std::vector<std::string>{"xx", "A5", "3C"}},
+    {"ready", {0, 12, 18}, "z10"},
+}, 30.0}, {.tick = 1e-9});
+```
+
+A `plot::Wave` is `{name, times, values}`: at `times[i]` the signal becomes `values[i]`, and stays so until the
+next change. A bit's values are the letters of one string (`0`, `1`, `l`, `h`, `z`; any other is unknown). A bus
+has a list of texts, drawn as you wrote them. The second argument of `WaveData` says until when the last values
+hold. `tick` is how many seconds a unit of the times lasts: `1e-9` when they count nanoseconds. The axis and the
+tooltips then say `12 ns`, and the cursors stand on whole times.
+
+| In the plot | Does |
+|---|---|
+| the pointer on a row | says the signal, its value there, and from when to when it lasts |
+| a click | puts the cursor there, on the nearest change when one is close, and picks the row |
+| Shift and a click | puts the second cursor; the time between the two is written |
+| the wheel | zooms the time about the pointer, down to a pixel; over the names, scrolls the rows |
+| the left and right arrows | move the cursor to the change before or after, in the picked row |
+
+The values under the first cursor are listed beside the names.
+
+| Member | Type | Meaning |
+|---|---|---|
+| `cursors` | `Field<plot::PlotCursors>` | the two cursors, `first` and `second`, each a time or empty; set it to move them |
+| `picked_lane` | `Field<std::optional<std::size_t>>` | the row picked |
+| `hovered_wave` | `Field<std::optional<plot::WaveHit>>` | what is under the pointer: the row, its name and value, the time |
+| `on_wave_click` | `std::function<void(const plot::WaveHit&)>` | called on each click |
+
+A frame costs what its pixels do, not what the changes do: changes too close to be told apart are one grey
+block, found by a binary search.
+
+From Python:
+
+```python
+self.plot.set_waves([("clk", [0, 5, 10], "010"), ("data", [0, 7], ["xx", "A5"])], end=20, tick=1e-9)
+self.plot.x_range = (5, 12)          # zoom there; None: everything
+self.plot.cursors = (7, None)
+```
 
 ## Plot groups
 

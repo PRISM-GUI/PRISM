@@ -224,4 +224,50 @@ inline prism::plot::BarData histogram_of(nb::handle samples, std::optional<std::
                                   {.bins = static_cast<std::size_t>(bins.value_or(0)), .range = range_of(range)});
 }
 
+inline void check_never_back(const std::vector<double>& times, const std::string& what) {
+    check_finite(times, what);
+    const auto bad = std::ranges::adjacent_find(times, std::greater<>{});
+    if (bad != times.end()) raise_value(fmt::format("{}[{}] is before the one it follows", what, bad - times.begin() + 1));
+}
+
+inline prism::plot::Wave wave_of(nb::handle h, std::size_t i) {
+    if (!nb::isinstance<nb::tuple>(h) || nb::len(h) != 3) raise_type(fmt::format("waves[{}] must be (name, times, values)", i));
+    const nb::tuple parts = nb::borrow<nb::tuple>(h);
+    prism::plot::Wave wave{text_of(parts[0], fmt::format("the name of waves[{}]", i)), {}, {}};
+    const std::string times = fmt::format("the times of '{}'", wave.name), values = fmt::format("the values of '{}'", wave.name);
+    wave.times = numbers_of<double>(parts[1], times);
+    check_never_back(wave.times, times);
+    if (nb::isinstance<nb::str>(parts[2])) wave.values = nb::cast<std::string>(parts[2]);
+    else wave.values = texts_of(parts[2], values);
+    check_same_length(times, wave.times.size(), values, std::visit([](const auto& v) { return v.size(); }, wave.values));
+    return wave;
+}
+
+inline prism::plot::WaveData waves_of(nb::handle h, std::optional<double> end) {
+    if (end && !std::isfinite(*end)) raise_value("end is not finite");
+    std::vector<prism::plot::Wave> waves;
+    for (const nb::object& item : items_of(h, "waves")) waves.push_back(wave_of(item, waves.size()));
+    return prism::plot::WaveData{std::move(waves), end};
+}
+
+inline prism::plot::WaveStyle wave_style_of(std::optional<double> tick) {
+    if (tick && !(std::isfinite(*tick) && *tick > 0.0)) raise_value("tick must be more than 0 seconds, or None");
+    return {.tick = tick.value_or(0.0)};
+}
+
+// A time, a pair of times (None for one not wanted) or None for no cursor.
+inline prism::plot::PlotCursors cursors_of(nb::handle h) {
+    const auto one = [](nb::handle v) -> std::optional<double> {
+        if (v.is_none()) return std::nullopt;
+        double x = 0.0;
+        if (is_text(v) || !nb::try_cast(v, x)) raise_type("cursors must be a number, a pair of them or None");
+        if (!std::isfinite(x)) raise_value("a cursor is not finite");
+        return x;
+    };
+    if (!is_list_or_tuple(h)) return {one(h), std::nullopt};
+    const auto pair = items_of(h, "cursors");
+    if (pair.size() != 2) raise_value("cursors must be a number, a pair of them or None");
+    return {one(pair[0]), one(pair[1])};
+}
+
 }  // namespace prism_py

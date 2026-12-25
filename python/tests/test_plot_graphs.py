@@ -363,3 +363,73 @@ def test_graphs_are_set_from_any_thread(board):
             t.join()
         board.plot.set_labels(x="done")
         app.wait_until(lambda: board.plot.x_label == "done", 10)
+
+
+WAVES = [("clk", [0, 10, 20, 30], "0101"), ("data", [0, 20], ["xx", "A5"])]
+
+
+def test_waves_give_the_signal_and_the_time_of_a_click(board):
+    hits, cursors = [], []
+    board.plot.observe_click(hits.append)
+    board.plot.observe_cursors(lambda first, second: cursors.append((first, second)))
+    board.plot.set_waves(WAVES, end=40, tick=1e-9)
+    assert {"clk", "data", "A5"} <= set(prism._texts(board))
+    prism._click_at(board, 380, row(1))
+    [hit] = hits
+    assert isinstance(hit, prism.WaveHit)
+    assert (hit.index, hit.name, hit.value, hit.start, hit.end) == (1, "data", "A5", 20.0, 40.0)
+    assert hit.time == round(hit.time)
+    assert cursors == [(hit.time, None)]
+    assert board.plot.cursors == (hit.time, None)
+    assert board.plot.picked_row == 1
+
+
+def test_cursors_are_set_and_say_the_time_between_them(board):
+    board.plot.set_waves(WAVES, end=40, tick=1e-9)
+    board.plot.cursors = (30, 10)
+    assert "30 ns  \u0394 20 ns" in prism._texts(board)
+    board.plot.cursors = 5
+    assert board.plot.cursors == (5.0, None)
+    board.plot.cursors = None
+    assert board.plot.cursors == (None, None)
+    with pytest.raises(TypeError, match="cursors"):
+        board.plot.cursors = "10"
+    with pytest.raises(ValueError, match="cursors"):
+        board.plot.cursors = (1, 2, 3)
+
+
+def test_the_x_range_is_read_set_and_told(board):
+    seen = []
+    board.plot.observe_x_range(lambda low, high: seen.append((low, high)))
+    board.plot.set_waves(WAVES, end=40)
+    assert board.plot.x_range == (0.0, 40.0)
+    board.plot.x_range = (10, 20)
+    assert board.plot.x_range == (10.0, 20.0)
+    assert seen[-1] == (10.0, 20.0)
+    board.plot.set_waves(WAVES[:1], end=40)   # the same kind of graph again: the zoom stays
+    assert board.plot.x_range == (10.0, 20.0)
+    board.plot.x_range = None
+    assert board.plot.x_range == (0.0, 40.0)
+    with pytest.raises(ValueError, match="range"):
+        board.plot.x_range = (20, 10)
+
+
+@pytest.mark.parametrize(
+    "waves, error, says",
+    [
+        ([("a", [0, 1], "0")], ValueError, "the times of 'a' has 2 values and the values of 'a' has 1"),
+        ([("a", [1, 0], "01")], ValueError, "before the one it follows"),
+        ([("a", [0], [1])], TypeError, "the values of 'a'[0] must be a str"),
+        ([("a", [0])], TypeError, "waves[0] must be (name, times, values)"),
+        ("clk", TypeError, "waves must be a list"),
+    ],
+)
+def test_bad_waves_raise(board, waves, error, says):
+    with pytest.raises(error) as raised:
+        board.plot.set_waves(waves)
+    assert says in str(raised.value)
+
+
+def test_a_tick_must_last(board):
+    with pytest.raises(ValueError, match="tick"):
+        board.plot.set_waves(WAVES, tick=0)

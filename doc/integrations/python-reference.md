@@ -400,7 +400,14 @@ A plot also shows one graph at a time, next to its series. Each call replaces th
 | `set_bars(names, values, *, colors=None, horizontal=False, unit="")` | A bar for each name. The tooltip gives the whole name. `horizontal=True` makes a list to scroll, for long names. | `BarHit`: `index`, `name`, `value` |
 | `set_histogram(samples, *, bins=None, range=None, unit="")` | How many samples fall in each interval. | `BarHit`, with `start` and `end` |
 | `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
+| `set_waves(waves, *, end=None, tick=None, row_height=20)` | Digital signals, one a row: `[(name, times, values)]`. `values` is a `str` for a bit, a letter a change (`"01xz"`), or a list of texts for a bus. `end`: until when the last values hold. `tick`: seconds in a unit of the times. | `WaveHit`: `index`, `name`, `value`, `time`, `start`, `end` |
 | `clear_graph()` | Nothing; the series stay. | |
+
+| Member | What it does |
+|---|---|
+| `x_range`, `observe_x_range(cb)` | The x shown now, `(low, high)`; set it to zoom there, `None` to show everything. `cb(low, high)` when it changes, by the user or the app. |
+| `cursors`, `observe_cursors(cb)` | The two cursors of a waves graph, `(first, second)`, each a time or `None`; `cb(first, second)` when one moves. |
+| `picked_row` | The row last clicked in a waves graph, or `None`; set it to pick another. |
 
 ```python
 class Build(prism.Model):

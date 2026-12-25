@@ -14,6 +14,26 @@ std::string lane_tick_text(const LaneAxis& lanes, double tick)
     return lane < lanes.names.size() ? lanes.names[lane] : std::string{};
 }
 
+std::string lane_value_text(const LaneAxis& lanes, double tick)
+{
+    const double lane = lane_space(tick, lanes.order);
+    if (!(lane >= 0.0 && lane < static_cast<double>(lanes.values.size()))) return {};
+    return lanes.values[static_cast<std::size_t>(lane)];
+}
+
+TickList formatted_x_ticks(const PlotMapping& map, const TextMeasurer* m, const std::function<std::string(double)>& format)
+{
+    const float width = map.plot_area.extent.w.raw();
+    TickList ticks;
+    for (int target = 6; target >= 2; --target) {
+        ticks = nice_ticks(map.x_range.min, map.x_range.max, target);
+        float widest = 0.f;
+        for (double x : ticks) widest = std::max(widest, text_width(m, format(x), tick_font_size));
+        if (static_cast<float>(ticks.size()) * (widest + 2.f * tick_font_size) <= width) break;
+    }
+    return ticks;
+}
+
 TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order)
 {
     const double lo = std::min(lane_space(y.min, order), lane_space(y.max, order));

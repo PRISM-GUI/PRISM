@@ -9,6 +9,7 @@
 #include <prism/widgets/plot_flame.hpp>
 #include <prism/widgets/plot_grid_kind.hpp>
 #include <prism/widgets/plot_timeline.hpp>
+#include <prism/widgets/plot_waves.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <algorithm>
@@ -299,6 +300,12 @@ class KindLayer {
     // The grid cell under the pointer (a CellHit from a grid kind); hovered stays for spans.
     Field<std::optional<CellHit>> hovered_cell{};
     Field<std::optional<BarHit>> hovered_bar{};
+    Field<std::optional<WaveHit>> hovered_wave{};
+    // Two times marked by a line across the plot, whatever it shows. On waves a click puts the first one (on the
+    // change next to it, if any), Shift and a click the second; the rows' values at the first are beside their names.
+    Field<PlotCursors> cursors{};
+    // The lane lit from side to side: on waves, the one clicked last, along which Left and Right move the first cursor.
+    Field<std::optional<std::size_t>> picked_lane{};
     // Names on the x axis: x_names[i] from i to i + 1; empty: numbers. add_bars sets them.
     Field<std::vector<std::string>> x_names{};
     ZoomAxes zoom_axes = ZoomAxes::Auto;
@@ -315,6 +322,7 @@ class KindLayer {
     std::function<void(const SpanHit&)> on_span_click;
     std::function<void(const CellHit&)> on_cell_click;
     std::function<void(const BarHit&)> on_bar_click;
+    std::function<void(const WaveHit&)> on_wave_click;
     // The index in the point tips of the point a click was nearest to.
     core::SenderHub<std::size_t> point_clicked;
     // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
@@ -420,8 +428,11 @@ class KindLayer {
     // The same bars lying one a row, the first on top, their names on the left whatever their length
     // and their values at their ends: a list to read, which the wheel scrolls.
     std::size_t add_bar_rows(BarData data, BarStyle style = {});
+    // Digital signals, one a row, the first on top (plot_waves.hpp). Give the plot x_tick_format =
+    // wave_time_text(x, tick) to write the times under it as the tooltip does. One set of waves a plot.
+    std::size_t add_waves(WaveData data, WaveStyle style = {});
     // Removing or clearing renumbers the slots, so it clears hovered and selected. Clearing (or
-    // removing the last kind) also takes back the names add_timeline or the bars set and the lane numbers
+    // removing the last kind) also takes back the names add_timeline, the bars or the waves set and the lane numbers
     // add_flame_graph turned off; what the app set itself stays.
     void remove_spans(std::size_t index);
     void clear_spans();
@@ -435,7 +446,10 @@ class KindLayer {
     // The x axis of names, cut to fit and kept the same way; nullopt without x_names. compute_mapping
     // and placed_names() place it.
     std::optional<NameAxis> name_axis(const TextMeasurer* m);
-    bool hovers_box() const { return hovered_cell.get().has_value() || hovered_bar.get().has_value(); }
+    bool hovers_box() const
+    {
+        return hovered_cell.get().has_value() || hovered_bar.get().has_value() || hovered_wave.get().has_value();
+    }
     bool locks_y(bool has_series) const;
 
     // Spans, drawn under the line series inside the plot's clip (local mapping).
@@ -459,12 +473,18 @@ class KindLayer {
     // The x range a click on `h` zooms to; nullopt when it does not zoom.
     std::optional<AxisRange> click_zoom(const KindHit& h, const PlotMapping& map, double click_x) const;
     void draw_point_tip(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x) const;
+    // The cursors' lines, over the plot, then their times on the x axis (canvas mapping).
+    void draw_cursor_lines(DrawList& dl, const PlotMapping& map, const Theme& t) const;
+    void draw_cursor_times(DrawList& dl, const PlotMapping& map, const Theme& t, const AxisFormat& x_tick_format = {}) const;
     // Emits point_clicked: the last thing done with an event, a listener may replace the plot's data.
     void route_point_click(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
 
   private:
     std::optional<KindHit> hit(const PlotMapping& map, Point p) const;
     std::optional<std::size_t> margin_kind() const;
+    void put_cursor(const PlotMapping& map, Point p, bool second);
+    void step_cursor(bool forward);
+    void update_wave_values(const TextMeasurer* m);
     std::optional<std::size_t> nearest_point_tip(const PlotMapping& map, double x) const;
     void forget_hover();
     void forget_pointer_state();
@@ -473,6 +493,15 @@ class KindLayer {
     bool x_names_from_bars_ = false;
     bool scroll_from_bars_ = false;
     bool numbers_off_by_flame_ = false;
+    std::optional<WaveKind> waves_;                          // what add_waves added, for the cursors
+    struct WaveValuesShown {
+        std::vector<std::string> texts;                      // cut to the column's width
+        Width widest{};
+        std::optional<double> time{};
+        const TextMeasurer* measurer = nullptr;
+        bool valid = false;
+    };
+    WaveValuesShown wave_values_;
     std::size_t kinds_lane_count() const;
 
     PointTips point_tips_;
@@ -535,7 +564,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
                                  AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()}, lanes, min_left, right,
                                  name_axis ? &*name_axis : nullptr);
-        auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value());
+        auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value(), x_tick_format);
         return std::pair{m, tk};
     }();
     draw_background(dl, map.plot_area, t);
@@ -572,6 +601,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         if (c.visible)
             draw_series_values_at_cursor(dl, local_map, series, c.data_x, t);
     }
+    if (kinds) kinds->draw_cursor_lines(dl, local_map, t);
     if (kinds) kinds->draw_kind_overlay(dl, local_map, t, cursor.get().data_x, pointer_here, x_tick_format);
     if (kinds && pointer_here && cursor.get().visible) kinds->draw_point_tip(dl, local_map, t, cursor.get().data_x);
     dl.clip_pop();
@@ -581,6 +611,7 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     if (name_axis && draw_x_axis) draw_names(dl, map, names, t);
     draw_axes_labels(dl, map, ticks, x_label, y_label, t, draw_x_axis, name_axis ? &names : nullptr);
     if (kinds) kinds->draw_kind_margins(dl, map, t);
+    if (kinds && draw_x_axis) kinds->draw_cursor_times(dl, map, t, x_tick_format);
 }
 
 // A press that moves no further than this is a click (selects a span), not the start of a pan.
@@ -733,7 +764,7 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
 
         if (!in_plot && !in_x_axis && !in_y_axis) return map;
 
-        if (lock_x) {
+        if (lock_x || (in_y_axis && scrolls_lanes && !extras.lanes->zoom_rows)) {
             constexpr double rows_per_notch = 3.0;
             auto v = view.get();
             const AxisRange w = lane_window(ranges.y.max - ranges.y.min, map.plot_area.extent.h.raw(),
@@ -834,9 +865,44 @@ struct PlotModel : KindLayer {
         y_range.set(AxisRange{});
     }
 
+    // The x range on show, zoom and pan included.
+    AxisRange visible_x()
+    {
+        const auto r = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), false);
+        const ViewTransform v = view.get();
+        return PlotMapping::apply_view(r.x, v.offset_x, v.scale_x);
+    }
+    // The whole width of the data again, followed as it grows; y stays.
+    void fit_x()
+    {
+        x_range.set(AxisRange{});
+        ViewTransform v = view.get();
+        v.offset_x = 0.0;
+        v.scale_x = 1.0;
+        view.set(v);
+    }
+    // Shows x from `low` to `high`, whatever data comes; y stays. Nothing for an empty or a not finite range.
+    void set_visible_x(double low, double high)
+    {
+        if (!std::isfinite(high - low) || !(high > low)) return;
+        x_range.set(AxisRange{low, high, false});
+        ViewTransform v = view.get();
+        v.offset_x = 0.0;
+        v.scale_x = 1.0;
+        view.set(v);
+    }
+
     void notify()
     {
         revision.set(revision.get() + 1);
+    }
+
+    // Moves the view, as wide as it is, so that `x` is in its middle, unless `x` is already in `shown`.
+    void bring_to_sight(double x, const AxisRange& shown)
+    {
+        if (x >= shown.min && x <= shown.max) return;
+        const double half = (shown.max - shown.min) / 2.0;
+        set_visible_x(x - half, x + half);
     }
 
     // Canvas interface
@@ -844,7 +910,7 @@ struct PlotModel : KindLayer {
     auto watched_fields()
     {
         return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected, hovered_cell,
-                        hovered_bar, x_names);
+                        hovered_bar, x_names, hovered_wave, cursors, picked_lane);
     }
 
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
@@ -902,17 +968,15 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                                              .names = names ? &*names : nullptr,
                                                              .wheel_scrolls_rows = wheel_scrolls_rows});
     if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
+    const PlotCursors before = cursors.get();
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    if (cursors.get() != before && cursors.get().first) bring_to_sight(*cursors.get().first, map.x_range);
     if (!clicked) {
         route_point_click(ev, map, press_was_here, drag_start_pixel);
         return;
     }
     if (const auto range = click_zoom(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first)) {
-        x_range.set(*range);
-        auto v = view.get();
-        v.offset_x = 0.0;
-        v.scale_x = 1.0;
-        view.set(v);
+        set_visible_x(range->min, range->max);
     }
     emit_kind_click(*clicked);
 }
@@ -961,7 +1025,8 @@ class PlotPanel : public KindLayer {
     std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
                Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
-               Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&>
+               Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&,
+               Field<std::optional<WaveHit>>&, Field<PlotCursors>&, Field<std::optional<std::size_t>>&>
     watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
@@ -1099,11 +1164,13 @@ inline Width PlotGroup::common_right(const TextMeasurer* m) const
 inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                   Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
                   Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
-                  Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&>
+                  Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&,
+                  Field<std::optional<WaveHit>>&, Field<PlotCursors>&, Field<std::optional<std::size_t>>&>
 PlotPanel::watched_fields()
 {
     return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
-                    revision, lane_labels, hovered, selected, hovered_cell, hovered_bar, x_names);
+                    revision, lane_labels, hovered, selected, hovered_cell, hovered_bar, x_names, hovered_wave, cursors,
+                    picked_lane);
 }
 
 inline AxisTitles PlotPanel::titles() const
