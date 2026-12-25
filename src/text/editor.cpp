@@ -590,7 +590,20 @@ bool Editor::drag_link(core::Point at) {
     return false;
 }
 
+// So that the context menu opening next acts on what is under the pointer; the selection stays for a menu that uses it.
+bool Editor::right_press(core::Point at) {
+    if (options_.page || view.in_minimap(at)) return false;
+    const Position p = view.hit(at);
+    const auto holds = [p](const Range& r) {
+        return r.begin != r.end && std::min(r.begin, r.end) <= p && p <= std::max(r.begin, r.end);
+    };
+    if (std::ranges::any_of(selections(), holds)) return false;
+    move(p, false);
+    return true;
+}
+
 bool Editor::mouse_button(const input::MouseButton& b) {
+    if (b.button == input::buttons::right && b.pressed) return right_press(b.position);
     if (b.button != input::buttons::left) return false;
     if (!b.pressed) {
         const bool several = (dragging_ || box_from_) && !others_.empty();

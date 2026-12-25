@@ -32,7 +32,7 @@
 // Keys: arrows (Ctrl: by word), Home/End (the visual line; Ctrl: the document), Page Up/Down,
 // Shift to select, Backspace/Delete (Ctrl: a word), Enter, Ctrl+A/C/X/Z/Y, Ctrl+Shift+Z; Tab and
 // Shift+Tab indent when tab_inserts. Mouse: click, Shift+click, drag, double click (a word), triple
-// click (a line). With a completer: typing a word, or Ctrl+Space, opens a list of completions
+// click (a line); a right press moves the caret there, unless it is on the selection. With a completer: typing a word, or Ctrl+Space, opens a list of completions
 // under the caret (text/complete.hpp); Up/Down pick, Enter or Tab take, Escape closes it.
 // Find: Ctrl+F opens a find bar (Ctrl+H adds the replace row, editable only), F3 / Shift+F3 step,
 // Escape closes it (an open completion list first). A document with no other editor keeps the bar
@@ -261,6 +261,7 @@ private:
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
+    bool right_press(core::Point at);
     struct Link { std::string target; Range range; bool plain = false; };   // plain: an address in the text, no link of the document's
     [[nodiscard]] const Span* link_span(Position at) const;
     std::optional<std::string> link_at(core::Point p);   // the target of the link under p, if a click follows it

@@ -1842,3 +1842,21 @@ TEST_CASE("lines edited at several carets, an edit from elsewhere, and what is d
     r.click(1.f, 5.f);
     CHECK(carets_drawn() == 1);
 }
+
+TEST_CASE("a right press moves the caret there, for the menu that opens; on the selection it leaves all as it was") {
+    Rig r{"abcdef\nabcdef"};
+    const auto right_press = [&](float x, float y) {
+        const core::Point p{core::X{x}, core::Y{y}};
+        r.ed.handle(input::MouseButton{p, input::buttons::right, true}, &r.clip);
+        r.ed.handle(input::MouseButton{p, input::buttons::right, false}, &r.clip);
+    };
+    right_press(31.f, 25.f);
+    CHECK(r.ed.caret() == Position{1, 3});
+    CHECK(r.doc.caret() == Position{1, 3});
+    r.ed.set_caret({0, 1});
+    r.ed.set_caret({0, 5}, true);
+    right_press(31.f, 5.f);
+    CHECK(r.ed.selection() == Range{{0, 1}, {0, 5}});
+    right_press(31.f, 25.f);
+    CHECK(r.ed.selection() == Range{{1, 3}, {1, 3}});
+}
