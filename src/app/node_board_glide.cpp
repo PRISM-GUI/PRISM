@@ -1,3 +1,4 @@
+#include "diagram_routes.hpp"
 #include "node_board_parts.hpp"
 
 #include <prism/app/widget_tree.hpp>
@@ -29,7 +30,8 @@ Glide glide_to_tidy(const nodes::Graph& graph, const NodeBoardParts& parts) {
     for (const auto& [id, rect] : card_rects(parts)) sizes.emplace(id, rect.extent);
     const auto start = parts.tree->now();
     Glide glide{.start = start, .next_step = start, .legs = {}};
-    const auto places = parts.diagram ? nodes::DiagramBoard::tidy_places(*parts.diagram, sizes) : nodes::tidy_layout(graph, sizes);
+    const auto label = [&](const std::string& text) { return label_size(text, 1.f, parts.tree->theme().measurer); };
+    const auto places = parts.diagram ? nodes::DiagramBoard::tidy_places(*parts.diagram, sizes, label) : nodes::tidy_layout(graph, sizes);
     for (const auto& [id, to] : places)
         if (!being_dragged(parts, id)) glide.legs.emplace(id, std::pair{graph.position(id), to});
     return glide;

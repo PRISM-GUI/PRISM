@@ -22,8 +22,8 @@ struct DiagramBoard {
     static std::uint64_t revision(const Diagram& d) { return d.revision_; }   // new at each change but the cards' places
     static TidyDirection direction_between(const Diagram& d, CardId from, CardId to) { return d.direction_between(from, to); }
     static std::vector<GroupId> groups_around(const Diagram& d, CardId id) { return d.groups_around(id); }
-    static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes) {
-        return d.tidy_places(sizes);
+    static std::map<CardId, core::Point> tidy_places(const Diagram& d, const std::map<CardId, core::Size>& sizes, const LabelSize& label_size) {
+        return d.tidy_places(sizes, label_size);
     }
     static void pressed(const Diagram& d, CardId id, int clicks) { d.pressed(id, clicks); }
     static std::optional<LinkId> selected_link(const Diagram& d) { return d.selected_link(); }

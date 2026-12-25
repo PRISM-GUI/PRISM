@@ -734,7 +734,7 @@ TEST_CASE("a click on a link's label selects the link") {
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
 template <class D> concept ExposesGraph = requires(D& d) { d.graph(); };
 template <class D> concept ExposesLinks = requires(D& d) { d.links(); };
-template <class D> concept ExposesTidyPlaces = requires(D& d) { d.tidy_places({}); };
+template <class D> concept ExposesTidyPlaces = requires(D& d) { d.tidy_places({}, {}); };
 template <class D> concept FiresPressed = requires(D& d) { d.pressed(nodes::CardId{}, 1); };
 template <class D> concept FiresActivate = requires(D& d) { d.activate(nodes::CardId{}); };
 static_assert(!ExposesGraph<nodes::Diagram>);

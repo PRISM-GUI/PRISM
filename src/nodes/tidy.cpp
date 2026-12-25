@@ -15,6 +15,8 @@ namespace prism::nodes {
 
 namespace tidy_detail {
 
+constexpr float label_clearance = 24.f;   // both sides of a label together: some of its wire shows, and the arrow's head
+
 using Neighbours = std::vector<std::vector<std::size_t>>;
 
 struct Wiring {
@@ -288,12 +290,30 @@ std::size_t grid_columns(std::span<const std::size_t> cards, std::span<const cor
     return std::max<std::size_t>(cards.size(), 1);
 }
 
+// By column, how far its cards stay from those of the one before: column_gap, or more for the labels of the links
+// between the two, which lie along them.
+std::vector<float> gaps_of(const TidyInput& input, const Columns& columns, TidySpacing spacing) {
+    std::vector<float> out(columns.cards.size(), spacing.column_gap);
+    std::map<NodeId, std::size_t> column;
+    for (std::size_t c = 0; c < columns.cards.size(); ++c)
+        for (const std::size_t node : columns.cards[c]) column[input.nodes[node]] = c;
+    const bool down = input.direction == TidyDirection::top_to_bottom;
+    for (const TidyLink& link : input.links) {
+        const float along = down ? link.label.h.raw() : link.label.w.raw();
+        const auto from = column.find(link.from), to = column.find(link.to);
+        if (along <= 0.f || from == column.end() || to == column.end()) continue;
+        const auto [first, last] = std::minmax(from->second, to->second);
+        if (last - first == 1) out[last] = std::max(out[last], std::min(along, max_label_room) + label_clearance);
+    }
+    return out;
+}
+
 std::vector<core::X> column_x(const Columns& columns, std::span<const core::Size> sizes,
-                              TidySpacing spacing) {
+                              TidySpacing spacing, std::span<const float> gaps) {
     std::vector<core::X> out(columns.cards.size());
     for (std::size_t c = 1; c < out.size(); ++c) {
         const float widest = cell_of(staying(columns, c - 1, spacing), sizes).w.raw();
-        out[c] = out[c - 1] + core::DX{widest + spacing.column_gap};
+        out[c] = out[c - 1] + core::DX{widest + gaps[c]};
     }
     return out;
 }
@@ -398,8 +418,8 @@ void grid(std::span<const std::size_t> cards, core::Y top, std::span<const core:
 }
 
 std::vector<core::Point> places(const Columns& columns, const Wiring& wiring, std::span<const core::Size> sizes,
-                                TidySpacing spacing) {
-    const std::vector<core::X> x = column_x(columns, sizes, spacing);
+                                TidySpacing spacing, std::span<const float> gaps) {
+    const std::vector<core::X> x = column_x(columns, sizes, spacing, gaps);
     std::vector<core::Point> out(sizes.size());
     for (std::size_t c = 0; c < columns.cards.size(); ++c)
         stack(staying(columns, c, spacing), x[c], core::Y{}, sizes, spacing.row_gap, out);
@@ -440,7 +460,7 @@ std::map<NodeId, core::Point> flat_layout(const TidyInput& input, TidySpacing sp
     std::vector<core::Size> cards;
     const bool down = input.direction == TidyDirection::top_to_bottom;
     for (const NodeId id : input.nodes) cards.push_back(down ? transposed(size_of(input.sizes, id)) : size_of(input.sizes, id));
-    const std::vector<core::Point> placed = anchored(places(columns, wiring, cards, spacing), core::Point{});
+    const std::vector<core::Point> placed = anchored(places(columns, wiring, cards, spacing, gaps_of(input, columns, spacing)), core::Point{});
 
     std::map<NodeId, core::Point> out;
     for (std::size_t i = 0; i < input.nodes.size(); ++i) out[input.nodes[i]] = down ? transposed(placed[i]) : placed[i];
@@ -519,7 +539,7 @@ std::vector<TidyLink> lift_links(const Scope& scope, GroupId level) {
     std::vector<TidyLink> out;
     for (const TidyLink& link : scope.input.links) {
         const auto from = member_of(scope, level, link.from), to = member_of(scope, level, link.to);
-        if (from && to && *from != *to) out.push_back({*from, *to, link.weight, link.span});
+        if (from && to && *from != *to) out.push_back({*from, *to, link.weight, link.span, link.label});
     }
     return out;
 }

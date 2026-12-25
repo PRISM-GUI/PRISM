@@ -28,12 +28,14 @@ using GroupId = std::uint32_t;   // 0 is no group
 inline constexpr float group_padding = 16.f;
 inline constexpr float group_title_band = 22.f;
 
+inline constexpr float max_label_room = 320.f;   // of a longer one the end goes under a card
 inline constexpr int max_span = 64;   // each column a link skips costs room and time: a larger span is this one
 
 struct TidyLink {
     NodeId from, to;
     int weight = 1;   // how thick the board draws the link; the layout ignores it, but among dependencies
     int span = 1;     // the least number of columns from `from` to `to`, from 1 to max_span
+    core::Size label{};   // what is written on it: two columns side by side leave it that room, up to max_label_room
 };
 
 // What tidy lays out: plain wiring, with no ports and no positions.

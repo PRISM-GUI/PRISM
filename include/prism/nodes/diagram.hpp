@@ -42,6 +42,7 @@ struct CardOptions {
 };
 
 using LinkId = std::uint32_t;
+using LabelSize = std::function<core::Size(const std::string&)>;   // of a link's label as the board draws it, unzoomed
 enum class LinkStyle { solid, dashed, thick, hidden };   // hidden: not drawn nor clicked, tidy alone counts it
 // uses, extends, owns, has; none; open: a message nobody waits for; cross: one that is lost
 enum class LinkHead { arrow, triangle, diamond, open_diamond, none, open, cross };
@@ -179,8 +180,8 @@ private:
     // The way the innermost group that holds both cards runs: the edges their links leave and enter.
     TidyDirection direction_between(CardId from, CardId to) const;
     std::vector<GroupId> groups_around(CardId id) const;   // innermost first
-    std::vector<TidyLink> tidy_links() const;
-    std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes) const;
+    std::vector<TidyLink> tidy_links(const LabelSize& label_size) const;
+    std::map<CardId, core::Point> tidy_places(const std::map<CardId, core::Size>& sizes, const LabelSize& label_size) const;
     void add_step(SequenceStep step);
     void changed();   // drawn again, its links routed again
     void pressed(CardId id, int clicks) const;

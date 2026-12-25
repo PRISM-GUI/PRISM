@@ -575,6 +575,26 @@ TEST_CASE("a link's span puts its target further, and lines up cards of differen
     CHECK(x_of(tidy_layout(input), 4) == Approx(x_of(tidy_layout(input), 2)));
 }
 
+TEST_CASE("two columns side by side leave the labels between them their room, and only those two") {
+    const auto label = [](float w, float h) { return Size{Width{w}, Height{h}}; };
+    TidyInput input = five_cards();
+    input.links = {{1, 2, 1, 1, label(200.f, 18.f)}, {2, 3, 1, 1, label(30.f, 18.f)}, {3, 4, 1, 3, label(200.f, 18.f)}};
+    auto laid = tidy_layout(input);
+    CHECK(x_of(laid, 2) - x_of(laid, 1) > CARD_W + 200.f);
+    CHECK(x_of(laid, 3) - x_of(laid, 2) == Approx(CARD_W + 80.f));   // a short one has room enough
+    CHECK(x_of(laid, 4) - x_of(laid, 3) == Approx(CARD_W + 3 * 80.f));   // one over several columns too
+
+    input.direction = TidyDirection::top_to_bottom;   // there a label lies across its wire
+    laid = tidy_layout(input);
+    CHECK(y_of(laid, 2) - y_of(laid, 1) == Approx(CARD_H + 80.f));
+
+    input.direction = TidyDirection::left_to_right;
+    input.links = {{2, 1, 1, 1, label(200.f, 18.f)}, {1, 2}, {3, 4, 1, 1, label(1e6f, 18.f)}};
+    laid = tidy_layout(input);
+    CHECK(std::abs(x_of(laid, 2) - x_of(laid, 1)) > CARD_W + 200.f);   // of the one turned around too
+    CHECK(x_of(laid, 4) - x_of(laid, 3) < CARD_W + 2 * max_label_room);
+}
+
 TEST_CASE("a span in a cycle ends, and holds for the link that is turned around") {
     TidyInput input = five_cards();
     input.links = {{1, 2}, {2, 1, 1, 3}};

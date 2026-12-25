@@ -198,9 +198,9 @@ void Diagram::set_link_emphasis(LinkId id, Emphasis emphasis) {
     changed();
 }
 
-std::vector<TidyLink> Diagram::tidy_links() const {
+std::vector<TidyLink> Diagram::tidy_links(const LabelSize& label_size) const {
     std::vector<TidyLink> out;
-    for (const auto& l : links_) out.push_back({l.from, l.to, l.weight, l.opt.span});
+    for (const auto& l : links_) out.push_back({l.from, l.to, l.weight, l.opt.span, l.opt.label.empty() ? core::Size{} : label_size(l.opt.label)});
     return out;
 }
 
@@ -243,9 +243,9 @@ void Diagram::tidy(std::map<CardId, int> pinned_column) {
     graph_.request_tidy();
 }
 
-std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes) const {
+std::map<CardId, core::Point> Diagram::tidy_places(const std::map<CardId, core::Size>& sizes, const LabelSize& label_size) const {
     // A folder of files that do not import each other would be one long column: a grid instead.
-    TidyInput input{graph_.nodes(), tidy_links(), sizes, pinned_, direction_};
+    TidyInput input{graph_.nodes(), tidy_links(label_size), sizes, pinned_, direction_};
     input.dependencies = dependencies_;
     for (const auto& [id, card] : cards_) input.group_of[id] = card.group;
     for (const auto& [id, group] : groups_) input.parent_of[id] = group.parent;
