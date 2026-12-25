@@ -168,6 +168,34 @@ tabs' own calls for that. On `vb.layers`, a hidden layer leaves the later ones w
 A hidden widget is also left out of the accessibility tree and its shortcut does nothing; a popup
 opened for it does not show.
 
+## A layout that depends on the room
+
+`vb.measured(on_width, fn)` is a column whose width the app is told, in points: with the first
+frame, then each time it has changed, once a frame at most. The app sets a field, and the next frame
+shows the layout that goes with it.
+
+```cpp
+struct Mail {
+    core::Field<std::string> list{"..."}, message{"..."};
+    core::Field<bool> wide{true};
+
+    void view(app::ViewBuilder& vb) {
+        vb.measured([this](float width) { wide.set(width >= 600); }, [&] {
+            vb.widget(list);
+            vb.visible_if(wide, [&] { vb.widget(message); });
+        });
+    }
+};
+```
+
+```python
+vb.measured(lambda width: self.wide.set(width >= 600), self.parts)
+```
+
+The width is that of the column: all the room in a stack, but in a row only what its content takes, unless that
+stretches. When a layout changes the width that chose it,
+and so goes back and forth, the column is told a few times and then left as it is.
+
 ## See also
 
 - [Groups, sections and bars](frames.md): containers with a look of their own.

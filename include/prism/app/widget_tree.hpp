@@ -629,6 +629,8 @@ private:
     std::unordered_map<const void*, std::string> field_tooltips_;
     WidgetId next_id_ = 1;
     std::vector<WidgetId> menu_bars_;     // the containers made by vb.menu_bar
+    std::vector<WidgetId> width_watched_;   // those made by vb.measured
+    void tell_widths();
     bool system_menu_bar_ = false;
     std::optional<TitleBand> title_band_;
     // The menu bar placed in the title bar by the last layout, and where its menus end there.
@@ -906,6 +908,7 @@ private:
         if (building_) changed_while_building_.push_back(id);
     }
 
+    void redraw_all(WidgetNode& node);   // it and all it holds
     void unindex_node(WidgetId id);
 
     // Takes the subtrees to keep (WidgetNode::keep_key) out of `node`, which is about to be

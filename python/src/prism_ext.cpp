@@ -1379,6 +1379,17 @@ static void bind_view(nb::module_& m) {
             });
         }, "Column container — same dual calling convention as hstack(): vstack(h1, h2, ...) "
            "stacks the handles' widgets vertically, vstack(fn) runs fn() in the column's scope.")
+        .def("measured", [](ViewBuilder& vb, nb::callable on_width, nb::callable fn) {
+                auto tell = [holder = std::make_shared<PyHolder>(std::move(on_width))](float width) {
+                    nb::gil_scoped_acquire gil;
+                    try { holder->obj(static_cast<int>(width)); }
+                    catch (...) { report_python_callback_error(); }
+                };
+                vb.measured(std::move(tell), [&] { fn(); });
+            }, nb::arg("on_width"), nb::arg("fn"),
+             "A column holding what fn places, whose width on_width(points) is told: with the first frame, then when "
+             "it has changed, once a frame at most. For a layout that depends on the room there is: set a field there "
+             "and place the parts with vb.visible_if(); the next frame shows it.")
         .def("split", [](ViewBuilder& vb, nb::list panes, std::vector<float> sizes, nb::object on_resize, bool vertical) {
                 if (!sizes.empty() && (sizes.size() != nb::len(panes) || std::ranges::any_of(sizes, [](float s) { return !(s > 0.f); })))
                     throw nb::value_error("ViewBuilder.split: sizes needs one number above 0 per pane");

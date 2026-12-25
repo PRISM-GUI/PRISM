@@ -880,6 +880,33 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         spare_layout_children_ = std::move(last_layout_->children);
     }
     last_layout_ = std::move(layout);
+    tell_widths();
+}
+
+namespace {
+// Whether to tell `width`: it changed, and is not the other end of a swing its own telling keeps going, frame after frame.
+bool news(WidthWatch& w, float width) {
+    constexpr int most_swings = 6;
+    if (width == w.told) {
+        w.swings = 0;
+        return false;
+    }
+    w.swings = width == w.before ? w.swings + 1 : 0;
+    if (w.swings > most_swings) return false;
+    w.before = std::exchange(w.told, width);
+    return true;
+}
+} // namespace
+
+// Still inside the build: what the callbacks change is dirty for the next frame, not for this one.
+void WidgetTree::tell_widths() {
+    for (const WidgetId id : std::vector<WidgetId>{width_watched_}) {
+        const auto it = index_.find(id);
+        if (it == index_.end() || is_hidden(*it->second)) continue;
+        const auto watch = it->second->width_watch;   // a copy: the callback may rebuild what holds it
+        const float width = std::round(it->second->arranged_extent.w.raw());
+        if (width > 0.f && news(*watch, width)) watch->tell(width);
+    }
 }
 
 void WidgetTree::collect_drains(const Node& node) {
@@ -943,6 +970,11 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.claims = node.claims;
     wn.on_outside = node.on_outside;
     wn.on_rest = node.on_rest;
+    if (node.on_width) {
+        wn.width_watch = std::make_shared<WidthWatch>(node.on_width);
+        std::erase_if(width_watched_, [this](WidgetId id) { return !index_.contains(id); });   // rebuilt since
+        width_watched_.push_back(node.id);
+    }
     if (node.key_actions) {
         wn.shortcuts_need_focus = true;
         wn.try_shortcut = [actions = node.key_actions](Shortcut pressed, WidgetNode&) { return run_key_action(actions(), pressed); };
@@ -1107,13 +1139,20 @@ void WidgetTree::draw_drop_hints(SceneSnapshot& snap) const {
     return nullptr;
 }
 
+void WidgetTree::redraw_all(WidgetNode& node) {
+    widget_detail::for_each_node(node, [this](WidgetNode& n) {
+        n.dirty = true;
+        if (building_) changed_while_building_.push_back(n.id);
+    });
+}
+
 void WidgetTree::connect_enablers(Node& node, WidgetNode& wn) {
     for (auto& e : node.enablers)
         wn.connections.push_back(e.subscribe([this, id = wn.id] {
             auto it = index_.find(id);
             if (it == index_.end()) return;
             // Its rows (a list's, a table's) draw with it: all of them redraw.
-            widget_detail::for_each_node(*it->second, [](WidgetNode& n) { n.dirty = true; });
+            redraw_all(*it->second);
             if (!enabled(id)) release_disabled(*it->second);
         }));
 }
@@ -1123,7 +1162,7 @@ void WidgetTree::connect_visibles(Node& node, WidgetNode& wn) {
         wn.connections.push_back(e.subscribe([this, id = wn.id] {
             auto it = index_.find(id);
             if (it == index_.end()) return;
-            widget_detail::for_each_node(*it->second, [](WidgetNode& n) { n.dirty = true; });
+            redraw_all(*it->second);
             if (is_hidden(*it->second)) release_disabled(*it->second);
         }));
 }

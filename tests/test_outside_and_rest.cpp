@@ -8,6 +8,7 @@
 #include <prism/app/widget_tree.hpp>
 
 #include <chrono>
+#include <vector>
 
 using namespace prism;
 using namespace prism::core;
@@ -138,4 +139,65 @@ TEST_CASE("a press cancels the rest under way: a click is not also a rest") {
     now = t0 + 600ms;
     tree.tick(now);
     CHECK(m.rested == 0);
+}
+
+namespace {
+// A side part, there when there is room for it; `narrow_with_it` makes the parts fight: the side part takes the room
+// that made it appear.
+struct Roomy {
+    Field<Label<>> main{{"MAIN"}};
+    Field<Label<>> side{{"SIDE"}};
+    Field<bool> wide{false};
+    std::vector<float> told;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.measured([this](float w) { told.push_back(w); wide.set(w >= 500.f); }, [&] {
+            vb.widget(main);
+            vb.visible_if(wide, [&] { vb.widget(side); });
+        });
+    }
+};
+struct Restless {
+    Field<TextField<>> main{{.value = "MAIN"}};
+    Field<TextField<>> side{{.value = "SIDE"}};
+    Field<bool> wide{false};
+    int told = 0;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.hstack([&] {
+            vb.measured([this](float w) { ++told; wide.set(w >= 390.f); }, [&] { vb.widget(main); });
+            vb.visible_if(wide, [&] { vb.vstack([&] { vb.widget(side); }); });
+        });
+    }
+};
+}  // namespace
+
+TEST_CASE("a measured column tells its width once, and again when it changes") {
+    Roomy m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(700, 300, 1);
+    CHECK(m.told.size() == 1);
+    CHECK_FALSE(centre_of(*snap, "SIDE"));
+    tree.clear_dirty();
+    CHECK(tree.any_dirty());   // the next frame shows what the callback set
+    snap = tree.build_snapshot(700, 300, 2);
+    CHECK(centre_of(*snap, "SIDE"));
+    CHECK(m.told.size() == 1);
+    tree.clear_dirty();
+    CHECK_FALSE(tree.any_dirty());
+    (void)tree.build_snapshot(400, 300, 3);
+    CHECK(m.told.size() == 2);
+    CHECK_FALSE(m.wide.get());
+}
+
+TEST_CASE("a layout whose width goes back and forth is left alone after a few frames") {
+    Restless m;
+    WidgetTree tree{m};
+    for (int i = 1; i <= 40; ++i) {
+        (void)tree.build_snapshot(400, 300, static_cast<std::uint64_t>(i));
+        tree.clear_dirty();
+    }
+    CHECK(m.told > 3);
+    CHECK(m.told < 12);
+    const int before = m.told;
+    (void)tree.build_snapshot(900, 300, 41);   // room for both: told again
+    CHECK(m.told > before);
 }

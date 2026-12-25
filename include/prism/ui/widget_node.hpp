@@ -64,6 +64,16 @@ private:
     SubtreeMark* own_;   // this node's mark, which moves with it
 };
 
+// Of a container whose width an app follows: what it was told last, and before that.
+struct WidthWatch {
+    std::function<void(float)> tell;
+    float told = -1.f;
+    float before = -1.f;
+    int swings = 0;   // times in a row that the width went back to `before`
+
+    explicit WidthWatch(std::function<void(float)> f) : tell(std::move(f)) {}
+};
+
 struct WidgetNode {
     WidgetId id = 0;
     // Read for every node on every publish: kept together, at the front. A WidgetNode spans
@@ -226,6 +236,7 @@ struct WidgetNode {
     bool flush = false;        // see Node::flush
     bool form = false;         // see Node::form
     Rect canvas_bounds{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
+    std::shared_ptr<WidthWatch> width_watch;    // vb.measured
     Size arranged_extent{Width{0}, Height{0}};  // last-arranged main-axis extent, populated for every node kind
 
     // Snapshot-assembly cache (see layout_flatten): the absolute screen rect and the

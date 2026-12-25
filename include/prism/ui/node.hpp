@@ -132,6 +132,8 @@ struct Node {
     // Resting hover (vb.rests): run when the pointer has stayed still on this container, or a
     // widget in it, for a moment. Copied.
     std::function<void()> on_rest;
+    // Told the container's width, in whole points, once the layout is done and each time it changed (vb.measured). Copied.
+    std::function<void(float)> on_width;
     // Shortcuts that act only while the focus is in this container (vb.shortcuts). Copied.
     std::function<std::vector<KeyAction>()> key_actions;
     // Kept when what holds it is rebuilt (a dock panel moved elsewhere): the built widgets are

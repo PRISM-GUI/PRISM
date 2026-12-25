@@ -391,7 +391,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
 
 namespace {
 // A dock, a toolbar, a group, or a part told of presses, rests or keys: it cannot be the window's root.
-bool stays_itself(const Node& n) { return n.build_content || n.frame || n.on_outside || n.on_rest || n.key_actions; }
+bool stays_itself(const Node& n) { return n.build_content || n.frame || n.on_outside || n.on_rest || n.key_actions || n.on_width; }
 }
 
 void ViewBuilder::finalize() {

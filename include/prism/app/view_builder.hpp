@@ -891,6 +891,15 @@ public:
         n.on_outside = std::move(on_outside);
         return n.id;
     }
+    // A column whose width `on_width` is told, in whole points: with the first frame, then each time it has changed,
+    // once a frame at most. For a layout that depends on the room there is: set a field in it, that the view goes by
+    // (visible_if, section): the next frame shows it. A layout whose change changes the width back
+    // and forth is told a few times, then left as it is.
+    WidgetId measured(std::function<void(float)> on_width, std::invocable auto&& fn) {
+        auto& n = push_container(LayoutKind::Column, fn);
+        n.on_width = std::move(on_width);
+        return n.id;
+    }
     // A column told when the pointer rests on it: `on_rest` runs once the pointer has stayed still
     // on it, or on a widget in it, for 400 ms (each move starts the wait again).
     WidgetId rests(std::function<void()> on_rest, std::invocable auto&& fn) {
