@@ -128,14 +128,14 @@ DateTicks date_ticks(double min, double max, int most) {
         step = fine_step(std::max(wanted, 1e-6));
         // From the whole second before: a step counted from 1970 loses its last digits.
         add_even(out, min, max, step, std::floor(min));
-    } else if (const auto* part = std::ranges::find_if(day_parts, [&](double p) { return p >= wanted; }); part != day_parts.end()) {
+    } else if (const auto part = std::ranges::find_if(day_parts, [&](double p) { return p >= wanted; }); part != day_parts.end()) {
         step = *part;
         add_even(out, min, max, step, 0.0);
-    } else if (const auto* some = std::ranges::find_if(day_steps, [&](int n) { return n * day >= wanted; }); some != day_steps.end()) {
+    } else if (const auto some = std::ranges::find_if(day_steps, [&](int n) { return n * day >= wanted; }); some != day_steps.end()) {
         kind = Kind::day;
         step = *some * day;
         add_even(out, min, max, step, *some >= 7 ? 4 * day : 0.0);   // weeks start on a Monday, as 1970-01-05 was
-    } else if (const auto* month = std::ranges::find_if(month_steps, [&](int n) { return n * 30.4 * day >= wanted; }); month != month_steps.end()) {
+    } else if (const auto month = std::ranges::find_if(month_steps, [&](int n) { return n * 30.4 * day >= wanted; }); month != month_steps.end()) {
         kind = Kind::month;
         add_months(out, min, max, *month);
     } else {
@@ -163,7 +163,7 @@ std::string duration_text(double seconds, double step) {
     if (length < minute) return sign + text("%.*f s", decimals_of(std::max(step, 1e-6)), length);
     struct Unit { double size; const char* name; };
     constexpr std::array units{Unit{day, "d"}, Unit{hour, "h"}, Unit{minute, "min"}, Unit{second, "s"}};
-    const auto* large = std::ranges::find_if(units, [&](const Unit& u) { return length >= u.size; });
+    const auto large = std::ranges::find_if(units, [&](const Unit& u) { return length >= u.size; });
     const Unit& small = *std::next(large);
     const double whole = std::round(length / small.size) * small.size;
     const double count = std::floor(whole / large->size);
