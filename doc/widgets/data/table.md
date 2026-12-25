@@ -70,6 +70,7 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `float column_width(col)` | the column's width in pixels until its edge is dragged; the least width of the column that takes the rest; 0 leaves it to the table |
 | `bool align_right(col)` | the column's text and title end at its right edge, so the digits of numbers line up |
 | `std::vector<std::string> column_texts(col, first, count)` | the texts of `count` cells from row `first` in one call, when a call costs more than the text: the filter then reads each cell once, until the data changes, and a slice a frame: a long table fills in as it is read, without holding the window |
+| `std::optional<std::vector<std::size_t>> sorted_rows(col, descending)` | every row, in the order of the column, when the source sorts faster than the table can read its texts, or by something else (a date); empty: the table sorts by the texts, as it always does while filtered |
 
 A text too long for its cell ends in "…", and rests as a tooltip under the pointer.
 

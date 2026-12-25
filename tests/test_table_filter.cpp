@@ -798,3 +798,42 @@ TEST_CASE("a click in the filter's text puts the caret there; a double click sel
     handle_table_input(ts, MouseButton{Point{X{at("alp")}, Y{12.f}}, buttons::left, true, 0, 2});
     CHECK(*ts.filter_edit == TextEdit{"alpha one", 5, 0});
 }
+
+namespace {
+// Sorts its second column by number, which its texts would not.
+struct Ranked : Names {
+    mutable int asked = 0;
+    std::vector<size_t> answer{2, 0, 1, 4, 3};
+    std::optional<std::vector<size_t>> sorted_rows(size_t c, bool descending) const {
+        ++asked;
+        if (c == 0) return std::nullopt;
+        auto rows = answer;
+        if (descending) std::ranges::reverse(rows);
+        return rows;
+    }
+};
+}
+
+TEST_CASE("a source gives its own order of rows; the table sorts when it has none or gives a wrong one") {
+    Ranked data;
+    auto ts = state_of(data);
+    ts.source = wrap_column_storage(data);
+    ts.sort.set(SortSpec{1, false});
+    refresh_order(ts);
+    CHECK(ts.order == std::vector<size_t>{2, 0, 1, 4, 3});
+    refresh_order(ts);
+    CHECK(data.asked == 1);
+    ts.sort.set(SortSpec{1, true});
+    refresh_order(ts);
+    CHECK(ts.order == std::vector<size_t>{3, 4, 1, 0, 2});
+    ts.sort.set(SortSpec{0, false});
+    refresh_order(ts);
+    CHECK(ts.order == sort_order(ts.source, SortSpec{0, false}));
+    for (const std::vector<size_t>& wrong : {std::vector<size_t>{0, 1}, {0, 0, 1, 2, 3}, {0, 1, 2, 3, 5}}) {
+        data.answer = wrong;
+        ts.order_stale = true;
+        ts.sort.set(SortSpec{1, false});
+        refresh_order(ts);
+        CHECK(ts.order == sort_order(ts.source, SortSpec{1, false}));
+    }
+}

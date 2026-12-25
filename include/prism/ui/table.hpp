@@ -65,6 +65,9 @@ struct TableSource {
     // than the text (Python's). What the filter reads through it is kept until the source says it changed, and is
     // read a slice a frame: typing a word reads the cells once, and never holds the window.
     std::function<std::vector<std::string>(size_t col, size_t first, size_t count)> column_texts{};
+    // Every row in the order of a column's values, for a source that sorts faster than the table can read its texts,
+    // or by something else than them (dates, sizes); nullopt: the table sorts by the texts. A filtered table does too.
+    std::function<std::optional<std::vector<size_t>>(size_t col, bool descending)> sorted_rows{};
 };
 
 template <typename T>
@@ -89,6 +92,15 @@ template <ColumnStorage T>
 std::function<std::vector<std::string>(size_t, size_t, size_t)> column_slice_texts(T& data) {
     if constexpr (requires(size_t n) { { data.column_texts(n, n, n) } -> std::convertible_to<std::vector<std::string>>; })
         return [d = &data](size_t c, size_t first, size_t count) -> std::vector<std::string> { return d->column_texts(c, first, count); };
+    else
+        return {};
+}
+
+// The source's sorted_rows(col, descending), if it has one.
+template <ColumnStorage T>
+std::function<std::optional<std::vector<size_t>>(size_t, bool)> column_sorted_rows(T& data) {
+    if constexpr (requires(size_t c) { { data.sorted_rows(c, true) } -> std::convertible_to<std::optional<std::vector<size_t>>>; })
+        return [d = &data](size_t c, bool descending) -> std::optional<std::vector<size_t>> { return d->sorted_rows(c, descending); };
     else
         return {};
 }
@@ -191,6 +203,7 @@ TableSource wrap_column_storage(T& data) {
         .align_right = column_align_right_of(data),
         .column_width = column_width_of(data),
         .column_texts = column_slice_texts(data),
+        .sorted_rows = column_sorted_rows(data),
     };
 }
 

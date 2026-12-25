@@ -331,6 +331,30 @@ inline void keep_current_shown(TableState& ts) {
 }
 } // namespace table_detail
 
+namespace table_detail {
+inline bool each_once(std::span<const size_t> rows, size_t count) {
+    if (rows.size() != count) return false;
+    std::vector<bool> seen(count);
+    for (const size_t r : rows) {
+        if (r >= count || seen[r]) return false;
+        seen[r] = true;
+    }
+    return true;
+}
+
+// In the source's own order when it has one; an answer that is not every row once is not taken.
+inline void sort_all(TableState& ts, SortSpec spec, size_t count) {
+    ts.keys.clear();
+    if (ts.source.sorted_rows)
+        if (auto rows = ts.source.sorted_rows(spec.column, spec.descending); rows && each_once(*rows, count)) {
+            ts.order = std::move(*rows);
+            return;
+        }
+    ts.keys = sort_keys(ts.source, spec.column);
+    ts.order = sorted_rows(ts.keys, spec.descending);
+}
+} // namespace table_detail
+
 // Of a slow source being filtered, some rows are read (ts.reading: the next call goes on); `whole` reads them all.
 inline void refresh_order(TableState& ts, bool whole = false) {
     prune_selection(ts);
@@ -373,8 +397,7 @@ inline void refresh_order(TableState& ts, bool whole = false) {
     if (table_detail::can_patch(ts, *spec, rows.size(), count)) {
         table_detail::resort_rows(ts, rows, *spec, count);
     } else {
-        ts.keys = table_detail::sort_keys(ts.source, spec->column);
-        ts.order = table_detail::sorted_rows(ts.keys, spec->descending);
+        table_detail::sort_all(ts, *spec, count);
     }
     table_detail::rank_order(ts, 0, ts.order.size());
     ts.order_spec = spec;
