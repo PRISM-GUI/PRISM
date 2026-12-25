@@ -111,8 +111,9 @@ struct Gallery {
 
 int main(int argc, char* argv[]) {
     Gallery app;
-    if (argc >= 2) {   // README capture: widget_gallery out.svg [tab number]
+    if (argc >= 2) {   // README capture: widget_gallery out.svg [tab number [entry of the catalog]]
         if (argc >= 3) app.tabs.set({.selected = std::stoul(argv[2])});
+        if (argc >= 4) app.catalog.show(argv[3]);
         return showcase(argc, argv, app, 900, 640);
     }
     // .settings: the preferences come back at the next start, window size included.

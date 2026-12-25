@@ -21,6 +21,7 @@ Each one is a field whose type picks the widget.
 | [Command link](controls/command-link.md) | a line to click, with a note and its key | `ui::CommandLink` |
 | [Progress bar](controls/progress-bar.md) | how far along work is | `ui::ProgressBar` |
 | [Picture](controls/picture.md) | an image | `ui::Picture` |
+| [Icons](controls/icons.md) | 438 small signs, as text | `ui::icons` |
 
 What every control shares, from tooltips to greying out, is in
 [What every widget does](common.md).
@@ -44,4 +45,5 @@ controls/link
 controls/command-link
 controls/progress-bar
 controls/picture
+controls/icons
 ```

@@ -2,9 +2,13 @@
 // live sample to try. The catalog is data (one Entry per widget); its pages are built from it.
 #pragma once
 
+#include "data_tab.hpp"
 #include "gallery_icons.hpp"
 
+#include <prism/nodes/diagram.hpp>
 #include <prism/prism.hpp>
+#include <prism/widgets/chooser.hpp>
+#include <prism/widgets/image_view.hpp>
 #include <prism/widgets/plot.hpp>
 
 #include <deque>
@@ -49,6 +53,11 @@ struct Chores {
     void run_action(prism::ui::TreeNodeId id, std::size_t i) { nodes[id].done = i == 0; }
 };
 
+// A canvas: a struct that draws itself.
+struct Waves {
+    void canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const prism::ui::WidgetNode& node);
+};
+
 // The fields the samples show, with sample data.
 struct Samples {
     prism::core::Field<prism::ui::TextField<>> text{{.value = "Ada Lovelace", .placeholder = "Name"}};
@@ -77,6 +86,12 @@ struct Samples {
     prism::core::Field<prism::ui::Label<>> status{{"Saved"}};
     prism::core::Field<prism::ui::Checkbox> grouped{{.checked = true, .label = "Inside a group"}};
     prism::core::Field<prism::ui::Expander> advanced{{.title = "Advanced"}};
+    prism::core::Field<prism::ui::Button> row_yes{{"Yes"}};
+    prism::core::Field<prism::ui::Button> row_no{{.text = "No", .primary = false}};
+    prism::core::Field<prism::ui::TextField<>> form_name{{.value = "Ada"}};
+    prism::core::Field<prism::ui::SpinBox<int>> form_copies{{.value = 2, .min = 1, .max = 9, .step = 1}};
+    prism::core::Field<prism::ui::TextArea<>> long_text{{.value = "Taller than the room it has.", .rows = 40}};
+    prism::core::Field<prism::ui::Label<>> on_card{{"On a surface of its own"}};
     prism::core::Field<bool> part_chosen{true};
     prism::core::Field<std::string> part_note{"[1]"};
     prism::core::Field<prism::ui::Checkbox> part_step{{.checked = true, .label = "One of the cells of a notebook"}};
@@ -99,6 +114,9 @@ struct Samples {
     prism::core::Field<prism::ui::Dialog> dialog{{.title = "Keep changes?", .message = "You edited this sample.",
                                                   .buttons = {"Keep", "Discard"}}};
     prism::core::Field<prism::ui::Button> open_popup{{.text = "Options", .primary = false}};
+    prism::core::Field<prism::ui::Button> open_chooser{{.text = "Choose an icon", .primary = false}};
+    prism::core::Field<prism::ui::Label<>> chosen{{"Nothing chosen yet"}};
+    prism::widgets::Chooser chooser;
     prism::core::Field<prism::ui::Popup> popup{{.open = false, .modal = false}};
     prism::core::Field<prism::ui::Checkbox> in_popup{{.checked = true, .label = "Inside the popover"}};
     prism::core::Field<prism::ui::ContextMenu> context{{.items = {{"Cut"}, {"Copy"}, {"Paste"}}}};
@@ -110,6 +128,7 @@ struct Samples {
     prism::core::Field<prism::ui::Button> chip_c{{"Gamma"}};
     prism::core::Field<prism::ui::Label<>> drop_zone{{"Drop a chip here"}};
     prism::core::List<std::string> list;
+    prism::core::List<std::string> icon_names;
     prism::core::Field<std::optional<std::size_t>> list_selected{std::nullopt};
     prism::core::List<std::string> files;   // open, one tab each
     prism::core::Field<prism::ui::TabBar<>> shown_file{};
@@ -119,7 +138,14 @@ struct Samples {
     prism::core::Field<prism::ui::TimeOfDay> alarm{{7, 30}};
     Chores chores;
     prism::ui::TreeController chore_tree;
+    Readings readings;
+    prism::nodes::Diagram calls;
+    prism::text::Document page{"A document to read.\nWith a second paragraph, which goes on in the next line when the page is too narrow for it."};
+    prism::text::Document source{"int main() {\n    return 0;\n}\n"};
+    prism::text::Document log{"compiling main.cpp\nlinking\ndone\n"};
     prism::plot::PlotModel plot;
+    prism::widgets::ImageView looked_at;
+    Waves waves;
     prism::core::Wiring wire;
 
     Samples();
@@ -190,6 +216,7 @@ struct CatalogTab {
 
     CatalogTab();
     void view(Vb& vb);   // catalog_tab.cpp
+    void show(std::string_view name);   // the page of the entry of that name
 
 private:
     void page_view(Vb& vb, std::size_t i);

@@ -6,6 +6,7 @@ if python3.found()
     fs = import('fs')
     # Copy pure-python sources to builddir so PYTHONPATH=builddir works like in Sciqlop-cache
     fs.copyfile('__init__.py', '__init__.py')
+    fs.copyfile('icons.py', 'icons.py')
 
     if meson.get_compiler('cpp').get_id() == 'msvc'
       prism_cpp_args = ['/bigobj']
@@ -71,7 +72,7 @@ if python3.found()
       override_options : ['werror=false', 'warning_level=0'],
     )
 
-    python3.install_sources('__init__.py', pure : false, subdir : 'prism')
+    python3.install_sources('__init__.py', 'icons.py', pure : false, subdir : 'prism')
     # Fonts as package data: found next to __init__.py whatever the install layout (venv,
     # --user, conda, any OS) -- see _bundled_fonts() in __init__.py.
     install_data(bundled_font_files, install_dir : python3.get_install_dir() / 'prism' / 'fonts',

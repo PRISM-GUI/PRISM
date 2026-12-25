@@ -11,6 +11,7 @@ a menu opens above its title.
 | [Context menu](popups/context-menu.md) | a menu on right-click | `ui::ContextMenu` |
 | [Dialog](popups/dialog.md) | a modal question, or a small form | `ui::Dialog` |
 | [Popover](popups/popup.md) | widgets in a popup by a button | `ui::Popup` |
+| [Chooser](popups/chooser.md) | one thing among many, found by typing | `widgets::Chooser` |
 | [Tooltip](popups/tooltip.md) | a hint when the pointer rests | a handle method |
 | [File dialogs and message boxes](popups/file-dialogs.md) | the platform's own dialogs, and files dropped on the window | `app::AppContext` calls |
 
@@ -22,6 +23,7 @@ popups/menu
 popups/context-menu
 popups/dialog
 popups/popup
+popups/chooser
 popups/tooltip
 popups/file-dialogs
 ```

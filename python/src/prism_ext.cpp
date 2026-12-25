@@ -1,5 +1,6 @@
 // The module: running an app, its windows, syntax files, terminals; the other parts are in bind_*.cpp.
 #include "bindings.hpp"
+#include <prism/ui/icons.hpp>
 
 // A path as Python names it, as os.fsdecode would: any file name, even one that is not valid
 // UTF-8 (its bytes come back through os.fsencode).
@@ -136,6 +137,8 @@ void bind_runtime(nb::module_& m) {
 }
 
 void bind_app(nb::module_& m) {
+    m.def("_icon_for_file", [](const std::string& name) { return std::string{prism::ui::icons::for_file(name)}; }, nb::arg("name"),
+          "The icon of a file called name, or a plain page's.");
     m.def("_txn_begin", [](){
         txn_buffer().marks.push_back(txn_buffer().queue.size());
         ++txn_depth;

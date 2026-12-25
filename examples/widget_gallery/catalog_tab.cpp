@@ -1,5 +1,7 @@
 #include "catalog_tab.hpp"
 
+#include <prism/ui/icons.hpp>
+
 #include <algorithm>
 
 #include <cmath>
@@ -10,8 +12,17 @@
 
 namespace gallery {
 
+void Waves::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const prism::ui::WidgetNode& node) {
+    const float middle = bounds.extent.h.raw() / 2.f;
+    std::vector<prism::core::Point> line;
+    for (float x = 0.f; x <= bounds.extent.w.raw(); x += 2.f)
+        line.push_back({prism::core::X{x}, prism::core::Y{middle - 0.4f * middle * std::sin(x * 0.03f) * std::cos(x * 0.004f)}});
+    dl.polyline(line, node.theme->accent, 2.f);
+}
+
 Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
     for (auto s : {"Milk", "Eggs", "Flour", "Sugar"}) list.push_back(s);
+    for (const auto& icon : prism::ui::icons::all()) icon_names.push_back(std::string{icon.glyph} + "  " + std::string{icon.name});
     for (auto f : {"main.cpp", "app.hpp", "README.md"}) {
         files.push_back(f);
         file_pages.emplace(f, prism::ui::Label<>{std::string("The page of ") + f});
@@ -19,6 +30,11 @@ Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
     for (std::size_t i = chore_tree.rows.size(); i-- > 0;)   // open the rooms
         if (chore_tree.rows[i].has_children) chore_tree.expand(chore_tree.rows[i].id);
     chore_tree.selected.set(std::nullopt);
+    const auto start = calls.add({.title = "main", .subtitle = "app.cpp"});
+    const auto parse = calls.add({.title = "parse", .subtitle = "parser.cpp"});
+    calls.link(start, parse);
+    calls.link(parse, calls.add({.title = "report", .subtitle = "errors.cpp"}));
+    looked_at.show(picture_of("info.svg", 256));
     std::vector<double> xs, ys;
     for (int i = 0; i < 200; ++i) {
         xs.push_back(i * 0.05);
@@ -28,62 +44,82 @@ Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
                     prism::plot::SeriesStyle{prism::plot::default_series_colors(prism::ui::default_theme())[0], 2.f});
     wire.on(open_dialog, [this](const auto&) { show(dialog); });
     wire.on(open_popup, [this](const auto&) { show(popup); });
+    wire.on(open_chooser, [this](const auto&) {
+        std::vector<prism::widgets::Chooser::Row> rows;
+        for (const auto& icon : prism::ui::icons::all())
+            rows.push_back({std::string{icon.glyph} + "  " + std::string{icon.name}, [this, name = std::string{icon.name}] { chosen.set({"You chose " + name}); }});
+        chooser.open(std::move(rows), "Which icon?");
+    });
 }
 
 std::vector<Entry> catalog_entries(Samples& s) {
     using E = Entry;
     auto one = [](auto& field) { return [&field](Vb& vb) { vb.widget(field); }; };
     return {
-        E{"Inputs", "", "Widgets the user types in, picks from or drags.", "", nullptr},
-        E{"TextField", "Inputs", "One line of text: selection, clipboard, undo, input methods, right-to-left text.",
+        E{"Controls", "", "What the user clicks, ticks, drags, types or picks, and what shows a value back.", "", nullptr},
+        E{"TextField", "Controls", "One line of text: selection, clipboard, undo, input methods, right-to-left text.",
           "core::Field<ui::TextField<>> name{{.placeholder = \"Name\"}};", one(s.text)},
-        E{"Password", "Inputs", "A text field that shows dots and never copies its text.",
+        E{"Password", "Controls", "A text field that shows dots and never copies its text.",
           "core::Field<ui::Password<>> secret{{.placeholder = \"Password\"}};", one(s.password)},
-        E{"TextArea", "Inputs", "Several lines with word wrap and a scrollbar. .read_only shows text that can be copied, .font picks prose or code.",
+        E{"TextArea", "Controls", "Several lines with word wrap and a scrollbar. .read_only shows text that can be copied, .font picks prose or code.",
           "core::Field<ui::TextArea<>> notes{{.rows = 6}};", one(s.area)},
-        E{"ComboBox", "Inputs", "Free text with suggestions: type, or pick one with the arrows and Enter.",
+        E{"ComboBox", "Controls", "Free text with suggestions: type, or pick one with the arrows and Enter.",
           "core::Field<ui::ComboBox> fruit{{.options = {\"Apple\", \"Banana\"}}};", one(s.combo)},
-        E{"SpinBox", "Inputs", "A number with steppers: arrows, the wheel, or type it. Integers or decimals.",
+        E{"SpinBox", "Controls", "A number with steppers: arrows, the wheel, or type it. Integers or decimals.",
           "core::Field<ui::SpinBox<int>> copies{{.value = 1, .min = 1, .max = 99}};", one(s.spin)},
-        E{"Slider", "Inputs", "A value in a range: drag, click, or the arrows. A label shows the value.",
+        E{"Slider", "Controls", "A value in a range: drag, click, or the arrows. A label shows the value.",
           "core::Field<ui::Slider<>> volume{{.value = 30, .max = 100, .step = 1, .label = \"Volume\", .unit = \"%\"}};",
           one(s.slider)},
-        E{"Checkbox", "Inputs", "On or off, with a label. A plain Field<bool> is a checkbox too.",
+        E{"Checkbox", "Controls", "On or off, with a label. A plain Field<bool> is a checkbox too.",
           "core::Field<ui::Checkbox> remember{{.label = \"Remember me\"}};", one(s.check)},
-        E{"Radio", "Inputs", "One choice among an enum's values, all visible. RadioGroup takes strings instead.",
+        E{"Radio", "Controls", "One choice among an enum's values, all visible. RadioGroup takes strings instead.",
           "core::Field<ui::Radio<Shape>> shape{{Shape::Square}};", one(s.radio)},
-        E{"Dropdown", "Inputs", "Any enum field: one choice, shown when opened.",
+        E{"Dropdown", "Controls", "Any enum field: one choice, shown when opened.",
           "core::Field<Shape> shape{Shape::Triangle};", one(s.dropdown)},
-        E{"Choice", "Inputs", "One of a list known only at run time (ports, recent files); nothing else, unlike a ComboBox.",
+        E{"Choice", "Controls", "One of a list known only at run time (ports, recent files); nothing else, unlike a ComboBox.",
           "core::Field<ui::Choice> port{{.options = ports(), .placeholder = \"Pick a port\"}};", one(s.port)},
-        E{"Color", "Inputs", "A swatch and its hex code. A click opens a saturation/brightness square and a hue bar; the arrows nudge it.",
+        E{"Color", "Controls", "A swatch and its hex code. A click opens a saturation/brightness square and a hue bar; the arrows nudge it.",
           "core::Field<core::Color> ink{core::Color::rgba(0x33, 0x66, 0xCC)};", one(s.ink)},
-        E{"Date", "Inputs", "A date. A click opens a month calendar; the arrows move by day and week, Page Up/Down by month.",
+        E{"Date", "Controls", "A date. A click opens a month calendar; the arrows move by day and week, Page Up/Down by month.",
           "core::Field<std::chrono::year_month_day> day{2026y / November / 14};", one(s.day)},
-        E{"Time", "Inputs", "A time of day. Click the hour or the minutes, then Up/Down, the wheel or digits; Left/Right switch.",
+        E{"Time", "Controls", "A time of day. Click the hour or the minutes, then Up/Down, the wheel or digits; Left/Right switch.",
           "core::Field<ui::TimeOfDay> alarm{{7, 30}};", one(s.alarm)},
-        E{"Display", "", "Widgets that show something: text, progress, actions.", "", nullptr},
-        E{"Label", "Display", "Read-only text. .heading makes a title; .wrap breaks it into lines.",
+        E{"Label", "Controls", "Read-only text. .heading makes a title; .wrap breaks it into lines.",
           "core::Field<ui::Label<>> status{{\"Ready\"}};", [&s](Vb& vb) { vb.vstack(s.heading, s.label, s.wrapped); }},
-        E{"Link", "Display", "Text that opens its URL in the browser; .value counts the clicks either way.",
+        E{"Link", "Controls", "Text that opens its URL in the browser; .value counts the clicks either way.",
           "core::Field<ui::Link> docs{{.text = \"Docs\", .url = \"https://...\"}};", one(s.link)},
-        E{"CommandLink", "Display", "A line to click, for a page of things to do: what it does, a note, its key. .icon draws an image.",
+        E{"CommandLink", "Controls", "A line to click, for a page of things to do: what it does, a note, its key. .icon draws an image.",
           "core::Field<ui::CommandLink> open{{.text = \"Open a File\", .note = \"text, pictures\", .keys = \"Ctrl+O\"}};",
           [&s](Vb& vb) { vb.vstack(s.open_file, s.find_in_files); }},
-        E{"Picture", "Display", "An image on its own, at its size or fitted into .size with its proportions kept.",
+        E{"Picture", "Controls", "An image on its own, at its size or fitted into .size with its proportions kept.",
           "core::Field<ui::Picture> logo{{.image = *render::load_image(\"logo.png\")}};", one(s.picture)},
-        E{"ProgressBar", "Display", "How far along work is; .busy for work of unknown length.",
+        E{"Icons", "Controls", "The icons of PRISM's own font are text, each with a name: in a button, a label, a tab, a tree. icons::for_file gives a file's.",
+          "#include <prism/ui/icons.hpp>\ncore::Field<ui::Button> run{{.text = std::string{ui::icons::play} + \" Run\"}};",
+          [&s](Vb& vb) { vb.list(s.icon_names); }},
+        E{"ProgressBar", "Controls", "How far along work is; .busy for work of unknown length.",
           "core::Field<ui::ProgressBar> done{{.value = 0.7}};", [&s](Vb& vb) { vb.vstack(s.progress, s.busy); }},
-        E{"Button", "Display", "An action: .value counts clicks, on_change() runs on each. .icon draws an image, .primary = false is quieter, .shortcut presses it from anywhere, and .checked makes a toggle.",
+        E{"Button", "Controls", "An action: .value counts clicks, on_change() runs on each. .icon draws an image, .primary = false is quieter, .shortcut presses it from anywhere, and .checked makes a toggle.",
           "core::Field<ui::Button> save{{.text = \"Save\", .icon = icon}};",
           [&s](Vb& vb) { vb.hstack([&] { vb.widget(s.button); vb.gap(8.f); vb.widget(s.quiet); vb.gap(8.f); vb.widget(s.toggle); vb.spacer(); }); }},
         E{"Layout", "", "Containers with a look of their own.", "", nullptr},
+        E{"Rows and columns", "Layout", "vb.hstack places side by side, vb.vstack one under the other. A spacer takes the room left, a gap is fixed, a handle between two lets the user share the room.",
+          "vb.hstack([&] { vb.widget(yes); vb.gap(8.f); vb.widget(no); vb.spacer(); });",
+          [&s](Vb& vb) { vb.hstack([&] { vb.widget(s.row_yes); vb.gap(8.f); vb.widget(s.row_no); vb.spacer(); }); }},
+        E{"Form", "Layout", "A column of rows, each a name and a field: the names take the widest one's width.",
+          "vb.form([&] { vb.form_row(\"Name\", name); vb.form_row(\"Copies\", copies); });",
+          [&s](Vb& vb) { vb.form([&] { vb.form_row("Name", s.form_name); vb.form_row("Copies", s.form_copies); }); }},
+        E{"Scroll area", "Layout", "What it holds is as tall as it needs to be. ScrollBarPolicy::Always keeps a strip free for the bar.",
+          "vb.scroll([&] { vb.widget(long_text); });",
+          [&s](Vb& vb) { vb.scroll([&] { vb.widget(s.long_text); }); }},
         E{"Toolbar", "Layout", "A row of tools across the window, on its chrome colour; toggles stay pressed.",
           "vb.toolbar([&] { vb.widget(open); vb.widget(bold); });",
           [&s](Vb& vb) { vb.toolbar([&] { vb.widget(s.tool_open); vb.widget(s.tool_bold); vb.spacer(); }); }},
         E{"StatusBar", "Layout", "A row of short status texts, usually last in the window.",
           "vb.status_bar([&] { vb.widget(status); });",
           [&s](Vb& vb) { vb.status_bar([&] { vb.widget(s.status); vb.spacer(); }); }},
+        E{"Card", "Layout", "A raised surface, for what lies over other widgets.",
+          "vb.card([&] { vb.widget(note); });",
+          [&s](Vb& vb) { vb.card([&] { vb.widget(s.on_card); }); }},
         E{"Group", "Layout", "Widgets that belong together, outlined under a title.",
           "vb.group(\"Options\", [&] { vb.widget(wrap); });",
           [&s](Vb& vb) { vb.group("Options", [&] { vb.widget(s.grouped); }); }},
@@ -126,6 +162,9 @@ std::vector<Entry> catalog_entries(Samples& s) {
                   vb.spacer();
               });
           }},
+        E{"Chooser", "Popups", "One thing among many, found by typing: a file to open, a command to run. The arrows and Enter take one.",
+          "widgets::Chooser chooser;   // vb.block(chooser)\nchooser.open({{\"Build\", [&] { build(); }},\n              {\"Run tests\", [&] { test(); }}}, \"What to do\");",
+          [&s](Vb& vb) { vb.hstack([&] { vb.widget(s.open_chooser); vb.spacer(); }); vb.widget(s.chosen); vb.block(s.chooser); }},
         E{"ContextMenu", "Popups", "A menu on right-click anywhere in the container it is declared in.",
           "core::Field<ui::ContextMenu> actions{{.items = {{\"Copy\"}}}};",
           [&s](Vb& vb) { vb.vstack([&] { vb.widget(s.right_click); vb.context_menu(s.context); }); }},
@@ -139,9 +178,32 @@ std::vector<Entry> catalog_entries(Samples& s) {
         E{"Tree", "Data", "Nodes from your source. Ctrl/Shift-click select several; checked() adds boxes, rename() lets F2 rename, actions() adds buttons on the hovered row.",
           "ui::TreeController tree{ui::wrap_tree_storage(chores)}; ... vb.tree(tree, false);",
           [&s](Vb& vb) { vb.tree(s.chore_tree, /*detail=*/false); }},
-        E{"Plot", "Data", "A chart: drag to pan, the wheel to zoom, right-click to fit.",
+        E{"Table", "Data", "Rows and columns from your own storage, or a List of structs. Sorting, filters and cells to edit are in the Data tab.",
+          "Readings readings; ... vb.table(readings);",
+          [&s](Vb& vb) { vb.table(s.readings); }},
+        E{"Diagram", "Data", "Cards and the links between them, placed by themselves: a call graph, a map of files. Nothing is edited in it.",
+          "nodes::Diagram calls; ... calls.link(main, parse); vb.diagram(calls);",
+          [&s](Vb& vb) { vb.diagram(s.calls); }},
+        E{"Text", "", "Documents of any length: only the lines in sight cost anything. The Code and Document tabs show more.", "", nullptr},
+        E{"Text view", "Text", "A document to read: select, copy, find (Ctrl+F), follow its links. The prism-markdown library makes one from Markdown.",
+          "text::Document page; ... vb.text_view(page);",
+          [&s](Vb& vb) { vb.text_view(s.page); }},
+        E{"Code editor", "Text", "Line numbers, colours, folding, several carets, completion.",
+          "text::Document code; ... vb.code_editor(code, \"cpp\");",
+          [&s](Vb& vb) { vb.code_editor(s.source, "cpp"); }},
+        E{"Log view", "Text", "What a program prints, with its colours; it follows the end while the end is in sight.",
+          "text::Document log; ... vb.log_view(log);",
+          [&s](Vb& vb) { vb.log_view(s.log); }},
+        E{"Graphics", "", "Plots, pictures to look at closely, and what you draw yourself.", "", nullptr},
+        E{"Plot", "Graphics", "A chart: drag to pan, the wheel to zoom, right-click to fit.",
           "plot::PlotModel plot; ... vb.canvas(plot);",
           [&s](Vb& vb) { vb.canvas(s.plot); }},
+        E{"Image view", "Graphics", "A picture to look at closely: the wheel zooms, a drag moves it, a double click shows its real size.",
+          "widgets::ImageView picture; ... vb.canvas(picture);",
+          [&s](Vb& vb) { vb.canvas(s.looked_at); }},
+        E{"Canvas", "Graphics", "A struct that draws itself: a canvas() method, placed with vb.canvas.",
+          "void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode&) { ... }",
+          [&s](Vb& vb) { vb.canvas(s.waves); }},
         E{"Interaction", "", "What the user does to widgets beyond clicking them.", "", nullptr},
         E{"Drag and drop", "Interaction",
           "Drag a chip onto the zone below. A drag carries a value of any type; a target takes one type.",
@@ -170,6 +232,11 @@ CatalogTab::CatalogTab() : tree{prism::ui::wrap_tree_storage(storage)} {
         if (id) page.set({.selected = static_cast<std::size_t>(*id)});
     });
     page.set({.selected = static_cast<std::size_t>(tree.selected.get().value_or(0))});
+}
+
+void CatalogTab::show(std::string_view name) {
+    const auto found = std::ranges::find(entries, name, &Entry::name);
+    if (found != entries.end()) tree.reveal(static_cast<prism::ui::TreeNodeId>(found - entries.begin()));
 }
 
 void CatalogTab::view(Vb& vb) {

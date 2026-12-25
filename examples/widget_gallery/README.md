@@ -22,7 +22,7 @@ It shows three things:
   same tabs, compiled to WebAssembly.
 - **On the desktop:** `ninja -C builddir examples/widget_gallery/widget_gallery`, then
   `builddir/examples/widget_gallery/widget_gallery`.
-- **A capture:** `builddir/examples/widget_gallery/widget_gallery out.svg [tab number]` renders one
+- **A capture:** `builddir/examples/widget_gallery/widget_gallery out.svg [tab number [entry of the catalog]]` renders one
   tab (0 for Controls, 7 for Build your own) and writes it as SVG.
 
 ## How it fits together
@@ -146,7 +146,7 @@ one level up the tree.
 ### The catalog is data
 
 ```cpp
-        E{"Slider", "Inputs", "A value in a range: drag, click, or the arrows. A label shows the value.",
+        E{"Slider", "Controls", "A value in a range: drag, click, or the arrows. A label shows the value.",
           "core::Field<ui::Slider<>> volume{{.value = 30, .max = 100, .step = 1, .label = \"Volume\", .unit = \"%\"}};",
           one(s.slider)},
 ```

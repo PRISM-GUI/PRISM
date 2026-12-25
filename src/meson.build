@@ -120,6 +120,8 @@ prism_lib_sources = [
   'text/fuzzy.cpp',
   'text/sections.cpp',
   'ui/delegate.cpp',
+  'ui/icon_names.cpp',
+  'ui/icons.cpp',
   'ui/layout.cpp',
   'ui/node_family.cpp',
   'ui/nodes.cpp',
@@ -130,6 +132,7 @@ prism_lib_sources = [
   'ui/text_input_hooks.cpp',
   'widgets/plot.cpp',
   'widgets/plot_render.cpp',
+  'widgets/chooser.cpp',
   'widgets/image_view.cpp',
   'widgets/plot_dates.cpp',
   'widgets/plot_powers.cpp',
@@ -609,10 +612,12 @@ app_sources = []
 if host_machine.system() == 'emscripten'
   # 10k of the Nerd Font's 11.7k characters are icons PRISM never draws. The page ships subsets
   # with only the text ranges (Latin, IPA, Greek, Cyrillic, punctuation, arrows, maths, box
-  # drawing, shapes) -- plus, for mono, the two file-tree icons -- instead of ~1.9 MB of fonts.
+  # drawing, shapes) -- plus, for mono, the icons with a name -- instead of ~1.9 MB of fonts.
   # Each subset is preloaded at its desktop path, so font lookup is unchanged. pyftsubset comes
   # from fonttools.
   text_ranges = 'U+0000-02FF,U+0370-03FF,U+0400-052F,U+1E00-1EFF,U+2000-2BFF,U+FB00-FB06,U+FFFD'
+  # The icons with a name (ui/icons.hpp), a folder, and those of files (ui/icons.cpp).
+  icon_ranges = 'U+EA60-EC1E,U+F07B,U+E606,U+E60B,U+E60C,U+E60E,U+E614,U+E615,U+E61D,U+E61E,U+E627,U+E628,U+E678,U+E6A8,U+E6B2,U+E702,U+E73E,U+E794,U+E7A8,U+F023,U+F0A3,U+F0AD,U+F0F6,U+F0FD,U+F15B,U+F1C1,U+F1C5,U+F1C6,U+F308,U+F489'
   web_fonts = []
   app_link_args = ['-sJSPI', '-sPTHREAD_POOL_SIZE=1',
                    # settings kept in the page's IndexedDB (backends/web_settings.js says how)
@@ -621,7 +626,7 @@ if host_machine.system() == 'emscripten'
                [ui_style_paths[0], 'web_ui_bold.ttf', text_ranges],
                [ui_style_paths[1], 'web_ui_italic.ttf', text_ranges],
                [ui_style_paths[2], 'web_ui_bold_italic.ttf', text_ranges],
-               [mono_font_path, 'web_mono_font.ttf', text_ranges + ',U+F07B,U+F15B']]
+               [mono_font_path, 'web_mono_font.ttf', text_ranges + ',' + icon_ranges]]
     t = custom_target(f[1],
       input : f[0],
       output : f[1],
