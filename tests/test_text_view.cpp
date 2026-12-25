@@ -1416,3 +1416,56 @@ TEST_CASE("a document says when the keyboard comes to it, not when its text or c
     p.model.doc("a").focus();
     CHECK(a == before + 1);
 }
+
+namespace {
+struct CountingHighlighter : Highlighter {
+    mutable std::size_t letters = 0;
+    State highlight(std::string_view line, State before, std::vector<Span>& out) const override {
+        letters += line.size();
+        for (std::size_t at = 0; at + 4 < line.size(); at += 8) out.push_back({at, at + 4, Style::keyword});
+        return before;
+    }
+};
+
+std::size_t letters_drawn(const render::DrawList& dl) {
+    std::size_t n = 0;
+    for (const auto& c : dl.commands)
+        if (const auto* t = std::get_if<render::TextCmd>(&c)) n += t->text.size();
+    return n;
+}
+} // namespace
+
+TEST_CASE("of a file that is one long line, only what is in sight is drawn, and it has no colours") {
+    std::string text;
+    while (text.size() < 1'000'000) text += "<tag a=\"b\"/>";
+    Document doc{"<head>\n" + text + "\n<tail>"};
+    for (const bool wrap : {false, true}) {
+        CAPTURE(wrap);
+        const CountingHighlighter colours;
+        View view{doc, {.family = render::FontRole::Mono, .wrap = wrap, .padding = 0, .highlighter = &colours, .minimap = true}};
+        render::DrawList dl, again, far;
+        view.draw(dl, window, theme);
+        CHECK(colours.letters < 1000);
+        CHECK(letters_drawn(dl) < 2000);
+        view.draw(again, window, theme);
+        CHECK(colours.letters < 1000);
+        if (wrap) view.scroll = core::DY{50'000};
+        else view.scroll_sideways(5'000'000.f);
+        view.draw(far, window, theme);
+        CHECK(letters_drawn(far) > 20);
+        CHECK(letters_drawn(far) < 2000);
+    }
+}
+
+TEST_CASE("the minimap colours the start of each line, no more than it shows") {
+    std::string text;
+    for (int k = 0; k < 50; ++k) text += std::string(5000, 'x') + "\n";
+    Document doc{text};
+    const CountingHighlighter colours;
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .highlighter = &colours, .minimap = true}};
+    render::DrawList first, second;
+    view.draw(first, window, theme);
+    const std::size_t before = colours.letters;
+    view.draw(second, window, theme);
+    CHECK(colours.letters - before < 60 * 400);
+}

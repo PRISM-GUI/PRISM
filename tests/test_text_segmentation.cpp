@@ -125,3 +125,22 @@ TEST_CASE("wrap breaks between ideographs, which have no spaces") {
 TEST_CASE("wrap still hangs the spaces after a word on its line") {
     CHECK(wrapped("aaa   bbb", 40.f) == std::vector<std::string>{"aaa   ", "bbb"});
 }
+
+TEST_CASE("a step reads the few bytes around it, and finds what the whole line gives") {
+    const std::vector<std::string> bits{"a", " ", "\r", "\n", "e\u0301", "\U0001F1EB\U0001F1F7", "\U0001F1EB", "\U0001F468\u200D\U0001F469", "\u4e2d", "\u0301", "\u0600", "z"};
+    unsigned seed = 7;
+    for (int round = 0; round < 300; ++round) {
+        std::string s;
+        for (int k = 0; k < 24; ++k) s += bits[(seed = seed * 1103515245U + 12345U) / 65536U % bits.size()];
+        const auto marks = segmentation_detail::grapheme_marks(s);
+        std::vector<std::size_t> ends{0};
+        for (std::size_t i = 0; i < s.size(); ++i)
+            if (marks[i] == segmentation_detail::kBreak) ends.push_back(i + 1);
+        for (std::size_t k = 0; k + 1 < ends.size(); ++k) {
+            CHECK(next_grapheme(s, ends[k]) == ends[k + 1]);
+            CHECK(prev_grapheme(s, ends[k + 1]) == ends[k]);
+        }
+    }
+    const std::string all(1'000'000, 'x');
+    CHECK(segmentation_detail::nearby_end(all, 500'000) - segmentation_detail::nearby_start(all, 500'000) < 10);
+}

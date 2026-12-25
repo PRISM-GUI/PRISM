@@ -439,6 +439,9 @@ doc.set_wrap(true);
 doc.set_wrap(True)
 ```
 
+A file can be one very long line: minified JavaScript, a data file in XML or JSON. Only what is in sight of it is drawn, wrapped or
+not. A line of more than 20,000 bytes has no syntax colors, as in VS Code; the lines after it have theirs.
+
 ## Indentation and whole lines
 
 `set_indent` says how a document is indented: what Tab types, and how far apart its tab stops are. It is

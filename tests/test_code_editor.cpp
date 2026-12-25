@@ -247,16 +247,17 @@ TEST_CASE("without wrapping, a long line scrolls sideways; the gutter stays put"
     view.draw(dl, window, theme);
     const float number_x = text_cmd(dl, "1")->origin.x.raw();
     const float text_x = text_cmd(dl, "short")->origin.x.raw();
-    view.scroll_x = core::DX{150};
+    view.scroll_x = core::DX{20};
     dl.clear();
     view.draw(dl, window, theme);
     CHECK(text_cmd(dl, "1")->origin.x.raw() == doctest::Approx(number_x));
-    CHECK(text_cmd(dl, "short")->origin.x.raw() == doctest::Approx(text_x - 150));
+    CHECK(text_cmd(dl, "short")->origin.x.raw() == doctest::Approx(text_x - 20));
     CHECK(text_cmd(dl, "2")->origin.y.raw() == doctest::Approx(21.f));   // lines stay where they are
     CHECK(text_cmd(dl, "short")->origin.y.raw() == doctest::Approx(0.f));
     view.scroll_x = core::DX{1e6f};
     dl.clear();
     view.draw(dl, window, theme);
+    CHECK_FALSE(text_cmd(dl, "short"));   // out of sight
     CHECK(view.scroll_x.raw() == doctest::Approx(2000.f - (400.f - (text_x - 0.f))));   // held at the end
 }
 

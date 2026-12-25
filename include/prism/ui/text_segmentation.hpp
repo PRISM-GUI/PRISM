@@ -102,22 +102,27 @@ inline std::vector<char> grapheme_marks(std::string_view s) {
 } // namespace segmentation_detail
 
 namespace segmentation_detail {
-// A character never spans a newline (UAX #29 always breaks after one), so stepping looks only
-// at the line around the caret, not the whole text.
-// simplify: a single very long line (a 1 MB minified file) is still read whole per step; a
-// window back to a safe break (not inside a run of regional indicators) would bound it.
-inline std::size_t line_start(std::string_view s, std::size_t at) {
-    auto nl = at == 0 ? std::string_view::npos : s.rfind('\n', at - 1);
-    return nl == std::string_view::npos ? 0 : nl + 1;
+// Where a character ends depends on what is near it: never on what is past a newline (UAX #29 always
+// breaks after one), nor past two ASCII letters (what joins letters together, as a run of regional
+// indicators, holds none). So stepping reads a few bytes, on a line of any length.
+inline bool is_ascii(char c) { return (static_cast<unsigned char>(c) & 0x80U) == 0; }
+
+inline std::size_t nearby_start(std::string_view s, std::size_t at) {
+    for (int letters = 0; at > 0 && s[at - 1] != '\n' && letters < 2;) letters += is_ascii(s[--at]) ? 1 : 0;
+    return at;
+}
+
+inline std::size_t nearby_end(std::string_view s, std::size_t at) {
+    std::size_t end = at + 1;
+    for (int letters = 0; end < s.size() && s[end - 1] != '\n' && letters < 2;) letters += is_ascii(s[end++]) ? 1 : 0;
+    return end;
 }
 } // namespace segmentation_detail
 
 // The offset after the character that starts at `at` (s.size() at the end).
 inline std::size_t next_grapheme(std::string_view s, std::size_t at) {
     if (at >= s.size()) return s.size();
-    auto from = segmentation_detail::line_start(s, at);
-    auto nl = s.find('\n', at);
-    auto to = nl == std::string_view::npos ? s.size() : nl + 1;
+    const auto from = segmentation_detail::nearby_start(s, at), to = segmentation_detail::nearby_end(s, at);
     auto marks = segmentation_detail::grapheme_marks(s.substr(from, to - from));
     for (std::size_t i = at - from; i < marks.size(); ++i)
         if (marks[i] == segmentation_detail::kBreak) return from + i + 1;
@@ -128,7 +133,7 @@ inline std::size_t next_grapheme(std::string_view s, std::size_t at) {
 inline std::size_t prev_grapheme(std::string_view s, std::size_t at) {
     if (at == 0 || s.empty()) return 0;
     if (at > s.size()) at = s.size();
-    auto from = segmentation_detail::line_start(s, at - 1);   // the line of the byte before `at`
+    const auto from = segmentation_detail::nearby_start(s, at - 1);
     auto marks = segmentation_detail::grapheme_marks(s.substr(from, at - from));
     for (std::size_t i = at - from - 1; i-- > 0;)
         if (marks[i] == segmentation_detail::kBreak) return from + i + 1;

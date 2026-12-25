@@ -217,7 +217,9 @@ private:
     };
     std::vector<Insertion> insertions(std::size_t i) const;
     // Of the language, then of Document::semantic_spans, which win.
-    std::vector<Span> colours(std::size_t i, const Highlighter* language, Highlighter::State before) const;
+    // Of block i's first `most` bytes.
+    std::vector<Span> colours(std::size_t i, const Highlighter* language, Highlighter::State before,
+                              std::size_t most = std::string::npos) const;
     BlockLayout layout_with(const Block& b, std::vector<Span> colors, const std::vector<Insertion>& inserted) const;
     // Block i as laid out and drawn, and its bytes to and from the document's. `begins`: the byte starts a range or is the
     // character's own, so it is after what is inserted there; a caret is before.
@@ -320,6 +322,11 @@ private:
     std::pair<const Highlighter*, Highlighter::State> coloured_by(std::size_t i);
     float text_left(const BlockLayout& l) const {
         return options_.padding + gutter_ + l.indent - (style_.wrap ? 0.f : scroll_x.raw());
+    }
+    // Whether a line shows, of a block drawn at `top`; one more on each side counts, for what reaches over a line's edge.
+    bool in_sight(const Line& line, float top) const {
+        const float y = top + line.y;
+        return y + 2.f * line.height >= 0.f && y - line.height <= viewport_h.raw() + 2.f * options_.padding;
     }
     void clamp_sideways();
     void keep_first_line(std::size_t block, float above);

@@ -1,5 +1,6 @@
 #include <prism/text/layout.hpp>
 
+#include <prism/core/utf8.hpp>
 #include <prism/ui/text_segmentation.hpp>
 
 #include <algorithm>
@@ -91,17 +92,61 @@ struct Piece {
     bool hint = false;   // an inlay hint: a line does not end in it, nor right after it
 };
 
-// The image span with a picture that bytes [begin, end) are part of.
-const Span* pictured(const Block& b, const LayoutStyle& st, std::size_t begin, std::size_t end) {
-    const auto found = std::ranges::find_if(b.spans, [&](const Span& s) { return s.begin <= begin && end <= s.end && picture_of(s, st); });
-    return found == b.spans.end() ? nullptr : &*found;
+// The image spans with a picture.
+std::vector<const Span*> pictured_spans(const Block& b, const LayoutStyle& st) {
+    std::vector<const Span*> out;
+    for (const Span& s : b.spans)
+        if (picture_of(s, st)) out.push_back(&s);
+    return out;
 }
+
+// The one that bytes [begin, end) are part of.
+const Span* pictured(std::span<const Span* const> pictures, std::size_t begin, std::size_t end) {
+    const auto found = std::ranges::find_if(pictures, [&](const Span* s) { return s->begin <= begin && end <= s->end; });
+    return found == pictures.end() ? nullptr : *found;
+}
+
+// A line of more bytes than this, as a minified file's only one: its letters are counted rather than measured, and
+// without wrapping it is drawn piece by piece, no longer than a window's picture of a text can be.
+constexpr std::size_t long_line = 1000, long_line_piece = 256;
+
+void cut_long_line(std::vector<std::size_t>& cuts, const std::string& text) {
+    for (std::size_t at = long_line_piece; at < text.size(); at += long_line_piece)
+        cuts.push_back(ui::next_grapheme(text, core::utf8::snap(text, at)));
+}
+
+// Goes through a text's spans piece after piece, and gives those that cover the piece, in the order they were given.
+class Covering {
+public:
+    explicit Covering(std::vector<const Span*> spans) : spans_(std::move(spans)), by_begin_(spans_.size()) {
+        std::iota(by_begin_.begin(), by_begin_.end(), std::size_t{0});
+        std::ranges::stable_sort(by_begin_, {}, [&](std::size_t k) { return spans_[k]->begin; });
+    }
+    template <typename F>
+    void each(std::size_t begin, std::size_t end, F&& f) {
+        for (; next_ < by_begin_.size() && spans_[by_begin_[next_]]->begin <= begin; ++next_)
+            open_.insert(std::ranges::lower_bound(open_, by_begin_[next_]), by_begin_[next_]);
+        std::erase_if(open_, [&](std::size_t k) { return spans_[k]->end < end; });
+        for (const std::size_t k : open_) f(*spans_[k]);
+    }
+
+private:
+    std::vector<const Span*> spans_;
+    std::vector<std::size_t> by_begin_, open_;
+    std::size_t next_ = 0;
+};
 
 std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, const LayoutStyle& st) {
     const std::size_t n = b.text.size();
     std::vector<std::size_t> cuts{0, n};
-    for (auto spans : {std::span<const Span>(b.spans), computed})
-        for (const auto& s : spans) { cuts.push_back(std::min(s.begin, n)); cuts.push_back(std::min(s.end, n)); }
+    std::vector<const Span*> spans;
+    for (auto some : {std::span<const Span>(b.spans), computed})
+        for (const auto& s : some) {
+            spans.push_back(&s);
+            cuts.push_back(std::min(s.begin, n));
+            cuts.push_back(std::min(s.end, n));
+        }
+    if (n > long_line && b.kind != BlockKind::table_row && !(st.wrap && st.width > 0.f)) cut_long_line(cuts, b.text);
     if (b.kind != BlockKind::table_row)
         for (std::size_t at = b.text.find('\t'); at != std::string::npos; at = b.text.find('\t', at + 1)) {
             cuts.push_back(at);
@@ -109,24 +154,24 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
         }
     std::ranges::sort(cuts);
     cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
+    const auto pictures = pictured_spans(b, st);
     std::erase_if(cuts, [&](std::size_t c) {   // a picture is one piece, whatever is marked within its words
-        const Span* s = pictured(b, st, c, c);
+        const Span* s = pictured(pictures, c, c);
         return s && s->begin < c && c < s->end;
     });
     const Look base = base_look(b, st);
     const auto& t = theme_of(st);
+    Covering covering{std::move(spans)};
     std::vector<Piece> out;
     for (std::size_t k = 0; k + 1 < cuts.size(); ++k) {
         Piece p{cuts[k], cuts[k + 1], base};
         p.tab = b.kind != BlockKind::table_row && b.text[p.begin] == '\t';
-        for (auto spans : {std::span<const Span>(b.spans), computed})
-            for (const auto& s : spans)
-                if (s.begin <= p.begin && s.end >= p.end) {
-                    apply(p.look, s.style, t);
-                    p.hint = p.hint || s.style == Style::hint;
-                }
+        covering.each(p.begin, p.end, [&](const Span& s) {
+            apply(p.look, s.style, t);
+            p.hint = p.hint || s.style == Style::hint;
+        });
         if (p.look.on_terminal) p.look.color = readable_on(p.look.color, *p.look.background);
-        if (const Span* s = pictured(b, st, p.begin, p.end)) {
+        if (const Span* s = pictured(pictures, p.begin, p.end)) {
             p.picture = picture_of(*s, st);
             p.wanted = s->size;
             p.look.background.reset();
@@ -177,25 +222,58 @@ float tab_width(const Piece& p, float x, const LayoutStyle& st) {
     return (std::floor((x + 0.5f * column) / stop) + 1.f) * stop - x;
 }
 
+// In a face whose letters are all as wide, the width of one.
+std::optional<float> letter_width(const Look& l, const LayoutStyle& st) {
+    static const std::string thin(64, 'i'), wide(64, 'M');
+    if (l.font.family != render::FontRole::Mono) return std::nullopt;
+    const float w = ui::text_width(st.measurer, thin, l.size, l.font);
+    if (w <= 0.f || w != ui::text_width(st.measurer, wide, l.size, l.font)) return std::nullopt;
+    return w / static_cast<float>(thin.size());
+}
+
+bool plain_letters(std::string_view s) {
+    return std::ranges::all_of(s, [](char c) { return c >= ' ' && c <= '~'; });
+}
+
+float words_width(const Block& b, std::size_t from, std::size_t to, const Look& l, const LayoutStyle& st) {
+    const auto words = std::string_view(b.text).substr(from, to - from);
+    if (b.text.size() > long_line && plain_letters(words))
+        if (const auto w = letter_width(l, st)) return *w * static_cast<float>(words.size());
+    return ui::text_width(st.measurer, words, l.size, l.font);
+}
+
 // `x`: where it starts, from the line's start.
 float measure(const Block& b, const Piece& p, std::size_t from, std::size_t to, const LayoutStyle& st, float x) {
     const std::size_t a = std::max(from, p.begin), z = std::min(to, p.end);
     if (a >= z) return 0.f;
     if (p.tab) return tab_width(p, x, st);
     if (p.picture) return p.width * static_cast<float>(z - a) / static_cast<float>(p.end - p.begin);
-    return ui::text_width(st.measurer, std::string_view(b.text).substr(a, z - a), p.look.size, p.look.font);
+    return words_width(b, a, z, p.look, st);
+}
+
+// The first piece that ends at `from` or after.
+std::vector<Piece>::const_iterator piece_at(const std::vector<Piece>& pieces, std::size_t from) {
+    return std::ranges::lower_bound(pieces, from, {}, &Piece::end);
 }
 
 // The width of bytes [from, to): each piece in its own face.
 float measure(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, const LayoutStyle& st) {
     float w = 0.f;
-    for (const auto& p : pieces) w += measure(b, p, from, to, st, w);
+    for (auto p = piece_at(pieces, from); p != pieces.end() && p->begin < to; ++p) w += measure(b, *p, from, to, st, w);
     return w;
 }
 
 std::size_t trim_spaces(const std::string& s, std::size_t from, std::size_t to) {
     while (to > from && ui::is_wrap_space(s[to - 1])) --to;
     return to;
+}
+
+// The most bytes a line can hold: no letter is narrower than a tenth of its size. All of them with a picture, whose
+// words take no room.
+std::size_t most_bytes(const std::vector<Piece>& pieces, float avail, const LayoutStyle& st) {
+    if (std::ranges::any_of(pieces, [](const Piece& p) { return p.picture != nullptr; })) return std::string::npos;
+    constexpr float narrowest = 0.1f, bytes_a_letter = 4.f;
+    return static_cast<std::size_t>(bytes_a_letter * std::max(1.f, avail / (narrowest * st.size)));
 }
 
 // Greedy wrapping of the bytes [start, n): each line takes the most words that fit; its spaces hang past the edge. A word
@@ -209,10 +287,11 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
             for (std::size_t k = p.begin; k < p.end; ++k) can_start[k] = k == p.begin;
         else if (p.hint)
             for (std::size_t k = p.begin + 1; k <= p.end && k < can_start.size(); ++k) can_start[k] = false;
+    const std::size_t most = most_bytes(pieces, avail, st);
     std::vector<std::pair<std::size_t, std::size_t>> lines;
     while (start < n) {
         std::size_t fit = start;
-        for (std::size_t q = start + 1; q <= n; ++q) {
+        for (std::size_t q = start + 1; q <= n && q - start <= most; ++q) {
             if (q < n && !can_start[q]) continue;
             if (measure(b, pieces, start, trim_spaces(b.text, start, q), st) > avail) break;
             fit = q;
@@ -224,8 +303,8 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
                 fit = q;
                 if (q == n) break;
             }
-            for (const Piece& p : pieces)   // every line holds a place of the text, for the caret
-                if (p.hint && p.begin < fit && fit <= p.end) fit = p.end < n ? ui::next_grapheme(b.text, p.end) : n;
+            for (auto p = piece_at(pieces, fit); p != pieces.end() && p->begin < fit; ++p)   // every line holds a place of the text, for the caret
+                if (p->hint && fit <= p->end) fit = p->end < n ? ui::next_grapheme(b.text, p->end) : n;
         }
         lines.push_back({start, fit});
         start = fit;
@@ -237,7 +316,8 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
            float x = 0.f) {
     Line line{.begin = from, .end = to, .x = x};
     float above = 0.f;   // the text's bottom
-    for (const auto& p : pieces) {
+    for (auto at = piece_at(pieces, from); at != pieces.end() && at->begin <= to; ++at) {
+        const Piece& p = *at;
         if (p.end <= from || p.begin >= to) {
             if (from == to && p.begin <= from && p.end >= to) above = std::max(above, line_height_of(p.look, st));
             continue;
@@ -430,21 +510,21 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
 }
 
 float x_of(const Block& block, const Line& line, std::size_t byte, const LayoutStyle& st) {
-    for (const auto& r : line.runs)
-        if (byte <= r.end || &r == &line.runs.back()) {
-            const std::size_t at = std::clamp(byte, r.begin, r.end);
-            if (r.image || r.tab) return r.x + r.width * static_cast<float>(at - r.begin) / static_cast<float>(r.end - r.begin);
-            return r.x + ui::text_width(st.measurer, std::string_view(block.text).substr(r.begin, at - r.begin),
-                                        r.look.size, r.look.font);
-        }
-    return line.x;
+    if (line.runs.empty()) return line.x;
+    const auto found = std::ranges::lower_bound(line.runs, byte, {}, &Run::end);
+    const Run& r = found == line.runs.end() ? line.runs.back() : *found;
+    const std::size_t at = std::clamp(byte, r.begin, r.end);
+    if (r.image || r.tab) return r.x + r.width * static_cast<float>(at - r.begin) / static_cast<float>(r.end - r.begin);
+    return r.x + words_width(block, r.begin, at, r.look, st);
 }
 
 std::size_t byte_at(const Block& block, const Line& line, float x, const LayoutStyle& st) {
-    std::size_t best = line.begin;
-    float best_d = x_of(block, line, line.begin, st) - x;
+    const auto run = std::ranges::find_if(line.runs, [&](const Run& r) { return r.x + r.width >= x; });
+    const std::size_t from = run != line.runs.end() ? run->begin : line.runs.empty() ? line.begin : line.runs.back().begin;
+    std::size_t best = from;
+    float best_d = x_of(block, line, from, st) - x;
     best_d = best_d < 0 ? -best_d : best_d;
-    for (std::size_t at = line.begin; at < line.end;) {
+    for (std::size_t at = from; at < line.end;) {
         at = ui::next_grapheme(block.text, at);
         if (at > line.end) at = line.end;
         float d = x_of(block, line, at, st) - x;

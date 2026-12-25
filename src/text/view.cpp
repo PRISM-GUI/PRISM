@@ -48,6 +48,14 @@ std::span<const Range> highlights_on(const std::vector<Range>& sorted, std::size
     return {first, last};
 }
 
+// Colours a line, unless it is longer than any that is read: a minified file's only one would be coloured anew at each
+// key. The lines after it start as if it was not there. VS Code stops at as many characters.
+constexpr std::size_t longest_coloured = 20'000;
+
+Highlighter::State coloured(const Highlighter& language, std::string_view line, Highlighter::State before, std::vector<Span>& out) {
+    return line.size() > longest_coloured ? before : language.highlight(line, before, out);
+}
+
 constexpr std::uint8_t use_alpha = 60;   // of the wash behind the other uses of a name
 constexpr float minimap_width = 84.f;   // the column, its left margin included
 constexpr float minimap_margin = 4.f;
@@ -298,7 +306,7 @@ Highlighter::State View::state_before(std::size_t i) {
     while (valid_ < i) {
         const std::size_t k = valid_;
         scratch.clear();
-        const Highlighter::State end = highlighter_->highlight(doc_[k].text, k == 0 ? 0 : ends_[k - 1], scratch);
+        const Highlighter::State end = coloured(*highlighter_, doc_[k].text, k == 0 ? 0 : ends_[k - 1], scratch);
         if (k >= edit_end_ && end == ends_[k]) { valid_ = ends_.size(); break; }
         ends_[k] = end;
         valid_ = k + 1;
@@ -321,7 +329,7 @@ std::pair<const Highlighter*, Highlighter::State> View::coloured_by(std::size_t 
     std::vector<Span> scratch;
     while (code_->first + code_->ends.size() < i) {
         const std::size_t k = code_->ends.size();
-        code_->ends.push_back(code_->language->highlight(doc_[first + k].text, k == 0 ? 0 : code_->ends[k - 1], scratch));
+        code_->ends.push_back(coloured(*code_->language, doc_[first + k].text, k == 0 ? 0 : code_->ends[k - 1], scratch));
         scratch.clear();
     }
     return {code_->language, i == first ? 0 : code_->ends[i - first - 1]};
@@ -333,7 +341,7 @@ bool View::in_comment_or_string(Position p) {
     const Key key{b.version, state_before(p.block)};
     if (!quoted_ || quoted_->key != key) {
         std::vector<Span> spans;
-        highlighter_->highlight(b.text, key.before, spans);
+        coloured(*highlighter_, b.text, key.before, spans);
         quoted_ = Quoted{key, {}};
         for (const Span& s : spans)
             if (s.style == Style::comment || s.style == Style::string)
@@ -387,12 +395,14 @@ BlockLayout View::layout_with(const Block& b, std::vector<Span> colors, const st
     return out;
 }
 
-std::vector<Span> View::colours(std::size_t i, const Highlighter* language, Highlighter::State before) const {
+std::vector<Span> View::colours(std::size_t i, const Highlighter* language, Highlighter::State before, std::size_t most) const {
     const std::string& text = doc_[i].text;
     std::vector<Span> out;
-    if (language) language->highlight(text, before, out);
+    if (language && text.size() <= longest_coloured)
+        language->highlight(std::string_view(text).substr(0, core::utf8::snap(text, std::min(most, text.size()))), before, out);
     for (const SemanticSpan& s : doc_.semantic_spans_on(i))   // given for an older text, it may end past the line or in a letter
-        out.push_back({core::utf8::snap(text, std::min(s.begin, text.size())), core::utf8::snap(text, std::min(s.end, text.size())), s.style});
+        if (s.begin < most)
+            out.push_back({core::utf8::snap(text, std::min(s.begin, text.size())), core::utf8::snap(text, std::min(s.end, text.size())), s.style});
     return out;
 }
 
@@ -990,6 +1000,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     for (const Mark& m : doc_.marks()) draw_mark(dl, i, l, top, m.range, mark_color(theme, m.kind), dx);
     if (underlined) draw_mark(dl, i, l, top, *underlined, theme.primary, dx);
     for (const Line& line : l.lines) {
+        if (!in_sight(line, top)) continue;
         const float line_top = top + line.y, text_bottom = line_top + line.height - line.below;
         for (const Run& r : line.runs) {
             if (r.image) {
@@ -1001,6 +1012,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
             const float run_h = ui::line_height(style_.measurer, r.look.size, r.look.font);
             const float run_top = text_bottom - run_h;   // bottoms aligned: mixed sizes share a line
             const X x{text_x + r.x};
+            if (!style_.wrap && (x.raw() + r.width < left || x.raw() > left + width)) continue;
             if (r.look.background) dl.filled_rect(Rect{Point{x, Y{line_top}}, Size{Width{r.width}, Height{line.height}}}, *r.look.background);
             if (!r.tab) dl.text(b.text.substr(r.begin, r.end - r.begin), Point{x, Y{run_top}}, r.look.size, r.look.color, 0.f,
                     render::TextAnchor::TopLeft, r.look.font);
@@ -1023,6 +1035,7 @@ void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     const float newline = with_newline && i < r.end.block ? 0.5f * style_.size : 0.f;
     for (std::size_t k = 0; k < l.lines.size(); ++k) {
         const Line& line = l.lines[k];
+        if (!in_sight(line, top)) continue;
         const bool last = k + 1 == l.lines.size();
         const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
         if (la > lz || (la == lz && !(last && newline > 0.f && la == b.text.size()))) continue;
@@ -1040,6 +1053,7 @@ void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, 
     const std::size_t z = i == r.end.block ? shown_byte(r.end) : b.text.size();
     const float text_x = text_left(l) + dx;
     for (const Line& line : l.lines) {
+        if (!in_sight(line, top)) continue;
         const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
         if (la >= lz) continue;
         const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_);
@@ -1221,10 +1235,11 @@ void View::draw_minimap(render::DrawList& dl, const ui::Theme& theme) {
                        theme.scrollbar_thumb);
     }
     const render::Color plain = minimap_tint(theme.text_muted);
+    constexpr auto starts = static_cast<std::size_t>(4.f * minimap_width / minimap_char);   // bytes that fit: at most four a character
     for (std::size_t k = minimap_first_; k < n && k < minimap_first_ + minimap_rows_; ++k) {
         const Block& b = doc_[k];
-        auto colors = colours(k, highlighter_, highlighter_ ? state_before(k) : 0);
-        colors.insert(colors.end(), b.spans.begin(), b.spans.end());
+        auto colors = colours(k, highlighter_, highlighter_ ? state_before(k) : 0, starts);
+        std::ranges::copy_if(b.spans, std::back_inserter(colors), [&](const Span& s) { return s.begin < starts; });
         const auto color_at = [&](std::size_t byte) {
             std::optional<render::Color> c;
             for (const Span& s : colors)

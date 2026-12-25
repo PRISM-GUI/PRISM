@@ -202,10 +202,10 @@ void Editor::tell_caret() {
 
 // The bracket at the caret (else just before it) and its match, counting nesting across blocks.
 // Those in comments and strings pair among themselves, within one comment or string that goes on over the lines.
-// simplify: gives up after a fixed number of blocks, as editors do on huge files.
+// simplify: gives up after a fixed number of blocks and of bytes, as editors do on huge files.
 std::vector<Range> Editor::bracket_pair() {
     constexpr std::string_view open = "([{", close = ")]}";
-    constexpr std::size_t max_blocks = 5000;
+    constexpr std::size_t max_blocks = 5000, max_bytes = 200'000;
     for (const Position p : {caret_, prev_char(caret_)}) {
         const auto& t = doc_[p.block].text;
         if (p.byte >= t.size()) continue;
@@ -217,7 +217,7 @@ std::vector<Range> Editor::bracket_pair() {
         const bool quoted = view.in_comment_or_string(p);
         int depth = 0;
         Position q = p;
-        for (std::size_t blocks = 0; blocks < max_blocks;) {
+        for (std::size_t blocks = 0, bytes = 0; blocks < max_blocks && bytes < max_bytes; ++bytes) {
             const auto& s = doc_[q.block].text;
             if (q.byte < s.size() && (s[q.byte] == mine || s[q.byte] == other) && view.in_comment_or_string(q) == quoted) {
                 if (s[q.byte] == mine) ++depth;

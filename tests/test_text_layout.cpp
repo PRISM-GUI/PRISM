@@ -363,3 +363,59 @@ TEST_CASE("text on a terminal's background colour can be read, whatever its own 
             CHECK(std::abs(light(look.color) - light(*look.background)) >= 90);
         }
 }
+
+namespace {
+// How many letters of the text were measured: the work a layout costs. Not those of a sample, of one letter.
+struct Counting : Fixed {
+    mutable std::size_t letters = 0;
+    float width(std::string_view s, float size, render::FontStyle f) const override {
+        if (s.find_first_not_of(s.front()) != s.npos) letters += s.size();
+        return Fixed::width(s, size, f);
+    }
+};
+
+std::string words(std::size_t bytes) {
+    std::string s;
+    while (s.size() < bytes) s += "some words=\"here\" ";
+    return s;
+}
+} // namespace
+
+TEST_CASE("a line of a million letters is cut where the text is, and hardly measured") {
+    const Counting counting;
+    const Block b{.text = words(1'000'000)};
+    std::vector<Span> spans;
+    for (std::size_t at = 0; at + 4 < b.text.size(); at += 18) spans.push_back({at, at + 4, Style::keyword});
+    for (const bool wrap : {false, true}) {
+        CAPTURE(wrap);
+        counting.letters = 0;
+        LayoutStyle st{.measurer = &counting, .theme = &theme, .size = 14.f, .width = 600.f, .family = render::FontRole::Mono, .wrap = wrap};
+        const auto out = layout_block(b, spans, st);
+        const Line& last = out.lines.back();
+        CHECK(last.end == b.text.size());
+        CHECK(byte_at(b, last, x_of(b, last, last.end - 7, st), st) == last.end - 7);
+        std::size_t longest = 0;
+        for (const Line& l : out.lines)
+            for (const Run& r : l.runs) longest = std::max(longest, r.end - r.begin);
+        CHECK(longest <= 256);
+        if (!wrap) CHECK(last.runs.back().x + last.runs.back().width == doctest::Approx(10.f * static_cast<float>(b.text.size())).epsilon(0.001));
+        CHECK(counting.letters < 1000);
+    }
+}
+
+TEST_CASE("one word of a million letters wraps too") {
+    const Block b{.text = std::string(1'000'000, 'x')};
+    const auto out = layout_block(b, {}, {.measurer = &fixed, .theme = &theme, .size = 14.f, .width = 600.f, .family = render::FontRole::Mono});
+    CHECK(out.lines.size() == (b.text.size() + 59) / 60);
+}
+
+TEST_CASE("spans over one another look as given: the last one over the others") {
+    const Block b{.text = "abcdef", .spans = {{0, 6, Style::keyword}, {2, 4, Style::string}}};
+    const std::vector<Span> computed{{3, 5, Style::number}, {1, 2, Style::strong}};
+    const auto out = layout_block(b, computed, prose(500));
+    std::string looks;
+    for (const Run& r : out.lines[0].runs)
+        for (std::size_t k = r.begin; k < r.end; ++k)
+            looks += r.look.font.bold ? 'b' : r.look.color == theme.syntax_number ? 'n' : r.look.color == theme.syntax_string ? 's' : 'k';
+    CHECK(looks == "kbsnnk");
+}
