@@ -220,11 +220,10 @@ T dispatch_sync_read(std::function<T()> reader) {
         bool do_direct = false;
         {
             std::lock_guard<std::mutex> lk(g_handle_mutex);
+            // The reader never runs under g_handle_mutex: it may take it itself, to read g_ctx.
             if (!g_has_handle.load(std::memory_order_acquire) || !g_post_handle) {
-                std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
-                return reader();
-            }
-            if (g_app_closed.load(std::memory_order_acquire)) {
+                do_direct = true;
+            } else if (g_app_closed.load(std::memory_order_acquire)) {
                 qcopy = g_post_handle->queue.lock();
                 do_direct = true;
             } else {
