@@ -236,6 +236,7 @@ __all__ = [
     "choice",
     "picture",
     "link",
+    "command_link",
     "color",
     "date",
     "time_of_day",
@@ -620,6 +621,9 @@ class _FieldDescriptor(_Descriptor):
             h = instance._add_expander_internal(self.meta["title"], self.default)
         elif self.kind == "link":
             h = instance._add_link_internal(self.meta["text"], self.meta["url"])
+        elif self.kind == "command_link":
+            m = self.meta
+            h = instance._add_command_link_internal(m["text"], m["note"], m["keys"], m["icon"])
         elif self.kind == "color":
             h = instance._add_color_internal(self.default)
         elif self.kind == "date":
@@ -841,6 +845,15 @@ def link(text, url="", *, tooltip=None):
         _FieldDescriptor(0, kind="link", meta={"text": str(text), "url": str(url)}),
         tooltip,
     )
+
+
+def command_link(text, note="", *, icon=None, keys="", tooltip=None):
+    """A line to click, for a page of things to do (C++ ``CommandLink``): what it does, a ``note`` in muted
+    text, an ``icon`` (an image file, or one character of an icon font) before it and its ``keys`` on the right, shown only (``prism.shortcut_text()``
+    writes them as this system does). ``.value`` counts the clicks, so ``handle.observe(cb)`` runs on each;
+    ``.text``, ``.note`` and ``.keys`` may be set, and ``set_icon()`` changes the icon."""
+    meta = {"text": str(text), "note": str(note), "keys": str(keys), "icon": None if icon is None else str(icon)}
+    return _tooltipped(_FieldDescriptor(0, kind="command_link", meta=meta), tooltip)
 
 
 def color(value="#000000", *, tooltip=None):

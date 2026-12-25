@@ -273,6 +273,7 @@ struct BoundWidgetValue {
 using BoundRadio = BoundWidgetValue<RadioGroup, std::string>;
 using BoundChoice = BoundWidgetValue<Choice, std::optional<std::string>>;   // .value: the option, or None
 using BoundPicture = BoundWidgetValue<Picture, std::int64_t>;               // .value: unused (0)
+using BoundCommandLink = BoundWidgetValue<CommandLink, std::int64_t>;       // .value: clicks so far
 using BoundLink = BoundWidgetValue<Link, std::int64_t>;                     // .value: clicks so far
 using BoundColor = BoundWidgetValue<Color, std::string>;                    // .value: "#RRGGBB"
 using BoundDate = BoundWidgetValue<std::chrono::year_month_day, std::string>; // .value: "YYYY-MM-DD"
@@ -541,6 +542,31 @@ inline BoundExpander make_bound_expander(std::shared_ptr<SlotBase> owner, Field<
     h.field = f;
     h.read = [](const Expander& e) { return e.open; };
     h.write = [](Expander& e, const bool& v) { e.open = v; };
+    return h;
+}
+
+// The picture of a widget's icon; none without a path.
+inline std::shared_ptr<const prism::render::Image> icon_of(const char* widget, const std::optional<std::string>& path) {
+    if (!path) return nullptr;
+    auto loaded = prism::render::load_image(*path, Size{Width{16}, Height{16}});
+    if (!loaded) throw nb::value_error((std::string{widget} + " icon: " + loaded.error()).c_str());
+    return *loaded;
+}
+
+// `icon`: a glyph of an icon font (one character), or the path of a picture.
+inline void set_icon(CommandLink& link, const std::optional<std::string>& icon) {
+    const bool glyph = icon && prism::core::utf8::count(*icon) == 1;
+    link.glyph = glyph ? *icon : std::string{};
+    link.icon = glyph ? nullptr : icon_of("command_link", icon);
+}
+
+inline BoundCommandLink make_bound_command_link(std::shared_ptr<SlotBase> owner, Field<CommandLink>* f) {
+    BoundCommandLink h;
+    h.owner = std::move(owner);
+    h.field = f;
+    h.read = [](const CommandLink& l) { return static_cast<std::int64_t>(l.click_count); };
+    h.counts_clicks = true;
+    h.write = [](CommandLink& l, const std::int64_t& v) { l.click_count = static_cast<std::uint64_t>(std::max<std::int64_t>(0, v)); };
     return h;
 }
 

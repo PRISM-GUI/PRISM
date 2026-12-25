@@ -857,6 +857,35 @@ struct Widget<Link> {
     static void handle_input(Field<Link>& field, const InputEvent& ev, WidgetNode& node);
 };
 
+// A line to click, for a page of things to do: an icon, what it does, a note in muted text and its key on the right (Qt's
+// command link). It lights up under the pointer. As wide as its room, up to a width that still reads as one line.
+struct CommandLink {
+    std::string text;
+    std::string note{};
+    std::string keys{};   // shown, not listened to: the menu or the button that has the shortcut does
+    std::shared_ptr<const Image> icon{};
+    std::string glyph{};   // of an icon font (Nerd Font), when there is no icon
+    std::uint64_t click_count = 0;
+    bool operator==(const CommandLink&) const = default;
+};
+
+template <>
+struct Widget<CommandLink> {
+    static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
+    static constexpr bool expand = true;
+    static constexpr ExpandAxis expand_axis = ExpandAxis::Horizontal;
+    static constexpr float font_size = 14.f;
+    static constexpr Height row_h{34};   // 2 of them between two rows
+    static constexpr Width widest{560};
+    static constexpr Role access_role = Role::Button;
+    static void describe(const Field<CommandLink>& f, AccessInfo& a) {
+        a.name = f.get().note.empty() ? f.get().text : f.get().text + ", " + f.get().note;
+    }
+
+    static void record(DrawList& dl, const Field<CommandLink>& field, WidgetNode& node);
+    static void handle_input(Field<CommandLink>& field, const InputEvent& ev, WidgetNode& node);
+};
+
 // The header of a section the user folds and unfolds (vb.section): an arrow and the title;
 // a click, Enter or Space flips `open`. The section's content exists only while it is open.
 struct Expander {

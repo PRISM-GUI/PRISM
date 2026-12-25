@@ -4595,6 +4595,30 @@ def test_a_picture_shows_an_image_file_and_can_load_another(tmp_path):
     assert p.logo.has_image
 
 
+def test_a_command_link_counts_its_clicks_and_takes_other_words():
+    class Page(prism.Model):
+        find = prism.command_link("Find in Files", "all of them", keys="Ctrl+Shift+F")
+
+        def view(self, vb):
+            vb.vstack(self.find)
+
+    page, clicks = Page(), []
+    page.find.observe(clicks.append)
+    assert "Find in Files" in prism._texts(page)
+    with prism.headless(page) as app:
+        page.find.set_icon("\U0000EA6D")
+        page.find.note = "of this project"
+        app.wait_until(lambda: page.find.note == "of this project", 5)
+        assert clicks == []
+        app.press_keys(["Tab", "Enter"])
+        app.wait_until(lambda: clicks == [1], 5)
+    with pytest.raises(ValueError):
+        class Wrong(prism.Model):
+            one = prism.command_link("One", icon="/nowhere.svg")
+
+        Wrong()
+
+
 def test_a_link_shows_its_text_and_keeps_its_url():
     class About(prism.Model):
         docs = prism.link("Read the docs", url="https://example.org/docs")

@@ -18,6 +18,7 @@ Each one is a field whose type picks the widget.
 | [Date and time](controls/date-and-time.md) | a day, a time of day | `std::chrono::year_month_day`, `ui::TimeOfDay` |
 | [Label](controls/label.md) | read-only text | `std::string`, `ui::Label<>` |
 | [Link](controls/link.md) | text that opens a URL | `ui::Link` |
+| [Command link](controls/command-link.md) | a line to click, with a note and its key | `ui::CommandLink` |
 | [Progress bar](controls/progress-bar.md) | how far along work is | `ui::ProgressBar` |
 | [Picture](controls/picture.md) | an image | `ui::Picture` |
 
@@ -40,6 +41,7 @@ controls/color
 controls/date-and-time
 controls/label
 controls/link
+controls/command-link
 controls/progress-bar
 controls/picture
 ```

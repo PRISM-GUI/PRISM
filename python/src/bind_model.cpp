@@ -45,6 +45,12 @@ void bind_model(nb::module_& m) {
                 auto [owner, p] = self.add_widget_slot(Link{.text = std::move(text), .url = std::move(url)});
                 return make_bound_link(std::move(owner), p);
             }, nb::arg("text"), nb::arg("url"))
+        .def("_add_command_link_internal", [](PyModel& self, std::string text, std::string note, std::string keys, std::optional<std::string> icon){
+                CommandLink link{.text = std::move(text), .note = std::move(note), .keys = std::move(keys)};
+                set_icon(link, icon);
+                auto [owner, p] = self.add_widget_slot(std::move(link));
+                return make_bound_command_link(std::move(owner), p);
+            }, nb::arg("text"), nb::arg("note"), nb::arg("keys"), nb::arg("icon") = nb::none())
         .def("_add_color_internal", [](PyModel& self, std::string hex){
                 auto c = prism::ui::color_detail::parse_hex(hex);
                 if (!c) throw nb::value_error("color: expected \"#RRGGBB\"");
@@ -99,12 +105,7 @@ void bind_model(nb::module_& m) {
             }, nb::arg("value"), nb::arg("min"), nb::arg("max"), nb::arg("label"), nb::arg("busy") = false)
         .def("_add_button_internal", [](PyModel& self, std::string text, std::optional<std::string> icon, std::string keys,
                                         std::optional<bool> checked, bool primary){
-                std::shared_ptr<const prism::render::Image> img;
-                if (icon) {
-                    auto loaded = prism::render::load_image(*icon, Size{Width{16}, Height{16}});
-                    if (!loaded) throw nb::value_error(("button icon: " + loaded.error()).c_str());
-                    img = *loaded;
-                }
+                auto img = icon_of("button", icon);
                 prism::ui::Shortcut shortcut{};
                 if (!keys.empty()) {
                     auto s = prism::ui::parse_shortcut(keys);

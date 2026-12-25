@@ -152,6 +152,21 @@ void bind_handles(nb::module_& m) {
         .def_prop_rw("url", [](const BoundLink& h) { return h.state().url; },
                      [](BoundLink& h, std::string u) { h.modify([u = std::move(u)](Link& l) { l.url = u; }); },
                      "What a click opens. Any thread; posted.");
+    bind_widget_value<BoundCommandLink, std::int64_t>(m, "BoundCommandLink",
+        "Bound handle for a Model's command_link(): .value counts the clicks; observe() fires on each. Its texts may be "
+        "set from any thread (posted).")
+        .def_prop_rw("text", [](const BoundCommandLink& h) { return h.state().text; },
+                     [](BoundCommandLink& h, std::string v) { h.modify([v = std::move(v)](CommandLink& l) { l.text = v; }); })
+        .def_prop_rw("note", [](const BoundCommandLink& h) { return h.state().note; },
+                     [](BoundCommandLink& h, std::string v) { h.modify([v = std::move(v)](CommandLink& l) { l.note = v; }); })
+        .def_prop_rw("keys", [](const BoundCommandLink& h) { return h.state().keys; },
+                     [](BoundCommandLink& h, std::string v) { h.modify([v = std::move(v)](CommandLink& l) { l.keys = v; }); })
+        .def("set_icon", [](BoundCommandLink& h, std::optional<std::string> icon) {
+                 CommandLink drawn;
+                 set_icon(drawn, icon);
+                 h.modify([drawn = std::move(drawn)](CommandLink& l) { l.icon = drawn.icon; l.glyph = drawn.glyph; });
+             }, nb::arg("icon").none(),
+             "An image file, one character of an icon font, or None. Any thread; posted. A file that cannot be read raises ValueError.");
     bind_widget_value<BoundColor, std::string>(m, "BoundColor",
         "Bound handle for a Model's color picker: .value is \"#RRGGBB\"; setting it takes the same, "
         "with or without '#' (anything else raises ValueError).");

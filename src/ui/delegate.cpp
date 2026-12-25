@@ -128,6 +128,45 @@ void Widget<Link>::handle_input(Field<Link>& field, const InputEvent& ev, Widget
     field.set(l);
 }
 
+void Widget<CommandLink>::record(DrawList& dl, const Field<CommandLink>& field, WidgetNode& node) {
+    constexpr float icon_size = 16.f, pad = 12.f, gap = 10.f;
+    constexpr std::uint8_t faint = 95;   // several of them, one below the other, must not weigh as much as buttons do
+    const auto& vs = node_vs(node);
+    const auto& t = node_theme(node);
+    const auto& l = field.get();
+    const Color at_rest = Color::rgba(t.button.r, t.button.g, t.button.b, static_cast<std::uint8_t>(t.button.a * faint / 255));
+    set_node_cursor(node, CursorShape::Pointer);
+    const Width w{std::min(delegate_detail::widget_w(node).raw(), widest.raw())};
+    const Height box_h{row_h.raw() - 2.f};
+    const Y text_y{control_text_top(box_h.raw())};
+    delegate_detail::fill_box(dl, delegate_detail::make_rect(X{0}, Y{0}, w, box_h),
+                              vs.pressed ? t.button_active : vs.hovered ? t.button_hover : at_rest, t.corner_radius);
+    float x = pad;
+    if (l.icon) {
+        dl.image(l.icon, Rect{Point{X{x}, Y{(box_h.raw() - icon_size) / 2.f}}, Size{Width{icon_size}, Height{icon_size}}},
+                 icon_tint(l.icon, t.link));
+    } else if (!l.glyph.empty()) {
+        dl.text(l.glyph, Point{X{x + icon_size / 2.f}, Y{box_h.raw() / 2.f}}, font_size, t.link, 0.f, render::TextAnchor::Center);
+    }
+    if (l.icon || !l.glyph.empty()) x += icon_size + gap;
+    const float keys_w = l.keys.empty() ? 0.f : gap + text_width(t.measurer, l.keys, font_size);
+    const float end = w.raw() - pad - keys_w;
+    std::string text = fit_text(t.measurer, l.text, end - x, font_size);
+    const float note_x = x + text_width(t.measurer, text, font_size) + gap;
+    if (!text.empty()) dl.text(std::move(text), Point{X{x}, text_y}, font_size, t.link);
+    if (std::string note = fit_text(t.measurer, l.note, end - note_x, font_size); !note.empty())
+        dl.text(std::move(note), Point{X{note_x}, text_y}, font_size, t.text_muted);
+    if (!l.keys.empty()) dl.text(l.keys, Point{X{end + gap}, text_y}, font_size, t.text_muted);
+    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, box_h, t);
+}
+
+void Widget<CommandLink>::handle_input(Field<CommandLink>& field, const InputEvent& ev, WidgetNode& node) {
+    if (!delegate_detail::is_activation_event(ev, node)) return;
+    auto l = field.get();
+    ++l.click_count;
+    field.set(l);
+}
+
 void Widget<Expander>::describe(const Field<Expander>& f, AccessInfo& a) {
     a.name = f.get().title;
     a.expanded = f.get().open;

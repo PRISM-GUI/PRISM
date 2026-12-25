@@ -104,6 +104,7 @@ Typed values dragged from one widget to another.
 | `std::string`, numbers | read-only text | [Label](controls/label.md) |
 | `ui::Label<>` | read-only text, a heading, wrapped text | [Label](controls/label.md) |
 | `ui::Link` | a link that opens a URL | [Link](controls/link.md) |
+| `ui::CommandLink` | a line to click, with a note and its key | [Command link](controls/command-link.md) |
 | `ui::ProgressBar` | progress | [Progress bar](controls/progress-bar.md) |
 | `ui::Picture` | an image | [Picture](controls/picture.md) |
 | `ui::Expander` | the header of a folding section | [Groups and sections](layout/frames.md) |

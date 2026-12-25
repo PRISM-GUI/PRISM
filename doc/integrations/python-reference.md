@@ -107,6 +107,7 @@ Each takes `tooltip="..."` as a keyword.
 | `text_area(default="", rows=6, read_only=False, placeholder="", *, max_rows=0, mono=None)` | `Field<TextArea<>>` | the text; with `max_rows` it grows with it |
 | `button(text, icon=None, *, shortcut="", checked=None, primary=True)` | `Field<Button>` | the click count |
 | `link(text, url="")` | `Field<Link>` | the click count |
+| `command_link(text, note="", icon=None, keys="")` | `Field<CommandLink>` | the click count; `.text`, `.note` and `.keys` may be set |
 | `color(value="#000000")` | `Field<Color>` | `"#RRGGBB"` |
 | `date(value)` | `Field<year_month_day>` | `"YYYY-MM-DD"` |
 | `time_of_day(value="00:00")` | `Field<TimeOfDay>` | `"HH:MM"` |

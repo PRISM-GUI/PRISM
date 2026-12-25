@@ -88,6 +88,7 @@ void derived_attach_dep(std::shared_ptr<SlotDerived<T>> slot, nb::object dep) {
     if (connect_field((BoundChoice*)nullptr)) return;
     if (connect_field((BoundPicture*)nullptr)) return;
     if (connect_field((BoundLink*)nullptr)) return;
+    if (connect_field((BoundCommandLink*)nullptr)) return;
     if (connect_field((BoundColor*)nullptr)) return;
     if (connect_field((BoundDate*)nullptr)) return;
     if (connect_field((BoundTime*)nullptr)) return;
@@ -164,6 +165,7 @@ inline void py_widget_dispatch(ViewBuilder& vb, nb::object h) {
     else if (nb::isinstance<BoundChoice>(h)) vb.widget(*nb::cast<BoundChoice&>(h).field);
     else if (nb::isinstance<BoundPicture>(h)) vb.widget(*nb::cast<BoundPicture&>(h).field);
     else if (nb::isinstance<BoundLink>(h)) vb.widget(*nb::cast<BoundLink&>(h).field);
+    else if (nb::isinstance<BoundCommandLink>(h)) vb.widget(*nb::cast<BoundCommandLink&>(h).field);
     else if (nb::isinstance<BoundColor>(h)) vb.widget(*nb::cast<BoundColor&>(h).field);
     else if (nb::isinstance<BoundDate>(h)) vb.widget(*nb::cast<BoundDate&>(h).field);
     else if (nb::isinstance<BoundTime>(h)) vb.widget(*nb::cast<BoundTime&>(h).field);
@@ -212,6 +214,7 @@ inline std::function<void(ViewBuilder&)> py_tooltip_for(nb::object h, std::strin
     if (nb::isinstance<BoundChoice>(h)) return declare(nb::cast<BoundChoice&>(h).field);
     if (nb::isinstance<BoundPicture>(h)) return declare(nb::cast<BoundPicture&>(h).field);
     if (nb::isinstance<BoundLink>(h)) return declare(nb::cast<BoundLink&>(h).field);
+    if (nb::isinstance<BoundCommandLink>(h)) return declare(nb::cast<BoundCommandLink&>(h).field);
     if (nb::isinstance<BoundColor>(h)) return declare(nb::cast<BoundColor&>(h).field);
     if (nb::isinstance<BoundDate>(h)) return declare(nb::cast<BoundDate&>(h).field);
     if (nb::isinstance<BoundTime>(h)) return declare(nb::cast<BoundTime&>(h).field);
