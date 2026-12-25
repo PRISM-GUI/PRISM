@@ -60,13 +60,18 @@ What gets built:
 | `examples` | auto | the example apps |
 | `tests` | auto | the C++ and Python test suites |
 | `benchmarks` | auto | the benchmarks |
+| `python_module` | auto | the Python module |
 | `prism_debug_tools` | auto | the live inspector on Ctrl+Shift+I |
 | `http` | auto | `prism-net`: HTTP requests (not in the browser) |
 | `io` | auto | `prism-io`: TCP and serial ports (not in the browser) |
 | `markdown` | auto | `prism-markdown`: Markdown into a document |
+| `syntax` | auto | `prism-syntax`: syntax colours from KDE's definitions |
+| `terminal` | auto | `prism-terminal`: the terminal widget. Needs Zig 0.17, but not on Windows |
+| `crdt` | auto | `prism-crdt`: fields and texts shared between programs |
 | `webgpu` | disabled | the WebGPU renderer, see below |
 
 `auto` builds a part when Meson finds what it needs.
+The first four are for PRISM's own project: inside yours, `auto` leaves them out.
 
 Where it runs:
 
@@ -136,17 +141,15 @@ url = https://github.com/PRISM-GUI/PRISM.git
 revision = main
 ```
 
-`main` is the branch: PRISM has no release tags yet. Pin a commit instead if you want a build
-that does not move.
+`main` is the branch. Write a release's tag instead, `v0.1.17` for one, if you want a build that does
+not move.
 
 `meson.build` links it:
 
 ```meson
 project('my_app', 'cpp', default_options : ['cpp_std=c++26'])
 
-prism_dep = subproject('prism', default_options : [
-  'examples=disabled', 'tests=disabled', 'benchmarks=disabled',
-]).get_variable('prism_dep')
+prism_dep = subproject('prism').get_variable('prism_dep')
 
 executable('my_app', 'main.cpp', dependencies : prism_dep)
 ```
@@ -155,9 +158,6 @@ executable('my_app', 'main.cpp', dependencies : prism_dep)
 meson setup builddir
 ninja -C builddir
 ```
-
-The three `default_options` are not optional in practice. Without them, PRISM's eight example
-apps, its test suites and its benchmarks build with your program.
 
 `prism_dep` brings the whole framework and the default window backend. It also carries the flags
 the headers need (`-freflection` on a compiler that has it, and the `PRISM_*` defines), so your
@@ -170,6 +170,36 @@ Your code includes one header:
 ```
 
 [Your first app](first-app.md) is a `main.cpp` that goes in this layout as it is.
+
+### What your program pays for
+
+`prism_dep` is the widgets, their layout and the window: some 5 MB for the widgets and 8 for the window with SDL,
+in a release build. The rest is in libraries of its own. One is built when your program links it, and only then:
+
+```meson
+prism = subproject('prism')
+executable('my_app', 'main.cpp', dependencies : [
+  prism.get_variable('prism_dep'),
+  prism.get_variable('prism_markdown_dep'),
+])
+```
+
+| Link | For | Brings |
+|---|---|---|
+| `prism_markdown_dep` | Markdown pages, see [Documents](../widgets/documents.md) | cmark-gfm |
+| `prism_syntax_dep` | syntax colours for some 300 languages, see [Code](../widgets/text/code.md) | pugixml, PCRE2 |
+| `prism_terminal_dep` | a [terminal](../widgets/text/terminal.md) | Ghostty's engine: four minutes of processor time to build |
+| `prism_crdt_dep` | [shared fields](../integrations/crdt.md) | ycpp |
+| `prism_net_dep` | [HTTP](../integrations/http-and-io.md) | cpp-httplib, OpenSSL when there is one |
+| `prism_io_dep` | [TCP and serial ports](../integrations/http-and-io.md) | Asio |
+
+What a library brings is fetched and compiled in any case, some of it for a minute of processor time. An option leaves it
+out altogether: `subproject('prism', default_options : ['crdt=disabled'])`.
+
+`prism_core_dep` is the widgets without a window, for a test or for a board.
+
+Your own files compile faster with a narrower header than `prism/prism.hpp`:
+[What to include](../widgets/index.md) says which.
 
 ## In the browser
 

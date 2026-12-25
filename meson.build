@@ -137,6 +137,15 @@ if get_option('freertos_port').enabled() and host_machine.system() != 'none'
 endif
 freertos_port_on = get_option('freertos_port').enabled() or (get_option('freertos_port').auto() and host_machine.system() == 'none')
 
+# An app that has PRISM as a subproject builds what it links, and nothing else unless it asks: no
+# tests, examples or Python module, and the optional static libraries (the terminal, Markdown,
+# CRDT...: a third of the whole build) once something links them.
+is_own_project = not meson.is_subproject()
+foreach o : ['python_module', 'tests', 'examples', 'benchmarks']
+  opt = get_option(o)
+  set_variable(o + '_on', opt.enabled() or (opt.auto() and is_own_project))
+endforeach
+
 subdir('src')
 
 # The shared board apps (examples/embedded/): built on every target, bare metal ('none')
@@ -157,19 +166,19 @@ endif
 # freertos_* variables are not defined (a board with its own SDK, e.g. ESP-IDF, provides them).
 if host_machine.system() == 'none' and freertos_port_on
   subdir('ports')
-  if not get_option('tests').disabled()
+  if tests_on
     subdir('tests/embedded')
   endif
 endif
-if sdl_enabled and host_machine.system() != 'emscripten'
+if sdl_enabled and python_module_on and host_machine.system() != 'emscripten'
   subdir('python')
 endif
-if sdl_enabled and not get_option('tests').disabled()
+if sdl_enabled and tests_on
   subdir('tests')
 endif
-if sdl_enabled and not get_option('examples').disabled()
+if sdl_enabled and examples_on
   subdir('examples')
 endif
-if sdl_enabled and not get_option('benchmarks').disabled()
+if sdl_enabled and benchmarks_on
   subdir('benchmarks')
 endif

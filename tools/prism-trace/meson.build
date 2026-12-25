@@ -8,6 +8,7 @@ prism_trace_lib = static_library('prism-trace-lib',
   'chrome_json.cpp',
   dependencies : [prism_headers_dep],
   install : false,
+  build_by_default : is_own_project,
 )
 prism_trace_dep = declare_dependency(
   include_directories : include_directories('..'),
@@ -30,6 +31,7 @@ executable('prism-trace', 'main.cpp',
   # Run from the build directory; installing it would put it in the Python wheel, which
   # auditwheel then rejects (it needs x86-64-v2).
   install : false,
+  build_by_default : is_own_project,
 )
 
 if host_machine.system() == 'emscripten'

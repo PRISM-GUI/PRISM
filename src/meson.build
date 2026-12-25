@@ -225,6 +225,10 @@ stb_dep = dependency('stb', fallback : ['stb', 'stb_dep'])
 # simplify: static on MSVC; a PRISM_API export macro on the public classes would allow DLLs there.
 prism_lib_type = host_machine.system() == 'none' or cpp.get_id() == 'msvc' ? 'static_library' : 'library'
 
+# prism-net and prism-io: shared in PRISM's wheel; static in an app's project, where they are built only if linked and a
+# shared one would have to be installed.
+optional_lib_type = is_own_project ? prism_lib_type : 'static_library'
+
 prism_lib = build_target('prism',
   prism_lib_sources,
   dependencies : [prism_headers_dep, stb_dep] + prism_lib_platform_deps,
@@ -238,8 +242,8 @@ prism_core_dep = declare_dependency(
   dependencies : [prism_headers_dep],
 )
 
-# Software rasterizer (and the frame runtime below): internal static libraries, not installed:
-# PRISM installs no headers for them, so an installed archive would be unusable.
+# Software rasterizer (and the frame runtime below): a static library, not installed, as all those below: PRISM installs no
+# headers, so an installed archive would be unusable.
 # Software rasterizer: draws a SceneSnapshot into an ARGB framebuffer with stb_truetype and
 # Latin Noto Sans faces compiled in (scripts/embed.py), so a target with no SDL can show a UI.
 embedded_fonts_dir = meson.project_source_root() / 'assets' / 'fonts' / 'embedded'
@@ -271,6 +275,7 @@ prism_raster_lib = static_library('prism-raster',
   embedded_font_sources,
   dependencies : [prism_core_dep, stb_dep],
   install : false,
+  build_by_default : is_own_project,
 )
 prism_raster_dep = declare_dependency(
   link_with : prism_raster_lib,
@@ -293,6 +298,7 @@ prism_platform_lib = static_library('prism-platform',
   'platform/run.cpp',
   dependencies : [prism_core_dep, prism_raster_dep],
   install : false,
+  build_by_default : is_own_project,
 )
 prism_platform_dep = declare_dependency(
   link_with : prism_platform_lib,
@@ -431,9 +437,10 @@ if host_machine.system() != 'emscripten' and http_on
   endif
   if httplib_dep.found()
     prism_net_lib = build_target('prism-net', 'net/http.cpp',
-      target_type : prism_lib_type,
+      target_type : optional_lib_type,
       dependencies : [prism_core_dep, httplib_dep],
-      install : true,
+      install : is_own_project,
+      build_by_default : is_own_project,
     )
     prism_net_dep = declare_dependency(link_with : prism_net_lib, dependencies : [prism_core_dep])
   endif
@@ -456,7 +463,7 @@ if markdown_on
     prism_markdown_sources = files('text/markdown.cpp', 'text/html_tokens.cpp', 'text/html_page.cpp')
     prism_markdown_lib = static_library('prism-markdown', prism_markdown_sources,
       dependencies : [prism_core_dep, cmark_dep.as_system('system')],
-      install : true,
+      build_by_default : is_own_project,
     )
     prism_markdown_dep = declare_dependency(link_with : prism_markdown_lib, dependencies : [prism_core_dep])
   endif
@@ -478,7 +485,7 @@ if syntax_on
       'text/syntax_highlighter.cpp',
       'text/syntax_repository.cpp',
       dependencies : [prism_core_dep, pugixml_dep, pcre2_dep.as_system('system')],
-      install : true,
+      build_by_default : is_own_project,
     )
     prism_syntax_dep = declare_dependency(link_with : prism_syntax_lib, dependencies : [prism_core_dep])
   endif
@@ -493,9 +500,10 @@ if host_machine.system() != 'emscripten' and io_on
     # Asio's accept uses AcceptEx from mswsock; WrapDB's asio links only ws2_32.
     io_platform_deps = host_machine.system() == 'windows' ? [meson.get_compiler('cpp').find_library('mswsock')] : []
     prism_io_lib = build_target('prism-io', 'io/streams.cpp',
-      target_type : prism_lib_type,
+      target_type : optional_lib_type,
       dependencies : [prism_headers_dep, asio_dep] + io_platform_deps,
-      install : true,
+      install : is_own_project,
+      build_by_default : is_own_project,
     )
     prism_io_dep = declare_dependency(link_with : prism_io_lib, dependencies : [prism_headers_dep])
   endif
@@ -537,7 +545,7 @@ if terminal_on and host_machine.system() != 'emscripten' and not meson.is_cross_
   if terminal_engine_found
     prism_terminal_lib = static_library('prism-terminal', ['terminal/emulator.cpp', 'terminal/terminal.cpp', 'terminal/box_drawing.cpp', 'terminal/find_box.cpp'],
       dependencies : [prism_core_dep, ghostty_vt_dep],
-      install : true,
+      build_by_default : is_own_project,
     )
     prism_terminal_dep = declare_dependency(link_with : prism_terminal_lib, dependencies : [prism_core_dep, ghostty_vt_dep])
   endif
@@ -572,7 +580,7 @@ if crdt_on
   endif
   prism_crdt_lib = static_library('prism-crdt', crdt_sources,
     dependencies : crdt_deps,
-    install : true,
+    build_by_default : is_own_project,
   )
   prism_crdt_dep = declare_dependency(link_with : prism_crdt_lib,
     link_args : crdt_link_args,

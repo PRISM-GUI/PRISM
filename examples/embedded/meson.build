@@ -28,6 +28,7 @@ prism_embedded_apps_lib = static_library('prism_embedded_apps',
   files('spectrum.cpp', 'synthetic_source.cpp', 'audio_scope.cpp'),
   include_directories : prism_embedded_apps_inc,
   dependencies : prism_embedded_apps_deps,
+  build_by_default : is_own_project,
 )
 
 prism_embedded_apps_dep = declare_dependency(
