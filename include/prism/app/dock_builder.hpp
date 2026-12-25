@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <deque>
+#include <format>
 #include <functional>
 #include <map>
 #include <memory>
@@ -36,6 +37,8 @@ struct DockState {
     std::vector<Connection> links;
     std::vector<std::string> floating;            // as built last
     std::vector<AutoHidden> auto_hidden;          // as built last
+    std::map<std::string, std::size_t> closings;  // of each document: opened again, it is another page
+    bool opened_again = false;                    // since it was built last
     std::map<std::string, WindowId> windows;      // floating panels' windows (0: asked for, not open yet)
     std::function<void(const std::string&)> shown;   // a group showed this panel (the user picked its tab)
     DockTabMenu tab_menu;
@@ -86,9 +89,11 @@ struct CardDrag {
     Point grab;
 };
 
-// The key a panel's built widgets are kept under: in a group, in a card, wherever it moves.
-inline std::string panel_key(const void* dock_id, const std::string& name) {
-    return std::to_string(reinterpret_cast<std::uintptr_t>(dock_id)) + "/" + name;
+// The key a panel's built widgets are kept under: in a group, in a card, wherever it moves. Not
+// that of a closed document of the same name.
+inline std::string panel_key(const DockState& state, const std::string& name) {
+    auto closings = state.closings.find(name);
+    return std::format("{}/{}/{}", static_cast<const void*>(&state), closings == state.closings.end() ? 0 : closings->second, name);
 }
 
 // Where the dock's parts write the user's changes (a shown tab, split sizes): the layout's node at
@@ -268,7 +273,7 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
         vb.tabs(bar, [&] {
             for (auto& name : node.panels) {
                 auto& p = panel(where.panels, name);
-                auto key = panel_key(dock_id, name);
+                auto key = panel_key(where.state, name);
                 vb.tab(p.title, p.tooltip, [build = p.build, key](ViewBuilder& inner) {
                     inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
                 });
@@ -341,7 +346,7 @@ inline void place_card_of(ViewBuilder& vb, const Place& where, const std::string
     };
     vb.card([&] {
         vb.tabs(bar, [&] {
-            vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
+            vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(where.state, name)](ViewBuilder& inner) {
                 inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
             });
         }, {.source = [dock_id, name, inset](std::size_t, Point at) {
@@ -419,7 +424,6 @@ inline void with_grip(ViewBuilder& vb, DockState& state, Field<DockLayout>& layo
 inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const std::string& name) {
     auto& p = panel(where.panels, name);
     auto& bar = where.state.tabs.emplace_back(TabBar<>{});
-    const void* dock_id = &where.state;
     auto& state = where.state;
     auto& layout = where.layout;
     vb.dismissable([&state, &layout, &tree = where.tree, name](WidgetId target) {
@@ -430,7 +434,7 @@ inline void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const st
         auto entry = *std::ranges::find(layout.get().auto_hidden, name, &AutoHidden::name);
         with_grip(vb, state, layout, entry, [&] { vb.card([&] {
             vb.tabs(bar, [&] {
-                vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(dock_id, name)](ViewBuilder& inner) {
+                vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(where.state, name)](ViewBuilder& inner) {
                     inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
                 });
             }, {.closable = [closable = p.closable](std::size_t) { return closable; },
@@ -678,6 +682,9 @@ inline std::shared_ptr<std::vector<Connection>> follow_documents(const std::shar
         std::vector<std::string> added;
         for (auto& name : now)
             if (!std::ranges::contains(*opened, name)) added.push_back(name);
+        for (auto& name : *opened)
+            if (!std::ranges::contains(now, name)) ++state->closings[name];
+        for (auto& name : added) state->opened_again |= state->closings.contains(name);
         *opened = now;
         // The start panel is placed like a document: back where the last one closed.
         auto shown = now.empty() && !docs->start.name.empty() ? std::vector{docs->start.name} : now;
@@ -749,7 +756,7 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
     c.content_stale = [state, &layout, documents_links] {
         (void)documents_links;   // held, not used: the documents' links live as long as the dock
         auto fit = fitted(layout.get(), state->names);
-        return !same_structure(state->built, fit.root) || state->floating != fit.floating
+        return state->opened_again || !same_structure(state->built, fit.root) || state->floating != fit.floating
             || !dock_builder::same_auto_hidden(state->auto_hidden, fit.auto_hidden);
     };
     c.build_content = [state, shared_panels, &layout, &tree = tree_](Node& target) {
@@ -765,6 +772,7 @@ inline void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> 
         state->built = fit.root;
         state->floating = fit.floating;
         state->auto_hidden = fit.auto_hidden;
+        state->opened_again = false;
         ViewBuilder vb{tree, target};
         const dock_builder::Place where{*state, *shared_panels, layout, tree, {}};
         std::vector<std::string> hidden;

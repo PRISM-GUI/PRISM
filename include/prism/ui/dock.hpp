@@ -131,7 +131,7 @@ inline void add_shown(const DockNode& n, std::vector<std::string>& out) {
 inline std::vector<std::string> shown_panels(const DockLayout& layout) {
     std::vector<std::string> out;
     dock_detail::add_shown(layout.root, out);
-    out.append_range(layout.floating);
+    out.insert(out.end(), layout.floating.begin(), layout.floating.end());
     if (!layout.auto_open.empty()) out.push_back(layout.auto_open);
     return out;
 }

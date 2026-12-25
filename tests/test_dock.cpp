@@ -1523,6 +1523,7 @@ struct Editor {
     Field<Label<>> problems{{"PROBLEMS"}};
     Field<Label<>> start{{"OPEN A FILE"}};
     std::map<std::string, Field<Label<>>> texts;
+    std::string version;   // of every page
     List<std::string> open;
     Field<std::string> current{""};
     Field<DockLayout> layout{{dock_split(true, {dock_split(false, {dock_group({"files"}), dock_group({"start"})}),
@@ -1537,7 +1538,7 @@ struct Editor {
                  {"problems", "Problems", [&](WidgetTree::ViewBuilder& p) { p.widget(problems); }}},
                 {.names = &open,
                  .title = [](const std::string& name) { return name + "!"; },
-                 .build = [&](WidgetTree::ViewBuilder& p, const std::string& name) { p.widget(texts.at(name)); },
+                 .build = [&](WidgetTree::ViewBuilder& p, const std::string& name) { p.widget(texts.at(name + version)); },
                  .start = {"start", "Start", [&](WidgetTree::ViewBuilder& p) { p.widget(start); }},
                  .current = &current});
     }
@@ -1572,6 +1573,20 @@ TEST_CASE("documents: the start panel stands in until a file opens in its place,
     snap = tree.build_snapshot(600, 400, 4);
     CHECK(model.layout.get().root.parts[0].parts[1].active == 0);
     CHECK(text_rect(*snap, "TEXT OF a.py"));
+}
+
+TEST_CASE("documents: one closed and opened again between two frames shows its new page") {
+    Editor model;
+    WidgetTree tree{model};
+    model.opens("a.py");
+    auto snap = tree.build_snapshot(600, 400, 1);
+    REQUIRE(text_rect(*snap, "TEXT OF a.py"));
+    model.open.erase(0);
+    model.texts.try_emplace("a.py, again", Label<>{"NEW PAGE"});
+    model.version = ", again";
+    model.open.push_back("a.py");
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK(text_rect(*snap, "NEW PAGE"));
 }
 
 TEST_CASE("documents: a file moved to another group draws the next file there; picking a tab makes it current") {
