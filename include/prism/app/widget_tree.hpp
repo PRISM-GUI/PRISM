@@ -535,10 +535,13 @@ public:
         return it != index_.end() && it->second->key_is_command && it->second->key_is_command(kp);
     }
 
+    // In an open popup holding widgets, only the shortcuts of its own parts (ViewBuilder::shortcuts) act, those of one
+    // key: a second key would come after the popup closed.
     bool trigger_shortcut(const KeyPress& kp) {
         if (focused_edits_text() && text_widget_keeps(kp)) return false;
         const Shortcut pressed{kp.key, kp.mods};
-        const auto found = trigger_shortcut_in(root_, pressed);
+        if (popup_owner() != 0) return trigger_shortcut_around_focus(pressed) == ShortcutMatch::Whole;
+        const auto found = trigger_shortcut_of(pressed);
         if (found == ShortcutMatch::Started) set_shortcut_start(pressed);
         return found != ShortcutMatch::None;
     }
@@ -549,7 +552,7 @@ public:
     void finish_shortcut(const KeyPress& kp) {
         const auto start = shortcut_start_;
         cancel_shortcut();
-        trigger_shortcut_in(root_, {start.key, start.mods, kp.key, kp.mods});
+        trigger_shortcut_of({start.key, start.mods, kp.key, kp.mods});
     }
     void cancel_shortcut() { set_shortcut_start({}); }
 
@@ -723,6 +726,8 @@ private:
     void release_disabled(WidgetNode& w);
 
     ShortcutMatch trigger_shortcut_in(WidgetNode& n, Shortcut pressed);
+    ShortcutMatch trigger_shortcut_around_focus(Shortcut pressed);
+    ShortcutMatch trigger_shortcut_of(Shortcut pressed);
     Shortcut shortcut_start_{};
 
     [[nodiscard]] bool focused_edits_text() const {

@@ -1200,6 +1200,14 @@ static void bind_view(nb::module_& m) {
             }, nb::arg("flag"), nb::arg("fn"),
              "Everything fn() places is greyed out and takes no input while flag (a bool field, "
              "derived bool or checkbox) is false.")
+        .def("shortcuts", [](ViewBuilder& vb, nb::object keys, nb::callable fn) {
+                vb.shortcuts(python_key_actions(std::move(keys)), [&] { fn(); });
+            }, nb::arg("keys"), nb::arg("fn"),
+             "What fn() places has shortcuts of its own: `keys`, a dict of keys (\"Delete\", \"Ctrl+D\", "
+             "\"Ctrl+K Ctrl+C\") to functions, run on the logic thread while the focus is in it, before the ones of "
+             "a part around it and of the window's menus and buttons. A function returning the dict "
+             "instead is asked at each key press, for keys the user can change. A text field keeps the "
+             "keys it types and edits with.")
         .def("visible_if", [](ViewBuilder& vb, nb::object flag, nb::callable fn) {
                 py_visible_if(vb, flag, [&] { fn(); });
             }, nb::arg("flag"), nb::arg("fn"),

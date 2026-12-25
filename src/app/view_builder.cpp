@@ -389,6 +389,11 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
     });
 }
 
+namespace {
+// A dock, a toolbar, a group, or a part told of presses, rests or keys: it cannot be the window's root.
+bool stays_itself(const Node& n) { return n.build_content || n.frame || n.on_outside || n.on_rest || n.key_actions; }
+}
+
 void ViewBuilder::finalize() {
     if (target_.children.size() > 1) {
         Node wrapper;
@@ -401,8 +406,7 @@ void ViewBuilder::finalize() {
     }
     // Hoist single Row/Column child: avoids an unnecessary nesting level
     // when view() produces exactly one container (the common case).
-    if (target_.children.size() == 1 && !target_.children[0].build_content
-        && !target_.children[0].frame) {   // a dock, a toolbar or a group stays itself
+    if (target_.children.size() == 1 && !stays_itself(target_.children[0])) {
         auto lk = target_.children[0].layout_kind;
         if (lk == LayoutKind::Row || lk == LayoutKind::Column) {
             target_.layout_kind = lk;

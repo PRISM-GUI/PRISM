@@ -146,6 +146,7 @@ struct WidgetNode {
     // A menu's keyboard shortcuts: chooses the item whose shortcut was pressed whole, if any, and
     // says when one is only started (see ui/shortcut.hpp).
     std::function<ShortcutMatch(Shortcut pressed, WidgetNode& self)> try_shortcut;
+    bool shortcuts_need_focus = false;   // its try_shortcut answers only while the focus is in it (vb.shortcuts)
     // While it says so, the focused widget gets every key first -- Tab and shortcuts included
     // (a table cell being edited owns the keyboard).
     std::function<bool(const KeyPress&)> keeps_keys;

@@ -355,3 +355,31 @@ inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::obj
     if (closable) std::move(handle).closable();
     if (reorderable) std::move(handle).reorderable();
 }
+
+// The keys of vb.shortcuts: {"Ctrl+D": fn}. The caller holds the GIL.
+static std::vector<prism::ui::KeyAction> key_actions_of(const nb::dict& keys) {
+    std::vector<prism::ui::KeyAction> out;
+    for (auto [name, fn] : keys) {
+        const auto text = nb::cast<std::string>(name);
+        const auto parsed = prism::ui::parse_shortcut(text);
+        if (!parsed) throw nb::value_error(("shortcuts: unknown keys \"" + text + "\"").c_str());
+        out.push_back({*parsed, [run = std::make_shared<PyHolder>(nb::borrow<nb::object>(fn))] {
+            nb::gil_scoped_acquire gil;
+            try { run->obj(); }
+            catch (...) { report_python_callback_error(); }
+        }});
+    }
+    return out;
+}
+
+// The same from a function giving the dict, called at each key press.
+static std::function<std::vector<prism::ui::KeyAction>()> python_key_actions(nb::object keys) {
+    if (nb::isinstance<nb::dict>(keys)) return [fixed = key_actions_of(nb::cast<nb::dict>(keys))] { return fixed; };
+    if (!nb::isinstance<nb::callable>(keys)) throw nb::type_error("shortcuts: expected a dict of keys to functions, or a function returning one");
+    return [ask = std::make_shared<PyHolder>(std::move(keys))]() -> std::vector<prism::ui::KeyAction> {
+        nb::gil_scoped_acquire gil;
+        try { return key_actions_of(nb::cast<nb::dict>(ask->obj())); }
+        catch (...) { report_python_callback_error(); }
+        return {};
+    };
+}

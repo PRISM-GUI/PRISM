@@ -426,6 +426,7 @@ backend_base_tests = {
   'table_selection' : files('test_table_selection.cpp'),
   'table_filter' : files('test_table_filter.cpp'),
   'menu_mnemonics' : files('test_menu_mnemonics.cpp'),
+  'part_shortcuts' : files('test_part_shortcuts.cpp'),
 }
 
 foreach name, src : backend_base_tests

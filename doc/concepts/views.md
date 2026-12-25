@@ -199,6 +199,31 @@ struct Save {
 };
 ```
 
+## Shortcuts of one part
+
+A menu's or a button's shortcut works in the whole window. `vb.shortcuts(keys, fn)` gives what `fn`
+places keys of its own, which act only while the focus is in it:
+
+```cpp
+struct Files {
+    core::List<std::string> names;
+    core::Field<std::optional<std::size_t>> current{};
+
+    void view(app::ViewBuilder& vb) {
+        vb.shortcuts({{{input::keys::delete_}, [this] { if (current.get()) names.erase(*current.get()); }}},
+                     [&] { vb.list(names).selection(current); });
+    }
+};
+```
+
+- The innermost part wins: its keys come before those of a part around it, and before the window's.
+- Two keys in a row work as in a menu (`*ui::parse_shortcut("Ctrl+K Ctrl+C")`).
+- What the focused widget needs stays its own: a text field keeps letters, Delete and Ctrl+C, a
+  terminal every key but its `app_keys`.
+- Give a function returning the keys instead of the keys to have them asked at each press, when the
+  user can change them.
+- In a dialog or a popup, only the parts inside it have shortcuts, of one key.
+
 ## Tooltips
 
 `.tooltip(text)` shows a short help text when the pointer rests on the widget:

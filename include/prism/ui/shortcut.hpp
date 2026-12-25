@@ -6,6 +6,7 @@
 #include <cctype>
 #include <charconv>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -104,6 +105,12 @@ inline ShortcutMatch match(Shortcut s, Shortcut pressed) {
 }
 
 inline bool matches(Shortcut s, const input::KeyPress& kp) { return match(s, {kp.key, kp.mods}) == ShortcutMatch::Whole; }
+
+// What a shortcut of one part of the window does (ViewBuilder::shortcuts).
+struct KeyAction {
+    Shortcut keys;
+    std::function<void()> run;
+};
 
 // Ctrl, Shift and the like, pressed alone on the way to a key.
 inline bool is_modifier_key(std::int32_t key) { return key >= 0x400000E0 && key <= 0x400000E7; }   // SDLK_LCTRL to SDLK_RGUI

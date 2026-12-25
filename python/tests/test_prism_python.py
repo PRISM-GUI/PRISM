@@ -5618,6 +5618,44 @@ def test_a_long_table_is_filtered_a_part_at_a_time():
         app.wait_until(lambda: src.read >= rows, 30)
 
 
+def test_the_shortcuts_of_a_part_act_while_the_focus_is_in_it():
+    ran = []
+
+    class Files(prism.Model):
+        outside = prism.button("Outside")
+        inside = prism.button("Inside")
+        save = prism.button("Save", shortcut="Ctrl+D")
+        keys = {"F2": lambda: ran.append("rename")}
+
+        def view(self, vb):
+            vb.widget(self.outside)
+            vb.shortcuts(
+                {"Delete": lambda: ran.append("delete"), "Ctrl+D": lambda: ran.append("part")},
+                lambda: vb.shortcuts(lambda: self.keys, lambda: vb.widget(self.inside)),
+            )
+            vb.widget(self.save)
+
+    m = Files()
+    prism._press_keys(m, ["Tab", "Delete", "Ctrl+D"])
+    assert ran == [] and m.save.value == 1
+    prism._press_keys(m, ["Tab", "Tab", "Delete", "F2", "Ctrl+D"])
+    assert ran == ["delete", "rename", "part"] and m.save.value == 1
+    m.keys = {"F3": lambda: ran.append("other")}
+    prism._press_keys(m, ["Tab", "Tab", "F2", "F3"])
+    assert ran[3:] == ["other"]
+
+
+def test_shortcuts_refuses_keys_it_does_not_know():
+    class Bad(prism.Model):
+        name = prism.button("Name")
+
+        def view(self, vb):
+            vb.shortcuts({"Hyper+Q": print}, lambda: vb.widget(self.name))
+
+    with pytest.raises(ValueError, match="Hyper"):
+        prism._texts(Bad())
+
+
 def test_a_tree_filter_set_from_code_keeps_the_matching_rows_and_their_folders():
     class Src(prism.TreeSource):
         names = {1: "src", 2: "main.cpp", 3: "util.py"}

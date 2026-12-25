@@ -536,6 +536,7 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
 | `spacer()` | Elastic space: pushes what follows to the row's (or column's) far edge. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
+| `shortcuts(keys, fn)` | What `fn` places has [shortcuts of its own](../concepts/views.md#shortcuts-of-one-part), acting while the focus is in it: `vb.shortcuts({"Delete": self.remove, "Ctrl+K Ctrl+C": self.comment}, body)`. The functions run on the logic thread. A function returning the dict, instead of the dict, is asked at each key press. |
 | `visible_if(flag, fn)` | Takes what `fn` places out of the layout while `flag` is false: `vb.visible_if(self.has_filters, lambda: vb.widget(self.filters))` shows a section only when there is something to show. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. |
 | `table(h, sort_column=None, descending=False, filter=False, fuzzy=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts the box's ~ toggle on (the handle's `filter_fuzzy`). |

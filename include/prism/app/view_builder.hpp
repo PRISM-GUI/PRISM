@@ -890,6 +890,18 @@ public:
         n.on_rest = std::move(on_rest);
         return n.id;
     }
+    // A column with shortcuts of its own: they act only while the focus is in it, before the ones of a part around
+    // it and of the window's menus, buttons and toolbars (Delete in a list, F2 in a tree). What the focused widget keeps to
+    // itself stays its own: letters and Ctrl+C in a text field.
+    WidgetId shortcuts(std::vector<KeyAction> actions, std::invocable auto&& fn) {
+        return shortcuts([actions = std::move(actions)] { return actions; }, fn);
+    }
+    // The same, `actions` asked at each key press: keys the user can change.
+    WidgetId shortcuts(std::function<std::vector<KeyAction>()> actions, std::invocable auto&& fn) {
+        auto& n = push_container(LayoutKind::Column, fn);
+        n.key_actions = std::move(actions);
+        return n.id;
+    }
     // A node editor (prism/nodes/graph.hpp): each node a card at its position (a header with its
     // title and family, then its view()), the wires drawn between the cards' port rows. Built
     // again when a node comes or goes; moving one or adding a wire rebuilds no widget.

@@ -882,6 +882,21 @@ void WidgetTree::collect_drains(const Node& node) {
         collect_drains(child);
 }
 
+namespace {
+// The action is run from a copy: it may rebuild what holds it.
+ShortcutMatch run_key_action(const std::vector<KeyAction>& actions, Shortcut pressed) {
+    const auto matched = [&](ShortcutMatch wanted) {
+        return std::ranges::find(actions, wanted, [&](const KeyAction& a) { return match(a.keys, pressed); });
+    };
+    if (const auto whole = matched(ShortcutMatch::Whole); whole != actions.end()) {
+        const auto run = whole->run;
+        if (run) run();
+        return ShortcutMatch::Whole;
+    }
+    return matched(ShortcutMatch::Started) != actions.end() ? ShortcutMatch::Started : ShortcutMatch::None;
+}
+} // namespace
+
 WidgetNode WidgetTree::build_widget_node(Node& node) {
     if (auto kept = parked_.find(node.keep_key); !node.keep_key.empty() && kept != parked_.end()) {
         WidgetNode wn = std::move(kept->second);   // the widgets built before, state and all
@@ -919,6 +934,10 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.claims = node.claims;
     wn.on_outside = node.on_outside;
     wn.on_rest = node.on_rest;
+    if (node.key_actions) {
+        wn.shortcuts_need_focus = true;
+        wn.try_shortcut = [actions = node.key_actions](Shortcut pressed, WidgetNode&) { return run_key_action(actions(), pressed); };
+    }
     wn.board_over = node.board_over;
     wn.keep_key = node.keep_key;
 #ifdef PRISM_DEBUG_TOOLS_ENABLED
@@ -1111,10 +1130,26 @@ void WidgetTree::release_disabled(WidgetNode& w) {
     });
 }
 
+// The shortcuts of the parts of the window holding the focus (ViewBuilder::shortcuts), the innermost first.
+ShortcutMatch WidgetTree::trigger_shortcut_around_focus(Shortcut pressed) {
+    for (auto at = parent_of(focused_id_); at && *at != popup_owner(); at = parent_of(*at)) {
+        const auto it = index_.find(*at);
+        if (it == index_.end() || !it->second->shortcuts_need_focus) continue;
+        const auto found = it->second->try_shortcut(pressed, *it->second);
+        if (found != ShortcutMatch::None) return found;
+    }
+    return ShortcutMatch::None;
+}
+
+ShortcutMatch WidgetTree::trigger_shortcut_of(Shortcut pressed) {
+    const auto near = trigger_shortcut_around_focus(pressed);
+    return near != ShortcutMatch::None ? near : trigger_shortcut_in(root_, pressed);
+}
+
 // A shortcut pressed whole wins over one only started.
 ShortcutMatch WidgetTree::trigger_shortcut_in(WidgetNode& n, Shortcut pressed) {
     if (!is_enabled(n) || (is_hidden(n) && !n.in_system_bar)) return ShortcutMatch::None;
-    auto found = n.try_shortcut ? n.try_shortcut(pressed, n) : ShortcutMatch::None;
+    auto found = n.try_shortcut && !n.shortcuts_need_focus ? n.try_shortcut(pressed, n) : ShortcutMatch::None;
     for (auto& c : n.children) {
         if (found == ShortcutMatch::Whole) break;
         found = std::max(found, trigger_shortcut_in(c, pressed));
