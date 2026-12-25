@@ -15,7 +15,8 @@
 
 namespace prism::backends {
 
-bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size, const char* symbols_path) {
+bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size, const char* symbols_path,
+                      const char* chosen_mono) {
     close();
     ui_path_ = ui_path ? ui_path : "";
     mono_path_ = mono_path ? mono_path : "";
@@ -35,6 +36,9 @@ bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size, co
         ui_copy_ = open_extra(ui_path, size);
         if (ui_copy_) TTF_AddFallbackFont(mono_, ui_copy_);
     }
+    if (chosen_mono) chosen_ = open_extra(chosen_mono, size);
+    chosen_path_ = chosen_ ? chosen_mono : "";
+    if (TTF_Font* rest = mono_ ? mono_ : ui_; chosen_ && rest) TTF_AddFallbackFont(chosen_, rest);
     open_script_fallbacks(ui_path ? ui_path : mono_path, size);
     if (symbols_path && mono_path_ != symbols_path) add_fallback(symbols_path, size);
     size_ = size;
@@ -53,7 +57,7 @@ void SdlFontSet::open_script_fallbacks(const char* beside, float size) {
 void SdlFontSet::add_fallback(const char* path, float size) {
     TTF_Font* f = open_extra(path, size);
     if (!f) return;
-    for (TTF_Font* primary : {ui_, mono_})
+    for (TTF_Font* primary : {ui_, mono_, chosen_})
         if (primary) TTF_AddFallbackFont(primary, f);
     scripts_.push_back(f);
 }
@@ -72,14 +76,14 @@ void SdlFontSet::close() {
         if (mono_) TTF_CloseFont(mono_);
         for (TTF_Font* f : extra_) TTF_CloseFont(f);
     }
-    ui_ = mono_ = ui_copy_ = nullptr;
+    ui_ = mono_ = ui_copy_ = chosen_ = nullptr;
     extra_.clear();
     scripts_.clear();
     styled_.fill(nullptr);
 }
 
 TTF_Font* SdlFontSet::get(render::FontStyle style, float px_size) {
-    TTF_Font* wanted = style.family == render::FontRole::Mono ? mono_ : ui_;
+    TTF_Font* wanted = style.family == render::FontRole::Ui ? ui_ : chosen_ ? chosen_ : mono_;
     TTF_Font* font = wanted ? wanted : (ui_ ? ui_ : mono_);
     if (font && std::abs(size_ - px_size) > 0.01f) {
         if (ui_) TTF_SetFontSize(ui_, px_size);      // both: each is the other's fallback
@@ -109,14 +113,15 @@ TTF_Font* SdlFontSet::styled(render::FontStyle style) {
     TTF_Font*& slot = styled_[style.key()];
     if (slot) return slot;
     const bool mono = style.family == render::FontRole::Mono && !mono_path_.empty();
-    const std::string& regular = mono || ui_path_.empty() ? mono_path_ : ui_path_;
+    const bool chosen = style.family == render::FontRole::Mono && chosen_;
+    const std::string& regular = chosen ? chosen_path_ : mono || ui_path_.empty() ? mono_path_ : ui_path_;
     const auto real = real_face(regular, style);
     TTF_Font* face = open_extra(real ? real->c_str() : regular.c_str(), size_);
     if (!face) return nullptr;
     if (!real)
         TTF_SetFontStyle(face, (style.bold ? TTF_STYLE_BOLD : 0) | (style.italic ? TTF_STYLE_ITALIC : 0));
     // The regular face's fallbacks, so symbols and other scripts still draw (in their regular face).
-    if (TTF_Font* other = mono ? ui_copy_ : mono_) TTF_AddFallbackFont(face, other);
+    if (TTF_Font* other = mono && !chosen ? ui_copy_ : mono_) TTF_AddFallbackFont(face, other);
     for (TTF_Font* script : scripts_) TTF_AddFallbackFont(face, script);
     return slot = face;
 }

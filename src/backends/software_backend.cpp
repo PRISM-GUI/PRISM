@@ -4,6 +4,7 @@
 #include "sdl_platform.hpp"
 #include "sdl_webgpu.hpp"
 #include <prism/backends/font_lookup.hpp>
+#include <prism/backends/system_fonts.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/ui/window_chrome.hpp>
@@ -16,6 +17,7 @@
 #include <cmath>
 #include <filesystem>
 #include <optional>
+#include <utility>
 
 // Set by src/meson.build; defaulted so this file still builds elsewhere (then only
 // RenderConfig paths are used).
@@ -326,11 +328,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
     platform_.set_has_menu_bar(platform_has_menu_bar());
 
     TTF_Init();
-    {
-        const auto ui = ui_font_path(), mono = mono_font_path(), symbols = symbols_font_path();
-        const auto given = [](const std::string& path) { return path.empty() ? nullptr : path.c_str(); };
-        fonts_.open(given(ui), given(mono), 16.f, given(symbols));
-    }
+    open_fonts({});
 
     if (wants_webgpu()) wgpu_ = create_webgpu_context();
 
@@ -649,6 +647,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     break;
                 case SDL_EVENT_USER:
                     apply_zoom();
+                    open_chosen_mono();
                     drain_window_requests();
                     drain_close_requests();
                     drain_raise_requests();
@@ -766,6 +765,34 @@ void SoftwareBackend::wake() {
 void SoftwareBackend::set_zoom(float factor) {
     zoom_ = factor;
     wake();   // applied in run()
+}
+
+bool SoftwareBackend::set_mono_font(const std::string& path) {
+    if (!path.empty() && !is_font(path)) return false;
+    retired_measurers_.push_back(std::exchange(measurer_, std::make_unique<SdlTextMeasurer>(ui_font_path(), mono_font_path(), symbols_font_path(), path)));
+    retired_measurers_.back()->close();
+    {
+        std::lock_guard<std::mutex> lk(windows_mutex_);
+        chosen_mono_ = path;
+    }
+    wake();   // opened for drawing in run()
+    return true;
+}
+
+void SoftwareBackend::open_fonts(const std::string& chosen_mono) {
+    const auto ui = ui_font_path(), mono = mono_font_path(), symbols = symbols_font_path();
+    const auto given = [](const std::string& path) { return path.empty() ? nullptr : path.c_str(); };
+    fonts_.open(given(ui), given(mono), 16.f, given(symbols), given(chosen_mono));
+}
+
+void SoftwareBackend::open_chosen_mono() {
+    std::lock_guard<std::mutex> lk(windows_mutex_);
+    if (!chosen_mono_) return;
+    open_fonts(*std::exchange(chosen_mono_, std::nullopt));
+    for (auto& [id, win] : windows_) {
+        win->forget_text();
+        force_redraw_.insert(id);
+    }
 }
 
 void SoftwareBackend::wait_ready() {

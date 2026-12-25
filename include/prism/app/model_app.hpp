@@ -150,6 +150,10 @@ public:
     static constexpr float min_zoom = 0.5f, max_zoom = 3.f;
     void set_zoom(float factor);
     [[nodiscard]] float zoom() const { return zoom_; }
+    // The font of the code editors, logs, terminals and mono text areas of every window: a font file
+    // (backends::mono_fonts() lists the installed ones), or "" for the one the app started with. What it lacks comes from
+    // that one. False, and nothing changes, when the file is no font. Logic thread.
+    bool set_mono_font(const std::string& path);
     [[nodiscard]] bool system_prefers_dark() const { return system_dark_; }
     [[nodiscard]] const Theme& theme() const { return theme_; }   // the windows' current one
 

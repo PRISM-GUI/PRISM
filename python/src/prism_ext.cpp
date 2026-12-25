@@ -15,6 +15,7 @@
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/headless_clipboard.hpp>
+#include <prism/backends/system_fonts.hpp>
 #include <prism/input/hit_test.hpp>
 #include <prism/io/file_watcher.hpp>
 #include <prism/text/syntax.hpp>
@@ -2228,6 +2229,32 @@ static void bind_app(nb::module_& m) {
     }, nb::arg("factor"),
        "Any thread, while an app runs: everything in every window that much larger or smaller, 0.5 to "
        "3 (1.25 is 25% larger). The windows keep their size on the screen and lay their content out again.");
+    m.def("set_mono_font", [](std::string path) {
+        if (!path.empty() && !prism::backends::is_font(path)) throw nb::value_error(("set_mono_font: not a font: " + path).c_str());
+        wait_for_context("prism.set_mono_font");
+        try_post_any_thread([path = std::move(path)] {
+            AppContext* ctx = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_handle_mutex);
+                ctx = g_ctx;
+            }
+            if (ctx) ctx->set_mono_font(path);
+        });
+    }, nb::arg("path"),
+       "Any thread, while an app runs: the font of the code editors, logs, terminals and mono text areas of every "
+       "window, a font file (mono_fonts() lists the installed ones), or \"\" for the one the app started with. What "
+       "it lacks comes from that one. ValueError: the file is no font.");
+    m.def("mono_fonts", [] {
+        std::vector<prism::backends::FontFamily> found;
+        {
+            nb::gil_scoped_release release;
+            found = prism::backends::mono_fonts();
+        }
+        nb::dict out;
+        for (const auto& f : found) out[f.name.c_str()] = py_path(f.path);
+        return out;
+    }, "The fixed-width font families installed, by name, each with the file of its regular face: what to offer for "
+       "set_mono_font(). It opens every font file: call it from a worker thread.");
     m.def("_zoom", []() -> float {
         return dispatch_sync_read<float>([] {
             std::lock_guard<std::mutex> lk(g_handle_mutex);

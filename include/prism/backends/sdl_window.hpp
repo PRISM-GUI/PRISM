@@ -69,6 +69,8 @@ public:
     void render_snapshot(const SceneSnapshot& snap, SdlFontSet& fonts,
                          bool present = true);
 
+    void forget_text();   // the fonts changed: every text is drawn again. Render thread.
+
     // Everything drawn this much larger: a window of the same size on screen then holds less
     // (size()). Render thread.
     void set_zoom(float factor) { zoom_ = factor; }

@@ -5618,6 +5618,22 @@ def test_a_long_table_is_filtered_a_part_at_a_time():
         app.wait_until(lambda: src.read >= rows, 30)
 
 
+def test_the_mono_font_can_change_while_the_app_runs():
+    class Editor(prism.Model):
+        text = prism.document("iii")
+
+        def view(self, vb):
+            vb.code_editor(self.text)
+
+    fonts = prism.mono_fonts()
+    assert all(os.path.isfile(path) for path in fonts.values())
+    with pytest.raises(ValueError, match="not a font"):
+        prism.set_mono_font(__file__)
+    with prism.headless(Editor(), timeout=20):
+        for path in [*list(fonts.values())[:1], ""]:
+            prism.set_mono_font(path)
+
+
 def test_the_shortcuts_of_a_part_act_while_the_focus_is_in_it():
     ran = []
 

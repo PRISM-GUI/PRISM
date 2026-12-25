@@ -209,6 +209,10 @@ bool render_webgpu(WebGpuTarget& t, const render::SceneSnapshot& snap, SdlFontSe
 
 int webgpu_frames(const WebGpuTarget& t) { return t.frames; }
 
+void webgpu_forget_text(WebGpuTarget& t) {
+    if (t.renderer) t.renderer->forget_text();
+}
+
 WgpuContext* create_webgpu_context() {
     auto ctx = WgpuContext::create();
     if (!ctx) std::fprintf(stderr, "[prism] warning: WebGPU requested, but no adapter was found; "

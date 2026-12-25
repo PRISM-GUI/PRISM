@@ -644,6 +644,7 @@ endif
 test_software_backend_chrome_cursor = executable('test_software_backend_chrome_cursor',
   files('test_software_backend_chrome_cursor.cpp'),
   dependencies : [prism_software_backend_dep, sdl3_dep, sdl3_ttf_dep, doctest_dep],
+  cpp_args : ['-DPRISM_TEST_UI_FONT_PATH="' + ui_font_path + '"'],
 )
 if can_open_window
   test('software_backend_chrome_cursor', test_software_backend_chrome_cursor, env : offscreen_env)

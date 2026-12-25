@@ -186,6 +186,11 @@ void SdlWindow::destroy_sdl_window() {
     if (sdl_window_) { SDL_DestroyWindow(sdl_window_); sdl_window_ = nullptr; }
 }
 
+void SdlWindow::forget_text() {
+    text_cache_.clear([](const CachedText& t) { SDL_DestroyTexture(t.texture); });
+    if (gpu_) webgpu_forget_text(*gpu_);
+}
+
 void SdlWindow::set_title(std::string_view title) {
     title_ = title;
     if (sdl_window_) SDL_SetWindowTitle(sdl_window_, title_.c_str());

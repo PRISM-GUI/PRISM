@@ -2,10 +2,12 @@
 #include <doctest.h>
 
 #include <prism/backends/sdl_font_set.hpp>
+#include <prism/backends/system_fonts.hpp>
 
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <cstdlib>
+#include <filesystem>
 #include <string>
 
 using prism::render::FontRole;
@@ -35,6 +37,35 @@ TEST_CASE("one missing font: the other serves both roles") {
     prism::backends::SdlFontSet fonts;
     REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, nullptr, 14.f));
     CHECK(fonts.get(FontRole::Mono, 14.f) == fonts.get(FontRole::Ui, 14.f));
+}
+
+TEST_CASE("a mono font of the user's is the mono role's, and what it lacks comes from the bundled one") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet bundled, chosen;
+    REQUIRE(bundled.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    REQUIRE(chosen.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f, nullptr, PRISM_TEST_UI_FONT_PATH));   // any font will do
+    const auto width = [](prism::backends::SdlFontSet& fonts, FontRole role, const char* text, bool bold = false) {
+        int w = 0, h = 0;
+        TTF_GetStringSize(fonts.get({role, bold}, 20.f), text, 0, &w, &h);
+        return w;
+    };
+    CHECK(width(chosen, FontRole::Mono, "iii") == width(bundled, FontRole::Ui, "iii"));
+    CHECK(width(chosen, FontRole::Mono, "iii", true) == width(bundled, FontRole::Ui, "iii", true));
+    CHECK(width(chosen, FontRole::Ui, "iii") == width(bundled, FontRole::Ui, "iii"));
+    CHECK(TTF_FontHasGlyph(chosen.get(FontRole::Mono, 20.f), 0x25CF));   // ●, not in Noto Sans
+    CHECK(TTF_FontHasGlyph(chosen.get(FontRole::Mono, 20.f), 0x05D0));   // א
+    REQUIRE(bundled.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f, nullptr, "/nonexistent/c.ttf"));
+    CHECK(width(bundled, FontRole::Mono, "iii") == width(bundled, FontRole::Mono, "MMM"));
+}
+
+TEST_CASE("the fixed-width families of a folder, each by its plain face") {
+    const auto folder = std::filesystem::path{PRISM_TEST_MONO_FONT_PATH}.parent_path();
+    const auto found = prism::backends::mono_fonts_in({folder, folder / "nowhere"});
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].name.starts_with("JetBrains"));
+    CHECK(std::filesystem::path{found[0].path}.filename() == "JetBrainsMonoNerdFont-Regular.ttf");
+    CHECK(prism::backends::is_font(found[0].path));
+    CHECK_FALSE(prism::backends::is_font((folder / "JetBrainsMono-OFL.txt").string()));
 }
 
 TEST_CASE("get before open is null; open and close twice are safe") {

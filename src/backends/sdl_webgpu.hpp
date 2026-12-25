@@ -29,6 +29,7 @@ bool render_webgpu(WebGpuTarget& target, const render::SceneSnapshot& snap, SdlF
                    int width, float scale, bool present);   // width: the title bar's, before scaling
 
 int webgpu_frames(const WebGpuTarget& target);   // frames presented
+void webgpu_forget_text(WebGpuTarget& target);   // the fonts changed: every text is drawn again
 
 // The backend's shared context; nullptr (with a warning) when there is no WebGPU or no adapter.
 WgpuContext* create_webgpu_context();

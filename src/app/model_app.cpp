@@ -224,6 +224,12 @@ void AppContext::set_zoom(float factor) {
     backend_->set_zoom(zoom_);
 }
 
+bool AppContext::set_mono_font(const std::string& path) {
+    if (!backend_->set_mono_font(path)) return false;
+    registry_->set_text_measurer(backend_->text_measurer());
+    return true;
+}
+
 namespace app_run_detail {
 
 namespace {

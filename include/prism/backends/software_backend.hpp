@@ -19,6 +19,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <memory>
+#include <string>
+#include <vector>
 
 namespace prism::backends {
 using namespace prism::app;
@@ -55,6 +57,7 @@ public:
     app::PlatformServices* platform_services() override { return &platform_; }
     bool opens_windows() const override;
     void set_zoom(float factor) override;
+    bool set_mono_font(const std::string& path) override;
     std::chrono::nanoseconds frame_interval() const override { return std::chrono::nanoseconds{frame_ns_.load()}; }
 
 private:
@@ -64,6 +67,12 @@ private:
     uint32_t next_id_ = 0;
     SdlFontSet fonts_;   // render thread only; their size is whatever the last text-cache miss set
     std::unique_ptr<SdlTextMeasurer> measurer_;
+    // Those before the last set_mono_font, their fonts closed: a layout kept by a widget says which measurer it was
+    // made with by its address, which no other may take.
+    std::vector<std::unique_ptr<SdlTextMeasurer>> retired_measurers_;
+    std::optional<std::string> chosen_mono_;   // asked for, until run() opens it; guarded by windows_mutex_
+    void open_fonts(const std::string& chosen_mono);
+    void open_chosen_mono();
     // SDL's clipboard is main-thread only: copies queue here and are applied in run().
     QueuedClipboard clipboard_{[this] { wake(); }};
     QueuedUrlOpener url_opener_{[this] { wake(); }};

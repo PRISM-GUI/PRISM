@@ -80,6 +80,8 @@ public:
         render(std::span{&whole, 1}, target, width_px, height_px, scale, clear);
     }
 
+    void forget_text();   // the fonts changed: every text is rasterized again
+
     struct Texture {
         WGPUTexture texture = nullptr;
         WGPUTextureView view = nullptr;

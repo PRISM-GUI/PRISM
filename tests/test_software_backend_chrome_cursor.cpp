@@ -405,6 +405,41 @@ TEST_CASE("SoftwareBackend: a wheel turned with Ctrl held carries Ctrl in its mo
     CHECK((mods.load() & prism::mods::ctrl) != 0);
 }
 
+TEST_CASE("another mono font: another measurer, and the windows are drawn again") {
+    prism::backends::SoftwareBackend backend{{}};
+    auto& window = backend.create_window({.width = 200, .height = 100});
+    const auto until = [](auto holds) {
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+        while (!holds() && std::chrono::steady_clock::now() < deadline) std::this_thread::sleep_for(std::chrono::milliseconds(2));
+        return holds();
+    };
+    std::thread driver([&] {
+        backend.wait_ready();
+        auto snap = std::make_shared<prism::SceneSnapshot>();
+        snap->viewport = prism::Size{prism::Width{200}, prism::Height{100}};
+        snap->overlay.text("iii", prism::Point{prism::X{5}, prism::Y{5}}, 14.f, prism::Color::rgba(255, 255, 255));
+        backend.submit(window.id(), snap);
+        backend.wake();
+        const auto presents = [&] { return backend.present_stats(window.id()).value_or(prism::PresentStats{}).present_count; };
+        CHECK(until([&] { return presents() > 0; }));
+        const auto* before = backend.text_measurer();
+        const auto width = [&](const char* text) { return backend.text_measurer()->width(text, 14.f, prism::render::FontRole::Mono); };
+        CHECK(width("iii") == width("MMM"));
+        const auto drawn = presents();
+        CHECK_FALSE(backend.set_mono_font("/nonexistent/font.ttf"));
+        CHECK(backend.text_measurer() == before);
+        CHECK(backend.set_mono_font(PRISM_TEST_UI_FONT_PATH));
+        CHECK(backend.text_measurer() != before);
+        CHECK(width("iii") < width("MMM"));
+        CHECK(until([&] { return presents() > drawn; }));
+        CHECK(backend.set_mono_font(""));
+        CHECK(width("iii") == width("MMM"));
+        backend.quit();
+    });
+    backend.run([](const prism::WindowEvent&) {});
+    driver.join();
+}
+
 TEST_CASE("zoomed, a window holds less, and the pointer is where the content was laid out") {
     prism::backends::SoftwareBackend backend{{}};
     auto& window = backend.create_window({.width = 400, .height = 300,

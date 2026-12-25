@@ -110,6 +110,7 @@ struct Clock {
 | `close_window(id)` | Closes a window `open_window` opened. |
 | `set_theme(theme)` | Every window takes `theme`. See [Themes](themes.md). |
 | `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3; text stays sharp. `zoom()` reads it. The windows keep their size on the screen. |
+| `set_mono_font(path)` | The font of the code editors, logs, terminals and mono text areas of every window: a font file, or `""` for the one the app started with, which also draws what the file lacks. `backends::mono_fonts()` lists the fixed-width families installed and their files; call it from a worker thread. |
 | `follow_system_theme()` | Light or dark as the system is set, and when it changes. |
 | `system_prefers_dark()` | What the system asks for. |
 | `theme()` | The current theme. |

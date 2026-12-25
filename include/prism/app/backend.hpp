@@ -13,6 +13,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace prism::app {
 using namespace prism::render;
@@ -57,6 +58,9 @@ public:
     // Everything in every window this much larger (1 = as designed); each window then gets a
     // WindowResize, since it holds less. Ignored by backends that draw nothing. Any thread.
     virtual void set_zoom(float) {}
+    // The font file of the mono role (editors, logs, terminals), "" for the backend's own; text_measurer() is another
+    // one after it. False: not a font, and nothing changes. Ignored by backends without fonts. Logic thread.
+    virtual bool set_mono_font(const std::string&) { return true; }
     // How long one frame on screen lasts: the app's animation clock ticks once per frame. 60 Hz
     // unless the backend knows the display's rate.
     virtual std::chrono::nanoseconds frame_interval() const { return std::chrono::nanoseconds{16'666'667}; }
@@ -87,6 +91,7 @@ public:
     PlatformServices* platform_services() { return impl_->platform_services(); }
     bool opens_windows() const { return impl_->opens_windows(); }
     void set_zoom(float factor) { impl_->set_zoom(factor); }
+    bool set_mono_font(const std::string& path) { return impl_->set_mono_font(path); }
     std::chrono::nanoseconds frame_interval() const { return impl_->frame_interval(); }
 
     Backend(Backend&&) noexcept = default;

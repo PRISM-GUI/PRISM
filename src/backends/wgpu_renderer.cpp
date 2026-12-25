@@ -273,8 +273,12 @@ WgpuRenderer::WgpuRenderer(const WgpuContext& ctx, WGPUTextureFormat target_form
     if (!verdict.error.empty()) throw std::runtime_error("prism webgpu: renderer setup failed: " + verdict.error);
 }
 
-WgpuRenderer::~WgpuRenderer() {
+void WgpuRenderer::forget_text() {
     text_cache_.clear([](Texture& t) { release(t); });
+}
+
+WgpuRenderer::~WgpuRenderer() {
+    forget_text();
     image_cache_.clear([](Texture& t) { release(t); });
     release(white_);
     if (vertices_) wgpuBufferRelease(vertices_);

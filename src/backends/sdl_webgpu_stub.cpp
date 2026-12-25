@@ -10,6 +10,7 @@ void destroy_webgpu_target(WebGpuTarget*) {}
 bool render_webgpu(WebGpuTarget&, const render::SceneSnapshot&, SdlFontSet&, const ui::Theme&, app::DecorationMode,
                    const std::string&, int, float, bool) { return false; }
 int webgpu_frames(const WebGpuTarget&) { return 0; }
+void webgpu_forget_text(WebGpuTarget&) {}
 
 WgpuContext* create_webgpu_context() {
     std::fprintf(stderr, "[prism] warning: WebGPU requested, but this build has none "
