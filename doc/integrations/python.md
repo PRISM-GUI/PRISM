@@ -4,6 +4,15 @@ PRISM has a Python SDK with the same model as C++: a class of fields becomes a w
 Python thread may change a field, and the window follows. This page is the tour; the
 [Python reference](python-reference.md) lists every function.
 
+## Install
+
+```bash
+pip install prism-gui
+```
+
+The package is imported as `prism`. There are wheels for Linux (x86_64 and aarch64), macOS 26 and later (Apple Silicon) and Windows
+(x64), for Python 3.12 and later. Elsewhere `pip` compiles it, as below.
+
 ## Build and run
 
 The SDK is a compiled extension built with the rest of PRISM:
@@ -17,7 +26,7 @@ PYTHONPATH=builddir/python python3 python/examples/01_counter.py
 `builddir/python` holds the module the desktop build produces; there is nothing else to install
 for the examples.
 
-To install it in a virtual environment instead:
+To install your own build in a virtual environment instead:
 
 ```bash
 pip install .
@@ -29,8 +38,6 @@ from the repo's wraps, linked statically. No system SDL, no display needed to bu
 
 `pip install . --no-build-isolation` also works, but only in a virtual environment that already has
 `meson-python>=0.14` and `nanobind>=2.0` in it.
-
-There are no prebuilt wheels: the extension is compiled here, on your machine.
 
 ## A model is a window
 

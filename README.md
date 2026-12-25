@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="doc/logo/logo.png" alt="PRISM logo" width="500"/>
+  <img src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/logo/logo.png" alt="PRISM logo" width="500"/>
 </p>
 
 <h3 align="center">Persistent Rendering &amp; Interactive Scene Model</h3>
@@ -21,7 +21,7 @@
 > PRISM is an R&D project. Nothing here is production-ready yet.
 
 <p align="center">
-  <img src="doc/screenshots/struct_to_ui.svg" alt="A plain C++ struct on the left and the UI PRISM makes from it on the right: each member's line points at its labelled row (text field, number, checkbox, dropdown, number)" width="860"/>
+  <img src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/struct_to_ui.svg" alt="A plain C++ struct on the left and the UI PRISM makes from it on the right: each member's line points at its labelled row (text field, number, checkbox, dropdown, number)" width="860"/>
 </p>
 
 ```cpp
@@ -39,7 +39,7 @@ int main() {
 }
 ```
 
-<p align="center"><img src="doc/screenshots/counter.svg" alt="Counter app" width="400"/></p>
+<p align="center"><img src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/counter.svg" alt="Counter app" width="400"/></p>
 
 **Try it without installing anything:** the [live demos](https://prism-gui.github.io/PRISM/) run the
 real examples, compiled to WebAssembly.
@@ -53,7 +53,7 @@ The window cannot repaint, cannot resize, and looks frozen.
 PRISM puts the renderer on a separate thread.
 Your code still blocks its own thread, but the window stays alive.
 
-<p align="center"><img src="doc/diagrams/frame-budget.svg" alt="Timeline: a 40 ms callback freezes a single-threaded toolkit for two frames; in PRISM the render thread keeps serving OS events from the last snapshot" width="900"/></p>
+<p align="center"><img src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/diagrams/frame-budget.svg" alt="Timeline: a 40 ms callback freezes a single-threaded toolkit for two frames; in PRISM the render thread keeps serving OS events from the last snapshot" width="900"/></p>
 
 This is an architectural choice, not a tuning trick. It is built in from day one.
 
@@ -61,7 +61,7 @@ This is an architectural choice, not a tuning trick. It is built in from day one
 
 The manual is on [prism-gui.readthedocs.io](https://prism-gui.readthedocs.io/en/latest/). It starts with a tour and ends with a
 reference for every widget and type, each with an example. Its pages are Markdown in
-[`doc/`](doc/index.md).
+[`doc/`](https://github.com/PRISM-GUI/PRISM/blob/main/doc/index.md).
 
 | Start | Concepts | Widgets | The app |
 |---|---|---|---|
@@ -70,21 +70,65 @@ reference for every widget and type, each with an example. Its pages are Markdow
 | [Your first app](https://prism-gui.readthedocs.io/en/latest/start/first-app.html) | [Blocks](https://prism-gui.readthedocs.io/en/latest/concepts/blocks.html) | [Tables, trees, lists](https://prism-gui.readthedocs.io/en/latest/widgets/data.html) | [Settings](https://prism-gui.readthedocs.io/en/latest/app/settings.html) |
 | [Examples](https://prism-gui.readthedocs.io/en/latest/start/examples.html) | [Threads](https://prism-gui.readthedocs.io/en/latest/concepts/threads.html) | [Text and code](https://prism-gui.readthedocs.io/en/latest/widgets/text.html) | [Python](https://prism-gui.readthedocs.io/en/latest/integrations/python.html) |
 
+## What is in the box
+
+<table>
+  <tr>
+    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/lab_bench.svg" alt="Lab bench: an oscilloscope, a power supply and a waveform generator in docked panels"/></td>
+    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/data_studio.svg" alt="Data studio: a SQL editor, saved queries and a table of results"/></td>
+  </tr>
+  <tr>
+    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/node_board.svg" alt="Node board: a sine source wired to a gain and a display"/></td>
+    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/terminal.svg" alt="A terminal with colours and box drawing"/></td>
+  </tr>
+</table>
+
+- **[Controls](https://prism-gui.readthedocs.io/en/latest/widgets/controls.html):** buttons, sliders, text fields, colour, date and time pickers, menus, dialogs,
+  [docked panels](https://prism-gui.readthedocs.io/en/latest/widgets/docking.html).
+- **[Tables, trees and lists](https://prism-gui.readthedocs.io/en/latest/widgets/data.html)**, with editing, filters and 100,000 rows.
+- **[Plots](https://prism-gui.readthedocs.io/en/latest/widgets/graphics/plot.html):** curves of a million points, bars, spectrograms, timelines, flame graphs.
+- **[Diagrams](https://prism-gui.readthedocs.io/en/latest/widgets/data/diagram.html)** that lay themselves out, and
+  [node boards](https://prism-gui.readthedocs.io/en/latest/widgets/data/node-board.html) you wire by hand.
+- **[Text](https://prism-gui.readthedocs.io/en/latest/widgets/text.html):** a code editor with syntax colours and folding, Markdown pages, and a real
+  [terminal](https://prism-gui.readthedocs.io/en/latest/widgets/text/terminal.html).
+- **[Shared documents](https://prism-gui.readthedocs.io/en/latest/integrations/crdt.html):** several people or programs edit the same fields or text, through
+  [ycpp](https://github.com/PRISM-GUI/ycpp).
+
 ## Examples
 
-[`examples/tour/`](examples/tour/) is the place to start: five programs of 20 to 40 lines, one idea
-each. [`examples/`](examples/README.md) holds eight complete apps, from a widget gallery to a
+[`examples/tour/`](https://github.com/PRISM-GUI/PRISM/blob/main/examples/tour/) is the place to start: five programs of 20 to 40 lines, one idea
+each. [`examples/`](https://github.com/PRISM-GUI/PRISM/blob/main/examples/README.md) holds eight complete apps, from a widget gallery to a
 synthesizer and a SQL tool; all of them [run in the browser](https://prism-gui.github.io/PRISM/).
 
-<p align="center"><img src="doc/screenshots/widget_gallery.svg" alt="Widget Gallery" width="700"/></p>
+## Python
 
-The same model runs elsewhere:
+```bash
+pip install prism-gui
+```
 
-- **Python:** the [SDK](https://prism-gui.readthedocs.io/en/latest/integrations/python.html)
-  builds a `prism` extension from [`python/`](python/): a class of fields is a window, and any
-  thread may change a field.
-- **Boards:** [embedded](https://prism-gui.readthedocs.io/en/latest/project/embedded.html) covers
-  the ports that ship: the STM32H7B3I-DK and STM32F746G-DISCO, and the ESP32-S31-Korvo-1.
+```python
+import prism
+
+class Counter(prism.Model):
+    count = prism.field(42)
+    label = prism.field("Hello, PRISM!")
+
+prism.run(Counter(), title="My App")
+```
+
+The same model as in C++: a class of fields is a window, and any thread may change a field. There are wheels for Linux, macOS
+(Apple Silicon) and Windows, for Python 3.12 and later. [The Python guide](https://prism-gui.readthedocs.io/en/latest/integrations/python.html) has the rest.
+
+## Built with PRISM
+
+| Project | What it is |
+|---|---|
+| [Candide](https://github.com/PRISM-GUI/candide) | a code editor where AI agents work beside you, in Python on PRISM |
+| [prism-mp3-player](https://github.com/PRISM-GUI/prism-mp3-player) | an MP3 player with a click wheel, on the desktop and on an ESP32 board |
+| [prism-esp32](https://github.com/PRISM-GUI/prism-esp32) | PRISM on the ESP32-S31-Korvo-1, with images ready to flash |
+| [prism-stm32](https://github.com/PRISM-GUI/prism-stm32) | PRISM on the STM32H7B3I-DK and the STM32F746G-DISCO |
+
+On a board, the app code stays the same: [embedded](https://prism-gui.readthedocs.io/en/latest/project/embedded.html) says what changes around it.
 
 ## Building
 
