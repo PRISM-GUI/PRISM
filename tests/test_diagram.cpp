@@ -731,6 +731,64 @@ TEST_CASE("a click on a link's label selects the link") {
     CHECK(f.m.diagram.selected_link() == id);
 }
 
+namespace {
+
+struct WithMenu {
+    nodes::Diagram diagram;
+    core::Field<ui::ContextMenu> menu{{.items = {{"Open"}}}};
+    nodes::CardId a = 0, b = 0;
+    std::vector<std::optional<nodes::CardId>> chosen_when_opened;
+    int clicks = 0;
+
+    WithMenu() {
+        a = diagram.add({.title = "first", .at = P(40, 40)});
+        b = diagram.add({.title = "second", .at = P(400, 300)});
+        diagram.on_click = [this](nodes::CardId) { ++clicks; };
+    }
+    core::Connection opened = ui::on_open(menu, [this] {
+        chosen_when_opened.push_back(diagram.selected_card());
+        return std::vector<ui::MenuItem>{{"Open"}};
+    });
+    void view(WidgetTree::ViewBuilder& vb) { vb.vstack([&] { vb.diagram(diagram); vb.context_menu(menu); }); }
+};
+
+}   // namespace
+
+TEST_CASE("a right click chooses the link under it, and elsewhere keeps what was chosen") {
+    Fixture f;
+    const auto id = f.m.diagram.connect(f.m.main, f.m.run, {.label = "calls"});
+    f.frame();
+    const auto pill = pill_behind(f, "calls");
+    REQUIRE(pill);
+    const Point middle = pill->origin + Offset{DX{pill->extent.w.raw() / 2.f}, DY{pill->extent.h.raw() / 2.f}};
+    route_event(f.tree, f.snap.get(), MouseButton{middle, buttons::right, true, 0, 1});
+    f.frame();
+    CHECK(f.m.diagram.selected_link() == id);
+    CHECK_FALSE(f.m.diagram.selected_card());
+    route_event(f.tree, f.snap.get(), MouseButton{P(790, 590), buttons::right, true, 0, 1});
+    f.frame();
+    CHECK(f.m.diagram.selected_link() == id);
+}
+
+TEST_CASE("a right click chooses the card under it before the menu opens, and is no click") {
+    WithMenu m;
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(800, 600, 1);
+    const auto on = [&](std::string_view title) {
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* t = std::get_if<TextCmd>(&c); t && t->text == title) return t->origin + Offset{DX{2.f}, DY{2.f}};
+        FAIL("no such card");
+        return Point{};
+    };
+    route_event(tree, snap.get(), MouseButton{on("second"), buttons::right, true, 0, 1});
+    snap = tree.build_snapshot(800, 600, 2);
+    CHECK(m.diagram.selected_card() == m.b);
+    REQUIRE(m.chosen_when_opened.size() == 1);
+    CHECK(m.chosen_when_opened.front() == m.b);
+    CHECK(m.clicks == 0);
+}
+
 // The board's plumbing is not the app's: no mutable graph (ports, wiring, removal), no firing the callbacks.
 template <class D> concept ExposesGraph = requires(D& d) { d.graph(); };
 template <class D> concept ExposesLinks = requires(D& d) { d.links(); };

@@ -197,6 +197,11 @@ void press_diagram_background(NodeBoardParts& parts, ui::WidgetNode& n, core::Po
     nodes::DiagramBoard::link_pressed(*parts.diagram, *link);
 }
 
+bool right_pressed(const input::InputEvent& ev) {
+    auto* mb = std::get_if<input::MouseButton>(&ev);
+    return mb && mb->pressed && mb->button == input::buttons::right;
+}
+
 bool zooms(const input::InputEvent& ev) {
     auto* ms = std::get_if<input::MouseScroll>(&ev);
     return ms && (ms->mods & input::mods::ctrl);
@@ -235,6 +240,14 @@ void BoardBackground::handle_canvas_input(const input::InputEvent& ev, ui::Widge
     if (const auto* mm = std::get_if<input::MouseMove>(&ev)) probe_pointer(*parts, n, *mm);
     if (zooms(ev)) return zoom_by_wheel(*parts, n, std::get<input::MouseScroll>(ev));
     if (other_button_mid_pan(*this, n, ev)) return;
+    if (parts->diagram && right_pressed(ev)) {   // the wire under it, for the board's menu; elsewhere what was chosen stays
+        const core::Point at = ui::place_of(n).to_window(std::get<input::MouseButton>(ev).position);
+        if (const auto link = link_at(*parts, board_coords::window_rects(*parts), at)) {
+            set_selection(*parts, n, {});
+            nodes::DiagramBoard::select_link(*parts->diagram, link);
+        }
+        return;
+    }
     if (track_press(press, ev, input::buttons::middle)) {
         pan_button = input::buttons::middle;
         pan_at_press = graph.view().pan;
@@ -273,6 +286,10 @@ void NodeGrip::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
     nodes::Graph& graph = *parts->graph;
     WidgetTree& tree = *parts->tree;
     if (!std::ranges::contains(graph.nodes(), id)) return drop_guides(*parts);
+    if (right_pressed(ev)) {   // chosen before the board's menu opens, as a row of a list is
+        if (parts->diagram) nodes::DiagramBoard::select_link(*parts->diagram, std::nullopt);
+        return set_selection(*parts, n, {.wire = {}, .node = id});
+    }
     if (track_press(press, ev)) {
         shown = {{0, graph.position(id)}};
         set_selection(*parts, n, {.wire = {}, .node = id});
