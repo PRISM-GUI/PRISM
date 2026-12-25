@@ -1,28 +1,18 @@
 // The handles of a Model's fields: text, choices, sliders, dialogs, menus, docks, lists.
 #include "bindings.hpp"
 
-struct TextKeyBridge {
-    explicit TextKeyBridge(nb::callable cb) : cb_(std::move(cb)) {}
-    TextKeyBridge(const TextKeyBridge&) = default;
-    TextKeyBridge(TextKeyBridge&&) = default;
-    TextKeyBridge& operator=(const TextKeyBridge&) = default;
-    TextKeyBridge& operator=(TextKeyBridge&&) = default;
-    ~TextKeyBridge() { release_py_object_guarded(cb_); }
-
-    bool operator()(const prism::input::KeyPress& kp) const {
-        if (!Py_IsInitialized()) return false;
-        nb::gil_scoped_acquire acq;
-        try {
-            return nb::cast<bool>(cb_(std::string(prism::ui::text_key_name(kp))));
-        } catch (...) {
-            report_python_callback_error();
-            return false;
-        }
+// Whether `callback`, which the handle holds, took the key.
+bool took_key(const WeakValue& callback, const prism::input::KeyPress& kp) {
+    if (!Py_IsInitialized()) return false;
+    nb::gil_scoped_acquire acq;
+    try {
+        const nb::object said = callback(std::string(prism::ui::text_key_name(kp)));
+        return !said.is_none() && nb::cast<bool>(said);
+    } catch (...) {
+        report_python_callback_error();
+        return false;
     }
-
-private:
-    nb::callable cb_;
-};
+}
 
 // on_submit/on_key for the one-line fields: the hook registry takes a plain C++ callback because
 // the delegate sees the Field, not the Python handle.
@@ -42,7 +32,7 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
     cls.def("on_key", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("on_key(): handle is not bound to a Model");
-        auto conn = prism::ui::on_text_key(h.field, TextKeyBridge{cb});
+        auto conn = prism::ui::on_text_key(h.field, [wc = WeakValue(cb)](const prism::input::KeyPress& kp) { return took_key(wc, kp); });
         conn.keep_alive(h.owner);
         return keep_connection(self, std::move(conn), cb);
     }, nb::arg("callback"),

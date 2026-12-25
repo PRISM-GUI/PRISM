@@ -235,10 +235,11 @@ inline std::function<void(ViewBuilder&)> py_tooltip_for(nb::object h, std::strin
 
 inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = false, bool selectable = false,
                              bool follow_tail = false) {
-    auto place = [&](auto& bound) {
-        auto handle = vb.list(*bound.list, [clicked = bound.clicked](std::size_t row, const auto&) {
+    auto place = [&]<typename T>(BoundList<T>& bound) {
+        const std::function<void(std::size_t, const T&)> click = [clicked = bound.clicked](std::size_t row, const T&) {
             if (clicked) clicked->emit(row);
-        });
+        };
+        auto handle = vb.list(*bound.list, click);
         if (reorderable) std::move(handle).reorderable();
         if (selectable) std::move(handle).selection(*bound.selected);
         if (follow_tail) std::move(handle).follow_tail();

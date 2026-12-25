@@ -249,6 +249,22 @@ def test_self_capturing_observer_model_is_gc_collectable():
     assert w() is None
 
 
+@pytest.mark.parametrize("make_field", [prism.text_field, prism.text_area])
+def test_a_key_callback_that_holds_its_model_does_not_keep_it(make_field):
+    class M(Model):
+        text = make_field("")
+
+    def make():
+        m = M()
+        m.text.on_key(lambda key: m is None)
+        m.text.on_submit(lambda text: m)
+        return weakref.ref(m)
+
+    w = make()
+    gc.collect()
+    assert w() is None
+
+
 def test_self_capturing_observer_fires_then_stops_after_disconnect():
     """Task 1: the fix must not change ordinary observe()/disconnect()
     behavior — a self-capturing observer still fires under prism.headless()
@@ -1753,7 +1769,7 @@ def test_replace_series_list_form_posts_n_series_atomically():
 
 
 def test_replace_series_list_form_rejects_malformed_entries():
-    """Each list-form entry must be a 2- or 3-tuple (xs, ys[, color]) — reject anything
+    """Each list-form entry must be a 2- to 4-tuple (xs, ys[, color[, name]]) — reject anything
     else with a TypeError instead of reading past a short tuple (review Critical)."""
 
     class PlotModel(Model):
@@ -1763,7 +1779,7 @@ def test_replace_series_list_form_rejects_malformed_entries():
     bp = pm._add_plot_internal()
     xs, ys = [0.0, 1.0], [1.0, 2.0]
 
-    match = r"replace_series\(\): each series must be \(xs, ys\) or \(xs, ys, color\)"
+    match = r"replace_series\(\): each series must be \(xs, ys\), \(xs, ys, color\) or \(xs, ys, color, name\)"
     with pytest.raises(TypeError, match=match):
         bp.replace_series([(xs,)])
     with pytest.raises(TypeError, match=match):

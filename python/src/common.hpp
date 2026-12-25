@@ -1,6 +1,7 @@
 #pragma once
 // Shared preamble: the prism, nanobind and std includes, `nb`, and the namespace usings.
 
+#include <nanobind/nanobind.h>   // first: Python.h sets the C library's feature macros
 #include <prism/backends/settings_dir.hpp>
 #include <deque>
 #include <nanobind/nanobind.h>

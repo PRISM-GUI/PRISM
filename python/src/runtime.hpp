@@ -623,12 +623,13 @@ public:
 
     // None when the caller is gone. Runs the callback on the calling thread; the caller holds
     // the GIL (item conversion needs it) and catches its exception.
-    nb::object operator()() const {
+    template <typename... Args>
+    nb::object operator()(Args&&... args) const {
         if (!Py_IsInitialized()) return nb::none();
         nb::gil_scoped_acquire acq;
         nb::object target = strong_ ? nb::object(strong_) : (*weak_)();
         if (!target || target.is_none()) return nb::none();
-        return target();
+        return target(std::forward<Args>(args)...);
     }
 
     ~WeakValue() {
