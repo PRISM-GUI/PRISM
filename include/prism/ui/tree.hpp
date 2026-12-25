@@ -540,7 +540,14 @@ public:
             box.value.clear();
             filter.set(box);   // refreshes
         }
+        revealed_ = id;
         if (auto row = row_of(id)) reveal_row.emit(*row);
+    }
+
+    // The row the last reveal() asked for, told once: a view made after it takes it too.
+    std::optional<std::size_t> take_revealed() {
+        const auto id = std::exchange(revealed_, std::nullopt);
+        return id ? row_of(*id) : std::nullopt;
     }
 
     // Closes `id` (its descendants keep their own state). An unknown id does nothing.
@@ -820,13 +827,15 @@ private:
 
     static constexpr size_t expand_search_budget = 4096;
 
-    // `id` and every node above it, root first (empty: not found within the budget).
+    std::optional<TreeNodeId> revealed_;
+
     std::optional<std::size_t> row_of(TreeNodeId id) const {
         for (std::size_t i = 0; i < rows.size(); ++i)
             if (rows[i].id == id) return i;
         return std::nullopt;
     }
 
+    // `id` and every node above it, root first (empty: not found within the budget).
     std::vector<TreeNodeId> path_to(TreeNodeId id) const {
         if (source_.parent) return path_up(id, root_ids());
         std::set<TreeNodeId> seen;

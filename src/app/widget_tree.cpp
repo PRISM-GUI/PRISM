@@ -107,6 +107,10 @@ void WidgetTree::scroll_row_into_view(WidgetId container_id, size_t row_index, H
     if (it == index_.end()) return;
     auto sv = get_scroll_view(*it->second);
     if (!sv) return;
+    if (auto* vls = get_vlist_state(*it->second); vls && vls->viewport_h.raw() <= 0.f) {
+        vls->row_wanted = row_index;
+        return;
+    }
 
     DY row_top{static_cast<float>(row_index) * row_h.raw()};
     DY max_off = max_scroll(sv->content_h, sv->viewport_h);
@@ -1494,6 +1498,9 @@ void WidgetTree::materialize_virtual_list(WidgetNode& node) {
         vls->item_height = bb.extent.h;
         if (vls->unbind_row) vls->unbind_row(probe);
     }
+
+    if (vls->row_wanted && vls->viewport_h.raw() > 0.f)
+        scroll_row_into_view(node.id, *std::exchange(vls->row_wanted, std::nullopt), vls->item_height);
 
     auto [new_start, new_end] = compute_visible_range(
         vls->item_count, vls->item_height, vls->scroll_offset,

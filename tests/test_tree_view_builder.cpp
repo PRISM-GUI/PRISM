@@ -377,23 +377,48 @@ TEST_CASE("the wheel turned down over a row scrolls the tree down") {
     CHECK_FALSE(draws(*snap, "r0"));
 }
 
-TEST_CASE("reveal opens a collapsed node's ancestors, selects it and scrolls it into view") {
-    struct RevealFixture {
-        size_t root_count() const { return 1; }
-        prism::TreeNodeId root_at(size_t) const { return 100; }
-        size_t child_count(prism::TreeNodeId id) const { return id == 100 ? 20 : 0; }
-        prism::TreeNodeId child_at(prism::TreeNodeId, size_t i) const { return 200 + i; }
-        std::string label(prism::TreeNodeId id) const { return "n" + std::to_string(id); }
-        bool has_children(prism::TreeNodeId id) const { return id == 100; }
-    };
-    struct RevealModel {
-        prism::TreeController ctrl;
-        RevealModel() : ctrl(prism::wrap_tree_storage(fixture_)) {}
-        void view(prism::WidgetTree::ViewBuilder& vb) { vb.tree(ctrl); }
-    private:
-        RevealFixture fixture_;
-    };
+namespace {
+struct RevealFixture {
+    size_t root_count() const { return 1; }
+    prism::TreeNodeId root_at(size_t) const { return 100; }
+    size_t child_count(prism::TreeNodeId id) const { return id == 100 ? 20 : 0; }
+    prism::TreeNodeId child_at(prism::TreeNodeId, size_t i) const { return 200 + i; }
+    std::string label(prism::TreeNodeId id) const { return "n" + std::to_string(id); }
+    bool has_children(prism::TreeNodeId id) const { return id == 100; }
+};
+struct RevealModel {
+    prism::TreeController ctrl;
+    RevealModel() : ctrl(prism::wrap_tree_storage(fixture_)) {}
+    void view(prism::WidgetTree::ViewBuilder& vb) { vb.tree(ctrl); }
+private:
+    RevealFixture fixture_;
+};
 
+// How much of the row named `label` its scroll view leaves visible.
+float shown_height(const prism::SceneSnapshot& snap, std::string_view label) {
+    for (std::size_t i = 0; i < snap.draw_lists.size(); ++i)
+        for (auto& cmd : snap.draw_lists[i]->commands)
+            if (auto* t = std::get_if<prism::TextCmd>(&cmd); t && t->text.find(label) != std::string_view::npos)
+                return snap.visible[i].extent.h.raw();
+    return 0.f;
+}
+}
+
+TEST_CASE("a node revealed before the tree is shown is in view once it is") {
+    RevealModel model;
+    SUBCASE("no window yet") {
+        model.ctrl.reveal(210);
+        prism::WidgetTree tree(model);
+        CHECK(shown_height(*tree.build_snapshot(300, 80, 1), "n210") == prism::Widget<prism::TreeRow>::row_h.raw());
+    }
+    SUBCASE("a window that was never laid out") {
+        prism::WidgetTree tree(model);
+        model.ctrl.reveal(210);
+        CHECK(shown_height(*tree.build_snapshot(300, 80, 1), "n210") == prism::Widget<prism::TreeRow>::row_h.raw());
+    }
+}
+
+TEST_CASE("reveal opens a collapsed node's ancestors, selects it and scrolls it into view") {
     RevealModel model;
     prism::WidgetTree tree(model);
     (void)tree.build_snapshot(300, 80, 1);   // collapsed: the root row alone, nothing to scroll
@@ -404,13 +429,7 @@ TEST_CASE("reveal opens a collapsed node's ancestors, selects it and scrolls it 
     CHECK(model.ctrl.is_expanded(100));
     CHECK(model.ctrl.selected.get() == std::optional<prism::TreeNodeId>{219});
     auto snap = tree.build_snapshot(300, 80, 2);
-    std::optional<float> shown_h;   // how much of the row the scroll view leaves visible
-    for (std::size_t i = 0; i < snap->draw_lists.size(); ++i)
-        for (auto& cmd : snap->draw_lists[i]->commands)
-            if (auto* t = std::get_if<prism::TextCmd>(&cmd))
-                if (t->text.find("n219") != std::string_view::npos) shown_h = snap->visible[i].extent.h.raw();
-    REQUIRE(shown_h);
-    CHECK(*shown_h > 0.f);   // on screen, not merely materialized below the viewport
+    CHECK(shown_height(*snap, "n219") > 0.f);   // on screen, not merely materialized below the viewport
 }
 
 TEST_CASE("reveal clears a filter that hides the node, and ignores an unknown id") {

@@ -335,6 +335,8 @@ struct PRISM_SHARED_TYPE VirtualListState {
     bool follow_tail = false;
     DY tail_offset{0};   // the bottom as of the last layout; at it, the list is following
 
+    std::optional<size_t> row_wanted;   // asked into view before the list had a height
+
     std::vector<WidgetNode> pool;
     std::function<void(WidgetNode&, size_t index)> bind_row;
     std::function<void(WidgetNode&)> unbind_row;
