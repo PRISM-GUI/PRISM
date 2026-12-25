@@ -466,6 +466,8 @@ public:
     // is near it already, and lights it for a moment. Waits for a view as set_caret does.
     void jump_to(Range target);
     core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
+    // Fires when the keyboard comes to an editor or a page of this document, whether a click, Tab or focus() brought it.
+    core::SenderHub<>& on_focus() { return focused_; }
 
     // The find bar of the view showing this document that was last used (typed in, clicked), else
     // the first. open_find as Editor::open_find; step_find opens the bar when it is closed, then
@@ -634,6 +636,7 @@ private:
     };
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
+    core::SenderHub<> focused_;
     core::SenderHub<const CaretHost*> focus_requested_;
     bool focus_wanted_ = false;   // before any view
     FindMemory find_memory_;

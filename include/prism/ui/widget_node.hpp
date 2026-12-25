@@ -105,6 +105,7 @@ struct WidgetNode {
     std::function<std::optional<WidgetId>(const InputEvent&)> claims;   // see Node::claims
     std::function<void(WidgetId)> on_outside;   // see Node::on_outside
     std::function<void()> on_rest;      // see Node::on_rest
+    std::function<void()> on_focused;   // the keyboard came to it
     bool content_built = false;   // build_content has run (its content may well be empty)
     std::string keep_key;   // see Node::keep_key
     bool reused = false;    // just put back from the parked subtrees: already wired and subscribed

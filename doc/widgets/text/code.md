@@ -89,7 +89,7 @@ lights it for about a second. `set_caret` only scrolls as far as needed, as typi
 An F12 menu item needs nothing new: a `vb.menu` entry with `"shortcut": "F12"` runs while the
 editor has focus. From Python: `doc.set_marks(...)`, `doc.set_completer(fn)`,
 `doc.refresh_completion()`, `doc.set_hover(fn)`, `doc.set_gutter_hover(fn)`, `doc.refresh_hover()`, `doc.caret`,
-`doc.set_caret(block, byte)`, `doc.jump_to(block, byte, end=(block, byte))`, `doc.observe_caret(cb)`.
+`doc.set_caret(block, byte)`, `doc.jump_to(block, byte, end=(block, byte))`, `doc.observe_caret(cb)`, and `doc.observe_focus(cb)` when the keyboard comes to it.
 
 ## Breakpoints and a paused line
 

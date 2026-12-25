@@ -25,6 +25,9 @@ static std::optional<AppContext::PostHandle> g_post_handle;
 // The running app's context, for its platform services (file dialogs, message boxes); set by
 // run()/_run_headless()'s setup, cleared with g_post_handle. Guarded by g_handle_mutex.
 static AppContext* g_ctx = nullptr;
+// What other threads changed during a start-up, however long it is: it belongs to the logic thread
+// already, so a direct write would race with it. In order, for handle_is_ready(). Guarded by g_handle_mutex.
+static std::vector<std::function<void()>> g_startup_posts;
 static std::atomic<bool> g_has_handle{false};
 static std::atomic<bool> g_run_guard{false};
 static std::atomic<bool> g_app_closed{false};
@@ -68,8 +71,10 @@ struct RunGuardReset {
             std::lock_guard<std::mutex> lk(g_window_models_mutex);
             g_window_models.clear();
         }
+        std::vector<std::function<void()>> never_run;   // of a run that ended as it started
         {
             std::lock_guard<std::mutex> lk(g_handle_mutex);
+            never_run.swap(g_startup_posts);
             g_post_handle.reset();
             g_ctx = nullptr;
             g_app_closed.store(true, std::memory_order_release);
@@ -108,28 +113,27 @@ static void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void
     } while (true);
 }
 
-// True while another thread's start-up is under way (the run began, its handle is not set yet)
-// and this one may wait for it: it holds the GIL, so releasing it lets that start-up finish. The
-// thread building the first view never waits: the handle is set only after that build returns,
-// so the wait would run its full second, then fall through to the direct path anyway.
-// 1000 ms survives slow debug/CI runners.
-static bool should_wait_for_handle() {
+// True while another thread's start-up is under way: the run began, its handle is not set yet. Never on
+// the threads that do it (one builds the first view, the logic thread publishes it): the handle comes
+// after what they do now.
+static bool starts_elsewhere() {
     return g_run_guard.load(std::memory_order_acquire) && !g_has_handle.load(std::memory_order_acquire) &&
-           !prism::app::detail_building_first_view() && Py_IsInitialized() && holds_gil();
+           !prism::app::detail_building_first_view() && !prism::app::detail_is_logic_thread();
 }
+
+// Whether a read may wait for that start-up: this thread holds the GIL, so releasing it lets it finish.
+// 1000 ms survives slow debug/CI runners.
+static bool should_wait_for_handle() { return starts_elsewhere() && Py_IsInitialized() && holds_gil(); }
 
 static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_logic_thread) {
     if (!allow_logic_thread && prism::app::detail_is_logic_thread()) return PostResult::NoApp;
-    // Startup window: see should_wait_for_handle(). Don't fall back to the direct unsynchronized
-    // write while another thread's start-up is still going: wait for the handle to appear.
-    if (should_wait_for_handle()) {
-        nb::gil_scoped_release release;
-        for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
     std::optional<AppContext::PostHandle> hopt;
     {
         std::lock_guard<std::mutex> lk(g_handle_mutex);
+        if (starts_elsewhere() && !g_app_closed.load(std::memory_order_acquire)) {
+            g_startup_posts.push_back(std::move(fn));
+            return PostResult::Posted;
+        }
         if (!g_has_handle.load(std::memory_order_acquire) || !g_post_handle) {
             return g_app_closed.load(std::memory_order_acquire) ? PostResult::Closed : PostResult::NoApp;
         }
@@ -166,6 +170,20 @@ static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
 
 static PostResult try_post_any_thread(std::function<void()> fn) {
     return try_post_via_handle_impl(std::move(fn), true);
+}
+
+// In a run's setup, on the logic thread: other threads may post from here on, after what they gave during the start-up.
+static void handle_is_ready(AppContext& ctx) {
+    {
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        g_post_handle = ctx.post_handle();
+        g_ctx = &ctx;
+        auto queue = g_post_handle->queue.lock();
+        for (auto& given : std::exchange(g_startup_posts, {})) queue->push(std::move(given));
+        g_has_handle.store(true, std::memory_order_release);
+        g_app_closed.store(false, std::memory_order_release);
+    }
+    (void)try_post_any_thread([] {});   // the queue is drained at the loop's first turn
 }
 
 static void ensure_idle_wake() {

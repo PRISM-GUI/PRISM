@@ -186,3 +186,36 @@ def test_a_text_has_one_height():
 
     with pytest.raises(ValueError, match="one height"):
         prism._texts(Two())
+
+
+def test_a_document_says_when_the_keyboard_comes_to_it():
+    m = Two()
+    told = []
+    m.a.observe_focus(lambda: told.append("a"))
+    m.b.observe_focus(lambda: told.append("b"))
+    with prism.headless(m) as app:
+        m.b.text = "new"
+        m.b.set_caret(0, 2)
+        m.a.focus()
+        app.wait_until(lambda: "a" in told, timeout=5)
+        assert "b" not in told
+        m.b.focus()
+        app.wait_until(lambda: told[-1] == "b", timeout=5)
+
+
+def test_an_edit_of_the_app_is_undone_apart_from_what_was_typed():
+    m = Two()
+    m.a.text = "one\n"
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.set_caret(0, 3)
+        app.type_text("x")
+        app.wait_until(lambda: m.a.text == "onex\n", timeout=5)
+        m.a.break_undo_group()
+        m.a.replace((0, 0), (0, 4), "formatted")
+        m.a.break_undo_group()
+        app.type_text("y")
+        app.wait_until(lambda: "y" in m.a.text, timeout=5)
+        for before in ("formatted\n", "onex\n", "one\n"):
+            assert m.a.undo()
+            assert m.a.text == before

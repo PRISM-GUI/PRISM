@@ -1311,3 +1311,26 @@ TEST_CASE("a part keeps its widgets and the keyboard as others come, go and move
     CHECK(n.editors().size() == 2);
     CHECK(n.tree.focused_id() == b);
 }
+
+TEST_CASE("a document says when the keyboard comes to it, not when its text or caret is changed for it") {
+    Notebook p;
+    int a = 0, b = 0;
+    auto of_a = p.model.doc("a").on_focus().connect([&] { ++a; });
+    auto of_b = p.model.doc("b").on_focus().connect([&] { ++b; });
+    p.model.doc("b").assign(Document{"other\ntext"});
+    p.model.doc("b").set_caret({1, 0});
+    p.frame();
+    CHECK(b == 0);
+    p.model.doc("a").focus();
+    p.frame();
+    const int before = a;
+    p.model.doc("b").focus();
+    p.frame();
+    CHECK(b == 1);
+    p.model.doc("b").focus();   // it has it
+    p.frame();
+    CHECK(b == 1);
+    CHECK(a == before);
+    p.model.doc("a").focus();
+    CHECK(a == before + 1);
+}

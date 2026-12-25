@@ -502,6 +502,7 @@ void WidgetTree::set_focused(WidgetId id) {
     focused_id_ = id;
     flip_visual_flag(focused_id_, &WidgetVisualState::focused, true);
     flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, focus_shown_);
+    if (auto told = index_.at(id)->on_focused) told();   // a copy: it may rebuild what holds it
 }
 
 namespace {

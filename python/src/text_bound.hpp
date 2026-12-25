@@ -507,6 +507,10 @@ struct BoundDocument {
         auto* d = &bound();
         return dispatch_sync_read<bool>([d] { return d->redo(); });
     }
+    void break_undo_group() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->break_undo_group(); });
+    }
     void replace(BlockByte from, BlockByte to, std::string with) {
         const prism::text::Range r{{from.first, from.second}, {to.first, to.second}};
         if (to < from) throw nb::value_error("replace: the range ends before it begins");
@@ -656,6 +660,11 @@ struct BoundDocument {
     Connection observe_caret(nb::callable cb) {
         auto conn = bound().on_caret().connect(
             [w = WeakCallback(cb)](const prism::text::Position& p) { w(std::make_pair(p.block, p.byte)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
+    }
+    Connection observe_focus(nb::callable cb) {
+        auto conn = bound().on_focus().connect([w = WeakCallback(cb)] { w(); });
         if (owner) conn.keep_alive(owner);
         return conn;
     }

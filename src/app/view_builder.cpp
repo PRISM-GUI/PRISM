@@ -513,7 +513,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             if (asked == host) focus();
         });
     };
-    n.build_widget = [editor, page](WidgetNode& wn) {
+    n.build_widget = [&doc, editor, page](WidgetNode& wn) {
+        wn.on_focused = [&doc] { doc.on_focus().emit(); };
         wn.set_state(std::shared_ptr<text::View>(editor, &editor->view));
         wn.focus_policy = FocusPolicy::tab_and_click;
         wn.visual_state.cursor = CursorShape::Text;

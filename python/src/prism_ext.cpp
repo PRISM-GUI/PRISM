@@ -635,6 +635,9 @@ static void bind_plot(nb::module_& m) {
              "Any thread. Takes back the last edit, as Ctrl+Z in the editor; False when there is none.")
         .def("redo", &BoundDocument::redo,
              "Any thread. Makes the last undone edit again, as Ctrl+Shift+Z; False when there is none.")
+        .def("break_undo_group", &BoundDocument::break_undo_group,
+             "What was edited until now and what is edited next are undone apart. Without it an edit on the lines the "
+             "last one changed joins its undo step, so Ctrl+Z also takes back what was typed before it. Any thread: posted.")
         .def("replace", &BoundDocument::replace, nb::arg("start"), nb::arg("end"), nb::arg("with_"),
              "Replace the range (block, byte) to (block, byte) by with_, which may hold newlines, as one "
              "undo step: a formatter's edits, or any edit list, made into one change.")
@@ -690,6 +693,11 @@ static void bind_plot(nb::module_& m) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
         }, nb::arg("callback"),
              "Call callback((block, byte)) whenever this document's caret moves.")
+        .def("observe_focus", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_focus(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback() whenever the keyboard comes to an editor or a page showing this document: by a "
+             "click, by Tab or by focus().")
         .def("set_marks", &BoundDocument::set_marks, nb::arg("marks"),
              "Replace the document's marks, as [(block, begin_byte, end_byte, kind, message)] "
              "with kind \"error\", \"warning\" or \"info\". Every view of the document draws "
@@ -2328,11 +2336,7 @@ static void bind_app(nb::module_& m) {
             });
             ctx.on_file_drop(&call_file_drop);
             ctx.on_close_request(&python_may_close);
-            std::lock_guard<std::mutex> lk(g_handle_mutex);
-            g_post_handle = ctx.post_handle();
-            g_ctx = &ctx;
-            g_has_handle.store(true, std::memory_order_release);
-            g_app_closed.store(false, std::memory_order_release);
+            handle_is_ready(ctx);
         };
         model_app(backend, window, model, setup);
     }, nb::arg("model"), nb::arg("delay_ms")=100);
@@ -2368,11 +2372,7 @@ static void bind_app(nb::module_& m) {
             });
             ctx.on_file_drop(&call_file_drop);
             ctx.on_close_request(&python_may_close);
-            std::lock_guard<std::mutex> lk(g_handle_mutex);
-            g_post_handle = ctx.post_handle();
-            g_ctx = &ctx;
-            g_has_handle.store(true, std::memory_order_release);
-            g_app_closed.store(false, std::memory_order_release);
+            handle_is_ready(ctx);
         };
         model_app(backend, window, model, setup);
     }, nb::arg("model"), nb::arg("title")="PRISM App", nb::arg("ui_font")="", nb::arg("mono_font")="", nb::arg("symbols_font")="");
