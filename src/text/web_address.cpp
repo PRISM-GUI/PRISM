@@ -6,7 +6,7 @@ namespace prism::text {
 
 namespace {
 
-constexpr std::size_t longest = 4096;   // how far back an address may begin: a line can be a whole file
+constexpr std::size_t longest = 4096;   // of an address, and how far back one may begin: a line can be a whole file
 
 bool ends_address(char c) {
     constexpr std::string_view never = "<>\"`{}|\\^";
@@ -15,18 +15,26 @@ bool ends_address(char c) {
 
 bool is_letter_or_digit(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
 
-// A closing bracket with no opening one before it in the address: the text's, not the address's.
-bool closes_nothing(std::string_view address) {
-    const char close = address.back(), open = close == ')' ? '(' : close == ']' ? '[' : '\0';
-    return open != '\0' && std::ranges::count(address, close) > std::ranges::count(address, open);
+// Without the punctuation at its end, and the closing brackets that close nothing in it: the text's, not the address's.
+std::string_view without_the_texts_end(std::string_view address) {
+    auto round = std::ranges::count(address, ')') - std::ranges::count(address, '(');
+    auto square = std::ranges::count(address, ']') - std::ranges::count(address, '[');
+    constexpr std::string_view trailing = ".,;:!?'*";
+    for (; !address.empty(); address.remove_suffix(1)) {
+        const char last = address.back();
+        if (last == ')' && round > 0) --round;
+        else if (last == ']' && square > 0) --square;
+        else if (!trailing.contains(last)) break;
+    }
+    return address;
 }
 
+// 0 for one too long to be an address: cut, it would lead elsewhere.
 std::size_t length_from(std::string_view rest, char before) {
+    rest = rest.substr(0, longest + 1);
     const auto end = std::ranges::find_if(rest, [&](char c) { return ends_address(c) || (before == '\'' && c == '\''); });
-    auto address = rest.substr(0, static_cast<std::size_t>(end - rest.begin()));
-    constexpr std::string_view trailing = ".,;:!?'*";
-    while (!address.empty() && (trailing.contains(address.back()) || closes_nothing(address))) address.remove_suffix(1);
-    return address.size();
+    const auto size = static_cast<std::size_t>(end - rest.begin());
+    return size > longest ? 0 : without_the_texts_end(rest.substr(0, size)).size();
 }
 
 std::size_t scheme_size(std::string_view text) {
