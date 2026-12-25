@@ -168,6 +168,42 @@ TEST_CASE("in a row too narrow, a wrapped text gives way: the button after it st
     CHECK(rect_of(*again, ids[0]).extent.w == rect_of(*wide, ids[0]).extent.w);
 }
 
+TEST_CASE("in a row too narrow, a button with a long name is cut: the one after it stays in sight") {
+    struct Branches {
+        Field<Label<>> note{{.value = "A sentence that has room on as many lines as it needs.", .wrap = true}};
+        Field<Button> branch{{"a-branch-with-a-very-long-name-indeed"}};
+        Field<Button> more{{"..."}};
+        void view(WidgetTree::ViewBuilder& vb) { vb.hstack(note, branch, more); }
+    } m;
+    WidgetTree tree{m};
+    const auto width = [&](const SceneSnapshot& s, int i) { return rect_of(s, tree.leaf_ids()[i]).extent.w.raw(); };
+    const auto right = [&](const SceneSnapshot& s, int i) { return rect_of(s, tree.leaf_ids()[i]).origin.x.raw() + width(s, i); };
+    const auto drawn = [&](const SceneSnapshot& s) {
+        for (std::size_t i = 0; i < s.geometry.size(); ++i)
+            if (s.geometry[i].first == tree.leaf_ids()[1])
+                for (auto& c : s.draw_lists[i]->commands)
+                    if (auto* text = std::get_if<TextCmd>(&c)) return std::string{text->text};
+        return std::string{};
+    };
+    auto wide = tree.build_snapshot(1400, 100, 1);
+    const float whole = width(*wide, 1);
+    CHECK(drawn(*wide) == m.branch.get().text);
+
+    // The text gives way first, for it loses nothing.
+    auto less = tree.build_snapshot(whole + 200, 100, 2);
+    CHECK(width(*less, 1) == doctest::Approx(whole));
+    CHECK(width(*less, 0) < width(*wide, 0));
+
+    auto narrow = tree.build_snapshot(280, 100, 3);
+    CHECK(right(*narrow, 2) <= 280.5f);
+    CHECK(width(*narrow, 2) == doctest::Approx(width(*wide, 2)));
+    CHECK(drawn(*narrow).starts_with("a-branch"));
+    CHECK(drawn(*narrow).ends_with("\u2026"));
+
+    auto again = tree.build_snapshot(1400, 100, 4);
+    CHECK(drawn(*again) == m.branch.get().text);
+}
+
 TEST_CASE("a popup makes room for the page of its tabs, each as tall as it is") {
     struct Settings {
         Field<Popup> open{{.open = true, .min_width = Width{300}}};

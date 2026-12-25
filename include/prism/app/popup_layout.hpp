@@ -85,10 +85,10 @@ inline void size_tabs_to_page(LayoutNode& n) {
 inline float narrowest(const LayoutNode& n) {
     using K = LayoutNode::Kind;
     const float wide = n.hint.cross;
-    if (n.kind == K::Leaf) return n.gives_way ? std::min(wide, layout_detail::min_wrapped_width) : wide;
+    if (n.kind == K::Leaf) return n.gives_way == GivesWay::Wraps ? std::min(wide, layout_detail::min_given_width) : wide;
     if (n.kind == K::Row) {
         float spare = 0.f;
-        for (auto& c : n.children) spare += layout_detail::can_lose(c);
+        for (auto& c : n.children) spare += layout_detail::can_lose(c, GivesWay::Wraps);
         return wide - spare;
     }
     if (n.kind == K::Tabs && n.children.size() >= 2)

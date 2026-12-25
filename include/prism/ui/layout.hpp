@@ -102,7 +102,7 @@ struct LayoutNode {
     // Width the content needs when laid out in a row (text plus padding); unset = derive it from
     // the draws, as before. Drawn size can't serve: widgets draw at their last allocation.
     std::optional<float> intrinsic_width;
-    bool gives_way = false;   // WidgetNode::gives_way
+    GivesWay gives_way = GivesWay::No;   // WidgetNode::gives_way
     bool as_tall_as_page = false;   // Kind::Tabs in what is sized to its content: its page's height, not what is left
     Rect allocated{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
     DrawList draws;
@@ -287,23 +287,37 @@ inline void add_frame_insets(LayoutNode& node, LayoutAxis parent_axis) {
     node.hint.cross += horiz ? down : across;
 }
 
-// The narrowest a text that wraps is made for its neighbours.
-inline constexpr float min_wrapped_width = 64.f;
+// The narrowest that what gives way is made for its neighbours.
+inline constexpr float min_given_width = 64.f;
 
-inline float can_lose(const LayoutNode& child) {
-    return child.gives_way && !child.hint.expand ? std::max(0.f, child.hint.preferred - min_wrapped_width) : 0.f;
+inline float can_lose(const LayoutNode& child, GivesWay how) {
+    return child.gives_way == how && !child.hint.expand ? std::max(0.f, child.hint.preferred - min_given_width) : 0.f;
 }
 
-// What does not fit in a row is taken from the texts in it that wrap: a button after a long text
-// stays in sight. The part of can_lose() each of them loses, 0 to 1.
-inline float part_lost(const LayoutNode& row, Width available) {
-    float wanted = stack_gaps(row), spare = 0.f;
-    for (const auto& child : row.children) {
-        if (!child.hint.expand) wanted += child.hint.preferred;
-        spare += can_lose(child);
+// What does not fit in a row is taken from what gives way in it, so that its last button stays in
+// sight: first from the texts that wrap, which lose nothing, then from what is cut. Of can_lose(),
+// the part each of them loses, 0 to 1.
+struct PartsLost {
+    float wraps = 0.f, cut = 0.f;
+
+    [[nodiscard]] float length(const LayoutNode& child) const {
+        return child.hint.preferred - wraps * can_lose(child, GivesWay::Wraps) - cut * can_lose(child, GivesWay::Cut);
     }
-    const float missing = wanted - available.raw();
-    return missing > 0.f && spare > 0.f ? std::min(1.f, missing / spare) : 0.f;
+};
+
+inline PartsLost parts_lost(const LayoutNode& row, Width available) {
+    float missing = stack_gaps(row) - available.raw();
+    for (const auto& child : row.children)
+        if (!child.hint.expand) missing += child.hint.preferred;
+    const auto take = [&](GivesWay how) {
+        float spare = 0.f;
+        for (const auto& child : row.children) spare += can_lose(child, how);
+        const float part = missing > 0.f && spare > 0.f ? std::min(1.f, missing / spare) : 0.f;
+        missing -= part * spare;
+        return part;
+    };
+    const float wraps = take(GivesWay::Wraps);
+    return {wraps, take(GivesWay::Cut)};
 }
 
 // The frame's drawing, and the area left inside it for the children.
@@ -532,8 +546,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     if (node.children.empty()) return;
 
     bool horizontal = (node.kind == LayoutNode::Kind::Row);
-    const float lost = horizontal ? layout_detail::part_lost(node, available.extent.w) : 0.f;
-    const auto length = [lost](const LayoutNode& c) { return c.hint.preferred - lost * layout_detail::can_lose(c); };
+    const auto lost = horizontal ? layout_detail::parts_lost(node, available.extent.w) : layout_detail::PartsLost{};
 
     // Count expanders and sum preferred sizes
     float total_preferred = 0;
@@ -542,7 +555,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
         if (child.hint.expand)
             ++expand_count;
         else
-            total_preferred += length(child);
+            total_preferred += lost.length(child);
     }
 
     // The gaps come out of the room before the expanders share what is left, and out of a
@@ -554,7 +567,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     float offset = 0;
     layout_detail::StackSpacing room{node.spacing};
     for (auto& child : node.children) {
-        float main_size = child.hint.expand ? expand_share : length(child);
+        float main_size = child.hint.expand ? expand_share : lost.length(child);
         offset += room.before(child);
         Rect child_rect;
         if (horizontal) {

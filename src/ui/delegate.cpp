@@ -257,9 +257,12 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
     if (b.primary)
         delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, h - Height{1.f}),
                                      t.primary_outline, 1.0f, t.corner_radius);
+    const float icon_w = b.icon ? icon_size + (b.text.empty() ? 0.f : icon_gap) : 0.f;
+    const float keys_w = b.shortcut.key ? shortcut_gap + text_width(t.measurer, shortcut_text(b.shortcut), 14.f) : 0.f;
+    // Half a pixel more: the width it was given is the one it asked for, but for the rounding.
+    const std::string text = fit_text(t.measurer, b.text, w.raw() - 16.f - icon_w - keys_w + 0.5f, 14.f);
     // In a button wider than its label the label is centred, unless a shortcut takes the right side.
-    const float label_w = (b.icon ? icon_size + (b.text.empty() ? 0.f : icon_gap) : 0.f)
-                        + text_width(t.measurer, b.text, 14.f);
+    const float label_w = icon_w + text_width(t.measurer, text, 14.f);
     float x = b.shortcut.key ? 8.f : std::max(8.f, (w.raw() - label_w) / 2);
     Color fg = b.primary || gradient ? t.text_on_primary : t.text;
     if (b.icon) {
@@ -267,7 +270,7 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
                  icon_tint(b.icon, fg));
         x += icon_size + icon_gap;
     }
-    if (!b.text.empty()) dl.text(b.text, delegate_detail::make_point(X{x}, text_y), 14, fg);
+    if (!text.empty()) dl.text(text, delegate_detail::make_point(X{x}, text_y), 14, fg);
     if (b.shortcut.key) {
         auto keys = shortcut_text(b.shortcut);
         float kx = w.raw() - 8.f - text_width(t.measurer, keys, 14.f);

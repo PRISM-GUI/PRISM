@@ -262,6 +262,9 @@ inline Color lerp(Color a, Color b, EasedProgress t) {
 }
 
 enum class ExpandAxis { None, Both, Horizontal, Vertical };
+// What becomes of a widget in a row too narrow for all: a text that wraps gets more lines, a name
+// that is cut ends in an ellipsis.
+enum class GivesWay : std::uint8_t { No, Wraps, Cut };
 
 // User-defined literals
 namespace literals {

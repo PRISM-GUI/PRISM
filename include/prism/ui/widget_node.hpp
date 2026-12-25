@@ -123,7 +123,7 @@ struct WidgetNode {
     std::function<std::vector<AccessPart>()> access_parts;   // what it shows that is not a widget, as last drawn
     std::function<float(const WidgetNode&)> intrinsic_width;   // leaves that size to their content
     std::optional<float> intrinsic_width_cache;   // its last answer, until the widget is dirty again
-    bool gives_way = false;   // in a row too narrow for all, it is made narrower: a text that wraps
+    GivesWay gives_way = GivesWay::No;
     // A widget opens a popup (menu, popover, dialog) by setting this, in its own coordinates;
     // while set, the popup gets all input first (see doc/design/menus-and-dialogs.md).
     std::optional<Rect> popup_area;
