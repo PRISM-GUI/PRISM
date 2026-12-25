@@ -2005,7 +2005,19 @@ def _bundled_fonts(package_dir=None):
     )
 
 
-def run(model, title="PRISM App", headless_seconds: float | None = None, until=None):
+def _fonts(ui, mono):
+    """(ui, mono, symbols) font paths, the application's over the bundled ones."""
+    import os
+
+    bundled_ui, bundled_mono = _bundled_fonts()
+    own = [os.fspath(font) for font in (ui, mono)]
+    for font in own:
+        if font and not os.path.isfile(font):
+            raise FileNotFoundError(f"run(): no font file {font!r}")
+    return own[0] or bundled_ui, own[1] or bundled_mono, bundled_mono
+
+
+def run(model, title="PRISM App", headless_seconds: float | None = None, until=None, *, ui_font="", mono_font=""):
     """Blocks the calling thread until the window closes (or the headless run ends).
 
     Starts the app event loop for *model* and returns once the window
@@ -2022,11 +2034,16 @@ def run(model, title="PRISM App", headless_seconds: float | None = None, until=N
     once ``run`` blocks on the window, nothing is left to poll it. The
     common CLI pattern is
     ``prism.run(m, title="...", headless_seconds=1.0 if "--headless" in sys.argv else None)``.
+
+    *ui_font* and *mono_font* are font files (.ttf, .otf, .ttc) to use instead of the bundled ones, for
+    the text of the interface and for code; what they lack, PRISM's icons too, comes from the
+    bundled ones. A file that is not there raises ``FileNotFoundError``. A headless run ignores them.
     """
     if isinstance(headless_seconds, bool):
         raise TypeError(
             "run(): headless_seconds must be a duration in seconds or None, not a bool"
         )
+    fonts = _fonts(ui_font, mono_font)
     if headless_seconds is not None:
         with headless(model, timeout=headless_seconds) as app:
             if until is not None:
@@ -2052,7 +2069,7 @@ def run(model, title="PRISM App", headless_seconds: float | None = None, until=N
                     _time_mod.sleep(0.005)
         return
     try:
-        return _run(model, title, *_bundled_fonts())
+        return _run(model, title, *fonts)
     finally:
         _stop_all_workers()
         _disconnect_model_observers(model)

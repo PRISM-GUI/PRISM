@@ -13,8 +13,9 @@ namespace prism::backends {
 // the backend's TTF_Init().
 class SdlTextMeasurer final : public ui::TextMeasurer {
 public:
-    SdlTextMeasurer(std::string ui_font_path, std::string mono_font_path)
-        : ui_path_(std::move(ui_font_path)), mono_path_(std::move(mono_font_path)) {}
+    // The files of SdlFontSet::open, empty for none.
+    SdlTextMeasurer(std::string ui_font_path, std::string mono_font_path, std::string symbols_font_path = {})
+        : ui_path_(std::move(ui_font_path)), mono_path_(std::move(mono_font_path)), symbols_path_(std::move(symbols_font_path)) {}
     SdlTextMeasurer(SdlTextMeasurer&&) = delete;
 
     float width(std::string_view utf8, float size, ui::FontStyle style) const override;
@@ -23,7 +24,7 @@ public:
 private:
     TTF_Font* font(float size, ui::FontStyle style) const;   // null before TTF_Init or if none opened
 
-    std::string ui_path_, mono_path_;
+    std::string ui_path_, mono_path_, symbols_path_;
     mutable SdlFontSet fonts_;
     mutable bool opened_ = false;
     // simplify: cleared wholesale when full instead of LRU; the working set (labels, the line

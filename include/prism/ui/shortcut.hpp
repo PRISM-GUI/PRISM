@@ -197,4 +197,8 @@ inline bool text_widget_keeps(const input::KeyPress& kp) {
     }
 }
 
+// The keys held, as they are: "Ctrl+D" is the Mac's own Ctrl there, "Cmd+D" its Cmd. Empty when the press types a
+// character (that comes as text), for a modifier alone and for a key without a name.
+std::string pressed_text(const input::KeyPress& kp);
+
 } // namespace prism::ui

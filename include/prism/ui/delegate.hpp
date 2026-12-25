@@ -374,6 +374,7 @@ template <typename S = void>
 struct TabBar {
     size_t selected = 0;
     std::vector<size_t> news{};   // tabs with a dot after their title: something there is not seen yet
+    std::vector<std::string> says{};   // by tab, instead of its tooltip; shorter or empty: the tooltip
     bool operator==(const TabBar&) const = default;
 };
 

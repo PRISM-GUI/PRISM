@@ -218,11 +218,23 @@ inline std::vector<std::size_t> news_among(const DockLayout& layout, const std::
     return out;
 }
 
+// What each of `names` that has news says of it.
+inline std::vector<std::string> said_by(const DockLayout& layout, const std::vector<std::string>& names) {
+    return names | std::views::transform([&](const std::string& name) {
+               const auto it = layout.news_says.find(name);
+               return it == layout.news_says.end() ? std::string{} : it->second;
+           }) | std::ranges::to<std::vector>();
+}
+
+inline TabBar<> group_tabs(const DockLayout& fit, std::size_t active, const std::vector<std::string>& names) {
+    return {.selected = active, .news = news_among(fit, names), .says = said_by(fit, names)};
+}
+
 // A group: its panels as tabs, every group a lone panel too, since a tab is what the user drags
 // to move a panel. A panel is kept under the dock and its name, so a moved one keeps its widgets;
 // a tab let go outside the window floats its panel.
 inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& node) {
-    auto& bar = where.state.tabs.emplace_back(TabBar<>{.selected = node.active, .news = news_among(fitted(where.layout.get(), where.state.names), node.panels)});
+    auto& bar = where.state.tabs.emplace_back(group_tabs(fitted(where.layout.get(), where.state.names), node.active, node.panels));
     auto names = node.panels;
     where.state.links.push_back(bar.on_change().connect([where, names](const TabBar<>& b) {
         auto now = fitted(where.layout.get(), where.state.names);
@@ -235,7 +247,7 @@ inline void place_group(ViewBuilder& vb, const Place& where, const DockNode& nod
         auto fit = fitted(l, where.state.names);
         if (!same_structure(fit.root, where.state.built)) return;   // rebuilt next frame anyway
         auto active = node_at(fit.root, where.path).active;
-        TabBar<> b{.selected = active, .news = news_among(fit, names)};
+        auto b = group_tabs(fit, active, names);
         if (bar.get() == b) return;
         bar.set(b);
     }));

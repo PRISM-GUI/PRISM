@@ -88,6 +88,7 @@ public:
     void clear();                                      // the scrollback and the screen
     void send(std::string_view bytes);                 // to the program, as if typed
     void paste(std::string_view text);                 // to the program, as a paste
+    void set_app_keys(std::vector<input::KeyPress> keys);   // TerminalOptions::app_keys, from now on
     void focus();
     void open_find();                                  // the find bar, as Ctrl+Shift+F (Cmd+F on a Mac)
 

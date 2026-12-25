@@ -58,8 +58,21 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::deleted: l.background = t.text_deleted; l.strike = true; break;
     case Style::dim: l.color = t.text_muted; break;
     case Style::underline: l.underline = true; break;
-    default: if (const auto i = terminal_index(s)) l.color = t.terminal[static_cast<std::size_t>(*i)]; break;
+    default:
+        if (const auto i = terminal_index(s)) l.color = t.terminal[static_cast<std::size_t>(*i)];
+        if (const auto i = terminal_background_index(s)) {
+            l.background = t.terminal[static_cast<std::size_t>(*i)];
+            l.on_terminal = true;
+        }
     }
+}
+
+// Text that says its background and not its own colour, or one close to it, as a theme may make them: black or white.
+render::Color readable_on(render::Color text, render::Color background) {
+    const auto light = [](render::Color c) { return (299 * c.r + 587 * c.g + 114 * c.b) / 1000; };
+    constexpr int apart = 90;
+    if (std::abs(light(text) - light(background)) >= apart) return text;
+    return light(background) > 127 ? render::Color::rgba(0, 0, 0) : render::Color::rgba(255, 255, 255);
 }
 
 // The block cut where its styles change, each piece with its look.
@@ -72,13 +85,9 @@ struct Piece {
     bool tab = false;
 };
 
-// The picture of an image span, when the document has it and the span is in one piece.
+// The image span with a picture that bytes [begin, end) are part of.
 const Span* pictured(const Block& b, const LayoutStyle& st, std::size_t begin, std::size_t end) {
-    const auto found = std::ranges::find_if(b.spans, [&](const Span& s) {
-        if (s.style != Style::image || s.begin > begin || end > s.end || !st.pictures) return false;
-        const auto at = st.pictures->find(s.target);
-        return at != st.pictures->end() && at->second.image;
-    });
+    const auto found = std::ranges::find_if(b.spans, [&](const Span& s) { return s.begin <= begin && end <= s.end && picture_of(s, st); });
     return found == b.spans.end() ? nullptr : &*found;
 }
 
@@ -107,8 +116,9 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
         for (auto spans : {std::span<const Span>(b.spans), computed})
             for (const auto& s : spans)
                 if (s.begin <= p.begin && s.end >= p.end) apply(p.look, s.style, t);
+        if (p.look.on_terminal) p.look.color = readable_on(p.look.color, *p.look.background);
         if (const Span* s = pictured(b, st, p.begin, p.end)) {
-            p.picture = &st.pictures->find(s->target)->second;
+            p.picture = picture_of(*s, st);
             p.wanted = s->size;
             p.look.background.reset();
             p.look.underline = p.look.strike = p.tab = false;
@@ -119,6 +129,12 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
     return out;
 }
 
+float natural_width(const Picture& p, const ImageSize& wanted) {
+    const float w = static_cast<float>(p.image->width()) / p.scale;
+    const float h = static_cast<float>(p.image->height()) / p.scale;
+    return wanted.width > 0.f ? wanted.width : wanted.height > 0.f ? w * wanted.height / h : w;
+}
+
 // The pictures' sizes in a column `avail` wide (0: unbounded): as asked, else their own, their shape kept
 // when only one side is said, and never wider than the column.
 std::vector<Piece> fitted(std::vector<Piece> pieces, float avail) {
@@ -126,8 +142,7 @@ std::vector<Piece> fitted(std::vector<Piece> pieces, float avail) {
         if (!p.picture) continue;
         const float w = static_cast<float>(p.picture->image->width()) / p.picture->scale;
         const float h = static_cast<float>(p.picture->image->height()) / p.picture->scale;
-        const float width = p.wanted.share > 0.f && avail > 0.f ? p.wanted.share * avail : p.wanted.width;
-        p.width = width > 0.f ? width : p.wanted.height > 0.f ? w * p.wanted.height / h : w;
+        p.width = p.wanted.share > 0.f && avail > 0.f ? p.wanted.share * avail : natural_width(*p.picture, p.wanted);
         p.height = p.wanted.height > 0.f ? p.wanted.height : h * p.width / w;
         if (avail > 0.f && p.width > avail) {
             p.height *= avail / p.width;
@@ -223,9 +238,17 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
     return line;
 }
 
-float left_when_centred(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, float avail,
-                        const LayoutStyle& st) {
-    return std::max(0.f, 0.5f * (avail - measure(b, pieces, from, trim_spaces(b.text, from, to), st)));
+// Where the bytes [from, to) start for them to stand at this side of `avail`.
+float left_of(Align align, const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, float avail,
+              const LayoutStyle& st) {
+    if (align == Align::left) return 0.f;
+    const float rest = std::max(0.f, avail - measure(b, pieces, from, trim_spaces(b.text, from, to), st));
+    return align == Align::centre ? 0.5f * rest : rest;
+}
+
+Align side_of_cell(const Block& row, std::size_t cell) {
+    const char side = cell < row.info.size() ? row.info[cell] : 'l';
+    return side == 'c' ? Align::centre : side == 'r' ? Align::right : Align::left;
 }
 
 // As on GitHub: a page's two highest headings stand on a line; not one in a list or a quote.
@@ -253,11 +276,11 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
     case BlockKind::ordered: 
         out.indent = items(b.level + 1);
         out.marker = b.info;
-        if (b.loose) below = 0.4f * em;
+        if (b.loose) below = paragraph_gap * em;
         return;
     case BlockKind::code: out.background = t.code_bg; out.indent = 0.6f * em; break;
     case BlockKind::rule: out.rule = true; above = below = 0.5f * em; break;
-    case BlockKind::paragraph: if (prose(st)) below = 0.4f * em; break;
+    case BlockKind::paragraph: if (prose(st)) below = paragraph_gap * em; break;
     case BlockKind::table_row: above = below = 0.2f * em; out.header_rule = b.level == 1; break;
     }
     out.margin = items(b.inside);
@@ -276,6 +299,18 @@ std::vector<Bytes> cells_of(const std::string& row) {
     }
 }
 
+// Of a column's cells, the pictures that take the most room side by side: 0 before they are there.
+float widest_images(const Column& column, const LayoutStyle& st) {
+    float widest = 0.f;
+    for (const auto& cell : column.images) {
+        float w = 0.f;
+        for (const Span& s : cell)
+            if (const auto* p = picture_of(s, st)) w += natural_width(*p, s.size);
+        widest = std::max(widest, w);
+    }
+    return widest;
+}
+
 // The width of each of `n` columns, the gap after its text included. As wide as their widest cell when that fits
 // `avail`; else the narrow ones keep that and the others share the rest, which their cells wrap in. Equal
 // ones for a row whose table was not measured (Block::columns).
@@ -283,8 +318,10 @@ std::vector<float> column_widths(const Block& b, std::size_t n, float avail, con
     if (!b.columns || b.columns->size() < n) return std::vector(n, avail > 0.f ? avail / static_cast<float>(n) : 8.f * st.size);
     std::vector<float> wanted;
     const auto width_in = [&](const std::string& s, render::FontStyle font) { return ui::text_width(st.measurer, s, st.size, font); };
-    for (const std::string& widest : std::span(*b.columns).first(n))   // as a header or as code: whichever is wider
-        wanted.push_back(std::ceil(std::max(width_in(widest, render::FontStyle{st.family, true}), width_in(widest, render::FontStyle{render::FontRole::Mono}))) + st.size);
+    for (const Column& column : std::span(*b.columns).first(n)) {   // as a header or as code: whichever is wider
+        const float words = std::max(width_in(column.widest, render::FontStyle{st.family, true}), width_in(column.widest, render::FontStyle{render::FontRole::Mono}));
+        wanted.push_back(std::ceil(std::max(words, widest_images(column, st))) + st.size);
+    }
     if (avail <= 0.f || !st.wrap) return wanted;
     if (const float all = std::accumulate(wanted.begin(), wanted.end(), 0.f); all <= avail) {
         const float slack = std::min(1.25f, avail / all);   // the widest cell is the one of the most characters: another may be a little wider
@@ -305,7 +342,7 @@ std::vector<float> column_widths(const Block& b, std::size_t n, float avail, con
 }
 
 // Between a paragraph and the next, and after a table or a list.
-float space_between(const LayoutStyle& st) { return 0.4f * st.size; }
+float space_between(const LayoutStyle& st) { return paragraph_gap * st.size; }
 
 // A table row: each cell wrapped in its column, the tabs between them in no run.
 void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st, float above) {
@@ -318,7 +355,7 @@ void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& piec
         const float room = std::max(widths[c] - gap, st.size);
         const auto within = fitted(pieces, room);
         for (const auto& [from, to] : wrap(b, within, cells[c].first, cells[c].second, room, st)) {
-            Line line = place(b, within, from, to, st, x);
+            Line line = place(b, within, from, to, st, x + left_of(side_of_cell(b, c), b, within, from, to, room, st));
             line.y = y;
             line.cell = c;
             y += line.height;
@@ -331,6 +368,18 @@ void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& piec
 }
 
 } // namespace
+
+const Picture* picture_of(const Span& s, const LayoutStyle& st) {
+    if (s.style != Style::image || !st.pictures) return nullptr;
+    const auto given = [&](const std::string& address) -> const Picture* {
+        const auto at = st.pictures->find(address);
+        return at != st.pictures->end() && at->second.image ? &at->second : nullptr;
+    };
+    if (st.dark_images && theme_of(st).is_dark())
+        if (const auto twin = st.dark_images->find(s.target); twin != st.dark_images->end())
+            if (const Picture* p = given(twin->second)) return p;
+    return given(s.target);
+}
 
 BlockLayout layout_block(const Block& block, std::span<const Span> computed, const LayoutStyle& st) {
     BlockLayout out;
@@ -347,7 +396,7 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     const float avail = st.width - out.indent;
     pieces = fitted(std::move(pieces), avail);
     for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), avail, st)) {
-        Line line = place(block, pieces, from, to, st, block.centred ? left_when_centred(block, pieces, from, to, avail, st) : 0.f);
+        Line line = place(block, pieces, from, to, st, left_of(block.align, block, pieces, from, to, avail, st));
         line.y = y;
         y += line.height;
         out.lines.push_back(std::move(line));

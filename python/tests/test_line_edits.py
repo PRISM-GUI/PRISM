@@ -92,3 +92,97 @@ def test_typing_goes_to_every_caret():
         app.wait_until(lambda: m.a.text == "foo\nbar foo\n", timeout=5)
         with pytest.raises(ValueError):
             m.a.add_carets("sideways")
+
+
+def test_a_key_handler_takes_what_it_wants_before_the_editor():
+    m = Two()
+    m.a.text = "abc\n"
+    told = []
+
+    def handler(kind, value):
+        told.append((kind, value))
+        return value != "z"
+
+    with prism.headless(m) as app:
+        m.a.set_key_handler(handler)
+        m.a.focus()
+        app.press_keys("Esc", "Ctrl+D")
+        app.type_text("j")
+        app.type_text("z")
+        app.wait_until(lambda: m.a.text == "zabc\n", timeout=5)
+        assert told == [("key", "Esc"), ("key", "Ctrl+D"), ("text", "j"), ("text", "z")]
+        m.a.set_key_handler(None)
+        app.type_text("k")
+        app.wait_until(lambda: m.a.text == "zkabc\n", timeout=5)
+        assert len(told) == 4
+
+
+def test_selections_shape_and_place_are_set_from_python():
+    m = Two()
+    m.a.text = "line\n" * 300
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.set_selections([((1, 0), (1, 2)), ((2, 3), (2, 1))])
+        app.wait_until(lambda: m.a.selections == [((1, 0), (1, 2)), ((2, 3), (2, 1))], timeout=5)
+        m.a.set_caret_shape("block")
+        m.a.scroll_to_line(100, "top")
+        app.wait_until(lambda: m.a.visible_lines[0] == 100, timeout=5)
+        assert m.a.visible_lines[1] >= 1
+        for call in (lambda: m.a.set_caret_shape("round"), lambda: m.a.scroll_to_line(1, "left"), lambda: m.a.set_selections([])):
+            with pytest.raises(ValueError):
+                call()
+
+
+def test_the_wrapping_of_long_lines_is_chosen_while_it_runs():
+    m = Code()
+    assert m.doc.wrap is None
+    with prism.headless(m) as app:
+        m.doc.set_wrap(True)
+        app.wait_until(lambda: m.doc.wrap is True, 5)
+        m.doc.set_wrap(False)
+        app.wait_until(lambda: m.doc.wrap is False, 5)
+
+
+def test_a_calls_hint_and_a_names_uses():
+    m = Code()
+    with prism.headless(m) as app:
+        assert m.doc.call_hint is None
+        m.doc.set_uses([(0, 0, 1), (2, 0, 1)])
+        app.wait_until(lambda: m.doc.uses == [(0, 0, 1), (2, 0, 1)], 5)
+        m.doc.set_call_hint((0, 1), "f(a, b)", lit=(2, 3), note="Adds.")
+        app.wait_until(lambda: m.doc.call_hint == "f(a, b)", 5)
+        m.doc.end_call_hint()
+        app.wait_until(lambda: m.doc.call_hint is None, 5)
+
+
+class Cells(Model):
+    names = prism.list_field(["a", "b"])
+
+    def __init__(self):
+        super().__init__()
+        self.docs = {name: self.new_document(f"{name}1\n{name}2") for name in "abc"}
+
+    def view(self, vb):
+        vb.scroll(lambda: vb.each(self.names, self.cell))
+
+    def cell(self, vb, name):
+        vb.code_editor(self.docs[name], "python", grows=True)
+
+
+def test_a_part_for_each_name_of_a_list():
+    m = Cells()
+    assert {"a1", "b2"} <= set(prism._texts(m))
+    m.names.push("c")
+    assert "c2" in prism._texts(m)
+    with prism.headless(m) as app:
+        app.wait_until(lambda: app.is_running, 5)
+        m.names.erase(0)
+
+
+def test_a_text_has_one_height():
+    class Two(Code):
+        def view(self, vb):
+            vb.code_editor(self.doc, rows=3, grows=True)
+
+    with pytest.raises(ValueError, match="one height"):
+        prism._texts(Two())

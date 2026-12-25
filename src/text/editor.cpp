@@ -7,6 +7,7 @@
 #include <prism/text/pairs.hpp>
 #include <prism/text/web_address.hpp>
 #include <prism/ui/layout.hpp>
+#include <prism/ui/shortcut.hpp>
 #include <prism/ui/text_metrics.hpp>
 #include <prism/ui/tooltip.hpp>
 #include <prism/ui/text_segmentation.hpp>
@@ -669,6 +670,26 @@ bool Editor::mouse_button(const input::MouseButton& b) {
     return true;
 }
 
+namespace {
+bool moves_in_list(std::int32_t key) {
+    return key == keys::up || key == keys::down || key == keys::page_up || key == keys::page_down || key == keys::enter || key == keys::tab;
+}
+} // namespace
+
+bool Editor::taken_by_application(const input::InputEvent& ev) {
+    const KeyHandler handler = doc_.key_handler();   // a copy: it may set another
+    if (!handler || in_find_box()) return false;
+    const auto* k = std::get_if<input::KeyPress>(&ev);
+    if (k ? ui::pressed_text(*k).empty() || (completing_ && moves_in_list(k->key)) : !typed_or_pasted(ev)) return false;
+    doc_.note_active(this);
+    if (!handler(ev)) return false;
+    if (k && k->key == keys::escape) {
+        close_completion();
+        end_call_hint();
+    }
+    return true;
+}
+
 bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard, const ui::UrlOpener* opener) {
     opener_ = opener;
     if (!options_.page && (std::holds_alternative<input::KeyPress>(ev) || std::holds_alternative<input::TextInput>(ev)
@@ -680,6 +701,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         if (options_.page) return page_key(*k, clipboard);
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
+        if (k->key == keys::escape && end_call_hint()) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();
         completion_wanted_.reset();
@@ -736,7 +758,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         scroll = core::DY{std::max(0.f, scroll.raw() - w->dy.raw() * hover_wheel_step)};
         return true;
     }
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !options_.view.wrap) {
+    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !doc_.wrap().value_or(options_.view.wrap)) {
         view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
         return true;
     }
@@ -1050,6 +1072,52 @@ float drawn_width(const render::DrawList& dl, const ui::Theme& theme) {
 }
 } // namespace
 
+namespace {
+// How large a card's text is, at most `widest`: laid out as wide as allowed, then again as wide as what was
+// drawn, since the height follows. Leaves the view scrolled as it was.
+core::Size card_text_size(View& view, float widest, core::Size window, const ui::Theme& theme) {
+    const core::DY scrolled = view.scroll;
+    render::DrawList measuring;
+    view.draw(measuring, core::Size{core::Width{widest}, window.h}, theme);
+    const float w = std::clamp(std::ceil(drawn_width(measuring, theme)), 1.f, widest);
+    measuring.clear();
+    view.draw(measuring, core::Size{core::Width{w}, window.h}, theme);
+    view.scroll = scrolled;
+    return {core::Width{w}, view.content_h};
+}
+
+Document hint_page(const CallHint& hint) {
+    std::vector<Block> blocks{{.text = hint.text, .spans = {{hint.lit_begin, hint.lit_end, Style::strong}}}};
+    if (!hint.note.empty()) blocks.push_back({.text = hint.note, .spans = {{0, hint.note.size(), Style::dim}}});
+    return Document{std::move(blocks)};
+}
+} // namespace
+
+bool Editor::end_call_hint() {
+    const bool there = doc_.call_hint().has_value();
+    doc_.set_call_hint(std::nullopt);
+    return there;
+}
+
+void Editor::draw_call_hint(render::DrawList& dl, core::Size window, const ui::Theme& theme) {
+    call_hint_ = {};
+    const auto& hint = doc_.call_hint();
+    if (!hint || hint->text.empty() || hint->at.block >= doc_.size()) return;
+    const core::Rect call = view.caret_rect(hint->at);
+    if (call.origin.y.raw() < 0.f || call.origin.y.raw() > window.h.raw()) return;   // scrolled away
+    using namespace ui::tooltip_metrics;
+    Document page = hint_page(*hint);
+    View text{page, {.size = font_size, .family = render::FontRole::Mono, .padding = 0.f}};
+    const core::Size size = card_text_size(text, std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x)), window, theme);
+    const float w = size.w.raw() + 2 * pad_x, h = size.h.raw() + 2 * pad_y;
+    const float x = std::clamp(call.origin.x.raw() - pad_x, 0.f, std::max(0.f, window.w.raw() - w));
+    call_hint_ = core::Rect{core::Point{core::X{x}, core::Y{call.origin.y.raw() - h}}, core::Size{core::Width{w}, core::Height{h}}};
+    ui::draw_tooltip_card(dl, call_hint_, theme);
+    dl.clip_push(call_hint_.origin + core::Offset{core::DX{pad_x}, core::DY{pad_y}}, size);
+    text.draw(dl, size, theme);
+    dl.clip_pop();
+}
+
 void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme& theme) {
     if (hover_text_.empty()) return;
     if (!hover_card_) {
@@ -1058,20 +1126,11 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
     }
     using namespace ui::tooltip_metrics;
     auto& card_view = hover_card_->view;
-    const float widest = std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x));
-    const core::DY scrolled = card_view.scroll;   // measuring shows it whole, scrolled back
-    // Laid out as wide as allowed, then again as wide as what was drawn: the height follows.
-    render::DrawList measuring;
-    card_view.draw(measuring, core::Size{core::Width{widest}, window.h}, theme);
-    const float w = std::clamp(std::ceil(drawn_width(measuring, theme)), 1.f, widest);
-    measuring.clear();
-    card_view.draw(measuring, core::Size{core::Width{w}, window.h}, theme);
-    const float h = std::min(card_view.content_h.raw(), card_max_height_share * window.h.raw());
-    const core::Size text{core::Width{w}, core::Height{h}};
+    core::Size text = card_text_size(card_view, std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x)), window, theme);
+    text.h = core::Height{std::min(text.h.raw(), card_max_height_share * window.h.raw())};
     const auto r = ui::tooltip_rect(hover_pointer_, text, window);
     ui::draw_tooltip_card(dl, r, theme);
     dl.clip_push(core::Point{r.origin.x + core::DX{pad_x}, r.origin.y + core::DY{pad_y}}, text);
-    card_view.scroll = scrolled;
     card_view.draw(dl, text, theme);
     dl.clip_pop();
     if (hover_scrolls())
@@ -1079,6 +1138,12 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
                                                        core::Size{r.extent.w, text.h}},
                                             card_view.content_h, card_view.scroll),
                        theme.scrollbar_thumb);
+}
+
+std::optional<core::Rect> Editor::caret_to_reveal() {
+    if (revealed_caret_ == caret_) return std::nullopt;
+    revealed_caret_ = caret_;
+    return view.caret_rect(caret_);
 }
 
 bool Editor::hover_scrolls() const {

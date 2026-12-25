@@ -15,7 +15,7 @@
 
 namespace prism::backends {
 
-bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size) {
+bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size, const char* symbols_path) {
     close();
     ui_path_ = ui_path ? ui_path : "";
     mono_path_ = mono_path ? mono_path : "";
@@ -36,6 +36,7 @@ bool SdlFontSet::open(const char* ui_path, const char* mono_path, float size) {
         if (ui_copy_) TTF_AddFallbackFont(mono_, ui_copy_);
     }
     open_script_fallbacks(ui_path ? ui_path : mono_path, size);
+    if (symbols_path && mono_path_ != symbols_path) add_fallback(symbols_path, size);
     size_ = size;
     return ui_ || mono_;
 }
@@ -45,13 +46,16 @@ void SdlFontSet::open_script_fallbacks(const char* beside, float size) {
     auto dir = std::filesystem::path(beside).parent_path();
     for (const char* name : script_font_files) {
         auto path = (dir / name).string();
-        if (!std::filesystem::is_regular_file(path)) continue;
-        if (TTF_Font* f = open_extra(path.c_str(), size)) {
-            for (TTF_Font* primary : {ui_, mono_})
-                if (primary) TTF_AddFallbackFont(primary, f);
-            scripts_.push_back(f);
-        }
+        if (std::filesystem::is_regular_file(path)) add_fallback(path.c_str(), size);
     }
+}
+
+void SdlFontSet::add_fallback(const char* path, float size) {
+    TTF_Font* f = open_extra(path, size);
+    if (!f) return;
+    for (TTF_Font* primary : {ui_, mono_})
+        if (primary) TTF_AddFallbackFont(primary, f);
+    scripts_.push_back(f);
 }
 
 TTF_Font* SdlFontSet::open_extra(const char* path, float size) {

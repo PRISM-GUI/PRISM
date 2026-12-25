@@ -17,6 +17,7 @@ constexpr std::array<Rgb, 16> terminal_palette{{
 }};
 
 constexpr Style terminal_style(int index) { return static_cast<Style>(static_cast<int>(Style::ansi_black) + index); }
+constexpr Style terminal_background(int index) { return static_cast<Style>(static_cast<int>(Style::on_ansi_black) + index); }
 
 int distance2(const Rgb& a, const Rgb& b) {
     return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
@@ -64,21 +65,19 @@ std::vector<int> sgr_numbers(std::string_view params) {
     return out;
 }
 
-// Reads the arguments of 38/48 at nums[i] (the code itself), sets a foreground colour found there,
-// and returns how many numbers it used. It sets the colour itself rather than returning an
+// Reads the arguments of 38/48 at nums[i] (the code itself), sets the text's or the background's colour
+// found there, and returns how many numbers it used. It sets the colour itself rather than returning an
 // optional in a pair: GCC 16 at -O3 warns that such an optional "may be used uninitialized".
-// simplify: no background colour (48 reads its arguments and drops them); add when a log needs it.
 std::size_t apply_extended_colour(Look& look, const std::vector<int>& nums, std::size_t i) {
     const auto at = [&](std::size_t k) { return k < nums.size() ? nums[k] : 0; };
-    const bool foreground = nums[i] == 38;
+    auto& colour = nums[i] == 38 ? look.colour : look.background;
     if (at(i + 1) == 5 && i + 2 < nums.size()) {
-        if (const auto c = colour_256(at(i + 2)); foreground && c) look.colour = terminal_style(*c);
+        if (const auto c = colour_256(at(i + 2)); c) colour = *c;
         return 3;
     }
     if (at(i + 1) == 2 && i + 4 < nums.size()) {
         const Rgb c{at(i + 2), at(i + 3), at(i + 4)};
-        if (foreground && is_byte(c[0]) && is_byte(c[1]) && is_byte(c[2]))
-            look.colour = terminal_style(nearest_terminal_colour(c));
+        if (is_byte(c[0]) && is_byte(c[1]) && is_byte(c[2])) colour = nearest_terminal_colour(c);
         return 5;
     }
     return nums.size() - i;
@@ -96,8 +95,13 @@ Look apply_sgr(Look look, std::string_view params) {
         else if (n == 22) look.bold = look.dim = false;
         else if (n == 23) look.italic = false;
         else if (n == 24) look.underline = false;
-        else if (n >= 30 && n <= 37) look.colour = terminal_style(n - 30);
-        else if (n >= 90 && n <= 97) look.colour = terminal_style(n - 90 + 8);
+        else if (n >= 30 && n <= 37) look.colour = n - 30;
+        else if (n >= 90 && n <= 97) look.colour = n - 90 + 8;
+        else if (n >= 40 && n <= 47) look.background = n - 40;
+        else if (n >= 100 && n <= 107) look.background = n - 100 + 8;
+        else if (n == 49) look.background.reset();
+        else if (n == 7) look.inverse = true;
+        else if (n == 27) look.inverse = false;
         else if (n == 39) look.colour.reset();
         else if (n == 38 || n == 48) i += apply_extended_colour(look, nums, i) - 1;
     }
@@ -113,6 +117,10 @@ Look apply_osc(Look look, std::string_view body) {
 
 struct Segment { std::size_t begin; Look look; };
 
+// Swapped by SGR 7; what has no colour of its own is then black on white.
+std::optional<int> shown_colour(const Look& l) { return l.inverse ? l.background.value_or(0) : l.colour; }
+std::optional<int> shown_background(const Look& l) { return l.inverse ? l.colour.value_or(7) : l.background; }
+
 bool has(const Look& l, Style s) {
     switch (s) {
         case Style::strong: return l.bold;
@@ -120,14 +128,17 @@ bool has(const Look& l, Style s) {
         case Style::dim: return l.dim;
         case Style::underline: return l.underline;
         case Style::link: return !l.link.empty();
-        default: return l.colour == s;
+        default:
+            if (const auto i = terminal_index(s)) return shown_colour(l) == i;
+            return terminal_background_index(s) && shown_background(l) == terminal_background_index(s);
     }
 }
 
 constexpr auto span_order = [] {
-    std::array<Style, 5 + 16> a{Style::strong, Style::emphasis, Style::dim, Style::underline};
+    std::array<Style, 5 + 2 * 16> a{Style::strong, Style::emphasis, Style::dim, Style::underline};
     for (int i = 0; i < 16; ++i) a[4 + i] = terminal_style(i);
-    a[20] = Style::link;
+    for (int i = 0; i < 16; ++i) a[20 + i] = terminal_background(i);
+    a[36] = Style::link;
     return a;
 }();
 

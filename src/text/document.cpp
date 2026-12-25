@@ -86,6 +86,7 @@ Block like(const Block& b, std::string text) {
     out.inside = b.inside;
     out.loose = b.loose;
     out.columns = b.columns;
+    out.align = b.align;
     return out;
 }
 
@@ -96,7 +97,7 @@ bool same_columns(const Block& a, const Block& b) {
 // Two blocks saying the same thing: a version differs at every write and says nothing.
 bool same_format(const Block& a, const Block& b) {
     return a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info
-        && a.inside == b.inside && a.loose == b.loose && a.space_after == b.space_after && same_columns(a, b);
+        && a.inside == b.inside && a.loose == b.loose && a.align == b.align && a.space_after == b.space_after && same_columns(a, b);
 }
 
 // Blocks [first, first + removed) replaced by `inserted` blocks: a mark on a later block moves
@@ -221,6 +222,7 @@ void Document::follow_edit_sections(std::size_t first, std::size_t removed, std:
 }
 
 void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor) {
+    uses_.clear();
     changed_words_ = shifted_words(std::move(changed_words_), first, removed, inserted);
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
@@ -467,6 +469,7 @@ void Document::assign(Document other) {
     break_undo_group();
     carets({0, 0}, {0, 0});
     const auto before = closed_by_text();
+    dark_images_ = std::move(other.dark_images_);
     splice(0, size(), other.take(0, other.size()));
     sections_changed(closed_as_text(sections_by_indent_ ? sections_ : other.sections_, before, *this));
     break_undo_group();
@@ -480,18 +483,31 @@ void Document::splice_untracked(std::size_t first, std::size_t removed, std::vec
 
 std::vector<std::string> Document::images() const {
     std::vector<std::string> out;
+    const auto add = [&](const std::string& address) {
+        if (!address.empty() && std::ranges::find(out, address) == out.end()) out.push_back(address);
+    };
     for (std::size_t i = 0; i < size(); ++i)
-        for (const Span& s : blocks_[i].spans)
-            if (s.style == Style::image && !s.target.empty() && std::ranges::find(out, s.target) == out.end()) out.push_back(s.target);
+        for (const Span& s : blocks_[i].spans) {
+            if (s.style != Style::image) continue;
+            add(s.target);
+            if (const auto twin = dark_images_.find(s.target); twin != dark_images_.end()) add(twin->second);
+        }
     return out;
 }
 
 // The blocks that show it are replaced by themselves: they get a new version, so views lay them out again.
 void Document::set_picture(std::string address, Picture picture) {
-    const auto shows_it = [&](const Span& s) { return s.style == Style::image && s.target == address; };
+    const auto twin_is_it = [&](const Span& s) {
+        const auto twin = dark_images_.find(s.target);
+        return twin != dark_images_.end() && twin->second == address;
+    };
+    const auto shows_it = [&](const Span& s) { return s.style == Style::image && (s.target == address || twin_is_it(s)); };
+    const auto any_shows_it = [&](const std::vector<Span>& spans) { return std::ranges::any_of(spans, shows_it); };
+    const auto in_column = [&](const Column& c) { return std::ranges::any_of(c.images, any_shows_it); };
     pictures_.insert_or_assign(address, std::move(picture));
     for (std::size_t i = 0; i < size(); ++i)
-        if (std::ranges::any_of(blocks_[i].spans, shows_it)) splice_untracked(i, 1, take(i, 1));
+        if (any_shows_it(blocks_[i].spans) || (blocks_[i].columns && std::ranges::any_of(*blocks_[i].columns, in_column)))   // its column widens
+            splice_untracked(i, 1, take(i, 1));
 }
 
 void Document::append(std::vector<AnsiLine> lines, std::size_t max_lines) {
@@ -658,6 +674,10 @@ void Document::set_indent(Indent indent) {
     language_changed_.emit();
 }
 
+void Document::set_wrap(bool on) {
+    if (std::exchange(wrap_, on) != on) marks_changed_.emit();
+}
+
 void Document::edit_lines(LineEdit what) {
     if (auto* host = find_host()) host->edit_lines(what);
 }
@@ -708,6 +728,38 @@ void Document::add_carets(AddCaret where) {
     if (!host) return;
     host->add_carets(where);
     marks_changed_.emit();   // the main caret may stay where it is: drawn again all the same
+}
+
+void Document::set_selections(const std::vector<Range>& all) {
+    if (auto* host = find_host()) {
+        host->set_selections(all);
+        marks_changed_.emit();
+    } else if (!all.empty()) {
+        waiting_caret_ = WaitingCaret{all.back().begin, all.back().end};
+    }
+}
+
+void Document::set_caret_shape(CaretShape shape) {
+    if (std::exchange(caret_shape_, shape) != shape) marks_changed_.emit();
+}
+
+std::pair<std::size_t, std::size_t> Document::visible_lines() const {
+    const auto* host = find_host();
+    return host ? host->visible_lines() : std::pair<std::size_t, std::size_t>{};
+}
+
+void Document::scroll_to(std::size_t block, LinePlace place) {
+    auto* host = find_host();
+    if (!host) return;
+    host->scroll_to(std::min(block, size() - 1), place);
+    marks_changed_.emit();
+}
+
+void Document::complete(bool asked) {
+    auto* host = find_host();
+    if (!host) return;
+    host->complete(asked);
+    marks_changed_.emit();
 }
 
 void Document::set_caret(Position at, bool extend) {
@@ -923,6 +975,18 @@ void Document::set_changed_words(std::vector<Range> words) {
     marks_changed_.emit();
 }
 
+void Document::set_uses(std::vector<Range> uses) {
+    if (uses == uses_) return;
+    uses_ = std::move(uses);
+    marks_changed_.emit();
+}
+
+void Document::set_call_hint(std::optional<CallHint> hint) {
+    if (hint == call_hint_) return;
+    call_hint_ = std::move(hint);
+    marks_changed_.emit();
+}
+
 void Document::set_paused_line(std::optional<std::size_t> block) {
     if (block && *block >= size()) block.reset();
     const bool changed = block != paused_line_;
@@ -957,13 +1021,21 @@ int characters(std::string_view text) {
 }
 
 // Lets each cell of `row` be the widest of its column.
-void widen(std::vector<std::string>& columns, std::string_view row) {
+void widen(std::vector<Column>& columns, const Block& b) {
+    const std::string_view row = b.text;
+    std::vector<Span> images;
+    std::ranges::copy_if(b.spans, std::back_inserter(images), [](const Span& s) { return s.style == Style::image; });
+    std::ranges::sort(images, {}, &Span::begin);
+    auto next = images.begin();
     std::size_t c = 0;
     for (std::size_t start = 0; start != std::string_view::npos; ++c) {
         const std::size_t tab = row.find('\t', start);
         const auto cell = row.substr(start, tab == std::string_view::npos ? tab : tab - start);
         if (c == columns.size()) columns.emplace_back();
-        if (characters(cell) > characters(columns[c])) columns[c] = cell;
+        if (characters(cell) > characters(columns[c].widest)) columns[c].widest = cell;
+        const auto end = std::find_if(next, images.end(), [&](const Span& s) { return s.begin >= start + cell.size(); });
+        if (next != end) columns[c].images.emplace_back(next, end);
+        next = end;
         start = tab == std::string_view::npos ? tab : tab + 1;
     }
 }
@@ -988,11 +1060,11 @@ void space_groups(std::vector<Block>& blocks) {
 void size_tables(std::vector<Block>& blocks) {
     for (std::size_t first = 0; first < blocks.size();) {
         if (blocks[first].kind != BlockKind::table_row) { ++first; continue; }
-        std::vector<std::string> columns;
+        std::vector<Column> columns;
         std::size_t last = first;
         for (; last < blocks.size() && blocks[last].kind == BlockKind::table_row && (last == first || blocks[last].level != 1); ++last)
-            widen(columns, blocks[last].text);
-        const auto shared = std::make_shared<const std::vector<std::string>>(std::move(columns));
+            widen(columns, blocks[last]);
+        const auto shared = std::make_shared<const std::vector<Column>>(std::move(columns));
         for (; first < last; ++first) blocks[first].columns = shared;
     }
 }

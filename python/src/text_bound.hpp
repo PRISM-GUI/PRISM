@@ -37,6 +37,7 @@ struct SlotDocument : SlotBase {
     nb::object gutter_click = nb::none();
     nb::object link_click = nb::none();
     nb::object phantom_click = nb::none();
+    nb::object key_handler = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
@@ -46,6 +47,7 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = gutter_click.ptr()) visit(o, arg);
         if (PyObject* o = link_click.ptr()) visit(o, arg);
         if (PyObject* o = phantom_click.ptr()) visit(o, arg);
+        if (PyObject* o = key_handler.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
@@ -54,6 +56,7 @@ struct SlotDocument : SlotBase {
         gutter_click = nb::none();
         link_click = nb::none();
         phantom_click = nb::none();
+        key_handler = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
@@ -62,6 +65,7 @@ struct SlotDocument : SlotBase {
         release_py_object_guarded(gutter_click);
         release_py_object_guarded(link_click);
         release_py_object_guarded(phantom_click);
+        release_py_object_guarded(key_handler);
     }
 };
 
@@ -222,6 +226,28 @@ inline prism::text::LinkClick python_link_click(SlotDocument* slot) {
     };
 }
 
+// What a key handler is told: ("key", "Ctrl+D"), ("text", "é") or ("paste", "...").
+inline std::pair<const char*, std::string> told_of(const InputEvent& ev) {
+    if (const auto* k = std::get_if<prism::input::KeyPress>(&ev)) return {"key", prism::ui::pressed_text(*k)};
+    if (const auto* p = std::get_if<prism::input::Paste>(&ev)) return {"paste", p->text};
+    return {"text", std::get<prism::input::TextInput>(ev).text};
+}
+
+inline prism::text::KeyHandler python_key_handler(SlotDocument* slot) {
+    return [slot](const InputEvent& ev) {
+        if (!Py_IsInitialized()) return false;
+        nb::gil_scoped_acquire gil;
+        if (slot->key_handler.is_none()) return false;
+        try {
+            const auto [kind, value] = told_of(ev);
+            return nb::cast<bool>(slot->key_handler(kind, value));
+        } catch (...) {
+            report_python_callback_error();
+            return false;
+        }
+    };
+}
+
 inline prism::text::Style style_from(const std::string& name) {
     for (std::size_t i = 0; i < prism::core::enum_count<prism::text::Style>(); ++i)
         if (name == prism::core::enum_label<prism::text::Style>(i)) return static_cast<prism::text::Style>(i);
@@ -356,6 +382,13 @@ inline const char* shape_refusal(const std::vector<prism::text::Range>& ranges) 
 
 // The find bar's toggles when a view starts with fuzzy on (the Fuzzy button, Alt+Z).
 inline prism::text::FindOptions fuzzy_find_options() { return {.case_sensitive = false, .fuzzy = true}; }
+
+// A text's height where nothing gives it one: `rows` lines, or, when it grows, as much as its text takes.
+inline void set_height(prism::app::ViewBuilder::TextHandle&& handle, int rows, bool grows) {
+    if (grows && rows > 0) throw nb::value_error("rows and grows: a text has one height");
+    if (grows) std::move(handle).grows();
+    else if (rows > 0) std::move(handle).rows(rows);
+}
 
 struct BoundDocument {
     std::shared_ptr<SlotBase> owner;
@@ -526,6 +559,14 @@ struct BoundDocument {
         if (to < from) throw nb::value_error("jump_to: the target ends before it begins");
         list_op_dispatch(owner, [d, from, to] { d->jump_to({from, to}); });
     }
+    std::optional<bool> wrap() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::optional<bool>>([d] { return d->wrap(); });
+    }
+    void set_wrap(bool on) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, on] { d->set_wrap(on); });
+    }
     void set_indent(int width, bool tabs) {
         if (width < 1 || width > 16) throw nb::value_error("Document.set_indent: width is from 1 to 16");
         auto* d = &bound();
@@ -559,6 +600,46 @@ struct BoundDocument {
             throw nb::value_error("Document.add_carets: \"above\", \"below\", \"next_match\" or \"all_matches\"");
         auto* d = &bound();
         list_op_dispatch(owner, [d, what = found->second] { d->add_carets(what); });
+    }
+    void set_selections(const std::vector<BlockBytePair>& ranges) {
+        if (ranges.empty()) throw nb::value_error("Document.set_selections: at least one selection");
+        std::vector<prism::text::Range> all;
+        for (const auto& [anchor, caret] : ranges) all.push_back({{anchor.first, anchor.second}, {caret.first, caret.second}});
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, all = std::move(all)] { d->set_selections(all); });
+    }
+    void set_key_handler(std::optional<nb::callable> fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_key_handler(): document handle is not bound to a Model");
+        slot->key_handler = fn ? nb::object(*fn) : nb::none();
+        list_op_dispatch(owner, [d, slot, on = fn.has_value()] {
+            d->set_key_handler(on ? python_key_handler(slot) : prism::text::KeyHandler{});
+        });
+    }
+    void set_caret_shape(const std::string& shape) {
+        using enum prism::text::CaretShape;
+        static const std::map<std::string, prism::text::CaretShape> names{{"bar", bar}, {"block", block}, {"underline", underline}};
+        const auto found = names.find(shape);
+        if (found == names.end()) throw nb::value_error("Document.set_caret_shape: \"bar\", \"block\" or \"underline\"");
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, to = found->second] { d->set_caret_shape(to); });
+    }
+    std::pair<std::size_t, std::size_t> visible_lines() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::pair<std::size_t, std::size_t>>([d] { return d->visible_lines(); });
+    }
+    void scroll_to_line(std::size_t block, const std::string& place) {
+        using enum prism::text::LinePlace;
+        static const std::map<std::string, prism::text::LinePlace> names{{"top", top}, {"middle", middle}, {"bottom", bottom}};
+        const auto found = names.find(place);
+        if (found == names.end()) throw nb::value_error("Document.scroll_to_line: \"top\", \"middle\" or \"bottom\"");
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block, to = found->second] { d->scroll_to(block, to); });
+    }
+    void complete(bool asked) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, asked] { d->complete(asked); });
     }
     void open_find(std::optional<std::string> query, bool replace) {
         auto* d = &bound();
@@ -677,6 +758,35 @@ struct BoundDocument {
         std::vector<prism::text::Range> converted;
         for (const auto& [block, begin, end] : words) converted.push_back({{block, begin}, {block, end}});
         list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_changed_words(converted); });
+    }
+    void set_uses(const std::vector<PyWord>& uses) {
+        auto* d = &bound();
+        std::vector<prism::text::Range> converted;
+        for (const auto& [block, begin, end] : uses) converted.push_back({{block, begin}, {block, end}});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_uses(converted); });
+    }
+    std::vector<PyWord> uses() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyWord>>([d] {
+            std::vector<PyWord> out;
+            for (const auto& use : d->uses()) out.emplace_back(use.begin.block, use.begin.byte, use.end.byte);
+            return out;
+        });
+    }
+    void set_call_hint(BlockByte at, std::string text, BlockByte lit, std::string note) {
+        auto* d = &bound();
+        prism::text::CallHint hint{{at.first, at.second}, std::move(text), lit.first, lit.second, std::move(note)};
+        list_op_dispatch(owner, [d, hint = std::move(hint)] { d->set_call_hint(hint); });
+    }
+    void end_call_hint() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->set_call_hint(std::nullopt); });
+    }
+    std::optional<std::string> call_hint() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::optional<std::string>>([d] {
+            return d->call_hint() ? std::optional{d->call_hint()->text} : std::nullopt;
+        });
     }
     void set_phantom_click(nb::callable fn) {
         auto* d = &bound();

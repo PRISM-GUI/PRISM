@@ -1,3 +1,5 @@
+#include <map>
+#include <memory>
 // text::View: a document drawn into a rectangle, laying out only the blocks in sight, with a height
 // map so it can scroll a document far taller than the window (doc/design/text-stack.md).
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -101,6 +103,60 @@ TEST_CASE("a narrower window wraps again") {
     dl.clear();
     view.draw(dl, {core::Width{100}, core::Height{200}}, theme);
     CHECK(draws_text(dl, "aaaa bbbb "));
+}
+
+TEST_CASE("a document's long lines wrap, or not, whatever the view was made with") {
+    Document doc{"aaaa bbbb cccc dddd\nend"};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0}};
+    const auto drawn = [&](std::string_view word) {
+        render::DrawList dl;
+        view.draw(dl, {core::Width{100}, core::Height{200}}, theme);
+        return draws_text(dl, word);
+    };
+    CHECK(drawn("aaaa bbbb cccc dddd"));
+    view.scroll_sideways(40.f);
+    CHECK(view.scroll_x.raw() > 0.f);
+    doc.set_wrap(true);
+    CHECK_FALSE(drawn("aaaa bbbb cccc dddd"));
+    CHECK(view.scroll_x.raw() == 0.f);
+    CHECK(view.content_h.raw() > 2 * 21.f);
+    doc.set_wrap(false);
+    CHECK(drawn("aaaa bbbb cccc dddd"));
+    CHECK(view.content_h.raw() == doctest::Approx(2 * 21.f));
+}
+
+TEST_CASE("the first line in sight stays the first when the lines wrap, and when the window gets narrower") {
+    std::string text;
+    for (int i = 0; i < 300; ++i) text += "line " + std::to_string(i) + " aaaa bbbb cccc dddd eeee ffff\n";
+    Document doc{text};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    view.scroll = core::DY{21.f * 200};
+    view.draw(dl, window, theme);
+    REQUIRE(view.first_drawn() == 200);
+    const auto after = [&](float width) {
+        view.draw(dl, {core::Width{width}, core::Height{200}}, theme);
+        return view.first_drawn();
+    };
+    doc.set_wrap(true);
+    CHECK(after(100) == 200);
+    CHECK(after(300) == 200);
+    doc.set_wrap(false);
+    CHECK(after(300) == 200);
+    CHECK(view.scroll.raw() == doctest::Approx(21.f * 200));
+}
+
+TEST_CASE("a log at its end stays there when it wraps") {
+    Document doc{numbered_lines(200)};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .follow_tail = true}};
+    render::DrawList dl;
+    view.scroll = core::DY{1e6f};
+    view.draw(dl, window, theme);
+    doc.set_wrap(true);
+    dl.clear();
+    view.draw(dl, {core::Width{40}, core::Height{200}}, theme);
+    CHECK(view.scroll.raw() == doctest::Approx(view.content_h.raw() - 200.f));
 }
 
 TEST_CASE("a code block gets its background") {
@@ -906,5 +962,352 @@ TEST_CASE("a web address in a line, without the punctuation round it") {
     CHECK(found("https:// nothing", "http").empty());
     CHECK(found("file:///etc/passwd", "etc").empty());
     CHECK_FALSE(web_address_at("", 0));
+    CHECK_FALSE(web_address_at("http://a" + std::string(1'000'000, ')'), 3));   // at once, however long the line
+    CHECK(web_address_at("http://a" + std::string(4000, ')') + " b", 3) == std::pair<std::size_t, std::size_t>{0, 8});
     CHECK_FALSE(web_address_at("short", 99));
+}
+
+// --- The application's own keys (Vim's), the caret's shape, a line's place ------------------
+
+namespace {
+struct Modal : Page<Code> {
+    std::vector<std::string> told;
+    bool take = true;
+    Modal() {
+        model.doc.set_key_handler([this](const input::InputEvent& ev) {
+            if (const auto* k = std::get_if<input::KeyPress>(&ev)) told.push_back("key " + ui::pressed_text(*k));
+            if (const auto* t = std::get_if<input::TextInput>(&ev)) told.push_back("text " + t->text);
+            if (const auto* q = std::get_if<input::Paste>(&ev)) told.push_back("paste " + q->text);
+            return take;
+        });
+        click(over(0));
+    }
+    void type(char c) {
+        send(input::KeyPress{c, 0});
+        send(input::TextInput{std::string(1, c)});
+    }
+};
+using Told = std::vector<std::string>;
+} // namespace
+
+TEST_CASE("a pressed key's name: what types is empty, a Mac's two modifiers keep their names") {
+    namespace k = input::keys;
+    namespace m = input::mods;
+    CHECK(ui::pressed_text({k::d, 0x40}) == "Ctrl+D");
+    CHECK(ui::pressed_text({k::d, m::gui}) == "Cmd+D");
+    CHECK(ui::pressed_text({k::tab, 0x01}) == "Shift+Tab");
+    CHECK(ui::pressed_text({k::escape, 0}) == "Esc");
+    CHECK(ui::pressed_text({k::backspace, 0}) == "Backspace");
+    CHECK(ui::pressed_text({k::delete_, 0}) == "Delete");
+    CHECK(ui::pressed_text({k::enter, 0}) == "Enter");
+    CHECK(ui::pressed_text({'[', 0x40}) == "Ctrl+[");
+    CHECK(ui::pressed_text({k::a, 0}).empty());
+    CHECK(ui::pressed_text({k::a, 0x01}).empty());
+    CHECK(ui::pressed_text({k::space, 0}).empty());
+    CHECK(ui::pressed_text({k::space, 0x40}) == "Ctrl+Space");
+    CHECK(ui::pressed_text({k::e, 0x0200}).empty());   // AltGr
+    CHECK(ui::pressed_text({0x400000E0, 0x40}).empty());   // Ctrl alone
+}
+
+TEST_CASE("a document's key handler gets keys, text and pastes before the editor, and what it takes does nothing") {
+    Modal p;
+    const std::string before = p.model.doc.text();
+    p.type('x');
+    p.send(input::KeyPress{input::keys::backspace, 0});
+    p.send(input::KeyPress{input::keys::tab, 0});
+    p.send(input::Paste{"pasted"});
+    CHECK(p.told == Told{"text x", "key Backspace", "key Tab", "paste pasted"});
+    CHECK(p.model.doc.text() == before);
+    p.send(input::KeyPress{input::keys::v, 0x40});
+    p.send(input::Paste{"the key's"});   // taken with its key
+    CHECK(p.told.back() == "key Ctrl+V");
+    p.take = false;
+    p.type('x');
+    CHECK(p.model.doc.text() == "x" + before);
+    p.model.doc.set_key_handler({});
+    p.type('y');
+    CHECK(p.told.size() == 6);
+    CHECK(p.model.doc.text() == "xy" + before);
+}
+
+TEST_CASE("a key the handler took brings neither its paste nor its letter") {
+    Modal p;
+    const std::string before = p.model.doc.text();
+    p.send(input::KeyPress{input::keys::v, command});
+    p.send(input::Paste{"clipboard"});
+    CHECK(p.told.size() == 1);
+    p.send(input::KeyPress{input::keys::x, 0x0100});
+    p.send(input::TextInput{"x"});
+    p.type('z');
+    CHECK(p.told.back() == "text z");
+    CHECK(p.model.doc.text() == before);
+}
+
+TEST_CASE("the find bar and an open completion list keep their keys from the handler, Escape excepted") {
+    Modal p;
+    p.take = false;
+    p.model.doc.set_completer([](const Document&, Position) { return std::vector<Completion>{{.label = "one"}, {.label = "two"}}; });
+    p.model.doc.complete(true);
+    p.frame();
+    p.told.clear();
+    p.send(input::KeyPress{input::keys::down, 0});
+    CHECK(p.told.empty());
+    p.send(input::KeyPress{input::keys::escape, 0});
+    CHECK(p.told == Told{"key Esc"});
+    p.model.doc.open_find("x");
+    p.frame();
+    p.told.clear();
+    p.type('q');
+    p.send(input::KeyPress{input::keys::enter, 0});
+    CHECK(p.told.empty());
+}
+
+TEST_CASE("a page offers no keys to the document's handler") {
+    Page<Prose> p;
+    int asked = 0;
+    p.model.doc.set_key_handler([&](const input::InputEvent&) { return ++asked > 0; });
+    p.click(p.over(0));
+    p.send(input::KeyPress{input::keys::down, 0});
+    p.send(input::TextInput{"x"});
+    CHECK(asked == 0);
+}
+
+namespace {
+std::optional<core::Rect> caret_box(const Page<Code>& p) {
+    for (const auto& dl : p.snap->draw_lists)
+        for (const auto& cmd : dl->commands)
+            if (auto* r = std::get_if<render::FilledRect>(&cmd); r && r->color == p.tree.theme().cursor) return r->rect;
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("the caret as a block or an underline is as wide as its character, and a space at the line's end") {
+    Page<Code> p;
+    p.click(p.over(0));
+    REQUIRE(caret_box(p));
+    CHECK(caret_box(p)->extent.w.raw() == 2.f);
+    p.model.doc.set_caret_shape(CaretShape::block);
+    p.frame();
+    REQUIRE(caret_box(p));
+    const float tall = caret_box(p)->extent.h.raw();
+    CHECK(caret_box(p)->extent.w.raw() == doctest::Approx(10.f));
+    CHECK(tall > 10.f);
+    p.model.doc.set_caret({0, p.model.doc[0].text.size()});
+    p.frame();
+    CHECK(caret_box(p)->extent.w.raw() == doctest::Approx(10.f));
+    p.model.doc.set_caret_shape(CaretShape::underline);
+    p.frame();
+    CHECK(caret_box(p)->extent.h.raw() == 2.f);
+}
+
+TEST_CASE("selections set from outside, the lines in sight, and a line brought to a place") {
+    Page<Code> p;
+    std::string many;
+    for (int i = 0; i < 200; ++i) many += "line\n";
+    p.model.doc.assign(Document{many});
+    p.click(p.over(0));
+    const std::vector<Range> two{{{3, 1}, {3, 0}}, {{5, 0}, {5, 2}}};
+    p.model.doc.set_selections(two);
+    CHECK(p.model.doc.selections() == two);
+    p.frame();
+    const auto [first, count] = p.model.doc.visible_lines();
+    CHECK(first == 0);
+    CHECK(count >= 10);
+    const auto seen = [&](LinePlace place) {
+        p.model.doc.scroll_to(100, place);
+        p.frame();
+        return p.model.doc.visible_lines();
+    };
+    CHECK(seen(LinePlace::top).first == 100);
+    const auto low = seen(LinePlace::bottom);
+    CHECK(low.first + low.second - 1 == 100);
+    const auto mid = seen(LinePlace::middle);
+    CHECK(std::abs(static_cast<int>(mid.first + mid.second / 2) - 100) <= 1);
+    CHECK(p.model.doc.caret() == Position{5, 2});
+}
+
+namespace {
+struct Rows {
+    Document doc{"one\ntwo"};
+    render::FontRole family = render::FontRole::Ui;
+    std::shared_ptr<View> shown;
+    void view(app::ViewBuilder& vb) {
+        vb.vstack([&] { shown = vb.text_view(doc, {.family = family}).rows(2).view; });
+    }
+};
+} // namespace
+
+TEST_CASE("rows(n) makes room for n lines of the font in use: nothing to scroll") {
+    Page<Rows> p;
+    CHECK(p.model.shown->content_h.raw() > 2 * 21.f);
+    CHECK(p.model.shown->content_h.raw() == doctest::Approx(p.model.shown->viewport_h.raw()));
+    p.model.doc.assign(Document{"one\ntwo\nthree"});
+    p.frame();
+    CHECK(p.model.shown->content_h.raw() > p.model.shown->viewport_h.raw() + 10.f);
+}
+
+TEST_CASE("what changes above the lines in sight does not move them: a picture that arrives, an edit elsewhere") {
+    std::string many = "first\n";
+    for (int i = 0; i < 200; ++i) many += "line " + std::to_string(i) + "\n";
+    Document doc{many};
+    View view{doc, {.family = render::FontRole::Mono, .wrap = false}};
+    const auto draw = [&] { render::DrawList dl; view.draw(dl, window, theme); };
+    draw();
+    doc.replace({{0, 0}, {0, 0}}, "new\n");
+    draw();
+    CHECK(view.scroll.raw() == 0.f);   // at the top, the top shows
+    view.scroll_to_line(100);
+    draw();
+    CHECK(view.line_at_top() == doctest::Approx(100));
+    doc.replace({{0, 0}, {0, 0}}, "two\nmore\n");
+    draw();
+    CHECK(view.line_at_top() == doctest::Approx(102));
+    doc.replace({{10, 0}, {20, 0}}, "");
+    draw();
+    CHECK(view.line_at_top() == doctest::Approx(92));
+    doc.replace({{150, 0}, {150, 0}}, "below\n");
+    draw();
+    CHECK(view.line_at_top() == doctest::Approx(92));
+}
+
+// --- What a language server knows at the caret: a call's arguments, a name's uses ------------------
+
+TEST_CASE("a call's hint is drawn over its line, the argument typed now in bold, and Escape takes it away") {
+    Page<Code> p;
+    p.click(p.over(0));
+    p.model.doc.set_call_hint(CallHint{.at = {0, 0}, .text = "area(width, height)", .lit_begin = 5, .lit_end = 10, .note = "Of a box."});
+    const auto bold = [&] {
+        p.frame();
+        std::string said;
+        for (const auto& c : p.snap->overlay.commands)
+            if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->font.bold) said += t->text;
+        return said;
+    };
+    CHECK(bold() == "width");
+    p.send(input::KeyPress{input::keys::escape, 0});
+    CHECK_FALSE(p.model.doc.call_hint());
+    CHECK(bold().empty());
+}
+
+TEST_CASE("a call's hint out of sight, or past the end, is not drawn") {
+    Document doc{numbered_lines(100)};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    const auto drawn = [&] {
+        render::DrawList dl;
+        ed.view.draw(dl, window, theme);
+        dl.clear();
+        ed.draw_call_hint(dl, window, theme);
+        return !dl.commands.empty();
+    };
+    doc.set_call_hint(CallHint{.at = {2, 0}, .text = "f(x)"});
+    CHECK(drawn());
+    CHECK(ed.call_hint_rect().origin.y.raw() + ed.call_hint_rect().extent.h.raw() == doctest::Approx(2 * 21.f));
+    ed.view.scroll = core::DY{21.f * 50};
+    CHECK_FALSE(drawn());
+    doc.set_call_hint(CallHint{.at = {2000, 0}, .text = "f(x)"});
+    CHECK_FALSE(drawn());
+}
+
+TEST_CASE("a name's uses are lit until the next edit") {
+    Document doc{"name = 1\nprint(name)"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const auto lit = [&] {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        return std::ranges::count_if(dl.commands, [&](const auto& c) {
+            const auto* r = std::get_if<render::FilledRect>(&c);
+            return r && r->color.r == theme.text_muted.r && r->color.g == theme.text_muted.g && r->color.a < 255;
+        });
+    };
+    doc.set_uses({{{0, 0}, {0, 4}}, {{1, 6}, {1, 10}}});
+    CHECK(lit() == 2);
+    doc.insert({0, 8}, "0");
+    CHECK(lit() == 0);
+}
+
+// --- Editors as tall as their text, one above another ------------------------------------------------
+
+namespace {
+struct Cells {
+    core::List<std::string> names;
+    std::map<std::string, std::unique_ptr<Document>> docs;
+    Cells() {
+        names.push_back("a");
+        names.push_back("b");
+    }
+    Document& doc(const std::string& name) {
+        auto& kept = docs[name];
+        if (!kept) kept = std::make_unique<Document>(name + "1\n" + name + "2");
+        return *kept;
+    }
+    void view(app::ViewBuilder& vb) {
+        vb.scroll([&] {
+            vb.each(names, [this](app::ViewBuilder& part, const std::string& name) {
+                part.text_editor(doc(name), {.view = {.family = render::FontRole::Mono, .padding = 0}}).grows();
+            });
+        });
+    }
+};
+
+struct Notebook {
+    Cells model;
+    app::WidgetTree tree{model};
+    std::unique_ptr<render::SceneSnapshot> snap;
+    std::uint64_t version = 0;
+    Notebook() { tree.set_text_measurer(&fixed); frame(); }
+    void frame() {
+        for (int i = 0; i < 4; ++i) {   // what asks for another frame gets it
+            tree.tick(std::chrono::steady_clock::now());
+            snap = tree.build_snapshot(400, 210, ++version);
+            tree.clear_dirty();
+        }
+    }
+    std::vector<const ui::WidgetNode*> editors() const {
+        std::vector<const ui::WidgetNode*> found;
+        const auto look = [&](auto& self, const ui::WidgetNode& n) -> void {
+            if (n.canvas_text_height) found.push_back(&n);
+            for (const auto& c : n.children) self(self, c);
+        };
+        look(look, tree.root());
+        return found;
+    }
+    void type(const std::string& text) { app::widget_detail::route_event(tree, snap.get(), input::TextInput{text}); frame(); }
+    void key(std::int32_t k) { app::widget_detail::route_event(tree, snap.get(), input::KeyPress{k, 0}); frame(); }
+};
+} // namespace
+
+TEST_CASE("an editor that grows is as tall as its text, and the area around it follows the caret") {
+    Notebook n;
+    REQUIRE(n.editors().size() == 2);
+    CHECK(n.editors()[0]->arranged_extent.h.raw() == doctest::Approx(42.f));
+    CHECK(n.editors()[1]->absolute_y.raw() - n.editors()[0]->absolute_y.raw() >= 42.f);
+
+    n.tree.set_focused(n.editors()[1]->id);
+    n.frame();
+    for (int i = 0; i < 12; ++i) n.key(input::keys::enter);
+    const auto* typed = n.editors()[1];
+    CHECK(typed->arranged_extent.h.raw() == doctest::Approx(14 * 21.f));
+    const float caret_top = typed->absolute_y.raw() + 12 * 21.f;   // it began on the first line
+    CHECK(caret_top >= 0.f);
+    CHECK(caret_top + 21.f <= 210.5f);
+}
+
+TEST_CASE("a part keeps its widgets and the keyboard as others come, go and move") {
+    Notebook n;
+    const auto b = n.editors()[1]->id;
+    n.tree.set_focused(b);
+    n.model.names.insert(0, "new");
+    n.frame();
+    REQUIRE(n.editors().size() == 3);
+    CHECK(n.editors()[2]->id == b);
+    CHECK(n.tree.focused_id() == b);
+    n.model.names.move(2, 0);
+    n.frame();
+    CHECK(n.editors()[0]->id == b);
+    n.type("!");
+    CHECK(n.model.doc("b")[0].text == "!b1");
+    n.model.names.erase(1);
+    n.frame();
+    CHECK(n.editors().size() == 2);
+    CHECK(n.tree.focused_id() == b);
 }

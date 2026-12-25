@@ -48,6 +48,7 @@ Resting on a link shows where it leads.
 | Method | Does |
 |---|---|
 | `.rows(n)` | `n` lines tall, instead of filling its space |
+| `.grows()` | as tall as its text, whatever is typed: for several in a scroll area, which follows the caret |
 | `.highlights(field)` | shades the ranges in a `Field<std::vector<text::Range>>`, as they change: search hits, an error |
 | `.complete(source)` | completion from a function or a list of words (editors only); see [Completion](completion.md) |
 | `.tooltip(text)` | a tooltip |

@@ -263,6 +263,38 @@ TEST_CASE("the app's keys are left to it") {
     CHECK(r.take().empty());
     r.key(keys::p, mods::ctrl);
     CHECK(r.take() == "\x10");
+    r.term().set_app_keys({{keys::p, mods::ctrl}});
+    r.key(keys::p, mods::ctrl);
+    CHECK(r.take().empty());
+}
+
+TEST_CASE("the cursor blinks when the program asks, only where the keys go") {
+    Rig r;
+    const auto due = [&] { return r.tree.next_wake(); };
+    const auto cursors = [&] {
+        return std::ranges::count_if(r.commands(), [&](const auto& c) {
+            const auto* f = std::get_if<render::FilledRect>(&c);
+            return f && f->rect.extent.w.raw() == 10.f && f->color.a == 130;
+        });
+    };
+    r.print("\x1b[2 q");   // steady
+    CHECK(cursors() == 1);
+    CHECK_FALSE(due());
+    r.print("\x1b[1 q");   // blinking
+    CHECK(cursors() == 1);
+    REQUIRE(due());
+    const auto until = *due();
+    CHECK(until > std::chrono::steady_clock::now());
+    std::this_thread::sleep_until(until);
+    r.tree.tick(std::chrono::steady_clock::now());
+    r.frame();
+    CHECK(cursors() == 0);
+    CHECK(due());
+    r.print("a");   // it moved: shown
+    CHECK(cursors() == 1);
+    r.tree.clear_focus();
+    r.print("b");
+    CHECK_FALSE(due());
 }
 
 TEST_CASE("Ctrl+V is a key; Ctrl+Shift+V pastes") {

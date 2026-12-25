@@ -47,8 +47,17 @@ TEST_CASE("256 and true colours map to the 16 terminal colours") {
     CHECK(decode("\x1b[38;2;0;0;255mx").spans == std::vector{span(0, 1, Style::ansi_bright_blue)});
 }
 
-TEST_CASE("backgrounds are consumed and styled nothing") {
-    CHECK(decode("\x1b[41ma\x1b[48;5;20mb\x1b[48;2;1;2;3mc") == AnsiLine{"abc", {}});
+TEST_CASE("background colours: named, bright, of 256 and of 24 bits") {
+    CHECK(decode("\x1b[41ma\x1b[102mb\x1b[48;5;20mc\x1b[48;2;1;2;3md\x1b[49me").spans
+          == std::vector{span(3, 4, Style::on_ansi_black), span(0, 1, Style::on_ansi_red), span(2, 3, Style::on_ansi_blue),
+                         span(1, 2, Style::on_ansi_bright_green)});
+    CHECK(decode("\x1b[30;43mw\x1b[0m.").spans == std::vector{span(0, 1, Style::ansi_black), span(0, 1, Style::on_ansi_yellow)});
+}
+
+TEST_CASE("inverse swaps the text's colour and the background's") {
+    CHECK(decode("\x1b[31;7ma\x1b[27mb").spans
+          == std::vector{span(0, 1, Style::ansi_black), span(1, 2, Style::ansi_red), span(0, 1, Style::on_ansi_red)});
+    CHECK(decode("\x1b[7ma").spans == std::vector{span(0, 1, Style::ansi_black), span(0, 1, Style::on_ansi_white)});
 }
 
 TEST_CASE("an OSC 8 link, ended by ST or by BEL") {

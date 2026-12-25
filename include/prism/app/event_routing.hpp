@@ -311,6 +311,9 @@ inline bool open_menu_by_mnemonic(WidgetTree& tree, const KeyPress& kp) {
     return true;
 }
 
+// Whether the window sends the clipboard after this key.
+inline bool brings_paste(const KeyPress& kp) { return kp.key == keys::v && mods::shortcut(kp.mods); }
+
 inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
                             const KeyPress& kp) {
     constexpr float page_delta = 200.f;
@@ -324,10 +327,15 @@ inline void route_key_press(WidgetTree& tree, const InputEvent& ev,
         if (is_modifier_key(kp.key)) return;   // on the way to the second key
         tree.finish_shortcut(kp);
         tree.swallow_next_text_input(true);
-        tree.swallow_next_paste(true);   // Ctrl+V brings the clipboard with it
+        tree.swallow_next_paste(brings_paste(kp));
         return;
     }
     tree.cancel_shortcut();   // a dialog came between
+    if (tree.taken_first(ev)) {
+        tree.swallow_next_text_input((kp.mods & mods::alt) != 0);   // Alt+X may send its letter too
+        tree.swallow_next_paste(brings_paste(kp));
+        return;
+    }
     // A terminal's Alt+F is its own command, before the File menu's.
     const bool focus_first = tree.popup_owner() == 0 && tree.focused_runs_command(kp);
     if (!focus_first && open_menu_by_mnemonic(tree, kp)) return;
@@ -386,6 +394,7 @@ inline void route_text_input(WidgetTree& tree, const InputEvent& ev) {
         tree.swallow_next_text_input(false);
         return;
     }
+    if (tree.taken_first(ev)) return;
     WidgetId target = tree.popup_owner() != 0 && !tree.open_content_popup() ? tree.popup_owner() : tree.focused_id();
     if (target != 0) tree.dispatch(target, ev);
 }

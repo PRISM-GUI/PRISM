@@ -192,6 +192,7 @@ struct Node {
     // layout_kind == Canvas); unset means the canvas keeps the default expand behavior.
     std::optional<float> canvas_min_width;
     std::optional<float> canvas_min_height;
+    std::function<float(const Theme&)> canvas_text_height;   // the same, from the font in use (rows of text)
 };
 
 } // namespace prism::ui

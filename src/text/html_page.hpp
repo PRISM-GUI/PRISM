@@ -24,9 +24,26 @@ void image(Block& b, std::string words, std::string address, ImageSize size = {}
 // The bytes [from, to) of a block's text, with its spans, as a block of the same kind.
 [[nodiscard]] Block part(const Block& b, std::size_t from, std::size_t to);
 
+// The twins of a document's images, as they are read: a <picture>'s sources for a dark and a light theme, and
+// GitHub's older way, two images one after the other whose addresses end with #gh-light-mode-only and
+// #gh-dark-mode-only.
+class Twins {
+public:
+    void source(const Token& t);       // <picture>, <source media="(prefers-color-scheme: dark)" srcset="...">
+    void add(Block& b, std::string words, std::string address, ImageSize size = {});   // the image that ends either
+
+    DarkImages found;
+
+private:
+    [[nodiscard]] bool joined(Block& b, const std::string& address);
+    std::string dark_, light_;         // of the <picture> open
+};
+
 // The inline tags open now, <b> or <a href>, each since a byte of the block being written.
 class Styles {
 public:
+    explicit Styles(Twins& twins) : images(twins) {}
+    Twins& images;
     void open(const std::string& name, Block& b, std::string target);   // a link ends the one before
     void close(const std::string& name, Block& b);
     void end(Block& b);        // the block ends: all are marked, and go on in the next from its start
@@ -48,6 +65,10 @@ void inline_tag(std::string_view tag, Block& b, Styles& styles);
 // elements may hold Markdown: <details>, a blank line, a list, </details>.
 class Page {
 public:
+    Page() = default;
+    Page(const Page&) = delete;
+    Page& operator=(const Page&) = delete;
+    Twins images;
     void html(std::string_view source, int first_line);
     void paragraph(Block b);   // Markdown's: in the HTML cell, item or quote it stands in
     void add(Block b);         // a finished block: one per line of its text
@@ -65,7 +86,7 @@ private:
     };
     struct Aligned {
         std::string name;
-        bool centred = false;
+        Align to = Align::left;
     };
     struct Details {
         std::size_t first = 0;               // its first block
@@ -86,7 +107,7 @@ private:
 
     std::vector<Block> out_;
     Block line_;                 // being written: a line of text, or a row of a table
-    Styles styles_;
+    Styles styles_{images};
     std::vector<List> lists_;
     std::vector<Aligned> aligned_;
     std::vector<Details> details_;   // those open, one in the other
@@ -95,6 +116,7 @@ private:
     std::string hidden_until_;   // the tag whose end shows again: script
     int heading_ = 0, quotes_ = 0;
     int cells_ = 0, header_cells_ = 0;
+    Align row_align_ = Align::left;   // its <tr>'s
     bool in_row_ = false, in_code_ = false;
 };
 

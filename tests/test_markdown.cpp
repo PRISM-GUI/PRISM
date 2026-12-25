@@ -329,7 +329,7 @@ TEST_CASE("a table knows its widest cells, and what ends has space after it") {
     const auto doc = markdown("| a | b |\n|---|---|\n| **long** one | 2 |\n\n```\nx\ny\n```\n\nafter");
     REQUIRE(doc.size() == 5);
     REQUIRE(doc[0].columns);
-    CHECK(*doc[0].columns == std::vector<std::string>{"long one", "b"});
+    CHECK(*doc[0].columns == std::vector<Column>{{"long one"}, {"b"}});
     CHECK(doc[1].columns == doc[0].columns);
     CHECK_FALSE(doc[0].space_after);
     CHECK(doc[1].space_after);
@@ -340,7 +340,7 @@ TEST_CASE("a table knows its widest cells, and what ends has space after it") {
 TEST_CASE("an HTML table is measured too") {
     const auto doc = markdown("<table><tr><td>a</td><td>bbb</td></tr><tr><td>cc</td><td>d</td></tr></table>");
     REQUIRE(doc[0].columns);
-    CHECK(*doc[0].columns == std::vector<std::string>{"cc", "bbb"});
+    CHECK(*doc[0].columns == std::vector<Column>{{"cc"}, {"bbb"}});
 }
 
 TEST_CASE("an image is a span over its words: its address and the size asked for") {
@@ -366,11 +366,40 @@ TEST_CASE("align=\"center\": what is in the element, Markdown included, until it
                         "<p align=\"center\">h\n<p>i");
     std::string centred;
     for (std::size_t i = 0; i < doc.size(); ++i)
-        if (doc[i].centred) centred += doc[i].text;
+        if (doc[i].align == Align::centre) centred += doc[i].text;
     CHECK(centred == "TabDeh");
 }
 
 TEST_CASE("a generator's comment hides the code fences it holds") {
     CHECK(shown(markdown("<!--[[[cog\nrun(\"\"\"\nx\n\"\"\")\n\n```\ny\n```\n]]]-->\n```python\nx\n```\nType: <class 'a.B'>\n<!--[[[end]]]-->\n\nafter")) ==
           "code:x|Type: <class 'a.B'>|after");
+}
+
+TEST_CASE("the sides of a table's columns and cells, and of a paragraph") {
+    const auto doc = markdown("| a | b | c |\n|:--|:-:|--:|\n| 1 | 2 | 3 |");
+    CHECK(doc[0].info == "lcr");
+    CHECK(doc[1].info == "lcr");
+    CHECK(to_markdown(doc).contains("| --- | :---: | ---: |"));
+    CHECK(markdown("| a | b |\n|---|---|")[0].info.empty());
+    const auto html = markdown("<table><tr align=\"right\"><td>a</td><td align=\"center\">b</td><td><p align=\"left\">c</p></td></tr>"
+                               "<tr><td>d</td></tr></table>\n\n<p align=\"right\">e</p>");
+    CHECK(html[0].info == "rcl");
+    CHECK(html[1].info.empty());
+    CHECK(html[2].align == Align::right);
+}
+
+TEST_CASE("an image written for light and for dark: one image, and its twin") {
+    using Addresses = std::vector<std::string>;
+    const std::string source = "<picture>\n<source media=\"(prefers-color-scheme: dark)\" srcset=\"night.png 2x, big.png\">\n"
+                               "<source type=\"image/avif\" srcset=\"new.avif\">\n<img src=\"day.png\" alt=\"p\">\n</picture>\n<img src=\"next.png\">";
+    for (const auto& doc : {markdown(source), markdown("see " + source)}) {
+        CHECK(doc.images() == Addresses{"day.png", "night.png", "next.png"});
+        CHECK(doc.dark_images() == DarkImages{{"day.png", "night.png"}});
+    }
+    const auto github = markdown("![a](d.png#gh-dark-mode-only)\n![a](l.png#gh-light-mode-only)\n![b](o.png)");
+    CHECK(shown(github) == "a b");
+    CHECK(github.images() == Addresses{"l.png#gh-light-mode-only", "d.png#gh-dark-mode-only", "o.png"});
+    Document kept{"x"};
+    kept.assign(markdown(source));
+    CHECK(kept.dark_images().size() == 1);
 }

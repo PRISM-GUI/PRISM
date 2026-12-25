@@ -9,7 +9,8 @@ namespace prism::backends {
 TTF_Font* SdlTextMeasurer::font(float size, ui::FontStyle style) const {
     if (!opened_ && TTF_WasInit() > 0) {   // never latch a failure from before TTF_Init
         fonts_.open(ui_path_.empty() ? nullptr : ui_path_.c_str(),
-                    mono_path_.empty() ? nullptr : mono_path_.c_str(), size);
+                    mono_path_.empty() ? nullptr : mono_path_.c_str(), size,
+                    symbols_path_.empty() ? nullptr : symbols_path_.c_str());
         opened_ = true;
     }
     return opened_ ? fonts_.get(style, size) : nullptr;

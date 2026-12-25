@@ -373,6 +373,8 @@ void WidgetTree::tick(TooltipState::clock::time_point now) {
     }
     auto due = [&](auto& self, WidgetNode& n) -> void {
         if (n.redraw_at && *n.redraw_at <= now) {   // its record() sets the next one
+            if (const auto part = std::exchange(n.to_reveal, std::nullopt))
+                reveal(n, DY{part->origin.y.raw()}, part->extent.h);
             n.dirty = true;
             n.redraw_at.reset();
         }
@@ -585,17 +587,19 @@ void WidgetTree::step_focus(int dir) {
 
 // Where the last layout put it: each scroll area around it moves as little as shows it.
 void WidgetTree::reveal_focused() {
-    const auto found = index_.find(focused_id_);
-    if (found == index_.end()) return;
-    const WidgetNode& widget = *found->second;
-    float y = widget.absolute_y.raw();
-    for (auto id = parent_of(focused_id_); id; id = parent_of(*id)) {
+    if (const auto found = index_.find(focused_id_); found != index_.end())
+        reveal(*found->second, DY{0}, found->second->arranged_extent.h);
+}
+
+void WidgetTree::reveal(const WidgetNode& widget, DY from, Height tall) {
+    float y = widget.absolute_y.raw() + from.raw() * widget.view_scale;
+    for (auto id = parent_of(widget.id); id; id = parent_of(*id)) {
         const auto it = index_.find(*id);
         auto* area = it == index_.end() ? nullptr : it->second->find_state<ScrollState>();
         if (!area || area->viewport_h.raw() <= 0.f) continue;
         const float scale = it->second->view_scale;
         const DY top{(y - it->second->absolute_y.raw()) / scale + area->offset_y.raw()};
-        const DY offset = reveal_row_offset(top, widget.arranged_extent.h, area->offset_y, area->viewport_h,
+        const DY offset = reveal_row_offset(top, tall, area->offset_y, area->viewport_h,
                                             max_scroll(area->content_h, area->viewport_h));
         if (offset == area->offset_y) continue;
         y -= (offset - area->offset_y).raw() * scale;
@@ -943,6 +947,7 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
         if (node.layout_kind == LayoutKind::Canvas) {
             wn.canvas_min_width = node.canvas_min_width;
             wn.canvas_min_height = node.canvas_min_height;
+            wn.canvas_text_height = node.canvas_text_height;
         }
     } else {
         wn.is_container = true;

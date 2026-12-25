@@ -203,6 +203,11 @@ struct Theme {
     // Where copy/cut puts text; same ownership rules as measurer. Null = copy does nothing.
     const Clipboard* clipboard = nullptr;
     const UrlOpener* url_opener = nullptr;   // links open through it; null: they only count clicks
+
+    [[nodiscard]] bool is_dark() const {   // light text on a dark surface
+        const auto light = [](Color c) { return int{c.r} + c.g + c.b; };
+        return light(surface) < light(text);
+    }
 };
 
 // The colour a text of `tone` is drawn in.

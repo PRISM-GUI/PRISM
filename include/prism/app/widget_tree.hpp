@@ -404,6 +404,8 @@ public:
 
     void step_focus(int dir);   // the widget it goes to is scrolled into sight
     void reveal_focused();
+    // Each scroll area around `widget` moves as little as shows this part of it.
+    void reveal(const WidgetNode& widget, DY from, Height tall);
     // The model asks for widget `id`'s focus (ui::focus_text); a one-line field's text is selected.
     void focus_asked(WidgetId id);
 
@@ -508,6 +510,12 @@ public:
     [[nodiscard]] bool focused_keeps(const KeyPress& kp) const {
         auto it = index_.find(focused_id_);
         return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
+    }
+
+    // Whether the focused widget took this key, text or paste before anybody else saw it.
+    [[nodiscard]] bool taken_first(const InputEvent& ev) const {
+        auto it = index_.find(focused_id_);
+        return popup_owner() == 0 && it != index_.end() && it->second->first_refusal && it->second->first_refusal(ev);
     }
 
     // Whether this key, with Alt, types a character in the focused text: AltGr+E, or Option+F on a Mac.

@@ -150,6 +150,7 @@ app::model_app(backend, window, model);
 | `renderer` | `Renderer::Sdl` | `Sdl` or `WebGpu`. A window that cannot get a WebGPU surface falls back to `Sdl`, with a warning. |
 | `font_path` | bundled Noto Sans | The UI font file. |
 | `mono_font_path` | bundled JetBrains Mono | The font for code and text areas. |
+| `symbols_font_path` | bundled JetBrains Mono | What the two fonts above lack is drawn with this one: PRISM's icons are in it. |
 | `target_fps` | `0` | 0 follows the display's refresh rate. A number caps the frames per second. |
 | `frame_pacing` | `true` | Present on frame boundaries, not after every batch of events. |
 

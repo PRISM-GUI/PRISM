@@ -115,6 +115,7 @@ prism_lib_sources = [
   'ui/node_family.cpp',
   'ui/cell_graph.cpp',
   'ui/side_bar.cpp',
+  'ui/shortcut.cpp',
   'ui/text_input_hooks.cpp',
   'widgets/plot.cpp',
   'widgets/plot_render.cpp',

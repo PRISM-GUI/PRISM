@@ -122,6 +122,7 @@ private:
 
     std::string ui_font_path() const;
     std::string mono_font_path() const;
+    std::string symbols_font_path() const;
 };
 
 } // namespace prism::backends

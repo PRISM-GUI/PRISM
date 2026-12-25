@@ -185,6 +185,25 @@ void ViewBuilder::add_spacer(float size) {
     current_parent().children.push_back(std::move(s));
 }
 
+void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&, const std::string&)> build) {
+    const auto now = [&keys] { return std::vector<std::string>(keys.begin(), keys.end()); };
+    for (const auto& key : keys) probe_placed([&](ViewBuilder& p) { build(p, key); });
+    auto built = std::make_shared<std::vector<std::string>>();
+    Node c;
+    c.id = tree_.next_id_++;
+    c.is_leaf = false;
+    c.layout_kind = LayoutKind::Column;
+    c.dependencies = view_builder_detail::list_changes(keys);
+    c.content_stale = [now, built] { return *built != now(); };
+    c.build_content = [&tree = tree_, now, built, build, owner = std::to_string(c.id)](Node& target) {
+        *built = now();
+        ViewBuilder vb{tree, target};
+        for (const auto& key : *built)
+            vb.keep_as("each " + owner + " " + key, [&] { vb.vstack([&] { build(vb, key); }); });
+    };
+    current_parent().children.push_back(std::move(c));
+}
+
 void ViewBuilder::probe_placed(const std::function<void(ViewBuilder&)>& build) {
     Node scratch;
     ViewBuilder probe{tree_, scratch};
@@ -514,7 +533,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const bool several = editor->selections().size() > 1 && k.key == keys::escape;
             const bool selected = editor->options().page && !editor->selection().empty();
             const bool of_page = editor->options().page && !in_box && mods::shortcut(k.mods) && (k.key == keys::a || (selected && k.key == keys::c));
-            return editor->completing() || several || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
+            const bool hinted = editor->has_call_hint() && k.key == keys::escape;
+            return editor->completing() || several || hinted || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
@@ -538,6 +558,9 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
                 render::DrawList list;
                 editor->draw_completions(list, theme);
                 append_placed(node, std::move(list), editor->completion_rect().origin);
+                render::DrawList hint;
+                editor->draw_call_hint(hint, node.canvas_bounds.extent, theme);
+                append_placed(node, std::move(hint), editor->call_hint_rect().origin);
             } else {
                 editor->close_completion();
             }
@@ -547,10 +570,19 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             highlight_in_idle_time(node, editor->view);
             if (auto wake = editor->hover_wake())
                 node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, *wake) : *wake;
-            if (editor->take_view_moved()) node.redraw_at = std::chrono::steady_clock::now();
+            const bool grew = editor->view.whole_height_changed();
+            if (grew) mark_relayout(node);
+            if (node.canvas_text_height && node.visual_state.focused && !grew)
+                if (const auto caret = editor->caret_to_reveal()) node.to_reveal = caret;
+            if (editor->take_view_moved() || grew || node.to_reveal) node.redraw_at = std::chrono::steady_clock::now();
         };
         wn.record(wn);
-        wn.wire = [editor](WidgetNode& node) {
+        wn.wire = [editor, page](WidgetNode& node) {
+            if (!page) node.first_refusal = [editor, &node](const InputEvent& ev) {
+                const bool taken = editor->taken_by_application(ev);
+                node.dirty = node.dirty || taken;
+                return taken;
+            };
             node.connections.push_back(node.on_input.connect([editor, &node](const InputEvent& ev) {
                 const Theme* theme = node.theme;
                 if (editor->handle(on_popups(ev, node, *editor), theme ? theme->clipboard : nullptr, theme ? theme->url_opener : nullptr))

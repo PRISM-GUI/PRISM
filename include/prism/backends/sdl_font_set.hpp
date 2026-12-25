@@ -29,8 +29,9 @@ public:
     SdlFontSet(const SdlFontSet&) = delete;
     SdlFontSet& operator=(const SdlFontSet&) = delete;
 
-    // Opens whatever it can; returns false only if neither font opened. Needs TTF_Init().
-    bool open(const char* ui_path, const char* mono_path, float size);
+    // Opens whatever it can; returns false only if neither font opened. Needs TTF_Init(). `symbols_path`: a last
+    // fallback, for what an application's own fonts lack: the bundled mono font, which has the icons.
+    bool open(const char* ui_path, const char* mono_path, float size, const char* symbols_path = nullptr);
     // Safe after TTF_Quit() (then the fonts are leaked, not closed: closing would crash).
     void close();
 
@@ -49,6 +50,7 @@ public:
 
 private:
     void open_script_fallbacks(const char* beside, float size);
+    void add_fallback(const char* path, float size);
     TTF_Font* open_extra(const char* path, float size);   // a fallback-only font, kept in extra_
     TTF_Font* styled(render::FontStyle style);
     int baseline_shift(TTF_Font* primary, std::string_view run) const;
@@ -59,7 +61,7 @@ private:
     TTF_Font* mono_ = nullptr;
     std::vector<TTF_Font*> extra_;   // fallbacks only: a copy of the UI font, the script fonts
     TTF_Font* ui_copy_ = nullptr;      // in extra_: the UI font again, without fallbacks of its own
-    std::vector<TTF_Font*> scripts_;   // in extra_: Hebrew, Arabic
+    std::vector<TTF_Font*> scripts_;   // in extra_: Hebrew, Arabic, then the symbols
     std::array<TTF_Font*, 16> styled_{};   // in extra_: bold and italic faces, by FontStyle::key()
     std::string ui_path_, mono_path_;
     float size_ = 0.f;

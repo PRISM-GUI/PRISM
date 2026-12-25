@@ -1712,6 +1712,18 @@ TEST_CASE("a tab behind another has the dot, the one shown has none; showing it 
     CHECK(l.news == std::vector<std::string>{"b"});
 }
 
+TEST_CASE("the tab of a panel with news says what is new, until it is shown") {
+    DockLayout l{dock_group({"a", "b"})};
+    l.news = {"b"};
+    l.news_says = {{"b", "Two tests failed"}, {"a", "seen already"}};
+    auto fit = fitted(l, {"a", "b"});
+    forget_seen(fit);
+    CHECK(app::dock_builder::group_tabs(fit, 0, {"a", "b"}).says == std::vector<std::string>{"", "Two tests failed"});
+    fit = show_docked(fit, "b");
+    forget_seen(fit);
+    CHECK(fit.news_says.empty());
+}
+
 TEST_CASE("a closed auto-hidden panel keeps no focus, and Tab skips it") {
     Edges model;
     model.layout.set(auto_hide_panel(model.layout.get(), "search"));

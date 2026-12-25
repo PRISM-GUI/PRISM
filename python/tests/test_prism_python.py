@@ -3874,6 +3874,24 @@ def test_bundled_fonts_are_found_next_to_the_package(tmp_path):
     )
 
 
+def test_an_applications_fonts_come_first_and_the_bundled_one_still_draws_the_icons(tmp_path, monkeypatch):
+    monkeypatch.setattr(prism, "_bundled_fonts", lambda: ("ui.ttf", "icons.ttf"))
+    given = []
+    monkeypatch.setattr(prism, "_run", lambda _model, _title, *fonts: given.append(fonts))
+    own = tmp_path / "own.ttf"
+    own.write_bytes(b"")
+
+    class M(prism.Model):
+        x = prism.field(0)
+
+    prism.run(M())
+    prism.run(M(), mono_font=own)
+    prism.run(M(), ui_font=str(own))
+    assert given == [("ui.ttf", "icons.ttf", "icons.ttf"), ("ui.ttf", str(own), "icons.ttf"), (str(own), "icons.ttf", "icons.ttf")]
+    with pytest.raises(FileNotFoundError, match="gone.ttf"):
+        prism.run(M(), mono_font=tmp_path / "gone.ttf")
+
+
 def test_missing_bundled_fonts_leave_lookup_to_the_backend(tmp_path):
     assert prism._bundled_fonts(tmp_path) == ("", "")
 
@@ -5284,6 +5302,8 @@ def test_news_of_a_panel_stay_until_it_is_shown():
     for name in ("files", "log", "editor", "log"):
         ide.layout.add_news(name)
     assert ide.layout.news == ["files", "log"]  # the editor is shown
+    ide.layout.add_news("log", says="Two tests failed")
+    assert ide.layout.news_says == {"log": "Two tests failed"}
     ide.layout.auto_open = "files"
     ide.layout.auto_open = ""
     assert ide.layout.news == ["log"]

@@ -31,8 +31,8 @@ constexpr std::array styled{
     StyledTag{"u", Style::underline}, StyledTag{"ins", Style::underline}, StyledTag{"a", Style::link},
 };
 // Known, and nothing to show for them but what they hold.
-constexpr std::array<std::string_view, 16> plain{"span", "font", "sub", "sup", "small", "big", "mark", "q", "abbr", "time",
-                                                 "picture", "source", "input", "wbr", "bdo", "ruby"};
+constexpr std::array<std::string_view, 14> plain{"span", "font", "sub", "sup", "small", "big", "mark", "q", "abbr", "time",
+                                                 "input", "wbr", "bdo", "ruby"};
 constexpr std::array<std::string_view, 21> blocks_of_text{
     "p", "div", "center", "section", "article", "header", "footer", "main", "nav", "aside", "figure", "figcaption",
     "details", "summary", "dl", "dt", "dd", "address", "hgroup", "body", "html"};
@@ -112,7 +112,7 @@ std::vector<Block> split(const Block& b) {
     for (const Range r : ranges)
         out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
                        .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line, .inside = b.inside,
-                       .loose = b.loose, .centred = b.centred});
+                       .loose = b.loose, .align = b.align});
     for (const Span& s : b.spans)
         for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
             out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
@@ -133,13 +133,23 @@ void add_words(Block& b, std::string_view s) {
 float length(std::string_view s) { return s.ends_with('%') ? 0.f : std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 10000.f); }
 float share(std::string_view s) { return s.ends_with('%') ? std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 100.f) / 100.f : 0.f; }
 
+std::optional<Align> align_of(std::string_view said) {
+    if (said == "center") return Align::centre;
+    if (said == "right") return Align::right;
+    return said == "left" ? std::optional{Align::left} : std::nullopt;
+}
+
+char letter_of(Align a) { return a == Align::centre ? 'c' : a == Align::right ? 'r' : 'l'; }
+
 // The tags that stand within a line. False for another.
 bool styled_or_plain(const Token& t, Block& b, Styles& styles) {
     const bool opens = t.kind == Token::Kind::open;
     if (t.name == "br") {
         b.text += '\n';
     } else if (t.name == "img") {
-        image(b, without_entities(t.alt), without_entities(t.src), {length(t.width), length(t.height), share(t.width)});
+        styles.images.add(b, without_entities(t.alt), without_entities(t.src), {length(t.width), length(t.height), share(t.width)});
+    } else if (t.name == "picture" || t.name == "source") {
+        styles.images.source(t);
     } else if (style_of(t.name)) {
         if (opens) styles.open(t.name, b, without_entities(t.href));
         else styles.close(t.name, b);
@@ -169,6 +179,42 @@ void image(Block& b, std::string words, std::string address, ImageSize size) {
     if (address.empty() || address.size() > longest_address) return mark(b, from, Style::emphasis);
     mark(b, from, Style::image, std::move(address));
     if (b.text.size() > from) b.spans.back().size = size;
+}
+
+void Twins::source(const Token& t) {
+    if (t.name == "picture") {
+        dark_.clear();
+        light_.clear();
+        return;
+    }
+    constexpr std::string_view asks = "prefers-color-scheme:";
+    const std::size_t at = t.media.find(asks);
+    if (at == std::string::npos) return;   // one for a format or a width: <img> is as good
+    std::string_view theme = std::string_view(t.media).substr(at + asks.size());
+    theme.remove_prefix(std::min(theme.find_first_not_of(' '), theme.size()));
+    (theme.starts_with("dark") ? dark_ : light_) = without_entities(t.srcset.substr(0, t.srcset.find_first_of(" ,")));
+}
+
+void Twins::add(Block& b, std::string words, std::string address, ImageSize size) {
+    if (joined(b, address)) return;
+    if (!light_.empty()) address = std::exchange(light_, {});
+    if (!dark_.empty() && !address.empty() && dark_.size() <= longest_address) found[address] = std::exchange(dark_, {});
+    image(b, std::move(words), std::move(address), size);
+}
+
+// Whether the image just before was the other of two, for a dark and a light theme: it then has both.
+bool Twins::joined(Block& b, const std::string& address) {
+    constexpr std::string_view for_dark = "#gh-dark-mode-only", for_light = "#gh-light-mode-only";
+    const bool dark = address.ends_with(for_dark);
+    if ((!dark && !address.ends_with(for_light)) || address.size() > longest_address || b.spans.empty()) return false;
+    Span& before = b.spans.back();
+    if (before.style != Style::image || !before.target.ends_with(dark ? for_light : for_dark)) return false;
+    if (b.text.find_first_not_of(" \n", before.end) != std::string::npos) return false;
+    const std::string other = before.target;
+    b.text.resize(before.end);   // nothing shows between two images that are one
+    if (!dark) before.target = address;
+    found[dark ? other : address] = dark ? address : other;
+    return true;
 }
 
 Block part(const Block& b, std::size_t from, std::size_t to) {
@@ -294,8 +340,9 @@ void Page::insert(std::size_t at, Block b) {
 void Page::align(const Token& t, bool opens) {
     if (opens && t.name == "p") align({.kind = Token::Kind::close, .text = {}, .name = "p"}, false);   // it ends the one before
     if (opens) {
-        const bool around = !aligned_.empty() && aligned_.back().centred;
-        const bool here = t.name == "center" || (t.align.empty() ? around : t.align == "center");
+        const Align around = aligned_.empty() ? Align::left : aligned_.back().to;
+        const Align here = t.name == "center" ? Align::centre : align_of(t.align).value_or(around);
+        if (in_row_ && !line_.info.empty() && (t.name == "center" || !t.align.empty())) line_.info.back() = letter_of(here);
         if (aligned_.size() < deepest) aligned_.push_back({t.name, here});
         return;
     }
@@ -320,12 +367,16 @@ void Page::table_tag(const Token& t, bool opens) {
         if (!opens || !in_row_) return;
         trim_end(line_);
         if (cells_++ > 0) line_.text += '\t';
+        line_.info += letter_of(align_of(t.align).value_or(row_align_));
         if (t.name == "th") ++header_cells_;
         return;
     }
     end_row();
     end_line();
-    if (t.name == "tr" && opens) in_row_ = true;
+    if (t.name == "tr" && opens) {
+        in_row_ = true;
+        row_align_ = align_of(t.align).value_or(Align::left);
+    }
 }
 
 void Page::end_row() {
@@ -334,6 +385,7 @@ void Page::end_row() {
     styles_.end(line_);
     trim_end(line_);
     line_.kind = BlockKind::table_row;
+    if (line_.info.find_first_not_of('l') == std::string::npos) line_.info.clear();
     line_.level = cells_ > 0 && header_cells_ == cells_ ? 1 : 0;
     if (line_.text.find_first_not_of(" \t\n") != std::string::npos) add(std::exchange(line_, {}));
     line_ = {};
@@ -388,7 +440,7 @@ void Page::paragraph(Block b) {
 
 void Page::add(Block b) {
     if (!in_row_) end_line();
-    if (b.kind == BlockKind::paragraph || b.kind == BlockKind::heading) b.centred = !aligned_.empty() && aligned_.back().centred;
+    if (b.kind == BlockKind::paragraph || b.kind == BlockKind::heading) b.align = aligned_.empty() ? Align::left : aligned_.back().to;
     if (b.kind == BlockKind::table_row) std::ranges::replace(b.text, '\n', ' ');
     if (!b.text.contains('\n')) return out_.push_back(std::move(b));
     std::ranges::move(split(b), std::back_inserter(out_));
@@ -413,6 +465,7 @@ Document Page::document() && {
     space_groups(out_);
     Document made{std::move(out_)};
     made.set_sections(std::move(sections_));
+    made.set_dark_images(std::move(images.found));
     return made;
 }
 

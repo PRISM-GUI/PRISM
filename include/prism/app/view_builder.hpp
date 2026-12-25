@@ -464,7 +464,13 @@ public:
             return std::move(*this);
         }
         TextHandle&& rows(int n) && {
-            node_ref.canvas_min_height = static_cast<float>(n) * text_line_estimate + 2.f * text_padding;
+            node_ref.canvas_text_height = [view = view, n](const Theme& t) { return view->height_of_rows(n, t); };
+            return std::move(*this);
+        }
+        // As tall as its text, whatever is typed: one of several in a scroll area, which follows the caret.
+        TextHandle&& grows() && {
+            view->show_minimap(false);
+            node_ref.canvas_text_height = [view = view](const Theme&) { return view->ask_whole_height(); };
             return std::move(*this);
         }
         TextHandle&& tooltip(std::string text) && { node_ref.tooltip = std::move(text); return std::move(*this); }
@@ -513,9 +519,6 @@ public:
         TextHandle&& complete(std::vector<std::string> words) && {
             return std::move(*this).complete(text::from_list(std::move(words)));
         }
-        // The default text's line height (1.4 x 14 pt) and padding, before any font is measured.
-        static constexpr float text_line_estimate = 1.4f * 14.f;
-        static constexpr float text_padding = 8.f;
     };
 
     // Returned by widget(): settings for the leaf just placed. Use it in the same statement --
@@ -629,6 +632,10 @@ public:
         fn();
         for (auto i = first; i < parent.children.size(); ++i) parent.children[i].keep_key = key;
     }
+
+    // A part for each of `keys`, one above another in their order: build(vb, key) places it. As the list changes, a
+    // part whose key stays keeps its widgets, their state and the focus. No key twice.
+    void each(List<std::string>& keys, std::function<void(ViewBuilder&, const std::string&)> build);
 
     // Gives the widgets `fn` places (at this level) the drag role `role`: what LeafHandle's
     // drag_source / drop_target set, spelled out, for bindings that build it themselves.
@@ -1391,14 +1398,16 @@ private:
             auto bar_build = bar.build_widget;
             auto names_ptr = state->tab_names;
             auto tips_ptr = state->tab_tooltips;
-            bar.build_widget = [bar_build, names_ptr, tips_ptr, closable = std::move(drag.closable),
+            bar.build_widget = [bar_build, names_ptr, tips_ptr, &field, closable = std::move(drag.closable),
                                 close = std::move(drag.close), detach = std::move(drag.detach),
                                 auto_hide = std::move(drag.auto_hide), menu_tab = std::move(drag.menu_tab)](WidgetNode& wn) {
                 wn.tab_names = names_ptr;
                 wn.tab_tooltips = tips_ptr;
-                wn.tooltip_at = [tips_ptr](const WidgetNode& n, core::Point p) {
-                    if (!tips_ptr) return std::string{};
+                wn.tooltip_at = [tips_ptr, &field](const WidgetNode& n, core::Point p) {
                     auto i = tabs_detail::tab_at(n, p.x);
+                    if constexpr (requires { field.get().says; })
+                        if (i && *i < field.get().says.size() && !field.get().says[*i].empty()) return field.get().says[*i];
+                    if (!tips_ptr) return std::string{};
                     return i && *i < tips_ptr->size() ? (*tips_ptr)[*i] : std::string{};
                 };
                 if (detach) wn.get_or_create<TabBarEditState>().detach = detach;

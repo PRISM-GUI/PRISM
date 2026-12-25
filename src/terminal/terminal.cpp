@@ -209,7 +209,7 @@ void draw_text(const Pen& pen, const Run& run, int row) {
     if (run.look.strike) rule(0.55f);
 }
 
-// simplify: it does not blink, and a block lets its character show through rather than inverting it.
+// simplify: a block lets its character show through rather than inverting it.
 void draw_cursor(render::DrawList& dl, const Cursor& cursor, const Grid& grid, Color color, bool focused) {
     const Rect cell = grid.cells(cursor.row, cursor.column, 1);
     const float thin = std::max(1.f, std::round(grid.cell_width / 5.f));
@@ -221,6 +221,25 @@ void draw_cursor(render::DrawList& dl, const Cursor& cursor, const Grid& grid, C
         default: color.a = 130; return dl.filled_rect(cell, color);
     }
 }
+
+constexpr auto blink_half = std::chrono::milliseconds(600);
+constexpr int blink_halves = 40;   // then it stays: a window nobody types in is left asleep
+
+// Counted from when the cursor last moved, so that it shows while typing.
+struct Blink {
+    std::optional<Cursor> cursor;   // none: no blinking one, or the keys go elsewhere
+    std::chrono::steady_clock::time_point since{};
+
+    // Whether it is in a half that shows it, and when that half ends.
+    std::pair<bool, std::optional<std::chrono::steady_clock::time_point>> now(const std::optional<Cursor>& shown) {
+        const auto time = std::chrono::steady_clock::now();
+        if (shown != cursor) since = time;
+        cursor = shown;
+        const auto half = (time - since) / blink_half;
+        if (!cursor || half >= blink_halves) return {true, std::nullopt};
+        return {half % 2 == 0, since + (half + 1) * blink_half};
+    }
+};
 
 } // namespace
 
@@ -247,6 +266,7 @@ struct Terminal::Shown {
     Colors colors;
     std::uint64_t scrolled_to = 0;   // the row the scroll state was last set to
     bool selecting = false;
+    Blink blink;
     std::optional<FindBox> find;     // while the find bar is open
     ui::TextEdit last_query;         // what it had when it was closed
     bool bar_pressed = false;        // the button went down on it, so its release is no click below
@@ -478,7 +498,10 @@ struct Terminal::Shown {
             for (const auto& run : rows[row]) draw_text(pen, run, y);
         }
         const bool has_keys = node.visual_state.focused && !(find && find->typing);
-        if (emulator.cursor()) draw_cursor(node.draws, *emulator.cursor(), grid, theme.cursor, has_keys);
+        const auto& cursor = emulator.cursor();
+        const auto [lit, until] = blink.now(cursor && cursor->blinking && has_keys ? cursor : std::nullopt);
+        node.redraw_at = until;
+        if (cursor && lit) draw_cursor(node.draws, *cursor, grid, theme.cursor, has_keys);
         if (find) find->draw(node.draws, extent, emulator.found(), theme);
         if (scroll.content_h.raw() > scroll.viewport_h.raw())
             node.inner_scroll = ui::WidgetNode::InnerScroll{{Point{X{grid.padding}, Y{grid.padding}},
@@ -687,6 +710,7 @@ void Terminal::paste(std::string_view text) {
     shown_->type(shown_->emulator.paste_bytes(text));
     shown_->changed.emit();
 }
+void Terminal::set_app_keys(std::vector<input::KeyPress> keys) { shown_->options.app_keys = std::move(keys); }
 void Terminal::focus() { shown_->focus_asked.emit(); }
 void Terminal::open_find() {
     shown_->open_find();

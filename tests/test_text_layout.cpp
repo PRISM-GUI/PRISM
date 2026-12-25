@@ -173,10 +173,10 @@ TEST_CASE("a table's columns are as wide as their widest cell when they fit, and
                             {.text = "x\ty", .kind = BlockKind::table_row}};
     size_tables(rows);
     REQUIRE(rows[0].columns);
-    CHECK(*rows[0].columns == std::vector<std::string>{"id", "aaaa bbbb cccc dddd eeee"});
+    CHECK(*rows[0].columns == std::vector<Column>{{"id"}, {"aaaa bbbb cccc dddd eeee"}});
     CHECK(rows[1].columns == rows[0].columns);
     CHECK_FALSE(rows[2].columns);
-    CHECK(*rows[3].columns == std::vector<std::string>{"x", "y"});   // another table
+    CHECK(*rows[3].columns == std::vector<Column>{{"x"}, {"y"}});   // another table
 
     const auto wide = layout_block(rows[1], {}, prose(1000));
     CHECK(wide.lines.size() == 2);   // one a cell
@@ -273,7 +273,7 @@ TEST_CASE("pictures wrap whole, and a mark within the words does not cut one") {
 }
 
 TEST_CASE("a centred block's lines each stand in the middle") {
-    Block b{.text = "aaaa bb", .centred = true};
+    Block b{.text = "aaaa bb", .align = Align::centre};
     const auto out = layout_block(b, {}, prose(60));
     REQUIRE(out.lines.size() == 2);
     CHECK(out.lines[0].runs[0].x == 10.f);
@@ -290,4 +290,59 @@ TEST_CASE("a page's first and second level headings stand on a line, and what fo
     CHECK_FALSE(heading(3).header_rule);
     CHECK(heading(3).after == 0.f);
     CHECK_FALSE(heading(1, 1).header_rule);   // in a list
+}
+
+TEST_CASE("a cell's text stands at its column's side, and a right-aligned line at the end") {
+    std::vector<Block> rows{Block{.text = "aaaa\tbbbb\tcccc", .kind = BlockKind::table_row, .level = 1, .info = "lcr"},
+                            Block{.text = "a\tb\tc", .kind = BlockKind::table_row, .info = "lcr"}};
+    size_tables(rows);
+    const auto out = layout_block(rows[1], {}, prose(1000));
+    REQUIRE(out.lines.size() == 3);
+    const auto room = [&](std::size_t c) { return out.columns[c + 1] - out.columns[c] - 14.f; };
+    CHECK(out.lines[0].x == 0.f);
+    CHECK(out.lines[1].x == doctest::Approx(out.columns[1] + (room(1) - 10.f) / 2.f));
+    CHECK(out.lines[2].x > out.columns[2] + 20.f);
+    CHECK(layout_block(Block{.text = "aaaa", .align = Align::right}, {}, prose(100)).lines[0].x == 60.f);
+}
+
+TEST_CASE("a column is as wide as its cells' pictures side by side, once they are there") {
+    const Pictures pictures{{"a.png", Picture{blank(200, 40)}}};
+    std::vector<Block> rows{with_image("", "p", ""), Block{.text = "x\ty", .kind = BlockKind::table_row}};
+    rows[0].kind = BlockKind::table_row;
+    rows[0].text += "\ty";
+    size_tables(rows);
+    LayoutStyle st = prose(1000);
+    CHECK(layout_block(rows[1], {}, st).columns[1] < 100.f);
+    st.pictures = &pictures;
+    CHECK(layout_block(rows[1], {}, st).columns[1] >= 200.f);
+    CHECK(layout_block(rows[0], {}, st).lines[0].runs[0].width == doctest::Approx(200.f));
+}
+
+TEST_CASE("an image with a twin for dark themes shows the theme's, the other one until it is there") {
+    const DarkImages twins{{"a.png", "night.png"}};
+    Pictures pictures{{"a.png", {blank(80, 40), 1.f}}};
+    const Block b = with_image("", "x", "");
+    const ui::Theme light = ui::light_theme();
+    LayoutStyle st = prose(500);
+    st.pictures = &pictures;
+    st.dark_images = &twins;
+    const auto width = [&] { return layout_block(b, {}, st).lines[0].runs[0].width; };
+    CHECK(width() == 80.f);
+    pictures["night.png"] = {blank(30, 40), 1.f};
+    CHECK(width() == 30.f);
+    st.theme = &light;
+    CHECK(width() == 80.f);
+}
+
+TEST_CASE("text on a terminal's background colour can be read, whatever its own colour") {
+    for (const ui::Theme& th : {ui::dark_theme(), ui::light_theme()})
+        for (int k = 0; k < 16; ++k) {
+            const auto on = static_cast<Style>(static_cast<int>(Style::on_ansi_black) + k);
+            LayoutStyle st = prose(500);
+            st.theme = &th;
+            const Look look = layout_block(Block{.text = "x", .spans = {{0, 1, on}}}, {}, st).lines[0].runs[0].look;
+            REQUIRE(look.background);
+            const auto light = [](render::Color c) { return (299 * c.r + 587 * c.g + 114 * c.b) / 1000; };
+            CHECK(std::abs(light(look.color) - light(*look.background)) >= 90);
+        }
 }

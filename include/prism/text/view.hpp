@@ -128,6 +128,9 @@ public:
     [[nodiscard]] bool in_gutter(core::Point p) const { return gutter_ > 0.f && p.x.raw() < options_.padding + gutter_; }
     [[nodiscard]] bool below_text(core::Point p) const { return p.y.raw() - options_.padding + scroll.raw() >= content_h.raw(); }
     [[nodiscard]] core::Rect caret_rect(Position p);
+    // For a view as tall as its text: the height to give it, and whether it is another one since asked.
+    float ask_whole_height();
+    [[nodiscard]] bool whole_height_changed() const;
     // The header word under p, when p is on a phantom header row (Document::set_phantom_lines).
     [[nodiscard]] std::optional<PhantomHit> phantom_at(core::Point p);
     // Whether the character at p is in a comment or a string, as the language colours them.
@@ -149,8 +152,11 @@ public:
     [[nodiscard]] bool glowing() const { return glow_.has_value(); }   // draw again soon: the light fades
     // The scroll as a line: the block at the view's top and how far into it (12.5: halfway down
     // block 12), and back. What a preview following an editor goes by (preview_line).
+    [[nodiscard]] float height_of_rows(int n, const ui::Theme& theme) const;   // of n lines, nothing left to scroll
     [[nodiscard]] double line_at_top();
     void scroll_to_line(double line);
+    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const;   // those wholly in sight: the first, how many
+    void place_line(std::size_t block, LinePlace place);
 
     [[nodiscard]] Document& document() { return doc_; }
     [[nodiscard]] const ViewOptions& options() const { return options_; }
@@ -238,12 +244,14 @@ private:
     };
     std::optional<Quoted> quoted_;   // the last block in_comment_or_string looked at
     void centre(Position p);
+    void draw_caret(render::DrawList& dl, core::Rect at, Position p, const ui::Theme& theme);
     void age_glow();
     // follow_tail: the bottom was in sight at the last draw (drawn_scroll_), or an append wants it.
     // Unmoved since, the next draw measures the last screenful and pins it to the bottom: wrapped
     // blocks are taller than their estimates, and a resize re-estimates them all.
     bool at_bottom_ = false;
     bool pin_ = false;
+    std::optional<float> asked_height_;   // ask_whole_height's last
     float drawn_scroll_ = -1.f;
     std::uint64_t layouts_made_ = 0;
     core::Connection follow_;
@@ -284,9 +292,10 @@ private:
     // How line i is coloured and the state it starts in; no highlighter for what is no code.
     std::pair<const Highlighter*, Highlighter::State> coloured_by(std::size_t i);
     float text_left(const BlockLayout& l) const {
-        return options_.padding + gutter_ + l.indent - (options_.wrap ? 0.f : scroll_x.raw());
+        return options_.padding + gutter_ + l.indent - (style_.wrap ? 0.f : scroll_x.raw());
     }
     void clamp_sideways();
+    void keep_first_line(std::size_t block, float above);
     void draw_minimap(render::DrawList& dl, const ui::Theme& theme);
     // In content coordinates: where block i's phantom rows begin (its text follows them); block_top
     // of the block count is where the phantom rows after the last block begin.
@@ -300,7 +309,7 @@ private:
     void draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const;
     void draw_changed_words(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme,
                             float dx) const;
-    float phantom_left() const { return options_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text
+    float phantom_left() const { return style_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text
     static constexpr float phantom_header_scale = 0.85f;   // header words: smaller than the text, so they read as a label
     float phantom_small() const { return phantom_header_scale * style_.size; }
     std::vector<float> header_starts(const PhantomLine& header) const;   // each word's left, in the row

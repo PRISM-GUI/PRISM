@@ -70,9 +70,10 @@ void inlines(cmark_node* n, Block& b, html::Styles& styles, std::size_t depth = 
         case CMARK_NODE_LINK: within(c, from, Style::link, cmark_node_get_url(c)); break;
         case CMARK_NODE_IMAGE: {
             Block alt;
-            html::Styles none;
+            html::Twins unused;
+            html::Styles none{unused};
             words_below(c, alt, none);
-            html::image(b, std::move(alt.text), cmark_node_get_url(c));
+            styles.images.add(b, std::move(alt.text), cmark_node_get_url(c));
             break;
         }
         default:
@@ -104,6 +105,14 @@ std::pair<std::size_t, std::string> alert(std::string_view text) {
             && std::ranges::equal(text.substr(2, name.size()), name, same))
             return {name.size() + 3, std::string{name}};
     return {0, {}};
+}
+
+// The side each column of a table was written for, |:--:| or |--:|, as Block::info has them; empty: all left.
+std::string sides_of(cmark_node* table) {
+    const auto* marks = cmark_gfm_extensions_get_table_alignments(table);
+    std::string out;
+    for (int c = 0; marks && c < cmark_gfm_extensions_get_table_columns(table); ++c) out += marks[c] == 'c' || marks[c] == 'r' ? static_cast<char>(marks[c]) : 'l';
+    return out.find_first_not_of('l') == std::string::npos ? std::string{} : out;
 }
 
 struct Walker {
@@ -164,8 +173,8 @@ struct Walker {
         }
     }
 
-    static void all_inlines(cmark_node* n, Block& b) {
-        html::Styles styles;
+    void all_inlines(cmark_node* n, Block& b) {
+        html::Styles styles{page.images};
         inlines(n, b, styles);
         styles.end(b);
     }
@@ -235,9 +244,10 @@ struct Walker {
     }
 
     void table(cmark_node* n, int inside) {
+        const std::string sides = sides_of(n);
         for (cmark_node* row = cmark_node_first_child(n); row; row = cmark_node_next(row)) {
             Block b{.kind = BlockKind::table_row, .level = cmark_gfm_extensions_get_table_row_is_header(row) ? 1 : 0,
-                    .source_line = line_of(row), .inside = inside};
+                    .info = sides, .source_line = line_of(row), .inside = inside};
             for (cmark_node* cell = cmark_node_first_child(row); cell; cell = cmark_node_next(cell)) {
                 if (cell != cmark_node_first_child(row)) b.text += '\t';
                 all_inlines(cell, b);

@@ -86,6 +86,12 @@ public:
     [[nodiscard]] std::string selected_text() const;
     [[nodiscard]] std::vector<Range> selections() const override;
     void add_carets(AddCaret where) override;
+    void set_selections(const std::vector<Range>& all) override;
+    void complete(bool asked) override;   // the list for the word at the caret (asked: even for none)
+    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const override { return view.visible_lines(); }
+    void scroll_to(std::size_t block, LinePlace place) override { view.place_line(block, place); }
+    // Whether the document's key handler took it (Document::set_key_handler); before handle.
+    bool taken_by_application(const input::InputEvent& ev);
     [[nodiscard]] const EditorOptions& options() const { return options_; }
     void set_caret(Position p, bool extend = false) override;
     void jump_to(Range target) override;
@@ -93,6 +99,8 @@ public:
     // Publishes {anchor, caret} to a field whenever either moves: what a peer's presence reads.
     // Read as it is, so a backwards selection keeps its direction.
     void publish_caret(core::Field<Range>& caret);
+    // Where the caret is, once after each move: for the scroll areas around an editor taller than they are.
+    std::optional<core::Rect> caret_to_reveal();
 
     // The completions open under the caret, best first, and the one picked.
     struct Completing {
@@ -108,6 +116,10 @@ public:
     // The open list, in the view's coordinates: under the word's line, or above it when the view
     // has no room below. A click on a row takes it.
     void draw_completions(render::DrawList& dl, const ui::Theme& theme);
+    // The document's CallHint, above its line, in a view as large as `window`: it may reach above the view.
+    void draw_call_hint(render::DrawList& dl, core::Size window, const ui::Theme& theme);
+    [[nodiscard]] bool has_call_hint() const { return doc_.call_hint().has_value(); }
+    [[nodiscard]] core::Rect call_hint_rect() const { return call_hint_; }   // where it was drawn; empty when it was not
     [[nodiscard]] float completion_row_height() const { return 1.5f * options_.view.size; }
 
     // The find bar, open or not (empty: closed). No query: the selection when within one line, else
@@ -183,7 +195,6 @@ private:
     void join_cursors();                 // those that met become one
     void at_each(const std::function<void(std::size_t)>& act);
     [[nodiscard]] std::size_t cursors_in_order(std::vector<Cursor>& all);   // all of them; which is the main one
-    void set_selections(const std::vector<Range>& all);
     void add_caret_beside(int direction);
     bool pick_words();
     void add_next_match();
@@ -211,6 +222,7 @@ private:
     core::Connection hover_refresh_;        // the document's source has the hover text
     core::Connection folds_;                // a section closed over the caret
     void leave_closed_section();
+    std::optional<Position> revealed_caret_;
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
     std::size_t reported_others_ = 0;          // ... and how many others there were
     std::optional<Completing> completing_;
@@ -244,6 +256,8 @@ private:
         HoverCard(const HoverFormat& format, std::string_view text);
     };
     std::unique_ptr<HoverCard> hover_card_;
+    core::Rect call_hint_{};
+    bool end_call_hint();   // whether there was one
 
     bool key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool mouse_button(const input::MouseButton& b);
@@ -295,7 +309,6 @@ private:
     void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
     View::Marks marks();
     Position word_start() const;          // where the word ending at the caret starts
-    void complete(bool asked);            // the list for the word at the caret (asked: even for none)
     bool completion_key(const input::KeyPress& k);
     void take(std::size_t item);
     bool completion_click(const input::MouseButton& b);

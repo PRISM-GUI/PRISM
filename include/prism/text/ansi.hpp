@@ -15,8 +15,8 @@ public:
     AnsiLine line(std::string_view raw);
 
     struct Look {
-        std::optional<Style> colour;
-        bool bold = false, dim = false, italic = false, underline = false;
+        std::optional<int> colour{}, background{};   // SGR numbers, 0-15
+        bool bold = false, dim = false, italic = false, underline = false, inverse = false;
         std::string link;
         bool operator==(const Look&) const = default;
     };

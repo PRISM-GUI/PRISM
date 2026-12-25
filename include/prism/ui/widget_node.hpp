@@ -132,6 +132,7 @@ struct WidgetNode {
     bool popup_rebuild = false;   // the widget asks for its open content anew (what it shows changed)
     // An animating widget's next frame (set by its record(); see WidgetTree::next_wake).
     std::optional<std::chrono::steady_clock::time_point> redraw_at;
+    std::optional<core::Rect> to_reveal;   // a part of it the scroll areas around it show, at redraw_at
     WidgetId focus_before_popup = 0;   // given back when the popup closes
     bool popup_scroll_closes = false;   // a wheel turn anywhere closes the popup and then scrolls as usual (a table's list)
     Width popup_min_width{320.f};   // the card's, narrowed to the window
@@ -147,6 +148,9 @@ struct WidgetNode {
     // While it says so, the focused widget gets every key first -- Tab and shortcuts included
     // (a table cell being edited owns the keyboard).
     std::function<bool(const KeyPress&)> keeps_keys;
+    // Offered each key, text and paste before the menus, Tab and the widget itself while it has the focus; true:
+    // taken, nobody else sees it (Document::set_key_handler).
+    std::function<bool(const InputEvent&)> first_refusal;
     // While it says so, a wheel turn over the widget is its own: neither it nor what is around it scrolls with it
     // (an editor's hover card, longer than it shows).
     std::function<bool(const MouseScroll&)> keeps_wheel;
@@ -235,6 +239,7 @@ struct WidgetNode {
     ExpandAxis expand_axis = ExpandAxis::None;
     std::optional<float> canvas_min_width;   // only meaningful when layout_kind == Canvas
     std::optional<float> canvas_min_height;  // only meaningful when layout_kind == Canvas
+    std::function<float(const Theme&)> canvas_text_height;   // see Node::canvas_text_height
     const Theme* theme = nullptr;
     bool table_input_wired = false;
     std::shared_ptr<std::vector<std::string>> tab_names;

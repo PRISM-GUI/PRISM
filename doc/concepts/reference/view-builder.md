@@ -86,6 +86,7 @@ A block placed in a toolbar or status bar lays its widgets along the bar.
 | `scroll(field, fn)` | the position lives in a `Field<ui::ScrollArea>` the app reads and sets |
 | `enabled_if(flag, fn)` | everything `fn` places is greyed out while `flag` is false; adds no container |
 | `visible_if(flag, fn)` | everything `fn` places is out of the layout while `flag` is false; adds no container |
+| `each(keys, build)` | a part for each name of a `List<std::string>`, one above another, placed by `build(vb, name)`; as the list changes, a part whose name stays keeps its widgets, their state and the focus |
 | `keep_as(key, fn)` | what `fn` places keeps its widget state when rebuilt elsewhere under the same key |
 
 ## Widgets with a call of their own

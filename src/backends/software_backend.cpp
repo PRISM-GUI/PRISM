@@ -46,6 +46,10 @@ std::string SoftwareBackend::ui_font_path() const {
                      PRISM_UI_FONT_INSTALL_PATH);
 }
 
+std::string SoftwareBackend::symbols_font_path() const {
+    return find_font(render_config_.symbols_font_path, PRISM_MONO_FONT_PATH, backend_library_dir(), PRISM_MONO_FONT_INSTALL_PATH);
+}
+
 std::string SoftwareBackend::mono_font_path() const {
     return find_font(render_config_.mono_font_path, PRISM_MONO_FONT_PATH, backend_library_dir(),
                      PRISM_MONO_FONT_INSTALL_PATH);
@@ -74,7 +78,7 @@ SoftwareBackend::SoftwareBackend(RenderConfig cfg)
     if (ui.empty() && mono.empty())   // otherwise every label silently disappears
         std::fprintf(stderr, "[prism] warning: no font found, text will not be drawn "
                              "(set RenderConfig::font_path / mono_font_path)\n");
-    measurer_ = std::make_unique<SdlTextMeasurer>(std::move(ui), std::move(mono));
+    measurer_ = std::make_unique<SdlTextMeasurer>(std::move(ui), std::move(mono), symbols_font_path());
 }
 
 SoftwareBackend::~SoftwareBackend() {
@@ -317,8 +321,9 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
 
     TTF_Init();
     {
-        auto ui = ui_font_path(), mono = mono_font_path();
-        fonts_.open(ui.empty() ? nullptr : ui.c_str(), mono.empty() ? nullptr : mono.c_str(), 16.f);
+        const auto ui = ui_font_path(), mono = mono_font_path(), symbols = symbols_font_path();
+        const auto given = [](const std::string& path) { return path.empty() ? nullptr : path.c_str(); };
+        fonts_.open(given(ui), given(mono), 16.f, given(symbols));
     }
 
     if (wants_webgpu()) wgpu_ = create_webgpu_context();

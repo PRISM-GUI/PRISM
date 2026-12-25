@@ -131,6 +131,16 @@ inline BoundTerminal& as_terminal(nb::object h, const char* what) {
     return nb::cast<BoundTerminal&>(h);
 }
 
+inline std::vector<prism::input::KeyPress> app_keys_of(const std::vector<std::string>& names) {
+    std::vector<prism::input::KeyPress> keys;
+    for (const auto& name : names) {
+        const auto parsed = prism::ui::parse_shortcut(name);
+        if (!parsed) throw nb::value_error(("app_keys: not a shortcut: \"" + name + "\"").c_str());
+        keys.push_back({parsed->key, parsed->mods});
+    }
+    return keys;
+}
+
 inline void bind_terminal(nb::module_& m) {
     using prism::term::Terminal;
     auto c = nb::class_<BoundTerminal>(m, "BoundTerminal", "A terminal: see prism.terminal().");
@@ -148,6 +158,9 @@ inline void bind_terminal(nb::module_& m) {
         .def("paste", [](BoundTerminal& t, std::string text) { t.post([s = t.owner, text] { s->term.paste(text); }); }, nb::arg("text"),
              "Send text to the program as a paste, without asking on_risky_paste.")
         .def("clear", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.clear(); }); }, "Empty the scrollback and the screen.")
+        .def("set_app_keys", [](BoundTerminal& t, const std::vector<std::string>& app_keys) {
+                 t.post([s = t.owner, keys = app_keys_of(app_keys)] { s->term.set_app_keys(keys); });
+             }, nb::arg("app_keys"), "The keys left to the app from now on, in place of those it was made with. Any thread: posted.")
         .def("focus", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.focus(); }); }, "Give it the keyboard.")
         .def("open_find", [](BoundTerminal& t) { t.post([s = t.owner] { s->term.open_find(); }); },
              "Open the find bar, as Ctrl+Shift+F does (Cmd+F on a Mac).")

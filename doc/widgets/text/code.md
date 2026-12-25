@@ -336,6 +336,37 @@ bytes.
 doc.set_changed_words([(2, 4, 7)])   # line, begin, end
 ```
 
+## What a call takes, and where a name is used
+
+Two things a language server knows and the editor shows where the caret is. `set_call_hint` puts a card above a call while its
+arguments are typed, with the one typed now in bold. `set_uses` lights the other places a name is used in; the next edit takes them away.
+
+```cpp
+doc.set_call_hint(text::CallHint{.at = {3, 9}, .text = "area(width, height)", .lit_begin = 5, .lit_end = 10});
+doc.set_uses({{{3, 4}, {3, 8}}, {{7, 0}, {7, 4}}});
+```
+
+```python
+doc.set_call_hint((3, 9), "area(width, height)", lit=(5, 10), note="The surface of a box.")
+doc.set_uses([(3, 4, 8), (7, 0, 4)])
+doc.end_call_hint()
+```
+
+Your program says when: on a bracket or a comma for the first, when the caret rests for the second. Escape takes the card away too.
+
+## Long lines
+
+A code editor does not wrap: a line longer than the window goes on to the right, and Shift with the wheel scrolls to it.
+`set_wrap` changes that while the program runs, in every view of the document. The first line in sight stays where it is:
+
+```cpp
+doc.set_wrap(true);
+```
+
+```python
+doc.set_wrap(True)
+```
+
 ## Indentation and whole lines
 
 `set_indent` says how a document is indented: what Tab types, and how far apart its tab stops are. It is
@@ -390,6 +421,37 @@ doc.selections                 # [((block, byte), (block, byte)), ...]
 ```
 
 `doc.caret()` and `doc.selection()` are those of the newest caret, which the view follows.
+
+## Keys of your own: modal editing
+
+`set_key_handler` gives your application what is pressed, typed or pasted in the document's editors, before the menus,
+Tab and the editor itself. It answers whether it took it; what it takes does nothing else. That is enough to add
+Vim's keys:
+
+```python
+def keys(kind, value):              # ("key", "Ctrl+D"), ("text", "j"), ("paste", "...")
+    if mode.value == "insert":
+        return (kind, value) == ("key", "Esc") and to_normal_mode()
+    if (kind, value) == ("text", "i"):
+        return to_insert_mode()
+    return kind == "text" and run_command(value)
+
+doc.set_key_handler(keys)           # None: the usual keys again
+doc.set_caret_shape("block")        # "bar" again when inserting, or "underline"
+```
+
+A press that types a letter comes only as its text, so an accent or an input method works. The find bar and an open
+completion list keep their own keys; Escape closes the list and still comes to you. In C++ the handler gets the
+`input::InputEvent`, and `ui::pressed_text(key_press)` names a key as above.
+
+What such keys need besides:
+
+```python
+doc.set_selections([((0, 0), (0, 4))])   # as doc.selections gives them
+first, count = doc.visible_lines         # those wholly in sight
+doc.scroll_to_line(120, "top")           # or "middle", "bottom": the caret stays
+doc.complete()                           # the completions, as after a typed letter
+```
 
 ## Folding code: sections
 

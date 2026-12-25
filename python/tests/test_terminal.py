@@ -113,3 +113,10 @@ def test_a_forgotten_terminal_ends_its_program(tmp_path):
     import gc
     gc.collect()
     assert soon((tmp_path / "gone").exists)
+
+
+def test_the_apps_keys_can_change_while_it_is_open():
+    shell = Shell()
+    shell.term.set_app_keys(["Ctrl+Shift+N"])
+    with pytest.raises(ValueError, match="app_keys"):
+        shell.term.set_app_keys(["Ctrl+Nothing"])

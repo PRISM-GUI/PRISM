@@ -232,7 +232,7 @@ Dock layouts are built from:
 |---|---|
 | `dock_group(*panels, active=0)` | Panels, by name, as tabs; `active` shown. |
 | `dock_split(*parts, vertical=False, sizes=None)` | Groups or splits side by side, or stacked if `vertical`. |
-| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.news` the panels with something not seen yet, a dot on their tab until they are shown (`.add_news(name)` adds one, unless it is shown now); `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
+| `dock_layout(default)` | The field holding the layout. `.floating` lists the panels in windows of their own; `.closed` the panels kept out of the dock (closed by the user, or hidden by the app: take one out of `.value` and list it here, and the dock leaves it out until it is no longer listed); `.auto_hidden` the panels on the side bars, as dicts `{"name", "side": "left"\|"right"\|"top"\|"bottom", "size", "mates", "beside"}` (all but the name may be left out); `.auto_open` the one shown over the dock, or `""`; `.news` the panels with something not seen yet, a dot on their tab until they are shown (`.add_news(name, says="")` adds one, unless it is shown now; `says`: what the pointer resting on the tab reads until then, kept in `.news_says`); `.places` where the floating panels' cards sit once moved, as dicts `{"name", "x", "y", "width", "height"}` (all but the name may be left out), so an app can save and restore them. |
 
 ```python
 layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"),
@@ -404,13 +404,23 @@ class Notes(prism.Model):
 | `text` | The whole text. |
 | `set_text(text, markdown=False)` | Loads new text (no undo back). |
 | `to_markdown()` | The document as Markdown. |
-| `images()` | The addresses of a Markdown document's images, each once, as written. PRISM loads none of them: read those you trust. |
+| `images()` | The addresses of a Markdown document's images, each once, as written; both of one written for light and for dark themes. PRISM loads none of them: read those you trust. |
 | `set_image(address, data=None, scale=1)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `ValueError` for a file that cannot be read. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
+| `set_wrap(on)` | Whether long lines go on in the next row, in every view of the document. Until then a code editor and a log do not. Any thread: posted. |
+| `set_uses(uses)`, `uses` | The other uses of the name under the caret: `[(line, begin, end)]`, a wash behind them until the next edit; those lit now. |
+| `set_call_hint(at, text, lit=(0, 0), note="")` | What a call takes, on a card above `at`, the place of its opening bracket. The bytes `lit` of `text`, the argument typed now, are bold. |
+| `end_call_hint()`, `call_hint` | Takes the card away (Escape does too); the text shown, or `None`. |
 | `set_indent(width, tabs=False)` | How the document is indented: what Tab types, and how far apart its tab stops are (4 spaces at first). Any thread: posted. |
 | `edit_lines(what)` | Edits the lines selected in the editor last used, as one undo step: `"indent"`, `"unindent"`, `"comment"` (on or off), `"move_up"`, `"move_down"`, `"duplicate"`, `"remove"`. Any thread: posted. |
 | `add_carets(where)` | Another caret in the editor last used: `"above"`, `"below"`, on the `"next_match"` of what is selected (first the word at the caret is), or on `"all_matches"`. Typing goes to each; Escape leaves one. Any thread: posted. |
+| `set_selections(ranges)` | Selects in the editor last used, as `selections` gives them, the main one last. Any thread: posted. |
+| `set_key_handler(handler)` | `handler(kind, value)` gets what is pressed (`"key"`, `"Ctrl+D"`), typed (`"text"`) or pasted (`"paste"`) in the document's editors before the menus and the editor; `True` takes it. A press that types comes only as text. `None` takes the handler away. Logic thread: do not block. |
+| `set_caret_shape(shape)` | `"bar"`, `"block"` or `"underline"`, as wide as the character under it. Any thread: posted. |
+| `visible_lines` | The lines wholly in sight in the editor last used, as `(first, count)`. A read, like `caret`. |
+| `scroll_to_line(block, place="middle")` | Brings a line to the `"top"`, `"middle"` or `"bottom"` of the editor last used; the caret stays. Any thread: posted. |
+| `complete(asked=False)` | Opens the completions at the caret as a typed letter does; `asked=True` as Ctrl+Space. Any thread: posted. |
 | `open_find(query=None, replace=False)` | Opens the find bar of the editor showing the document that was last used (else the first), on `query` (default: the selection, else the last query), draws it and gives that editor the keyboard. Any thread: posted. |
 | `find_step(direction)` | Next (`1`) or previous (`-1`) match on that bar; a closed bar opens first, on the selection when it is within one line, else the last query, and lands on the first match at or after the caret (the next one when a match is selected). Nothing happens when no editor shows the document. Any thread: posted. |
 | `close_find()` | Closes the find bars of every editor showing the document, and a view shown later starts without one; the query and toggles are remembered for the next Ctrl+F. For an app that closes the file; a view rebuilt while the document stays shown keeps its bar. Any thread: posted. |
@@ -532,15 +542,17 @@ prism.fuzzy_rank(["glow", "get_widget", "button"], "gw")[0]   # ("get_widget", [
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
-| `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space. |
-| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
-| `text_view(h, rows=0, follow_editor=False, follow_tail=False)` | Shows a document to read: the user selects, copies, finds in it (Ctrl+F) and follows its links (`set_link_click`, else web addresses in the browser); `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
+| `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False, grows=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space; `grows=True` makes it as tall as its text, for several in a `scroll`, which follows the caret. |
+| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False, grows=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
+| `scroll(fn)` | What `fn` places, as tall as it needs to be, in an area that scrolls. |
+| `each(keys, build)` | A part for each name of `keys` (a `list_field()`), one above another: `build(vb, name)` places it. As the list changes, a part whose name stays keeps its widgets, their state and the keyboard: a notebook's cells. |
+| `text_view(h, rows=0, follow_editor=False, follow_tail=False, grows=False)` | Shows a document to read: the user selects, copies, finds in it (Ctrl+F) and follows its links (`set_link_click`, else web addresses in the browser); `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
 
 ## Running
 
 | Function | What it does |
 |---|---|
-| `run(model, title="PRISM App", headless_seconds=None, until=None)` | Opens the window and blocks until it closes. With `headless_seconds`, runs without a display for that long, or until `until()` is true. |
+| `run(model, title="PRISM App", headless_seconds=None, until=None, *, ui_font="", mono_font="")` | Opens the window and blocks until it closes. With `headless_seconds`, runs without a display for that long, or until `until()` is true. `ui_font` and `mono_font`: font files to use for the interface and for code; what they lack (PRISM's icons) comes from the bundled ones. |
 | `quit()` | Any thread. Ends the running app without asking `on_close_request`, so `run` returns (a start window that hands over to another, a Quit menu item). Without a running app, does nothing. |
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |

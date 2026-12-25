@@ -49,7 +49,10 @@ std::string table_row(const Block& b, const std::string& cells) {
     line += " |";
     if (b.level == 1) {
         line += "\n|";
-        for (std::size_t k = 0; k < count; ++k) line += " --- |";
+        for (std::size_t k = 0; k < count; ++k) {
+            const char side = k < b.info.size() ? b.info[k] : 'l';
+            line += side == 'c' ? " :---: |" : side == 'r' ? " ---: |" : " --- |";
+        }
     }
     return line;
 }

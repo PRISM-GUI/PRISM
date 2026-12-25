@@ -24,8 +24,11 @@ struct Look {
     std::optional<render::Color> background{};
     bool underline = false;
     bool strike = false;
+    bool on_terminal = false;   // the background is a terminal's colour: the text keeps clear of it
     bool operator==(const Look&) const = default;
 };
+
+inline constexpr float paragraph_gap = 0.4f;   // below a paragraph of prose, in text sizes
 
 struct LayoutStyle {
     const ui::TextMeasurer* measurer = nullptr;   // null: the monospace estimate
@@ -35,6 +38,7 @@ struct LayoutStyle {
     render::FontRole family = render::FontRole::Ui;   // Ui: prose, spaced paragraphs. Mono: code
     bool wrap = true;
     const Pictures* pictures = nullptr;           // the document's
+    const DarkImages* dark_images = nullptr;      // the document's
     int tab = 4;                                  // columns between two tab stops
 };
 
@@ -54,6 +58,9 @@ struct Line {
     std::size_t cell = 0;             // of a table's row: the lines of a cell follow each other, then those of the next
     std::vector<Run> runs{};
 };
+
+// What an image span shows on this theme; null until the program has given it.
+[[nodiscard]] const Picture* picture_of(const Span& s, const LayoutStyle& st);
 
 struct BlockLayout {
     std::vector<Line> lines{};        // at least one, even for an empty block

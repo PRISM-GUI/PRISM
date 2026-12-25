@@ -74,7 +74,7 @@ While it has the focus the terminal gets every key, Tab, Escape, Ctrl+C and Ctrl
 - Ctrl+Shift+F finds text in the scrollback and the screen (Cmd+F on a Mac).
   Enter goes to the match above, Shift+Enter to the one below, Escape closes.
   `open_find()` does the same from your code.
-- `TerminalOptions::app_keys` lists the other keys left to the app.
+- `TerminalOptions::app_keys` lists the other keys left to the app; `set_app_keys` changes them while it runs.
   By default: Ctrl+Shift+P and Ctrl+\`.
 
 On a Mac, Option with a letter or a digit types what the keyboard says, `{` or `|` on many of them,
@@ -114,5 +114,6 @@ In your Meson build, add `prism_terminal_dep` to your program's dependencies.
 ## Limits
 
 - Not on Windows yet, nor in the browser or on boards.
-- The cursor does not blink, and images are not shown.
+- The cursor blinks when the program asks for it, until nothing moved it for 24 seconds.
+- Images are not shown.
 - A character the fonts lack shows as a box.

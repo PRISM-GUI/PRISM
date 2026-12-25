@@ -35,7 +35,7 @@ Include `<prism/text/ansi.hpp>`.
 ## Feeding it
 
 - `AnsiDecoder::line(raw)` turns one line of terminal output into its text and spans.
-  It reads colours and looks (SGR) and links (OSC 8).
+  It reads colours, of the text and behind it, looks (SGR) and links (OSC 8).
   Every other escape code is dropped.
 - `Document::append(lines, max_lines)` adds lines at the end.
   With `max_lines` above zero, the oldest lines are dropped from the top to stay within it.

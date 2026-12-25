@@ -46,7 +46,8 @@ A hard line break starts a new line. A table's columns are as wide as their wide
 when the table is wider than the view, the long cells wrap in their column.
 
 GitHub's alerts (`> [!NOTE]`) and footnotes are read, and the HTML a README uses: headings, lists, tables,
-`<details>`, links, `<br>`, `<kbd>` and the like, and `align="center"`. `<details>` is always open. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
+`<details>` (closed until a press on its summary, or `<details open>`), links, `<br>`, `<kbd>` and the like, and
+`align="center"` or `"right"`, of a table's cell too. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
 
 Code blocks are coloured by the language after their fence.
 
@@ -67,7 +68,12 @@ for (const std::string& address : readme.images())        // each once, as writt
 
 A picture is as large as its pixels, or as the page's `width` and `height` ask, and never wider than the view.
 Give a `scale` of 2 with one made twice as large, so that it is sharp on a dense screen. Pictures stay for the
-texts you `reset` the document to later, such as a preview written again at each key.
+texts you `reset` the document to later, such as a preview written again at each key. One that arrives late does not
+move the lines you are reading.
+
+A page may have an image for light and one for dark themes: a `<picture>` with `prefers-color-scheme` sources, or two
+images whose addresses end with `#gh-light-mode-only` and `#gh-dark-mode-only`. `images()` gives both addresses, and
+each view shows the one of its theme.
 
 ## Editing rich text
 

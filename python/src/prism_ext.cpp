@@ -475,13 +475,20 @@ static void bind_handles(nb::module_& m) {
                      },
                      "The panels with something the user has not seen: a dot on their tab, until it is "
                      "shown. One shown now takes none. Any thread; writes are posted.")
-        .def("add_news", [](BoundDockLayout& h, std::string name) {
-                 h.modify([name = std::move(name)](DockLayout& l) {
+        .def_prop_ro("news_says", [](const BoundDockLayout& h) {
+                         auto l = h.get();
+                         forget_seen(l);
+                         return l.news_says;
+                     }, "By panel, what add_news() was told to say of it.")
+        .def("add_news", [](BoundDockLayout& h, std::string name, std::string says) {
+                 h.modify([name = std::move(name), says = std::move(says)](DockLayout& l) {
                      if (!std::ranges::contains(l.news, name)) l.news.push_back(name);
+                     if (!says.empty()) l.news_says[name] = says;
                      forget_seen(l);
                  });
-             }, nb::arg("name"),
-             "Marks a panel in .news, unless it is shown now. Any thread; posted.");
+             }, nb::arg("name"), nb::arg("says") = "",
+             "Marks a panel in .news, unless it is shown now. says: what the pointer resting on its tab reads "
+             "until then, instead of the panel's tooltip. Any thread; posted.");
 
     bind_list<int>(m, "Int");
     bind_list<double>(m, "Float");
@@ -523,6 +530,10 @@ static void bind_plot(nb::module_& m) {
              "How this document is indented: what Tab types in a code editor (spaces up to the next "
              "multiple of *width*, or a tab), and how far apart its tab stops are. 4 spaces at first. "
              "Any thread: posted.")
+        .def_prop_ro("wrap", &BoundDocument::wrap, "What set_wrap() was given; None before.")
+        .def("set_wrap", &BoundDocument::set_wrap, nb::arg("on"),
+             "Whether long lines go on in the next row, in every view of this document. Until then a code "
+             "editor and a log do not, a text view and a text editor do. Any thread: posted.")
         .def("set_close_pairs", &BoundDocument::set_close_pairs, nb::arg("on"),
              "Whether a code editor closes the brackets and quotes typed in this document (on at first). "
              "Any thread: posted.")
@@ -604,6 +615,17 @@ static void bind_plot(nb::module_& m) {
              "What changed within lines: [(block, begin, end)] in bytes, shown stronger than the tint of "
              "set_line_changes. An edited line loses its own. Each call replaces all of them. Any "
              "thread: posted.")
+        .def("set_uses", &BoundDocument::set_uses, nb::arg("uses"),
+             "The other uses of the name under the caret: [(block, begin, end)] in bytes, a wash behind them "
+             "until the next edit. Each call replaces all of them. Any thread: posted.")
+        .def_prop_ro("uses", &BoundDocument::uses, "The uses lit now, as set_uses gave them. A read.")
+        .def("set_call_hint", &BoundDocument::set_call_hint, nb::arg("at"), nb::arg("text"),
+             nb::arg("lit") = BlockByte{0, 0}, nb::arg("note") = "",
+             "What a call takes, on a card above *at*, the (block, byte) of its opening bracket, in the editor that "
+             "has the keyboard. *lit*: the bytes (begin, end) of *text* that are the argument typed now, drawn bold; "
+             "*note* goes under it. Shown until end_call_hint() or Escape. Any thread: posted.")
+        .def("end_call_hint", &BoundDocument::end_call_hint, "Takes the call hint away. Any thread: posted.")
+        .def_prop_ro("call_hint", &BoundDocument::call_hint, "The text of the call hint shown, None without one.")
         .def_prop_ro("phantom_lines", &BoundDocument::phantom_lines,
                      "The phantom lines now, as set_phantom_lines gave them, after edits moved them. A read.")
         .def("set_phantom_click", &BoundDocument::set_phantom_click, nb::arg("fn"),
@@ -633,6 +655,23 @@ static void bind_plot(nb::module_& m) {
         .def_prop_ro("selections", &BoundDocument::selections,
                      "Every selection of the editor last used, as ((block, byte), (block, byte)): where it "
                      "started, then its caret; the main one last. More than one with several carets. Read as caret is.")
+        .def("set_selections", &BoundDocument::set_selections, nb::arg("ranges"),
+             "Select in the editor last used, [((block, byte), (block, byte)), ...] as `selections` gives them: where "
+             "each starts, then its caret; the main one last. Any thread: posted.")
+        .def("set_key_handler", &BoundDocument::set_key_handler, nb::arg("handler").none(),
+             "For modal editing: handler(kind, value) gets what is pressed, typed or pasted in an editor of this document "
+             "before the menus, Tab and the editor: (\"key\", \"Ctrl+D\"), (\"text\", \"a\"), (\"paste\", \"...\"). True: taken, "
+             "nobody else sees it. A press that types comes only as its text. The keys that move in an open completion "
+             "list stay its own, and those of the find bar. None: no handler. Called on the logic thread; it must not block.")
+        .def("set_caret_shape", &BoundDocument::set_caret_shape, nb::arg("shape"),
+             "\"bar\" (the usual one), \"block\" or \"underline\", as wide as the character under it. Any thread: posted.")
+        .def_prop_ro("visible_lines", &BoundDocument::visible_lines,
+                     "The lines wholly in sight in the editor last used: (the first, how many). Read as caret is.")
+        .def("scroll_to_line", &BoundDocument::scroll_to_line, nb::arg("block"), nb::arg("place") = "middle",
+             "Bring a line to the \"top\", \"middle\" or \"bottom\" of the editor last used; its caret stays. Any thread: posted.")
+        .def("complete", &BoundDocument::complete, nb::arg("asked") = false,
+             "Open the completions at the caret, as a letter typed does; asked=True: as Ctrl+Space, even with no word there. "
+             "Any thread: posted.")
         .def("set_caret", &BoundDocument::set_caret, nb::arg("block"), nb::arg("byte"),
              nb::arg("extend") = false,
              "Move the caret of every editor showing this document and scroll it into view "
@@ -1178,19 +1217,20 @@ static void bind_view(nb::module_& m) {
              "the shown item. closable: each tab has a close button (and a middle click) that "
              "removes its item from the list; reorderable: a tab dragged along the bar moves its "
              "item there. Items added or removed show or hide a tab; the selection stays on its item.")
-        .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows, bool fuzzy) {
+        .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows, bool fuzzy, bool grows) {
                 auto handle = vb.text_editor(as_document(h, "ViewBuilder.text_editor").bound(),
                                              {.read_only = read_only, .rich = rich});
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
-                if (rows > 0) std::move(handle).rows(rows);
+                set_height(std::move(handle), rows, grows);
             }, nb::arg("handle"), nb::arg("rich") = false, nb::arg("read_only") = false, nb::arg("rows") = 0,
-             nb::arg("fuzzy") = false,
+             nb::arg("fuzzy") = false, nb::arg("grows") = false,
              "Edit a document field (prism.document()): a caret, selection, undo, the mouse. rich: "
              "Ctrl+B/I/E style the selection, \"# \" or \"- \" at a line's start makes a heading or a "
-             "list item. rows: so many lines tall (inside a scroll area); 0 fills the space. Ctrl+F "
+             "list item. rows: so many lines tall (inside a scroll area); 0 fills the space. grows: as tall as "
+             "its text, in a scroll area, which follows the caret. Ctrl+F "
              "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap) {
+                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
@@ -1213,10 +1253,10 @@ static void bind_view(nb::module_& m) {
                 auto handle = vb.code_editor(doc, language, read_only);
                 if (!minimap) std::move(handle).minimap(false);
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
-                if (rows > 0) std::move(handle).rows(rows);
+                set_height(std::move(handle), rows, grows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
              nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
-             nb::arg("minimap") = true,
+             nb::arg("minimap") = true, nb::arg("grows") = false,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
@@ -1228,26 +1268,42 @@ static void bind_view(nb::module_& m) {
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
              "fuzzy=True starts its fuzzy toggle on (ValueError with a preview). minimap: the whole text "
              "small on the right (False with a preview: ValueError).")
-        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor, bool follow_tail) {
+        .def("scroll", [](ViewBuilder& vb, nb::callable fn) { vb.scroll([&] { fn(); }); }, nb::arg("fn"),
+             "What fn() places, as tall as it needs to be, in an area that scrolls: a long form, or a page of "
+             "editors with grows=True.")
+        .def("each", [](ViewBuilder& vb, nb::object keys, nb::callable build) {
+                 if (!nb::isinstance<BoundList<std::string>>(keys))
+                     throw nb::type_error("ViewBuilder.each: needs a list_field() handle of names (str)");
+                 auto holder = std::make_shared<PyHolder>(std::move(build));
+                 vb.each(*nb::cast<BoundList<std::string>&>(keys).list, [holder](ViewBuilder& part, const std::string& key) {
+                     nb::gil_scoped_acquire gil;
+                     try { holder->obj(nb::cast(&part, nb::rv_policy::reference), nb::cast(key)); }
+                     catch (...) { report_python_callback_error(); }
+                 });
+             }, nb::arg("keys"), nb::arg("build"),
+             "A part for each name in keys (a list_field()), one above another in their order: build(vb, name) places "
+             "it. As the list changes, a part whose name stays keeps its widgets, their state and the keyboard. No "
+             "name twice.")
+        .def("text_view", [](ViewBuilder& vb, nb::object h, int rows, bool follow_editor, bool follow_tail, bool grows) {
                 auto handle = vb.text_view(as_document(h, "ViewBuilder.text_view").bound(),
                                            {.follow_tail = follow_tail});
-                if (rows > 0) std::move(handle).rows(rows);
+                set_height(std::move(handle), rows, grows);
                 if (follow_editor) {
                     if (!handle.previewed) throw nb::value_error("text_view(follow_editor=True): only in a code_editor's preview");
                     std::move(handle).follow_editor();
                 }
             }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("follow_editor") = false,
-             nb::arg("follow_tail") = false,
+             nb::arg("follow_tail") = false, nb::arg("grows") = false,
              "Show a document field, read-only: only the lines in sight are laid out. follow_editor: "
              "in a code_editor's preview, scroll to the block made from the editor's top line "
              "(by the blocks' source lines, which a Markdown document has). follow_tail: text added "
              "while the bottom shows keeps it in sight, as in a chat; scrolling up stops that until "
              "the user scrolls back down.")
-        .def("log_view", [](ViewBuilder& vb, nb::object h, int rows, bool fuzzy) {
+        .def("log_view", [](ViewBuilder& vb, nb::object h, int rows, bool fuzzy, bool grows) {
                 auto handle = vb.log_view(as_document(h, "ViewBuilder.log_view").bound());
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
-                if (rows > 0) std::move(handle).rows(rows);
-            }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("fuzzy") = false,
+                set_height(std::move(handle), rows, grows);
+            }, nb::arg("handle"), nb::arg("rows") = 0, nb::arg("fuzzy") = false, nb::arg("grows") = false,
              "Show a document as a log: read-only, mono, one line per row, no wrapping, following "
              "the end while you look at the end. Ctrl+F opens a find bar (matches, F3, Alt+C case, "
              "Alt+W whole word, Alt+Z fuzzy); fuzzy=True starts its fuzzy toggle on. Feed it with "
@@ -1634,12 +1690,7 @@ static void bind_model(nb::module_& m) {
              "it with vb.code_editor(...) or as one page of vb.document_tabs(...). Any thread.")
         .def("new_terminal", [](PyModel& self, std::size_t scrollback, float font_size, std::vector<std::string> app_keys) {
 #ifdef PRISM_PYTHON_TERMINAL
-                prism::term::TerminalOptions options{.scrollback_lines = scrollback, .font_size = font_size, .app_keys = {}};
-                for (const auto& name : app_keys) {
-                    const auto parsed = prism::ui::parse_shortcut(name);
-                    if (!parsed) throw nb::value_error(("app_keys: not a shortcut: \"" + name + "\"").c_str());
-                    options.app_keys.push_back({parsed->key, parsed->mods});
-                }
+                prism::term::TerminalOptions options{.scrollback_lines = scrollback, .font_size = font_size, .app_keys = app_keys_of(app_keys)};
                 return BoundTerminal{self.add_terminal_slot(std::move(options))};
 #else
                 throw nb::value_error("terminal: this build has no prism-terminal");
@@ -2286,7 +2337,7 @@ static void bind_app(nb::module_& m) {
         model_app(backend, window, model, setup);
     }, nb::arg("model"), nb::arg("delay_ms")=100);
 
-    m.def("run", [](PyModel& model, std::string title, std::string ui_font, std::string mono_font){
+    m.def("run", [](PyModel& model, std::string title, std::string ui_font, std::string mono_font, std::string symbols_font){
         {
             bool expected = false;
             if (!g_run_guard.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
@@ -2301,6 +2352,7 @@ static void bind_app(nb::module_& m) {
         RenderConfig render_cfg;
         if (!ui_font.empty()) render_cfg.font_path = ui_font.c_str();
         if (!mono_font.empty()) render_cfg.mono_font_path = mono_font.c_str();
+        if (!symbols_font.empty()) render_cfg.symbols_font_path = symbols_font.c_str();
         auto backend = Backend::software(render_cfg);
         WindowConfig cfg;
         cfg.title = title.c_str();
@@ -2323,7 +2375,7 @@ static void bind_app(nb::module_& m) {
             g_app_closed.store(false, std::memory_order_release);
         };
         model_app(backend, window, model, setup);
-    }, nb::arg("model"), nb::arg("title")="PRISM App", nb::arg("ui_font")="", nb::arg("mono_font")="");
+    }, nb::arg("model"), nb::arg("title")="PRISM App", nb::arg("ui_font")="", nb::arg("mono_font")="", nb::arg("symbols_font")="");
 }
 
 // KDE syntax definitions (prism-syntax). Without it these raise, as document(markdown=True)

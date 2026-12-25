@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iterator>
+#include <map>
 #include <optional>
 #include <string>
 #include <utility>
@@ -58,6 +59,7 @@ struct DockLayout {
     std::vector<AutoHidden> auto_hidden{}; // panels on the side bars
     std::string auto_open{};               // the auto-hidden panel shown over the dock, if any
     std::vector<std::string> news{};       // panels with something the user has not seen: a dot on their tab
+    std::map<std::string, std::string> news_says{};   // by panel: what the pointer resting on its tab reads while it has the dot
     bool operator==(const DockLayout&) const = default;
 };
 
@@ -119,6 +121,7 @@ inline bool shows(const DockLayout& layout, const std::string& name) {
 // What a panel shown had to tell is no news any more.
 inline void forget_seen(DockLayout& layout) {
     std::erase_if(layout.news, [&](const std::string& name) { return shows(layout, name); });
+    std::erase_if(layout.news_says, [&](const auto& said) { return !std::ranges::contains(layout.news, said.first); });
 }
 
 namespace dock_detail {

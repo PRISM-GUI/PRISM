@@ -92,6 +92,7 @@ vb.dock(layout, {{"files", "Files", files_panel}},
 | `auto_hidden` | `std::vector<ui::AutoHidden>` | panels on the side bars (see [Auto-hide](#auto-hide)) |
 | `auto_open` | `std::string` | the auto-hidden panel shown now, or empty |
 | `news` | `std::vector<std::string>` | panels with something the user has not seen: a dot on their tab or side bar icon, until the panel is shown |
+| `news_says` | `std::map<std::string, std::string>` | by panel: what the pointer resting on its tab reads while it has the dot, instead of the panel's tooltip |
 
 A `ui::DockNode` is a group of panels shown as tabs, or a split of parts:
 

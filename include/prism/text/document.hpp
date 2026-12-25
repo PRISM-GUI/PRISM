@@ -3,6 +3,7 @@
 #include <prism/core/connection.hpp>
 #include <prism/core/read_log.hpp>
 #include <prism/core/sum_tree.hpp>
+#include <prism/input/input_event.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/tone.hpp>
 
@@ -42,11 +43,20 @@ enum class Style : std::uint8_t {
     ansi_bright_magenta, ansi_bright_cyan, ansi_bright_white,           // a terminal's SGR colours
     dim, underline,                                                     // a terminal's other looks
     image,   // a picture's words, shown in its place until the program gives the picture (Document::set_picture)
+    on_ansi_black, on_ansi_red, on_ansi_green, on_ansi_yellow, on_ansi_blue, on_ansi_magenta, on_ansi_cyan, on_ansi_white,
+    on_ansi_bright_black, on_ansi_bright_red, on_ansi_bright_green, on_ansi_bright_yellow, on_ansi_bright_blue,
+    on_ansi_bright_magenta, on_ansi_bright_cyan, on_ansi_bright_white,   // a terminal's SGR background colours
 };
 
 // The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.
 constexpr std::optional<int> terminal_index(Style s) {
     const int i = static_cast<int>(s) - static_cast<int>(Style::ansi_black);
+    return i >= 0 && i < 16 ? std::optional<int>{i} : std::nullopt;
+}
+
+// The same for the background an on_ansi_* style gives.
+constexpr std::optional<int> terminal_background_index(Style s) {
+    const int i = static_cast<int>(s) - static_cast<int>(Style::on_ansi_black);
     return i >= 0 && i < 16 ? std::optional<int>{i} : std::nullopt;
 }
 
@@ -86,19 +96,29 @@ struct AnsiLine {
     bool operator==(const AnsiLine&) const = default;
 };
 
+enum class Align : std::uint8_t { left, centre, right };
+
+// A table's column, as its cells make it wide: the text of the widest, and the images of each cell with some.
+struct Column {
+    std::string widest{};
+    std::vector<std::vector<Span>> images{};
+    bool operator==(const Column&) const = default;
+};
+
 struct Block {
     std::string text{};
     std::vector<Span> spans{};
     BlockKind kind = BlockKind::paragraph;
     int level = 0;               // a heading's level (1-6), a list item's depth
-    std::string info{};          // a code block's language; a list item's marker ("•", "3.", "☑")
+    // A code block's language; a list item's marker ("•", "3.", "☑"); a table row's sides, a letter for each cell:
+    // "lcr" (left, centre, right; one missing: left).
+    std::string info{};
     int source_line = -1;        // made from a source's line (text::markdown's, from 0); -1: not
     int inside = 0;              // the list items a code line, table row, quote... stands in; an item has its level
     bool loose = false;          // an item of a list written with blank lines between: shown with space
-    bool centred = false;        // a paragraph or a heading written with align="center"
+    Align align = Align::left;   // a paragraph or a heading written with align="center" or "right"
     bool space_after = false;    // the last of a table, a code block, a list or a quote: space before what follows
-    // A table row's: the text of the widest cell of each column, shared by the table's rows (size_tables).
-    std::shared_ptr<const std::vector<std::string>> columns{};
+    std::shared_ptr<const std::vector<Column>> columns{};   // a table row's, shared by the table's rows (size_tables)
     std::uint64_t version = 0;   // new at each change: what a layout cache keys on
 };
 
@@ -115,6 +135,7 @@ struct Picture {
     float scale = 1.f;
 };
 using Pictures = std::map<std::string, Picture, std::less<>>;   // by address
+using DarkImages = std::map<std::string, std::string, std::less<>>;   // an image's address, that of its twin for dark themes
 
 struct Position {
     std::size_t block = 0, byte = 0;
@@ -266,6 +287,22 @@ struct CommentMarks {
     bool operator==(const CommentMarks&) const = default;
 };
 
+enum class CaretShape { bar, block, underline };
+enum class LinePlace { top, middle, bottom };   // of the view
+
+// A key (KeyPress), typed text (TextInput) or a Paste; true: taken.
+using KeyHandler = std::function<bool(const input::InputEvent&)>;
+
+// What a call takes, shown above `at` (its opening bracket) while its arguments are typed. Bytes [lit_begin, lit_end)
+// of `text` are the argument typed now; `note`, on lines of its own, says more.
+struct CallHint {
+    Position at;
+    std::string text;
+    std::size_t lit_begin = 0, lit_end = 0;
+    std::string note{};
+    bool operator==(const CallHint&) const = default;
+};
+
 struct CaretHost {
     virtual ~CaretHost() = default;
     [[nodiscard]] virtual Position caret() const = 0;
@@ -278,6 +315,10 @@ struct CaretHost {
     virtual void edit_lines(LineEdit what) = 0;
     virtual void add_carets(AddCaret where) = 0;
     [[nodiscard]] virtual std::vector<Range> selections() const = 0;   // each {anchor, caret}, the main one last
+    virtual void set_selections(const std::vector<Range>& all) = 0;
+    virtual void complete(bool asked) = 0;
+    [[nodiscard]] virtual std::pair<std::size_t, std::size_t> visible_lines() const = 0;   // the first, how many
+    virtual void scroll_to(std::size_t block, LinePlace place) = 0;
 };
 
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
@@ -368,6 +409,8 @@ public:
     [[nodiscard]] std::vector<std::string> images() const;
     void set_picture(std::string address, Picture picture);
     [[nodiscard]] const Pictures& pictures() const { return pictures_; }
+    void set_dark_images(DarkImages twins) { dark_images_ = std::move(twins); }   // text::markdown's, for its own document
+    [[nodiscard]] const DarkImages& dark_images() const { return dark_images_; }
 
     // The language a code view of this document highlights by (a name text::language knows:
     // "cpp", "python"...). Every view of the document follows it; empty leaves each view's own.
@@ -378,6 +421,22 @@ public:
     // How its lines are indented: what Tab types in a code editor, and how far apart the tab stops are.
     void set_indent(Indent indent);
     [[nodiscard]] const Indent& indent() const { return indent_; }
+
+    // Whether long lines go on in the next row, in every view of this document; until then each view does as its options say.
+    void set_wrap(bool on);
+    [[nodiscard]] std::optional<bool> wrap() const { return wrap_; }
+
+    // For modal editing (Vim's keys): `handler` gets what is pressed, typed or pasted in an editor of this document
+    // before the menus, Tab and the editor. A press that types comes only as its text (an input method's too); not
+    // asked while the find bar has the keyboard, nor for the keys of an open completion list (Escape excepted).
+    void set_key_handler(KeyHandler handler) { key_handler_ = std::move(handler); }
+    [[nodiscard]] const KeyHandler& key_handler() const { return key_handler_; }
+    // A block or an underline is as wide as the character under it.
+    void set_caret_shape(CaretShape shape);
+    [[nodiscard]] CaretShape caret_shape() const { return caret_shape_; }
+    // The lines wholly in sight in the view last used, the first and how many; and one of them brought to a place.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const;
+    void scroll_to(std::size_t block, LinePlace place);
 
     // Whether a code editor closes the brackets and quotes typed in it.
     void set_close_pairs(bool on) { close_pairs_ = on; }
@@ -400,6 +459,7 @@ public:
     [[nodiscard]] std::vector<Range> selections() const;
     // More carets in the view last used: what is typed then goes to all of them. Escape leaves one.
     void add_carets(AddCaret where);
+    void set_selections(const std::vector<Range>& all);   // as selections() gives them, in the view last used
     void set_caret(Position at, bool extend = false);
     // Goes to a place the user asked for (a definition, a search hit, an error): every view showing
     // the document selects `target`, its caret at the start, brings the line to the middle unless it
@@ -443,6 +503,8 @@ public:
     void set_completer(Completer source);
     [[nodiscard]] const Completer& completer() const { return completer_; }
     void refresh_completion();
+    // Opens the completions at the caret of the view last used: as a letter typed does, or `asked`, as Ctrl+Space.
+    void complete(bool asked = false);
     core::SenderHub<>& on_completion_refresh() { return completion_refresh_; }
 
     void set_hover(HoverSource source);
@@ -516,6 +578,14 @@ public:
     void set_changed_words(std::vector<Range> words);
     [[nodiscard]] const std::vector<Range>& changed_words() const { return changed_words_; }
 
+    // The other uses of the name under the caret, each in one block: a wash behind them, gone at the next edit.
+    void set_uses(std::vector<Range> uses);
+    [[nodiscard]] const std::vector<Range>& uses() const { return uses_; }
+
+    // Shown in the editor that has the keyboard until it is taken away; Escape does too.
+    void set_call_hint(std::optional<CallHint> hint);
+    [[nodiscard]] const std::optional<CallHint>& call_hint() const { return call_hint_; }
+
     void set_marks(std::vector<Mark> marks);
     [[nodiscard]] const std::vector<Mark>& marks() const { return marks_; }
     // Changed lines, drawn as bars in a gutter; views repaint through on_marks_change.
@@ -552,6 +622,9 @@ private:
     core::SenderHub<> language_changed_;
     Indent indent_;
     bool close_pairs_ = true;
+    KeyHandler key_handler_{};
+    CaretShape caret_shape_ = CaretShape::bar;
+    std::optional<bool> wrap_;
     std::vector<CaretHost*> caret_hosts_;
     CaretHost* active_host_ = nullptr;
     [[nodiscard]] CaretHost* find_host() const;
@@ -578,6 +651,8 @@ private:
     void sections_changed(std::vector<Section> sections);
     [[nodiscard]] std::vector<std::pair<std::string, bool>> closed_by_text() const;
     std::vector<Range> changed_words_;   // by position
+    std::vector<Range> uses_;
+    std::optional<CallHint> call_hint_;
     core::SenderHub<> folds_changed_;
     core::SenderHub<std::size_t> paused_reveal_;
     core::SenderHub<const std::vector<GutterMark>&> gutter_marks_edited_;
@@ -605,6 +680,7 @@ private:
     Position undo_caret_{}, redo_caret_{};   // the edit under way, for the step it records
     std::uint64_t next_version_ = 1;
     Pictures pictures_;
+    DarkImages dark_images_;
     History history_{};                     // where undo goes when someone else keeps it
     bool untracked_ = false;                // an edit under way that records no step and keeps the redo stack
     void drop_local_history() { if (!history_.undo) { undo_.clear(); redo_.clear(); } }

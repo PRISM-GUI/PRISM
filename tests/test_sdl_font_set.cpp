@@ -236,3 +236,17 @@ TEST_CASE("the UI font's bold and italic are the real faces bundled beside it; m
     CHECK(style_name(FontStyle{FontRole::Mono, true}) == "Regular");
     CHECK((TTF_GetFontStyle(fonts.get(FontStyle{FontRole::Mono, true}, 14.f)) & TTF_STYLE_BOLD) != 0);
 }
+
+TEST_CASE("the symbols font draws what an application's own fonts lack: the icons") {
+    TtfSession ttf;
+    constexpr Uint32 icon = 0xE0A0;   // a branch, of the Nerd Fonts
+    const std::string own = std::string(PRISM_TEST_UI_FONT_PATH).replace(std::string(PRISM_TEST_UI_FONT_PATH).rfind("-Regular"), 8, "-Bold");
+    prism::backends::SdlFontSet without, with;
+    REQUIRE(without.open(PRISM_TEST_UI_FONT_PATH, own.c_str(), 14.f));
+    CHECK_FALSE(TTF_FontHasGlyph(without.get(FontRole::Mono, 14.f), icon));
+    REQUIRE(with.open(PRISM_TEST_UI_FONT_PATH, own.c_str(), 14.f, PRISM_TEST_MONO_FONT_PATH));
+    using prism::render::FontStyle;
+    for (const FontStyle style : {FontStyle{FontRole::Mono}, FontStyle{FontRole::Ui}, FontStyle{FontRole::Mono, true}})
+        CHECK(TTF_FontHasGlyph(with.get(style, 14.f), icon));
+    CHECK(with.get(FontRole::Mono, 20.f));   // a size change goes through the fallbacks
+}
