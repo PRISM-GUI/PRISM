@@ -58,7 +58,7 @@ inline prism::ui::TonedText toned_row(nb::handle h) {
 // SlotBase owner) that any posted/buffered copy of `fn` carries along, so the object
 // `fn` closes over cannot be freed before the logic thread runs it.
 inline void list_op_dispatch(std::shared_ptr<void> keep, std::function<void()> fn) {
-    if (txn_active()) { txn_queue.emplace_back([keep, fn]() mutable { fn(); }); return; }
+    if (txn_active()) { txn_buffer().queue.emplace_back([keep, fn]() mutable { fn(); }); return; }
     if (!prism::app::detail_is_logic_thread()) {
         auto res = try_post_via_handle_impl([keep, fn]() mutable { fn(); }, false);
         if (res == PostResult::Posted) return;

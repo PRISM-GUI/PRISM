@@ -270,16 +270,23 @@ T dispatch_sync_read(std::function<T()> reader) {
 // Matches doc/design/python-sdk.md §2: `with prism.transaction():` enqueues single closure.
 // Uses C++ thread_local(TransactionState) semantics but buffered per-Python-thread pre-dispatch.
 inline thread_local int txn_depth = 0;
-inline thread_local std::vector<std::function<void()>> txn_queue;
-inline thread_local std::vector<size_t> txn_marks;
+struct TxnBuffer {
+    std::vector<std::function<void()>> queue;
+    std::vector<size_t> marks;
+};
+// Behind a function, not an inline variable: MinGW's GCC defines the initialiser of one in every object file.
+inline TxnBuffer& txn_buffer() {
+    thread_local TxnBuffer buffer;
+    return buffer;
+}
 inline bool txn_active() { return txn_depth > 0; }
 
 inline void txn_flush_batch() {
-    if (txn_queue.empty()) return;
-    auto batch = std::move(txn_queue);
-    txn_queue.clear();
-    txn_queue.shrink_to_fit();
-    txn_marks.clear();
+    if (txn_buffer().queue.empty()) return;
+    auto batch = std::move(txn_buffer().queue);
+    txn_buffer().queue.clear();
+    txn_buffer().queue.shrink_to_fit();
+    txn_buffer().marks.clear();
     if (prism::app::detail_is_logic_thread()) {
         // GIL needed: field->set will emit copying handlers holding Python objects.
         nb::gil_scoped_acquire gil;
@@ -324,7 +331,7 @@ template <typename T>
 inline bool txn_buffer_or_dispatch(std::shared_ptr<void> keep, Field<T>* field, const T& v) {
     if (!txn_active()) return false;
     T copy = v;
-    txn_queue.emplace_back([keep, field, copy = std::move(copy)]() mutable {
+    txn_buffer().queue.emplace_back([keep, field, copy = std::move(copy)]() mutable {
         field->set(std::move(copy));
     });
     return true;

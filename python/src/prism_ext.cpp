@@ -137,27 +137,27 @@ void bind_runtime(nb::module_& m) {
 
 void bind_app(nb::module_& m) {
     m.def("_txn_begin", [](){
-        txn_marks.push_back(txn_queue.size());
+        txn_buffer().marks.push_back(txn_buffer().queue.size());
         ++txn_depth;
     });
     m.def("_txn_commit", [](){
         if (txn_depth == 0) return;
         if (--txn_depth == 0) {
-            txn_marks.clear();
+            txn_buffer().marks.clear();
             txn_flush_batch();
         } else {
-            txn_marks.pop_back();
+            txn_buffer().marks.pop_back();
         }
     });
     m.def("_txn_abort", [](){
         if (txn_depth == 0) return;
-        size_t mark = txn_marks.empty() ? 0 : txn_marks.back();
-        txn_queue.resize(mark);
-        txn_marks.pop_back();
+        size_t mark = txn_buffer().marks.empty() ? 0 : txn_buffer().marks.back();
+        txn_buffer().queue.resize(mark);
+        txn_buffer().marks.pop_back();
         if (--txn_depth == 0) {
-            txn_marks.clear();
-            txn_queue.clear();
-            txn_queue.shrink_to_fit();
+            txn_buffer().marks.clear();
+            txn_buffer().queue.clear();
+            txn_buffer().queue.shrink_to_fit();
         }
     });
 
