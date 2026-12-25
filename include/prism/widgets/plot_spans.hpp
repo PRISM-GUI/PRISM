@@ -158,6 +158,8 @@ struct LaneRows {
     Height height() const { return Height{(bottom - top).raw()}; }
 };
 LaneRows lane_rows(const PlotMapping& map, int lane);
+// The lanes [first, last) of 0 .. lane_count that the y range shows.
+std::pair<int, int> visible_lanes(const PlotMapping& map, int lane_count);
 // The rectangle a span is drawn in (at least a pixel wide): for outlining a selected span.
 Rect span_rect(const PlotMapping& map, const Span& span);
 
@@ -192,8 +194,21 @@ struct CellHit {
     bool operator==(const CellHit&) const = default;
 };
 
+// What a hit test on bars (plot_bars.hpp) found: the bar's index in the caller's list, its name, value
+// and interval. `lane` is its row when the bars lie in rows, else -1.
+struct BarHit {
+    std::size_t kind = 0;
+    std::size_t index = 0;
+    std::string name;
+    double value = 0.0;
+    double start = 0.0, end = 0.0;
+    int lane = -1;
+    double pointer_x = 0.0, pointer_y = 0.0;   // as in CellHit
+    bool operator==(const BarHit&) const = default;
+};
+
 // What any graph kind's hit test returns; a plot routes each alternative to its own field.
-using KindHit = std::variant<SpanHit, CellHit>;
+using KindHit = std::variant<SpanHit, CellHit, BarHit>;
 
 // Buffers a kind reuses from frame to frame, one per kind in a plot (the span kinds' `Cache`).
 struct KindDrawCache {

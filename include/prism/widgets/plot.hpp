@@ -5,6 +5,7 @@
 #include <prism/ui/widget_node.hpp>
 #include <prism/widgets/plot_render.hpp>
 #include <prism/widgets/plot_spans.hpp>
+#include <prism/widgets/plot_bars.hpp>
 #include <prism/widgets/plot_flame.hpp>
 #include <prism/widgets/plot_grid_kind.hpp>
 #include <prism/widgets/plot_timeline.hpp>
@@ -225,7 +226,8 @@ inline PlotMapping compute_mapping(Rect bounds,
                                    AxisTitles titles = {},
                                    const LaneAxis* lanes = nullptr,
                                    Width min_left = Width{0.f},
-                                   Width min_right = Width{0.f})
+                                   Width min_right = Width{0.f},
+                                   const NameAxis* names = nullptr)
 {
     AxisRange eff_x = xr;
     AxisRange eff_y = yr;
@@ -237,6 +239,7 @@ inline PlotMapping compute_mapping(Rect bounds,
     }
 
     auto& v = vt;
+    const AxisRange whole_x = eff_x;
     eff_x = PlotMapping::apply_view(eff_x, v.offset_x, v.scale_x);
     eff_y = PlotMapping::apply_view(eff_y, v.offset_y, v.scale_y);
 
@@ -245,8 +248,9 @@ inline PlotMapping compute_mapping(Rect bounds,
     // to match the top margin instead, so the plot's own box fills the canvas.
     const Width own_left = plot_left_margin(eff_y, measurer, titles, lanes);
     const Width left = own_left.raw() < min_left.raw() ? min_left : own_left;
-    const Height bottom = bottom_margin(measurer, titles, draw_x_axis);
     const Width right{std::max(margin_right.raw(), min_right.raw())};   // a colour bar's room
+    const NameAxis placed = names ? placed_names(*names, whole_x, bounds.extent.w - left - right, measurer) : NameAxis{};
+    const Height bottom = bottom_margin(measurer, titles, draw_x_axis, names ? &placed : nullptr);
     Rect plot_area{
         Point{bounds.origin.x + DX{left.raw()},
               bounds.origin.y + DY{margin_top.raw()}},
@@ -294,15 +298,23 @@ class KindLayer {
     Field<std::optional<SpanHit>> selected{};
     // The grid cell under the pointer (a CellHit from a grid kind); hovered stays for spans.
     Field<std::optional<CellHit>> hovered_cell{};
+    Field<std::optional<BarHit>> hovered_bar{};
+    // Names on the x axis: x_names[i] from i to i + 1; empty: numbers. add_bars sets them.
+    Field<std::vector<std::string>> x_names{};
     ZoomAxes zoom_axes = ZoomAxes::Auto;
     LaneOrder lane_order = LaneOrder::TopDown;
     // Rows of this many pixels, from the root side, empty space beyond; lanes past the plot's
     // height scroll with a y drag (y zoom stays locked). 0: the lanes stretch to the plot's height.
     float lane_height = 20.f;
+    // The wheel over the plot and the drag scroll the rows, and x stays put (add_bar_rows sets it).
+    bool wheel_scrolls_rows = false;
     // Lane numbers on the y axis when lane_labels names none (add_flame_graph turns them off).
     bool lane_numbers = true;
-    // Called on every click on a span, the selected one included (selected does not change then).
+    // Called on every click on a span, the selected one included (selected does not change then),
+    // and on a grid's cell. The last thing done with the click: they may replace the plot's data.
     std::function<void(const SpanHit&)> on_span_click;
+    std::function<void(const CellHit&)> on_cell_click;
+    std::function<void(const BarHit&)> on_bar_click;
     // The index in the point tips of the point a click was nearest to.
     core::SenderHub<std::size_t> point_clicked;
     // Render-path memo: last auto-fit result (app-thread-local; canvas runs app-side).
@@ -330,16 +342,16 @@ class KindLayer {
     std::size_t add_timeline(timeline::TimelineData data, SpanStyle style = {})
     {
         lane_labels.set(std::move(data.lane_labels));
-        labels_from_timeline_ = true;
+        lane_labels_from_builder_ = true;
         const std::size_t slot = add_spans(std::move(data.spans), std::move(style));
-        origins_[slot] = std::move(data.origins);
+        extras_[slot].origins = std::move(data.origins);
         return slot;
     }
     // The (track, interval) a hit on a timeline slot came from; empty for any other slot.
     std::optional<timeline::Origin> timeline_origin(const SpanHit& h) const
     {
-        if (h.kind >= origins_.size() || h.source_index >= origins_[h.kind].size()) return std::nullopt;
-        return origins_[h.kind][h.source_index];
+        if (h.kind >= extras_.size() || h.source_index >= extras_[h.kind].origins.size()) return std::nullopt;
+        return extras_[h.kind].origins[h.source_index];
     }
     // Any graph kind; returns its slot. add_spans and add_flame_graph are this for their kinds.
     std::size_t add_kind(GraphKind kind);
@@ -363,7 +375,7 @@ class KindLayer {
             return GraphKind{GridKind<Plain>{src, std::move(s)}};
         };
         const std::size_t slot = add_kind(make(std::move(style)));
-        restyle_[slot] = std::move(make);
+        extras_[slot].restyle = std::move(make);
         return slot;
     }
     // A grid's new style (colour map, scale, value range, orientation), in place: the slot, its
@@ -381,14 +393,35 @@ class KindLayer {
     {
         lane_numbers = false;
         numbers_off_by_flame_ = true;
+        auto frames = data.frames;
         const std::size_t slot = add_kind(GraphKind{flame::make_kind(std::move(data), std::move(style))});
-        click_zoom_[slot] = true;
+        extras_[slot].frames = std::move(frames);
+        extras_[slot].click_zoom = true;
         return slot;
     }
+    // The frame of a flame graph a hit is on: its weights and its parent among flame_frames(h).
+    // nullptr for a hit on any other slot, or on a block of merged frames.
+    const flame::FrameStat* flame_frame(const SpanHit& h) const
+    {
+        const auto frames = flame_frames(h);
+        return h.merged == 1 && h.source_index < frames.size() ? &frames[h.source_index] : nullptr;
+    }
+    // Every frame of that flame graph, e.g. for flame::path_to(plot.flame_frames(h), h.source_index).
+    std::span<const flame::FrameStat> flame_frames(const SpanHit& h) const
+    {
+        return h.kind < extras_.size() ? std::span<const flame::FrameStat>{extras_[h.kind].frames}
+                                       : std::span<const flame::FrameStat>{};
+    }
     // Whether a click on this hit's span zooms x to it (flame graph slots).
-    bool zooms_on_click(const SpanHit& h) const { return h.kind < click_zoom_.size() && click_zoom_[h.kind]; }
+    bool zooms_on_click(const SpanHit& h) const { return h.kind < extras_.size() && extras_[h.kind].click_zoom; }
+    // Bars standing on the x axis (named_bars, histogram), from 0 up or down. With names, these go on
+    // the axis (x_names). The wheel zooms along the bars only, so that they keep standing on 0.
+    std::size_t add_bars(BarData data, BarStyle style = {});
+    // The same bars lying one a row, the first on top, their names on the left whatever their length
+    // and their values at their ends: a list to read, which the wheel scrolls.
+    std::size_t add_bar_rows(BarData data, BarStyle style = {});
     // Removing or clearing renumbers the slots, so it clears hovered and selected. Clearing (or
-    // removing the last kind) also takes back the names add_timeline set and the lane numbers
+    // removing the last kind) also takes back the names add_timeline or the bars set and the lane numbers
     // add_flame_graph turned off; what the app set itself stays.
     void remove_spans(std::size_t index);
     void clear_spans();
@@ -399,6 +432,10 @@ class KindLayer {
     // The lane y axis (its names cut to fit, kept until lane_labels or the measurer change);
     // nullopt without kinds (the numeric y axis).
     std::optional<LaneAxis> lane_axis(const TextMeasurer* m);
+    // The x axis of names, cut to fit and kept the same way; nullopt without x_names. compute_mapping
+    // and placed_names() place it.
+    std::optional<NameAxis> name_axis(const TextMeasurer* m);
+    bool hovers_box() const { return hovered_cell.get().has_value() || hovered_bar.get().has_value(); }
     bool locks_y(bool has_series) const;
 
     // Spans, drawn under the line series inside the plot's clip (local mapping).
@@ -408,16 +445,19 @@ class KindLayer {
     // That kind's colour bar, outside the plot's clip (canvas mapping).
     void draw_kind_margins(DrawList& dl, const PlotMapping& map, const Theme& t) const;
     // The selected span's outline and the hovered one's tooltip, over everything else.
-    // The tooltip only while the pointer is on the plot (`pointer_here`): hovered is not cleared
-    // when the pointer leaves for another widget, so an app observing it may see a stale value.
+    // The tooltip only while the pointer is on the plot (`pointer_here`).
     // A grid cell's tooltip prints x with `x_tick_format` unless its style names a format.
     void draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
                            bool pointer_here, const AxisFormat& x_tick_format = {}) const;
     // Hover and click, after the plot's own input (pan, zoom), with the mapping that input used.
     // `press_was_here`: the left button went down on this plot (at `press_at`).
-    // Returns the span a click landed on, after on_span_click ran.
-    std::optional<SpanHit> route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
+    // Returns what a click landed on, for the caller to end with emit_kind_click.
+    std::optional<KindHit> route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
                                             Point press_at);
+    // Calls on_span_click or on_cell_click: the last thing done with a click.
+    void emit_kind_click(const KindHit& h) const;
+    // The x range a click on `h` zooms to; nullopt when it does not zoom.
+    std::optional<AxisRange> click_zoom(const KindHit& h, const PlotMapping& map, double click_x) const;
     void draw_point_tip(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x) const;
     // Emits point_clicked: the last thing done with an event, a listener may replace the plot's data.
     void route_point_click(const InputEvent& ev, const PlotMapping& map, bool press_was_here, Point press_at);
@@ -426,17 +466,27 @@ class KindLayer {
     std::optional<KindHit> hit(const PlotMapping& map, Point p) const;
     std::optional<std::size_t> margin_kind() const;
     std::optional<std::size_t> nearest_point_tip(const PlotMapping& map, double x) const;
+    void forget_hover();
     void forget_pointer_state();
     void forget_builder_state();
-    bool labels_from_timeline_ = false;
+    bool lane_labels_from_builder_ = false;
+    bool x_names_from_bars_ = false;
+    bool scroll_from_bars_ = false;
     bool numbers_off_by_flame_ = false;
     std::size_t kinds_lane_count() const;
 
     PointTips point_tips_;
+    // What the plot keeps beside a kind.
+    struct SlotExtras {
+        KindCache cache{};
+        std::vector<timeline::Origin> origins{};             // a timeline's
+        std::vector<flame::FrameStat> frames{};              // a flame graph's
+        bool click_zoom = false;                             // a click on its span zooms x to it
+        bool stands_on_zero = false;                         // bars: y zoom would lift them off 0
+        std::function<GraphKind(GridStyle)> restyle{};       // a grid with a new style
+    };
     std::vector<GraphKind> kinds_;
-    std::vector<std::vector<timeline::Origin>> origins_;   // slot-aligned; empty off a timeline
-    std::vector<char> click_zoom_;        // slot-aligned: a click on this kind's span zooms x to it
-    std::vector<std::function<GraphKind(GridStyle)>> restyle_;   // slot-aligned: a grid with a new style
+    std::vector<SlotExtras> extras_;   // slot-aligned with kinds_
     // right_margin's answer: it depends only on the kinds' styles and the measurer, and a group
     // asks it of every panel on each panel's draw and event.
     struct RightMemo {
@@ -445,12 +495,17 @@ class KindLayer {
         bool valid = false;
     };
     mutable RightMemo right_memo_;
-    std::vector<KindCache> caches_;       // slot-aligned with kinds_
-    std::vector<std::string> cut_from_;   // lane_labels the cut names were made from
-    std::vector<std::string> cut_names_;
-    const TextMeasurer* cut_with_ = nullptr;
-    bool cut_valid_ = false;
-    Width cut_widest_{};
+    // An axis' names cut to a width, kept until the names or the measurer change.
+    struct CutNames {
+        std::vector<std::string> from;
+        std::vector<std::string> names;
+        const TextMeasurer* measurer = nullptr;
+        bool valid = false;
+        Width widest{};
+        void update(const std::vector<std::string>& now, const TextMeasurer* m, Width max_width);
+    };
+    CutNames lane_cut_;
+    CutNames x_cut_;
 };
 
 template <PlotCursor C>
@@ -472,13 +527,15 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     auto& t = *node.theme;
     const std::optional<LaneAxis> lane_axis = kinds ? kinds->lane_axis(t.measurer) : std::nullopt;
     const LaneAxis* lanes = lane_axis ? &*lane_axis : nullptr;
+    const std::optional<NameAxis> name_axis = kinds ? kinds->name_axis(t.measurer) : std::nullopt;
     const bool pointer_here = node_vs(node).hovered;
     const auto [map, ticks] = [&] {
         PRISM_PROFILE_SCOPE("plot mapping and ticks");
         const Width right{std::max(min_right.raw(), kinds ? kinds->right_margin(t.measurer).raw() : 0.f)};
         auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
-                                 AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()}, lanes, min_left, right);
-        auto tk = compute_ticks(m, t.measurer, lanes);
+                                 AxisTitles{.x = !x_label.empty(), .y = !y_label.empty()}, lanes, min_left, right,
+                                 name_axis ? &*name_axis : nullptr);
+        auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value());
         return std::pair{m, tk};
     }();
     draw_background(dl, map.plot_area, t);
@@ -502,9 +559,9 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
         // only while the pointer is here. One the app set (linked plots) always draws. A lane's y
         // value means nothing to read: a plot with lanes shows the x line only.
         const bool show_cursor = pointer_here || cursor_set_by_app;
-        const bool cell_tooltip = pointer_here && kinds && kinds->hovered_cell.get().has_value();
+        const bool box_tooltip = pointer_here && kinds && kinds->hovers_box();
         if (show_cursor && lanes) draw_vertical_cursor(dl, local_map, cursor.get().data_x, cursor.get().visible, t);
-        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !cell_tooltip && !(kinds && kinds->has_point_tips()));
+        else if (show_cursor) draw_cursor(dl, local_map, cursor.get(), t, !box_tooltip && !(kinds && kinds->has_point_tips()));
     } else {
         // A PlotGroup's cursor is shared and x-only -- a mouse-derived y-value from
         // whichever panel is hovered wouldn't mean anything in a sibling panel's own
@@ -520,7 +577,9 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     dl.clip_pop();
     PRISM_PROFILE_SCOPE("plot labels");
     draw_tick_labels(dl, map, ticks, t, draw_x_axis, x_tick_format);
-    draw_axes_labels(dl, map, ticks, x_label, y_label, t, draw_x_axis);
+    const NameAxis names = name_axis ? placed_names(*name_axis, x_range, map.plot_area.extent.w, t.measurer) : NameAxis{};
+    if (name_axis && draw_x_axis) draw_names(dl, map, names, t);
+    draw_axes_labels(dl, map, ticks, x_label, y_label, t, draw_x_axis, name_axis ? &names : nullptr);
     if (kinds) kinds->draw_kind_margins(dl, map, t);
 }
 
@@ -549,6 +608,8 @@ struct PlotInputExtras {
     std::optional<ResolvedRanges> ranges{};   // resolved by the caller (a group's shared x fit)
     Width min_left{};                         // a group's common left margin
     Width min_right{};                        // a colour bar's room (a group's widest)
+    const NameAxis* names = nullptr;
+    bool wheel_scrolls_rows = false;          // and x neither pans nor zooms
 };
 
 // Returns the mapping the event was read with (before any pan or zoom it made).
@@ -575,7 +636,7 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
         return resolve_auto_fit_ranges(x_range, y_range, series, fit_cache ? *fit_cache : one_off, extras.kinds);
     }();
     const auto map = compute_mapping(bounds, ranges.x, ranges.y, view, series, draw_x_axis, measurer, titles,
-                                     extras.lanes, extras.min_left, extras.min_right);
+                                     extras.lanes, extras.min_left, extras.min_right, extras.names);
 
     // A PlotPanel needs to reset every sibling panel in its PlotGroup (shared x-axis,
     // per-panel y-axes), not just the fields this call was handed -- on_reset_view lets
@@ -589,9 +650,10 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
     };
 
     // Freezes what is shown: the ranges this event was read with.
-    auto needs_freeze = [&] { return x_range.get().auto_fit || (y_range.get().auto_fit && !lock_y); };
+    const bool lock_x = extras.wheel_scrolls_rows && scrolls_lanes;
+    auto needs_freeze = [&] { return (x_range.get().auto_fit && !lock_x) || (y_range.get().auto_fit && !lock_y); };
     auto freeze_auto_fit = [&] {
-        if (x_range.get().auto_fit) x_range.set(AxisRange{ranges.x.min, ranges.x.max, false});
+        if (x_range.get().auto_fit && !lock_x) x_range.set(AxisRange{ranges.x.min, ranges.x.max, false});
         if (y_range.get().auto_fit && !lock_y) y_range.set(AxisRange{ranges.y.min, ranges.y.max, false});
     };
 
@@ -608,7 +670,7 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
             float dx_px = mm->position.x.raw() - drag_start_pixel.x.raw();
             float dy_px = mm->position.y.raw() - drag_start_pixel.y.raw();
 
-            double data_dx = dx_px / map.plot_area.extent.w.raw()
+            double data_dx = lock_x ? 0.0 : dx_px / map.plot_area.extent.w.raw()
                              * (map.x_range.max - map.x_range.min);
             double data_dy = extras.lock_y && !scrolls_lanes ? 0.0
                                     : -(dy_px / map.plot_area.extent.h.raw()
@@ -671,6 +733,16 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
 
         if (!in_plot && !in_x_axis && !in_y_axis) return map;
 
+        if (lock_x) {
+            constexpr double rows_per_notch = 3.0;
+            auto v = view.get();
+            const AxisRange w = lane_window(ranges.y.max - ranges.y.min, map.plot_area.extent.h.raw(),
+                                            lane_row_px(*extras.lanes, v.scale_y), extras.lanes->order,
+                                            v.offset_y + rows_per_notch * ms->dy.raw());
+            v.offset_y = extras.lanes->order == LaneOrder::TopDown ? w.max : w.min;
+            view.set(v);
+            return map;
+        }
         freeze_auto_fit();
 
         double factor = std::pow(zoom_base, ms->dy.raw());
@@ -771,7 +843,8 @@ struct PlotModel : KindLayer {
     // The fields vb.canvas(plot) repaints on, so placing a plot needs no depends_on.
     auto watched_fields()
     {
-        return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected, hovered_cell);
+        return std::tie(x_range, y_range, x_label, y_label, view, cursor, revision, lane_labels, hovered, selected, hovered_cell,
+                        hovered_bar, x_names);
     }
 
     void canvas(DrawList& dl, Rect bounds, const WidgetNode& node)
@@ -798,8 +871,9 @@ struct PlotModel : KindLayer {
         auto resolved = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_),
                                                 autofit_cache, kind_set());
         const auto lanes = lane_axis(m);
+        const auto names = name_axis(m);
         return compute_mapping(bounds, resolved.x, resolved.y, view.get(), std::span<const Series>(series_), true, m,
-                               titles(), lanes ? &*lanes : nullptr, Width{0.f}, right_margin(m));
+                               titles(), lanes ? &*lanes : nullptr, Width{0.f}, right_margin(m), names ? &*names : nullptr);
     }
 
   private:
@@ -817,23 +891,30 @@ inline void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
     const bool press_was_here = drag_mode == DragMode::Pan;
     const TextMeasurer* m = nd.theme ? nd.theme->measurer : nullptr;
     const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
     const PlotMapping map = route_plot_input(ev, nd, bounds, x_range, y_range, view, cursor,
                                              drag_mode, drag_start_pixel, drag_start_view,
                                              std::span<const Series>(series_), true, {}, &autofit_cache, titles(),
                                              PlotInputExtras{.kinds = kind_set(),
                                                              .lanes = lanes ? &*lanes : nullptr,
                                                              .lock_y = locks_y(!series_.empty()),
-                                                             .min_right = right_margin(m)});
+                                                             .min_right = right_margin(m),
+                                                             .names = names ? &*names : nullptr,
+                                                             .wheel_scrolls_rows = wheel_scrolls_rows});
     if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {   // not to a point
-        x_range.set(click_zoom_range(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first));
+    if (!clicked) {
+        route_point_click(ev, map, press_was_here, drag_start_pixel);
+        return;
+    }
+    if (const auto range = click_zoom(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first)) {
+        x_range.set(*range);
         auto v = view.get();
         v.offset_x = 0.0;
         v.scale_x = 1.0;
         view.set(v);
     }
-    if (!clicked) route_point_click(ev, map, press_was_here, drag_start_pixel);
+    emit_kind_click(*clicked);
 }
 
 class PlotGroup;
@@ -880,7 +961,7 @@ class PlotPanel : public KindLayer {
     std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
                Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
-               Field<std::optional<CellHit>>&>
+               Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&>
     watched_fields();
 
     // Fixed 3-arg signatures -- vb.canvas(panel) requires exactly `canvas(dl, r, n)` /
@@ -1018,11 +1099,11 @@ inline Width PlotGroup::common_right(const TextMeasurer* m) const
 inline std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
                   Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
                   Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
-               Field<std::optional<CellHit>>&>
+                  Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&>
 PlotPanel::watched_fields()
 {
     return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
-                    revision, lane_labels, hovered, selected, hovered_cell);
+                    revision, lane_labels, hovered, selected, hovered_cell, hovered_bar, x_names);
 }
 
 inline AxisTitles PlotPanel::titles() const
@@ -1067,8 +1148,10 @@ inline PlotMapping PlotPanel::mapping(Rect bounds, const TextMeasurer* m)
 {
     const ResolvedRanges r = ranges();
     const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
     return compute_mapping(bounds, r.x, r.y, merged_transform(), std::span<const Series>(series_), draw_x_axis_, m,
-                           titles(), lanes ? &*lanes : nullptr, group_->common_left(m), group_->common_right(m));
+                           titles(), lanes ? &*lanes : nullptr, group_->common_left(m), group_->common_right(m),
+                           names ? &*names : nullptr);
 }
 
 inline ViewTransform PlotPanel::merged_transform() const
@@ -1112,6 +1195,7 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
     const bool press_was_here = drag_mode == DragMode::Pan;
     const TextMeasurer* m = nd.theme ? nd.theme->measurer : nullptr;
     const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
     const PlotMapping map = route_plot_input(ev, nd, bounds, group_->x_range, y_range, merged_view,
                                              group_->cursor, drag_mode, drag_start_pixel, drag_start_view,
                                              std::span<const Series>(series_), draw_x_axis_, reset_whole_group,
@@ -1121,7 +1205,9 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
                                                              .lock_y = locks_y(!series_.empty()),
                                                              .ranges = ranges(),
                                                              .min_left = group_->common_left(m),
-                                                             .min_right = group_->common_right(m)});
+                                                             .min_right = group_->common_right(m),
+                                                             .names = names ? &*names : nullptr,
+                                                             .wheel_scrolls_rows = wheel_scrolls_rows});
 
     auto result = merged_view.get();
 
@@ -1137,11 +1223,15 @@ inline void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd,
 
     // After the copy-back above, so a click hook that zooms the group keeps its zoom.
     const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
-    if (clicked && zooms_on_click(*clicked) && clicked->span.end > clicked->span.start) {
-        group_->x_range.set(click_zoom_range(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first));
+    if (!clicked) {
+        route_point_click(ev, map, press_was_here, drag_start_pixel);
+        return;
+    }
+    if (const auto range = click_zoom(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first)) {
+        group_->x_range.set(*range);
         group_->x_view.set(ViewTransform{});
     }
-    if (!clicked) route_point_click(ev, map, press_was_here, drag_start_pixel);
+    emit_kind_click(*clicked);
 }
 
 } // namespace prism::plot

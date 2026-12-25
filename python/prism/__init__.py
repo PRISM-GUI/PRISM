@@ -71,6 +71,11 @@ from ._prism_ext import (
     syntax_for,
     syntax_names,
     PlotHandle,
+    SpanHit,
+    IntervalHit,
+    FrameHit,
+    CellHit,
+    BarHit,
     BoundTree,
     TreeHandle,
     Diagram,
@@ -114,6 +119,7 @@ from ._prism_ext import (
     _click_at,
     _click_wire,
     _hover_tooltip,
+    _hover_at,
     _texts,
     _text_colors,
     _table_set_cell,
@@ -268,6 +274,11 @@ __all__ = [
     "validator_for",
     "BoundPlot",
     "PlotHandle",
+    "SpanHit",
+    "IntervalHit",
+    "FrameHit",
+    "CellHit",
+    "BarHit",
     "BoundTree",
     "TreeHandle",
     "Diagram",
@@ -1718,7 +1729,9 @@ class _TreeDescriptor(_Descriptor):
 def plot_field():
     """Mutations may be called from any thread (dispatched to the logic thread).
 
-    Descriptor for PlotModel — use as `plot = prism.plot_field()` then `self.plot.add_series(xs, ys)`.
+    A plot, placed with `vb.canvas(self.plot)`: `plot = prism.plot_field()`, then
+    `self.plot.replace_series(xs, ys)` for lines, or `set_spans()`, `set_timeline()`,
+    `set_flame_graph()`, `set_grid()` for a graph.
     """
     return _PlotDescriptor()
 

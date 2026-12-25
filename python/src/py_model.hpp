@@ -51,7 +51,7 @@ inline DragRole py_drag_role(nb::object drag, nb::object drop, nb::object accept
 inline void py_canvas_dispatch(ViewBuilder& vb, nb::object h) {
     if (nb::isinstance<BoundPlot>(h)) {
         auto& b = nb::cast<BoundPlot&>(h);
-        vb.canvas(*b.plot).depends_on(b.plot->x_range).depends_on(b.plot->y_range).depends_on(b.plot->view).depends_on(b.plot->cursor).depends_on(b.plot->revision);
+        vb.canvas(*b.plot);   // it lists the fields it repaints on (watched_fields)
     } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected BoundPlot)");
 }
 inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true, bool filter = false, bool fuzzy = false) {
@@ -239,8 +239,8 @@ struct PyModel {
     }
     // List<bool> disabled due to vector<bool> proxy issues — Python bool lists map to List<int> via __init__.py
 
-    std::pair<std::shared_ptr<SlotBase>, prism::plot::PlotModel*> add_plot_slot() {
-        auto s = std::make_shared<SlotPlot>();
+    std::pair<std::shared_ptr<SlotBase>, prism_py::PyPlot*> add_plot_slot() {
+        auto s = std::make_shared<prism_py::SlotPlot>();
         auto* p = &s->plot;
         std::lock_guard<std::mutex> lk(slots_mutex);
         slots.push_back(s);

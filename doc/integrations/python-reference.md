@@ -381,13 +381,44 @@ m.plot.set_labels(x="time (s)", y="value")
 
 | Member | What it does |
 |---|---|
-| `add_series(xs, ys, color="", thickness=2.0, fill=False)` | Adds a series. `color` is `"#rrggbb"`. |
+| `add_series(xs, ys, color="", thickness=2.0, fill=False)` | Adds a series. `color` is `"#rrggbb"`. `xs` and `ys` are lists or numpy arrays of one length, else `ValueError`. |
 | `replace_series(xs, ys)` or `replace_series([(xs, ys, color), ...])` | Replaces every series in one step. |
 | `clear_series()` | Removes them all. |
 | `set_labels(x=None, y=None)`, `x_label`, `y_label` | The axes' titles. |
 | `reset_view()` | Fits the view to the data. |
 | `series_count()`, `series_len(i)` | Reads. |
 | `notify()` | Redraw after changing series in place. |
+| `set_point_tips(xs, texts)`, `observe_point_click(cb)` | Names a chart's points: the pointer shows the nearest one's text, and a click calls `cb(index)`. |
+
+A plot also shows one graph at a time, next to its series. Each call replaces the graph before it:
+
+| Member | What it shows | A click gives |
+|---|---|---|
+| `set_flame_graph(stacks, *, unit="", roots="top", row_height=20)` | Where time or memory went. `stacks` is folded text (`"main;load;read 12"` a line), `{("main", "load"): 12}` or a list of `(frames, weight)`. | `FrameHit`: `name`, `path`, `total`, `own`, `share` |
+| `set_timeline(tracks, *, unit="s", row_height=20)` | `{"main": [(start, end, label), ...], ...}`, or a list of `(name, intervals)`. | `IntervalHit`: `track`, `track_index`, `index`, `start`, `end`, `label` |
+| `set_spans(starts, ends, *, lanes=None, labels=None, lane_names=None, unit="s", row_height=20)` | Rectangles in rows you choose. | `SpanHit`: `index`, `start`, `end`, `lane`, `label` |
+| `set_bars(names, values, *, colors=None, horizontal=False, unit="")` | A bar for each name. The tooltip gives the whole name. `horizontal=True` makes a list to scroll, for long names. | `BarHit`: `index`, `name`, `value` |
+| `set_histogram(samples, *, bins=None, range=None, unit="")` | How many samples fall in each interval. | `BarHit`, with `start` and `end` |
+| `set_grid(values, *, rows=None, columns=None, colors="viridis", scale="linear", range=None, reduce="max", waterfall=False, unit="")` | `values[row][column]` as colours: a spectrogram, a heat map. | `CellHit`: `row`, `column`, `value`, `x`, `y` |
+| `clear_graph()` | Nothing; the series stay. | |
+
+```python
+class Build(prism.Model):
+    plot = prism.plot_field()
+    def view(self, vb):
+        vb.canvas(self.plot)
+
+files = {"src/app/widget_tree.cpp": 31.2, "src/widgets/plot.cpp": 24.8, "src/ui/theme.cpp": 4.2}
+m = Build()
+m.plot.set_bars(list(files), list(files.values()), unit="s")
+m.plot.observe_click(lambda hit: print("open", hit.name))
+```
+
+`observe_click(cb)` calls `cb(hit)`. `observe_hover(cb)` calls it when the pointer comes on another
+item, and `cb(None)` when it is on none. Both run on the logic thread and last as long as the plot
+does. Numbers are lists, tuples or numpy arrays. Wrong data raises `TypeError` or `ValueError` at
+the call, and says which item. Every call works from any thread. `unit` prints the amounts: `"s"`
+as `4 ms`, another as `12 MB`. The kinds are the C++ ones: see [Plot](../widgets/graphics/plot.md).
 
 `prism.PlotHandle()` is a standalone plot, for tests.
 

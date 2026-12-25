@@ -1,0 +1,223 @@
+#pragma once
+// The graphs of set_spans, set_timeline, set_flame_graph, set_grid, set_bars and
+// set_histogram, from Python data. Everything
+// is checked and laid out on the calling thread; only the finished graph crosses to the logic thread.
+
+#include "plot_columns.hpp"
+#include "plot_model.hpp"
+
+namespace prism_py {
+
+// "s": a duration in seconds with its prefix ("4 ms"); "": a plain number; else "12.5 MB".
+inline std::string amount_text(double v, const std::string& unit) {
+    if (unit == "s") return prism::plot::si_duration(v);
+    return unit.empty() ? fmt::format("{:.6g}", v) : fmt::format("{:.6g} {}", v, unit);
+}
+
+inline prism::plot::SpanStyle span_style(std::string unit) {
+    return {.duration_format = [unit = std::move(unit)](double v) { return amount_text(v, unit); }};
+}
+
+inline float row_height_of(double pixels) {
+    if (!std::isfinite(pixels) || pixels < 0.0) raise_value("row_height must be 0 (stretch the rows) or more");
+    return static_cast<float>(pixels);
+}
+
+inline void check_interval(double start, double end, const std::string& where) {
+    if (!std::isfinite(start) || !std::isfinite(end)) raise_value(where + ": the start or the end is not finite");
+    if (end < start) raise_value(where + ": ends before it starts");
+}
+
+inline std::vector<int> lanes_of(nb::handle lanes, std::size_t count) {
+    if (lanes.is_none()) return std::vector<int>(count, 0);
+    std::vector<int> out;
+    for (double lane : numbers_of<double>(lanes, "lanes")) {
+        if (!(lane >= 0.0 && lane <= prism::plot::max_lane) || lane != std::floor(lane))
+            raise_value(fmt::format("lanes[{}] must be a whole number from 0 to {}", out.size(), prism::plot::max_lane));
+        out.push_back(static_cast<int>(lane));
+    }
+    check_same_length("lanes", out.size(), "starts", count);
+    return out;
+}
+
+inline prism::plot::SpanData spans_of(nb::handle starts_in, nb::handle ends_in, nb::handle lanes_in, nb::handle labels_in) {
+    const auto starts = numbers_of<double>(starts_in, "starts");
+    const auto ends = numbers_of<double>(ends_in, "ends");
+    check_same_length("starts", starts.size(), "ends", ends.size());
+    const auto lanes = lanes_of(lanes_in, starts.size());
+    auto labels = labels_in.is_none() ? std::vector<std::string>(starts.size()) : texts_of(labels_in, "labels");
+    check_same_length("labels", labels.size(), "starts", starts.size());
+    std::vector<prism::plot::Span> spans;
+    spans.reserve(starts.size());
+    for (std::size_t i = 0; i < starts.size(); ++i) {
+        check_interval(starts[i], ends[i], fmt::format("span {}", i));
+        spans.push_back({starts[i], ends[i], lanes[i], std::move(labels[i])});
+    }
+    return prism::plot::SpanData{std::move(spans)};
+}
+
+// {"main": [...]} or [("main", [...]), ...]
+inline std::vector<std::pair<nb::object, nb::object>> named_items(nb::handle h, const char* what, const char* shape) {
+    const nb::object pairs = nb::isinstance<nb::dict>(h) ? nb::object(h.attr("items")()) : nb::borrow(h);
+    std::vector<std::pair<nb::object, nb::object>> out;
+    for (const nb::object& item : items_of(pairs, what)) {
+        if (!nb::isinstance<nb::tuple>(item) || nb::len(item) != 2) raise_type(fmt::format("{} must be {}", what, shape));
+        const nb::tuple pair = nb::borrow<nb::tuple>(item);
+        out.emplace_back(nb::borrow(pair[0]), nb::borrow(pair[1]));
+    }
+    return out;
+}
+
+inline prism::plot::timeline::Interval interval_of(nb::handle h, const std::string& where) {
+    if (!is_list_or_tuple(h) || nb::len(h) < 2 || nb::len(h) > 3)
+        raise_type(where + " must be (start, end) or (start, end, label)");
+    const auto parts = items_of(h, where);
+    prism::plot::timeline::Interval out;
+    if (!nb::try_cast(parts[0], out.start) || !nb::try_cast(parts[1], out.end))
+        raise_type(where + ": the start and the end must be numbers");
+    check_interval(out.start, out.end, where);
+    if (parts.size() == 3) out.label = text_of(parts[2], where + ": the label");
+    return out;
+}
+
+inline std::vector<prism::plot::timeline::Track> tracks_of(nb::handle h) {
+    std::vector<prism::plot::timeline::Track> out;
+    for (const auto& [name, intervals] : named_items(h, "tracks", "{name: intervals} or a list of (name, intervals)")) {
+        prism::plot::timeline::Track track{text_of(name, "a track's name"), {}};
+        for (const nb::object& item : items_of(intervals, fmt::format("the intervals of '{}'", track.name)))
+            track.intervals.push_back(interval_of(item, fmt::format("interval {} of '{}'", track.intervals.size(), track.name)));
+        out.push_back(std::move(track));
+    }
+    return out;
+}
+
+inline double weight_of(nb::handle h, std::size_t i) {
+    double weight = 0.0;
+    if (is_text(h) || !nb::try_cast(h, weight)) raise_type(fmt::format("the weight of stack {} is not a number", i));
+    if (!std::isfinite(weight) || weight < 0.0) raise_value(fmt::format("the weight of stack {} must be 0 or more", i));
+    return weight;
+}
+
+inline void add_stack(prism::plot::flame::Stacks& stacks, nb::handle frames, double weight, std::size_t i) {
+    const auto names = texts_of(frames, fmt::format("the frames of stack {}", i));
+    const std::vector<std::string_view> views(names.begin(), names.end());
+    if (std::ranges::all_of(views, [](auto v) { return v.empty(); })) raise_value(fmt::format("stack {} has no frame", i));
+    stacks.add(views, weight);
+}
+
+inline prism::plot::flame::Stacks folded_stacks(const std::string& text) {
+    auto stacks = prism::plot::flame::parse_folded(text);
+    const bool blank = text.find_first_not_of(" \t\r\n") == std::string::npos;
+    if (!blank && stacks.nodes().size() == 1) raise_value("no line of the text is a folded stack: \"main;load;read 12\"");
+    return stacks;
+}
+
+inline prism::plot::flame::Stacks stacks_of(nb::handle h) {
+    if (nb::isinstance<nb::str>(h)) return folded_stacks(nb::cast<std::string>(h));
+    prism::plot::flame::Stacks stacks;
+    std::size_t i = 0;
+    for (const auto& [frames, weight] : named_items(h, "stacks", "folded text, {frames: weight} or a list of (frames, weight)")) {
+        add_stack(stacks, frames, weight_of(weight, i), i);
+        ++i;
+    }
+    return stacks;
+}
+
+inline void check_increasing(const std::vector<double>& v, const char* what) {
+    check_finite(v, what);
+    const auto bad = std::ranges::adjacent_find(v, std::greater_equal<>{});
+    if (bad != v.end()) raise_value(fmt::format("{} must increase: {}[{}] does not", what, what, bad - v.begin() + 1));
+}
+
+// `count` cells from `h`: where each starts (the last is as wide as the one before it), the
+// count + 1 edges, or None for 0, 1, 2...
+inline std::vector<double> edges_of(nb::handle h, const char* what, std::size_t count) {
+    std::vector<double> edges;
+    if (h.is_none()) {
+        for (std::size_t i = 0; i <= count; ++i) edges.push_back(static_cast<double>(i));
+        return edges;
+    }
+    edges = numbers_of<double>(h, what);
+    if (edges.size() != count && edges.size() != count + 1)
+        raise_value(fmt::format("{} has {} values for {} cells: give {} starts or {} edges", what, edges.size(), count, count, count + 1));
+    check_increasing(edges, what);
+    if (edges.size() == count) edges.push_back(edges.back() + (count > 1 ? edges[count - 1] - edges[count - 2] : 1.0));
+    return edges;
+}
+
+inline std::optional<std::pair<double, double>> range_of(nb::handle h) {
+    if (h.is_none()) return std::nullopt;
+    const auto ends = numbers_of<double>(h, "range");
+    if (ends.size() != 2) raise_value("range must be (low, high)");
+    check_increasing(ends, "range");
+    return std::pair{ends[0], ends[1]};
+}
+
+inline prism::plot::Grid grid_of(nb::handle values, nb::handle rows, nb::handle columns) {
+    Table table = table_of(values, "values");
+    if (table.rows == 0 || table.columns == 0) raise_value("values is empty: clear_graph() shows no grid");
+    auto row_edges = edges_of(rows, "rows", table.rows);
+    auto column_edges = edges_of(columns, "columns", table.columns);
+    std::vector<double> starts(row_edges.begin(), row_edges.end() - 1);
+    std::vector<double> ends(row_edges.begin() + 1, row_edges.end());
+    return prism::plot::Grid{std::move(starts), std::move(column_edges), std::move(table.values), {.row_ends = std::move(ends)}};
+}
+
+inline prism::plot::ValueScale value_scale_of(const std::string& scale, nb::handle range) {
+    using prism::plot::ValueScale;
+    ValueScale out = choice_of<ValueScale>(scale, "scale", {{"linear", ValueScale{}},
+                                                            {"log", ValueScale{.kind = ValueScale::Log}},
+                                                            {"db", ValueScale{.kind = ValueScale::Log, .already_db = true}}});
+    if (const auto ends = range_of(range)) out.range = {static_cast<float>(ends->first), static_cast<float>(ends->second)};
+    return out;
+}
+
+inline prism::plot::ColorMap color_map_of(const std::string& name) {
+    using prism::plot::ColorMap;
+    return choice_of<ColorMap>(name, "colors", {{"viridis", ColorMap::Viridis}, {"magma", ColorMap::Magma},
+                                                {"inferno", ColorMap::Inferno}, {"grey", ColorMap::Grey},
+                                                {"diverging", ColorMap::Diverging}});
+}
+
+inline prism::plot::GridStyle grid_style_of(const std::string& colors, const std::string& scale, nb::handle range,
+                                            const std::string& reduce, bool rows_up, const std::string& unit) {
+    using namespace prism::plot;
+    GridStyle style{.map = color_map_of(colors),
+                    .scale = value_scale_of(scale, range),
+                    .reduce = choice_of<Reduce>(reduce, "reduce", {{"max", Reduce::Max}, {"mean", Reduce::Mean}}),
+                    .orientation = rows_up ? GridOrientation::FrequencyX : GridOrientation::TimeX};
+    if (!unit.empty()) style.value_format = [unit](double v) { return fmt::format("{:.3g} {}", v, unit); };
+    return style;
+}
+
+// One colour for all the bars, one (or None) for each, or None for the theme's.
+inline std::vector<std::optional<Color>> bar_colors_of(nb::handle h, std::size_t count) {
+    if (h.is_none()) return std::vector<std::optional<Color>>(count);
+    if (nb::isinstance<nb::str>(h)) return std::vector<std::optional<Color>>(count, hex_color(nb::cast<std::string>(h)));
+    std::vector<std::optional<Color>> out;
+    for (const nb::object& item : items_of(h, "colors"))
+        out.push_back(item.is_none() ? std::nullopt : std::optional{hex_color(text_of(item, fmt::format("colors[{}]", out.size())))});
+    check_same_length("colors", out.size(), "names", count);
+    return out;
+}
+
+inline prism::plot::BarData bars_of(nb::handle names_in, nb::handle values_in, nb::handle colors_in) {
+    auto names = texts_of(names_in, "names");
+    const auto values = numbers_of<double>(values_in, "values");
+    check_same_length("names", names.size(), "values", values.size());
+    const auto colors = bar_colors_of(colors_in, names.size());
+    std::vector<prism::plot::Bar> bars;
+    bars.reserve(names.size());
+    for (std::size_t i = 0; i < names.size(); ++i)
+        bars.push_back({.start = double(i), .end = double(i + 1), .value = values[i], .name = names[i], .color = colors[i]});
+    return prism::plot::BarData{std::move(bars), std::move(names)};
+}
+
+inline prism::plot::BarData histogram_of(nb::handle samples, std::optional<std::int64_t> bins, nb::handle range) {
+    constexpr std::int64_t most_bins = 100'000;
+    if (bins && (*bins < 1 || *bins > most_bins)) raise_value(fmt::format("bins must be from 1 to {}", most_bins));
+    return prism::plot::histogram(numbers_of<double>(samples, "samples"),
+                                  {.bins = static_cast<std::size_t>(bins.value_or(0)), .range = range_of(range)});
+}
+
+}  // namespace prism_py

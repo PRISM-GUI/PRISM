@@ -25,6 +25,9 @@ struct PlotTab {
     prism::plot::PlotPanel* phase_panel = &run_group.add_plot();
     // Where a program spent its time, from folded stacks: click a frame to zoom, right click to reset.
     prism::plot::PlotModel flame;
+    // Compile time per file, one bar a row (the wheel scrolls), and how many files take how long.
+    prism::plot::PlotModel file_times;
+    prism::plot::PlotModel time_spread;
     // A live waterfall of the synthetic radio: one spectrum row per 1/30 s, pushed into a
     // LiveGrid the plot drains on the UI clock.
     prism::core::Field<prism::ui::Label<>> waterfall_title{{.value = "Live waterfall -- one spectrum row per 1/30 s "

@@ -27,6 +27,31 @@ std::vector<prism::plot::timeline::Track> run_tracks() {
             {"events", {{3, 4, "spike"}, {9, 11, "retry"}, {13, 14, "alarm"}, {17, 19, "flush"}}}};
 }
 
+struct CompileTimes {
+    std::vector<std::string> files;
+    std::vector<double> seconds;
+};
+
+// Made up, slowest first.
+CompileTimes compile_times() {
+    constexpr int n = 60;
+    CompileTimes out;
+    for (int i = 0; i < n; ++i) {
+        out.files.push_back(std::format("src/{}/part_{:02}.cpp", i % 3 == 0 ? "widgets" : i % 3 == 1 ? "app" : "text", i));
+        out.seconds.push_back(1.0 + 38.0 * std::exp(-i / 14.0));
+    }
+    return out;
+}
+
+void fill_bars(prism::plot::PlotModel& rows, prism::plot::PlotModel& spread) {
+    auto times = compile_times();
+    const auto seconds = [](double s) { return std::format("{:.1f} s", s); };
+    spread.add_bars(prism::plot::histogram(times.seconds), {.edge_format = seconds});
+    spread.x_label.set("Compile time (s)");
+    spread.y_label.set("Files");
+    rows.add_bar_rows(prism::plot::named_bars(std::move(times.files), times.seconds), {.value_format = seconds});
+}
+
 void fill_signal(prism::plot::PlotPanel& panel) {
     constexpr int n = 400;
     std::vector<double> xs(n), ys(n);
@@ -72,6 +97,7 @@ PlotTab::PlotTab() {
     run_group.x_label.set("Time (s)");
     flame.lane_order = prism::plot::LaneOrder::BottomUp;
     flame.add_flame_graph(prism::plot::flame::layout(prism::plot::flame::parse_folded(folded_stacks)));
+    fill_bars(file_times, time_spread);
     plot.x_label.set("Time (rad)");
     plot.y_label.set("Amplitude");
     auto refresh = [this](const auto&) { update(); };
@@ -143,6 +169,11 @@ void PlotTab::view(prism::app::ViewBuilder& vb) {
         run_group.view(vb);
         vb.handle();
         vb.canvas(flame);
+    });
+    vb.hstack([&] {
+        vb.canvas(file_times).min_size(prism::core::Height{150});
+        vb.handle();
+        vb.canvas(time_spread);
     });
     vb.widget(waterfall_title);
     vb.canvas(waterfall).min_size(prism::core::Height{160});

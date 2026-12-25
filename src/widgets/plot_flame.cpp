@@ -64,6 +64,7 @@ struct Pending {
     std::size_t node;
     double start;
     int depth;
+    std::size_t parent;   // the index of the frame that holds it
 };
 
 // Depth first, siblings by name; each node is placed once its parent has an x.
@@ -71,18 +72,19 @@ FlameData place(std::span<const Stacks::Node> nodes, const std::vector<double>& 
 {
     std::vector<Span> spans;
     std::vector<FrameStat> frames;
-    std::vector<Pending> stack{{0, 0.0, -1}};
+    std::vector<Pending> stack{{0, 0.0, -1, no_frame}};
     while (!stack.empty()) {
-        const auto [id, start, depth] = stack.back();
+        const auto [id, start, depth, parent] = stack.back();
         stack.pop_back();
         if (id != 0) {
             spans.push_back({start, start + total[id], depth, nodes[id].name});
-            frames.push_back({total[id], nodes[id].self});
+            frames.push_back({total[id], nodes[id].self, nodes[id].name, parent});
         }
+        const std::size_t frame = id != 0 ? frames.size() - 1 : no_frame;
         double at = start;
         const std::size_t mark = stack.size();
         for (const auto& [name, child] : nodes[id].children) {
-            stack.push_back({child, at, depth + 1});
+            stack.push_back({child, at, depth + 1, frame});
             at += total[child];
         }
         std::reverse(stack.begin() + static_cast<std::ptrdiff_t>(mark), stack.end());
@@ -205,6 +207,14 @@ FlameData layout(const Stacks& stacks)
     const auto nodes = stacks.nodes();
     FlameData data = place(nodes, totals_of(nodes));
     return data;
+}
+
+std::vector<std::string> path_to(std::span<const FrameStat> frames, std::size_t i)
+{
+    std::vector<std::string> path;
+    for (; i < frames.size() && path.size() < frames.size(); i = frames[i].parent) path.push_back(frames[i].name);
+    std::ranges::reverse(path);
+    return path;
 }
 
 std::string FlameKind::describe(const KindHit& hit) const

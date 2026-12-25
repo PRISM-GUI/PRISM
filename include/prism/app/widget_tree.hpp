@@ -255,7 +255,7 @@ public:
 
     void flip_visual_flag(WidgetId id, bool WidgetVisualState::* flag, bool value);
 
-    void update_hover(std::optional<WidgetId> id);
+    void update_hover(std::optional<WidgetId> id);   // a canvas the pointer leaves gets a MouseLeave
 
     // Tooltips (ui/tooltip.hpp): routing reports hover and dismissal, the app calls
     // tick_tooltip() at tooltip_wake(), and build_snapshot() draws a shown one.
@@ -613,6 +613,8 @@ public:
     void build_snapshot(SceneSnapshot& out, float w, float h, uint64_t version);
 
 private:
+    void tell_canvas_pointer_left(WidgetId id);
+
     WidgetNode root_;
     Theme theme_ = default_theme();
 #if __cpp_impl_reflection

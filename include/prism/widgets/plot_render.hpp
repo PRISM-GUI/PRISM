@@ -97,7 +97,7 @@ inline Point PlotMapping::to_pixel(double data_x, double data_y) const
 // redraw allocates nothing (doc/design/allocation-free-frames.md). simplify: past `capacity`
 // ticks are dropped, which only a target count far above any axis' needs can reach.
 struct TickList {
-    static constexpr std::size_t capacity = 32;
+    static constexpr std::size_t capacity = 64;
 
     TickList() = default;
     TickList(std::initializer_list<double> values) { for (double v : values) push_back(v); }
@@ -312,11 +312,33 @@ inline Width plot_left_margin(const AxisRange& y, const TextMeasurer* m, AxisTit
     return lanes ? left_margin(lanes->widest, m, titles) : left_margin(y, m, titles);
 }
 
-inline Height bottom_margin(const TextMeasurer* m, AxisTitles titles, bool draw_x_axis)
+// The x axis of a plot of named bars: names[i] in the middle of i .. i + 1. Side by side while the
+// whole axis has room for the widest, else turned to read upwards, one above the other's side.
+struct NameAxis {
+    std::span<const std::string> names;   // already cut to name_max_width
+    Width widest{};
+    bool turned = false;
+    Height room{};                        // under the plot, between the tick gap and the axis' title
+};
+constexpr Width name_max_width{130.f};
+// `whole`: the axis before the user's zoom, so that zooming does not turn the names.
+NameAxis placed_names(NameAxis axis, const AxisRange& whole, Width plot_width, const TextMeasurer* m);
+// Every n-th name when they are thinner than a line of text.
+void draw_names(DrawList& dl, const PlotMapping& map, const NameAxis& axis, const Theme& t);
+// `text`, or its start and its end around an ellipsis when it is wider than `max_width`: of a path,
+// the end is what tells it from the others.
+std::string fit_middle(const TextMeasurer* m, std::string_view text, Width max_width, float font_size);
+
+inline Height x_label_room(const NameAxis* names, const TextMeasurer* m)
+{
+    return names ? names->room : Height{line_height(m, tick_font_size)};
+}
+
+inline Height bottom_margin(const TextMeasurer* m, AxisTitles titles, bool draw_x_axis, const NameAxis* names = nullptr)
 {
     if (!draw_x_axis) return margin_top;
     const float title = titles.x ? line_height(m, label_font_size) : 0.f;
-    return Height{tick_gap + line_height(m, tick_font_size) + title + margin_edge};
+    return Height{tick_gap + x_label_room(names, m).raw() + title + margin_edge};
 }
 
 struct CursorState {
@@ -372,9 +394,9 @@ inline TickList lane_ticks_below(const AxisRange& y, Height plot_height, const T
 }
 
 inline TickArrays compute_ticks(const PlotMapping& map, const TextMeasurer* m = nullptr,
-                                const LaneAxis* lanes = nullptr)
+                                const LaneAxis* lanes = nullptr, bool names_on_x = false)
 {
-    TickList x = nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
+    TickList x = names_on_x ? TickList{} : nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
     if (lanes && lanes_unlabelled(*lanes)) return {x, {}, lanes};
     if (lanes) return {x, lane_ticks_below(map.y_range, map.plot_area.extent.h, m, *lanes), lanes};
     return {x, y_ticks_for(map.y_range)};
@@ -711,7 +733,7 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
 
 inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArrays& ticks,
                              const std::string& x_label, const std::string& y_label,
-                             const Theme& t, bool draw_x_axis = true)
+                             const Theme& t, bool draw_x_axis = true, const NameAxis* names = nullptr)
 {
     // X+X has no defined result (adding two absolute positions is meaningless),
     // so the midpoint is computed via the algebraically valid a + (b-a)/2 form.
@@ -719,7 +741,7 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
 
     if (draw_x_axis && !x_label.empty()) {
         const float w = text_width(t.measurer, x_label, label_font_size);
-        const float under_ticks = tick_gap + line_height(t.measurer, tick_font_size);
+        const float under_ticks = tick_gap + x_label_room(names, t.measurer).raw();
         dl.text(x_label, Point{cx - DX{w / 2.f}, map.bottom() + DY{under_ticks}}, label_font_size, t.text);
     }
 

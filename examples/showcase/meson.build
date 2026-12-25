@@ -13,6 +13,7 @@ showcases = {
   'plot':     'showcase_plot.cpp',
   'timeline': 'showcase_timeline.cpp',
   'flame': 'showcase_flame.cpp',
+  'bars': 'showcase_bars.cpp',
   'inspector': 'showcase_inspector.cpp',
   'tree':     'showcase_tree.cpp',
   'table':    'showcase_table.cpp',

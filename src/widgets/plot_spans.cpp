@@ -90,16 +90,6 @@ std::size_t absorb_dense_run(const SpanData& data, std::size_t i, std::size_t la
     return i;
 }
 
-// The lanes [first, last) the y range shows.
-std::pair<int, int> visible_lanes(const PlotMapping& map, int lane_count)
-{
-    const double a = lane_space(map.y_range.min, map.lane_order), b = lane_space(map.y_range.max, map.lane_order);
-    const double lo = std::min(a, b), hi = std::max(a, b);
-    if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return {0, 0};
-    const double n = lane_count;
-    return {static_cast<int>(std::clamp(std::floor(lo), 0.0, n)), static_cast<int>(std::clamp(std::ceil(hi), 0.0, n))};
-}
-
 bool ends_left_of_view(X right, const SpanXScale& xs) { return right < xs.left; }
 
 bool at_least_a_pixel_wide(X left, X right) { return right - left >= DX{1.f}; }
@@ -149,6 +139,15 @@ LaneRows lane_rows(const PlotMapping& map, int lane)
     const float lane_h = rows.height().raw();
     rows.top += DY{lane_h >= 8.f ? 2.f : lane_h >= 4.f ? 1.f : 0.f};
     return rows;
+}
+
+std::pair<int, int> visible_lanes(const PlotMapping& map, int lane_count)
+{
+    const double a = lane_space(map.y_range.min, map.lane_order), b = lane_space(map.y_range.max, map.lane_order);
+    const double lo = std::min(a, b), hi = std::max(a, b);
+    if (!std::isfinite(lo) || !std::isfinite(hi) || !(hi > lo)) return {0, 0};
+    const double n = lane_count;
+    return {static_cast<int>(std::clamp(std::floor(lo), 0.0, n)), static_cast<int>(std::clamp(std::ceil(hi), 0.0, n))};
 }
 
 IndexRange visible_spans(const SpanData& data, int lane, double x0, double x1)

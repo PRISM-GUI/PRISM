@@ -43,10 +43,17 @@ Stacks parse_folded(std::string_view text);
 // weight is its duration minus its children's, so totals come out as the durations.
 Stacks from_timeline(const timeline::TimelineData& data);
 
+inline constexpr std::size_t no_frame = static_cast<std::size_t>(-1);
+
 struct FrameStat {
     double total = 0.0;
     double self = 0.0;
+    std::string name{};
+    std::size_t parent = no_frame;   // the index of the frame that holds it; no_frame for a root
 };
+
+// The names from the root down to frame `i`; empty when there is no such frame.
+std::vector<std::string> path_to(std::span<const FrameStat> frames, std::size_t i);
 
 struct FlameData {
     SpanData spans;                 // x = weight, lane = depth

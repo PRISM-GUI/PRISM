@@ -30,4 +30,75 @@ TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* 
     return out;
 }
 
+namespace {
+
+constexpr float name_gap = 6.f;   // between two names side by side
+
+// Every n-th name, so that two drawn ones are at least `room` pixels apart.
+std::size_t name_step(double px_per_name, float room)
+{
+    return static_cast<std::size_t>(std::clamp(std::ceil(room / px_per_name), 1.0, 1e9));
+}
+
+void draw_name(DrawList& dl, const PlotMapping& map, const NameAxis& axis, const std::string& name, X x, const Theme& t)
+{
+    const float width = text_width(t.measurer, name, tick_font_size);
+    const Y top = map.bottom() + DY{tick_gap};
+    dl.line(Point{x, map.bottom()}, Point{x, map.bottom() + DY{tick_len}}, t.border, 1.f);
+    if (axis.turned)
+        dl.text(name, Point{x, top + DY{width / 2.f}}, tick_font_size, t.text_muted, 90.f, TextAnchor::Center);
+    else
+        dl.text(name, Point{x - DX{width / 2.f}, top}, tick_font_size, t.text_muted);
+}
+
+} // namespace
+
+NameAxis placed_names(NameAxis axis, const AxisRange& whole, Width plot_width, const TextMeasurer* m)
+{
+    const double px_per_name = plot_width.raw() / (whole.max - whole.min);
+    axis.turned = axis.widest.raw() + name_gap > px_per_name;
+    axis.room = Height{axis.turned ? axis.widest.raw() : line_height(m, tick_font_size)};
+    return axis;
+}
+
+void draw_names(DrawList& dl, const PlotMapping& map, const NameAxis& axis, const Theme& t)
+{
+    const double px_per_name = map.plot_area.extent.w.raw() / (map.x_range.max - map.x_range.min);
+    if (!std::isfinite(px_per_name) || !(px_per_name > 0.0)) return;
+    const std::size_t step = name_step(px_per_name, axis.turned ? line_height(t.measurer, tick_font_size) : axis.widest.raw() + name_gap);
+    const double count = static_cast<double>(axis.names.size());
+    const auto first = static_cast<std::size_t>(std::clamp(std::floor(map.x_range.min), 0.0, count));
+    const auto last = static_cast<std::size_t>(std::clamp(std::ceil(map.x_range.max), 0.0, count));
+    for (std::size_t i = (first + step - 1) / step * step; i < last; i += step) {
+        const X x = map.to_pixel(static_cast<double>(i) + 0.5, 0.0).x;
+        if (x >= map.left() && x <= map.right()) draw_name(dl, map, axis, axis.names[i], x, t);
+    }
+}
+
+namespace {
+
+// The start and the end of `text` around an ellipsis, `kept` characters in all, a third of them first.
+std::string without_middle(std::string_view text, std::size_t count, std::size_t kept)
+{
+    const std::size_t head = kept / 3;
+    const std::size_t tail = count - (kept - head);
+    return std::string(text.substr(0, core::utf8::offset(text, head))) + "…"
+           + std::string(text.substr(core::utf8::offset(text, tail)));
+}
+
+} // namespace
+
+std::string fit_middle(const TextMeasurer* m, std::string_view text, Width max_width, float font_size)
+{
+    if (text_width(m, text, font_size) <= max_width.raw()) return std::string(text);
+    const std::size_t count = core::utf8::count(text);
+    std::size_t lo = 0, hi = count - 1;
+    while (lo < hi) {   // the most characters that fit
+        const std::size_t kept = (lo + hi + 1) / 2;
+        if (text_width(m, without_middle(text, count, kept), font_size) <= max_width.raw()) lo = kept;
+        else hi = kept - 1;
+    }
+    return lo < 2 ? std::string{} : without_middle(text, count, lo);
+}
+
 } // namespace prism::plot

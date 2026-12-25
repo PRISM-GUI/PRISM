@@ -1,8 +1,9 @@
 # Plot
 
 A plot draws line series against two axes, and lets the user zoom and pan. It also draws
-[spans](#spans), [timelines](#timeline), [flame graphs](#flame-graph) and
-[spectrograms](#spectrogram).
+[spans](#spans), [timelines](#timeline), [flame graphs](#flame-graph), [bars and
+histograms](#bars-and-histograms) and [spectrograms](#spectrogram). Python has them all: see
+[Plots](../../integrations/python-reference.md#plots) there.
 It is a canvas: place it with `vb.canvas(plot)`.
 
 ```cpp
@@ -112,9 +113,9 @@ line series, or alone. Add them with `add_spans`:
 
 ```cpp
 plot.add_spans({
-    (0.0, 4.0, 0, 'load'),
-    (4.0, 9.0, 0, 'simulate'),
-    (5.0, 6.5, 1, 'solve'),
+    {0.0, 4.0, 0, "load"},
+    {4.0, 9.0, 0, "simulate"},
+    {5.0, 6.5, 1, "solve"},
 });
 ```
 
@@ -138,14 +139,17 @@ a clock-time tick would print them wrongly.
 | `lane_height` | a lane's height in pixels, `20` by default; `0` stretches the lanes to fill the plot |
 | `lane_numbers` | numbers on the y axis when no lane has a name; `true` by default |
 | `hovered`, `selected` | `Field<std::optional<plot::SpanHit>>`: the span under the pointer, the span last clicked |
-| `hovered_cell` | `Field<std::optional<plot::CellHit>>`: the grid cell under the pointer, set by a kind that hits cells instead of spans (`hovered` stays empty then) |
-| `on_span_click` | called with the `plot::SpanHit` on every click on a span |
+| `hovered_cell`, `hovered_bar` | `Field<std::optional<plot::CellHit>>`, `Field<std::optional<plot::BarHit>>`: the same for a grid's cell and for a bar (`hovered` stays empty then) |
+| `on_span_click`, `on_cell_click`, `on_bar_click` | called with the hit on every click on a span, a cell or a bar, once the plot is done with the click: the function may show other data |
 | `zoom_axes` | `plot::ZoomAxes::Auto` (default: spans zoom time only), `Both` (the wheel also changes the lane height, the drag scrolls the lanes) or `XOnly` |
 
 A `plot::SpanHit` holds the span, its lane, and `source_index`: its place in the list you gave.
 On a block of merged spans, `merged` is the number of spans in the drawn block, more than one, and `span` is the block's drawn extent, with no label: a click on a flame graph's block zooms to that extent.
 
-A kind of your own goes in with `add_kind(plot::GraphKind{...})`. The struct names its draw buffers as `using Cache = ...;` (one is made per kind in the plot and handed to every `draw`), and its `hit` returns a `plot::KindHit`, a `SpanHit` or a `CellHit`: the plot sets `hovered` or `hovered_cell` from it, and passes it back to `describe(const plot::KindHit&)` for the tooltip. A click selects and calls `on_span_click` for span hits only.
+A kind of your own goes in with `add_kind(plot::GraphKind{...})`. The struct names its draw buffers as `using Cache = ...;` (one is made per kind in the plot and handed to every `draw`), and its `hit` returns a `plot::KindHit`, a `SpanHit`, a `CellHit` or a `BarHit`: the plot sets `hovered`, `hovered_cell` or `hovered_bar` from it, and passes it back to `describe(const plot::KindHit&)` for the tooltip. A click calls the function of its hit's type, and selects for span hits only.
+
+The plot forgets what is hovered when the pointer leaves it. A lane's name too wide for the axis
+is cut in the middle: of a path, the end is what tells it from the others.
 
 The crosshair `cursor` the pointer makes shows only while the pointer is over the plot. One you
 set from the app (to link the crosshairs of two plots) always shows. `clear_spans()` takes back
@@ -245,6 +249,63 @@ struct FlameShowcase {
 - The tooltip gives a frame's name, its total, its share and its self time. The share is of the
   whole graph, not of the zoomed frame. Pass a `SpanStyle` with `duration_format` to
   `add_flame_graph` to print weights in your unit; the default prints plain numbers.
+
+- To know which frame was clicked, `plot.flame_frame(hit)` gives its `FrameStat` (name, total, self
+  time, parent), and `plot::flame::path_to(plot.flame_frames(hit), hit.source_index)` the names
+  from the root to it.
+
+## Bars and histograms
+
+`named_bars(names, values)` makes one bar for each name, `histogram(samples)` one for each
+interval of numbers. `add_bars` stands them on the x axis. The tooltip gives the whole name of the
+bar under the pointer, on several lines if need be, and its value.
+
+```cpp
+#include <prism/widgets/plot.hpp>
+
+using namespace prism;
+
+struct BarsShowcase {
+    plot::PlotModel plot;
+
+    BarsShowcase() {
+        const std::vector<std::string> files{
+            "src/app/widget_tree.cpp", "src/widgets/plot.cpp", "src/text/editor.cpp",
+            "src/app/node_board.cpp",  "src/ui/theme.cpp",     "src/core/connection.cpp"};
+        const std::vector<double> seconds{31.2, 24.8, 19.5, 17.1, 4.2, 1.6};
+        plot.add_bars(plot::named_bars(files, seconds),
+                      {.value_format = [](double s) { return fmt::format("{:.1f} s", s); }});
+        plot.y_label.set("Compile time (s)");
+    }
+
+    void view(app::ViewBuilder& vb) {
+        vb.canvas(plot);
+    }
+};
+```
+
+<img src="../../screenshots/bars.svg" alt="Six bars, one for each source file, their names turned under the axis" width="600"/>
+
+- The pointer needs no aim: it is on the bar whose column it is in, at any height.
+- Names that do not fit side by side are turned. When there are more names than room, some are
+  left out of the axis; the tooltip still names every bar.
+- When bars are thinner than a pixel, each pixel shows the tallest of its bars, and the pointer is
+  on that one.
+- `add_bar_rows(data)` lies the same bars down, one a row, with the name on the left and the value
+  at the bar's end. The wheel scrolls the rows. It is the one to pick for long names.
+- `plot::histogram(samples, {.bins = 50, .range = std::pair{0.0, 10.0}})` fixes the bins. Without
+  `bins`, their number is chosen from the samples; without `range`, they go from the smallest to
+  the largest. A sample that is not finite, or outside the range, is left out.
+- `plot::BarData` takes your own `plot::Bar` list: `{start, end, value, name, color}`.
+- `plot::BarStyle` sets the `color`, `value_format` for the values and `edge_format` for the
+  intervals of a histogram's tooltip.
+
+```cpp
+plot.on_bar_click = [&](const plot::BarHit& hit) { open_file(hit.name); };
+```
+
+The wheel and the drag move along x only, so the bars keep standing on 0. Set `zoom_axes` to
+`plot::ZoomAxes::Both` to zoom y too.
 
 ## Spectrogram
 
@@ -354,7 +415,7 @@ waterfall.set_grid_style(slot, {.map = plot::ColorMap::Viridis,
 ### Hover
 
 Moving the pointer over the grid sets the plot's `hovered_cell` field and shows a tooltip,
-"x -- y: value".
+"x -- y: value". A click calls `on_cell_click` with the same `plot::CellHit`.
 
 ### Performance
 

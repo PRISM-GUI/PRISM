@@ -1459,6 +1459,44 @@ TEST_CASE("PlotModel: a click on a cell does not select a span or call on_span_c
     CHECK_FALSE(plot.selected.get().has_value());
 }
 
+TEST_CASE("PlotModel: a click on a cell calls on_cell_click")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_kind(GraphKind{CellKind{}});
+    std::vector<std::size_t> rows;
+    plot.on_cell_click = [&](const CellHit& h) { rows.push_back(h.row); };
+    rig.click(plot, plot.mapping(rig.bounds).plot_area.center());
+    CHECK(rows == std::vector<std::size_t>{3});
+}
+
+TEST_CASE("PlotModel: the pointer leaving the plot for another widget clears what is hovered")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_spans(SpanData{three_lanes()});
+    rig.send(plot, MouseMove{centre_of(plot.mapping(rig.bounds), three_lanes()[1])});
+    REQUIRE(plot.hovered.get().has_value());
+    rig.send(plot, MouseLeave{});
+    CHECK_FALSE(plot.hovered.get().has_value());
+}
+
+TEST_CASE("PlotModel: a click hook that shows another graph is not zoomed by its own click")
+{
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_flame_graph(flame::layout(flame::parse_folded("main;a 30\nmain;b 10\n")));
+    plot.on_span_click = [&](const SpanHit&) {
+        plot.clear_spans();
+        plot.add_flame_graph(flame::layout(flame::parse_folded("other 1000\n")));
+        plot.reset_view();
+    };
+    const auto map = plot.mapping(rig.bounds);
+    rig.click(plot, Point{map.left() + DX{20.f}, map.top() + DY{30.f}});
+    CHECK(plot.x_range.get().auto_fit);
+    CHECK(plot.mapping(rig.bounds).x_range.max == doctest::Approx(1000.0));
+}
+
 TEST_CASE("GraphKind: each kind owns its draw cache, kept across draws")
 {
     GraphKind counter{CellKind{}};

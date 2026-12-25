@@ -330,9 +330,16 @@ void WidgetTree::flip_visual_flag(WidgetId id, bool WidgetVisualState::* flag, b
 void WidgetTree::update_hover(std::optional<WidgetId> id) {
     WidgetId new_id = id.value_or(0);
     if (new_id == hovered_id_) return;
-    flip_visual_flag(hovered_id_, &WidgetVisualState::hovered, false);
-    hovered_id_ = new_id;
+    const WidgetId left = std::exchange(hovered_id_, new_id);
+    flip_visual_flag(left, &WidgetVisualState::hovered, false);
     flip_visual_flag(hovered_id_, &WidgetVisualState::hovered, true);
+    tell_canvas_pointer_left(left);
+}
+
+// Last: what listens to a canvas may rebuild the tree.
+void WidgetTree::tell_canvas_pointer_left(WidgetId id) {
+    if (auto it = index_.find(id); it != index_.end() && it->second->layout_kind == LayoutKind::Canvas)
+        dispatch(id, input::MouseLeave{});
 }
 
 std::optional<WidgetTree::TooltipHit> WidgetTree::tooltip_resolve(WidgetId from, Point window_point) const {

@@ -33,11 +33,11 @@ bool span_in_view(const PlotMapping& map, const Span& s)
            && s.lane <= std::max(a, b);
 }
 
-std::vector<std::string> cut_lane_names(std::span<const std::string> names, const TextMeasurer* m)
+std::vector<std::string> cut_names(std::span<const std::string> names, const TextMeasurer* m, Width max_width)
 {
     std::vector<std::string> out;
     out.reserve(names.size());
-    for (const std::string& n : names) out.push_back(fit_label(m, n, lane_label_max_width, tick_font_size));
+    for (const std::string& n : names) out.push_back(fit_middle(m, n, max_width, tick_font_size));
     return out;
 }
 
@@ -82,18 +82,41 @@ Rect pointer_in_cell(const PlotMapping& map, const CellHit& c)
     return Rect{Point{X{x}, Y{y}}, Size{Width{0.f}, Height{0.f}}};
 }
 
-void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string full_text, Rect anchor, X pointer_x,
-                  const Theme& t)
+// `text` on lines no wider than `max_width`: a long path breaks instead of losing its end. The
+// fourth line is cut if there is more.
+std::vector<std::string> tooltip_lines(const TextMeasurer* m, std::string_view text, Width max_width)
 {
-    std::string text = fit_label(t.measurer, full_text, Width{map.plot_area.extent.w.raw() - 2.f * tooltip_pad},
-                                 label_font_size);
-    if (text.empty()) return;
-    const Size box{Width{text_width(t.measurer, text, label_font_size) + 2.f * tooltip_pad},
-                   Height{line_height(t.measurer, label_font_size) + 2.f * tooltip_pad}};
+    constexpr std::size_t most_lines = 4, most_characters = 1000;
+    if (max_width.raw() < label_font_size) return {};
+    text = text.substr(0, core::utf8::offset(text, most_characters));
+    std::vector<std::string> lines;
+    for (const auto& s : ui::wrap_lines(text, max_width, m, label_font_size, render::FontRole::Ui)) {
+        const bool last = lines.size() + 1 == most_lines;
+        lines.push_back(fit_label(m, text.substr(s.start, last ? std::string_view::npos : s.length), max_width, label_font_size));
+        if (last) break;
+    }
+    return lines;
+}
+
+float widest_line(std::span<const std::string> lines, const TextMeasurer* m)
+{
+    float widest = 0.f;
+    for (const std::string& l : lines) widest = std::max(widest, text_width(m, l, label_font_size));
+    return widest;
+}
+
+void draw_tooltip(DrawList& dl, const PlotMapping& map, std::string_view text, Rect anchor, X pointer_x, const Theme& t)
+{
+    auto lines = tooltip_lines(t.measurer, text, Width{map.plot_area.extent.w.raw() - 2.f * tooltip_pad});
+    const float widest = widest_line(lines, t.measurer), line = line_height(t.measurer, label_font_size);
+    if (widest <= 0.f) return;
+    const Size box{Width{widest + 2.f * tooltip_pad}, Height{static_cast<float>(lines.size()) * line + 2.f * tooltip_pad}};
     const Point at = tooltip_origin(map, anchor, pointer_x, box);
     dl.filled_rect(Rect{at, box}, t.surface);
     dl.rect_outline(Rect{at, box}, t.border);
-    dl.text(std::move(text), Point{at.x + DX{tooltip_pad}, at.y + DY{tooltip_pad}}, label_font_size, t.text);
+    for (std::size_t i = 0; i < lines.size(); ++i)
+        dl.text(std::move(lines[i]), Point{at.x + DX{tooltip_pad}, at.y + DY{tooltip_pad + static_cast<float>(i) * line}},
+                label_font_size, t.text);
 }
 
 } // namespace
@@ -106,10 +129,7 @@ std::size_t KindLayer::add_spans(SpanData data, SpanStyle style)
 std::size_t KindLayer::add_kind(GraphKind kind)
 {
     kinds_.push_back(std::move(kind));
-    caches_.push_back(kinds_.back().make_cache());
-    origins_.emplace_back();
-    click_zoom_.push_back(false);
-    restyle_.emplace_back();
+    extras_.push_back({.cache = kinds_.back().make_cache()});
     autofit_cache.valid = false;
     right_memo_.valid = false;
     return kinds_.size() - 1;
@@ -117,9 +137,9 @@ std::size_t KindLayer::add_kind(GraphKind kind)
 
 bool KindLayer::set_grid_style(std::size_t slot, GridStyle style)
 {
-    if (slot >= restyle_.size() || !restyle_[slot]) return false;
-    kinds_[slot] = restyle_[slot](std::move(style));
-    caches_[slot] = kinds_[slot].make_cache();
+    if (slot >= extras_.size() || !extras_[slot].restyle) return false;
+    kinds_[slot] = extras_[slot].restyle(std::move(style));
+    extras_[slot].cache = kinds_[slot].make_cache();
     autofit_cache.valid = false;   // the orientation decides which axis the rows are on
     right_memo_.valid = false;
     return true;
@@ -129,10 +149,7 @@ void KindLayer::remove_spans(std::size_t index)
 {
     if (index >= kinds_.size()) return;
     kinds_.erase(kinds_.begin() + static_cast<std::ptrdiff_t>(index));
-    caches_.erase(caches_.begin() + static_cast<std::ptrdiff_t>(index));
-    origins_.erase(origins_.begin() + static_cast<std::ptrdiff_t>(index));
-    click_zoom_.erase(click_zoom_.begin() + static_cast<std::ptrdiff_t>(index));
-    restyle_.erase(restyle_.begin() + static_cast<std::ptrdiff_t>(index));
+    extras_.erase(extras_.begin() + static_cast<std::ptrdiff_t>(index));
     autofit_cache.valid = false;
     right_memo_.valid = false;
     forget_pointer_state();
@@ -142,10 +159,7 @@ void KindLayer::remove_spans(std::size_t index)
 void KindLayer::clear_spans()
 {
     kinds_.clear();
-    caches_.clear();
-    origins_.clear();
-    click_zoom_.clear();
-    restyle_.clear();
+    extras_.clear();
     autofit_cache.valid = false;
     right_memo_.valid = false;
     forget_pointer_state();
@@ -154,16 +168,24 @@ void KindLayer::clear_spans()
 
 void KindLayer::forget_builder_state()
 {
-    if (labels_from_timeline_) lane_labels.set({});
+    if (lane_labels_from_builder_) lane_labels.set({});
+    if (x_names_from_bars_) x_names.set({});
+    if (scroll_from_bars_) wheel_scrolls_rows = false;
     if (numbers_off_by_flame_) lane_numbers = true;
-    labels_from_timeline_ = numbers_off_by_flame_ = false;
+    lane_labels_from_builder_ = x_names_from_bars_ = scroll_from_bars_ = numbers_off_by_flame_ = false;
+}
+
+void KindLayer::forget_hover()
+{
+    hovered.set(std::nullopt);
+    hovered_cell.set(std::nullopt);
+    hovered_bar.set(std::nullopt);
 }
 
 void KindLayer::forget_pointer_state()
 {
-    hovered.set(std::nullopt);
+    forget_hover();
     selected.set(std::nullopt);
-    hovered_cell.set(std::nullopt);
 }
 
 std::size_t KindLayer::kinds_lane_count() const
@@ -175,32 +197,65 @@ std::size_t KindLayer::kinds_lane_count() const
 std::optional<LaneAxis> KindLayer::lane_axis(const TextMeasurer* m)
 {
     if (!any_lanes(kinds_)) return std::nullopt;
-    const auto& names = lane_labels.get();
-    if (!cut_valid_ || cut_with_ != m || cut_from_ != names) {
-        cut_names_ = cut_lane_names(names, m);
-        cut_widest_ = widest_text(cut_names_, m);
-        cut_from_ = names;
-        cut_with_ = m;
-        cut_valid_ = true;
-    }
+    lane_cut_.update(lane_labels.get(), m, lane_label_max_width);
     const bool zoom_rows = zoom_axes == ZoomAxes::Both;
-    if (!cut_names_.empty())
-        return LaneAxis{cut_names_, lane_order, cut_widest_, true, kinds_lane_count(), lane_height, zoom_rows};
+    if (!lane_cut_.names.empty())
+        return LaneAxis{lane_cut_.names, lane_order, lane_cut_.widest, true, kinds_lane_count(), lane_height, zoom_rows};
     const std::size_t lanes = kinds_lane_count();
     const std::string highest = fmt::format("{}", lanes > 0 ? lanes - 1 : 0);
     const Width widest = lane_numbers ? Width{text_width(m, highest, tick_font_size)} : Width{0.f};
     return LaneAxis{{}, lane_order, widest, lane_numbers, lanes, lane_height, zoom_rows};
 }
 
+void KindLayer::CutNames::update(const std::vector<std::string>& now, const TextMeasurer* m, Width max_width)
+{
+    if (valid && measurer == m && from == now) return;
+    names = cut_names(now, m, max_width);
+    widest = widest_text(names, m);
+    from = now;
+    measurer = m;
+    valid = true;
+}
+
+std::optional<NameAxis> KindLayer::name_axis(const TextMeasurer* m)
+{
+    if (x_names.get().empty()) return std::nullopt;
+    x_cut_.update(x_names.get(), m, name_max_width);
+    return NameAxis{.names = x_cut_.names, .widest = x_cut_.widest};
+}
+
+std::size_t KindLayer::add_bars(BarData data, BarStyle style)
+{
+    if (!data.axis_names().empty()) {
+        x_names.set(data.axis_names());
+        x_names_from_bars_ = true;
+    }
+    const std::size_t slot = add_kind(GraphKind{BarKind{std::move(data), std::move(style)}});
+    extras_[slot].stands_on_zero = true;
+    return slot;
+}
+
+std::size_t KindLayer::add_bar_rows(BarData data, BarStyle style)
+{
+    std::vector<std::string> names;
+    names.reserve(data.size());
+    for (std::size_t i = 0; i < data.size(); ++i) names.push_back(bar_name(data.bar(i), style.edge_format));
+    lane_labels.set(std::move(names));
+    wheel_scrolls_rows = true;
+    lane_labels_from_builder_ = scroll_from_bars_ = true;
+    return add_kind(GraphKind{BarRowKind{std::move(data), std::move(style)}});
+}
+
 bool KindLayer::locks_y(bool has_series) const
 {
+    if (zoom_axes == ZoomAxes::Auto && std::ranges::any_of(extras_, &SlotExtras::stands_on_zero)) return true;
     if (zoom_axes == ZoomAxes::Auto) return any_lanes(kinds_) && !has_series;
     return zoom_axes == ZoomAxes::XOnly;
 }
 
 void KindLayer::draw_kinds(DrawList& dl, const PlotMapping& map, const Theme& t)
 {
-    for (std::size_t k = 0; k < kinds_.size(); ++k) kinds_[k].draw(dl, map, t, caches_[k]);
+    for (std::size_t k = 0; k < kinds_.size(); ++k) kinds_[k].draw(dl, map, t, extras_[k].cache);
 }
 
 std::optional<std::size_t> KindLayer::margin_kind() const
@@ -222,7 +277,7 @@ Width KindLayer::right_margin(const TextMeasurer* m) const
 
 void KindLayer::draw_kind_margins(DrawList& dl, const PlotMapping& map, const Theme& t) const
 {
-    if (const auto k = margin_kind()) kinds_[*k].draw_margin(dl, map, t, caches_[*k]);
+    if (const auto k = margin_kind()) kinds_[*k].draw_margin(dl, map, t, extras_[*k].cache);
 }
 
 void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Theme& t, double pointer_x,
@@ -236,6 +291,11 @@ void KindLayer::draw_kind_overlay(DrawList& dl, const PlotMapping& map, const Th
     if (const auto& c = hovered_cell.get(); pointer_here && c && c->kind < kinds_.size()) {
         const Rect at = pointer_in_cell(map, *c);
         draw_tooltip(dl, map, kinds_[c->kind].describe(*c, x_tick_format), at, at.origin.x, t);
+    }
+    if (const auto& b = hovered_bar.get(); pointer_here && b && b->kind < kinds_.size()) {
+        dl.filled_rect(bar_strip(map, *b), Color::rgba(t.text.r, t.text.g, t.text.b, 28));
+        const Rect at{map.to_pixel(b->pointer_x, b->pointer_y), Size{Width{0.f}, Height{0.f}}};
+        draw_tooltip(dl, map, kinds_[b->kind].describe(*b), at, at.origin.x, t);
     }
 }
 
@@ -280,22 +340,41 @@ std::optional<KindHit> KindLayer::hit(const PlotMapping& map, Point p) const
     return std::nullopt;
 }
 
-std::optional<SpanHit> KindLayer::route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
+std::optional<KindHit> KindLayer::route_kind_input(const InputEvent& ev, const PlotMapping& map, bool press_was_here,
                                                    Point press_at)
 {
     if (kinds_.empty()) return std::nullopt;
+    if (std::holds_alternative<MouseLeave>(ev)) forget_hover();
     if (auto* mm = std::get_if<MouseMove>(&ev)) {
         const auto h = map.plot_area.contains(mm->position) ? hit(map, mm->position) : std::nullopt;
         hovered.set(alternative_of<SpanHit>(h));
         hovered_cell.set(alternative_of<CellHit>(h));
+        hovered_bar.set(alternative_of<BarHit>(h));
         return std::nullopt;
     }
     const auto at = clicked_at(ev, map, press_was_here, press_at);
     if (!at) return std::nullopt;
-    const auto h = alternative_of<SpanHit>(hit(map, *at));
-    selected.set(h);
-    if (h && on_span_click) on_span_click(*h);
+    const auto h = hit(map, *at);
+    selected.set(alternative_of<SpanHit>(h));
     return h;
+}
+
+void KindLayer::emit_kind_click(const KindHit& h) const
+{
+    // Copies: the hook may replace itself.
+    if (const auto* span = std::get_if<SpanHit>(&h))
+        if (const auto hook = on_span_click) hook(*span);
+    if (const auto* cell = std::get_if<CellHit>(&h))
+        if (const auto hook = on_cell_click) hook(*cell);
+    if (const auto* bar = std::get_if<BarHit>(&h))
+        if (const auto hook = on_bar_click) hook(*bar);
+}
+
+std::optional<AxisRange> KindLayer::click_zoom(const KindHit& h, const PlotMapping& map, double click_x) const
+{
+    const auto* span = std::get_if<SpanHit>(&h);
+    const bool zooms = span && zooms_on_click(*span) && span->span.end > span->span.start;   // not to a point
+    return zooms ? std::optional{click_zoom_range(*span, map, click_x)} : std::nullopt;
 }
 
 } // namespace prism::plot

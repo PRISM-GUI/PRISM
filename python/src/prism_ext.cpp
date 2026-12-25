@@ -2,16 +2,16 @@
 // header uses what the ones above it define, so the include order matters.
 #include "common.hpp"
 #include "runtime.hpp"
-#include "plot_bindings.hpp"
 #include "tree_table.hpp"
 #include "bound_handles.hpp"
-#include "plot_bound.hpp"
 #include "text_bound.hpp"
 #include "terminal_bound.hpp"
 #include "fuzzy_bound.hpp"
 #include "diagram_bound.hpp"
+#include "plot_handles.hpp"
 #include "py_view.hpp"
 #include "py_model.hpp"
+#include "plot_bound.hpp"
 
 #include <prism/app/event_routing.hpp>
 #include <prism/app/headless_clipboard.hpp>
@@ -802,59 +802,19 @@ static void bind_plot(nb::module_& m) {
     m.attr("has_markdown") = false;
 #endif
 
-    nb::class_<BoundPlot>(m, "BoundPlot", nb::dynamic_attr(), nb::is_weak_referenceable(),
+    prism_py::bind_plot_hits(m);
+    auto bound_plot = nb::class_<BoundPlot>(m, "BoundPlot", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's plot field. All mutation methods may "
                           "be called from any thread — each is one posted operation on the "
-                          "logic thread (replace_series is a single post, so concurrent "
-                          "calls never leave the plot mid-update); series_count/series_len "
-                          "are dispatched reads that block until the logic thread answers.")
-        .def("add_series", &BoundPlot::add_series, nb::arg("xs"), nb::arg("ys"), nb::arg("color")="", nb::arg("thickness")=2.f, nb::arg("fill")=false,
-             "Append a series. color is '#rrggbb' (malformed strings raise ValueError at the call site).")
-        .def("set_point_tips", &BoundPlot::set_point_tips, nb::arg("xs"), nb::arg("texts"),
-             "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
-             "coordinates: name a chart's points or bars. Call it after replace_series(), which "
-             "(like clear_series()) forgets them.")
-        .def("observe_point_click", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<BoundPlot&>(self).observe_point_click(cb), cb);
-        }, nb::arg("callback"),
-           "cb(index) on a click, with the index of the nearest point named by set_point_tips(). "
-           "Subscribe before the app runs. The subscription lives as long as this handle (or its Model) does.")
-        .def("clear_series", &BoundPlot::clear_series, "Remove all series.")
-        .def("notify", &BoundPlot::notify, "Retrigger a redraw after mutating series in place.")
-        .def("replace_series", &BoundPlot::replace_series, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
-             nb::arg("color") = nb::none(), nb::arg("thickness") = 2.f, nb::arg("fill") = false,
-             "Atomically replace all series: replace_series(xs, ys) for one series, or "
-             "replace_series([(xs, ys, color), ...]) for several.")
-        .def("set_labels", &BoundPlot::set_labels, nb::kw_only(), nb::arg("x") = nb::none(), nb::arg("y") = nb::none(),
-             "Set axis labels; None leaves the axis unchanged.")
-        .def("series_count", &BoundPlot::series_count, "Dispatched read. Number of series.")
-        .def("series_len", &BoundPlot::series_len, nb::arg("i"), "Dispatched read. Point count of series i.")
-        .def("reset_view", &BoundPlot::reset_view, "Reset the viewport to fit all series.")
-        .def_prop_rw("x_label", &BoundPlot::get_x_label, &BoundPlot::set_x_label, "X axis label.")
-        .def_prop_rw("y_label", &BoundPlot::get_y_label, &BoundPlot::set_y_label, "Y axis label.");
-    nb::class_<PlotHandle>(m, "PlotHandle", nb::dynamic_attr(), nb::is_weak_referenceable(),
+                          "logic thread (replace_series and the set_...() are a single post, so "
+                          "concurrent calls never leave the plot mid-update); series_count/series_len "
+                          "are dispatched reads that block until the logic thread answers.");
+    prism_py::bind_plot_methods(bound_plot);
+    auto plot_handle = nb::class_<PlotHandle>(m, "PlotHandle", nb::dynamic_attr(), nb::is_weak_referenceable(),
                            "Standalone plot (owns its state) — for quick tests and non-model "
-                           "usage. Same methods and thread rules as BoundPlot.")
-        .def(nb::init<>())
-        .def("add_series", &PlotHandle::add_series, nb::arg("xs"), nb::arg("ys"), nb::arg("color")="", nb::arg("thickness")=2.f, nb::arg("fill")=false,
-             "Append a series. color is '#rrggbb' (malformed strings raise ValueError at the call site).")
-        .def("set_point_tips", &PlotHandle::set_point_tips, nb::arg("xs"), nb::arg("texts"),
-             "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
-             "coordinates: name a chart's points or bars. Call it after replace_series(), which "
-             "(like clear_series()) forgets them.")
-        .def("clear_series", &PlotHandle::clear_series, "Remove all series.")
-        .def("notify", &PlotHandle::notify, "Retrigger a redraw after mutating series in place.")
-        .def("replace_series", &PlotHandle::replace_series, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
-             nb::arg("color") = nb::none(), nb::arg("thickness") = 2.f, nb::arg("fill") = false,
-             "Atomically replace all series: replace_series(xs, ys) for one series, or "
-             "replace_series([(xs, ys, color), ...]) for several.")
-        .def("set_labels", &PlotHandle::set_labels, nb::kw_only(), nb::arg("x") = nb::none(), nb::arg("y") = nb::none(),
-             "Set axis labels; None leaves the axis unchanged.")
-        .def("series_count", &PlotHandle::series_count, "Dispatched read. Number of series.")
-        .def("series_len", &PlotHandle::series_len, nb::arg("i"), "Dispatched read. Point count of series i.")
-        .def("reset_view", &PlotHandle::reset_view, "Reset the viewport to fit all series.")
-        .def_prop_rw("x_label", &PlotHandle::get_x_label, &PlotHandle::set_x_label, "X axis label.")
-        .def_prop_rw("y_label", &PlotHandle::get_y_label, &PlotHandle::set_y_label, "Y axis label.");
+                           "usage. Same methods and thread rules as BoundPlot.");
+    plot_handle.def(nb::init<>());
+    prism_py::bind_plot_methods(plot_handle);
 }
 
 static void bind_tree_table(nb::module_& m) {
@@ -2038,6 +1998,22 @@ static void bind_app(nb::module_& m) {
         using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, true, 0, 1});
         route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, false, 0, 1});
+    }, nb::arg("model"), nb::arg("x"), nb::arg("y"));
+    // Test helper: moves the pointer to (x, y), returns every text then drawn, and leaves the window.
+    m.def("_hover_at", [](PyModel& model, float x, float y) {
+        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+            throw std::runtime_error("_hover_at: not while an app is running");
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        using prism::app::widget_detail::route_event;
+        route_event(tree, snap.get(), MouseMove{Point{X{x}, Y{y}}});
+        snap = tree.build_snapshot(400, 300, 2);
+        std::vector<std::string> texts;
+        for (auto& dl : snap->draw_lists)
+            for (auto& c : dl->commands)
+                if (auto* t = std::get_if<prism::render::TextCmd>(&c)) texts.push_back(t->text);
+        route_event(tree, snap.get(), prism::input::MouseLeave{});
+        return texts;
     }, nb::arg("model"), nb::arg("x"), nb::arg("y"));
     // Test helper: rests the pointer on the widget showing `text` and reports whether the tooltip
     // `tip` is drawn (the hover delay passed and the pointer left the card).

@@ -4,6 +4,7 @@
 #include <prism/widgets/plot_flame.hpp>
 #include <cmath>
 #include <limits>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -452,4 +453,14 @@ TEST_CASE("a click on a zero-width frame keeps the view") {
     rig.click(plot, map.to_pixel(5.0, lane_space(0.5, map.lane_order)));
     REQUIRE(plot.selected.get().has_value());
     CHECK(plot.x_range.get().auto_fit);
+}
+
+TEST_CASE("path_to: the names from the root to a frame, none for an index past the last")
+{
+    const FlameData data = layout(parse_folded("main;load;read 4\nmain;solve 6\nidle 1\n"));
+    std::set<std::vector<std::string>> paths;
+    for (std::size_t i = 0; i < data.frames.size(); ++i) paths.insert(path_to(data.frames, i));
+    CHECK(paths == std::set<std::vector<std::string>>{
+                       {"main"}, {"main", "load"}, {"main", "load", "read"}, {"main", "solve"}, {"idle"}});
+    CHECK(path_to(data.frames, data.frames.size()).empty());
 }

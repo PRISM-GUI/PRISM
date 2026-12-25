@@ -549,6 +549,34 @@ TEST_CASE("canvas dispatches input to handle_canvas_input") {
     CHECK(model.input_received);
 }
 
+TEST_CASE("a canvas is told when the pointer leaves it for another widget, and when it leaves the window") {
+    struct Watcher {
+        prism::Field<int> other{0};
+        int left = 0;
+        void canvas(prism::DrawList& dl, prism::Rect bounds, const prism::WidgetNode&) {
+            dl.filled_rect(bounds, prism::Color::rgba(30, 30, 40));
+        }
+        void handle_canvas_input(const prism::InputEvent& ev, prism::WidgetNode&, prism::Rect) {
+            left += std::holds_alternative<prism::MouseLeave>(ev);
+        }
+        void view(prism::WidgetTree::ViewBuilder& vb) {
+            vb.canvas(*this);
+            vb.widget(other);
+        }
+    };
+    Watcher model;
+    prism::WidgetTree tree(model);
+    const auto ids = tree.leaf_ids();
+    REQUIRE(ids.size() == 2);
+    tree.update_hover(ids[0]);
+    CHECK(model.left == 0);
+    tree.update_hover(ids[1]);
+    CHECK(model.left == 1);
+    tree.update_hover(ids[0]);
+    tree.update_hover(std::nullopt);
+    CHECK(model.left == 2);
+}
+
 TEST_CASE("canvas node expands to fill remaining space") {
     CanvasModel model;
     prism::WidgetTree tree(model);

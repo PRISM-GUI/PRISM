@@ -1,72 +1,323 @@
 #pragma once
-// BoundPlot: the bound handle for a Model's plot field.
+// The methods of the plot handles. Mutations convert and check their arguments on the calling
+// thread, then post one operation to the logic thread.
 
-#include "common.hpp"
+#include "plot_graphs.hpp"
+#include "plot_handles.hpp"
+#include "py_model.hpp"
 
-// BoundPlot — must be after list_op_dispatch
-struct BoundPlot {
-    std::shared_ptr<SlotBase> owner;
-    prism::plot::PlotModel* plot = nullptr;
-    void add_series(nb::list xs, nb::list ys, std::string color_str = "", float thickness = 2.f, bool fill = false) {
-        auto color = parse_series_color(color_str);
-        if (!plot) return;
-        std::vector<double> vx, vy;
-        vx.reserve(nb::len(xs)); vy.reserve(nb::len(ys));
-        for (auto h : xs) vx.push_back(nb::cast<double>(h));
-        for (auto h : ys) vy.push_back(nb::cast<double>(h));
-        auto* p = plot;
-        auto fn = [p, vx = std::move(vx), vy = std::move(vy), color, thickness, fill]() mutable {
-            prism::plot::XYData data{std::move(vx), std::move(vy)};
-            prism::plot::SeriesStyle style;
-            style.thickness = thickness;
-            style.fill = fill;
-            if (color) style.color = *color;
-            p->add_series(std::move(data), style);
-        };
-        list_op_dispatch(owner, std::move(fn));
-    }
-    void set_point_tips(std::vector<double> xs, std::vector<std::string> texts) {
-        if (plot) set_point_tips_dispatch(owner, plot, std::move(xs), std::move(texts));
-    }
-    Connection observe_point_click(nb::callable cb) {
-        if (!plot) throw nb::value_error("observe_point_click(): handle is not bound to a Model");
-        auto c = plot->point_clicked.connect(WeakCallback(cb));
-        if (owner) c.keep_alive(owner);
-        return c;
-    }
-    void clear_series() {
-        if (!plot) return;
-        auto* p = plot;
-        list_op_dispatch(owner, [p](){ p->clear_series(); });
-    }
-    void notify() {
-        if (!plot) return;
-        auto* p = plot;
-        list_op_dispatch(owner, [p](){ p->notify(); });
-    }
-    // Single-post clear+add(+add...)+notify — see parse_replace_series_args for the two call forms.
-    void replace_series(nb::object xs_or_series, nb::object ys = nb::none(), nb::object color = nb::none(),
-                         float thickness = 2.f, bool fill = false) {
-        if (!plot) return;
-        reject_stray_kwargs_in_list_form(ys, color, fill);
-        replace_series_dispatch(owner, plot, parse_replace_series_args(xs_or_series, ys, color), thickness, fill);
-    }
-    void set_labels(nb::object x = nb::none(), nb::object y = nb::none()) {
-        if (!plot) return;
-        auto* p = plot;
-        bool has_x = !x.is_none(), has_y = !y.is_none();
-        std::string xs = has_x ? nb::cast<std::string>(x) : std::string();
-        std::string ys = has_y ? nb::cast<std::string>(y) : std::string();
-        list_op_dispatch(owner, [p, has_x, has_y, xs, ys](){
-            if (has_x) p->x_label.set(xs);
-            if (has_y) p->y_label.set(ys);
-        });
-    }
-    void set_x_label(std::string s) { if(plot) field_set_dispatch(owner, &plot->x_label, std::move(s)); }
-    void set_y_label(std::string s) { if(plot) field_set_dispatch(owner, &plot->y_label, std::move(s)); }
-    std::string get_x_label() const { if(!plot) return ""; return dispatch_sync_read<std::string>([p=plot](){ return p->x_label.get(); }); }
-    std::string get_y_label() const { if(!plot) return ""; return dispatch_sync_read<std::string>([p=plot](){ return p->y_label.get(); }); }
-    size_t series_count() const { if(!plot) return 0; return dispatch_sync_read<size_t>([p=plot](){ return p->series_count(); }); }
-    size_t series_len(size_t i) const { if(!plot) return 0; return dispatch_sync_read<size_t>([p=plot,i](){ return p->series_len(i); }); }
-    void reset_view() { if(plot){ auto* p=plot; list_op_dispatch(owner, [p](){ p->reset_view(); }); } }
+namespace prism_py {
+
+struct SeriesSpec {
+    prism::plot::XYData data;
+    prism::plot::SeriesStyle style;
 };
+
+inline SeriesSpec series_of(nb::handle xs, nb::handle ys, const std::string& color, float thickness, bool fill) {
+    SeriesSpec out{{numbers_of<double>(xs, "xs"), numbers_of<double>(ys, "ys")}, {.thickness = thickness, .fill = fill}};
+    check_same_length("xs", out.data.xs.size(), "ys", out.data.ys.size());
+    if (!color.empty()) out.style.color = hex_color(color);
+    return out;
+}
+
+// [(xs, ys), (xs, ys, color), ...]
+inline std::vector<SeriesSpec> series_list_of(nb::handle list, float thickness) {
+    constexpr const char* shape = "replace_series(): each series must be (xs, ys) or (xs, ys, color)";
+    std::vector<SeriesSpec> out;
+    for (const nb::object& item : items_of(list, "the series")) {
+        if (!nb::isinstance<nb::tuple>(item) || nb::len(item) < 2 || nb::len(item) > 3) raise_type(shape);
+        const nb::tuple t = nb::borrow<nb::tuple>(item);
+        const bool colored = nb::len(t) == 3 && !t[2].is_none();
+        out.push_back(series_of(t[0], t[1], colored ? text_of(t[2], "color") : std::string{}, thickness, false));
+    }
+    return out;
+}
+
+inline void add_series(const PlotOps& h, nb::object xs, nb::object ys, const std::string& color, float thickness, bool fill) {
+    h.post([spec = series_of(xs, ys, color, thickness, fill)](PyPlot& p) { p.add_series(spec.data, spec.style); });
+}
+
+inline void replace_series(const PlotOps& h, nb::object xs, nb::object ys, nb::object color, float thickness, bool fill) {
+    if (ys.is_none() && (!color.is_none() || fill))
+        raise_type("replace_series(): color/fill are not valid with the list form — set color per series in the (xs, ys, color) tuple");
+    std::vector<SeriesSpec> all;
+    if (ys.is_none()) all = series_list_of(xs, thickness);
+    else all.push_back(series_of(xs, ys, color.is_none() ? std::string{} : text_of(color, "color"), thickness, fill));
+    h.post([all = std::move(all)](PyPlot& p) {
+        p.clear_series();
+        for (const SeriesSpec& s : all) p.add_series(s.data, s.style);
+        p.notify();
+    });
+}
+
+inline void set_point_tips(const PlotOps& h, nb::object xs, nb::object texts) {
+    prism::plot::PointTips tips{numbers_of<double>(xs, "xs"), texts_of(texts, "texts")};
+    if (tips.xs.size() != tips.texts.size()) raise_value("set_point_tips(): one text for each x");
+    h.post([tips = std::move(tips)](PyPlot& p) {
+        p.set_point_tips(tips);
+        p.notify();
+    });
+}
+
+inline void set_labels(const PlotOps& h, std::optional<std::string> x, std::optional<std::string> y) {
+    h.post([x = std::move(x), y = std::move(y)](PyPlot& p) {
+        if (x) p.x_label.set(*x);
+        if (y) p.y_label.set(*y);
+    });
+}
+
+inline void set_spans(const PlotOps& h, nb::object starts, nb::object ends, nb::object lanes, nb::object labels,
+                      nb::object lane_names, const std::string& unit, double row_height) {
+    h.post([data = spans_of(starts, ends, lanes, labels), style = span_style(unit), rows = row_height_of(row_height),
+            names = lane_names.is_none() ? std::vector<std::string>{} : texts_of(lane_names, "lane_names")](PyPlot& p) {
+        p.show(PyPlot::Graph::Spans, true, [&](PyPlot& plot) {
+            plot.lane_height = rows;
+            plot.lane_labels.set(names);
+            plot.add_spans(data, style);
+        });
+    });
+}
+
+inline void set_timeline(const PlotOps& h, nb::object tracks_in, const std::string& unit, double row_height) {
+    const auto tracks = tracks_of(tracks_in);
+    std::vector<std::string> names;
+    for (const auto& t : tracks) names.push_back(t.name);
+    h.post([data = prism::plot::timeline::build(tracks), names = std::move(names), style = span_style(unit),
+            rows = row_height_of(row_height)](PyPlot& p) {
+        p.show(PyPlot::Graph::Timeline, true, [&](PyPlot& plot) {
+            plot.lane_height = rows;
+            plot.show_timeline(data, names, style);
+        });
+    });
+}
+
+inline void set_flame_graph(const PlotOps& h, nb::object stacks, const std::string& unit, const std::string& roots,
+                            double row_height) {
+    using prism::plot::LaneOrder;
+    const auto order = choice_of<LaneOrder>(roots, "roots", {{"top", LaneOrder::TopDown}, {"bottom", LaneOrder::BottomUp}});
+    h.post([data = prism::plot::flame::layout(stacks_of(stacks)), style = span_style(unit), order,
+            rows = row_height_of(row_height)](PyPlot& p) {
+        p.show(PyPlot::Graph::Flame, false, [&](PyPlot& plot) {
+            plot.lane_height = rows;
+            plot.lane_order = order;
+            plot.show_flame(data, style);
+        });
+    });
+}
+
+inline void set_grid(const PlotOps& h, nb::object values, nb::object rows, nb::object columns, const std::string& colors,
+                     const std::string& scale, nb::object range, const std::string& reduce, bool waterfall,
+                     const std::string& unit) {
+    auto grid = std::make_shared<const prism::plot::Grid>(grid_of(values, rows, columns));
+    h.post([grid, style = grid_style_of(colors, scale, range, reduce, waterfall, unit)](PyPlot& p) {
+        p.show(PyPlot::Graph::Grid, true, [&](PyPlot& plot) { plot.add_grid(grid, style); });
+    });
+}
+
+inline void set_bars(const PlotOps& h, nb::object names, nb::object values, nb::object colors, bool horizontal, const std::string& unit) {
+    const auto graph = horizontal ? PyPlot::Graph::BarRows : PyPlot::Graph::Bars;
+    prism::plot::BarStyle style{.value_format = [unit](double v) { return amount_text(v, unit); }};
+    h.post([data = bars_of(names, values, colors), style = std::move(style), graph](PyPlot& p) {
+        p.show(graph, true, [&](PyPlot& plot) {
+            plot.lane_height = 20.f;
+            if (graph == PyPlot::Graph::BarRows) plot.add_bar_rows(data, style);
+            else plot.add_bars(data, style);
+        });
+    });
+}
+
+inline void set_histogram(const PlotOps& h, nb::object samples, std::optional<std::int64_t> bins, nb::object range, const std::string& unit) {
+    prism::plot::BarStyle style{.edge_format = [unit](double v) { return amount_text(v, unit); }};
+    h.post([data = histogram_of(samples, bins, range), style = std::move(style)](PyPlot& p) {
+        p.show(PyPlot::Graph::Histogram, true, [&](PyPlot& plot) { plot.add_bars(data, style); });
+    });
+}
+
+inline void clear_graph(const PlotOps& h) {
+    h.post([](PyPlot& p) { p.show(PyPlot::Graph::None, true, [](PyPlot&) {}); });
+}
+
+// Subscribes `cb` to one of the plot's hubs for as long as the handle `self` lives.
+template <typename Hub>
+nb::object observe_plot(nb::object self, const PlotOps& h, Hub PyPlot::* hub, nb::callable cb) {
+    if (!h.plot) raise_value("this handle is not bound to a Model");
+    auto connection = (h.plot->*hub).connect(WeakCallback(cb));
+    connection.keep_alive(h.owner);
+    return keep_connection(self, std::move(connection), cb);
+}
+
+inline nb::object observe_point_click(nb::object self, const PlotOps& h, nb::callable cb) {
+    if (!h.plot) raise_value("this handle is not bound to a Model");
+    auto connection = h.plot->point_clicked.connect(WeakCallback(cb));
+    connection.keep_alive(h.owner);
+    return keep_connection(self, std::move(connection), cb);
+}
+
+template <typename H>
+void bind_series(nb::class_<H>& c) {
+    c.def("add_series", [](const H& h, nb::object xs, nb::object ys, std::string color, float thickness, bool fill) {
+             add_series(h, xs, ys, color, thickness, fill);
+         }, nb::arg("xs"), nb::arg("ys"), nb::arg("color") = "", nb::arg("thickness") = 2.f, nb::arg("fill") = false,
+         "Append a series; xs and ys are lists or numpy arrays of one length. color is '#rrggbb' "
+         "(malformed strings raise ValueError at the call site).")
+        .def("set_point_tips", [](const H& h, nb::object xs, nb::object texts) { set_point_tips(h, xs, texts); },
+             nb::arg("xs"), nb::arg("texts"),
+             "texts[i] is shown when the pointer is nearest to xs[i], in place of the pointer's "
+             "coordinates: name a chart's points. Call it after replace_series(), which "
+             "(like clear_series()) forgets them.")
+        .def("observe_point_click", [](nb::object self, nb::callable cb) {
+             return observe_point_click(self, nb::cast<const H&>(self), cb);
+         }, nb::arg("callback"),
+             "cb(index) on a click, with the index of the nearest point named by set_point_tips(). "
+             "Subscribe before the app runs. The subscription lives as long as this handle (or its Model) does.")
+        .def("clear_series", [](const H& h) { h.post([](PyPlot& p) { p.clear_series(); }); }, "Remove all series.")
+        .def("notify", [](const H& h) { h.post([](PyPlot& p) { p.notify(); }); },
+             "Retrigger a redraw after mutating series in place.")
+        .def("replace_series", [](const H& h, nb::object xs, nb::object ys, nb::object color, float thickness, bool fill) {
+             replace_series(h, xs, ys, color, thickness, fill);
+         }, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
+             nb::arg("color") = nb::none(), nb::arg("thickness") = 2.f, nb::arg("fill") = false,
+             "Atomically replace all series: replace_series(xs, ys) for one series, or "
+             "replace_series([(xs, ys, color), ...]) for several.")
+        .def("series_count", [](const H& h) { return h.template read<std::size_t>([](const PyPlot& p) { return p.series_count(); }); },
+             "Dispatched read. Number of series.")
+        .def("series_len", [](const H& h, std::size_t i) {
+             return h.template read<std::size_t>([i](const PyPlot& p) { return p.series_len(i); });
+         }, nb::arg("i"), "Dispatched read. Point count of series i.");
+}
+
+template <typename H>
+void bind_axes(nb::class_<H>& c) {
+    c.def("set_labels", [](const H& h, std::optional<std::string> x, std::optional<std::string> y) {
+             set_labels(h, std::move(x), std::move(y));
+         }, nb::kw_only(), nb::arg("x") = nb::none(), nb::arg("y") = nb::none(),
+         "Set axis labels; None leaves the axis unchanged.")
+        .def("reset_view", [](const H& h) { h.post([](PyPlot& p) { p.reset_view(); }); },
+             "Zoom back to the whole of what is shown.")
+        .def_prop_rw("x_label", [](const H& h) { return h.template read<std::string>([](const PyPlot& p) { return p.x_label.get(); }); },
+                     [](const H& h, std::string s) { set_labels(h, std::move(s), std::nullopt); }, "X axis label.")
+        .def_prop_rw("y_label", [](const H& h) { return h.template read<std::string>([](const PyPlot& p) { return p.y_label.get(); }); },
+                     [](const H& h, std::string s) { set_labels(h, std::nullopt, std::move(s)); }, "Y axis label.");
+}
+
+template <typename H>
+void bind_graphs(nb::class_<H>& c) {
+    c.def("set_spans", [](const H& h, nb::object starts, nb::object ends, nb::object lanes, nb::object labels,
+                          nb::object lane_names, std::string unit, double row_height) {
+             set_spans(h, starts, ends, lanes, labels, lane_names, unit, row_height);
+         }, nb::arg("starts"), nb::arg("ends"), nb::kw_only(), nb::arg("lanes") = nb::none(), nb::arg("labels") = nb::none(),
+         nb::arg("lane_names") = nb::none(), nb::arg("unit") = "s", nb::arg("row_height") = 20.0,
+         "Show rectangles from starts[i] to ends[i], in row lanes[i] (0 is the top one; None: all in "
+         "row 0), named labels[i]. Lists or numpy arrays of one length. lane_names names the rows. "
+         "unit prints the durations: 's' as '4 ms', another as '12 MB'. row_height is in pixels, 0 "
+         "stretches the rows to the plot. Replaces the graph shown before. A click gives a SpanHit.")
+        .def("set_timeline", [](const H& h, nb::object tracks, std::string unit, double row_height) {
+             set_timeline(h, tracks, unit, row_height);
+         }, nb::arg("tracks"), nb::kw_only(), nb::arg("unit") = "s", nb::arg("row_height") = 20.0,
+         "Show tracks one above the other: {name: [(start, end, label), ...], ...} or a list of "
+         "(name, intervals). An interval inside another goes one row lower. unit and row_height as "
+         "in set_spans(). Replaces the graph shown before. A click gives an IntervalHit.")
+        .def("set_flame_graph", [](const H& h, nb::object stacks, std::string unit, std::string roots, double row_height) {
+             set_flame_graph(h, stacks, unit, roots, row_height);
+         }, nb::arg("stacks"), nb::kw_only(), nb::arg("unit") = "", nb::arg("roots") = "top", nb::arg("row_height") = 20.0,
+         "Show where time (or memory...) went. stacks is folded text ('main;load;read 12' a line), "
+         "{('main', 'load', 'read'): 12, ...} or a list of (frames, weight), root first; equal stacks "
+         "add up. unit prints the weights: 's' as '4 ms', another as '12 MB'. roots is 'top' or "
+         "'bottom'. A click zooms to the frame and gives a FrameHit; a right click zooms back. "
+         "Replaces the graph shown before.")
+        .def("set_grid", [](const H& h, nb::object values, nb::object rows, nb::object columns, std::string colors,
+                            std::string scale, nb::object range, std::string reduce, bool waterfall, std::string unit) {
+             set_grid(h, values, rows, columns, colors, scale, range, reduce, waterfall, unit);
+         }, nb::arg("values"), nb::kw_only(), nb::arg("rows") = nb::none(), nb::arg("columns") = nb::none(),
+         nb::arg("colors") = "viridis", nb::arg("scale") = "linear", nb::arg("range") = nb::none(),
+         nb::arg("reduce") = "max", nb::arg("waterfall") = false, nb::arg("unit") = "",
+         "Show values[row][column] as colours (a spectrogram, a heat map): a 2-D numpy array or rows "
+         "of one length. Rows go along x, columns up y; waterfall=True puts columns along x and rows "
+         "up y. rows and columns say where: the start of each, or its edges (one more), increasing; "
+         "None counts 0, 1, 2. NaN is a hole. colors: viridis, magma, inferno, grey, diverging. "
+         "scale: linear, log (powers, shown in dB) or db (already dB). range: (low, high) in the "
+         "scale's unit, None to follow the data. reduce: max or mean, where cells share a pixel. "
+         "Replaces the graph shown before. A click gives a CellHit.")
+        .def("set_bars", [](const H& h, nb::object names, nb::object values, nb::object colors, bool horizontal, std::string unit) {
+             set_bars(h, names, values, colors, horizontal, unit);
+         }, nb::arg("names"), nb::arg("values"), nb::kw_only(), nb::arg("colors") = nb::none(),
+         nb::arg("horizontal") = false, nb::arg("unit") = "",
+         "Show a bar for each name, in the order given. However many there are, the tooltip gives the "
+         "whole name of the one under the pointer. horizontal=True puts one bar a row, its name on the "
+         "left, its value at its end: a list to scroll, for long names. NaN draws no bar. unit prints "
+         "the values as in set_spans(). colors: '#rrggbb' for all, or a list with one (or None) for "
+         "each. Replaces the graph shown before. A click gives a BarHit.")
+        .def("set_histogram", [](const H& h, nb::object samples, std::optional<std::int64_t> bins, nb::object range, std::string unit) {
+             set_histogram(h, samples, bins, range, unit);
+         }, nb::arg("samples"), nb::kw_only(), nb::arg("bins") = nb::none(), nb::arg("range") = nb::none(),
+         nb::arg("unit") = "",
+         "Count the samples that fall in each of `bins` equal intervals of range=(low, high). None: "
+         "from the smallest to the largest, in a number of bins that suits them. NaN and samples "
+         "outside are left out. unit is the samples'. Replaces the graph shown before. A click gives a "
+         "BarHit, whose start and end are the interval.")
+        .def("clear_graph", [](const H& h) { clear_graph(h); },
+             "Remove what the last set_...() showed; the series stay.")
+        .def("observe_click", [](nb::object self, nb::callable cb) {
+             return observe_plot(self, nb::cast<const H&>(self), &PyPlot::clicked, cb);
+         }, nb::arg("callback"),
+             "callback(hit) on a click on the graph shown: a SpanHit, IntervalHit, FrameHit, CellHit or BarHit, "
+             "as the set_...() that showed it says. Not on a block of spans too small to tell apart: "
+             "zoom in first. On the logic thread; lives as long as this handle (or its Model) does.")
+        .def("observe_hover", [](nb::object self, nb::callable cb) {
+             return observe_plot(self, nb::cast<const H&>(self), &PyPlot::hovering, cb);
+         }, nb::arg("callback"),
+             "callback(hit) when the pointer comes on another span, cell or bar, callback(None) when it is "
+             "on none or leaves the plot. The hits, thread and lifetime of observe_click().");
+}
+
+inline void bind_plot_hits(nb::module_& m) {
+    nb::class_<SpanHit>(m, "SpanHit", "A span of BoundPlot.set_spans() under the pointer.")
+        .def_ro("index", &SpanHit::index, "Its index in the lists given.")
+        .def_ro("start", &SpanHit::start)
+        .def_ro("end", &SpanHit::end)
+        .def_ro("lane", &SpanHit::lane)
+        .def_ro("label", &SpanHit::label)
+        .def("__repr__", [](const SpanHit& h) { return fmt::format("SpanHit(index={}, label='{}')", h.index, h.label); });
+    nb::class_<IntervalHit>(m, "IntervalHit", "An interval of BoundPlot.set_timeline() under the pointer.")
+        .def_ro("track", &IntervalHit::track, "The track's name.")
+        .def_ro("track_index", &IntervalHit::track_index, "The track's index in what was given.")
+        .def_ro("index", &IntervalHit::index, "The interval's index in its track.")
+        .def_ro("start", &IntervalHit::start)
+        .def_ro("end", &IntervalHit::end)
+        .def_ro("label", &IntervalHit::label)
+        .def("__repr__", [](const IntervalHit& h) {
+            return fmt::format("IntervalHit(track='{}', index={}, label='{}')", h.track, h.index, h.label);
+        });
+    nb::class_<FrameHit>(m, "FrameHit", "A frame of BoundPlot.set_flame_graph() under the pointer.")
+        .def_prop_ro("name", [](const FrameHit& h) { return h.path.empty() ? std::string{} : h.path.back(); })
+        .def_prop_ro("path", [](const FrameHit& h) { return nb::tuple(nb::cast(h.path)); }, "The names from the root to this frame.")
+        .def_ro("total", &FrameHit::total, "The weight of the frame and all it called.")
+        .def_ro("own", &FrameHit::own, "The weight of the frame itself.")
+        .def_ro("share", &FrameHit::share, "total over the weight of the whole graph, from 0 to 1.")
+        .def("__repr__", [](const FrameHit& h) {
+            return fmt::format("FrameHit(path='{}', total={})", fmt::join(h.path, ";"), h.total);
+        });
+    nb::class_<CellHit>(m, "CellHit", "A cell of BoundPlot.set_grid() under the pointer.")
+        .def_ro("row", &CellHit::row)
+        .def_ro("column", &CellHit::column)
+        .def_ro("value", &CellHit::value, "values[row][column]")
+        .def_ro("x", &CellHit::x, "(start, end) on the x axis.")
+        .def_ro("y", &CellHit::y, "(start, end) on the y axis.")
+        .def("__repr__", [](const CellHit& h) { return fmt::format("CellHit(row={}, column={}, value={})", h.row, h.column, h.value); });
+    nb::class_<BarHit>(m, "BarHit", "A bar of BoundPlot.set_bars() or set_histogram() under the pointer.")
+        .def_ro("index", &BarHit::index, "Its index in the lists given, or among the histogram's bars.")
+        .def_ro("name", &BarHit::name, "The name given; a histogram's bar has its interval, as text.")
+        .def_ro("value", &BarHit::value, "The value given, or the count of samples.")
+        .def_ro("start", &BarHit::start, "Where a histogram's bar starts.")
+        .def_ro("end", &BarHit::end, "Where a histogram's bar ends.")
+        .def("__repr__", [](const BarHit& h) { return fmt::format("BarHit(index={}, name='{}', value={})", h.index, h.name, h.value); });
+}
+
+template <typename H>
+void bind_plot_methods(nb::class_<H>& c) {
+    bind_series(c);
+    bind_axes(c);
+    bind_graphs(c);
+}
+
+}  // namespace prism_py
