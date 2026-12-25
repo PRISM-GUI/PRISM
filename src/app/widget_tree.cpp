@@ -1406,8 +1406,10 @@ void WidgetTree::close_popup_content(WidgetNode& node) {
     for (auto& c : node.children) unindex_subtree(c);
     node.children.clear();
     node.popup_area.reset();
-    if (!index_.contains(focused_id_)) focused_id_ = 0;   // it was inside the popup
-    set_focused(std::exchange(node.focus_before_popup, 0));
+    const WidgetId before = std::exchange(node.focus_before_popup, 0);
+    if (index_.contains(focused_id_)) return;   // the app put it elsewhere while the popup was open
+    focused_id_ = 0;   // it was inside the popup
+    set_focused(before);
 }
 
 void WidgetTree::materialize_tabs(WidgetNode& node) {

@@ -144,6 +144,32 @@ TEST_CASE("Escape closes the popup and gives the focus back") {
     CHECK(f.tree.focused_id() == behind);
 }
 
+TEST_CASE("a popup that closes leaves the focus where the app put it meanwhile") {
+    struct {
+        Field<TextField<>> before{{}}, chosen{{}};
+        Field<Popup> list{{}};
+        Field<TextField<>> query{{}};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.vstack([&] {
+                vb.widget(before);
+                vb.widget(chosen);
+                vb.popup(list, [&](WidgetTree::ViewBuilder& p) { p.widget(query); });
+            });
+        }
+    } model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(500, 400, 1);
+    const auto before = tree.focus_order()[0], chosen = tree.focus_order()[1];
+    tree.set_focused(before);
+    model.list.set({.open = true, .modal = true});
+    snap = tree.build_snapshot(500, 400, 2);
+    REQUIRE(tree.focused_id() != before);
+    ui::focus_text(&model.chosen);   // a row was picked: the keyboard goes to what it names
+    model.list.set({.open = false, .modal = true});
+    snap = tree.build_snapshot(500, 400, 3);
+    CHECK(tree.focused_id() == chosen);
+}
+
 TEST_CASE("the card fits the window and is centred for a modal popup") {
     Fixture f;
     f.open();
