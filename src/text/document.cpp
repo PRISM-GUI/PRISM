@@ -261,7 +261,7 @@ Position after_bytes(Position from, std::string_view text) {
 // simplify: one stretch, so of several replacements in the same blocks, what lies between them counts as changed.
 Replaced difference(std::string_view before, std::string_view now, std::size_t first) {
     const auto shorter = std::min(before.size(), now.size());
-    const auto front = static_cast<std::size_t>(std::ranges::mismatch(before.substr(0, shorter), now.substr(0, shorter)).in1 - before.begin());
+    const auto front = static_cast<std::size_t>(std::ranges::mismatch(before, now).in1 - before.begin());
     std::size_t back = 0;
     while (back < shorter - front && before[before.size() - 1 - back] == now[now.size() - 1 - back]) ++back;
     const Position begin = after_bytes({first, 0}, before.substr(0, front));

@@ -11,7 +11,6 @@
 #include <prism/terminal/terminal.hpp>
 
 #include <array>
-#include <cerrno>
 #include <map>
 #include <optional>
 #include <string>
@@ -76,8 +75,8 @@ struct SlotTerminal : SlotBase {
         throw nb::python_error();
     }
 #endif
-    errno = why.default_error_condition().value();
-    PyErr_SetFromErrnoWithFilename(PyExc_OSError, name.c_str());
+    const auto known = why.default_error_condition();   // given, not left in errno: a debug build on Windows has its own
+    PyErr_SetObject(PyExc_OSError, nb::make_tuple(known.value(), known.message(), name).ptr());
     throw nb::python_error();
 }
 
