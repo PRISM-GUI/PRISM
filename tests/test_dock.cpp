@@ -1724,6 +1724,30 @@ TEST_CASE("the tab of a panel with news says what is new, until it is shown") {
     CHECK(fit.news_says.empty());
 }
 
+TEST_CASE("the app's text for a panel is read on its tab and on its side bar icon, news first") {
+    Edges model;
+    auto l = auto_hide_panel(model.layout.get(), "search");
+    l.tooltips = {{"search", "3 matches"}, {"files", "branch main"}};
+    model.layout.set(l);
+    WidgetTree tree{model};
+    (void)tree.build_snapshot(800, 600, 1);
+    auto fit = fitted(l, {"files", "search"});
+    CHECK(app::dock_builder::said_by(fit, {"files", "search"}) == std::vector<std::string>{"branch main", "3 matches"});
+    fit.news_says = {{"search", "A new match"}};
+    CHECK(app::dock_builder::said_by(fit, {"search"}) == std::vector<std::string>{"A new match"});
+
+    Field<SideBar> bar{{.titles = {"Files", "Search"}, .says = {"", "3 matches"}}};
+    WidgetNode node;
+    const Theme theme = default_theme();
+    node.theme = &theme;
+    DrawList dl;
+    Widget<SideBar>::record(dl, bar, node);
+    const auto spans = side_tab_spans(bar.get(), theme);
+    const auto read_at = [&](std::size_t i) { return node.tooltip_at(node, Point{X{4}, Y{spans[i].first + 2.f}}); };
+    CHECK(read_at(0).empty());
+    CHECK(read_at(1) == "3 matches");
+}
+
 TEST_CASE("a closed auto-hidden panel keeps no focus, and Tab skips it") {
     Edges model;
     model.layout.set(auto_hide_panel(model.layout.get(), "search"));

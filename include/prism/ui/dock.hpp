@@ -60,6 +60,7 @@ struct DockLayout {
     std::string auto_open{};               // the auto-hidden panel shown over the dock, if any
     std::vector<std::string> news{};       // panels with something the user has not seen: a dot on their tab
     std::map<std::string, std::string> news_says{};   // by panel: what the pointer resting on its tab reads while it has the dot
+    std::map<std::string, std::string> tooltips{};    // by panel: what it reads otherwise; without one, the panel's own tooltip
     bool operator==(const DockLayout&) const = default;
 };
 

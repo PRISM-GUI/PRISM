@@ -218,11 +218,12 @@ inline std::vector<std::size_t> news_among(const DockLayout& layout, const std::
     return out;
 }
 
-// What each of `names` that has news says of it.
+// What the layout says of each of `names`: of its news, or the app's text for it.
 inline std::vector<std::string> said_by(const DockLayout& layout, const std::vector<std::string>& names) {
     return names | std::views::transform([&](const std::string& name) {
-               const auto it = layout.news_says.find(name);
-               return it == layout.news_says.end() ? std::string{} : it->second;
+               if (const auto it = layout.news_says.find(name); it != layout.news_says.end()) return it->second;
+               const auto it = layout.tooltips.find(name);
+               return it == layout.tooltips.end() ? std::string{} : it->second;
            }) | std::ranges::to<std::vector>();
 }
 
@@ -489,12 +490,20 @@ inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, s
         auto it = std::ranges::find(names, l.auto_open);
         return it == names.end() ? std::nullopt : std::optional{static_cast<std::size_t>(it - names.begin())};
     };
-    std::vector<std::string> titles, icons;
+    std::vector<std::string> titles, icons, own_tips;
     for (auto& name : names) {
+        own_tips.push_back(panel(where.panels, name).tooltip);
         titles.push_back(panel(where.panels, name).title);
         icons.push_back(panel(where.panels, name).icon);
     }
-    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get()), .news = news_among(fitted(layout.get(), state.names), names)});
+    auto says = [names, own_tips](const DockLayout& fit) {
+        auto out = said_by(fit, names);
+        for (std::size_t i = 0; i < out.size(); ++i)
+            if (out[i].empty()) out[i] = own_tips[i];
+        return out;
+    };
+    const auto now = fitted(layout.get(), state.names);
+    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get()), .news = news_among(now, names), .says = says(now)});
     auto open = [&state, &layout](std::string name) {
         auto l = fitted(layout.get(), state.names);
         if (l.auto_open == name) return;
@@ -506,10 +515,12 @@ inline void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, s
         if (b.open) open(names[*b.open]);
         else if (mine) open({});   // its own tab closed it (not a hover, nor another side's panel)
     }));
-    state.links.push_back(layout.on_change().connect([&bar, &state, names, open_of](const DockLayout& l) {
+    state.links.push_back(layout.on_change().connect([&bar, &state, names, open_of, says](const DockLayout& l) {
+        const auto fit = fitted(l, state.names);
         auto b = bar.get();
         b.open = open_of(l);
-        b.news = news_among(fitted(l, state.names), names);
+        b.news = news_among(fit, names);
+        b.says = says(fit);
         if (bar.get() == b) return;
         bar.set(std::move(b));
     }));

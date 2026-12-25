@@ -93,6 +93,7 @@ vb.dock(layout, {{"files", "Files", files_panel}},
 | `auto_open` | `std::string` | the auto-hidden panel shown now, or empty |
 | `news` | `std::vector<std::string>` | panels with something the user has not seen: a dot on their tab or side bar icon, until the panel is shown |
 | `news_says` | `std::map<std::string, std::string>` | by panel: what the pointer resting on its tab reads while it has the dot, instead of the panel's tooltip |
+| `tooltips` | `std::map<std::string, std::string>` | by panel: what the pointer resting on its tab or side bar icon reads, instead of the tooltip the dock was built with. Set it to change the text while the app runs (the branch a Git panel shows, say) |
 
 A `ui::DockNode` is a group of panels shown as tabs, or a split of parts:
 

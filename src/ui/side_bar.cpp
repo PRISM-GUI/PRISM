@@ -113,6 +113,11 @@ void Widget<SideBar>::record(DrawList& dl, const Field<SideBar>& field, WidgetNo
     const auto& t = *node.theme;
     const float thickness = side_bar_thickness(t);
     const bool pointer_on = node_vs(node).hovered;
+    node.tooltip_at = [&field](const WidgetNode& n, Point at) {
+        const auto& says = field.get().says;
+        const auto i = side_tab_at(field.get(), *n.theme, at);
+        return i && *i < says.size() ? says[*i] : std::string{};
+    };
     dl.filled_rect(Rect{Point{X{0}, Y{0}}, side_bar_size(bar, t)}, t.tab_bar_bg);
     auto spans = side_tab_spans(bar, t);
     for (std::size_t i = 0; i < spans.size(); ++i) {

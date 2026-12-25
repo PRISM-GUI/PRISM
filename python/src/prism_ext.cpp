@@ -506,6 +506,16 @@ static void bind_handles(nb::module_& m) {
                          forget_seen(l);
                          return l.news_says;
                      }, "By panel, what add_news() was told to say of it.")
+        .def_prop_ro("tooltips", [](const BoundDockLayout& h) { return h.get().tooltips; },
+                     "By panel, the text set_tooltip() gave.")
+        .def("set_tooltip", [](BoundDockLayout& h, std::string name, std::string text) {
+                 h.modify([name = std::move(name), text = std::move(text)](DockLayout& l) {
+                     if (text.empty()) l.tooltips.erase(name);
+                     else l.tooltips[name] = text;
+                 });
+             }, nb::arg("name"), nb::arg("text"),
+             "What the pointer resting on a panel's tab, or on its icon on a side bar, reads, instead of the "
+             "tooltip the dock was built with; \"\" gives that one back. Any thread; posted.")
         .def("add_news", [](BoundDockLayout& h, std::string name, std::string says) {
                  h.modify([name = std::move(name), says = std::move(says)](DockLayout& l) {
                      if (!std::ranges::contains(l.news, name)) l.news.push_back(name);

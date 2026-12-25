@@ -20,6 +20,7 @@ struct SideBar {
     std::optional<std::size_t> open{};      // the tab whose panel is shown
     std::optional<std::size_t> hovered{};   // the tab under the pointer
     std::vector<std::size_t> news{};        // the tabs with a dot: their panel has something unseen
+    std::vector<std::string> says{};        // by tab: what the pointer resting on it reads; shorter or empty: nothing
     bool operator==(const SideBar&) const = default;
 };
 

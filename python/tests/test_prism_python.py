@@ -5343,6 +5343,14 @@ def test_news_of_a_panel_stay_until_it_is_shown():
     ide.layout.value = prism.dock_group("editor", "log", active=1)
     assert ide.layout.news == []
     assert prism.in_front() is False  # no app runs
+
+
+def test_the_app_changes_what_a_panel_s_tab_reads():
+    ide = _ide()
+    ide.layout.set_tooltip("log", "12 lines")
+    assert ide.layout.tooltips == {"log": "12 lines"}
+    ide.layout.set_tooltip("log", "")
+    assert ide.layout.tooltips == {}
     prism.request_attention()
 
 
