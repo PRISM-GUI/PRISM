@@ -180,7 +180,7 @@ class Status(prism.Model):
 |---|---|---|
 | `tabs(selected=0)` | `vb.tabs(h, [(title, fn), ...])` | the selected page's index |
 | `expander(title, open=False)` | `vb.section(h, fn)` | `True` while open |
-| `popup(modal=True)` | `vb.popup(h, fn)` | whether it is open (also `.open`) |
+| `popup(modal=True, width=320)` | `vb.popup(h, fn)` | whether it is open (also `.open`). A `label(..., wrap=True)` in it wraps at `width` |
 | `dialog(title, message="", buttons=("OK",))` | `vb.dialog(h, content=None)` | whether it is open (also `.open`) |
 | `menu(title, items)` | `vb.widget(h)` (menus side by side make a menu bar) | the number of choices |
 | `context_menu(items)` | `vb.context_menu(h)` | the number of choices |

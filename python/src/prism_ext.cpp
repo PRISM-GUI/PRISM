@@ -386,6 +386,11 @@ void bind_app(nb::module_& m) {
         const auto button = right ? prism::input::buttons::right : prism::input::buttons::left;
         const auto count = static_cast<std::uint8_t>(clicks);
         using prism::app::widget_detail::route_event;
+        for (std::size_t i = 0; i < snap->overlay.commands.size() && !found; ++i)   // in an open popup
+            if (auto* t = std::get_if<prism::render::TextCmd>(&snap->overlay.commands[i]); t && t->text == text) {
+                at = Point{t->origin.x + DX{5}, t->origin.y + DY{4}};
+                found = true;
+            }
         route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
         route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);

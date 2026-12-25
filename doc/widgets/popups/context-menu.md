@@ -21,6 +21,9 @@ struct Page {
 A context menu takes no space in the layout.
 Near an edge, it opens up or left of the pointer so it stays inside the window.
 
+A popup's content has its own: declare it within the popup, `p.context_menu(actions)`. While a popup is open, a
+right-click in it opens only the menus declared there, not those of the page under it.
+
 ## `ui::ContextMenu`
 
 | Member | Type | Default | Meaning |

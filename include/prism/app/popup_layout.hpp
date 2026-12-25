@@ -81,6 +81,33 @@ inline void size_tabs_to_page(LayoutNode& n) {
     for (auto& c : n.children) size_tabs_to_page(c);
 }
 
+// The least width that measured content can do with: its texts wrap.
+inline float narrowest(const LayoutNode& n) {
+    using K = LayoutNode::Kind;
+    const float wide = n.hint.cross;
+    if (n.kind == K::Leaf) return n.gives_way ? std::min(wide, layout_detail::min_wrapped_width) : wide;
+    if (n.kind == K::Row) {
+        float spare = 0.f;
+        for (auto& c : n.children) spare += layout_detail::can_lose(c);
+        return wide - spare;
+    }
+    if (n.kind == K::Tabs && n.children.size() >= 2)
+        return std::max(n.children[0].hint.preferred, narrowest(n.children[1]));
+    if (n.kind != K::Column && n.kind != K::Scroll) return wide;
+    float widest = 0.f, needed = 0.f;
+    for (auto& c : n.children) {
+        widest = std::max(widest, c.hint.cross);
+        needed = std::max(needed, narrowest(c));
+    }
+    return wide - widest + needed;   // and its frame
+}
+
+// As wide as its content, but a text makes it no wider than the popup asks to be: it wraps there.
+inline float card_width(const LayoutNode& content, float asked) {
+    const float wraps_at = std::max(asked, Popup{}.min_width.raw());
+    return std::clamp(content.hint.cross + 2 * popup_pad, asked, std::max(wraps_at, narrowest(content) + 2 * popup_pad));
+}
+
 // Content that needs more than `room` scrolls in it, the popup's content node keeping how far; less shows as it is.
 inline void scroll_if_taller(LayoutNode& content, WidgetNode& kept, float room) {
     if (content.hint.preferred <= room) {
@@ -115,7 +142,7 @@ inline std::optional<PopupLayout> layout_popup(WidgetNode& root, const LayoutNod
     layout_measure(p.content, LayoutAxis::Vertical);
     float max_w = std::max(0.f, window.w.raw() - 2 * popup_margin);
     float max_h = std::max(0.f, window.h.raw() - 2 * popup_margin);
-    Size size{Width{std::min(max_w, std::max(anchor->popup_min_width.raw(), p.content.hint.cross + 2 * popup_pad))},
+    Size size{Width{std::min(max_w, card_width(p.content, anchor->popup_min_width.raw()))},
               Height{std::min(max_h, std::max(anchor->popup_min_height.raw(),
                                               p.content.hint.preferred + rows_height(p.content) + 2 * popup_pad))}};
     scroll_if_taller(p.content, content_wn, size.h.raw() - 2 * popup_pad);

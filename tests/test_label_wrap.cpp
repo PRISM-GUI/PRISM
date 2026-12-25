@@ -65,7 +65,7 @@ TEST_CASE("a label that does not wrap stays on one line") {
 
 TEST_CASE("a popup is as tall as its wrapped label: no gap under it, from the first frame on") {
     struct Asking {
-        Field<Popup> ask{{.open = true, .min_width = Width{640}}};
+        Field<Popup> ask{{.open = true, .min_width = Width{700}}};
         Field<Label<>> help{{.value = "Makes .venv in the project's folder. Tests, runs and terminals use it at once.",
                              .wrap = true}};
         Field<Button> ok{{"OK"}};
@@ -97,6 +97,43 @@ TEST_CASE("a popup is as tall as its wrapped label: no gap under it, from the fi
     const Rect grown = placed(*longer, m.help_id);
     CHECK(grown.extent.h.raw() > 100.f);
     CHECK(placed(*longer, m.ok_id).origin.y.raw() >= grown.origin.y.raw() + grown.extent.h.raw() - 0.5f);
+}
+
+TEST_CASE("a long wrapped text does not make its popup wider: it wraps at the width asked for") {
+    struct Asking {
+        Field<Popup> ask{{.open = true, .min_width = Width{400}}};
+        Field<Label<>> question{{.value = "Switch to the branch topic/new-parser and put away the changes of these files, which that "
+                                          "branch would write over? They come back when you switch to this one again.",
+                                 .wrap = true}};
+        Field<Label<>> aside{{.value = "The same, beside a button: a text long enough for two lines or three at least.", .wrap = true}};
+        Field<Button> yes{{"Put away and switch"}}, no{{"No"}};
+        WidgetId question_id{}, aside_id{}, yes_id{}, no_id{};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.popup(ask, [&](WidgetTree::ViewBuilder& p) {
+                question_id = p.widget(question).node_ref.id;
+                yes_id = p.widget(yes).node_ref.id;
+                p.hstack([&] {
+                    aside_id = p.widget(aside).node_ref.id;
+                    no_id = p.widget(no).node_ref.id;
+                });
+            });
+        }
+    } m;
+    const auto placed = [](const SceneSnapshot& s, WidgetId id) {
+        for (auto& [gid, r] : s.overlay_placed)
+            if (gid == id) return r;
+        FAIL("not in the popup");
+        return Rect{};
+    };
+    WidgetTree tree{m};
+    auto snap = tree.build_snapshot(1600, 900, 1);
+    const Rect card = snap->overlay_geometry.front().second, question = placed(*snap, m.question_id);
+    CHECK(card.extent.w.raw() == doctest::Approx(400.f));
+    CHECK(question.extent.h.raw() > 50.f);
+    CHECK(placed(*snap, m.yes_id).origin.y.raw() >= question.origin.y.raw() + question.extent.h.raw() - 0.5f);
+    const Rect no = placed(*snap, m.no_id);
+    CHECK(no.origin.x.raw() + no.extent.w.raw() <= card.origin.x.raw() + card.extent.w.raw());
+    CHECK(placed(*snap, m.aside_id).extent.w.raw() > 200.f);   // it keeps what the button leaves
 }
 
 TEST_CASE("in a row too narrow, a wrapped text gives way: the button after it stays in sight") {

@@ -5448,6 +5448,49 @@ def test_a_popup_keeps_its_size_and_its_place():
     assert "alone" in prism._texts(page)
 
 
+def test_a_right_click_in_a_popup_opens_the_popups_menu_not_the_pages():
+    class Page(prism.Model):
+        behind = prism.label("behind")
+        page_menu = prism.context_menu(["Reload"])
+        pick = prism.popup(modal=True, width=300)
+        row = prism.label("row")
+        row_menu = prism.context_menu(["Delete"])
+
+        def view(self, vb):
+            vb.vstack(self.behind)
+            vb.context_menu(self.page_menu)
+
+            def content(p):
+                p.widget(self.row)
+                p.context_menu(self.row_menu)
+
+            vb.popup(self.pick, content)
+
+    page = Page()
+    asked = []
+    page.page_menu.on_open(lambda: asked.append("page"))
+    page.row_menu.on_open(lambda: asked.append("row"))
+    page.pick.open = True
+    prism._click(page, "row", right=True)
+    assert asked == ["row"]
+
+
+def test_a_long_label_wraps_at_the_popups_width():
+    text = "Switch to the branch new-parser and put away these changes?"
+
+    class Page(prism.Model):
+        ask = prism.popup(modal=True, width=340)
+        question = prism.label(text, wrap=True)
+
+        def view(self, vb):
+            vb.popup(self.ask, lambda p: p.widget(self.question))
+
+    page = Page()
+    page.ask.open = True
+    lines = [t for t in prism._texts(page) if t]
+    assert len(lines) > 1 and " ".join(t.strip() for t in lines) == text
+
+
 def test_an_app_hears_which_panels_are_in_sight():
     ide = _ide()
     ide.layout.value = prism.dock_group("editor", "log")
