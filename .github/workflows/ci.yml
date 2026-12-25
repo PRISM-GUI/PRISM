@@ -19,6 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/more-memory
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -135,6 +136,7 @@ jobs:
       CXX: clang++-22
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/more-memory
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -235,6 +237,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/more-memory
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -264,6 +267,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/more-memory
       - uses: actions/setup-python@v5
         with:
           python-version: '3.13'
@@ -299,6 +303,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/more-memory
       - uses: actions/setup-python@v5
         with:
           python-version: '3.14t'
