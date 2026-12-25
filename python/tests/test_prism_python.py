@@ -7921,6 +7921,32 @@ def test_inlay_hints_are_no_part_of_the_text_and_follow_edits():
     assert m.doc.inlay_hints == []
 
 
+def test_semantic_spans_lie_over_the_syntax_and_follow_edits():
+    class Editor(prism.Model):
+        doc = prism.document("size = 1  # one\nsize\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = Editor()
+    m.doc.set_language("python")
+    syntax = m.doc.highlighted(0)
+    m.doc.set_semantic_spans([(1, 0, 4, "type"), (0, 0, 4, "function")])
+    assert m.doc.semantic_spans == [(0, 0, 4, "function"), (1, 0, 4, "type")]
+    assert m.doc.highlighted(0) == syntax
+    m.doc.set_semantic_spans([(0, *span) for span in syntax])   # the same names
+    assert m.doc.semantic_spans == [(0, *span) for span in syntax]
+    m.doc.set_semantic_spans([(0, 0, 4, "function"), (1, 0, 4, "type")])
+    m.doc.replace((0, 0), (0, 0), "\nmy_")
+    assert m.doc.semantic_spans == [(1, 3, 7, "function"), (2, 0, 4, "type")]
+    m.doc.replace((2, 2), (2, 3), "")
+    assert m.doc.semantic_spans == [(1, 3, 7, "function")]
+    with pytest.raises(ValueError, match='"namespace"'):
+        m.doc.set_semantic_spans([(0, 0, 4, "namespace")])
+    m.doc.set_semantic_spans([])
+    assert m.doc.semantic_spans == []
+
+
 def test_what_is_sent_before_the_app_starts_is_delivered():
     class Early(prism.Model):
         events = prism.channel(0)

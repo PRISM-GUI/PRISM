@@ -191,7 +191,7 @@ private:
     struct Key {
         std::uint64_t version;
         Highlighter::State before;
-        std::uint64_t hints = 0;   // the version of the document's, 0 for a block without
+        std::uint64_t hints = 0;   // Document::overlay_version
         bool operator==(const Key&) const = default;
     };
     struct KeyHash {
@@ -216,6 +216,8 @@ private:
         Style style;
     };
     std::vector<Insertion> insertions(std::size_t i) const;
+    // Of the language, then of Document::semantic_spans, which win.
+    std::vector<Span> colours(std::size_t i, const Highlighter* language, Highlighter::State before) const;
     BlockLayout layout_with(const Block& b, std::vector<Span> colors, const std::vector<Insertion>& inserted) const;
     // Block i as laid out and drawn, and its bytes to and from the document's. `begins`: the byte starts a range or is the
     // character's own, so it is after what is inserted there; a caret is before.

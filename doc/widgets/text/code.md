@@ -232,6 +232,26 @@ the find do not see it. A line wraps with its hints. Write the spaces around a h
 Each call replaces all of them. Edits move them, and erasing the text around one takes it away, so they stay right
 until the server's next answer. Setting them does not fire `on_change`.
 
+## Colours of a language server
+
+The language colours by the look of the text: it cannot tell a parameter from a global. A language server can
+(`textDocument/semanticTokens`). `set_semantic_spans` lays its colours over the language's.
+
+```cpp
+doc.set_semantic_spans({{.block = 0, .begin = 4, .end = 8, .style = text::Style::function}});
+```
+
+```python
+doc.set_semantic_spans([(0, 4, 8, "function"), (3, 0, 5, "type")])   # (line, begin, end, style), in bytes
+```
+
+The style names are those `highlighted` gives: `"keyword"`, `"type"`, `"function"`, `"number"`... An unknown one is a
+`ValueError`. Where a span is, its colour wins; an italic comment stays italic. `highlighted`, folding, brackets and the
+find do not know of them.
+
+Each call replaces all of them, and an empty list clears them. Edits move them, and one whose text is changed goes away
+until the next answer. Only the lines in sight are laid out again, so a long file may have tens of thousands.
+
 ## A preview beside the editor
 
 `vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text

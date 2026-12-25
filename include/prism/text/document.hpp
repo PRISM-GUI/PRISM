@@ -349,6 +349,13 @@ struct CaretHost {
     virtual void scroll_to(std::size_t block, LinePlace place) = 0;
 };
 
+// Bytes [begin, end) of a line, drawn in `style` over the colours of its language: what a language server knows of a name.
+struct SemanticSpan {
+    std::size_t block = 0, begin = 0, end = 0;
+    Style style{};
+    bool operator==(const SemanticSpan&) const = default;
+};
+
 // Blocks [first, first + removed) were replaced by blocks [first, first + inserted).
 struct Change {
     std::size_t first = 0, removed = 0, inserted = 0;
@@ -605,7 +612,14 @@ public:
     void set_inlay_hints(std::vector<InlayHint> hints);
     [[nodiscard]] const std::vector<InlayHint>& inlay_hints() const { return inlay_hints_; }   // by position
     [[nodiscard]] std::span<const InlayHint> inlay_hints_on(std::size_t block) const;
-    [[nodiscard]] std::uint64_t inlay_version() const { return inlay_version_; }   // new at each set, for a layout cache
+    // Colours laid over the language's, which they win over where they are; where two overlap, the one that begins later wins.
+    // Replaced on each set. `highlighted_spans`, folding, brackets and the find do not know of them. Edits move them to the
+    // byte, and take those whose text they change. Style::hint and Style::image colour nothing: such spans are left out.
+    void set_semantic_spans(std::vector<SemanticSpan> spans);
+    [[nodiscard]] const std::vector<SemanticSpan>& semantic_spans() const { return semantic_spans_; }   // by position
+    [[nodiscard]] std::span<const SemanticSpan> semantic_spans_on(std::size_t block) const;
+    // Of what is shown within a line and not in its text, 0 without any: new at each set, for a layout cache.
+    [[nodiscard]] std::uint64_t overlay_version(std::size_t block) const;
     // Phantom rows above their blocks, several on one block in the order given. Unlike notes they
     // follow edits as breakpoints do; one whose block an edit removed goes to the block that took its place.
     void set_phantom_lines(std::vector<PhantomLine> phantoms);
@@ -690,7 +704,8 @@ private:
     core::SenderHub<const Replaced&> replaced_;
     std::optional<Replaced> replacing_;   // what the insertion or erasure under way does, for its splice
     std::vector<InlayHint> inlay_hints_;
-    std::uint64_t inlay_version_ = 0;
+    std::vector<SemanticSpan> semantic_spans_;
+    std::uint64_t overlay_version_ = 0;
     std::string language_{};
     core::SenderHub<> language_changed_;
     Indent indent_;

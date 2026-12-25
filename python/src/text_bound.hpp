@@ -121,6 +121,7 @@ inline std::vector<prism::text::LineChange> line_changes_from(const std::vector<
 
 using PyMarginText = std::tuple<std::size_t, std::size_t, std::string, std::string>;   // first, count, text, tooltip
 
+using PySemanticSpan = std::tuple<std::size_t, std::size_t, std::size_t, std::string>;   // block, begin, end, style
 using PyInlayHint = std::tuple<std::size_t, std::size_t, std::string>;   // block, byte, text
 
 inline prism::text::MarginText margin_text_from(const nb::tuple& t) {
@@ -917,6 +918,22 @@ struct BoundDocument {
         return dispatch_sync_read<std::vector<PyInlayHint>>([d] {
             std::vector<PyInlayHint> out;
             for (const auto& h : d->inlay_hints()) out.emplace_back(h.at.block, h.at.byte, h.text);
+            return out;
+        });
+    }
+    // Any thread: posted.
+    void set_semantic_spans(const std::vector<PySemanticSpan>& spans) {
+        auto* d = &bound();
+        std::vector<prism::text::SemanticSpan> converted;
+        converted.reserve(spans.size());
+        for (const auto& [block, begin, end, style] : spans) converted.push_back({block, begin, end, style_from(style)});
+        list_op_dispatch(owner, [d, converted = std::move(converted)]() mutable { d->set_semantic_spans(std::move(converted)); });
+    }
+    std::vector<PySemanticSpan> semantic_spans() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PySemanticSpan>>([d] {
+            std::vector<PySemanticSpan> out;
+            for (const auto& s : d->semantic_spans()) out.emplace_back(s.block, s.begin, s.end, style_name(s.style));
             return out;
         });
     }

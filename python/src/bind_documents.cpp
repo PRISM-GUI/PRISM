@@ -262,6 +262,13 @@ void bind_plot(nb::module_& m) {
              "call replaces all of them. Any thread: posted.")
         .def_prop_ro("inlay_hints", &BoundDocument::inlay_hints,
                      "The inlay hints now: [(block, byte, text)], after edits moved them. A read.")
+        .def("set_semantic_spans", &BoundDocument::set_semantic_spans, nb::arg("spans"),
+             "Colours laid over the language's, [(block, begin, end, style)] with byte offsets and the style names of "
+             "highlighted(): a language server's semantic tokens. They win where they are; highlighted(), folding, brackets "
+             "and the find do not know of them. Edits move them, and take those whose text they change. Each call replaces "
+             "all of them. ValueError for an unknown style. Any thread: posted.")
+        .def_prop_ro("semantic_spans", &BoundDocument::semantic_spans,
+                     "The semantic spans now: [(block, begin, end, style)], after edits moved them. A read.")
         .def("set_link_click", &BoundDocument::set_link_click, nb::arg("fn"),
              "Call fn(target) when a link in the text is clicked (a log_view's links, or any "
              "document with link spans): a press and release without moving. The click moves no "

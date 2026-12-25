@@ -280,6 +280,23 @@ std::vector<InlayHint> shifted_hints(std::vector<InlayHint> hints, const Replace
     return hints;
 }
 
+// Those before the edit stay as they are; when it leaves as many lines, those of the lines below too.
+void shift_spans(std::vector<SemanticSpan>& spans, const Replaced& edit) {
+    const auto first = std::ranges::lower_bound(spans, edit.begin.block, {}, &SemanticSpan::block);
+    const auto last = edit.old_end.block == edit.new_end.block
+                          ? std::ranges::upper_bound(first, spans.end(), edit.old_end.block, {}, &SemanticSpan::block)
+                          : spans.end();
+    const auto kept = std::remove_if(first, last, [&](const SemanticSpan& s) {
+        return edit.begin < Position{s.block, s.end} && Position{s.block, s.begin} < edit.old_end;
+    });
+    for (auto s = first; s != kept; ++s) {
+        if (Position{s->block, s->end} <= edit.begin) continue;
+        const Position begin = moved_by(edit, {s->block, s->begin}, true);
+        *s = {begin.block, begin.byte, begin.byte + (s->end - s->begin), s->style};
+    }
+    spans.erase(kept, last);
+}
+
 // The survivor of a step once an edit (first, removed, inserted, survivor) lands inside it, or none
 // when the carried mark's line is gone, which starts a step of its own. A step names a survivor on
 // its several-block side only: after, when it replaced one block; before, when it left one.
@@ -310,9 +327,10 @@ Position moved_by(const Replaced& e, Position p, bool after) {
 // Blocks [first, first + after) are there where `before` was.
 void Document::follow_text(std::size_t first, const std::vector<Block>& before, std::size_t after) {
     const auto said = std::exchange(replacing_, std::nullopt);
-    if (inlay_hints_.empty() && replaced_.empty()) return;
+    if (inlay_hints_.empty() && semantic_spans_.empty() && replaced_.empty()) return;
     const Replaced edit = said ? *said : difference(joined_text(before), joined_text(take(first, after)), first);
     inlay_hints_ = shifted_hints(std::move(inlay_hints_), edit);
+    shift_spans(semantic_spans_, edit);
     replaced_.emit(edit);
 }
 
@@ -987,13 +1005,31 @@ void Document::set_inlay_hints(std::vector<InlayHint> hints) {
     for (InlayHint& h : hints) std::ranges::replace_if(h.text, [](char c) { return static_cast<unsigned char>(c) < ' '; }, ' ');
     if (hints == inlay_hints_) return;
     inlay_hints_ = std::move(hints);
-    ++inlay_version_;
+    ++overlay_version_;
     marks_changed_.emit();
 }
 
 std::span<const InlayHint> Document::inlay_hints_on(std::size_t block) const {
     const auto on = std::ranges::equal_range(inlay_hints_, block, {}, [](const InlayHint& h) { return h.at.block; });
     return {on.begin(), on.end()};
+}
+
+void Document::set_semantic_spans(std::vector<SemanticSpan> spans) {
+    std::erase_if(spans, [](const SemanticSpan& s) { return s.begin >= s.end || s.style == Style::hint || s.style == Style::image; });
+    std::ranges::stable_sort(spans, {}, [](const SemanticSpan& s) { return Position{s.block, s.begin}; });
+    if (spans == semantic_spans_) return;
+    semantic_spans_ = std::move(spans);
+    ++overlay_version_;
+    marks_changed_.emit();
+}
+
+std::span<const SemanticSpan> Document::semantic_spans_on(std::size_t block) const {
+    const auto on = std::ranges::equal_range(semantic_spans_, block, {}, &SemanticSpan::block);
+    return {on.begin(), on.end()};
+}
+
+std::uint64_t Document::overlay_version(std::size_t block) const {
+    return inlay_hints_on(block).empty() && semantic_spans_on(block).empty() ? 0 : overlay_version_;
 }
 
 void Document::set_phantom_lines(std::vector<PhantomLine> phantoms) {
@@ -1220,6 +1256,7 @@ void size_tables(std::vector<Block>& blocks) {
     for (std::size_t first = 0; first < blocks.size();) {
         if (blocks[first].kind != BlockKind::table_row) { ++first; continue; }
         std::vector<Column> columns;
+        std::vector<std::size_t> most;
         std::size_t last = first;
         for (; last < blocks.size() && blocks[last].kind == BlockKind::table_row && (last == first || blocks[last].level != 1); ++last)
             widen(columns, most, blocks[last]);
@@ -1229,4 +1266,3 @@ void size_tables(std::vector<Block>& blocks) {
 }
 
 } // namespace prism::text
-        std::vector<std::size_t> most;

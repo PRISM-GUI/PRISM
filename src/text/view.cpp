@@ -386,12 +386,20 @@ BlockLayout View::layout_with(const Block& b, std::vector<Span> colors, const st
     return out;
 }
 
+std::vector<Span> View::colours(std::size_t i, const Highlighter* language, Highlighter::State before) const {
+    const std::string& text = doc_[i].text;
+    std::vector<Span> out;
+    if (language) language->highlight(text, before, out);
+    for (const SemanticSpan& s : doc_.semantic_spans_on(i))   // given for an older text, it may end past the line or in a letter
+        out.push_back({core::utf8::snap(text, std::min(s.begin, text.size())), core::utf8::snap(text, std::min(s.end, text.size())), s.style});
+    return out;
+}
+
 void View::compose() {
     composed_.reset();
     if (!marks || marks->preedit.empty() || marks->caret.block >= doc_.size() || doc_.fold_at(marks->caret.block)) return;
     const std::size_t i = marks->caret.block;
-    std::vector<Span> colors;
-    if (highlighter_) highlighter_->highlight(doc_[i].text, state_before(i), colors);
+    auto colors = colours(i, highlighter_, highlighter_ ? state_before(i) : 0);
     composed_ = Composed{i, marks->caret.byte, doc_[i].version, marks->preedit, {}};
     composed_->layout = layout_with(doc_[i], std::move(colors), insertions(i));
 }
@@ -403,13 +411,11 @@ const BlockLayout& View::layout(std::size_t i) {
     }
     const Block& b = doc_[i];
     const auto [language, before] = coloured_by(i);
-    const Key key{b.version, before, doc_.inlay_hints_on(i).empty() ? 0 : doc_.inlay_version()};
+    const Key key{b.version, before, doc_.overlay_version(i)};
     auto it = cache_.find(key);
     if (it == cache_.end()) {
         if (cache_.size() >= cache_cap) { cache_.clear(); widest_ = 0.f; }
-        std::vector<Span> colors;
-        if (language) language->highlight(b.text, key.before, colors);
-        it = cache_.emplace(key, layout_with(b, std::move(colors), insertions(i))).first;
+        it = cache_.emplace(key, layout_with(b, colours(i, language, before), insertions(i))).first;
         ++layouts_made_;
         if (!style_.wrap)
             for (const Line& line : it->second.lines)
@@ -1214,11 +1220,9 @@ void View::draw_minimap(render::DrawList& dl, const ui::Theme& theme) {
                        theme.scrollbar_thumb);
     }
     const render::Color plain = minimap_tint(theme.text_muted);
-    std::vector<Span> colors;
     for (std::size_t k = minimap_first_; k < n && k < minimap_first_ + minimap_rows_; ++k) {
         const Block& b = doc_[k];
-        colors.clear();
-        if (highlighter_) highlighter_->highlight(b.text, state_before(k), colors);
+        auto colors = colours(k, highlighter_, highlighter_ ? state_before(k) : 0);
         colors.insert(colors.end(), b.spans.begin(), b.spans.end());
         const auto color_at = [&](std::size_t byte) {
             std::optional<render::Color> c;
