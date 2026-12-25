@@ -7862,6 +7862,22 @@ def test_margin_texts_are_shown_follow_edits_and_tell_a_press():
         m.doc.set_margin_texts([(0, "x")])
 
 
+def test_inlay_hints_are_no_part_of_the_text_and_follow_edits():
+    class Editor(prism.Model):
+        doc = prism.document("x = f(1)\n")
+
+        def view(self, vb):
+            vb.code_editor(self.doc, "python")
+
+    m = Editor()
+    m.doc.set_inlay_hints([(0, 6, "n: "), (0, 1, ": int")])
+    assert m.doc.text == "x = f(1)\n"
+    m.doc.replace((0, 0), (0, 0), "# one\nyy, ")
+    assert m.doc.inlay_hints == [(1, 5, ": int"), (1, 10, "n: ")]
+    m.doc.set_inlay_hints([])
+    assert m.doc.inlay_hints == []
+
+
 def test_what_is_sent_before_the_app_starts_is_delivered():
     class Early(prism.Model):
         events = prism.channel(0)

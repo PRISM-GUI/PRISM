@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -50,6 +51,7 @@ enum class Style : std::uint8_t {
     on_ansi_black, on_ansi_red, on_ansi_green, on_ansi_yellow, on_ansi_blue, on_ansi_magenta, on_ansi_cyan, on_ansi_white,
     on_ansi_bright_black, on_ansi_bright_red, on_ansi_bright_green, on_ansi_bright_yellow, on_ansi_bright_blue,
     on_ansi_bright_magenta, on_ansi_bright_cyan, on_ansi_bright_white,   // a terminal's SGR background colours
+    hint,   // small and muted: an InlayHint
 };
 
 // The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.
@@ -213,6 +215,14 @@ struct LineNote {
     bool operator==(const LineNote&) const = default;
 };
 
+// A short text shown within a line, before the character at `at`, and no part of the text: a type, an argument's
+// name. The caret at `at` stands before it.
+struct InlayHint {
+    Position at{};
+    std::string text{};
+    bool operator==(const InlayHint&) const = default;
+};
+
 // Bytes [begin, end) of a line.
 struct Word {
     std::size_t begin = 0, end = 0;
@@ -343,6 +353,16 @@ struct Change {
     bool operator==(const Change&) const = default;
 };
 
+// The text from `begin` to `old_end` gave way to one that ends at `new_end`: what an edit did, to the byte.
+struct Replaced {
+    Position begin, old_end, new_end;
+    bool operator==(const Replaced&) const = default;
+};
+
+// Where a position went in that edit; one in the text that went, to its start. At a place where text was only added,
+// `after`: behind the new text.
+[[nodiscard]] Position moved_by(const Replaced& edit, Position p, bool after);
+
 // Undo and redo, kept elsewhere: a document bound to a crdt::Doc has its history in the shared
 // document, so Ctrl+Z undoes this peer's own edits and a peer's edit drops nothing
 // (doc/design/sync.md step 6). A member left empty falls back to the document's own stack.
@@ -459,6 +479,8 @@ public:
     [[nodiscard]] bool close_pairs() const { return close_pairs_; }
 
     core::SenderHub<const Change&>& on_change() { return changed_; }
+    // The same edits to the byte, each told before on_change: for what has a place in the text to follow.
+    core::SenderHub<const Replaced&>& on_replaced() { return replaced_; }
     // The language or the indentation changed, no text did: a view resets its highlighting and draws again.
     core::SenderHub<>& on_language_change() { return language_changed_; }
 
@@ -570,6 +592,13 @@ public:
     // (the app sets them again, or clears them, when it edits or resumes).
     void set_line_notes(std::vector<LineNote> notes);
     [[nodiscard]] const std::vector<LineNote>& line_notes() const { return line_notes_; }
+    // Texts shown within the lines, several at one place in the order given; replaced on each set. They take room in their
+    // line, a long one wraps with it, and nothing else knows of them: the caret, a selection, a copy and the find go by the
+    // text alone. Edits move them to the byte, and take those within what is erased. Write the spaces around it in `text`.
+    void set_inlay_hints(std::vector<InlayHint> hints);
+    [[nodiscard]] const std::vector<InlayHint>& inlay_hints() const { return inlay_hints_; }   // by position
+    [[nodiscard]] std::span<const InlayHint> inlay_hints_on(std::size_t block) const;
+    [[nodiscard]] std::uint64_t inlay_version() const { return inlay_version_; }   // new at each set, for a layout cache
     // Phantom rows above their blocks, several on one block in the order given. Unlike notes they
     // follow edits as breakpoints do; one whose block an edit removed goes to the block that took its place.
     void set_phantom_lines(std::vector<PhantomLine> phantoms);
@@ -651,6 +680,10 @@ private:
 
     core::SumTree<Block, std::size_t, Bytes> blocks_;
     core::SenderHub<const Change&> changed_;
+    core::SenderHub<const Replaced&> replaced_;
+    std::optional<Replaced> replacing_;   // what the insertion or erasure under way does, for its splice
+    std::vector<InlayHint> inlay_hints_;
+    std::uint64_t inlay_version_ = 0;
     std::string language_{};
     core::SenderHub<> language_changed_;
     Indent indent_;
@@ -730,6 +763,7 @@ private:
     // holds the old line's first character). The first, unless the text of the first one moved.
     void splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor = 0);
     void follow_edit_marks(std::size_t first, std::size_t removed, std::size_t inserted, std::size_t survivor = 0);
+    void follow_text(std::size_t first, const std::vector<Block>& before, std::size_t after);
     void follow_edit_sections(std::size_t first, std::size_t removed, std::size_t inserted, bool same_indent);
     void rewrite(std::size_t first, std::vector<Block> blocks);
     std::vector<Block> take(std::size_t first, std::size_t count) const;

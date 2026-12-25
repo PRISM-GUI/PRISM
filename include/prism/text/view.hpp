@@ -187,21 +187,21 @@ private:
     struct HeightOf {
         Heights operator()(float h) const { return {1, h}; }
     };
-    // A layout depends on the block and on the state its highlighting starts in.
+    // A layout depends on the block, on the state its highlighting starts in and on its inlay hints.
     struct Key {
         std::uint64_t version;
         Highlighter::State before;
+        std::uint64_t hints = 0;   // the version of the document's, 0 for a block without
         bool operator==(const Key&) const = default;
     };
     struct KeyHash {
-        std::size_t operator()(const Key& k) const { return std::hash<std::uint64_t>{}(k.version * 31 + k.before); }
+        std::size_t operator()(const Key& k) const { return std::hash<std::uint64_t>{}((k.version * 31 + k.before) * 31 + k.hints); }
     };
-    // An input method's composition shown in its block: a copy of the block with the composition in the text, laid out.
-    // The block's bytes from the caret on are `size` further in the copy.
+    // An input method's composition shown in its block, which is laid out again with it.
     struct Composed {
-        std::size_t block = 0, at = 0, size = 0;
+        std::size_t block = 0, at = 0;
         std::uint64_t version = 0;   // the document's block it was made from
-        Block text{};
+        std::string text{};
         BlockLayout layout{};
     };
     std::optional<Composed> composed_;
@@ -209,9 +209,17 @@ private:
     const Composed* composed(std::size_t i) const {
         return composed_ && composed_->block == i && i < doc_.size() && composed_->version == doc_[i].version ? &*composed_ : nullptr;
     }
-    // Block i as laid out and drawn, and its bytes to and from the document's. `begins`: the byte starts a range, so at
-    // the caret it is after the composition.
-    const Block& shown_block(std::size_t i) const { const auto* c = composed(i); return c ? c->text : doc_[i]; }
+    // What is shown within a block's text and is not part of it, in order: the inlay hints and the composition.
+    struct Insertion {
+        std::size_t at;
+        std::string_view text;
+        Style style;
+    };
+    std::vector<Insertion> insertions(std::size_t i) const;
+    BlockLayout layout_with(const Block& b, std::vector<Span> colors, const std::vector<Insertion>& inserted) const;
+    // Block i as laid out and drawn, and its bytes to and from the document's. `begins`: the byte starts a range or is the
+    // character's own, so it is after what is inserted there; a caret is before.
+    const Block& shown_block(std::size_t i, const BlockLayout& l) const { return l.shown ? *l.shown : doc_[i]; }
     std::size_t shown_byte(Position p, bool begins = false) const;
     std::size_t document_byte(std::size_t i, std::size_t shown) const;
     core::Rect rect_of(std::size_t block, std::size_t shown);

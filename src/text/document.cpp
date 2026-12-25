@@ -252,6 +252,34 @@ std::vector<Range> shifted_words(std::vector<Range> words, std::size_t first, st
     return words;
 }
 
+Position after_bytes(Position from, std::string_view text) {
+    const auto breaks = static_cast<std::size_t>(std::ranges::count(text, '\n'));
+    return breaks == 0 ? Position{from.block, from.byte + text.size()} : Position{from.block + breaks, text.size() - text.rfind('\n') - 1};
+}
+
+// What an edit that does not say it changed between two texts that start at block `first`: all but what is the same at both ends.
+// simplify: one stretch, so of several replacements in the same blocks, what lies between them counts as changed.
+Replaced difference(std::string_view before, std::string_view now, std::size_t first) {
+    const auto shorter = std::min(before.size(), now.size());
+    const auto front = static_cast<std::size_t>(std::ranges::mismatch(before.substr(0, shorter), now.substr(0, shorter)).in1 - before.begin());
+    std::size_t back = 0;
+    while (back < shorter - front && before[before.size() - 1 - back] == now[now.size() - 1 - back]) ++back;
+    const Position begin = after_bytes({first, 0}, before.substr(0, front));
+    return {begin, after_bytes(begin, before.substr(front, before.size() - back - front)), after_bytes(begin, now.substr(front, now.size() - back - front))};
+}
+
+std::string joined_text(const std::vector<Block>& blocks) {
+    std::string out;
+    for (const Block& b : blocks) out += b.text + '\n';
+    return out;
+}
+
+std::vector<InlayHint> shifted_hints(std::vector<InlayHint> hints, const Replaced& edit) {
+    std::erase_if(hints, [&](const InlayHint& h) { return edit.begin < h.at && h.at < edit.old_end; });
+    for (InlayHint& h : hints) h.at = moved_by(edit, h.at, true);
+    return hints;
+}
+
 // The survivor of a step once an edit (first, removed, inserted, survivor) lands inside it, or none
 // when the carried mark's line is gone, which starts a step of its own. A step names a survivor on
 // its several-block side only: after, when it replaced one block; before, when it left one.
@@ -271,6 +299,22 @@ std::optional<std::size_t> merged_survivor(std::size_t step_first, std::size_t s
 }
 
 } // namespace
+
+Position moved_by(const Replaced& e, Position p, bool after) {
+    if (p < e.begin || (p == e.begin && !(after && e.begin == e.old_end))) return p;
+    if (p < e.old_end) return e.begin;
+    if (p.block == e.old_end.block) return {e.new_end.block, e.new_end.byte + p.byte - e.old_end.byte};
+    return {p.block - e.old_end.block + e.new_end.block, p.byte};
+}
+
+// Blocks [first, first + after) are there where `before` was.
+void Document::follow_text(std::size_t first, const std::vector<Block>& before, std::size_t after) {
+    const auto said = std::exchange(replacing_, std::nullopt);
+    if (inlay_hints_.empty() && replaced_.empty()) return;
+    const Replaced edit = said ? *said : difference(joined_text(before), joined_text(take(first, after)), first);
+    inlay_hints_ = shifted_hints(std::move(inlay_hints_), edit);
+    replaced_.emit(edit);
+}
 
 // The views follow with the edit itself: nothing is told.
 void Document::follow_edit_sections(std::size_t first, std::size_t removed, std::size_t inserted, bool same_indent) {
@@ -345,6 +389,7 @@ Position Document::insert(Position at, std::string_view text) {
         one.text.insert(at.byte, text);
         spans_after_insert(one.spans, at.byte, text.size());
         carets(at, {at.block, at.byte + text.size()});
+        replacing_ = Replaced{at, at, {at.block, at.byte + text.size()}};
         splice(at.block, 1, {std::move(one)});
         return {at.block, at.byte + text.size()};
     }
@@ -359,6 +404,7 @@ Position Document::insert(Position at, std::string_view text) {
     out.push_back(std::move(tail));
     const Position end_at{at.block + lines.size() - 1, lines.back().size()};
     carets(at, end_at);
+    replacing_ = Replaced{at, at, end_at};
     const bool old_text_follows = at.byte == 0 && !b.text.empty();
     splice(at.block, 1, std::move(out), old_text_follows ? lines.size() - 1 : 0);
     return end_at;
@@ -367,6 +413,7 @@ Position Document::insert(Position at, std::string_view text) {
 void Document::erase(Range r) {
     if (r.empty()) return;
     carets(r.end, r.begin);
+    replacing_ = Replaced{r.begin, r.end, r.begin};
     const Block& first = blocks_[r.begin.block];
     if (r.begin.block == r.end.block) {
         Block one = first;
@@ -621,6 +668,7 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     }
     follow_edit_sections(first, removed, inserted, as_far_in);
     follow_edit_marks(first, removed, inserted, survivor);
+    follow_text(first, before, inserted);
     record(first, std::move(before), inserted, survivor);
     if (!untracked_) redo_.clear();
     changed_.emit(Change{first, removed, inserted});
@@ -668,6 +716,7 @@ bool Document::replay(std::vector<Step>& from, std::vector<Step>& to, bool undoi
     }
     follow_edit_sections(step.first, step.after, restored, false);
     follow_edit_marks(step.first, step.after, restored, step.survivor);
+    follow_text(step.first, now, restored);
     replayed_at_ = undoing ? step.undo_caret : step.redo_caret;
     to.push_back({step.first, std::move(now), restored, step.undo_caret, step.redo_caret, step.survivor, step.joined,
                   std::move(step.undo_carets), std::move(step.redo_carets)});
@@ -923,6 +972,21 @@ void Document::set_line_notes(std::vector<LineNote> notes) {
     if (notes == line_notes_) return;
     line_notes_ = std::move(notes);
     marks_changed_.emit();
+}
+
+void Document::set_inlay_hints(std::vector<InlayHint> hints) {
+    std::ranges::stable_sort(hints, {}, &InlayHint::at);
+    std::erase_if(hints, [](const InlayHint& h) { return h.text.empty(); });
+    for (InlayHint& h : hints) std::ranges::replace_if(h.text, [](char c) { return static_cast<unsigned char>(c) < ' '; }, ' ');
+    if (hints == inlay_hints_) return;
+    inlay_hints_ = std::move(hints);
+    ++inlay_version_;
+    marks_changed_.emit();
+}
+
+std::span<const InlayHint> Document::inlay_hints_on(std::size_t block) const {
+    const auto on = std::ranges::equal_range(inlay_hints_, block, {}, [](const InlayHint& h) { return h.at.block; });
+    return {on.begin(), on.end()};
 }
 
 void Document::set_phantom_lines(std::vector<PhantomLine> phantoms) {

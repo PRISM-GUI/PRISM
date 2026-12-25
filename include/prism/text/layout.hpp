@@ -6,6 +6,7 @@
 #include <prism/ui/text_metrics.hpp>
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -76,6 +77,7 @@ struct BlockLayout {
     bool rule = false;                // a horizontal rule, drawn across the line
     std::vector<float> columns{};     // a table row's cells: where each starts (after the indent)
     bool header_rule = false;         // a table's header row, a page's title: a rule under it
+    std::shared_ptr<const Block> shown{};   // the block laid out, when it is another than the document's: with hints in it
 };
 
 [[nodiscard]] BlockLayout layout_block(const Block& block, std::span<const Span> computed, const LayoutStyle& style);

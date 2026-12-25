@@ -213,6 +213,25 @@ doc.set_margin_texts([])   # no column
 The column is as wide as the longest text, 30 characters at most (`limit`); a longer one ends with "…", and the
 pointer resting on it shows it whole when it has no tooltip. Edits move them with their lines, and a new line has none.
 
+## Hints within the lines
+
+`set_inlay_hints` shows small, muted texts between the letters of a line: the type of a variable, the name of an
+argument. A language server gives them (`textDocument/inlayHint`).
+
+```cpp
+doc.set_inlay_hints({{.at = {0, 5}, .text = ": int"}, {.at = {3, 9}, .text = "width: "}});
+```
+
+```python
+doc.set_inlay_hints([(0, 5, ": int"), (3, 9, "width: ")])   # (line, byte, text)
+```
+
+They are no part of the text. The caret passes one in a single step and stands before it, and a selection, a copy and
+the find do not see it. A line wraps with its hints. Write the spaces around a hint in its text.
+
+Each call replaces all of them. Edits move them, and erasing the text around one takes it away, so they stay right
+until the server's next answer. Setting them does not fire `on_change`.
+
 ## A preview beside the editor
 
 `vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text

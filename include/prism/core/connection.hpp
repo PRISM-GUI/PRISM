@@ -96,6 +96,13 @@ public:
         return Connection{std::move(detach)};
     }
 
+    // Whether nobody listens: what an emit would say need not be worked out.
+    [[nodiscard]] bool empty() const {
+        if (!state_) return true;
+        std::lock_guard<std::mutex> lk(state_->mutex);
+        return state_->receivers->empty();
+    }
+
     void emit(Args... args) const {
         if (!state_) return;
         // The mutex is held only to copy the shared_ptr — no allocation — and the callbacks

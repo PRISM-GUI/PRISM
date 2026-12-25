@@ -121,6 +121,8 @@ inline std::vector<prism::text::LineChange> line_changes_from(const std::vector<
 
 using PyMarginText = std::tuple<std::size_t, std::size_t, std::string, std::string>;   // first, count, text, tooltip
 
+using PyInlayHint = std::tuple<std::size_t, std::size_t, std::string>;   // block, byte, text
+
 inline prism::text::MarginText margin_text_from(const nb::tuple& t) {
     if (t.size() != 3 && t.size() != 4) throw nb::type_error("a margin text is (first, count, text) or (first, count, text, tooltip)");
     return {nb::cast<std::size_t>(t[0]), nb::cast<std::size_t>(t[1]), nb::cast<std::string>(t[2]),
@@ -894,6 +896,22 @@ struct BoundDocument {
         return dispatch_sync_read<std::vector<PyMarginText>>([d] {
             std::vector<PyMarginText> out;
             for (const auto& t : d->margin_texts()) out.emplace_back(t.first, t.count, t.text, t.tooltip);
+            return out;
+        });
+    }
+    // Any thread: posted.
+    void set_inlay_hints(const std::vector<PyInlayHint>& hints) {
+        auto* d = &bound();
+        std::vector<prism::text::InlayHint> converted;
+        converted.reserve(hints.size());
+        for (const auto& [block, byte, text] : hints) converted.push_back({{block, byte}, text});
+        list_op_dispatch(owner, [d, converted = std::move(converted)] { d->set_inlay_hints(converted); });
+    }
+    std::vector<PyInlayHint> inlay_hints() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::vector<PyInlayHint>>([d] {
+            std::vector<PyInlayHint> out;
+            for (const auto& h : d->inlay_hints()) out.emplace_back(h.at.block, h.at.byte, h.text);
             return out;
         });
     }

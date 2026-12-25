@@ -248,6 +248,13 @@ void bind_plot(nb::module_& m) {
         .def("set_margin_click", &BoundDocument::set_margin_click, nb::arg("fn"),
              "Call fn(block) when a line's margin text is pressed; the press moves no caret. Logic thread, like "
              "set_gutter_click().")
+        .def("set_inlay_hints", &BoundDocument::set_inlay_hints, nb::arg("hints"),
+             "Small muted texts shown within the lines, [(block, byte, text)]: types, the names of arguments. They are no "
+             "part of the text: the caret, a selection, a copy and the find pass over them, and the lines wrap with them. "
+             "Write the spaces around one in its text. Edits move them; erasing the text around one takes it away. Each "
+             "call replaces all of them. Any thread: posted.")
+        .def_prop_ro("inlay_hints", &BoundDocument::inlay_hints,
+                     "The inlay hints now: [(block, byte, text)], after edits moved them. A read.")
         .def("set_link_click", &BoundDocument::set_link_click, nb::arg("fn"),
              "Call fn(target) when a link in the text is clicked (a log_view's links, or any "
              "document with link spans): a press and release without moving. The click moves no "

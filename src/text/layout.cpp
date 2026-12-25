@@ -58,6 +58,7 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::deleted: l.background = t.text_deleted; l.strike = true; break;
     case Style::dim: l.color = t.text_muted; break;
     case Style::underline: l.underline = true; break;
+    case Style::hint: l.color = t.text_muted; l.size *= 0.85f; break;
     default:
         if (const auto i = terminal_index(s)) l.color = t.terminal[static_cast<std::size_t>(*i)];
         if (const auto i = terminal_background_index(s)) {
@@ -83,6 +84,7 @@ struct Piece {
     ImageSize wanted{};
     float width = 0.f, height = 0.f;   // the picture's, once `fitted`
     bool tab = false;
+    bool hint = false;   // an inlay hint: a line does not end in it, nor right after it
 };
 
 // The image span with a picture that bytes [begin, end) are part of.
@@ -115,7 +117,10 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
         p.tab = b.kind != BlockKind::table_row && b.text[p.begin] == '\t';
         for (auto spans : {std::span<const Span>(b.spans), computed})
             for (const auto& s : spans)
-                if (s.begin <= p.begin && s.end >= p.end) apply(p.look, s.style, t);
+                if (s.begin <= p.begin && s.end >= p.end) {
+                    apply(p.look, s.style, t);
+                    p.hint = p.hint || s.style == Style::hint;
+                }
         if (p.look.on_terminal) p.look.color = readable_on(p.look.color, *p.look.background);
         if (const Span* s = pictured(b, st, p.begin, p.end)) {
             p.picture = picture_of(*s, st);
@@ -191,6 +196,8 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
     for (const Piece& p : pieces)   // a line starts before a picture, not within its words
         if (p.picture)
             for (std::size_t k = p.begin; k < p.end; ++k) can_start[k] = k == p.begin;
+        else if (p.hint)
+            for (std::size_t k = p.begin + 1; k <= p.end && k < can_start.size(); ++k) can_start[k] = false;
     std::vector<std::pair<std::size_t, std::size_t>> lines;
     while (start < n) {
         std::size_t fit = start;
@@ -206,6 +213,8 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
                 fit = q;
                 if (q == n) break;
             }
+            for (const Piece& p : pieces)   // every line holds a place of the text, for the caret
+                if (p.hint && p.begin < fit && fit <= p.end) fit = p.end < n ? ui::next_grapheme(b.text, p.end) : n;
         }
         lines.push_back({start, fit});
         start = fit;
@@ -233,7 +242,7 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
             r.image_height = p.height;
         }
         x += r.width;
-        line.height = std::max(line.height, p.picture ? p.height : line_height_of(p.look, st));
+        line.height = std::max(line.height, p.picture ? p.height : line_height_of(p.hint ? base_look(b, st) : p.look, st));
         line.runs.push_back(r);
     }
     if (line.height == 0.f) line.height = line_height_of(pieces.front().look, st);
