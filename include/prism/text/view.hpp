@@ -9,6 +9,7 @@
 #include <prism/text/document.hpp>
 #include <prism/text/highlight.hpp>
 #include <prism/text/layout.hpp>
+#include <prism/ui/access.hpp>
 #include <prism/ui/context.hpp>
 
 #include <chrono>
@@ -131,6 +132,9 @@ public:
     // For a view as tall as its text: the height to give it, and whether it is another one since asked.
     float ask_whole_height();
     [[nodiscard]] bool whole_height_changed() const;
+    // For assistive technologies: the links and pictures of the lines last drawn, the lines that open and close
+    // (sections), and what stands for hidden ones (folds).
+    [[nodiscard]] std::vector<ui::AccessPart> access_parts();
     // The header word under p, when p is on a phantom header row (Document::set_phantom_lines).
     [[nodiscard]] std::optional<PhantomHit> phantom_at(core::Point p);
     // Whether the character at p is in a comment or a string, as the language colours them.
@@ -166,6 +170,8 @@ public:
     [[nodiscard]] std::uint64_t layouts_made() const { return layouts_made_; }  // ever, for tests
 
 private:
+    void add_span_parts(std::vector<ui::AccessPart>& out, std::size_t block);
+    [[nodiscard]] ui::AccessPart section_part(const Section& s);
     struct Heights {
         std::size_t count = 0;
         float height = 0.f;

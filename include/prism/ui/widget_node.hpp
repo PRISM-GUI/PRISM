@@ -119,7 +119,8 @@ struct WidgetNode {
     bool content_built = false;   // build_content has run (its content may well be empty)
     std::string keep_key;   // see Node::keep_key
     bool reused = false;    // just put back from the parked subtrees: already wired and subscribed
-    std::function<AccessInfo()> access;   // leaves only: role, value and state for assistive tech
+    std::function<AccessInfo()> access;   // role, value and state for assistive tech
+    std::function<std::vector<AccessPart>()> access_parts;   // what it shows that is not a widget, as last drawn
     std::function<float(const WidgetNode&)> intrinsic_width;   // leaves that size to their content
     std::optional<float> intrinsic_width_cache;   // its last answer, until the widget is dirty again
     bool gives_way = false;   // in a row too narrow for all, it is made narrower: a text that wraps

@@ -13,8 +13,12 @@
   `accesskit-0.25.0/src/lib.rs` from static.crates.io), never by hand, and check that the method
   reproduces the values already in the enum.
 - `app::build_access_tree(tree)` (`include/prism/app/access_tree.hpp`) turns the widget tree into a
-  tree of `AccessNode`s: what a bridge sends as its initial tree. Tables, lists and tab pages are nodes that
-  hold what is in them; stacks, splits and scroll areas are not nodes.
+  tree of `AccessNode`s: what a bridge sends as its initial tree. Tables, lists, trees and tab pages are nodes
+  that hold what is in them; stacks, splits and scroll areas are not nodes.
+- What a widget shows without a widget of its own are its *parts* (`WidgetNode::access_parts`), nodes with the
+  id 0: a table's titles, rows and cells, the links and pictures of a page, the lines that open and close a
+  section, and the "…" of hidden lines. Only those on screen are there; `row_index` and `row_count` place a row
+  among all.
 - Tests: `tests/test_access.cpp`, plus `describe` checks next to each widget's tests.
 
 ## What a bridge needs

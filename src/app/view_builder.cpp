@@ -326,6 +326,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
         container.build_widget = [&ctrl, container_id = container.id, &tree = tree_](WidgetNode& wn) {
             wn.focus_policy = FocusPolicy::tab_and_click;
             wn.keeps_keys = [&ctrl](const KeyPress&) { return ctrl.renaming(); };
+            wn.access = [&ctrl] { return AccessInfo{.role = Role::Tree, .row_count = ctrl.rows.size()}; };
             wn.wire = [&ctrl, container_id, &tree](WidgetNode& self) {
                 self.connections.push_back(
                     self.on_input.connect([&ctrl, container_id, &tree](const InputEvent& ev) {
@@ -355,6 +356,11 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                 node.draws.clear();
                 node.overlay_draws.clear();
                 Widget<TreeRow>::record(node.draws, *field_ptr, node);
+            };
+            wn.access = [field_ptr, index] {
+                AccessInfo a = access_info(*field_ptr);
+                a.row_index = index;
+                return a;
             };
             wn.tooltip_at = [field_ptr](const WidgetNode& node, core::Point) {
                 return Widget<TreeRow>::cut_words(field_ptr->get(), delegate_detail::widget_w(node), node_theme(node));
@@ -528,6 +534,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             if (!page || editor->find_bar()) a.role = Role::MultilineTextInput;
             return a;
         };
+        wn.access_parts = [editor] { return editor->view.access_parts(); };
         // Tab indents code; with the completions open, every key is theirs first (Tab takes one).
         wn.keeps_keys = [editor](const KeyPress& k) {
             const auto* bar = editor->find_bar() ? &*editor->find_bar() : nullptr;

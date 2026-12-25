@@ -162,6 +162,7 @@ struct Widget<TreeRow> {
         a.checked = r.checked;
         if (r.partly_checked) a.name += ", partly checked";   // no third state in AccessInfo::checked
         if (r.has_children) a.expanded = r.expanded;
+        a.level = static_cast<std::size_t>(r.depth) + 1;
     }
     static constexpr Height row_h{22.f};
     static constexpr float font = 13.f, marker_slot = 14.f, check_slot = 20.f, box = 16.f;

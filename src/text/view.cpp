@@ -798,10 +798,14 @@ void View::draw_phantoms(render::DrawList& dl, std::size_t i, float top, float w
     dl.clip_pop();
 }
 
+namespace {
+std::string lines_said(std::size_t count) { return std::to_string(count) + (count == 1 ? " line" : " lines"); }
+} // namespace
+
 void View::draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const {
     const float h = phantom_line_h(), size = phantom_small(), left = options_.padding + gutter_ + dx;
     dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{h}}}, theme.gutter);
-    const std::string label = f.label.empty() ? std::to_string(f.count) + (f.count == 1 ? " line" : " lines") : f.label;
+    const std::string label = f.label.empty() ? lines_said(f.count) : f.label;
     const float text_y = top + 0.5f * (h - ui::line_height(style_.measurer, size, render::FontRole::Ui));
     dl.text("\u2026  " + label, Point{X{left}, Y{text_y}}, size, theme.text_muted, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Ui});
@@ -1042,6 +1046,46 @@ Rect View::rect_of(std::size_t block, std::size_t shown) {
     const float x = text_left(l) + text::x_of(shown_block(block), line, shown, style_);
     const float y = pad + text_top(block) + line.y - scroll.raw();
     return Rect{Point{X{x}, Y{y}}, Size{Width{0.f}, Height{line.height}}};
+}
+
+// A link that goes on to a second line is where its first one is.
+void View::add_span_parts(std::vector<ui::AccessPart>& out, std::size_t block) {
+    const Block& b = shown_block(block);
+    const BlockLayout& l = layout(block);
+    for (const Span& s : b.spans) {
+        if (s.style != Style::link && s.style != Style::image) continue;
+        const Line& line = l.lines[line_of(l, s.begin)];
+        const Rect from = rect_of(block, s.begin);
+        const float left = text_left(l), end = left + text::x_of(b, line, std::min(s.end, line.end), style_);
+        out.push_back({.info = {.role = s.style == Style::link ? ui::Role::Link : ui::Role::Image,
+                                .name = b.text.substr(s.begin, s.end - s.begin), .value = s.target},
+                       .bounds = {from.origin, Size{Width{std::max(0.f, end - from.origin.x.raw())}, from.extent.h}}});
+    }
+}
+
+ui::AccessPart View::section_part(const Section& s) {
+    const std::string& text = shown_block(s.head).text;
+    const std::size_t words = std::min(text.find_first_not_of(" \t"), text.size());
+    const Rect at = rect_of(s.head, 0);
+    return {.info = {.role = ui::Role::Button, .name = text.substr(words),
+                     .value = s.closed ? lines_said(s.count) + " hidden" : std::string{}, .expanded = !s.closed},
+            .bounds = {at.origin, Size{Width{text_w_}, at.extent.h}}};
+}
+
+std::vector<ui::AccessPart> View::access_parts() {
+    std::vector<ui::AccessPart> out;
+    for (std::size_t i = first_drawn_; i <= last_drawn_ && i < doc_.size(); ++i) {
+        if (const Fold* f = fold_row(doc_, i)) {
+            const Point at{X{options_.padding + gutter_}, Y{options_.padding + text_top(i) - phantom_line_h() - scroll.raw()}};
+            out.push_back({.info = {.role = ui::Role::Button, .name = f->label.empty() ? lines_said(f->count) : f->label,
+                                    .value = lines_said(f->count) + " hidden", .expanded = false},
+                           .bounds = {at, Size{Width{text_w_}, Height{phantom_line_h()}}}});
+        }
+        if (doc_.fold_at(i)) continue;
+        if (const Section* s = doc_.section_at(i)) out.push_back(section_part(*s));
+        add_span_parts(out, i);
+    }
+    return out;
 }
 
 Position View::step_lines(Position from, int lines, float x) {

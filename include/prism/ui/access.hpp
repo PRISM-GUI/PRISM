@@ -1,8 +1,12 @@
 #pragma once
 
+#include <prism/core/types.hpp>
+
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace prism::ui {
 
@@ -19,10 +23,19 @@ enum class Role : std::uint8_t {
 // What a widget says about itself: role, a human-readable name, and its value/state.
 struct AccessInfo {
     Role role = Role::GenericContainer;
-    std::string name;    // empty: the tree falls back to the field's name
-    std::string value;   // text content or formatted value; never a password
-    std::optional<double> numeric_value, min_value, max_value, step;
-    std::optional<bool> checked, selected, expanded;
+    std::string name{};    // empty: the tree falls back to the field's name
+    std::string value{};   // text content or formatted value; never a password
+    std::optional<double> numeric_value{}, min_value{}, max_value{}, step{};
+    std::optional<bool> checked{}, selected{}, expanded{};
+    std::optional<std::size_t> level{};                  // of a tree's item, from 1
+    std::optional<std::size_t> row_index{}, row_count{};   // a row's place in the whole table or tree, from 0; how many it has
+};
+
+// A part of a widget that is not a widget of its own: a table's row and its cells, a link on a page.
+struct AccessPart {
+    AccessInfo info;
+    core::Rect bounds{};   // in the widget
+    std::vector<AccessPart> children{};
 };
 
 } // namespace prism::ui
