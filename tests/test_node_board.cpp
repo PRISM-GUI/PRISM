@@ -455,6 +455,7 @@ TEST_CASE("a node off the board is still wired") {
 
 TEST_CASE("a node can sit at a negative position") {
     Fixture f;
+    f.tree.draw_out_of_sight(true);
     auto before = f.text_at("Source");   // text, not the card's rect: that is cut to the board
     REQUIRE(before);
     f.m.graph.move(f.m.a, P(-40, -40));

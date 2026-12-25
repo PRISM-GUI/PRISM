@@ -161,10 +161,10 @@ TEST_CASE("hovering an off-screen row in the main tree scrolls the debug tree to
     // build_snapshot/materialize step — see tests/test_virtual_list.cpp's "VirtualList stabilizes
     // after two frames" for the same two-cycle convention) before asserting scroll behavior.
     controller.refresh();
-    (void)debug_tree.build_snapshot(200, 80, 1); // deliberately short — only a few debug rows fit
+    (void)debug_tree.build_snapshot(600, 80, 1); // short: only a few debug rows fit beside the detail pane
     debug_tree.clear_dirty();
     controller.refresh();
-    auto before_snap = debug_tree.build_snapshot(200, 80, 2);
+    auto before_snap = debug_tree.build_snapshot(600, 80, 2);
     debug_tree.clear_dirty();
 
     // Empirically confirmed (via a probe build, not assumed): with 21 rows (root + 20 leaves) at
@@ -182,7 +182,7 @@ TEST_CASE("hovering an off-screen row in the main tree scrolls the debug tree to
     main_tree.update_hover(last_leaf_id);
 
     controller.refresh();
-    auto after_snap = debug_tree.build_snapshot(200, 80, 3);
+    auto after_snap = debug_tree.build_snapshot(600, 80, 3);
     CHECK(debug_tree_shows_text(*after_snap, "f19"));
 }
 #endif // __cpp_impl_reflection
