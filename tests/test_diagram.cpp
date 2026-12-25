@@ -1404,11 +1404,11 @@ TEST_CASE("three parallel links stay close where a card is in the way of going a
     d.add({.title = "near", .at = P(250, 140), .tooltip = "near"});
     for (int k = 0; k < 3; ++k) d.connect(a, b, {.label = "l" + std::to_string(k)});
     const Drawn drawn{d};
-    std::optional<Rect> near;
+    std::optional<Rect> close_by;   // not `near`: windows.h defines it
     for (auto& [id, r] : drawn.snap->geometry)
-        if (drawn.tree.tooltip_of(id) == "near") near = r;
-    REQUIRE(near);
-    for (const auto& wire : drawn.wires()) CHECK_FALSE(passes_under(wire, *near));
+        if (drawn.tree.tooltip_of(id) == "near") close_by = r;
+    REQUIRE(close_by);
+    for (const auto& wire : drawn.wires()) CHECK_FALSE(passes_under(wire, *close_by));
 }
 
 TEST_CASE("a label does not cover a group's title") {
