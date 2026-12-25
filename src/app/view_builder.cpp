@@ -580,8 +580,8 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             editor->draw_hover(node.overlay_draws, node.canvas_bounds.extent, theme);
             publish_inner_scroll(node, editor->view);
             highlight_in_idle_time(node, editor->view);
-            if (auto wake = editor->hover_wake())
-                node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, *wake) : *wake;
+            for (const auto& wake : {editor->hover_wake(), editor->view.moves_at()})
+                if (wake) node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, *wake) : *wake;
             const bool grew = editor->view.whole_height_changed();
             if (grew) mark_relayout(node);
             if (node.canvas_text_height && node.visual_state.focused && !grew)

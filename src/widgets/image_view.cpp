@@ -37,8 +37,11 @@ Rect ImageView::placed(Rect bounds) const {
     return {Point{middle.x - DX{at.x * w}, middle.y - DY{at.y * h}}, Size{Width{w}, Height{h}}};
 }
 
-void ImageView::show(ImagePtr picture) {
+void ImageView::show(ImagePtr picture) { show(std::move(picture), nullptr); }
+
+void ImageView::show(ImagePtr picture, std::shared_ptr<render::MovingPicture> moving) {
     const Size before = size();
+    moving_ = std::move(moving);
     image.set(std::move(picture));
     if (size() == before) return;
     middle_.set({});
@@ -69,7 +72,7 @@ void ImageView::zoom_at(Point at, float scale, Rect bounds) {
 void ImageView::canvas(render::DrawList& dl, Rect bounds, const ui::WidgetNode&) {
     if (!image.get()) return;
     dl.clip_push(bounds.origin, bounds.extent);
-    dl.image(image.get(), placed(Rect{Point{}, bounds.extent}));
+    dl.image(moving_ ? moving_->at(std::chrono::steady_clock::now()) : image.get(), placed(Rect{Point{}, bounds.extent}));
     dl.clip_pop();
 }
 

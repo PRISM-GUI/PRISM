@@ -420,7 +420,8 @@ struct BoundDocument {
         prism::text::Picture picture{nullptr, scale};
         if (data) {
             picture.image = image_of_bytes(*data, "set_image()");
-            picture.first_of_many = prism::render::is_animated({static_cast<const std::byte*>(data->data()), data->size()});
+            picture.moving = frames_of_bytes(*data);
+            picture.first_of_many = !picture.moving && prism::render::is_animated({static_cast<const std::byte*>(data->data()), data->size()});
         }
         list_op_dispatch(owner, [d, address = std::move(address), picture = std::move(picture)] { d->set_picture(address, picture); });
     }

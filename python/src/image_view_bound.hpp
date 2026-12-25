@@ -16,7 +16,8 @@ struct BoundImageView {
     View* view = nullptr;
 
     void set_image(const std::optional<nb::bytes>& data) const {
-        list_op_dispatch(owner, [v = view, picture = data ? image_of_bytes(*data, "set_image()") : nullptr] { v->show(picture); });
+        list_op_dispatch(owner, [v = view, picture = data ? image_of_bytes(*data, "set_image()") : nullptr,
+                                 moving = data ? frames_of_bytes(*data) : nullptr] { v->show(picture, moving); });
     }
     std::optional<std::pair<int, int>> size() const {
         return dispatch_sync_read<std::optional<std::pair<int, int>>>([v = view]() -> std::optional<std::pair<int, int>> {
@@ -44,7 +45,7 @@ inline void bind_image_view(nb::module_& m) {
                                "Bound handle for a Model's image view (prism.image_view()): the wheel zooms where the pointer "
                                "is, a drag moves the picture, a double click goes from all of it to its real size and back.")
         .def("set_image", &BoundImageView::set_image, nb::arg("data").none(),
-             "Shows this image file (its bytes); None shows nothing. Another picture of the same size keeps the zoom and "
+             "Shows this image file (its bytes); None shows nothing. A GIF plays. Another picture of the same size keeps the zoom and "
              "the place. ValueError for a file that cannot be read. Any thread.")
         .def_prop_ro("size", &BoundImageView::size, "(width, height) of the picture in its own pixels, or None.")
         .def_prop_rw("zoom", &BoundImageView::zoom, &BoundImageView::set_zoom, nb::for_setter(nb::arg("scale").none()),

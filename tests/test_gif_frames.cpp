@@ -2,6 +2,7 @@
 #include <doctest.h>
 
 #include <prism/render/gif_frames.hpp>
+#include <prism/render/moving_picture.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <vector>
 
 using prism::render::GifFrames;
+using prism::render::MovingPicture;
 using namespace std::chrono_literals;
 
 namespace {
@@ -166,4 +168,31 @@ TEST_CASE("a size that would take gigabytes is refused before any pixel") {
     auto huge = gif_of(1, 1, {{0, 0, 1, 1, {1}}});
     huge[7] = huge[9] = 0xFF;
     CHECK(GifFrames::open(as_file(huge)).error() == "the GIF has too many pixels");
+}
+
+TEST_CASE("a moving picture shows each frame at its time, and stops when it was played enough") {
+    using namespace std::chrono_literals;
+    MovingPicture moving{opened(gif_of(1, 1, {{0, 0, 1, 1, {1}, 1, 5}, {0, 0, 1, 1, {2}, 1, 10}}, 1))};   // twice
+    const MovingPicture::time_point start{100s};
+    const auto color = [&](std::chrono::milliseconds after) { return static_cast<int>(moving.at(start + after)->pixels()[0]); };
+    CHECK_FALSE(moving.next().has_value());
+    CHECK(color(0ms) == 1);
+    CHECK(moving.next() == start + 50ms);
+    CHECK(color(49ms) == 1);
+    CHECK(color(50ms) == 2);
+    CHECK(color(160ms) == 1);
+    CHECK(color(230ms) == 2);
+    CHECK_FALSE(moving.next().has_value());
+    CHECK(color(10s) == 2);
+}
+
+TEST_CASE("a moving picture out of sight for long goes on from where it was, and a picture still held is not drawn over") {
+    using namespace std::chrono_literals;
+    MovingPicture moving{opened(gif_of(1, 1, {{0, 0, 1, 1, {1}}, {0, 0, 1, 1, {2}}, {0, 0, 1, 1, {3}}}, 0))};
+    const MovingPicture::time_point start{100s};
+    const auto first = moving.at(start);
+    CHECK(moving.at(start + 1h)->pixels()[0] == 2);
+    CHECK(moving.next() == start + 1h + 50ms);
+    CHECK(moving.at(start + 1h + 50ms)->pixels()[0] == 3);
+    CHECK(first->pixels()[0] == 1);
 }

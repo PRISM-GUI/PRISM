@@ -4,12 +4,16 @@
 // map so it can scroll a document far taller than the window (doc/design/text-stack.md).
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
+#include <prism/render/moving_picture.hpp>
 
 #include <prism/text/view.hpp>
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
+#include <span>
 #include <string>
+#include <thread>
 #include <vector>
 #include <variant>
 
@@ -899,6 +903,29 @@ constexpr std::uint16_t command = input::mods::gui;
 constexpr std::uint16_t command = input::mods::ctrl;
 #endif
 } // namespace
+
+TEST_CASE("vb.text_view: a page with a GIF is drawn again at the time of its next picture, and not once it is over") {
+    // Two frames of a pixel, 50 ms each, played once.
+    const std::string pixel = std::string("!\xf9\x04\x04\x05\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02" "D\x01\0", 23);
+    const std::string file = std::string("GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\xff", 19) + pixel + pixel + ";";
+    const auto bytes = std::as_bytes(std::span{file});
+    auto frames = render::GifFrames::open({bytes.begin(), bytes.end()});
+    REQUIRE(frames.has_value());
+    REQUIRE(frames->count() == 2);
+    Reader r;
+    r.doc.reset(Document{std::vector{Block{.text = "words", .spans = {{0, 5, Style::image, "a.gif"}}}}});
+    r.doc.set_picture("a.gif", {.image = *render::Image::from_rgba(1, 1, {0, 0, 0, 255}), .moving = std::make_shared<render::MovingPicture>(*frames)});
+    app::WidgetTree tree{r};
+    auto draw = [&, version = std::uint64_t{1}]() mutable { (void)tree.build_snapshot(300, 200, version++); };
+    draw();
+    const auto wake = tree.next_wake();
+    REQUIRE(wake.has_value());
+    CHECK(*wake <= std::chrono::steady_clock::now() + std::chrono::milliseconds(50));
+    std::this_thread::sleep_until(*wake);
+    tree.tick(std::chrono::steady_clock::now());
+    draw();
+    CHECK_FALSE(tree.next_wake().has_value());
+}
 
 TEST_CASE("vb.text_view: a drag selects, Ctrl+C copies, and no caret shows") {
     Page<Prose> p;

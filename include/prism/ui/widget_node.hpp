@@ -596,6 +596,8 @@ Node node_canvas(T& model, WidgetId& next_id) {
         wn.record = [&model](WidgetNode& node) {
             node.draws.clear();
             model.canvas(node.draws, node.canvas_bounds, node);
+            if constexpr (requires { { model.moves_at() } -> std::convertible_to<decltype(node.redraw_at)>; })
+                node.redraw_at = model.moves_at();   // drawn again then: a canvas that moves
         };
         wn.record(wn);
 

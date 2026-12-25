@@ -1,4 +1,5 @@
 #include <prism/text/view.hpp>
+#include <prism/render/moving_picture.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -396,6 +397,7 @@ const BlockLayout& View::layout(std::size_t i) {
 }
 
 void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
+    moves_at_.reset();
     const float pad = options_.padding;
     gutter_ = triangles_ = 0.f;
     if (options_.line_numbers) {
@@ -849,6 +851,12 @@ void draw_still_note(render::DrawList& dl, Rect picture, const ui::TextMeasurer*
 }
 } // namespace
 
+std::shared_ptr<const render::Image> View::play(render::MovingPicture& picture) const {
+    auto image = picture.at(std::chrono::steady_clock::now());
+    if (const auto next = picture.next()) moves_at_ = moves_at_ ? std::min(*moves_at_, *next) : *next;
+    return image;
+}
+
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                       const ui::Theme& theme, float dx) const {
     const Block& b = shown_block(i);
@@ -909,7 +917,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         for (const Run& r : line.runs) {
             if (r.image) {
                 const Rect at{Point{X{text_x + r.x}, Y{line_top + line.height - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}};
-                dl.image(r.image, at);
+                dl.image(r.moving ? play(*r.moving) : r.image, at);
                 if (r.first_of_many) draw_still_note(dl, at, style_.measurer);
                 continue;
             }

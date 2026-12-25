@@ -1,6 +1,7 @@
 #pragma once
 #include <prism/core/field.hpp>
 #include <prism/render/draw_list.hpp>
+#include <prism/render/moving_picture.hpp>
 #include <prism/ui/widget_node.hpp>
 
 #include <memory>
@@ -24,6 +25,8 @@ struct ImageView {
 
     // Another picture of the same size keeps the zoom and the place (the next frame of a plot being worked on).
     void show(ImagePtr picture);
+    // The same for one that plays; `first` is what it shows first, or any picture as large.
+    void show(ImagePtr first, std::shared_ptr<render::MovingPicture> moving);
     void fit() { zoom.set({}); }
     // Around the middle of what is shown; kept between `smallest` and `largest`.
     void set_scale(float scale);
@@ -33,6 +36,7 @@ struct ImageView {
     float scale_in(core::Rect bounds) const;
 
     auto watched_fields() { return std::tie(image, zoom, middle_); }
+    std::optional<render::MovingPicture::time_point> moves_at() const { return moving_ ? moving_->next() : std::nullopt; }
     void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode& node);
     void handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& node, core::Rect bounds);
 
@@ -49,6 +53,7 @@ private:
     void move_to(Middle middle, float scale, core::Rect bounds);
 
     core::Field<Middle> middle_{};
+    std::shared_ptr<render::MovingPicture> moving_{};
     struct Drag {
         core::Point from{};
         Middle middle{};

@@ -504,6 +504,27 @@ def test_linked_plots_show_the_same_x():
     stack.bottom.replace_series([5, 30], [0, 1_000_000])
     stack.top.link(stack.bottom)
     prism._texts(stack)  # drawn once: they agree
+# A pixel of two colours, one after the other every 20 ms.
+_GIF = (
+    b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\xff!\xff\x0bNETSCAPE2.0\x03\x01\0\0\0"
+    + b"".join(b"!\xf9\x04\x04\x02\0\0\0,\0\0\0\0\x01\0\x01\0\0\x02\x02" + pixel + b"\x01\0" for pixel in (b"D", b"L"))
+    + b";"
+)
+
+
+@pytest.mark.skipif(not prism.has_markdown, reason="no Markdown in this build")
+def test_a_gif_is_taken_by_the_view_and_by_a_page():
+    class Page(prism.Model):
+        doc = prism.document("![](a.gif)", markdown=True)
+
+    look, page = Look(), Page()
+    look.picture.set_image(_GIF)
+    page.doc.set_image("a.gif", _GIF)
+    assert look.picture.size == (1, 1) and page.doc.images() == ["a.gif"]
+    prism._texts(look)
+    prism._texts(page)
+
+
     low, high = stack.top.x_range
     assert low <= 0 and high >= 30
     assert stack.bottom.x_range == (low, high)

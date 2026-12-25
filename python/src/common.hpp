@@ -4,7 +4,6 @@
 #include <nanobind/nanobind.h>   // first: Python.h sets the C library's feature macros
 #include <prism/backends/settings_dir.hpp>
 #include <deque>
-#include <nanobind/nanobind.h>
 #include <nanobind/stl/string.h>
 #include <nanobind/stl/vector.h>
 #include <nanobind/stl/function.h>
@@ -29,6 +28,7 @@ inline bool holds_gil() { return PyGILState_Check() != 0; }
 
 #include <prism/core/field.hpp>
 #include <prism/render/image_decoder.hpp>
+#include <prism/render/moving_picture.hpp>
 #include <prism/core/shared.hpp>
 #include <prism/core/channel.hpp>
 #include <prism/core/connection.hpp>

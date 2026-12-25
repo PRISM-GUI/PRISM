@@ -18,6 +18,7 @@ It is in `prism/widgets/image_view.hpp`. For a picture that is only shown, use [
 | Member | What it does |
 |---|---|
 | `show(image)` | Shows another picture, or none. One of the same size keeps the zoom and the place, so you can compare two. |
+| `show(first, moving)` | The same for a GIF that plays: its first picture, and a `render::MovingPicture`. |
 | `fit()` | All of it, as large as the room there is, but no larger than it is. The start. |
 | `set_scale(scale)` | How large a pixel of the picture is drawn, from 0.01 to 64. |
 | `zoom` | The `Field` holding both: `scale`, and `fits` while all of it is shown. |

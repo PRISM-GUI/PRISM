@@ -154,6 +154,8 @@ public:
     // Brings p's line to the middle, unless it is in the middle half already, and lights it.
     void show_jump(Position p);
     [[nodiscard]] bool glowing() const { return glow_.has_value(); }   // draw again soon: the light fades
+    // When a picture that moves, among those just drawn, shows its next one.
+    [[nodiscard]] std::optional<std::chrono::steady_clock::time_point> moves_at() const { return moves_at_; }
     // The scroll as a line: the block at the view's top and how far into it (12.5: halfway down
     // block 12), and back. What a preview following an editor goes by (preview_line).
     [[nodiscard]] float height_of_rows(int n, const ui::Theme& theme) const;   // of n lines, nothing left to scroll
@@ -245,6 +247,8 @@ private:
         float strength = 1.f;
     };
     std::optional<Glow> glow_;
+    std::shared_ptr<const render::Image> play(render::MovingPicture& picture) const;
+    mutable std::optional<std::chrono::steady_clock::time_point> moves_at_;   // set by the drawing, which changes nothing else
     struct Quoted {
         Key key;
         std::vector<Range> ranges;

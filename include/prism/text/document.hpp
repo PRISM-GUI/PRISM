@@ -30,6 +30,10 @@
 // An edit replaces only the blocks it touches, so a view lays out only those again. The blocks sit
 // in a SumTree keyed on their bytes: a byte offset finds its block in O(log n). Logic thread only,
 // like every model value.
+namespace prism::render {
+class MovingPicture;   // render/moving_picture.hpp
+}
+
 namespace prism::text {
 
 // What a span of text is. The theme decides how each looks, so a highlighter or a parser never
@@ -134,6 +138,7 @@ struct Picture {
     std::shared_ptr<const render::Image> image;
     float scale = 1.f;
     bool first_of_many = false;   // of an animation (render::is_animated): a note on it says so
+    std::shared_ptr<render::MovingPicture> moving{};   // plays in the place of `image`, which says the size
 };
 using Pictures = std::map<std::string, Picture, std::less<>>;   // by address
 using DarkImages = std::map<std::string, std::string, std::less<>>;   // an image's address, that of its twin for dark themes
