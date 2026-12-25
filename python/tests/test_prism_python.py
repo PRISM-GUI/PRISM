@@ -7282,6 +7282,25 @@ def test_another_thread_setting_a_field_during_startup_still_lands():
     assert m.x.value == 7
 
 
+def test_what_follows_a_change_from_another_thread_comes_after_a_short_startup():
+    import time
+
+    class M(Model):
+        x = field(0)
+        is_built = False
+
+        def view(self, vb):
+            time.sleep(0.3)
+            vb.widget(self.x)
+            self.is_built = True
+
+    m = M()
+    with prism.headless(m, timeout=20) as app:
+        m.x.value = 1
+        assert m.is_built
+        app.wait_until(lambda: m.x.value == 1, timeout=10)
+
+
 def test_another_thread_may_change_a_model_while_a_long_startup_goes_on():
     """However long it is: a direct write would be on a model that is the logic thread's by then."""
     import time
@@ -7292,19 +7311,17 @@ def test_another_thread_may_change_a_model_while_a_long_startup_goes_on():
         asked = channel(0)
 
         def view(self, vb):
-            time.sleep(1.5)
+            time.sleep(2.5)
             vb.widget(self.x)
 
     m = M()
     got = []
     m.asked.observe(got.append)
     with prism.headless(m, timeout=20) as app:
-        start = time.perf_counter()
         for number in range(1, 4):
             m.x.value = number
             m.names.push(str(number))
             m.asked.send(number)
-        assert time.perf_counter() - start < 0.5
         app.wait_until(lambda: got == [1, 2, 3], timeout=10)
         assert m.x.value == 3 and m.names.to_list() == ["1", "2", "3"]
 

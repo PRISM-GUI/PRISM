@@ -121,12 +121,18 @@ static bool starts_elsewhere() {
            !prism::app::detail_building_first_view() && !prism::app::detail_is_logic_thread();
 }
 
-// Whether a read may wait for that start-up: this thread holds the GIL, so releasing it lets it finish.
-// 1000 ms survives slow debug/CI runners.
-static bool should_wait_for_handle() { return starts_elsewhere() && Py_IsInitialized() && holds_gil(); }
+// Lets that start-up finish, so that what this thread does next comes after it: only a thread that holds
+// the GIL may keep it from that. No longer than a second: a long start-up does not hold the others.
+static void let_it_start() {
+    if (!starts_elsewhere() || !Py_IsInitialized() || !holds_gil()) return;
+    nb::gil_scoped_release release;
+    for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+}
 
 static PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_logic_thread) {
     if (!allow_logic_thread && prism::app::detail_is_logic_thread()) return PostResult::NoApp;
+    let_it_start();
     std::optional<AppContext::PostHandle> hopt;
     {
         std::lock_guard<std::mutex> lk(g_handle_mutex);
@@ -205,12 +211,7 @@ static std::recursive_mutex g_direct_dispatch_mutex;
 template <typename T>
 T dispatch_sync_read(std::function<T()> reader) {
     if (prism::app::detail_is_logic_thread()) return reader();
-    // Startup window: wait for the handle like the write path does.
-    if (should_wait_for_handle()) {
-        nb::gil_scoped_release release;
-        for (int i = 0; i < 1000 && !g_has_handle.load(std::memory_order_acquire); ++i)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
+    let_it_start();
     // Pre-run or post-close: direct read (single-threaded / drained).
     // Shutdown narrow window: closed=true but a drain continuation may still
     // be queued; wait briefly for the queue to empty before unsync read.
