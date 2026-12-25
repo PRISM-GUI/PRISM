@@ -77,6 +77,9 @@ Give a `scale` of 2 with one made twice as large, so that it is sharp on a dense
 texts you `reset` the document to later, such as a preview written again at each key. One that arrives late does not
 move the lines you are reading.
 
+A picture among words stands on the bottom of its line. Give a formula's its `depth`, how far it goes below the line the letters
+stand on, and the line makes room for it: a fraction is then level with the words around it.
+
 A page may have an image for light and one for dark themes: a `<picture>` with `prefers-color-scheme` sources, or two
 images whose addresses end with `#gh-light-mode-only` and `#gh-dark-mode-only`. `images()` gives both addresses, and
 each view shows the one of its theme.

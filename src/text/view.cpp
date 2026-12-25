@@ -990,16 +990,16 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     for (const Mark& m : doc_.marks()) draw_mark(dl, i, l, top, m.range, mark_color(theme, m.kind), dx);
     if (underlined) draw_mark(dl, i, l, top, *underlined, theme.primary, dx);
     for (const Line& line : l.lines) {
-        const float line_top = top + line.y;
+        const float line_top = top + line.y, text_bottom = line_top + line.height - line.below;
         for (const Run& r : line.runs) {
             if (r.image) {
-                const Rect at{Point{X{text_x + r.x}, Y{line_top + line.height - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}};
+                const Rect at{Point{X{text_x + r.x}, Y{text_bottom + r.image_below - r.image_height}}, Size{Width{r.width}, Height{r.image_height}}};
                 dl.image(r.moving ? play(*r.moving) : r.image, at);
                 if (r.first_of_many) draw_still_note(dl, at, style_.measurer);
                 continue;
             }
             const float run_h = ui::line_height(style_.measurer, r.look.size, r.look.font);
-            const float run_top = line_top + (line.height - run_h);   // bottoms aligned: mixed sizes share a line
+            const float run_top = text_bottom - run_h;   // bottoms aligned: mixed sizes share a line
             const X x{text_x + r.x};
             if (r.look.background) dl.filled_rect(Rect{Point{x, Y{line_top}}, Size{Width{r.width}, Height{line.height}}}, *r.look.background);
             if (!r.tab) dl.text(b.text.substr(r.begin, r.end - r.begin), Point{x, Y{run_top}}, r.look.size, r.look.color, 0.f,
@@ -1043,7 +1043,7 @@ void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, 
         const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
         if (la >= lz) continue;
         const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_);
-        dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y + line.height - 2.f}},
+        dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y + line.height - line.below - 2.f}},
                             Size{Width{x1 - x0}, Height{2.f}}}, color);
     }
 }
@@ -1383,7 +1383,7 @@ void View::draw_caret(render::DrawList& dl, Rect at, Position p, const ui::Theme
         return dl.filled_rect(Rect{foot, Size{width, Height{2.f}}}, theme.cursor);
     }
     dl.filled_rect(Rect{at.origin, Size{width, at.extent.h}}, theme.cursor);
-    const float lower = at.extent.h.raw() - ui::line_height(style_.measurer, text_size, font);   // as draw_block: bottoms aligned
+    const float lower = at.extent.h.raw() - line.below - ui::line_height(style_.measurer, text_size, font);   // as draw_block: bottoms aligned
     if (on_text) dl.text(under, Point{at.origin.x, at.origin.y + DY{lower}}, text_size, theme.surface, 0.f, render::TextAnchor::TopLeft, font);
 }
 

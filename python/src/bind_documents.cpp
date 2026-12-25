@@ -21,10 +21,12 @@ void bind_plot(nb::module_& m) {
         .def("images", &BoundDocument::images,
              "The addresses of a Markdown document's images, each once, as written in it. Nothing is "
              "loaded for you: read those you trust and give them to set_image().")
-        .def("set_image", &BoundDocument::set_image, nb::arg("address"), nb::arg("data") = nb::none(), nb::arg("scale") = 1.f,
+        .def("set_image", &BoundDocument::set_image, nb::arg("address"), nb::arg("data") = nb::none(), nb::arg("scale") = 1.f, nb::arg("depth") = nb::none(),
              "Show this image file (its bytes) wherever the document has that address, also after a "
              "later set_text(); None shows its words again. scale=2 for one made twice as large, sharp "
-             "on a dense screen. ValueError for a file that cannot be read. Any thread.")
+             "on a dense screen. depth: how far it goes below the line the letters around it stand on, in "
+             "units, a formula's; else its bottom is the text's. ValueError for a file that cannot be read. "
+             "Any thread.")
         .def_prop_ro("language", &BoundDocument::language,
                      "The document's syntax highlighting language (\"py\", \"cpp\"...), or \"\".")
         .def("set_language", &BoundDocument::set_language, nb::arg("name"),

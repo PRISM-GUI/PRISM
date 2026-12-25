@@ -431,10 +431,10 @@ struct BoundDocument {
         return dispatch_sync_read<std::vector<std::string>>([d] { return d->images(); });
     }
     // Decoded on the calling thread: a bad file raises here, and the window does not wait for it.
-    void set_image(std::string address, std::optional<nb::bytes> data, float scale) {
+    void set_image(std::string address, std::optional<nb::bytes> data, float scale, std::optional<float> depth) {
         auto* d = &bound();
         if (!(scale > 0.f)) throw nb::value_error("set_image(): scale must be positive");
-        prism::text::Picture picture{nullptr, scale};
+        prism::text::Picture picture{.image = nullptr, .scale = scale, .depth = depth};
         if (data) {
             picture.image = image_of_bytes(*data, "set_image()");
             picture.moving = frames_of_bytes(*data);

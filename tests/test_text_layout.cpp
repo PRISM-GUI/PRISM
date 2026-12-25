@@ -243,6 +243,23 @@ TEST_CASE("a picture takes the place of its words, the line as tall as it") {
     CHECK(x_of(b, out.lines[0], 13, st) == 110.f);
 }
 
+TEST_CASE("a picture that says how far it goes below the letters' line stands on it, and its line has the room") {
+    Pictures pictures{{"a.png", {.image = blank(80, 40), .scale = 2.f, .depth = 10.f}}};
+    LayoutStyle st = prose(500);
+    st.pictures = &pictures;
+    const float text = layout_block(Block{.text = "ab"}, {}, st).lines[0].height;
+    const auto line = [&](ImageSize asked = {}) { return layout_block(with_image("ab ", "x", " c", asked), {}, st).lines[0]; };
+    const Line deep = line();   // 20 high, 10 of them below the letters' line, where the letters have a fifth of their height
+    CHECK(deep.below == doctest::Approx(10.f - 0.21f * text));
+    CHECK(deep.runs[1].image_below == deep.below);
+    CHECK(deep.height == doctest::Approx(std::max(text, 20.f - deep.below) + deep.below));
+    CHECK(line({.height = 10.f}).runs[1].image_below == doctest::Approx(5.f - 0.21f * text));   // half as large, half as deep
+    pictures["a.png"].depth = 0.f;
+    CHECK(line().below == 0.f);
+    CHECK(line().runs[1].image_below == doctest::Approx(-0.21f * text));
+    CHECK(line().height == doctest::Approx(std::max(text, 20.f + 0.21f * text)));
+}
+
 TEST_CASE("a picture's size: asked for, half of it at scale 2, the column at most") {
     Pictures pictures{{"a.png", {blank(400, 100), 1.f}}};
     LayoutStyle st = prose(200);

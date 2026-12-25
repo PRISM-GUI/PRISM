@@ -747,6 +747,22 @@ TEST_CASE("a picture given to the document is drawn, there and in the text set a
     CHECK(images() == 0);
 }
 
+TEST_CASE("the letters beside a deep picture stand on its line, above the line's bottom") {
+    Document doc{std::vector{Block{.text = "see words", .spans = {{4, 9, Style::image, "a.png"}}}}};
+    doc.set_picture("a.png", {.image = *render::Image::from_rgba(40, 60, std::vector<std::uint8_t>(40 * 60 * 4)), .depth = 30.f});
+    View view{doc};
+    render::DrawList dl;
+    view.draw(dl, {core::Width{500}, core::Height{300}}, theme);
+    std::optional<float> text_bottom, picture_bottom;
+    for (const auto& c : dl.commands) {
+        if (const auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "see ") text_bottom = t->origin.y.raw() + ui::line_height(nullptr, t->size, t->font);
+        if (const auto* p = std::get_if<render::ImageCmd>(&c)) picture_bottom = p->rect.origin.y.raw() + p->rect.extent.h.raw();
+    }
+    REQUIRE((text_bottom && picture_bottom));
+    CHECK(*picture_bottom - *text_bottom > 20.f);
+    CHECK(*picture_bottom - *text_bottom < 30.f);
+}
+
 TEST_CASE("the first picture of an animation says that it is one, when it has the room") {
     Document doc{std::vector{Block{.text = "see words", .spans = {{4, 9, Style::image, "a.gif"}}}}};
     View view{doc};

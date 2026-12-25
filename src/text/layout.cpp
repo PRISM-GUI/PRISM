@@ -86,6 +86,7 @@ struct Piece {
     const Picture* picture = nullptr;
     ImageSize wanted{};
     float width = 0.f, height = 0.f;   // the picture's, once `fitted`
+    float below = 0.f;                 // how far its bottom is under the text's
     bool tab = false;
     bool hint = false;   // an inlay hint: a line does not end in it, nor right after it
 };
@@ -143,9 +144,15 @@ float natural_width(const Picture& p, const ImageSize& wanted) {
     return wanted.width > 0.f ? wanted.width : wanted.height > 0.f ? w * wanted.height / h : w;
 }
 
+// simplify: of a line's height, what is under the line its letters stand on: 0.20 to 0.23 in the faces PRISM comes with.
+// A measurer that says a face's own would do better.
+constexpr float descent_share = 0.21f;
+
+float line_height_of(const Look& l, const LayoutStyle& st) { return ui::line_height(st.measurer, l.size, l.font); }
+
 // The pictures' sizes in a column `avail` wide (0: unbounded): as asked, else their own, their shape kept
 // when only one side is said, and never wider than the column.
-std::vector<Piece> fitted(std::vector<Piece> pieces, float avail) {
+std::vector<Piece> fitted(std::vector<Piece> pieces, float avail, const LayoutStyle& st) {
     for (Piece& p : pieces) {
         if (!p.picture) continue;
         const float w = static_cast<float>(p.picture->image->width()) / p.picture->scale;
@@ -156,6 +163,7 @@ std::vector<Piece> fitted(std::vector<Piece> pieces, float avail) {
             p.height *= avail / p.width;
             p.width = avail;
         }
+        if (p.picture->depth) p.below = *p.picture->depth * p.height / h - descent_share * line_height_of(p.look, st);
     }
     return pieces;
 }
@@ -225,14 +233,13 @@ std::vector<std::pair<std::size_t, std::size_t>> wrap(const Block& b, const std:
     return lines;
 }
 
-float line_height_of(const Look& l, const LayoutStyle& st) { return ui::line_height(st.measurer, l.size, l.font); }
-
 Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, std::size_t to, const LayoutStyle& st,
            float x = 0.f) {
     Line line{.begin = from, .end = to, .x = x};
+    float above = 0.f;   // the text's bottom
     for (const auto& p : pieces) {
         if (p.end <= from || p.begin >= to) {
-            if (from == to && p.begin <= from && p.end >= to) line.height = std::max(line.height, line_height_of(p.look, st));
+            if (from == to && p.begin <= from && p.end >= to) above = std::max(above, line_height_of(p.look, st));
             continue;
         }
         Run r{std::max(from, p.begin), std::min(to, p.end), x, 0.f, p.look};
@@ -243,12 +250,15 @@ Line place(const Block& b, const std::vector<Piece>& pieces, std::size_t from, s
             r.first_of_many = p.picture->first_of_many;
             r.moving = p.picture->moving;
             r.image_height = p.height;
+            r.image_below = p.below;
+            line.below = std::max(line.below, p.below);
         }
         x += r.width;
-        line.height = std::max(line.height, p.picture ? p.height : line_height_of(p.hint ? base_look(b, st) : p.look, st));
+        above = std::max(above, p.picture ? p.height - p.below : line_height_of(p.hint ? base_look(b, st) : p.look, st));
         line.runs.push_back(r);
     }
-    if (line.height == 0.f) line.height = line_height_of(pieces.front().look, st);
+    if (above == 0.f) above = line_height_of(pieces.front().look, st);
+    line.height = above + line.below;
     return line;
 }
 
@@ -367,7 +377,7 @@ void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& piec
         const float gap = c + 1 < cells.size() ? st.size : 0.f;
         float y = above;
         const float room = std::max(widths[c] - gap, st.size);
-        const auto within = fitted(pieces, room);
+        const auto within = fitted(pieces, room, st);
         for (const auto& [from, to] : wrap(b, within, cells[c].first, cells[c].second, room, st)) {
             Line line = place(b, within, from, to, st, x + left_of(side_of_cell(b, c), b, within, from, to, room, st));
             line.y = y;
@@ -408,7 +418,7 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     }
     float y = above;
     const float avail = st.width - out.indent;
-    pieces = fitted(std::move(pieces), avail);
+    pieces = fitted(std::move(pieces), avail, st);
     for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), avail, st)) {
         Line line = place(block, pieces, from, to, st, left_of(block.align, block, pieces, from, to, avail, st));
         line.y = y;

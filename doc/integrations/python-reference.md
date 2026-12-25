@@ -463,7 +463,7 @@ class Notes(prism.Model):
 | `set_text(text, markdown=False)` | Loads new text (no undo back). |
 | `to_markdown()` | The document as Markdown. |
 | `images()` | The addresses of a Markdown document's images, each once, as written; both of one written for light and for dark themes. PRISM loads none of them: read those you trust. |
-| `set_image(address, data=None, scale=1)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. Of an animation, its first picture, with a note saying so. `ValueError` for a file that cannot be read. |
+| `set_image(address, data=None, scale=1, depth=None)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `depth`: in a line of text, how far it goes below the line the letters stand on, as a formula does; without it, its bottom is the text's. Of an animation, its first picture, with a note saying so. `ValueError` for a file that cannot be read. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
 | `set_wrap(on)` | Whether long lines go on in the next row, in every view of the document. Until then a code editor and a log do not. Any thread: posted. |

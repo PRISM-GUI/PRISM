@@ -144,6 +144,9 @@ struct Picture {
     float scale = 1.f;
     bool first_of_many = false;   // of an animation (render::is_animated): a note on it says so
     std::shared_ptr<render::MovingPicture> moving{};   // plays in the place of `image`, which says the size
+    // In a line of text, how far it goes below the line the letters stand on, in units of the view: a formula's. Unset, its
+    // bottom is the text's.
+    std::optional<float> depth{};
 };
 using Pictures = std::map<std::string, Picture, std::less<>>;   // by address
 using DarkImages = std::map<std::string, std::string, std::less<>>;   // an image's address, that of its twin for dark themes

@@ -49,6 +49,7 @@ struct Run {
     Look look{};
     std::shared_ptr<const render::Image> image{};   // drawn over the whole run instead of its words
     float image_height = 0.f;
+    float image_below = 0.f;          // how far its bottom is under the text's; negative: above
     bool first_of_many = false;       // the image is the first one of an animation
     std::shared_ptr<render::MovingPicture> moving{};   // drawn instead of the image
     bool tab = false;                 // a tab: the space to the next stop, nothing drawn
@@ -57,6 +58,7 @@ struct Run {
 struct Line {
     std::size_t begin = 0, end = 0;   // a wrapped line keeps its hanging spaces
     float y = 0.f, height = 0.f;      // from the block's top
+    float below = 0.f;                // of the height, what is under the text's bottom: the room of a picture
     float x = 0.f;                    // where it starts: 0, or its cell's column
     std::size_t cell = 0;             // of a table's row: the lines of a cell follow each other, then those of the next
     std::vector<Run> runs{};
