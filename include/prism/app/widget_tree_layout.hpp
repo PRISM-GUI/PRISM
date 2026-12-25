@@ -97,6 +97,10 @@ inline bool splits(const WidgetNode& n) {
         || std::ranges::any_of(n.children, [](const WidgetNode& c) { return c.layout_kind == LayoutKind::Handle; }));
 }
 
+// Whose layout follows what is no change of a widget: a scroll offset, a layer's place told by the app. Tools over a corner are
+// placed by their own size.
+inline bool read_at_each_layout(const WidgetNode& n) { return keeps_state(n) && !n.layers_in_corner; }
+
 // The passes after layout skip kept subtrees, so none may hold what they look for: a drop
 // target, a popup or a scrollbar fading out. A text's scroll offset is clamped when it is drawn.
 inline bool holds_what_passes_look_for(WidgetNode& n) {
@@ -162,7 +166,7 @@ inline bool link_layout_cache(WidgetNode& node, LayoutCacheCursor& siblings) {
     }
     node.layout_reusable = cached && children_kept && !split && cached->id == node.id && !node.dirty
         && !node.relayout && node.overlay_draws.empty() && cached->overlay_draws.empty()
-        && cached->measured_axis.has_value() && !keeps_state(node) && !holds_what_passes_look_for(node);
+        && cached->measured_axis.has_value() && !read_at_each_layout(node) && !holds_what_passes_look_for(node);
     if (node.layout_reusable && siblings.kept) ++*siblings.kept;
     node.kept_nodes = siblings.kept ? *siblings.kept - kept_before : 0;
     return node.layout_reusable;

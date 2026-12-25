@@ -420,3 +420,32 @@ TEST_CASE("a long column: its right-click menu opens though it is declared far b
     REQUIRE(area);
     CHECK(area->origin.y.raw() == doctest::Approx(10.f));
 }
+
+TEST_CASE("cells with tools over their corner are kept as the others, but the one whose tools came") {
+    struct Cells {
+        std::array<Field<Label<>>, 40> texts{};
+        std::array<Field<bool>, 40> chosen{};
+        std::array<Field<Button>, 40> tools{};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.scroll([&] {
+                for (std::size_t i = 0; i < texts.size(); ++i)
+                    vb.with_corner([&] { vb.part([&] { vb.widget(texts[i]); }).chosen(chosen[i]); },
+                                   [&] { vb.visible_if(chosen[i], [&] { vb.widget(tools[i]); }); });
+            });
+        }
+    } cells;
+    cells.texts[0].set(Label<>{"first"});
+    cells.tools[0].set(Button{"Run"});
+    WidgetTree tree{cells};
+    Settled s{tree};
+    CHECK(s.snap->layout_nodes_reused >= 120);   // the layers, the frame and the text of each
+    CHECK(rect_showing(*s.snap, "Run").extent.w.raw() == 0.f);
+    cells.chosen[0].set(true);
+    s.frame();
+    CHECK(s.snap->layout_nodes_reused >= 115);
+    CHECK(rect_showing(*s.snap, "Run").extent.w.raw() > 0.f);
+    CHECK(rect_showing(*s.snap, "Run").origin.x > rect_showing(*s.snap, "first").origin.x);
+    cells.chosen[0].set(false);
+    s.frame();
+    CHECK(rect_showing(*s.snap, "Run").extent.w.raw() == 0.f);
+}

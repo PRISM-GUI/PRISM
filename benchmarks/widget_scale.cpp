@@ -115,6 +115,8 @@ void run(std::size_t widgets) {
 
 struct Cell {
     core::Field<ui::Label<>> count{{"[1]"}};
+    core::Field<std::string> margin{"[1]"};
+    core::Field<bool> chosen{false};
     core::Field<ui::Button> play{{"Run"}}, remove{{"Remove"}};
     text::Document code{"import numpy as np\nx = np.linspace(0, 1, 200)\nfor k in range(10):\n    y = np.sin(k * x)\n    print(k, y.mean())"};
 };
@@ -122,29 +124,36 @@ struct Cell {
 struct Notebook {
     std::unique_ptr<Cell[]> cells;
     std::size_t count;
-    explicit Notebook(std::size_t n) : cells(std::make_unique<Cell[]>(n)), count(n) {}
+    bool framed;   // each cell in a frame, its tools over its corner while it is chosen (as Candide's), instead of a bar above it
+    Notebook(std::size_t n, bool in_frames) : cells(std::make_unique<Cell[]>(n)), count(n), framed(in_frames) {}
+    void with_bar(WidgetTree::ViewBuilder& vb, Cell& cell) {
+        vb.vstack([&] {
+            vb.hstack(cell.count, cell.play, cell.remove);
+            vb.code_editor(cell.code, "python").grows();
+        });
+    }
+    void in_frame(WidgetTree::ViewBuilder& vb, Cell& cell) {
+        vb.with_corner([&] { vb.part([&] { vb.code_editor(cell.code, "python").grows(); }).chosen(cell.chosen).note(cell.margin); },
+                       [&] { vb.visible_if(cell.chosen, [&] { vb.hstack(cell.play, cell.remove); }); });
+    }
     void view(WidgetTree::ViewBuilder& vb) {
         vb.scroll([&] {
             vb.vstack([&] {
-                for (std::size_t i = 0; i < count; ++i)
-                    vb.vstack([&] {
-                        vb.hstack(cells[i].count, cells[i].play, cells[i].remove);
-                        vb.code_editor(cells[i].code, "python").grows();
-                    });
+                for (std::size_t i = 0; i < count; ++i) framed ? in_frame(vb, cells[i]) : with_bar(vb, cells[i]);
             });
         });
     }
 };
 
-void run_notebook(std::size_t cells) {
-    Notebook book(cells);
+void run_notebook(std::size_t cells, bool framed) {
+    Notebook book(cells, framed);
     WidgetTree tree{book};
     uint64_t version = 0;
     const double first = frame(tree, version);
     for (int i = 0; i < 5; ++i) frame(tree, version);   // the heights settle
     constexpr int reps = 50;
     const double nothing = median_frame(tree, version, reps, [](int) {});
-    const double relabel = median_frame(tree, version, reps, [&](int i) { book.cells[0].count.set({i % 2 == 0 ? "[2]" : "[3]"}); });
+    const double relabel = median_frame(tree, version, reps, [&](int i) { book.cells[0].count.set({i % 2 == 0 ? "[2]" : "[3]"}); book.cells[0].margin.set(i % 2 == 0 ? "[2]" : "[3]"); });
     const double typed = median_frame(tree, version, reps, [&](int) { book.cells[0].code.insert({0, 0}, "a"); });
     const double new_line = median_frame(tree, version, reps, [&](int) { book.cells[0].code.insert({0, 0}, "\n"); });
     auto snap = tree.build_snapshot(win_w, win_h, ++version);
@@ -153,9 +162,9 @@ void run_notebook(std::size_t cells) {
     const double scroll = median_frame(tree, version, reps, [&](int i) {
         app::widget_detail::route_event(tree, snap.get(), input::MouseScroll{centre, core::DX{0}, core::DY{i % 2 == 0 ? -3.f : 3.f}});
     });
-    fmt::print("\n{} cells of a notebook: first {:.1f}, unchanged {:.2f}, a label {:.2f}, a letter typed {:.2f}, a new line {:.2f}, "
+    fmt::print("\n{} cells of a notebook{}: first {:.1f}, unchanged {:.2f}, a label {:.2f}, a letter typed {:.2f}, a new line {:.2f}, "
                "scroll {:.2f}; {} draw commands, {} hit rects, {} of the layout kept\n",
-               cells, first, nothing, relabel, typed, new_line, scroll, snap->draw_command_count, snap->geometry.size(), snap->layout_nodes_reused);
+               cells, framed ? ", in frames" : "", first, nothing, relabel, typed, new_line, scroll, snap->draw_command_count, snap->geometry.size(), snap->layout_nodes_reused);
 }
 } // namespace
 
@@ -166,5 +175,6 @@ int main(int argc, char* argv[]) {
     fmt::print("{:>7} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10} {:>10}\n", "widgets", "construct",
                "first", "unchanged", "toggle", "relabel", "scroll", "snap cmds", "hit rects");
     for (auto n : sizes) run(n);
-    run_notebook(300);
+    run_notebook(300, false);
+    run_notebook(300, true);
 }
