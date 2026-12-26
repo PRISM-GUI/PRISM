@@ -496,6 +496,13 @@ struct SortSpec {
     bool operator==(const SortSpec&) const = default;
 };
 
+// A cell, by its row and column in the source.
+struct CellPlace {
+    size_t row = 0;
+    size_t column = 0;
+    bool operator==(const CellPlace&) const = default;
+};
+
 // The cell being edited: the source row and column, and the text being typed (it starts as
 // the cell's text, all selected). `rejected`: the source refused the last commit.
 struct CellEdit {
@@ -622,6 +629,7 @@ struct PRISM_SHARED_TYPE TableState {
     // vb.table(...).sort(field): the app's field and `sort` follow each other.
     Connection app_sort_watch, app_sort_report;
     std::function<void(size_t)> on_activate;   // vb.table(...).on_activate
+    std::function<void(CellPlace)> on_cell_click;   // vb.table(...).on_cell_click
     Field<std::optional<size_t>>* app_reveal = nullptr;   // vb.table(...).reveal(field): the row to scroll to, taken once shown
 
     std::vector<float> column_widths;  // by source column: user-resized widths; 0 or missing = auto

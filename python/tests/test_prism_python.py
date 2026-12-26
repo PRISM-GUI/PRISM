@@ -5815,6 +5815,21 @@ def test_a_table_tells_the_selected_rows_and_takes_them():
     assert b.readings.selection == [0] and told == [[1], [0]]
 
 
+def test_a_table_tells_the_cell_of_a_click():
+    class Board(prism.Model):
+        readings = prism.table_field(_Readings())
+
+        def view(self, vb):
+            vb.table(self.readings, sort_column=1)
+
+    b = Board()
+    told = []
+    b.readings.observe_cell_click(lambda row, column: told.append((row, column)))
+    prism._click(b, "3.2")
+    prism._click(b, "mem")
+    assert told == [(0, 1), (1, 0)] and b.readings.selection == [1]
+
+
 def test_a_table_goes_to_a_row():
     class Many:
         def column_count(self):

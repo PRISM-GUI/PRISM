@@ -1583,10 +1583,9 @@ void WidgetTree::wire_table_input(WidgetNode& node, TableState* ts) {
             sync_choice_popup(*it->second, *ts);
             if (result.cursor) it->second->visual_state.cursor = *result.cursor;
             if (result.repaint) it->second->dirty = true;
-            if (result.activated && ts->on_activate) {
-                const auto open = ts->on_activate;   // last, from a copy: it may rebuild this table
-                open(*result.activated);
-            }
+            // Last, from a copy: what the app does may rebuild this table.
+            if (const auto open = ts->on_activate; result.activated && open) open(*result.activated);
+            else if (const auto click = ts->on_cell_click; result.clicked && click) click(*result.clicked);
         })
     );
 }

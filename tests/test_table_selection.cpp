@@ -178,6 +178,25 @@ TEST_CASE("a double-click or Enter opens the row, by its place in the source") {
     CHECK(entered.activated == std::optional<size_t>{2});
 }
 
+TEST_CASE("a plain click tells its cell, by its place in the source") {
+    struct Doc {
+        Cols data;
+        Field<std::optional<SortSpec>> by{SortSpec{0, true}};
+        std::vector<CellPlace> clicked;
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.table(data).sort(by).on_cell_click([this](CellPlace cell) { clicked.push_back(cell); });
+        }
+    } doc;
+    WidgetTree tree(doc);
+    auto snap = tree.build_snapshot(300, 200, 1);
+    press_twice(tree, snap.get(), 24.f + 5.f);
+    CHECK(doc.clicked == std::vector<CellPlace>{{3, 0}});
+    const auto far_right = prism::app::handle_table_input(table_state(tree), MouseButton{Point{X{290}, Y{24.f + 30.f}}, buttons::left, true});
+    CHECK(far_right.clicked == CellPlace{2, table_state(tree).column_count - 1});
+    const MouseButton with_shift{Point{X{20}, Y{24.f + 5.f}}, buttons::left, true, mods::shift};
+    CHECK_FALSE(prism::app::handle_table_input(table_state(tree), with_shift).clicked);
+}
+
 TEST_CASE("the app's sort and the headers follow each other") {
     SortedDoc doc;
     WidgetTree tree(doc);

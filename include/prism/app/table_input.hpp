@@ -15,6 +15,7 @@ struct TableInputResult {
     bool repaint = false;
     std::optional<ui::CursorShape> cursor;  // set on pointer events
     std::optional<size_t> activated = std::nullopt;   // the source row opened: vb.table(...).on_activate
+    std::optional<ui::CellPlace> clicked = std::nullopt;   // vb.table(...).on_cell_click
 };
 
 namespace table_input_detail {
@@ -210,6 +211,11 @@ inline TableInputResult choice_key(TableState& ts, const KeyPress& kp) {
     return {true, std::nullopt};
 }
 
+inline std::optional<CellPlace> cell_at(const TableState& ts, size_t row, Point local) {
+    const auto shown = column_at(column_edges(ts), content_x(ts, local));
+    return shown ? std::optional{CellPlace{row, shown_columns(ts)[*shown]}} : std::nullopt;
+}
+
 inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint8_t clicks) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);   // a click elsewhere ends the edit
     float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
@@ -222,7 +228,7 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
     }
     if (clicks >= 2) {   // a double-click edits the cell, or opens the row
         select_single(ts, row);
-        if (auto pos = column_at(column_edges(ts), content_x(ts, local))) begin_edit(ts, row, shown_columns(ts)[*pos]);
+        if (auto cell = cell_at(ts, row, local)) begin_edit(ts, row, cell->column);
         const bool edits = ts.editing || ts.choosing;
         return {true, CursorShape::Default, edits ? std::nullopt : std::optional{row}};
     }
@@ -234,7 +240,8 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
         clear_selection(ts);
     else
         select_single(ts, row);
-    return {true, CursorShape::Default};
+    const bool plain = !(m & mods::shift) && !mods::shortcut(m);
+    return {true, CursorShape::Default, std::nullopt, plain ? cell_at(ts, row, local) : std::nullopt};
 }
 
 // A right press on a row selects it, unless it is selected already: the table's context menu

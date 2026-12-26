@@ -417,7 +417,12 @@ void bind_tree_table(nb::module_& m) {
         }, nb::arg("callback"),
            "cb(row) when a row is opened, with its row in the source: double-clicked (a cell that "
            "can be edited is edited instead), or Enter on the current row. Subscribe before the app "
-           "runs. The subscription lives as long as this handle (or its Model) does.");
+           "runs. The subscription lives as long as this handle (or its Model) does.")
+        .def("observe_cell_click", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundTable&>(self).observe_cell_click(cb), cb);
+        }, nb::arg("callback"),
+           "cb(row, column) on a plain click on a cell, with its place in the source; the click also selects "
+           "the row. Subscribe before the app runs. The subscription lives as long as this handle (or its Model) does.");
 
     nb::class_<BoundTree>(m, "BoundTree", nb::dynamic_attr(), nb::is_weak_referenceable(),
                           "Bound handle for a Model's tree field. refresh() may be called "

@@ -430,6 +430,11 @@ public:
             if (node_ref.table_state) node_ref.table_state->on_activate = std::move(open);
             return *this;
         }
+        // Called with the cell of a plain click (no Shift, no Ctrl), which also selects its row; a box is flipped instead.
+        TableBuilder& on_cell_click(std::function<void(CellPlace)> clicked) {
+            if (node_ref.table_state) node_ref.table_state->on_cell_click = std::move(clicked);
+            return *this;
+        }
         // Setting `row` to a source row selects it alone and scrolls to it, clearing a filter that hides it. The table
         // then empties the field: one set before the table shows waits for it.
         TableBuilder& reveal(Field<std::optional<size_t>>& row) {

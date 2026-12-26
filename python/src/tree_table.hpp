@@ -414,11 +414,13 @@ struct SlotTable : SlotBase {
     Field<std::vector<std::size_t>> selection{};   // the selected rows, in the source
     Field<std::optional<std::size_t>> to_reveal{};
     prism::core::SenderHub<std::size_t> activated;
+    prism::core::SenderHub<std::size_t, std::size_t> cell_clicked;
     explicit SlotTable(nb::object py_obj)
         : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
     ViewBuilder::TableBuilder place(ViewBuilder& vb) {
         auto t = vb.table(data);
         t.depends_on(revision).columns(columns).sort(sort).selection(selection).reveal(to_reveal).on_activate([this](std::size_t row) { activated.emit(row); });
+        t.on_cell_click([this](prism::ui::CellPlace cell) { cell_clicked.emit(cell.row, cell.column); });
         return t;
     }
     void build(ViewBuilder& vb) override { place(vb); }
@@ -456,6 +458,12 @@ struct BoundTable {
     Connection observe_activate(nb::callable cb) {
         if (!slot) throw nb::value_error("observe_activate(): handle is not bound to a Model");
         auto c = slot->activated.connect(WeakCallback(cb));
+        if (owner) c.keep_alive(owner);
+        return c;
+    }
+    Connection observe_cell_click(nb::callable cb) {
+        if (!slot) throw nb::value_error("observe_cell_click(): handle is not bound to a Model");
+        auto c = slot->cell_clicked.connect(WeakCallback(cb));
         if (owner) c.keep_alive(owner);
         return c;
     }

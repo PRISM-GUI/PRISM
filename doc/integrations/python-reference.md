@@ -281,7 +281,8 @@ class App(prism.Model):
 Handle: `refresh()` after the data changed; `columns` lists the columns shown, by index, in order
 (`[]`: all); `filter` (a str) reads and sets the filter box's text; `selection` reads and sets the
 selected rows, as the source numbers them, and `observe_selection(cb)` calls `cb(rows)` when they
-change; `reveal(row)` selects a row alone and scrolls to it, clearing the filter when it hides it.
+change; `observe_activate(cb)` calls `cb(row)` when a row is opened (a double-click, Enter), and
+`observe_cell_click(cb)` calls `cb(row, column)` on a plain click on a cell; `reveal(row)` selects a row alone and scrolls to it, clearing the filter when it hides it.
 `vb.table(h,
 sort_column=None, descending=False, filter=False)` places it; `filter=True` shows the box
 above the header.
