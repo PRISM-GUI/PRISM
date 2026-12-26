@@ -16,6 +16,7 @@
 #include <prism/ui/layout.hpp>
 #include <prism/ui/table.hpp>
 #include <prism/ui/dock.hpp>
+#include <prism/ui/floating_bar.hpp>
 #include <prism/ui/side_bar.hpp>
 // Kept for the tree/example code that names TreeController/TreeRow/TreeNodeId without including
 // it (the module headers used to provide it transitively). Only tree()'s declaration needs it
@@ -1023,7 +1024,23 @@ public:
             push_container(LayoutKind::Column, fn);
             push_container(LayoutKind::Row, over);
         });
-        n.layers_in_corner = true;
+        n.layers_at = LayersAt::corner;
+        return n.id;
+    }
+
+    // What `fn` places, and over it, while `bar.shown`, the tools `over` places in a row: in the middle at the top until the
+    // user drags them elsewhere by their grip (a double click there brings them back).
+    WidgetId with_bar(Field<FloatingBar>& bar, std::invocable auto&& fn, std::invocable auto&& over) {
+        auto& n = push_container(LayoutKind::Layers, [&] {
+            push_container(LayoutKind::Column, fn);
+            card([&] { hstack([&] { widget(bar); over(); }); });
+        });
+        n.layers_at = LayersAt::share;
+        n.layer_places = [&bar] {
+            const FloatingBar& b = bar.get();
+            const float size = b.shown ? 1.f : 0.f;   // a layer without a size is hidden
+            return std::vector{Rect{Point{X{b.across}, Y{b.down}}, Size{Width{size}, Height{size}}}};
+        };
         return n.id;
     }
 

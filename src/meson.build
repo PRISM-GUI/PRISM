@@ -121,6 +121,7 @@ prism_lib_sources = [
   'text/fuzzy.cpp',
   'text/sections.cpp',
   'ui/delegate.cpp',
+  'ui/floating_bar.cpp',
   'ui/icon_names.cpp',
   'ui/icons.cpp',
   'ui/layout.cpp',

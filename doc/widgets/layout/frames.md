@@ -81,6 +81,35 @@ The widget under the pointer has the press first: a double click in a text still
 
 In Python: `vb.part(fn, chosen=field, note=field, on_press=call)` and `vb.with_corner(fn, over)`.
 
+## Floating bar
+
+Tools over what they act on: the steps of a debugger over the code, the zoom over a map. The bar lies in the middle at
+the top. The user drags it elsewhere by its grip, and a double click on the grip brings it back.
+
+```cpp
+struct Player {
+    core::Field<ui::FloatingBar> bar{{.shown = false}};
+    core::Field<ui::TextArea<>> script{{.value = "Act one."}};
+    core::Field<ui::Button> play{{.text = "Play", .flat = true}}, stop{{.text = "Stop", .flat = true}};
+
+    void view(app::ViewBuilder& vb) {
+        vb.with_bar(bar, [&] { vb.widget(script); }, [&] { vb.widget(play); vb.widget(stop); });
+    }
+};
+```
+
+| Member | Type | Default | Meaning |
+|---|---|---|---|
+| `shown` | `bool` | `true` | whether it is there |
+| `across` | `float` | `0.5` | 0 against the left, 1 against the right |
+| `down` | `float` | `0` | 0 at the top, 1 at the bottom |
+
+The place is a share of the room around the bar, so it stays inside whatever size the window takes. Keep the field in the
+settings to remember it.
+
+In Python: `bar = prism.floating_bar(shown=False)`, then `vb.with_bar(self.bar, fn, over)`. `bar.value` shows or hides it,
+`bar.place` is `(across, down)`.
+
 ## Toolbar and status bar
 
 ```cpp

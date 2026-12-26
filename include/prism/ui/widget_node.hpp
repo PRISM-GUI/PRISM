@@ -117,7 +117,7 @@ struct WidgetNode {
     std::function<void(Node&)> build_content;   // see Node::build_content
     std::function<bool()> content_stale;
     std::function<std::vector<Rect>()> layer_places;   // see Node::layer_places
-    bool layers_in_corner = false;                     // see Node::layers_in_corner
+    LayersAt layers_at = LayersAt::places;             // see Node::layers_at
     std::function<std::vector<Point>()> board_places;   // see Node::board_places
     BoardDraw board_under;
     BoardDraw board_over;

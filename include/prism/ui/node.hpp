@@ -129,8 +129,7 @@ struct Node {
     std::function<bool()> content_stale;
     // LayoutKind::Layers: where the children after the first lie, in its coordinates. Copied too.
     std::function<std::vector<Rect>()> layer_places;
-    // LayoutKind::Layers without places: the children after the first in its top right corner, as big as they ask. Copied too.
-    bool layers_in_corner = false;
+    LayersAt layers_at = LayersAt::places;   // LayoutKind::Layers: how those are read. Copied too.
     // LayoutKind::Board: where the children after the first lie, in its coordinates, read at
     // every layout; and what it draws above its first child (under) and above all (over). Copied.
     std::function<std::vector<Point>()> board_places;

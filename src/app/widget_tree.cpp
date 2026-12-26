@@ -982,7 +982,7 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     wn.build_content = node.build_content;
     wn.content_stale = node.content_stale;
     wn.layer_places = node.layer_places;
-    wn.layers_in_corner = node.layers_in_corner;
+    wn.layers_at = node.layers_at;
     wn.board_places = node.board_places;
     wn.board_under = node.board_under;
     wn.board_scale = node.board_scale;

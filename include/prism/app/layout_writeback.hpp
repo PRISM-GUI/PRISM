@@ -3,6 +3,7 @@
 #include <prism/app/widget_tree_layout.hpp>
 #include <prism/app/widget_tree_traversal.hpp>
 #include <prism/render/view_transform.hpp>
+#include <prism/ui/floating_bar.hpp>
 #include <prism/ui/layout.hpp>
 #include <prism/ui/widget_node.hpp>
 
@@ -28,6 +29,15 @@ inline bool keep_at_tail(VirtualListState& vls) {
     if (!following || vls.scroll_offset.raw() == bottom.raw()) return false;
     vls.scroll_offset = bottom;
     return true;
+}
+
+// What the grip of a bar laid over `layers` turns a drag into a share of.
+inline void tell_bar_its_room(const LayoutNode& layers) {
+    if (layers.children.size() < 2 || layers.children[1].children.empty()) return;   // hidden
+    const LayoutNode* first = &layers.children[1];
+    while (!first->children.empty()) first = &first->children.front();
+    if (first->source)
+        first->source->get_or_create<BarGripState>().room = layout_detail::free_room(layers.allocated.extent, layers.children[1].allocated.extent);
 }
 
 // Returns whether a virtual list's viewport changed height, a table's changed size, or a following
@@ -57,6 +67,7 @@ inline bool update_scroll_state_of(LayoutNode& layout_node, WidgetNode& node) {
             if (width_changed) wn->dirty = true;
         }
     }
+    if (layout_node.kind == LayoutNode::Kind::Layers && layout_node.layers_at == LayersAt::share) tell_bar_its_room(layout_node);
     if (auto sv = get_scroll_view(*wn)) {
         DY max_off = max_scroll(sv->content_h, sv->viewport_h);
         sv->offset = DY{std::clamp(sv->offset.raw(), 0.f, max_off.raw())};

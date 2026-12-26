@@ -146,6 +146,7 @@ headless_tests = {
   'dock' : files('test_dock.cpp'),
   'outside_and_rest' : files('test_outside_and_rest.cpp'),
   'parts' : files('test_parts.cpp'),
+  'floating_bar' : files('test_floating_bar.cpp'),
   'icons' : files('test_icons.cpp'),
   'when_empty' : files('test_when_empty.cpp'),
   'chooser' : files('test_chooser.cpp'),

@@ -75,6 +75,9 @@ concept PlainValue = (Numeric<T> && !std::same_as<std::remove_cv_t<T>, bool>) ||
 // click: focused by a click only, Tab passes it by (a node board, which takes Delete).
 enum class FocusPolicy : uint8_t { none, tab_and_click, click };
 
+// Layers, how the places are read. places: rectangles. corner: none, all lie in the top right corner. share: a point of 0..1 each
+// way, the share of the room a layer leaves; both of these as big as what they hold asks.
+enum class LayersAt : uint8_t { places, corner, share };
 // Layers: the first child fills it, the others lie over it where layer_places says (a dock's
 // floating cards). Board: the first child fills it, the others lie at their natural size where
 // board_places says, unclamped and clipped to it (a node editor's cards).

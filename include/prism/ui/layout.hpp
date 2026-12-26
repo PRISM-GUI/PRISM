@@ -112,7 +112,7 @@ struct LayoutNode {
     std::vector<LayoutNode> children;
     enum class Kind { Leaf, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board } kind = Kind::Leaf;
     std::vector<Rect> layer_rects;   // Kind::Layers: where children after the first lie, in its coordinates
-    bool layers_in_corner = false;   // Kind::Layers: in its top right corner instead, as big as they ask
+    LayersAt layers_at = LayersAt::places;   // Kind::Layers: what those say, or where they lie without them
     std::vector<Point> board_points;   // Kind::Board: where children after the first lie, in its coordinates
     BoardDraw board_under;   // Kind::Board: drawn above the first child, below the others
     BoardDraw board_over;    // Kind::Board: drawn above all its children
@@ -364,6 +364,7 @@ SizeHint said_size(const LayoutNode& node, LayoutAxis parent_axis);
 inline void measure_node(LayoutNode& node, LayoutAxis parent_axis);
 inline Rect layer_rect(const LayoutNode& node, std::size_t i, Rect area);
 inline Size natural_size(const SizeHint& vertical);
+inline Size free_room(Size area, Size s);
 inline Rect card_rect(const LayoutNode& board, std::size_t i, Rect area);
 }
 
@@ -378,11 +379,22 @@ inline Rect layout_detail::card_rect(const LayoutNode& board, std::size_t i, Rec
     return {area.origin + Offset{DX{p.x.raw()}, DY{p.y.raw()}}, natural_size(board.children[i + 1].hint)};
 }
 
+// What a layer of size `s` can move in.
+inline Size layout_detail::free_room(Size area, Size s) {
+    return {Width{std::max(0.f, area.w.raw() - s.w.raw())}, Height{std::max(0.f, area.h.raw() - s.h.raw())}};
+}
+
 // A layer's rect in the window: its place, kept inside the area (cut down if bigger).
 inline Rect layout_detail::layer_rect(const LayoutNode& node, std::size_t i, Rect area) {
     constexpr float edge = 4.f;   // from the corner
-    const Rect r = node.layers_in_corner ? Rect{Point{X{area.extent.w.raw() - node.children[i + 1].hint.cross - edge}, Y{edge}}, natural_size(node.children[i + 1].hint)}
-        : i < node.layer_rects.size() ? node.layer_rects[i] : Rect{Point{X{0}, Y{0}}, Size{Width{320}, Height{240}}};
+    Rect r = i < node.layer_rects.size() ? node.layer_rects[i] : Rect{Point{X{0}, Y{0}}, Size{Width{320}, Height{240}}};
+    if (node.layers_at != LayersAt::places) {
+        const Size size = natural_size(node.children[i + 1].hint);
+        const Size room = free_room(area.extent, size);
+        r = node.layers_at == LayersAt::corner
+            ? Rect{Point{X{area.extent.w.raw() - size.w.raw() - edge}, Y{edge}}, size}
+            : Rect{Point{X{room.w.raw() * r.origin.x.raw()}, Y{room.h.raw() * r.origin.y.raw()}}, size};
+    }
     const float w = std::min(r.extent.w.raw(), area.extent.w.raw()), h = std::min(r.extent.h.raw(), area.extent.h.raw());
     const float x = std::clamp(r.origin.x.raw(), 0.f, area.extent.w.raw() - w);
     const float y = std::clamp(r.origin.y.raw(), 0.f, area.extent.h.raw() - h);

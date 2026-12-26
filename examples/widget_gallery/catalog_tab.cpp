@@ -126,6 +126,11 @@ std::vector<Entry> catalog_entries(Samples& s) {
         E{"Section", "Layout", "A titled part the user folds and unfolds; its content exists only while open.",
           "vb.section(advanced, [&](auto& inner) { inner.widget(verbose); });",
           [&s](Vb& vb) { vb.section(s.advanced, [&s](Vb& inner) { inner.widget(s.verbose); }); }},
+        E{"Floating bar", "Layout", "Tools over what they act on, which the user drags out of the way.",
+          "vb.with_bar(bar, [&] { vb.widget(script); }, [&] { vb.widget(play); vb.widget(stop); });",
+          [&s](Vb& vb) {
+              vb.with_bar(s.floating_bar, [&] { vb.gap(60.f); vb.widget(s.under_bar); vb.gap(60.f); }, [&] { vb.widget(s.bar_play); vb.widget(s.bar_stop); });
+          }},
         E{"Part", "Layout", "One of the parts of a page among which the user chooses: .chosen() marks it, .note() writes in its margin, .on_press() hears of each press in it. vb.with_corner puts small tools over its corner.",
           "vb.with_corner(\n    [&] { vb.part([&] { vb.widget(step); }).chosen(chosen).note(number); },\n    [&] { vb.card([&] { vb.hstack(up, down); }); });",
           [&s](Vb& vb) {

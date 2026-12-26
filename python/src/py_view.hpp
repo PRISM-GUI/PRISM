@@ -93,6 +93,7 @@ void derived_attach_dep(std::shared_ptr<SlotDerived<T>> slot, nb::object dep) {
     if (connect_field((BoundDate*)nullptr)) return;
     if (connect_field((BoundTime*)nullptr)) return;
     if (connect_field((BoundExpander*)nullptr)) return;
+    if (connect_field((BoundFloatingBar*)nullptr)) return;
     if (connect_field((BoundSpinBoxInt*)nullptr)) return;
     if (connect_field((BoundSpinBoxFloat*)nullptr)) return;
     if (connect_field((BoundProgress*)nullptr)) return;

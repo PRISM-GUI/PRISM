@@ -278,6 +278,7 @@ using BoundLink = BoundWidgetValue<Link, std::int64_t>;                     // .
 using BoundColor = BoundWidgetValue<Color, std::string>;                    // .value: "#RRGGBB"
 using BoundDate = BoundWidgetValue<std::chrono::year_month_day, std::string>; // .value: "YYYY-MM-DD"
 using BoundTime = BoundWidgetValue<prism::ui::TimeOfDay, std::string>;        // .value: "HH:MM"
+using BoundFloatingBar = BoundWidgetValue<prism::ui::FloatingBar, bool>;       // .value: shown
 using BoundExpander = BoundWidgetValue<Expander, bool>;                     // .value: open
 using BoundSpinBoxInt = BoundWidgetValue<SpinBox<std::int64_t>, std::int64_t>;
 using BoundSpinBoxFloat = BoundWidgetValue<SpinBox<double>, double>;
@@ -542,6 +543,15 @@ inline BoundExpander make_bound_expander(std::shared_ptr<SlotBase> owner, Field<
     h.field = f;
     h.read = [](const Expander& e) { return e.open; };
     h.write = [](Expander& e, const bool& v) { e.open = v; };
+    return h;
+}
+
+inline BoundFloatingBar make_bound_floating_bar(std::shared_ptr<SlotBase> owner, Field<prism::ui::FloatingBar>* f) {
+    BoundFloatingBar h;
+    h.owner = std::move(owner);
+    h.field = f;
+    h.read = [](const prism::ui::FloatingBar& b) { return b.shown; };
+    h.write = [](prism::ui::FloatingBar& b, const bool& v) { b.shown = v; };
     return h;
 }
 

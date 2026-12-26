@@ -146,6 +146,17 @@ void bind_handles(nb::module_& m) {
     bind_widget_value<BoundExpander, bool>(m, "BoundExpander",
         "Bound handle for a Model's section header: .value is True while the section is open.")
         .def_prop_ro("title", [](const BoundExpander& h) { return h.state().title; });
+    bind_widget_value<BoundFloatingBar, bool>(m, "BoundFloatingBar",
+        "Bound handle for a Model's floating bar (vb.with_bar): .value is True while it shows.")
+        .def_prop_rw("place", [](const BoundFloatingBar& h) { auto b = h.state(); return std::pair{b.across, b.down}; },
+                     [](BoundFloatingBar& h, std::pair<float, float> at) {
+                         h.modify([at](prism::ui::FloatingBar& b) {
+                             b.across = std::clamp(at.first, 0.f, 1.f);
+                             b.down = std::clamp(at.second, 0.f, 1.f);
+                         });
+                     },
+                     "Where the user left it, (across, down): 0 against the left or the top, 1 against the right or the bottom. "
+                     "To keep for the next run. Any thread; posted.");
     bind_widget_value<BoundLink, std::int64_t>(m, "BoundLink",
         "Bound handle for a Model's link: .value counts the clicks; observe() fires on each.")
         .def_prop_ro("text", [](const BoundLink& h) { return h.state().text; })

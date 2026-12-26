@@ -243,6 +243,7 @@ __all__ = [
     "date",
     "time_of_day",
     "expander",
+    "floating_bar",
     "spinbox",
     "progress",
     "button",
@@ -623,6 +624,8 @@ class _FieldDescriptor(_Descriptor):
             h = instance._add_checkbox_internal(self.default, self.meta["label"])
         elif self.kind == "expander":
             h = instance._add_expander_internal(self.meta["title"], self.default)
+        elif self.kind == "floating_bar":
+            h = instance._add_floating_bar_internal(self.default)
         elif self.kind == "link":
             h = instance._add_link_internal(self.meta["text"], self.meta["url"])
         elif self.kind == "command_link":
@@ -840,6 +843,12 @@ def expander(title, open=False, *, tooltip=None):
         _FieldDescriptor(bool(open), kind="expander", meta={"title": str(title)}),
         tooltip,
     )
+
+
+def floating_bar(shown=True):
+    """Tools over what they act on, that the user drags out of the way (C++ ``FloatingBar``), placed with
+    ``vb.with_bar(handle, fn, over)``. ``.value`` is True while it shows, ``.place`` is where the user left it."""
+    return _FieldDescriptor(bool(shown), kind="floating_bar")
 
 
 def link(text, url="", *, tooltip=None):
@@ -1946,6 +1955,11 @@ class Model(_ModelBase):
         handle = field._allocate(self)
         self._give_tooltip(handle, field)
         return handle
+
+    def set_tooltip(self, handle, text):
+        """Another tooltip for the widget of ``handle``, a field of this model: a key the user changed. Read when the widget is
+        built, so what shows already keeps the one it has until it is shown again. Any thread."""
+        self._set_tooltip_internal(handle, str(text))  # type: ignore[attr-defined]
 
     def _give_tooltip(self, handle, field):
         if field.tooltip:

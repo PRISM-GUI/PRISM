@@ -66,6 +66,7 @@ Drag and drop is described in [Drag and drop](../../widgets/drag-and-drop.md).
 | `handle()` | a divider the user drags to resize its neighbours (a split) |
 | `remember_split(sizes)` | the current row or column's split sizes live in a `Field<ui::SplitSizes>` |
 | `layers(places, fn)` | children over one another: the first fills the area, each later one lies at the rectangle `places()` returns for it |
+| `with_bar(bar, fn, over)` | what `fn` places, and the tools of `over` in a bar over it that the user drags |
 | `with_corner(fn, over)` | what `fn` places, and what `over` places in its top right corner, as big as it asks |
 
 ## Frames

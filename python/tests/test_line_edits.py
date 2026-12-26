@@ -288,3 +288,22 @@ def test_a_snippet_is_filled_with_tab_put_in_by_a_call_or_by_a_completion():
         app.press_keys(["Ctrl+Space", "Enter"])
         app.type_text("2")
         app.wait_until(lambda: m.a.text == "def 2():\n    ", timeout=5)
+
+
+class Barred(prism.Model):
+    bar = prism.floating_bar(shown=False)
+    under = prism.label("under")
+    step = prism.button("Step", flat=True)
+
+    def view(self, vb):
+        vb.with_bar(self.bar, lambda: vb.widget(self.under), lambda: vb.widget(self.step))
+
+
+def test_a_floating_bar_shows_and_keeps_its_place():
+    m = Barred()
+    assert "Step" not in prism._texts(m)
+    m.bar.value = True
+    assert {"under", "Step"} <= set(prism._texts(m))
+    assert m.bar.place == (0.5, 0.0)
+    m.bar.place = (0.25, 7)
+    assert m.bar.place == (0.25, 1.0)

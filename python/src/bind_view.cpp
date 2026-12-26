@@ -363,6 +363,12 @@ void bind_view(nb::module_& m) {
              nb::arg("fn"), nb::arg("over"),
              "What fn() places and, over its top right corner, what over() places in a row, as big as it asks: the few "
              "tools of a part, shown while it is chosen (visible_if, in over).")
+        .def("with_bar", [](ViewBuilder& vb, BoundFloatingBar& bar, nb::callable fn, nb::callable over) {
+                vb.with_bar(*bar.field, [&] { fn(); }, [&] { over(); });
+            }, nb::arg("bar"), nb::arg("fn"), nb::arg("over"),
+             "What fn() places and, over it while bar.value is True, the tools over() places in a row: in the middle at the "
+             "top until the user drags them elsewhere by their grip (a double click there brings them back). bar: a "
+             "prism.floating_bar().")
         .def("vstack", [](ViewBuilder& vb, nb::args args){
             if (args.size() == 1 && nb::isinstance<nb::callable>(args[0])) {
                 auto fn = nb::cast<nb::callable>(args[0]);

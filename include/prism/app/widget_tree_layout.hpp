@@ -99,7 +99,7 @@ inline bool splits(const WidgetNode& n) {
 
 // Whose layout follows what is no change of a widget: a scroll offset, a layer's place told by the app. Tools over a corner are
 // placed by their own size.
-inline bool read_at_each_layout(const WidgetNode& n) { return keeps_state(n) && !n.layers_in_corner; }
+inline bool read_at_each_layout(const WidgetNode& n) { return keeps_state(n) && n.layers_at != LayersAt::corner; }
 
 // The passes after layout skip kept subtrees, so none may hold what they look for: a drop
 // target, a popup or a scrollbar fading out. A text's scroll offset is clamped when it is drawn.
@@ -362,7 +362,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.source = &node;
         container.theme = node.theme;
         if (node.layer_places) container.layer_rects = node.layer_places();
-        container.layers_in_corner = node.layers_in_corner;
+        container.layers_at = node.layers_at;
         build_layers(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Board) {

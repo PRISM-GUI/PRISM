@@ -4041,6 +4041,15 @@ def test_tooltips_on_fields_reach_the_widgets():
     ]
 
 
+def test_a_tooltip_can_change():
+    class Form(Model):
+        save = prism.button("Save", tooltip="Save (Ctrl+S)")
+
+    m = Form()
+    m.set_tooltip(m.save, "Save (F2)")
+    assert prism._tooltips(m) == ["Save (F2)"]
+
+
 def test_tooltips_with_a_custom_view():
     class Form(Model):
         volume = prism.slider(0.5, tooltip="Output level")

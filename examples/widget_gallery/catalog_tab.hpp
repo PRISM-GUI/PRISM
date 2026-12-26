@@ -94,6 +94,9 @@ struct Samples {
     prism::core::Field<prism::ui::Label<>> on_card{{"On a surface of its own"}};
     prism::core::Field<bool> part_chosen{true};
     prism::core::Field<std::string> part_note{"[1]"};
+    prism::core::Field<prism::ui::FloatingBar> floating_bar{};
+    prism::core::Field<prism::ui::Label<>> under_bar{{"Drag the bar by its dots; a double click there brings it back."}};
+    prism::core::Field<prism::ui::Button> bar_play{{.text = "Play", .primary = false, .flat = true}}, bar_stop{{.text = "Stop", .primary = false, .flat = true}};
     prism::core::Field<prism::ui::Checkbox> part_step{{.checked = true, .label = "One of the cells of a notebook"}};
     prism::core::Field<prism::ui::Button> part_up{{.text = "Up", .primary = false, .flat = true}};
     prism::core::Field<prism::ui::Button> part_down{{.text = "Down", .primary = false, .flat = true}};

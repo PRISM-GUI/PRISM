@@ -41,6 +41,10 @@ void bind_model(nb::module_& m) {
                 auto [owner, p] = self.add_widget_slot(Expander{.title = std::move(title), .open = open});
                 return make_bound_expander(std::move(owner), p);
             }, nb::arg("title"), nb::arg("open"))
+        .def("_add_floating_bar_internal", [](PyModel& self, bool shown){
+                auto [owner, p] = self.add_widget_slot(prism::ui::FloatingBar{.shown = shown});
+                return make_bound_floating_bar(std::move(owner), p);
+            }, nb::arg("shown"))
         .def("_add_link_internal", [](PyModel& self, std::string text, std::string url){
                 auto [owner, p] = self.add_widget_slot(Link{.text = std::move(text), .url = std::move(url)});
                 return make_bound_link(std::move(owner), p);
