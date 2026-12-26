@@ -118,6 +118,49 @@ TEST_CASE("TextField record shows cursor when focused") {
     CHECK(thin_rects >= 1);
 }
 
+TEST_CASE("before any key, the caret is where the first one will land, in sight, and a click finds the letter under it") {
+    prism::Field<prism::TextField<>> field{{.value = "abcdefghijklmnopqrstuvwxyz0123456789"}};
+    auto node = make_node({.focused = true});
+    const auto caret = [&] {
+        prism::DrawList dl;
+        prism::Widget<prism::TextField<>>::record(dl, field, node);
+        const auto* bar = std::get_if<prism::FilledRect>(&dl.commands[dl.commands.size() - 2]);   // then the clip ends
+        REQUIRE(bar);
+        return bar->rect.origin.x.raw() - 8.f;   // the margin
+    };
+    const float shown = 200.f - 2 * 8.f - 2.f;   // all of the caret's width is in sight
+    CHECK(caret() == doctest::Approx(shown));
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::MouseButton{P(8.f + shown, 15), 1, true}, node);
+    CHECK(node.peek<prism::TextEditState>().cursor == 36);
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"!"}, node);
+    CHECK(field.get().value.ends_with("9!"));
+
+    field.set({.value = "ab"});   // by the program, while it has the focus
+    CHECK(caret() == doctest::Approx(2 * prism::char_width(14.f).raw()));
+}
+
+TEST_CASE("a text set by the program before any key is typed after, though the field was drawn with the focus") {
+    prism::Field<prism::TextField<>> field{};
+    auto node = make_node({.focused = true});
+    prism::DrawList dl;
+    prism::Widget<prism::TextField<>>::record(dl, field, node);
+    field.set({.value = ">"});
+    prism::Widget<prism::TextField<>>::record(dl, field, node);
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"a"}, node);
+    CHECK(field.get().value == ">a");
+}
+
+TEST_CASE("a caret the program places in a field already drawn with the focus is where the first key lands") {
+    prism::Field<prism::TextField<>> field{{.value = "abcd"}};
+    auto node = make_node({.focused = true});
+    prism::DrawList dl;
+    prism::Widget<prism::TextField<>>::record(dl, field, node);
+    prism::ui::place_text_caret(&field, "abcd", 1);
+    prism::Widget<prism::TextField<>>::record(dl, field, node);
+    prism::Widget<prism::TextField<>>::handle_input(field, prism::TextInput{"x"}, node);
+    CHECK(field.get().value == "axbcd");
+}
+
 TEST_CASE("TextField record uses clip_push/pop") {
     prism::Field<prism::TextField<>> field{{.value = "test"}};
     prism::DrawList dl;
@@ -380,7 +423,7 @@ TEST_CASE("TextField scroll_offset adjusts when cursor moves past right edge") {
     CHECK(std::any_cast<prism::TextEditState>(node.edit_state).scroll_offset.raw() > 0.f);
     float cursor_px = 36 * cw.raw(); // end key moves cursor to len=36
     CHECK(std::any_cast<prism::TextEditState>(node.edit_state).scroll_offset.raw() ==
-          doctest::Approx(cursor_px - text_area_w));
+          doctest::Approx(cursor_px - text_area_w + 2.f));   // the caret's own width is in sight too
 }
 
 TEST_CASE("TextField scroll_offset resets when cursor moves to beginning") {

@@ -32,10 +32,17 @@ std::string with_preedit(std::string_view value, std::size_t cursor, std::string
     return out;
 }
 
-void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode& node) {
+void draw_text_field(DrawList& dl, const TextFieldDraw& field, WidgetNode& node) {
     auto& vs = node_vs(node);
-    const auto& es = node.peek<TextEditState>();
     Width w = delegate_detail::widget_w(node);
+    Width text_area_w = w - tf_padding_x * 2.f;
+    auto value = std::string_view(field.value.data(), field.value.size());
+    if (vs.focused) {   // the program may have set the value since the last key
+        auto& settled = settled_field_state(node, value);
+        settled.scroll_offset = scroll_showing(node.theme->measurer, value, caret_in(value, settled, field.placed_caret), text_area_w,
+                                               settled.scroll_offset, field.display);
+    }
+    const auto& es = node.peek<TextEditState>();
 
     auto& t = *node.theme;
     const Height tf_widget_h{t.field_h};
@@ -48,10 +55,8 @@ void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode&
     if (vs.focused)
         delegate_detail::draw_focus_ring(dl, w, tf_widget_h, t);
 
-    Width text_area_w = w - tf_padding_x * 2.f;
     dl.clip_push(delegate_detail::make_point(X{tf_padding_x.raw()}, Y{0}), Size{text_area_w, tf_widget_h});
 
-    auto value = std::string_view(field.value.data(), field.value.size());
     size_t caret = caret_in(value, es, field.placed_caret);
     // What is drawn: the value, with an input-method preedit inserted at the caret.
     std::string shown = es.preedit.empty() ? std::string(value) : with_preedit(value, caret, es.preedit);

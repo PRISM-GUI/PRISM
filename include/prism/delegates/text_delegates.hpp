@@ -83,10 +83,10 @@ struct TextFieldDraw {
     std::optional<std::size_t> placed_caret{};   // where the program put it with this value
 };
 
-void draw_text_field(DrawList& dl, const TextFieldDraw& field, const WidgetNode& node);
+void draw_text_field(DrawList& dl, const TextFieldDraw& field, WidgetNode& node);
 
 template <typename Sentinel, typename DisplayFn>
-void text_field_record(DrawList& dl, const Field<Sentinel>& field, const WidgetNode& node,
+void text_field_record(DrawList& dl, const Field<Sentinel>& field, WidgetNode& node,
                        DisplayFn display_fn) {
     draw_text_field(dl, TextFieldDraw{field.get().value, field.get().placeholder, display_fn,
                                       ui::placed_text_caret(&field, field.get().value)}, node);
@@ -287,6 +287,26 @@ void record_and_apply(FieldOf& field, WidgetNode& node, EditState& es, const Tex
     apply_edit(field, node, es, before, after);
 }
 
+// The first key lands after the text, as typed there: so does the caret, before any key.
+inline TextEditState& settled_field_state(WidgetNode& node, std::string_view value) {
+    const bool fresh = !node.edit_state.has_value();
+    auto& es = node.get_or_create<TextEditState>();
+    es.follows_end = fresh || (es.follows_end && !es.seen_text);
+    if (es.follows_end) es.cursor = value.size();
+    return es;
+}
+
+// How far a field is scrolled once its caret, at byte `cursor`, is in sight, all of its width; no further than the text goes.
+template <typename DisplayFn>
+[[nodiscard]] DX scroll_showing(const TextMeasurer* m, std::string_view value, std::size_t cursor, Width area_w, DX scroll,
+                                DisplayFn display_fn) {
+    const float x0 = text_x0(m, value, area_w, display_fn);
+    const float caret = x0 + caret_x(m, value, cursor, display_fn);
+    const float end = x0 + text_width(m, display_fn(std::string(value)), tf_font_size);
+    const float room = area_w.raw() - tf_cursor_w.raw();
+    return DX{std::clamp(std::min(scroll.raw(), std::max(0.f, end - room)), std::max(0.f, caret - room), std::max(0.f, caret))};
+}
+
 // allow_copy: false for secret fields (Password), which must never reach the clipboard.
 template <typename FieldOf, typename DisplayFn>
 void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& node,
@@ -301,9 +321,7 @@ void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& n
         }
     }
     const TextMeasurer* m = node.theme ? node.theme->measurer : nullptr;
-    bool fresh = !node.edit_state.has_value();
-    auto& es = node.get_or_create<TextEditState>();
-    if (fresh) es.cursor = field.get().value.size();   // the first key lands after the text, as typed there
+    auto& es = settled_field_state(node, std::string_view(field.get().value.data(), field.get().value.size()));
     const TextEdit before = current_edit(field, es);
 
     // A secret field never shows plaintext, so it refuses a composition too.
@@ -335,11 +353,7 @@ void text_field_handle_input(FieldOf& field, const InputEvent& ev, WidgetNode& n
     Width w = delegate_detail::widget_w(node);
     Width text_area_w = w - tf_padding_x * 2.f;
     auto now = std::string_view(field.get().value.data(), field.get().value.size());
-    Width cursor_px{text_x0(m, now, text_area_w, display_fn) + caret_x(m, now, es.cursor, display_fn)};
-    if (cursor_px.raw() - es.scroll_offset.raw() > text_area_w.raw())
-        es.scroll_offset = DX{cursor_px.raw() - text_area_w.raw()};
-    if (cursor_px.raw() < es.scroll_offset.raw())
-        es.scroll_offset = DX{cursor_px.raw()};
+    es.scroll_offset = scroll_showing(m, now, es.cursor, text_area_w, es.scroll_offset, display_fn);
 }
 
 // --- TextArea helpers ---

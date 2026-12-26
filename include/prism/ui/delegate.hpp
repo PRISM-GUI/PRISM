@@ -164,6 +164,7 @@ struct PRISM_SHARED_TYPE TextEditState {
     // caret goes to its end, as typed there, not to an offset into text the field never showed.
     // Empty until the first edit.
     std::optional<std::size_t> seen_text;
+    bool follows_end = false;   // no key or click has moved the caret yet: it stays after the text, whatever the program sets
 };
 
 // Ephemeral cursor state for multiline text editing
