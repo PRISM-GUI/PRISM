@@ -52,7 +52,7 @@ struct XYData {
 };
 
 struct SeriesStyle {
-    Color color = Color::rgba(0, 140, 200);
+    std::optional<Color> color{};   // none: the theme's for its place among the series, see default_series_colors
     float thickness = 2.f;
     bool fill = false;
     double baseline = 0.0;
@@ -619,8 +619,8 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     }
     {
         PRISM_PROFILE_SCOPE("plot series");
-        draw_series(dl, local_map, series, data_revision, draw_caches);
-        draw_legend(dl, local_map, legend_of(series), t);
+        draw_series(dl, local_map, series, data_revision, draw_caches, t);
+        draw_legend(dl, local_map, legend_of(series, t), t);
     }
     if constexpr (requires (C c) { c.data_y; }) {
         // The pointer's cursor is not cleared when the pointer leaves for another widget: draw it

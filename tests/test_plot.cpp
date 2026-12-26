@@ -944,6 +944,37 @@ TEST_CASE("default_series_colors returns 8 distinct colors")
                    || colors[i].b != colors[j].b));
 }
 
+TEST_CASE("a series without a colour takes the theme's for its place, in the legend and at the cursor too")
+{
+    using namespace prism;
+    using namespace prism::plot;
+    const Theme t = prism::classic_dark_theme();
+    const auto palette = default_series_colors(t);
+    const Color red = Color::rgba(255, 0, 0);
+    const PlotMapping map{
+        .x_range = {0.0, 1.0}, .y_range = {0.0, 1.0}, .plot_area = Rect{Point{X{0}, Y{0}}, Size{Width{300}, Height{200}}}};
+    const XYData line{{0.0, 1.0}, {0.2, 0.8}};
+    const std::array<Series, 3> series = {
+        Series(line, SeriesStyle{.name = "a"}), Series(line, SeriesStyle{.color = red, .name = "b"}), Series(line, SeriesStyle{.name = "c"})};
+    const std::array<Color, 3> expected = {palette[0], red, palette[2]};
+
+    DrawList lines, cursor;
+    draw_series(lines, map, series, 0, {}, t);
+    draw_series_values_at_cursor(cursor, map, series, 0.0, t);
+    const auto legend = legend_of(series, t);
+    REQUIRE(lines.size() == 3);
+    REQUIRE(legend.size() == 3);
+    std::vector<Color> dots;
+    for (const auto& command : cursor.commands)
+        if (const auto* dot = std::get_if<prism::render::Circle>(&command)) dots.push_back(dot->color);
+    REQUIRE(dots.size() == 3);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(std::get<prism::render::Polyline>(lines.commands[i]).color == expected[i]);
+        CHECK(legend[i].color == expected[i]);
+        CHECK(dots[i] == expected[i]);
+    }
+}
+
 TEST_CASE("PlotGroup shares x pan/zoom across panels, keeps y pan/zoom independent per panel")
 {
     using namespace prism;

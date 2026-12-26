@@ -70,12 +70,12 @@ data. Set `auto_fit = false` with your own `min` and `max` to fix it.
 
 | Member | Type | Default | Meaning |
 |---|---|---|---|
-| `color` | `core::Color` | blue | the line's color |
+| `color` | `std::optional<core::Color>` | none | the line's color; without one, the series takes the theme's color for its place: the first, the second… |
 | `thickness` | `float` | `2` | the line's width |
 | `fill` | `bool` | `false` | fills between the line and `baseline` |
 | `baseline` | `double` | `0` | where the fill stops |
 
-`plot::default_series_colors(theme)` gives colors that read on the theme.
+`plot::default_series_colors(theme)` gives those colors.
 
 ## Large series
 

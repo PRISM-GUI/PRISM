@@ -9,6 +9,7 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -610,15 +611,38 @@ struct SeriesDrawCache {
     bool valid = false;
 };
 
+inline std::array<Color, 8> default_series_colors(const Theme& t)
+{
+    return {{
+        t.accent,                              // cyan-ish
+        t.primary,                             // blue
+        Color::rgba(220, 80, 60),              // red
+        Color::rgba(80, 180, 80),              // green
+        Color::rgba(200, 160, 40),             // yellow
+        Color::rgba(160, 80, 200),             // purple
+        Color::rgba(240, 130, 40),             // orange
+        Color::rgba(100, 200, 200),            // teal
+    }};
+}
+
+// Of the series at `place` in its plot.
+inline Color series_color(const std::optional<Color>& own, std::size_t place, const Theme& t)
+{
+    const auto palette = default_series_colors(t);
+    return own.value_or(palette[place % palette.size()]);
+}
+
 template <typename SeriesRange>
 void draw_series(DrawList& dl, const PlotMapping& map, const SeriesRange& series,
                  uint32_t data_revision = 0,
-                 std::span<SeriesDrawCache> caches = {})
+                 std::span<SeriesDrawCache> caches = {},
+                 const Theme& t = ui::default_theme())
 {
     const bool caching = caches.size() == series.size();
     size_t index = 0;
     for (auto& s : series) {
-        SeriesDrawCache* slot = caching ? &caches[index++] : nullptr;
+        SeriesDrawCache* slot = caching ? &caches[index] : nullptr;
+        const Color color = series_color(s.style().color, index++, t);
         if (s.size() < 2) continue;
 
         std::vector<Point> pts;
@@ -676,11 +700,10 @@ void draw_series(DrawList& dl, const PlotMapping& map, const SeriesRange& series
                 strip.push_back(p);
                 strip.push_back(Point{p.x, baseline_y});
             }
-            Color c = s.style().color;
-            dl.filled_polygon(std::move(strip), Color::rgba(c.r, c.g, c.b, 40));
+            dl.filled_polygon(std::move(strip), Color::rgba(color.r, color.g, color.b, 40));
         }
 
-        dl.polyline(std::move(pts), s.style().color, s.style().thickness);
+        dl.polyline(std::move(pts), color, s.style().thickness);
     }
 }
 
@@ -691,11 +714,14 @@ struct LegendEntry {
 
 // The series that have a name, in order.
 template <typename SeriesRange>
-std::vector<LegendEntry> legend_of(const SeriesRange& series)
+std::vector<LegendEntry> legend_of(const SeriesRange& series, const Theme& t)
 {
     std::vector<LegendEntry> out;
-    for (const auto& s : series)
-        if (!s.style().name.empty()) out.push_back({s.style().name, s.style().color});
+    std::size_t place = 0;
+    for (const auto& s : series) {
+        const Color color = series_color(s.style().color, place++, t);
+        if (!s.style().name.empty()) out.push_back({s.style().name, color});
+    }
     return out;
 }
 
@@ -748,9 +774,9 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
                                   const SeriesRange& series, double data_x, const Theme& t,
                                   const std::function<std::string(double)>& y_format = {})
 {
-
-
+    std::size_t place = 0;
     for (auto& s : series) {
+        const Color color = series_color(s.style().color, place++, t);
         if (s.size() == 0) continue;
 
         struct NearestState {
@@ -786,7 +812,7 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
         auto px = map.to_pixel(state.nearest_x, value);
         if (px.y < map.top() || px.y > map.bottom()) continue;
 
-        dl.circle(px, 3.f, s.style().color, 0.f);
+        dl.circle(px, 3.f, color, 0.f);
 
         auto label = y_format ? y_format(value) : fmt::format("{:.4g}", value);
         Width label_w{text_width(t.measurer, label, label_font_size)};
@@ -797,7 +823,7 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
         if (ty < map.top()) ty = px.y + DY{4.f};
 
         dl.filled_rect(Rect{Point{tx - DX{2.f}, ty - DY{2.f}}, Size{label_w + Width{4.f}, Height{16.f}}}, t.surface);
-        dl.text(std::move(label), Point{tx, ty}, label_font_size, s.style().color);
+        dl.text(std::move(label), Point{tx, ty}, label_font_size, color);
     }
 }
 
@@ -830,20 +856,6 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
         Y cy = map.top() + (map.bottom() - map.top()) / 2.f;
         dl.text(y_label, Point{lx, cy}, label_font_size, t.text, 90.f, TextAnchor::Center);
     }
-}
-
-inline std::array<Color, 8> default_series_colors(const Theme& t)
-{
-    return {{
-        t.accent,                              // cyan-ish
-        t.primary,                             // blue
-        Color::rgba(220, 80, 60),              // red
-        Color::rgba(80, 180, 80),              // green
-        Color::rgba(200, 160, 40),             // yellow
-        Color::rgba(160, 80, 200),             // purple
-        Color::rgba(240, 130, 40),             // orange
-        Color::rgba(100, 200, 200),            // teal
-    }};
 }
 
 } // namespace prism::plot

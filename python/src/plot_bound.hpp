@@ -266,7 +266,8 @@ void bind_series(nb::class_<H>& c) {
          }, nb::arg("xs"), nb::arg("ys") = nb::none(), nb::kw_only(),
              nb::arg("color") = nb::none(), nb::arg("thickness") = 2.f, nb::arg("fill") = false,
              "Atomically replace all series: replace_series(xs, ys) for one series, or "
-             "replace_series([(xs, ys, color, name), ...]) for several: color and name may be left out or None. "
+             "replace_series([(xs, ys, color, name), ...]) for several: color and name may be left out or None: a series "
+             "without a color takes the theme's for its place. "
              "Those with a name are in the legend.")
         .def("series_count", [](const H& h) { return h.template read<std::size_t>([](const PyPlot& p) { return p.series_count(); }); },
              "Dispatched read. Number of series.")
