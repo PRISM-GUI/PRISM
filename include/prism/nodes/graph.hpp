@@ -103,6 +103,8 @@ public:
     bool fit_requested() const { return fit_requested_; }
     // Shows every card (natural size, at its graph position) in a board of `board`'s size.
     void fit(std::span<const core::Rect> cards, core::Size board);
+    // Whether the view is still what the last fit made: nobody moved or zoomed it since.
+    bool shows_fit() const { return fitted_view_ == view(); }
     // The extent, at natural size, of what the last fit showed; {} before one.
     core::Size fitted_size() const { return fitted_size_; }
     // Asks the board to lay the nodes out in columns (tidy_layout) at its next layout, and to glide
@@ -145,6 +147,7 @@ private:
     std::map<EdgeId, std::unique_ptr<Edge>> edges_;
     core::Field<BoardView> view_{};
     core::Size fitted_size_{};
+    std::optional<BoardView> fitted_view_;
     bool fit_requested_ = false;
     bool tidy_requested_ = false;
     std::optional<float> zoom_requested_;

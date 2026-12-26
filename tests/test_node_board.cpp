@@ -1085,6 +1085,26 @@ TEST_CASE("a fit asked for shows every card inside the board") {
     }
 }
 
+TEST_CASE("a board that shows a fit shows it still at another size, unless one moved or zoomed it") {
+    Editor m;
+    m.graph.move(m.b, P(1500, 1000));
+    m.graph.request_fit();
+    WidgetTree tree{m};
+    tree.set_theme(classic_dark_theme());
+    std::uint64_t version = 0;
+    const auto zoom_at = [&](int width, int height) {
+        for (int pass = 0; pass < 4; ++pass) static_cast<void>(tree.build_snapshot(width, height, ++version));
+        return m.graph.view().zoom;
+    };
+    const float whole = zoom_at(800, 600);
+    CHECK(m.graph.shows_fit());
+    CHECK(zoom_at(800, 300) < whole);
+    CHECK(zoom_at(800, 600) == doctest::Approx(whole));
+    m.graph.pan_by(DX{5.f}, DY{0.f});
+    CHECK_FALSE(m.graph.shows_fit());
+    CHECK(zoom_at(800, 300) == doctest::Approx(whole));
+}
+
 TEST_CASE("a fit asked for before the board was ever laid out waits for its size") {
     Editor m;
     m.graph.move(m.b, P(1500, 1000));

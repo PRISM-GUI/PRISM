@@ -261,7 +261,7 @@ diagram.on_link_click = [&](nodes::LinkId id) {
 | `copy_from(diagram)` | becomes a copy of it, for another board |
 | `cards()`, `card(id)`, `position(id)` | what is there, and where a card is now |
 | `tidy(pinned_column)` | glides the cards to columns, callers left of callees; a card in `pinned_column` keeps that column, relative to the others; cards with no links go to a grid under the drawing |
-| `request_fit()` | shows every card at the board's next layout |
+| `request_fit()` | shows every card at the board's next layout, and again as the board's size changes until the user moves or zooms the view |
 | `fitted_size()`, `view()` | what the last fit showed, at natural size; the board's zoom and pan now |
 | `on_click`, `on_activate` | a click on a card's header; a double click, or Enter on the selected card |
 

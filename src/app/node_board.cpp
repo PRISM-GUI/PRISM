@@ -460,6 +460,7 @@ void view_as_asked(nodes::Graph& graph, NodeBoardParts& parts) {
     if (graph.zoom_requested()) graph.zoom_centred(board->extent);
     glide_on(graph, parts);
     const auto cards = cards_as_laid_out(parts);
+    if (graph.shows_fit() && parts.seen_board != board->extent) graph.request_fit();   // its room changed
     const bool same = same_sizes_as_last_pass(parts, board->extent, cards);
     if (!graph.fit_requested() && !graph.tidy_requested()) return;
     const bool stable = same || ++parts.fit_waits >= fit_waits_limit;

@@ -177,6 +177,7 @@ void Graph::fit(std::span<const core::Rect> cards, core::Size board) {
     fit_requested_ = false;
     fitted_size_ = extent_of(cards);
     set_view(fit_all(cards, board));
+    fitted_view_ = view();
 }
 
 void Graph::request_zoom(float zoom) {

@@ -196,7 +196,7 @@ keep as a member lives as long as your model does, and is not removable unless t
 | middle drag | pans, even over a card |
 | Ctrl+wheel | zooms about the pointer; a trackpad pinch arrives as this |
 | `graph.request_tidy()` | lays the nodes out in columns, gliding there |
-| `graph.request_fit()` | shows every card in the board's size, at its next layout |
+| `graph.request_fit()` | shows every card in the board's size, at its next layout, and again as that size changes until the user moves or zooms the view |
 
 `request_fit` is what a Fit button calls; a zoom readout is a `Derived` over `graph.view()`:
 
