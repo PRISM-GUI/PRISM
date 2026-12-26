@@ -642,8 +642,9 @@ line and a press anywhere on the line does it: a Markdown page's `<details>` is 
 ### The function one reads
 
 In a long function its first line soon scrolls away. `set_kept_heads(4)` keeps it at the top, with that of its class and of the
-loop one is in: of the open sections the first shown line is in, up to four, the outermost first, and never over more than a
-third of the view. A press on one goes to it; its line number, breakpoint and triangle work there too.
+loop one is in, and of the namespaces around them: of the open sections the first shown line is in, up to four, the outermost first, and never over more than a
+third of the view. Where a brace stands alone on its line, the line kept
+is the one that names what it opens; of a declaration over several lines, the first. A press on one goes to it; its line number, breakpoint and triangle work there too.
 
 ```cpp
 doc.set_kept_heads(4);

@@ -1167,8 +1167,10 @@ void Document::set_kept_heads(std::size_t most) {
 std::vector<std::size_t> Document::heads_over(std::size_t block) const {
     std::vector<std::size_t> heads;
     for (const Section& s : sections_) {
-        if (s.head >= block) break;
-        if (!s.closed && block <= s.head + s.count) heads.push_back(s.head);
+        if (s.head >= block + furthest_name) break;   // even its name would be under `block`
+        if (s.closed || block > s.head + s.count) continue;
+        const auto name = sections_by_indent_ ? named_by(*this, s.head) : std::optional{s.head};
+        if (name && *name < block && (heads.empty() || *name > heads.back())) heads.push_back(*name);
     }
     return heads;
 }

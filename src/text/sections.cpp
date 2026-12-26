@@ -113,6 +113,63 @@ std::vector<Section> sections_by_indent(const Document& doc) {
     return std::move(finder).found();
 }
 
+namespace {
+std::string_view trimmed(std::string_view line) {
+    const std::size_t from = line.find_first_not_of(" \t\r");
+    if (from == std::string_view::npos) return {};
+    return line.substr(from, line.find_last_not_of(" \t\r") + 1 - from);
+}
+
+bool is_lone_brace(std::string_view code) { return code.starts_with('{') && ends_with_brace(code); }
+
+bool is_access(std::string_view code) {
+    constexpr std::string_view words[] = {"public", "private", "protected", "signals", "Q_SIGNALS"};
+    return code.ends_with(':') && std::ranges::any_of(words, [&](std::string_view word) { return code.starts_with(word); });
+}
+
+// What a brace on the next line can belong to: not the end of another statement, a comment or a directive.
+bool may_name(std::string_view line) {
+    const std::string_view code = trimmed(line.substr(0, line.find("//")));
+    return !code.empty() && !std::string_view{";{},"}.contains(code.back()) && !std::string_view{"#/*"}.contains(code.front());
+}
+
+int unopened(std::string_view code) {
+    return static_cast<int>(std::ranges::count(code, ')')) - static_cast<int>(std::ranges::count(code, '('));
+}
+
+std::optional<std::size_t> line_above(const Document& doc, std::size_t line) {
+    while (line-- > 0)
+        if (indent_of(doc[line].text)) return line;
+    return std::nullopt;
+}
+
+// `line` goes on with what a line above began: it closes parentheses opened there, or is further in than the brace after it.
+bool goes_on(std::string_view text, int unopened, std::optional<std::size_t> brace_indent) {
+    if (unopened > 0) return true;
+    const std::string_view code = trimmed(text);
+    return brace_indent && (indent_of(text).value_or(0) > *brace_indent || code.starts_with(',') || (code.starts_with(':') && !code.starts_with("::")));
+}
+} // namespace
+
+std::optional<std::size_t> named_by(const Document& doc, std::size_t head) {
+    const std::string_view text = doc[head].text;
+    if (is_access(trimmed(text))) return std::nullopt;
+    std::optional<std::size_t> brace_indent, line = head;
+    if (is_lone_brace(trimmed(text))) {
+        brace_indent = indent_of(text);
+        line = line_above(doc, head);
+        if (!line || !may_name(trimmed(doc[*line].text))) return std::nullopt;
+    }
+    const auto nearest = line;
+    int open = unopened(doc[*line].text);
+    while (goes_on(doc[*line].text, open, brace_indent)) {
+        line = line_above(doc, *line);
+        if (!line || head - *line > furthest_name) return nearest;
+        open += unopened(doc[*line].text);
+    }
+    return line;
+}
+
 bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after) {
     return before.size() == 1 && after.size() == 1 && shape_of(before[0].text) == shape_of(after[0].text);
 }

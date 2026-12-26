@@ -848,6 +848,69 @@ TEST_CASE("the first lines of the sections one reads stay at the top") {
     CHECK(kept_at(21.f) == Heads{});
 }
 
+TEST_CASE("the line kept is the one that names the section, wherever its brace is") {
+    const auto heads = [](std::string_view text, std::string_view line) {
+        Document doc{std::string{text}};
+        doc.set_sections_by_indent(true);
+        std::size_t block = 0;
+        while (doc[block].text.find(line) == std::string::npos) ++block;
+        std::string said;
+        for (const std::size_t head : doc.heads_over(block)) said += doc[head].text + "\n";
+        return said;
+    };
+    constexpr std::string_view cpp = R"(// about
+namespace app::core // here
+{
+namespace
+{
+
+template <typename T>
+class Shape final : public Base,
+                    public Other
+{
+public:
+    Shape(int a,
+          int b)
+        : a_(a)
+        , b_(b)
+    {
+        for (int i = 0; i < a; ++i)
+        {
+            first();
+        }
+        first_of_all();   // it names no block
+        {
+            second();
+        }
+    }
+    static int count(int a,
+                     int b) {
+        return third();
+    }
+    int table[2][1] = {
+        { 1 },
+        {
+            4
+        }
+    };
+};
+}
+}
+)";
+    const std::string outer = "namespace app::core // here\nnamespace\nclass Shape final : public Base,\n";
+    CHECK(heads(cpp, "first()") == outer + "    Shape(int a,\n        for (int i = 0; i < a; ++i)\n");
+    CHECK(heads(cpp, "second()") == outer + "    Shape(int a,\n");
+    CHECK(heads(cpp, ", b_(b)") == outer + "    Shape(int a,\n");
+    CHECK(heads(cpp, "third()") == outer + "    static int count(int a,\n");
+    CHECK(heads(cpp, "   4") == outer + "    int table[2][1] = {\n");
+    CHECK(heads(cpp, "class Shape") == "namespace app::core // here\nnamespace\n");
+
+    constexpr std::string_view python = "class A:\n    def f(\n        self,\n        a,\n    ):\n        if a:\n            body\n";
+    CHECK(heads(python, "body") == "class A:\n    def f(\n        if a:\n");
+    CHECK(heads("a)\n{\n    b\n}\n", "b") == "a)\n");   // what it closes is nowhere
+    CHECK(heads("{\n    b\n}\n", "b") == "");
+}
+
 TEST_CASE("a line brought into sight is not left under the kept ones, and a point on one of these is on its line") {
     Document doc{"def f():\n    a\n    if a:\n" + [] { std::string s; for (int i = 0; i < 60; ++i) s += "        x\n"; return s; }()};
     View view{doc, {.family = render::FontRole::Mono, .padding = 0}};

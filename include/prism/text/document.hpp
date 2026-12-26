@@ -704,7 +704,8 @@ public:
     // files over 100 000 lines.
     void set_sections_by_indent(bool on);
     // Of the open sections the first shown line is in, the first lines of up to `most` stay at the top, the outermost first,
-    // over the text that scrolls under them: which function one reads. 0: none do.
+    // over the text that scrolls under them: which function one reads. 0: none do. Of a section by indent, the line that names
+    // it: over a brace alone on its line, and the first of a declaration written over several.
     void set_kept_heads(std::size_t most);
     [[nodiscard]] std::size_t kept_heads() const { return kept_heads_; }
     [[nodiscard]] std::vector<std::size_t> heads_over(std::size_t block) const;   // of the open sections it is in, outermost first
