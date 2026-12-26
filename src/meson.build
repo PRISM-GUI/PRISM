@@ -136,6 +136,7 @@ prism_lib_sources = [
   'widgets/plot_render.cpp',
   'widgets/chooser.cpp',
   'widgets/image_view.cpp',
+  'widgets/page_text.cpp',
   'widgets/page_view.cpp',
   'widgets/plot_dates.cpp',
   'widgets/plot_powers.cpp',

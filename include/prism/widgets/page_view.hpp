@@ -3,6 +3,7 @@
 #include <prism/core/field.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/widget_node.hpp>
+#include <prism/widgets/page_text.hpp>
 
 #include <map>
 #include <memory>
@@ -48,6 +49,11 @@ struct PageView {
     void show(std::vector<core::Size> pages);
     // `scale`: the one it was asked for.
     void set_picture(std::size_t page, Picture picture, float scale);
+    // The text of a page: a drag over it selects, two clicks take a word, three a line; Ctrl+C copies. Without it a drag moves the
+    // pages, as it does beside the text. Give it with the picture: it is forgotten with it.
+    void set_text(std::size_t page, std::vector<PageLetter> letters);
+    std::string selected_text() const;
+    void clear_selection();
     // Places lit on a page, in its units; none takes them away.
     void set_marks(std::size_t page, std::vector<core::Rect> marks);
     void clear_marks();
@@ -60,7 +66,7 @@ struct PageView {
     float scale_in(core::Rect bounds) const;
     core::Rect placed(std::size_t page, core::Rect bounds) const;
 
-    auto watched_fields() { return std::tie(zoom, place_, drawn_); }
+    auto watched_fields() { return std::tie(zoom, place_, drawn_, selected_); }
     void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode& node);
     void handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& node, core::Rect bounds);
 
@@ -80,7 +86,17 @@ private:
     struct Drag {
         core::Point from{};
         Place place{};
-        bool bar = false, moved = false;
+        bool bar = false, text = false, moved = false;
+    };
+    // A place in the text of a page.
+    struct TextPlace {
+        std::size_t page = 0, letter = 0;
+        auto operator<=>(const TextPlace&) const = default;
+    };
+    // From where it began, which may be after its end.
+    struct Selection {
+        TextPlace from{}, to{};
+        bool operator==(const Selection&) const = default;
     };
 
     float height() const { return tops_.empty() ? 0.f : tops_.back(); }
@@ -89,16 +105,25 @@ private:
     void zoom_at(core::Point at, float scale, core::Rect bounds);
     void ask(core::Rect bounds, std::size_t first, std::size_t last);
     std::optional<Click> under(core::Point at, core::Rect bounds) const;
+    Click nearest(core::Point at, core::Rect bounds) const;   // on the page there, else on the nearest
+    bool is_on_text(core::Point at, core::Rect bounds) const;
+    void select_at(core::Point at, std::uint8_t clicks, core::Rect bounds);
+    void select_to(core::Point at, core::Rect bounds);
+    void draw_places(render::DrawList& dl, core::Rect page, float scale, const std::vector<core::Rect>& places, core::Color color) const;
+    bool is_selected(std::size_t page) const;
+    std::pair<std::size_t, std::size_t> selected_in(std::size_t page, std::size_t letters) const;
     core::Rect bar(core::Rect bounds) const;
 
     std::vector<core::Size> pages_{};
     std::vector<float> tops_{};   // of each page, then the end of all
     float widest_ = 0.f;
     std::map<std::size_t, Drawn> pictures_{};
+    std::map<std::size_t, PageText> texts_{};
     std::map<std::size_t, std::vector<core::Rect>> marks_{};
     std::vector<Wanted> asked_{};
     core::Rect seen_in_{};   // where it was drawn last
     core::Field<Place> place_{};
+    core::Field<Selection> selected_{};
     core::Field<std::uint64_t> drawn_{0};   // counts the pictures, sizes and marks that came
     std::optional<Drag> drag_{};
 };

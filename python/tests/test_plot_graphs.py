@@ -607,6 +607,15 @@ def test_the_pages_in_sight_are_asked_for_and_the_others_not():
     del kept
 
 
+def test_the_text_of_a_page_is_given_and_nothing_selected_at_first():
+    book = Book()
+    with prism.headless(book, timeout=20):
+        book.pages.show([(100, 100)])
+        book.pages.set_text(0, [(10.0 * n, 10, 10, 10, letter) for n, letter in enumerate("Hello")])
+        book.pages.clear_selection()
+        assert book.pages.selection == ""
+
+
 def test_a_page_that_makes_no_sense_is_refused():
     book = Book()
     with pytest.raises(ValueError, match="show"):

@@ -1,6 +1,8 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/ui/clipboard.hpp>
+#include <prism/ui/context.hpp>
 #include <prism/widgets/page_view.hpp>
 
 using namespace prism;
@@ -54,6 +56,95 @@ TEST_CASE("the pages take the width there is, one under another, and those in si
     rig.draw();
     CHECK(rig.pages() == Pages{9, 10, 8});
     CHECK(rig.view.current.get() == 9);
+}
+
+namespace {
+struct Copied final : ui::Clipboard {
+    mutable std::string text;
+    void set_text(std::string utf8) const override { text = std::move(utf8); }
+};
+
+// Letters of 10 x 10 units, from (10, 10); a line ends with '\n'.
+std::vector<widgets::PageLetter> typed(std::string_view text) {
+    std::vector<widgets::PageLetter> letters;
+    float x = 10, y = 10;
+    for (char letter : text) {
+        if (letter == '\n') {
+            letters.back().text += letter;
+            x = 10, y += 20;
+            continue;
+        }
+        letters.push_back({{Point{X{x}, Y{y}}, Size{Width{10}, Height{10}}}, std::string(1, letter)});
+        x += 10;
+    }
+    return letters;
+}
+
+struct Text : Rig {
+    ui::Theme theme;
+    Copied copied;
+    Text() : Rig(3) {
+        theme.clipboard = &copied;
+        node.theme = &theme;
+        view.set_text(0, typed("one two\nthree"));
+        view.set_text(1, typed("four"));
+    }
+    // Where a place of a page is, in the view.
+    Point at(std::size_t page, float x, float y) const {
+        const float scale = view.scale_in(room);
+        return view.placed(page, room).origin + Offset{DX{x * scale}, DY{y * scale}};
+    }
+    void press(Point at, std::uint8_t clicks = 1) { send(MouseButton{at, buttons::left, true, 0, clicks}); }
+    void release(Point at) { send(MouseButton{at, buttons::left, false}); }
+    void drag(Point from, Point to) {
+        press(from);
+        send(MouseMove{to});
+        release(to);
+    }
+};
+}
+
+TEST_CASE("a drag over the text selects it, over lines and pages, and Ctrl+C copies it") {
+    Text rig;
+    const float top = rig.top(0);
+    rig.drag(rig.at(0, 51, 15), rig.at(0, 29, 35));
+    CHECK(rig.view.selected_text() == "two\nth");
+    CHECK(rig.top(0) == doctest::Approx(top));   // the pages did not move
+    rig.send(KeyPress{'c', mods::ctrl});
+    CHECK(rig.copied.text == "two\nth");
+    rig.drag(rig.at(1, 29, 15), rig.at(0, 41, 35));   // backwards
+    CHECK(rig.view.selected_text() == "ee\nfo");
+    rig.draw();
+    rig.press(rig.at(0, 50, 100));   // beside the text
+    CHECK(rig.view.selected_text().empty());
+}
+
+TEST_CASE("two clicks select a word, three a line, and a drag beside the text moves the pages") {
+    Text rig;
+    rig.press(rig.at(0, 15, 15), 2);
+    CHECK(rig.view.selected_text() == "one");
+    rig.press(rig.at(0, 15, 15), 3);
+    CHECK(rig.view.selected_text() == "one two\n");
+    rig.release(rig.at(0, 15, 15));
+    const float top = rig.top(0);
+    rig.drag(rig.at(0, 50, 100), rig.at(0, 50, 80));
+    CHECK(rig.top(0) < top);
+}
+
+TEST_CASE("the pointer says where text can be selected") {
+    Text rig;
+    rig.send(MouseMove{rig.at(0, 15, 15)});
+    CHECK(rig.node.visual_state.cursor == ui::CursorShape::Text);
+    rig.send(MouseMove{rig.at(0, 50, 100)});
+    CHECK(rig.node.visual_state.cursor == ui::CursorShape::Default);
+}
+
+TEST_CASE("the selected letters of a line are lit as one") {
+    const widgets::PageText text{typed("one two\nthree")};
+    REQUIRE(text.boxes(4, 9).size() == 2);
+    CHECK(text.boxes(4, 9)[0].extent.w.raw() == doctest::Approx(30));
+    CHECK(text.place_at(Point{X{500}, Y{12}}) == 7);   // past the end of a line, not on the next
+    CHECK(widgets::PageText{}.place_at(Point{}) == 0);
 }
 
 TEST_CASE("a picture is asked for once, again for another size, and forgotten far away") {

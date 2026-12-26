@@ -410,6 +410,7 @@ class Reader(prism.Model):
 | `show(sizes)` | The `(width, height)` of each page, in any unit. The place and the zoom are kept: for another document, call `go_to(0)` too. |
 | `on_wanted(cb)` | `cb(pages, scale)`: the pages that lack a picture for how large they are drawn. Each call takes the place of the one before. |
 | `set_picture(page, rgba, width, height, scale)` | What a page looks like, from any thread. `scale` is the one that was asked for. |
+| `set_text(page, letters)`, `selection`, `clear_selection()` | `(x, y, width, height, text)` for each letter of a page: the user can then select and copy its text. Give it with the picture. |
 | `go_to(page, y=0)`, `page`, `on_page(cb)` | The page that is read. |
 | `on_click(cb)` | `cb(page, x, y, ctrl)`, in the page's units. |
 | `set_marks(page, boxes)`, `clear_marks()` | Lights places of a page: what was looked for. |

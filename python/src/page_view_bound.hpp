@@ -13,6 +13,7 @@ struct SlotPageView : SlotBase {
 struct BoundPageView {
     using View = prism::widgets::PageView;
     using Box = std::array<float, 4>;   // x, y, width, height
+    using Letter = std::tuple<float, float, float, float, std::string>;
 
     std::shared_ptr<void> owner;
     View* view = nullptr;
@@ -40,6 +41,18 @@ struct BoundPageView {
     }
     void clear_marks() const {
         list_op_dispatch(owner, [v = view] { v->clear_marks(); });
+    }
+    void set_text(std::size_t page, const std::vector<Letter>& letters) const {
+        std::vector<prism::widgets::PageLetter> placed;
+        placed.reserve(letters.size());
+        for (const auto& [x, y, w, h, text] : letters) placed.push_back({{Point{X{x}, Y{y}}, Size{Width{w}, Height{h}}}, text});
+        list_op_dispatch(owner, [v = view, page, placed] { v->set_text(page, placed); });
+    }
+    std::string selection() const {
+        return dispatch_sync_read<std::string>([v = view] { return v->selected_text(); });
+    }
+    void clear_selection() const {
+        list_op_dispatch(owner, [v = view] { v->clear_selection(); });
     }
     void go_to(std::size_t page, float y) const {
         list_op_dispatch(owner, [v = view, page, y] { v->go_to(page, y); });
@@ -95,6 +108,12 @@ inline void bind_page_view(nb::module_& m) {
         .def("set_picture", &BoundPageView::set_picture, nb::arg("page"), nb::arg("rgba"), nb::arg("width"), nb::arg("height"), nb::arg("scale"),
              "What a page looks like: four bytes a pixel, row by row. Any number of pixels: twice as many as `scale` asks for are sharp "
              "on a dense screen. `scale`: the one on_wanted told. Any thread.")
+        .def("set_text", &BoundPageView::set_text, nb::arg("page"), nb::arg("letters"),
+             "The text of a page, so that it can be selected and copied (Ctrl+C): (x, y, width, height, text) for each letter in the "
+             "order one reads them, in the page's units; the text of a line's last one ends with \"\\n\". Give it with the picture: it "
+             "is forgotten with it. Any thread.")
+        .def_prop_ro("selection", &BoundPageView::selection, "The selected text.")
+        .def("clear_selection", &BoundPageView::clear_selection, "Selects nothing. Any thread.")
         .def("on_click", [](nb::object self, nb::callable cb) {
                 return observe_pages(self, cb, [](View& view, WeakCallback call) {
                     return view.clicked.connect([call](const View::Click& click) {
