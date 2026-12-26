@@ -6,6 +6,7 @@
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <cmath>
+#include <filesystem>
 #include <optional>
 
 using prism::render::FontRole;
@@ -37,19 +38,32 @@ TEST_CASE("ui role: proportional Noto Sans") {
     CHECK(m.width("abc", 28.f, FontRole::Ui) > m.width("abc", 14.f, FontRole::Ui));
 }
 
-TEST_CASE("bold is wider than regular, in both families; italic is measured too") {
+TEST_CASE("bold is wider than regular in the UI font, as wide in the mono one; italic is measured too") {
     TtfSession ttf;
     auto m = bundled();
     using prism::render::FontStyle;
     const char* word = "Bold headings stand out";
-    for (FontRole family : {FontRole::Ui, FontRole::Mono}) {
-        CAPTURE(static_cast<int>(family));
-        CHECK(m.width(word, 14.f, FontStyle{family, true}) > m.width(word, 14.f, family));
-        CHECK(m.width(word, 14.f, FontStyle{family, false, true}) > 0.f);
-    }
+    CHECK(m.width(word, 14.f, FontStyle{FontRole::Ui, true}) > m.width(word, 14.f, FontRole::Ui));
+    CHECK(m.width(word, 14.f, FontStyle{FontRole::Ui, false, true}) > 0.f);
+    CHECK(m.width(word, 14.f, FontStyle{FontRole::Mono, true}) == m.width(word, 14.f, FontRole::Mono));   // columns stay columns
     // A styled face resizes with the rest: 28 px is twice 14 px.
     CHECK(m.width(word, 28.f, FontStyle{FontRole::Ui, true})
           == doctest::Approx(2.f * m.width(word, 14.f, FontStyle{FontRole::Ui, true})).epsilon(0.02));
+}
+
+TEST_CASE("letters drawn slanted are as wide as upright ones: what sticks out does not push what follows") {
+    TtfSession ttf;
+    const auto folder = std::filesystem::temp_directory_path() / "prism-measured-alone";   // without the italic face beside it
+    std::filesystem::create_directories(folder);
+    const auto alone = folder / "Alone-Regular.ttf";
+    std::filesystem::copy_file(PRISM_TEST_MONO_FONT_PATH, alone, std::filesystem::copy_options::overwrite_existing);
+    prism::backends::SdlTextMeasurer m{PRISM_TEST_UI_FONT_PATH, alone.string()};
+    using prism::render::FontStyle;
+    for (const char* word : {"speeds", "s", "f(x)"}) {
+        CAPTURE(word);
+        CHECK(m.width(word, 14.f, FontStyle{FontRole::Mono, false, true}) == m.width(word, 14.f, FontRole::Mono));
+        CHECK(m.width(word, 14.f, FontStyle{FontRole::Mono, true, true}) == m.width(word, 14.f, FontStyle{FontRole::Mono, true}));
+    }
 }
 
 TEST_CASE("ui role falls back to the mono font for symbols Noto Sans lacks") {

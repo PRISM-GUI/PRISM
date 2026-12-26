@@ -263,8 +263,8 @@ Each step ends with something visible, tested, and shown in the gallery and the 
   matches, one undo step), the find bar in every editor (Ctrl+F, replace, fuzzy), undo and redo putting the caret at the change, an input method's
   composition shown at the caret.
 - Left, each noted as `simplify:` where the cut is:
-  - the mono font's bold and italic are still drawn by SDL_ttf (its faces are 2.4 MB each; the
-    UI font's real Bold, Italic and Bold Italic are bundled since 2026-11-17);
+  - the real Bold, Italic and Bold Italic of both fonts are bundled (the UI font's since 2026-11-17, the mono
+    font's since 2026-12-26); a font of the user's without them has them drawn by SDL_ttf, wider in bold;
   - a scrollbar for the sideways scroll (a swipe and the caret move it; nothing shows how far);
     an input method's composition drawn over the text
     after the caret rather than pushing it along; highlighting past a table's columns sized from all its rows (they

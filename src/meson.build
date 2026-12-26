@@ -597,12 +597,13 @@ if sdl_enabled
 # The script fonts and the emoji are found beside the UI font (SdlFontSet::script_font_files, picture_font_file).
 script_font_paths = [fonts_dir / 'NotoSansHebrew-Regular.ttf', fonts_dir / 'NotoSansArabic-Regular.ttf',
                      fonts_dir / 'NotoEmoji-Regular.ttf', fonts_dir / 'PrismEmoji-Color.ttf']   # by scripts/make_emoji_font.py
-# The UI font's real bold and italic faces, found beside it (SdlFontSet::styled). The mono font
-# has none bundled: its bold and italic are drawn by SDL_ttf (2.4 MB a face; code uses italic
-# only for comments, which run to the line's end, where a drawn slant's extra width shows nowhere).
+# The real bold and italic faces of both fonts, found beside them (SdlFontSet::styled). Those of the mono font are
+# JetBrains's own (0.27 MB each, where the Nerd Font's are 2.4): the icons come from the regular face.
 ui_style_paths = [fonts_dir / 'NotoSans-Bold.ttf', fonts_dir / 'NotoSans-Italic.ttf',
                   fonts_dir / 'NotoSans-BoldItalic.ttf']
-bundled_font_files = [ui_font_path, mono_font_path] + ui_style_paths + script_font_paths + [
+mono_style_paths = [fonts_dir / 'JetBrainsMono-Bold.ttf', fonts_dir / 'JetBrainsMono-Italic.ttf',
+                    fonts_dir / 'JetBrainsMono-BoldItalic.ttf']
+bundled_font_files = [ui_font_path, mono_font_path] + ui_style_paths + mono_style_paths + script_font_paths + [
                       fonts_dir / 'NotoSans-OFL.txt', fonts_dir / 'JetBrainsMono-OFL.txt',
                       fonts_dir / 'NotoSansScripts-OFL.txt', fonts_dir / 'NotoEmoji-OFL.txt',
                       fonts_dir / 'PrismEmoji-CC-BY.txt']
@@ -639,6 +640,9 @@ if host_machine.system() == 'emscripten'
                [ui_style_paths[0], 'web_ui_bold.ttf', text_ranges],
                [ui_style_paths[1], 'web_ui_italic.ttf', text_ranges],
                [ui_style_paths[2], 'web_ui_bold_italic.ttf', text_ranges],
+               [mono_style_paths[0], 'web_mono_bold.ttf', text_ranges],
+               [mono_style_paths[1], 'web_mono_italic.ttf', text_ranges],
+               [mono_style_paths[2], 'web_mono_bold_italic.ttf', text_ranges],
                [mono_font_path, 'web_mono_font.ttf', text_ranges + ',' + icon_ranges]]
     t = custom_target(f[1],
       input : f[0],

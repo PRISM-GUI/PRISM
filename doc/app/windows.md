@@ -149,7 +149,7 @@ app::model_app(backend, window, model);
 |---|---|---|
 | `renderer` | `Renderer::Sdl` | `Sdl` or `WebGpu`. A window that cannot get a WebGPU surface falls back to `Sdl`, with a warning. |
 | `font_path` | bundled Noto Sans | The UI font file. |
-| `mono_font_path` | bundled JetBrains Mono | The font for code and text areas. |
+| `mono_font_path` | bundled JetBrains Mono | The font for code and text areas. Its bold and italic are the files beside it (`X-Bold.ttf` beside `X-Regular.ttf`); without them they are drawn from it. |
 | `symbols_font_path` | bundled JetBrains Mono | What the two fonts above lack is drawn with this one: PRISM's icons are in it. |
 | (beside the UI font) | bundled | Hebrew and Arabic letters, and emoji in their own colours (Twemoji's drawings, Unicode 17). A character such as ⚠ is a letter in the text's colour, and a picture when U+FE0F follows it. An application's own `font_path` finds them when their files are in its folder. |
 | `target_fps` | `0` | 0 follows the display's refresh rate. A number caps the frames per second. |

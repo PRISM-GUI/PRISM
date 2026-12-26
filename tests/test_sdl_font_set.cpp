@@ -233,6 +233,22 @@ long ink(const prism::render::TextBitmap& b) {
 }
 }
 
+namespace {
+struct FontCopy {   // in a folder of its own: without the other faces beside it
+    std::string path;
+    explicit FontCopy(const char* font) {
+        const auto folder = std::filesystem::temp_directory_path() / "prism-font-alone";
+        std::filesystem::create_directories(folder);
+        path = (folder / "Alone-Regular.ttf").string();
+        std::filesystem::copy_file(font, path, std::filesystem::copy_options::overwrite_existing);
+    }
+    ~FontCopy() {
+        std::error_code ignored;
+        std::filesystem::remove(path, ignored);
+    }
+};
+}
+
 TEST_CASE("bold draws more ink than regular; italic draws different pixels; both resize") {
     TtfSession ttf;
     prism::backends::SdlFontSet fonts;
@@ -255,7 +271,7 @@ TEST_CASE("bold draws more ink than regular; italic draws different pixels; both
     }
 }
 
-TEST_CASE("the UI font's bold and italic are the real faces bundled beside it; mono's are drawn") {
+TEST_CASE("bold and italic are the real faces bundled beside both fonts; without one they are drawn") {
     TtfSession ttf;
     prism::backends::SdlFontSet fonts;
     REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
@@ -264,7 +280,12 @@ TEST_CASE("the UI font's bold and italic are the real faces bundled beside it; m
     CHECK(style_name(FontStyle{FontRole::Ui, true}) == "Bold");
     CHECK(style_name(FontStyle{FontRole::Ui, false, true}) == "Italic");
     CHECK(style_name(FontStyle{FontRole::Ui, true, true}) == "Bold Italic");
-    // No bold file beside the mono font: its regular face, drawn bold by SDL_ttf.
+    CHECK(style_name(FontStyle{FontRole::Mono, true}) == "Bold");
+    CHECK(style_name(FontStyle{FontRole::Mono, false, true}) == "Italic");
+    CHECK(style_name(FontStyle{FontRole::Mono, true, true}) == "Bold Italic");
+    CHECK(TTF_FontHasGlyph(fonts.get(FontStyle{FontRole::Mono, true}, 14.f), 0xE0A0));   // an icon, of the regular face
+    const FontCopy alone{PRISM_TEST_MONO_FONT_PATH};
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, alone.path.c_str(), 14.f));
     CHECK(style_name(FontStyle{FontRole::Mono, true}) == "Regular");
     CHECK((TTF_GetFontStyle(fonts.get(FontStyle{FontRole::Mono, true}, 14.f)) & TTF_STYLE_BOLD) != 0);
 }

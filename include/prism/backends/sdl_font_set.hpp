@@ -44,6 +44,10 @@ public:
     // the regular file drawn bold or slanted by SDL_ttf. It has its regular face's fallbacks.
     TTF_Font* get(render::FontStyle style, float px_size);
 
+    // The style whose widths are those of `style`: a face drawn slanted has the steps of the upright one, but SDL_ttf adds
+    // to a width what sticks out of its last letter, at the caret and before the next word.
+    render::FontStyle measured_as(render::FontStyle style);
+
     // `text` as the fonts know it, to measure or draw: its emoji under the code points of their pictures. The first text
     // with a Chinese, Japanese or Korean letter opens the system's fonts for them (cjk_fonts()), as further fallbacks.
     std::string ready(std::string_view text);
@@ -74,6 +78,7 @@ private:
     std::vector<TTF_Font*> scripts_;   // in extra_: Hebrew, Arabic, emoji, the symbols, then the system's
     TTF_Font* pictures_ = nullptr;     // in scripts_: the emoji
     std::array<TTF_Font*, 16> styled_{};   // in extra_: bold and italic faces, by FontStyle::key()
+    std::array<bool, 16> slanted_{};       // no real italic face was found for it
     std::string ui_path_, mono_path_, chosen_path_;
     float size_ = 0.f;
     bool cjk_ready_ = false;

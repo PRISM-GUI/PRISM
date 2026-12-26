@@ -116,6 +116,7 @@ void SdlFontSet::close() {
     extra_.clear();
     scripts_.clear();
     styled_.fill(nullptr);
+    slanted_.fill(false);
     cjk_ready_ = false;
 }
 
@@ -135,16 +136,24 @@ TTF_Font* SdlFontSet::get(render::FontStyle style, float px_size) {
 
 namespace {
 // The file of a styled face beside the regular one ("NotoSans-Regular.ttf" -> "NotoSans-Bold.ttf"),
-// if it is there.
+// if it is there. A Nerd Font's may be those of the font it was made from ("JetBrainsMono-Bold.ttf").
 std::optional<std::string> real_face(const std::string& regular, render::FontStyle style) {
     const auto at = regular.rfind("-Regular");
     if (at == std::string::npos) return std::nullopt;
     const char* name = style.bold && style.italic ? "-BoldItalic" : style.bold ? "-Bold" : "-Italic";
-    std::string path = regular.substr(0, at) + name + regular.substr(at + 8);
-    if (!std::filesystem::is_regular_file(path)) return std::nullopt;
-    return path;
+    const std::string family = regular.substr(0, at), end = regular.substr(at + 8);
+    if (std::string path = family + name + end; std::filesystem::is_regular_file(path)) return path;
+    constexpr std::string_view nerd = "NerdFont";
+    if (!family.ends_with(nerd)) return std::nullopt;
+    std::string path = family.substr(0, family.size() - nerd.size()) + name + end;
+    return std::filesystem::is_regular_file(path) ? std::optional{std::move(path)} : std::nullopt;
 }
 } // namespace
+
+render::FontStyle SdlFontSet::measured_as(render::FontStyle style) {
+    if (style.italic && styled(style) && slanted_[style.key()]) style.italic = false;
+    return style;
+}
 
 TTF_Font* SdlFontSet::styled(render::FontStyle style) {
     TTF_Font*& slot = styled_[style.key()];
@@ -155,10 +164,11 @@ TTF_Font* SdlFontSet::styled(render::FontStyle style) {
     const auto real = real_face(regular, style);
     TTF_Font* face = open_extra(real ? real->c_str() : regular.c_str(), size_);
     if (!face) return nullptr;
+    slanted_[style.key()] = !real && style.italic;
     if (!real)
         TTF_SetFontStyle(face, (style.bold ? TTF_STYLE_BOLD : 0) | (style.italic ? TTF_STYLE_ITALIC : 0));
     // The regular face's fallbacks, so symbols and other scripts still draw (in their regular face).
-    if (TTF_Font* other = mono && !chosen ? ui_copy_ : mono_) TTF_AddFallbackFont(face, other);
+    if (TTF_Font* other = mono && !chosen && !real ? ui_copy_ : mono_) TTF_AddFallbackFont(face, other);
     for (TTF_Font* script : scripts_) TTF_AddFallbackFont(face, script);
     return slot = face;
 }
