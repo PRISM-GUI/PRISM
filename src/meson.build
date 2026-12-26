@@ -76,6 +76,7 @@ prism_lib_sources = [
   'render/frame_canvas.cpp',
   'render/gif_frames.cpp',
   'render/moving_picture.cpp',
+  'render/picture_letters.cpp',
   'render/png_frames.cpp',
   'render/image_ops.cpp',
   'render/png_encode.cpp',
@@ -590,9 +591,9 @@ endif
 if sdl_enabled
 # OFL: the licence texts travel with the fonts. Own install tag, so wheels (tags runtime,
 # python-runtime) don't carry a second copy: the Python package ships its own (python/prism).
-# The script fonts are found beside the UI font (SdlFontSet::script_font_files).
+# The script fonts and the emoji are found beside the UI font (SdlFontSet::script_font_files, picture_font_file).
 script_font_paths = [fonts_dir / 'NotoSansHebrew-Regular.ttf', fonts_dir / 'NotoSansArabic-Regular.ttf',
-                     fonts_dir / 'NotoEmoji-Regular.ttf']   # by scripts/make_emoji_font.py
+                     fonts_dir / 'NotoEmoji-Regular.ttf', fonts_dir / 'PrismEmoji-Color.ttf']   # by scripts/make_emoji_font.py
 # The UI font's real bold and italic faces, found beside it (SdlFontSet::styled). The mono font
 # has none bundled: its bold and italic are drawn by SDL_ttf (2.4 MB a face; code uses italic
 # only for comments, which run to the line's end, where a drawn slant's extra width shows nowhere).
@@ -600,7 +601,8 @@ ui_style_paths = [fonts_dir / 'NotoSans-Bold.ttf', fonts_dir / 'NotoSans-Italic.
                   fonts_dir / 'NotoSans-BoldItalic.ttf']
 bundled_font_files = [ui_font_path, mono_font_path] + ui_style_paths + script_font_paths + [
                       fonts_dir / 'NotoSans-OFL.txt', fonts_dir / 'JetBrainsMono-OFL.txt',
-                      fonts_dir / 'NotoSansScripts-OFL.txt', fonts_dir / 'NotoEmoji-OFL.txt']
+                      fonts_dir / 'NotoSansScripts-OFL.txt', fonts_dir / 'NotoEmoji-OFL.txt',
+                      fonts_dir / 'PrismEmoji-CC-BY.txt']
 install_data(bundled_font_files, install_dir : fonts_install_dir, install_tag : 'fonts')
 
 prism_software_backend_dep = declare_dependency(
@@ -645,7 +647,7 @@ if host_machine.system() == 'emscripten'
     app_link_args += ['--preload-file', t.full_path() + '@' + f[0]]
   endforeach
   app_sources = web_fonts
-  foreach f : script_font_paths   # small already (Hebrew 26 KB, Arabic 229 KB, emoji 866 KB): not subset
+  foreach f : script_font_paths   # small already (Hebrew 26 KB, Arabic 229 KB, signs 58 KB) but the emoji (1.7 MB)
     app_link_args += ['--preload-file', f + '@' + f]
   endforeach
 endif

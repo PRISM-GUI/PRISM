@@ -1,6 +1,7 @@
 #include <prism/backends/sdl_font_set.hpp>
 #include <prism/backends/system_fonts.hpp>
 #include <prism/core/utf8.hpp>
+#include <prism/render/picture_letters.hpp>
 #include <prism/ui/text_bidi.hpp>
 
 #include <SDL3/SDL.h>
@@ -54,16 +55,18 @@ void SdlFontSet::open_script_fallbacks(const char* beside, float size) {
         auto path = (dir / name).string();
         if (std::filesystem::is_regular_file(path)) add_fallback(path.c_str(), size);
     }
+    if (auto path = (dir / picture_font_file).string(); std::filesystem::is_regular_file(path)) pictures_ = add_fallback(path.c_str(), size);
 }
 
-void SdlFontSet::add_fallback(const char* path, float size, int face) {
+TTF_Font* SdlFontSet::add_fallback(const char* path, float size, int face) {
     TTF_Font* f = open_extra(path, size, face);
-    if (!f) return;
+    if (!f) return nullptr;
     for (TTF_Font* primary : {ui_, mono_, chosen_})
         if (primary) TTF_AddFallbackFont(primary, f);
     for (TTF_Font* face_open : styled_)
         if (face_open) TTF_AddFallbackFont(face_open, f);
     scripts_.push_back(f);
+    return f;
 }
 
 namespace {
@@ -81,10 +84,13 @@ bool has_cjk(std::string_view text) {
 }
 } // namespace
 
-void SdlFontSet::make_ready_for(std::string_view text) {
-    if (cjk_ready_ || !(ui_ || mono_) || !has_cjk(text)) return;
-    cjk_ready_ = true;
-    for (const FontFace& font : cjk_fonts()) add_fallback(font.path.c_str(), size_, font.face);
+std::string SdlFontSet::ready(std::string_view text) {
+    if (!cjk_ready_ && (ui_ || mono_) && has_cjk(text)) {
+        cjk_ready_ = true;
+        for (const FontFace& font : cjk_fonts()) add_fallback(font.path.c_str(), size_, font.face);
+    }
+    if (!pictures_) return std::string{text};
+    return render::with_picture_codes(text, [](void* font, char32_t c) { return TTF_FontHasGlyph(static_cast<TTF_Font*>(font), c); }, pictures_);
 }
 
 TTF_Font* SdlFontSet::open_extra(const char* path, float size, int face) {
@@ -106,7 +112,7 @@ void SdlFontSet::close() {
         if (mono_) TTF_CloseFont(mono_);
         for (TTF_Font* f : extra_) TTF_CloseFont(f);
     }
-    ui_ = mono_ = ui_copy_ = chosen_ = nullptr;
+    ui_ = mono_ = ui_copy_ = chosen_ = pictures_ = nullptr;
     extra_.clear();
     scripts_.clear();
     styled_.fill(nullptr);
@@ -159,8 +165,8 @@ TTF_Font* SdlFontSet::styled(render::FontStyle style) {
 
 namespace {
 // One string in one direction, as SDL_ttf draws it.
-std::optional<render::TextBitmap> rasterize_run(TTF_Font* font, std::string_view text) {
-    SDL_Surface* raw = TTF_RenderText_Blended(font, text.data(), text.size(), SDL_Color{255, 255, 255, 255});
+std::optional<render::TextBitmap> rasterize_run(TTF_Font* font, std::string_view text, core::Color color) {
+    SDL_Surface* raw = TTF_RenderText_Blended(font, text.data(), text.size(), SDL_Color{color.r, color.g, color.b, 255});
     if (!raw) return std::nullopt;
     SDL_Surface* rgba = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(raw);
@@ -231,23 +237,24 @@ int SdlFontSet::baseline_shift(TTF_Font* primary, std::string_view run) const {
 // Mixed-direction text: each run shaped in its own direction, the runs in visual order (UAX #9),
 // as ui::caret_x_at() expects them, on one baseline.
 std::optional<render::TextBitmap> SdlFontSet::rasterize_bidi(TTF_Font* font, std::string_view text,
-                                                             const std::vector<ui::BidiRun>& runs) {
+                                                             const std::vector<ui::BidiRun>& runs, core::Color color) {
     std::vector<Piece> pieces;
     for (const auto& r : runs) {
         TTF_SetFontDirection(font, r.rtl ? TTF_DIRECTION_RTL : TTF_DIRECTION_LTR);
         auto run = text.substr(r.begin, r.end - r.begin);
-        pieces.push_back({rasterize_run(font, run).value_or(blank_run(font, run)), baseline_shift(font, run)});
+        pieces.push_back({rasterize_run(font, run, color).value_or(blank_run(font, run)), baseline_shift(font, run)});
     }
     TTF_SetFontDirection(font, TTF_DIRECTION_INVALID);   // back to HarfBuzz's guess
     return concat(pieces);
 }
 
-std::optional<render::TextBitmap> SdlFontSet::rasterize(std::string_view text, float px_size, render::FontStyle style) {
-    make_ready_for(text);
+std::optional<render::TextBitmap> SdlFontSet::rasterize(std::string_view text, float px_size, render::FontStyle style,
+                                                        core::Color color) {
+    const std::string letters = ready(text);
     TTF_Font* font = get(style, px_size);
-    if (!font || text.empty()) return std::nullopt;
-    auto runs = ui::bidi_runs(text);
-    return ui::is_plain_ltr(runs) ? rasterize_run(font, text) : rasterize_bidi(font, text, runs);
+    if (!font || letters.empty()) return std::nullopt;
+    auto runs = ui::bidi_runs(letters);
+    return ui::is_plain_ltr(runs) ? rasterize_run(font, letters, color) : rasterize_bidi(font, letters, runs, color);
 }
 
 } // namespace prism::backends

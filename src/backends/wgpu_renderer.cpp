@@ -1,6 +1,7 @@
 #include <prism/backends/wgpu_renderer.hpp>
 
 #include <prism/render/image_ops.hpp>
+#include <prism/render/picture_letters.hpp>
 #include <prism/render/tessellate.hpp>
 
 #ifndef __EMSCRIPTEN__
@@ -324,16 +325,17 @@ WgpuRenderer::Texture WgpuRenderer::upload(int width, int height, const std::uin
     return t;
 }
 
-// Rasterized at size x scale device pixels, like the SDL backend, keyed by role, size and text.
-const WgpuRenderer::Texture* WgpuRenderer::text_texture(const render::TextCmd& cmd, float scale) {
+// Rasterized at size x scale device pixels, like the SDL backend, keyed by role, size, colour and text.
+const WgpuRenderer::Texture* WgpuRenderer::text_texture(const render::TextCmd& cmd, core::Color color, float scale) {
     if (!rasterize_) return nullptr;
     float px_size = cmd.size * scale;
-    key_.assign(1 + sizeof px_size, '\0');
+    key_.assign(1 + sizeof px_size + sizeof color, '\0');
     key_[0] = static_cast<char>(cmd.font.key());
     std::memcpy(key_.data() + 1, &px_size, sizeof px_size);
+    std::memcpy(key_.data() + 1 + sizeof px_size, &color, sizeof color);
     key_ += cmd.text;
     if (auto* hit = text_cache_.find(key_)) return hit;
-    auto bitmap = rasterize_(cmd.text, px_size, cmd.font);
+    auto bitmap = rasterize_(cmd.text, px_size, cmd.font, color);
     if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0) return nullptr;
     return &text_cache_.insert(key_, upload(bitmap->width, bitmap->height, bitmap->rgba.data()));
 }
@@ -395,10 +397,11 @@ void WgpuRenderer::render(std::span<const Layer> layers, WGPUTextureView target,
         vertices.insert(vertices.end(), tess.vertices.begin(), tess.vertices.end());
         for (const auto& b : tess.batches) {
             if (auto* text = std::get_if<const render::TextCmd*>(&b.source)) {
-                const Texture* t = text_texture(**text, scale);
+                const auto [ink, tint] = render::text_ink((*text)->text, (*text)->color);
+                const Texture* t = text_texture(**text, ink, scale);
                 if (!t) continue;
                 auto first = static_cast<std::uint32_t>(vertices.size());
-                push_quad(vertices, render::text_quad(**text, t->width / scale, t->height / scale), (*text)->color);
+                push_quad(vertices, render::text_quad(**text, t->width / scale, t->height / scale), tint);
                 draws.push_back({li, b.clip, first, 6, t->group});
             } else if (auto* image = std::get_if<const render::ImageCmd*>(&b.source)) {
                 const Texture* t = image_texture(**image);

@@ -2,6 +2,7 @@
 #include <prism/backends/sdl_window.hpp>
 #include <prism/profile/profile.hpp>
 #include "sdl_webgpu.hpp"
+#include <prism/render/picture_letters.hpp>
 #include <prism/render/shape_mesh.hpp>
 #include "sdl_platform.hpp"
 
@@ -452,12 +453,12 @@ void SdlWindow::render_cmd(const TextCmd& cmd, SdlFontSet& fonts) {
     // stretches it back to exactly the glyph bitmap's native size, instead of upscaling a
     // low-res texture and blurring it.
     float target_px_size = cmd.size * device_scale_;
-    const CachedText* cached = text_texture(fonts, cmd.font, cmd.text, target_px_size);
+    const auto [ink, tint] = render::text_ink(cmd.text, cmd.color);
+    const CachedText* cached = text_texture(fonts, cmd.font, cmd.text, target_px_size, ink);
     if (!cached) return;
     SDL_Texture* texture = cached->texture;
-    // Rasterized in white: the colour is applied per draw, so one texture serves every colour.
-    SDL_SetTextureColorMod(texture, cmd.color.r, cmd.color.g, cmd.color.b);
-    SDL_SetTextureAlphaMod(texture, cmd.color.a);
+    SDL_SetTextureColorMod(texture, tint.r, tint.g, tint.b);
+    SDL_SetTextureAlphaMod(texture, tint.a);
     {
         float tw = static_cast<float>(cached->w) / device_scale_;
         float th = static_cast<float>(cached->h) / device_scale_;
@@ -485,19 +486,20 @@ void SdlWindow::render_cmd(const TextCmd& cmd, SdlFontSet& fonts) {
 }
 
 const SdlWindow::CachedText* SdlWindow::text_texture(SdlFontSet& fonts, FontStyle font,
-                                                     const std::string& text, float px_size) {
+                                                     const std::string& text, float px_size, core::Color color) {
     // Keyed by style, not TTF_Font: valid because a window's fonts never change while it lives.
     // Reused buffer: building the key must not allocate on every text draw of every frame.
     std::string& key = text_key_;
-    key.assign(1 + sizeof px_size, '\0');
+    key.assign(1 + sizeof px_size + sizeof color, '\0');
     key[0] = static_cast<char>(font.key());
     std::memcpy(key.data() + 1, &px_size, sizeof px_size);
+    std::memcpy(key.data() + 1 + sizeof px_size, &color, sizeof color);
     key += text;
     if (auto* hit = text_cache_.find(key)) return hit;
 
     // Through the font set, as the WebGPU renderer does: one place shapes text (bidi runs, the
     // script fallbacks' baselines), so both renderers draw the same pixels.
-    auto bitmap = fonts.rasterize(text, px_size, font);
+    auto bitmap = fonts.rasterize(text, px_size, font, color);
     if (!bitmap) return nullptr;
     SDL_Surface* surface = SDL_CreateSurfaceFrom(bitmap->width, bitmap->height, SDL_PIXELFORMAT_RGBA32,
                                                  bitmap->rgba.data(), bitmap->width * 4);

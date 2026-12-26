@@ -93,7 +93,7 @@ public:
 private:
     Texture upload(int width, int height, const std::uint8_t* rgba);
     void write_rows(const Texture& t, const std::uint8_t* rgba, int first, int last);
-    const Texture* text_texture(const render::TextCmd& cmd, float scale);
+    const Texture* text_texture(const render::TextCmd& cmd, core::Color color, float scale);
     const Texture* image_texture(const render::ImageCmd& cmd);
 
     const WgpuContext& ctx_;

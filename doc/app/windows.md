@@ -151,6 +151,7 @@ app::model_app(backend, window, model);
 | `font_path` | bundled Noto Sans | The UI font file. |
 | `mono_font_path` | bundled JetBrains Mono | The font for code and text areas. |
 | `symbols_font_path` | bundled JetBrains Mono | What the two fonts above lack is drawn with this one: PRISM's icons are in it. |
+| (beside the UI font) | bundled | Hebrew and Arabic letters, and emoji in their own colours (Twemoji's drawings, Unicode 17). A character such as ⚠ is a letter in the text's colour, and a picture when U+FE0F follows it. An application's own `font_path` finds them when their files are in its folder. |
 | `target_fps` | `0` | 0 follows the display's refresh rate. A number caps the frames per second. |
 | `frame_pacing` | `true` | Present on frame boundaries, not after every batch of events. |
 

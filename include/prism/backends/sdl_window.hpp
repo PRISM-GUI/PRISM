@@ -145,7 +145,7 @@ private:
     };
     render::FrameCache<CachedImage> image_cache_;   // uploaded Images, keyed by Image::id()
     std::string text_key_;
-    const CachedText* text_texture(SdlFontSet& fonts, FontStyle font, const std::string& text, float px_size);
+    const CachedText* text_texture(SdlFontSet& fonts, FontStyle font, const std::string& text, float px_size, core::Color color);
 
     void create_sdl_window();
     void destroy_sdl_window();

@@ -124,7 +124,7 @@ struct Rig {
         int pw = static_cast<int>(w * scale), ph = static_cast<int>(h * scale);
         auto* f = &fonts;
         Frame out{pw, ph, backends::render_to_pixels(*ctx, *snap, pw, ph, scale, tree.theme().canvas_bg,
-                    [f](std::string_view text, float px, FontStyle font) { return f->rasterize(text, px, font); })};
+                    [f](std::string_view text, float px, FontStyle font, prism::core::Color color) { return f->rasterize(text, px, font, color); })};
         REQUIRE(out.rgba.size() == static_cast<size_t>(pw) * ph * 4);
         if (const char* dir = std::getenv("PRISM_PIXEL_DUMP"))
             if (SDL_Surface* s = SDL_CreateSurfaceFrom(pw, ph, SDL_PIXELFORMAT_RGBA32, out.rgba.data(), pw * 4)) {
@@ -326,6 +326,25 @@ TEST_CASE("a zoom of 2 draws what a screen twice as dense draws: text at its siz
     CHECK(a.rgba == b.rgba);
 }
 
+// Text is tinted by its colour as it is drawn, which would change the picture too.
+void check_emoji_keeps_its_colours(float scale, Via via = Via::Sdl) {
+    Rig rig{via};
+    const auto count = [](const Frame& f, int r, int g, int b) {
+        int n = 0;
+        for (int y = 0; y < f.h; ++y)
+            for (int x = 0; x < f.w; ++x) {
+                const auto* p = f.at(x, y);
+                n += std::abs(p[0] - r) + std::abs(p[1] - g) + std::abs(p[2] - b) < 40;
+            }
+        return n;
+    };
+    const Frame red = field_frame(rig, "one \U0001F534", scale), green = field_frame(rig, "one \U0001F7E2", scale);
+    CHECK((count(red, 221, 46, 68) > 40 * scale && count(red, 120, 177, 89) == 0));
+    CHECK((count(green, 120, 177, 89) > 40 * scale && count(green, 221, 46, 68) == 0));
+}
+
+TEST_CASE("an emoji is drawn in its own colours, at 1x") { check_emoji_keeps_its_colours(1.f); }
+TEST_CASE("an emoji is drawn in its own colours, at 2x (HiDPI)") { check_emoji_keeps_its_colours(2.f); }
 TEST_CASE("a selection covers exactly its word, at 1x") { check_selection_covers_its_word(1.f); }
 TEST_CASE("a selection covers exactly its word, at 2x (HiDPI)") { check_selection_covers_its_word(2.f); }
 TEST_CASE("a tree row's icon is clear of its label, at 1x") { check_icon_clear_of_label(1.f); }
@@ -427,6 +446,7 @@ TEST_CASE("a filtered table paints its matching rows only, at 2x") { check_filte
 #ifdef PRISM_TEST_WEBGPU
 // The same properties through the WebGPU renderer: text measured by SDL_ttf must land where the
 // GPU draws it, at 1x and 2x.
+TEST_CASE("webgpu: an emoji is drawn in its own colours, at 1x") { check_emoji_keeps_its_colours(1.f, Via::WebGpu); }
 TEST_CASE("webgpu: a selection covers exactly its word, at 1x") { check_selection_covers_its_word(1.f, Via::WebGpu); }
 TEST_CASE("webgpu: a selection covers exactly its word, at 2x (HiDPI)") { check_selection_covers_its_word(2.f, Via::WebGpu); }
 TEST_CASE("webgpu: a tree row's icon is clear of its label, at 1x") { check_icon_clear_of_label(1.f, Via::WebGpu); }

@@ -296,6 +296,53 @@ TEST_CASE("emoji draw from the bundled font, in every face, on the line of the t
     }
 }
 
+namespace {
+bool close(const std::uint8_t* p, int r, int g, int b) { return std::abs(p[0] - r) + std::abs(p[1] - g) + std::abs(p[2] - b) < 40; }
+
+long pixels_like(const prism::render::TextBitmap& t, int r, int g, int b) {
+    long n = 0;
+    for (std::size_t i = 0; i < t.rgba.size(); i += 4) n += t.rgba[i + 3] > 200 && close(&t.rgba[i], r, g, b);
+    return n;
+}
+} // namespace
+
+TEST_CASE("an emoji has its own colours, in any face and size, the text around it the one asked") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet fonts;
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    const std::string red = "\U0001F534", green = "\U0001F7E2";
+    const auto blue = prism::core::Color::rgba(30, 60, 200);
+    using prism::render::FontStyle;
+    for (const FontStyle style : {FontStyle{FontRole::Ui}, FontStyle{FontRole::Mono}, FontStyle{FontRole::Ui, true}, FontStyle{FontRole::Mono, false, true}})
+        for (const float size : {14.f, 28.f}) {
+            const auto a = fonts.rasterize("MM " + red, size, style, blue), b = fonts.rasterize("MM " + green, size, style, blue);
+            REQUIRE((a && b));
+            CHECK((pixels_like(*a, 221, 46, 68) > size * 4 && pixels_like(*a, 120, 177, 89) == 0));
+            CHECK((pixels_like(*b, 120, 177, 89) > size * 4 && pixels_like(*b, 221, 46, 68) == 0));
+            CHECK((pixels_like(*a, 30, 60, 200) > size && pixels_like(*a, 255, 255, 255) == 0));
+        }
+}
+
+TEST_CASE("several characters that make one emoji are one picture, as wide as one") {
+    TtfSession ttf;
+    prism::backends::SdlFontSet fonts;
+    REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
+    const auto width = [&](const std::string& text, FontRole role) {
+        const auto t = fonts.rasterize(text, 14.f, role);
+        return t ? t->width : 0;
+    };
+    const std::string joiner = "\u200D", picture = "\uFE0F";
+    for (const FontRole role : {FontRole::Ui, FontRole::Mono}) {
+        const int one = width("\U0001F468", role);
+        CHECK(one > 12);
+        for (const std::string& text : {"\U0001F468" + joiner + "\U0001F469" + joiner + "\U0001F467", std::string{"\U0001F1EB\U0001F1F7"}, std::string{"\U0001F44D\U0001F3FD"},
+                                        std::string{"\U0001F3F4\U000E0067\U000E0062\U000E0065\U000E006E\U000E0067\U000E007F"}, "1" + picture + "\u20E3", "\u2764" + picture + joiner + "\U0001F525", "\u26A0" + picture})
+            CHECK_MESSAGE(std::abs(width(text, role) - one) <= 1, text);
+        CHECK(width("\u26A0" + picture, role) != width("\u26A0", role));   // the sign alone stays a letter
+        CHECK(std::abs(width("\u2705\u274C\U0001F680", role) - 3 * one) <= 2);
+    }
+}
+
 TEST_CASE("the system's Chinese, Japanese and Korean fonts are found by name, best first, at most one a language") {
     const auto folder = std::filesystem::temp_directory_path() / "prism_cjk_fonts";
     std::filesystem::create_directories(folder / "deep");
@@ -330,7 +377,7 @@ TEST_CASE("a text with a zero byte, or cut in the middle of a letter, is drawn o
     REQUIRE(fonts.open(PRISM_TEST_UI_FONT_PATH, PRISM_TEST_MONO_FONT_PATH, 14.f));
     using namespace std::string_literals;
     for (const std::string& text : {"a\0\xe2\x80\x99"s, "\0"s, "\xe4\xb8"s, "\xff\xfe"s, hebrew + "\0 b"s, "\xe4\xb8\xad\0\xe6\x96\x87"s}) {
-        fonts.make_ready_for(text);
+        fonts.ready(text);
         fonts.rasterize(text, 14.f, FontRole::Ui);
     }
     CHECK(fonts.rasterize("ab", 14.f, FontRole::Ui));

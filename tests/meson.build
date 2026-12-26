@@ -152,6 +152,7 @@ headless_tests = {
   'file_watcher' : files('test_file_watcher.cpp')
                    + (host_machine.system() == 'linux' ? files('../src/io/file_watcher_tree.cpp') : []),
   'settings' : files('test_settings.cpp'),
+  'picture_letters' : files('test_picture_letters.cpp'),
   'text_segmentation' : files('test_text_segmentation.cpp'),
   'text_bidi' : files('test_text_bidi.cpp'),
   'combo_box' : files('test_combo_box.cpp'),
