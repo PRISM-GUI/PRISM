@@ -1490,7 +1490,7 @@ std::vector<prism::Rect> capture_in_app(std::function<void(prism::AppContext&)> 
 std::vector<prism::Rect> capture_in_tree(const prism::Theme& theme) {
     CheckboxRow model;
     auto fonts = prism::backends::headless_text_measurer();
-    prism::WidgetTree tree{model};
+    prism::WidgetTree tree{model, prism::app::Edges::page};
     tree.set_text_measurer(fonts.get());
     tree.set_theme(theme);
     const auto snap = tree.build_snapshot(420, 340, 1);

@@ -214,7 +214,7 @@ TEST_CASE("an app asked to close may refuse, until it agrees or closes itself") 
     Form model;
     auto impl = std::make_unique<DropBackend>();
     // Window 0: the whole app was asked to quit (Cmd+Q, a termination signal).
-    impl->events = {WindowClose{}, TextDrop{Point{X{20}, Y{10}}, "still here"}};
+    impl->events = {WindowClose{}, TextDrop{Point{X{20}, Y{20}}, "still here"}};
     Backend backend{std::move(impl)};
     auto& window = backend.create_window({});
     int asked = 0;
@@ -259,7 +259,7 @@ TEST_CASE("the app brings its main window to the front") {
 TEST_CASE("text dropped on a text field is typed into it") {
     Form model;
     auto impl = std::make_unique<DropBackend>();
-    impl->events = {TextDrop{Point{X{20}, Y{10}}, "dropped"}};
+    impl->events = {TextDrop{Point{X{20}, Y{20}}, "dropped"}};
     Backend backend{std::move(impl)};
     auto& window = backend.create_window({});
     model_app(backend, window, model);
@@ -270,8 +270,8 @@ TEST_CASE("text dropped between two words of a field goes there, whatever was se
     Form model;
     model.name.set({.value = "ab"});
     auto impl = std::make_unique<DropBackend>();
-    impl->events = {KeyPress{keys::tab, 0}, KeyPress{'a', mods::ctrl}, TextDrop{Point{X{1}, Y{10}}, "1"},
-                    TextDrop{Point{X{390}, Y{10}}, "2"}};
+    impl->events = {KeyPress{keys::tab, 0}, KeyPress{'a', mods::ctrl}, TextDrop{Point{X{14}, Y{20}}, "1"},
+                    TextDrop{Point{X{380}, Y{20}}, "2"}};
     Backend backend{std::move(impl)};
     auto& window = backend.create_window({});
     model_app(backend, window, model);

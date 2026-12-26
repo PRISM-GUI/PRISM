@@ -36,11 +36,11 @@ DrawList merged(const SceneSnapshot& snap) {
 template <typename Model>
 struct Shown {
     Model model;
-    WidgetTree tree{model};
+    WidgetTree tree;
     std::unique_ptr<SceneSnapshot> snap;
     uint64_t version = 1;
 
-    explicit Shown(const Theme& theme) {
+    explicit Shown(const Theme& theme, Edges edges = Edges::bare) : tree(model, edges) {
         tree.set_theme(theme);
         static_cast<void>(tree.build_snapshot(400, 300, version++));
         tree.clear_dirty();
@@ -138,6 +138,45 @@ TEST_CASE("a modern tab page keeps a margin from the window's edge; a classic on
 
     Shown<Pages> classic{classic_dark_theme()};
     CHECK(classic.rect_of(classic.tree.leaf_ids().back()).origin.x.raw() == doctest::Approx(0.f));
+}
+
+TEST_CASE("a window of controls keeps the theme's margin from its edges") {
+    const Theme modern = modern_dark_theme();
+    Shown<TwoButtons> app{modern, Edges::page};
+    const Rect first = app.rect_of(app.tree.leaf_ids().front());
+    CHECK(first.origin.x.raw() == doctest::Approx(modern.page_margin));
+    CHECK(first.origin.y.raw() == doctest::Approx(modern.page_margin));
+
+    Shown<TwoButtons> classic{classic_dark_theme(), Edges::page};
+    CHECK(classic.rect_of(classic.tree.leaf_ids().front()).origin.x.raw() == doctest::Approx(0.f));
+}
+
+struct Drawing {
+    void canvas(DrawList& dl, Rect r, const WidgetNode&) { dl.filled_rect(r, Color::rgba(1, 2, 3)); }
+};
+template <typename Place>
+struct Around {
+    Field<Label<>> note{{"above"}};
+    Field<Slider<>> level{{.value = 0.5}};
+    Field<bool> shown{true};
+    Drawing drawing;
+    void view(WidgetTree::ViewBuilder& vb) { Place{}(vb, *this); }
+};
+template <typename Place>
+float left_of_first(Place) {
+    Shown<Around<Place>> app{modern_dark_theme(), Edges::page};
+    return app.rect_of(app.tree.leaf_ids().front()).origin.x.raw();
+}
+
+TEST_CASE("what a window's margin is kept from: a drawing, a tool bar, a split reach the edges") {
+    const float margin = modern_dark_theme().page_margin;
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.widget(m.note); }) == doctest::Approx(margin));
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.hstack(m.note, m.level); }) == doctest::Approx(margin));
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.form([&] { vb.form_row("Level", m.level); }); }) == doctest::Approx(margin));
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.visible_if(m.shown, [&] { vb.widget(m.note); }); }) == doctest::Approx(margin));
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.vstack([&] { vb.widget(m.note); vb.canvas(m.drawing); }); }) == doctest::Approx(0.f));
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.toolbar([&] { vb.widget(m.note); }); vb.widget(m.level); }) < margin);
+    CHECK(left_of_first([](auto& vb, auto& m) { vb.hstack([&] { vb.widget(m.note); vb.handle(); vb.widget(m.level); }); }) == doctest::Approx(0.f));
 }
 
 struct Text {

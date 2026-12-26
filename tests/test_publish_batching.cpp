@@ -72,8 +72,8 @@ TEST_CASE("a burst of clicks is drawn once, with all of them applied") {
     auto impl = std::make_unique<BurstBackend>();
     auto* b = impl.get();
     for (int i = 0; i < 10; ++i) {
-        b->burst.push_back(MouseButton{Point{X{10}, Y{10}}, buttons::left, true});
-        b->burst.push_back(MouseButton{Point{X{10}, Y{10}}, buttons::left, false});
+        b->burst.push_back(MouseButton{Point{X{20}, Y{20}}, buttons::left, true});
+        b->burst.push_back(MouseButton{Point{X{20}, Y{20}}, buttons::left, false});
     }
     Backend backend{std::move(impl)};
     auto& window = backend.create_window({});

@@ -169,6 +169,7 @@ void ViewBuilder::section(Field<Expander>& state, std::function<void(ViewBuilder
         c.layout_kind = LayoutKind::Column;
         c.on_change = view_builder_detail::adapt_on_change(state);   // a flip: the next frame checks
         c.content_stale = [&state, built_open] { return *built_open != state.get().open; };
+        c.of_controls = true;
         c.build_content = [&state, built_open, build, &tree = tree_](Node& target) {
             *built_open = state.get().open;
             if (!state.get().open) return;
@@ -198,6 +199,7 @@ void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&,
     c.layout_kind = LayoutKind::Column;
     c.dependencies = view_builder_detail::list_changes(keys);
     c.content_stale = [now, built] { return *built != now(); };
+    c.of_controls = true;
     c.build_content = [&tree = tree_, now, built, build, owner = std::to_string(c.id)](Node& target) {
         *built = now();
         ViewBuilder vb{tree, target};

@@ -128,6 +128,7 @@ struct Node {
     // and again whenever content_stale() says so. Copied to WidgetNode.
     std::function<void(Node&)> build_content;
     std::function<bool()> content_stale;
+    bool of_controls = false;   // with build_content: what it builds are controls, as on a page (a section, vb.each)
     // LayoutKind::Layers: where the children after the first lie, in its coordinates. Copied too.
     std::function<std::vector<Rect>()> layer_places;
     LayersAt layers_at = LayersAt::places;   // LayoutKind::Layers: how those are read. Copied too.

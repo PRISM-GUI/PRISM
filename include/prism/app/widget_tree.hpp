@@ -43,6 +43,13 @@ using namespace prism::app::widget_detail;
 
 class ViewBuilder;
 
+// Where the content of a tree begins. `page`, a window's: controls and texts keep the theme's page margin from its edges.
+enum class Edges { bare, page };
+
+// Whether a window's content is only controls and texts: it then keeps the theme's page margin from the
+// window's edges. A dock, tabs, a bar, a table, a list, a drawing or a split goes to the edges.
+bool page_of_controls(const Node& root);
+
 // Names T through a dependent type, so a member template can use a type that is only
 // forward-declared at its definition. GCC defers the completeness check to instantiation
 // on its own; clang (and so Emscripten) checks non-dependent types at definition time.
@@ -60,9 +67,10 @@ public:
     friend class app::ViewBuilder;
 
     template <typename Model>
-    explicit WidgetTree(Model& model) {
+    explicit WidgetTree(Model& model, Edges edges = Edges::bare) {
         auto node_tree = build_node_tree(model);
         collect_drains(node_tree);
+        if (edges == Edges::page && page_of_controls(node_tree)) node_tree.frame = Framing{.look = FrameLook::Page};
         root_ = build_widget_node(node_tree);
         propagate_theme(root_);
         connect_dirty(node_tree, root_);

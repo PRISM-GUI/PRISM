@@ -27,6 +27,30 @@ namespace {
 constexpr Height whole{std::numeric_limits<float>::infinity()};   // for reveal(): all of it, or its top when it is taller than the page
 // A part brought into sight (PartHandle::reveal) may get its text or its picture just after.
 constexpr auto brings_for = std::chrono::milliseconds{300}, brings_every = std::chrono::milliseconds{30};
+
+bool is_of_page(const Node& n) {
+    if (n.menu_bar || (n.build_content && !n.of_controls)) return false;
+    if (n.frame && n.frame->look != FrameLook::Group && n.frame->look != FrameLook::Card) return false;
+    switch (n.layout_kind) {
+    case LayoutKind::Default:
+    case LayoutKind::Spacer: return true;
+    case LayoutKind::Row:
+    case LayoutKind::Column:
+    case LayoutKind::Scroll: return std::ranges::all_of(n.children, is_of_page);
+    case LayoutKind::Canvas: return n.canvas_min_height || n.canvas_text_height;   // as tall as it says, among controls
+    case LayoutKind::VirtualList:
+    case LayoutKind::Table:
+    case LayoutKind::Tabs:
+    case LayoutKind::Handle:
+    case LayoutKind::Layers:
+    case LayoutKind::Board: return false;
+    }
+    return false;
+}
+}
+
+bool page_of_controls(const Node& root) {
+    return !root.children.empty() && !root.frame && !root.build_content && std::ranges::all_of(root.children, is_of_page);
 }
 
 void WidgetTree::set_text_measurer(const TextMeasurer* m) {
@@ -784,6 +808,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         layout.source = &root_;
         layout.theme = &theme_;
         layout.spacing = widget_detail::stack_spacing(root_, &theme_);
+        layout.frame = root_.frame;   // the margin of a window of controls (page_of_controls)
         layout.form = root_.form;   // a lone top-level form hoisted into the root (finalize)
         // ViewBuilder::finalize() hoists a lone top-level Row/Column into
         // root_ itself (see its id-adoption comment), so this root layout

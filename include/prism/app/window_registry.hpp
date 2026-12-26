@@ -29,7 +29,7 @@ public:
         WindowId id = window.id();
         Entry e;
         e.window = &window;
-        e.tree = std::make_unique<WidgetTree>(model);
+        e.tree = std::make_unique<WidgetTree>(model, Edges::page);
         if (waker_) e.tree->bind_waker(waker_);
         e.tree->set_text_measurer(measurer_);
         e.tree->set_clipboard(clipboard_);
