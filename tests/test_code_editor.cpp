@@ -1842,3 +1842,182 @@ TEST_CASE("a press on a margin text tells the app its line; it moves no caret an
     ed.hover_tick(*ed.hover_wake());
     CHECK(ed.hover_text() == "commit 1");
 }
+
+TEST_CASE("going to the matching bracket, there and back, and from between two") {
+    Document doc{"f(a, [b,\n \")\" c]);\ng(\"x (y z\")"};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0, .highlighter = &language("cpp")}, .match_brackets = true}};
+    render::DrawList dl;
+    ed.view.draw(dl, window, theme);
+    ed.set_caret({0, 1});
+    doc.go_to_bracket();
+    CHECK(ed.caret() == Position{1, 7});
+    doc.go_to_bracket();
+    CHECK(ed.caret() == Position{0, 1});
+    ed.set_caret({1, 5});   // before c: the innermost one open, not the quoted one
+    doc.go_to_bracket();
+    CHECK(ed.caret() == Position{0, 5});
+    ed.set_caret({1, 5});
+    doc.go_to_bracket(true);
+    CHECK(ed.anchor() == Position{0, 5});
+    CHECK(ed.caret() == Position{1, 7});
+    ed.set_caret({2, 8});   // in a string: its own, though never closed
+    doc.go_to_bracket();
+    CHECK(ed.caret() == Position{2, 5});
+    ed.set_caret({2, 4});   // in a string with none before: the one around it
+    doc.go_to_bracket();
+    CHECK(ed.caret() == Position{2, 1});
+    ed.set_caret({0, 0});
+    doc.go_to_bracket();   // none is open
+    CHECK(ed.caret() == Position{0, 0});
+}
+
+namespace {
+// Where the thin lines are: the x of each, by the line of text it is on.
+std::vector<std::vector<int>> guides_of(View& view) {
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<std::vector<int>> found(10);
+    for (const auto& c : dl.commands)
+        if (const auto* r = std::get_if<render::FilledRect>(&c); r && r->rect.extent.w.raw() == 1.f && r->color == theme.divider)
+            found[static_cast<std::size_t>(r->rect.origin.y.raw() / 21.f)].push_back(static_cast<int>(r->rect.origin.x.raw()));
+    return found;
+}
+} // namespace
+
+TEST_CASE("a thin line at each step of the indentation, through empty lines too") {
+    Document doc{"class A:\n    def f():\n\n        return 1\n\n    x = 1\n\ny = 2\n\tz"};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    CHECK(guides_of(view)[3].empty());
+    doc.set_indent_guides(true);
+    const auto lines = guides_of(view);
+    CHECK(lines[0].empty());
+    CHECK(lines[1] == std::vector<int>{0});
+    CHECK(lines[2] == std::vector<int>{0});       // between 4 and 8
+    CHECK(lines[3] == std::vector<int>{0, 40});
+    CHECK(lines[4] == std::vector<int>{0});
+    CHECK(lines[5] == std::vector<int>{0});
+    CHECK(lines[6].empty());                      // before what is not indented
+    CHECK(lines[8] == std::vector<int>{0});       // a tab goes to the stop
+    doc.set_indent({.width = 2});
+    CHECK(guides_of(view)[3] == std::vector<int>{0, 20, 40, 60});
+}
+
+TEST_CASE("spaces show as dots, a tab as an arrow, a no-break space as a line of its own colour") {
+    Document doc{"a  b\tc\xC2\xA0" "d "};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const auto drawn = [&] {
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        int dots = 0, arrows = 0, unbreaking = 0;
+        for (const auto& c : dl.commands) {
+            if (const auto* r = std::get_if<render::FilledRect>(&c)) {
+                dots += r->rect.extent.w.raw() == 2.f && r->rect.extent.h.raw() == 2.f;
+                unbreaking += r->color == theme.error;
+            }
+            arrows += std::holds_alternative<render::Line>(c);
+        }
+        return std::vector<int>{dots, arrows, unbreaking};
+    };
+    CHECK(drawn() == std::vector<int>{0, 0, 0});
+    doc.set_spaces_shown(true);
+    CHECK(drawn() == std::vector<int>{3, 1, 1});
+    doc.set_spaces_shown(false);
+    CHECK(drawn() == std::vector<int>{0, 0, 0});
+}
+
+namespace {
+struct Suggesting {
+    Document doc;
+    Editor ed;
+    explicit Suggesting(std::string_view text) : doc{text}, ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}, .tab_inserts = true}} {}
+    render::DrawList draw() {
+        render::DrawList dl;
+        ed.show_suggestion(true);
+        ed.view.draw(dl, window, theme);
+        return dl;
+    }
+    void key(std::int32_t k, std::uint16_t m = 0) { ed.handle(input::KeyPress{k, m}, nullptr); draw(); }
+    void type(std::string text) { ed.handle(input::TextInput{std::move(text)}, nullptr); draw(); }
+    void suggest(std::string text) { doc.suggest(ed.caret(), std::move(text)); draw(); }
+    std::string text() const { return doc.text(); }
+};
+} // namespace
+
+TEST_CASE("a suggested text is drawn greyed at the caret, its other lines under it") {
+    Suggesting s{"if (a\nnext"};
+    s.ed.set_caret({0, 5});
+    s.suggest(" < b) {\n  a = b;\n}");
+    const auto dl = s.draw();
+    const auto* first = text_cmd(dl, " < b) {");
+    const auto* second = text_cmd(dl, "  a = b;");
+    const auto* next = text_cmd(dl, "next");
+    REQUIRE((first && second && next));
+    CHECK(first->color == theme.text_placeholder);
+    CHECK(first->origin.x.raw() == 50.f);
+    CHECK(second->origin.y.raw() == 21.f);
+    CHECK(next->origin.y.raw() == 63.f);
+    CHECK(s.ed.view.caret_rect({0, 5}).origin.x.raw() == 50.f);           // the caret before it
+    CHECK(s.ed.view.hit({core::X{5}, core::Y{30}}) == Position{0, 5});    // a click on its lines: the end of the caret's
+    CHECK(s.ed.view.hit({core::X{0}, core::Y{70}}) == Position{1, 0});
+    s.key(input::keys::escape);
+    CHECK(text_cmd(s.draw(), "next")->origin.y.raw() == 21.f);
+    CHECK(s.text() == "if (a\nnext");
+}
+
+TEST_CASE("Tab writes what is suggested in one step, Ctrl+Right a word of it") {
+    Suggesting s{"x = "};
+    s.ed.set_caret({0, 4});
+    s.suggest("max(a, b)\ny = x");
+    s.key(input::keys::right, input::mods::ctrl);
+    CHECK(s.text() == "x = max");
+    s.key(input::keys::right, input::mods::ctrl);
+    CHECK(s.text() == "x = max(");
+    s.key(input::keys::tab);
+    CHECK(s.text() == "x = max(a, b)\ny = x");
+    CHECK(s.ed.caret() == Position{1, 5});
+    CHECK_FALSE(s.doc.suggestion());
+    s.doc.undo();
+    CHECK(s.text() == "x = max(");
+    s.key(input::keys::tab);   // nothing suggested: it indents
+    CHECK(s.text().size() > 8);
+}
+
+TEST_CASE("typing the letters of a suggestion keeps the rest; anything else drops it") {
+    Suggesting s{"x = "};
+    s.ed.set_caret({0, 4});
+    s.suggest("max(a)");
+    s.type("m");
+    REQUIRE(s.doc.suggestion());
+    CHECK(s.doc.suggestion()->text == "ax(a)");
+    CHECK(text_cmd(s.draw(), "ax(a)"));
+    s.type("i");
+    CHECK_FALSE(s.doc.suggestion());
+    s.suggest("n(a)");
+    s.key(input::keys::left);
+    CHECK_FALSE(s.doc.suggestion());
+    s.key(input::keys::end);
+    s.suggest("n(a)");
+    s.key(input::keys::backspace);
+    CHECK_FALSE(s.doc.suggestion());
+    s.suggest("in(a)");
+    s.type("in(a)");
+    CHECK_FALSE(s.doc.suggestion());
+    CHECK(s.text() == "x = min(a)");
+}
+
+TEST_CASE("nothing is suggested while the list of completions is open, nor in the middle of a selection") {
+    Suggesting s{"alpha alp"};
+    s.doc.set_completer([](const Document&, Position) { return std::vector<Completion>{{.label = "alpha", .insert = "", .detail = ""}}; });
+    s.ed.set_caret({0, 9});
+    s.suggest("habet");
+    CHECK(s.ed.suggesting());
+    s.ed.complete(true);
+    s.draw();
+    CHECK_FALSE(s.ed.suggesting());
+    s.key(input::keys::tab);
+    CHECK(s.text() == "alpha alpha");
+    s.suggest("!");
+    s.ed.set_caret({0, 0}, true);
+    s.draw();
+    CHECK_FALSE(s.ed.suggesting());
+}

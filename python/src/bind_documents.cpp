@@ -40,6 +40,14 @@ void bind_plot(nb::module_& m) {
         .def("set_wrap", &BoundDocument::set_wrap, nb::arg("on"),
              "Whether long lines go on in the next row, in every view of this document. Until then a code "
              "editor and a log do not, a text view and a text editor do. Any thread: posted.")
+        .def_prop_ro("indent_guides", &BoundDocument::indent_guides, "Whether set_indent_guides() turned them on.")
+        .def_prop_ro("spaces_shown", &BoundDocument::spaces_shown, "Whether set_spaces_shown() turned them on.")
+        .def("set_indent_guides", &BoundDocument::set_indent_guides, nb::arg("on"),
+             "Whether every view of this document draws a thin line at each step of its indentation (not at first). "
+             "Any thread: posted.")
+        .def("set_spaces_shown", &BoundDocument::set_spaces_shown, nb::arg("on"),
+             "Whether every view of this document shows its spaces as dots and its tabs as arrows, and underlines the "
+             "no-break ones (not at first). Any thread: posted.")
         .def("set_close_pairs", &BoundDocument::set_close_pairs, nb::arg("on"),
              "Whether a code editor closes the brackets and quotes typed in this document (on at first). "
              "Any thread: posted.")
@@ -197,6 +205,15 @@ void bind_plot(nb::module_& m) {
                      "The lines wholly in sight in the editor last used: (the first, how many). Read as caret is.")
         .def("scroll_to_line", &BoundDocument::scroll_to_line, nb::arg("block"), nb::arg("place") = "middle",
              "Bring a line to the \"top\", \"middle\" or \"bottom\" of the editor last used; its caret stays. Any thread: posted.")
+        .def("suggest", &BoundDocument::suggest, nb::arg("block"), nb::arg("byte"), nb::arg("text"),
+             "Propose a text for what comes next at a position, one line or several. It is drawn greyed in the editor that has the "
+             "caret there: Tab writes it, Ctrl+Right (Option+Right) its next word. Typing its letters keeps the rest of it; any "
+             "other edit, a caret that goes elsewhere and Escape drop it. An empty text: none. Any thread: posted.")
+        .def_prop_ro("suggestion", &BoundDocument::suggestion,
+                     "What suggest() proposed and is still there: (block, byte, text), or None. A read.")
+        .def("go_to_bracket", &BoundDocument::go_to_bracket, nb::arg("select") = false,
+             "From the bracket at the caret of the editor last used to the one that goes with it, or to the one open around "
+             "the caret; select=True: select from one to the other, both too. Any thread: posted.")
         .def("complete", &BoundDocument::complete, nb::arg("asked") = false,
              "Open the completions at the caret, as a letter typed does; asked=True: as Ctrl+Space, even with no word there. "
              "Any thread: posted.")

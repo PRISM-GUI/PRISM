@@ -356,7 +356,7 @@ std::vector<View::Insertion> View::insertions(std::size_t i) const {
     for (const InlayHint& h : doc_.inlay_hints_on(i))
         if (h.at.byte <= doc_[i].text.size()) out.push_back({core::utf8::snap(doc_[i].text, h.at.byte), h.text, Style::hint});
     if (const auto* c = composed(i))
-        out.insert(std::ranges::lower_bound(out, c->at, {}, &Insertion::at), {c->at, c->text, Style::underline});
+        out.insert(std::ranges::lower_bound(out, c->at, {}, &Insertion::at), {c->at, c->text, c->suggested ? Style::suggested : Style::underline});
     return out;
 }
 
@@ -372,7 +372,7 @@ std::size_t View::document_byte(std::size_t i, std::size_t shown) const {
         if (shown <= in.at) break;
         shown -= std::min(shown - in.at, in.text.size());
     }
-    return shown;
+    return std::min(shown, doc_[i].text.size());   // past it: the other lines of a suggestion
 }
 
 BlockLayout View::layout_with(const Block& b, std::vector<Span> colors, const std::vector<Insertion>& inserted) const {
@@ -408,11 +408,37 @@ std::vector<Span> View::colours(std::size_t i, const Highlighter* language, High
 
 void View::compose() {
     composed_.reset();
-    if (!marks || marks->preedit.empty() || marks->caret.block >= doc_.size() || doc_.fold_at(marks->caret.block)) return;
+    if (!marks || (marks->preedit.empty() && marks->suggestion.empty())) return;
+    if (marks->caret.block >= doc_.size() || doc_.fold_at(marks->caret.block)) return;
     const std::size_t i = marks->caret.block;
     auto colors = colours(i, highlighter_, highlighter_ ? state_before(i) : 0);
-    composed_ = Composed{i, marks->caret.byte, doc_[i].version, marks->preedit, {}};
+    const bool suggested = marks->preedit.empty();
+    const std::string_view text = suggested ? marks->suggestion : marks->preedit;
+    const std::string_view first = suggested ? text.substr(0, text.find('\n')) : text;
+    composed_ = Composed{i, marks->caret.byte, doc_[i].version, std::string(first), suggested, {}};
     composed_->layout = layout_with(doc_[i], std::move(colors), insertions(i));
+    if (first.size() < text.size()) add_rows(composed_->layout, text.substr(first.size() + 1));
+}
+
+// Under the block's own rows, greyed: the other lines of a suggestion. No position of the document is on them.
+void View::add_rows(BlockLayout& l, std::string_view text) const {
+    auto with = std::make_shared<Block>(*l.shown);
+    for (const auto part : std::views::split(text, '\n')) {
+        const Block line{.text = std::string(std::string_view(part))};
+        const std::vector<Span> grey{{0, line.text.size(), Style::suggested}};
+        BlockLayout under = layout_block(line, grey, style_);
+        const std::size_t before = with->text.size() + 1;
+        with->text += "\n" + line.text;
+        for (Line& row : under.lines) {
+            row.y += l.height;
+            row.begin += before;
+            row.end += before;
+            for (Run& r : row.runs) { r.begin += before; r.end += before; }
+            l.lines.push_back(std::move(row));
+        }
+        l.height += under.height;
+    }
+    l.shown = std::move(with);
 }
 
 const BlockLayout& View::layout(std::size_t i) {
@@ -1033,6 +1059,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         dl.text(l.marker, Point{X{text_x - w - 0.4f * style_.size}, Y{top + l.lines.front().y}}, style_.size,
                 theme.text_muted, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
     }
+    if (doc_.indent_guides()) draw_indent_guides(dl, i, l, top, theme, dx);
     for (const Range& use : doc_.uses())
         draw_range(dl, i, l, top, use, render::Color::rgba(theme.text_muted.r, theme.text_muted.g, theme.text_muted.b, use_alpha), false, dx);
     if (decorations)
@@ -1071,9 +1098,73 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
                     render::TextAnchor::TopLeft, r.look.font);
             if (r.look.underline) dl.filled_rect(Rect{Point{x, Y{run_top + underline_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
             if (r.look.strike) dl.filled_rect(Rect{Point{x, Y{run_top + strike_at * run_h}}, Size{Width{r.width}, Height{1.f}}}, r.look.color);
+            if (doc_.spaces_shown()) draw_spaces(dl, b, r, x.raw(), text_bottom - 0.5f * run_h, theme);
         }
     }
     draw_line_notes(dl, i, l, top, width, theme, dx);
+}
+
+// How far in block i's words start, in columns, its tabs at the document's stops; an empty line as the less indented of
+// those around it.
+std::size_t View::indent_columns(std::size_t i) const {
+    constexpr std::size_t most_empty = 200;
+    const auto columns = [&](std::size_t k) -> std::optional<std::size_t> {
+        const std::string_view text = doc_[k].text;
+        const auto stop = static_cast<std::size_t>(doc_.indent().width);
+        std::size_t at = 0;
+        for (const char c : text) {
+            if (c == '\t') at = (at / stop + 1) * stop;
+            else if (c == ' ') ++at;
+            else return at;
+        }
+        return std::nullopt;
+    };
+    if (const auto own = columns(i)) return *own;
+    const auto next_written = [&](std::size_t k, int step) -> std::size_t {
+        for (std::size_t n = 0; n < most_empty; ++n) {
+            if (step < 0 ? k == 0 : k + 1 >= doc_.size()) return 0;
+            k = step < 0 ? k - 1 : k + 1;
+            if (const auto own = columns(k)) return *own;
+        }
+        return 0;
+    };
+    return std::min(next_written(i, -1), next_written(i, 1));
+}
+
+void View::draw_indent_guides(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme,
+                              float dx) const {
+    const auto step = static_cast<std::size_t>(doc_.indent().width);
+    const float column = ui::text_width(style_.measurer, " ", style_.size, render::FontStyle{style_.family});
+    const float height = l.lines.size() == 1 ? l.height : l.lines.front().height;   // the rows a long line goes on in start at the left
+    for (std::size_t at = 0, end = indent_columns(i); at < end; at += step)
+        dl.filled_rect(Rect{Point{X{text_left(l) + dx + static_cast<float>(at) * column}, Y{top}}, Size{Width{1.f}, Height{height}}}, theme.divider);
+}
+
+// A dot for each space of the run, at half its height; an arrow for a tab; a low line for a space that breaks no line,
+// which looks like one and is another character.
+void View::draw_spaces(render::DrawList& dl, const Block& b, const Run& r, float x, float middle, const ui::Theme& theme) const {
+    constexpr float dot = 2.f;
+    const render::Color color = render::Color::rgba(theme.text_muted.r, theme.text_muted.g, theme.text_muted.b, 150);
+    if (r.tab) {
+        const float head = 0.2f * style_.size, end = x + r.width - 2.f;
+        dl.line(Point{X{x + 2.f}, Y{middle}}, Point{X{end}, Y{middle}}, color);
+        dl.polyline({Point{X{end - head}, Y{middle - head}}, Point{X{end}, Y{middle}}, Point{X{end - head}, Y{middle + head}}}, color);
+        return;
+    }
+    const std::string_view words = std::string_view(b.text).substr(r.begin, r.end - r.begin);
+    const auto width_to = [&](std::size_t byte) { return ui::text_width(style_.measurer, words.substr(0, byte), r.look.size, r.look.font); };
+    for (std::size_t k = words.find(' '); k != std::string_view::npos;) {
+        const std::size_t end = std::min(words.find_first_not_of(' ', k), words.size());
+        const float from = width_to(k), space = (width_to(end) - from) / static_cast<float>(end - k);
+        for (std::size_t n = 0; n < end - k; ++n)
+            dl.filled_rect(Rect{Point{X{x + from + (static_cast<float>(n) + 0.5f) * space - 0.5f * dot}, Y{middle}}, Size{Width{dot}, Height{dot}}}, color);
+        k = words.find(' ', end);
+    }
+    constexpr std::string_view unbreaking = "\xC2\xA0";
+    for (std::size_t k = words.find(unbreaking); k != std::string_view::npos; k = words.find(unbreaking, k + unbreaking.size())) {
+        const float from = width_to(k), to = width_to(k + unbreaking.size());
+        dl.filled_rect(Rect{Point{X{x + from + 1.f}, Y{middle + 0.3f * style_.size}}, Size{Width{to - from - 2.f}, Height{dot}}}, theme.error);
+    }
 }
 
 // The part of range r on block i, line by line, behind the text. With `with_newline`, a range

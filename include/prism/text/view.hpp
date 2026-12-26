@@ -112,6 +112,7 @@ public:
                                            // where they begin, each within one block (Editor keeps them so)
         std::string preedit{};             // an input method's composition, not yet text
         std::size_t preedit_caret = 0;     // the input method's caret in it, in bytes
+        std::string suggestion{};          // greyed after the caret (Document::suggest)
         std::vector<Range> others{};       // more carets, each {anchor, caret}
         bool caret_shown = true;           // false on a page to read: only what is selected shows
     };
@@ -204,17 +205,21 @@ private:
     struct KeyHash {
         std::size_t operator()(const Key& k) const { return std::hash<std::uint64_t>{}((k.version * 31 + k.before) * 31 + k.hints); }
     };
-    // An input method's composition shown in its block, which is laid out again with it.
+    // An input method's composition, or a suggestion, shown in the caret's block, which is laid out again with it.
     struct Composed {
         std::size_t block = 0, at = 0;
         std::uint64_t version = 0;   // the document's block it was made from
-        std::string text{};
+        std::string text{};          // on the block's own line
+        bool suggested = false;
         BlockLayout layout{};
     };
     std::optional<Composed> composed_;
     void compose();
+    void add_rows(BlockLayout& l, std::string_view text) const;
     const Composed* composed(std::size_t i) const {
-        return composed_ && composed_->block == i && i < doc_.size() && composed_->version == doc_[i].version ? &*composed_ : nullptr;
+        const bool stands = composed_ && composed_->block == i && i < doc_.size() && composed_->version == doc_[i].version
+                            && (!composed_->suggested || (marks && !marks->suggestion.empty()));
+        return stands ? &*composed_ : nullptr;
     }
     // What is shown within a block's text and is not part of it, in order: the inlay hints and the composition.
     struct Insertion {
@@ -353,6 +358,9 @@ private:
     float shown_height(std::size_t i) const;   // before it is laid out; 0 in a fold
     void follow_folds();
     void draw_fold(render::DrawList& dl, const Fold& f, float top, float width, const ui::Theme& theme, float dx) const;
+    [[nodiscard]] std::size_t indent_columns(std::size_t i) const;
+    void draw_indent_guides(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme, float dx) const;
+    void draw_spaces(render::DrawList& dl, const Block& b, const Run& r, float x, float middle, const ui::Theme& theme) const;
     void draw_changed_words(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme,
                             float dx) const;
     float phantom_left() const { return style_.wrap ? 0.f : -scroll_x.raw(); }   // phantom rows move with the text

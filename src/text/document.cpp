@@ -1,4 +1,5 @@
 #include <prism/text/document.hpp>
+#include <prism/core/utf8.hpp>
 
 #include "sections.hpp"
 
@@ -327,11 +328,20 @@ Position moved_by(const Replaced& e, Position p, bool after) {
 // Blocks [first, first + after) are there where `before` was.
 void Document::follow_text(std::size_t first, const std::vector<Block>& before, std::size_t after) {
     const auto said = std::exchange(replacing_, std::nullopt);
-    if (inlay_hints_.empty() && semantic_spans_.empty() && replaced_.empty()) return;
+    if (inlay_hints_.empty() && semantic_spans_.empty() && replaced_.empty() && !suggestion_) return;
     const Replaced edit = said ? *said : difference(joined_text(before), joined_text(take(first, after)), first);
     inlay_hints_ = shifted_hints(std::move(inlay_hints_), edit);
     shift_spans(semantic_spans_, edit);
+    follow_suggestion(edit);
     replaced_.emit(edit);
+}
+
+// Its next letters typed: the rest of it stays.
+void Document::follow_suggestion(const Replaced& edit) {
+    if (!suggestion_) return;
+    const std::string typed = edit.begin == suggestion_->at && edit.begin == edit.old_end ? text(Range{edit.begin, edit.new_end}) : std::string{};
+    if (typed.empty() || typed.size() >= suggestion_->text.size() || !suggestion_->text.starts_with(typed)) return suggestion_.reset();
+    suggestion_ = {edit.new_end, suggestion_->text.substr(typed.size())};
 }
 
 // The views follow with the edit itself: nothing is told.
@@ -813,6 +823,14 @@ void Document::set_wrap(bool on) {
     if (std::exchange(wrap_, on) != on) marks_changed_.emit();
 }
 
+void Document::set_indent_guides(bool on) {
+    if (std::exchange(indent_guides_, on) != on) marks_changed_.emit();
+}
+
+void Document::set_spaces_shown(bool on) {
+    if (std::exchange(spaces_shown_, on) != on) marks_changed_.emit();
+}
+
 void Document::edit_lines(LineEdit what) {
     if (auto* host = find_host()) host->edit_lines(what);
 }
@@ -913,6 +931,10 @@ void Document::scroll_to(std::size_t block, LinePlace place) {
     if (!host) return;
     host->scroll_to(std::min(block, size() - 1), place);
     marks_changed_.emit();
+}
+
+void Document::go_to_bracket(bool select) {
+    if (auto* host = find_host()) host->go_to_bracket(select);
 }
 
 void Document::complete(bool asked) {
@@ -1038,6 +1060,15 @@ void Document::set_inlay_hints(std::vector<InlayHint> hints) {
     if (hints == inlay_hints_) return;
     inlay_hints_ = std::move(hints);
     ++overlay_version_;
+    marks_changed_.emit();
+}
+
+void Document::suggest(Position at, std::string text) {
+    text = core::utf8::sanitize(text);
+    const auto next = text.empty() || at.block >= size() || at.byte > (*this)[at.block].text.size() ? std::nullopt
+                                                                                                   : std::optional{Suggestion{at, std::move(text)}};
+    if (next == suggestion_) return;
+    suggestion_ = next;
     marks_changed_.emit();
 }
 

@@ -377,6 +377,37 @@ def test_what_is_known_of_the_completion_picked_is_asked_for_and_asked_again():
         app.wait_until(lambda: asked[-1][0] == "name", timeout=5)
 
 
+def test_the_caret_goes_to_the_matching_bracket():
+    class Brackets(Code):
+        doc = prism.document("f(a, [b], c)")
+
+    m = Brackets()
+    with prism.headless(m, timeout=20) as app:
+        m.doc.set_indent_guides(True)
+        m.doc.set_spaces_shown(True)
+        app.wait_until(lambda: m.doc.indent_guides and m.doc.spaces_shown, timeout=5)
+        m.doc.set_caret(0, 1)
+        m.doc.go_to_bracket()
+        app.wait_until(lambda: m.doc.caret == (0, 11), timeout=5)
+        m.doc.set_caret(0, 6)
+        m.doc.go_to_bracket(select=True)
+        app.wait_until(lambda: m.doc.selection == ((0, 5), (0, 8)), timeout=5)
+
+
+def test_a_suggested_text_is_taken_with_tab():
+    m = Code()
+    with prism.headless(m, timeout=20) as app:
+        m.doc.set_caret(2, 5)
+        m.doc.focus()
+        app.wait_until(lambda: m.doc.caret == (2, 5), timeout=5)
+        m.doc.suggest(2, 5, " + a\nd = b")
+        app.wait_until(lambda: m.doc.suggestion == (2, 5, " + a\nd = b"), timeout=5)
+        app.type_text(" ")
+        app.wait_until(lambda: m.doc.suggestion == (2, 6, "+ a\nd = b"), timeout=5)
+        app.press_keys(["Tab"])
+        app.wait_until(lambda: m.doc.text.endswith("c = 3 + a\nd = b") and m.doc.suggestion is None, timeout=5)
+
+
 class Barred(prism.Model):
     bar = prism.floating_bar(shown=False)
     under = prism.label("under")

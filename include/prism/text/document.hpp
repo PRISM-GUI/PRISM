@@ -54,6 +54,7 @@ enum class Style : std::uint8_t {
     on_ansi_bright_black, on_ansi_bright_red, on_ansi_bright_green, on_ansi_bright_yellow, on_ansi_bright_blue,
     on_ansi_bright_magenta, on_ansi_bright_cyan, on_ansi_bright_white,   // a terminal's SGR background colours
     hint,   // small and muted: an InlayHint
+    suggested,   // greyed: what is proposed and not written (Document::suggest)
     parameter, property,   // code, as a language server tells it: an argument of a function, a member of an object
 };
 
@@ -359,6 +360,7 @@ struct CaretHost {
     [[nodiscard]] virtual std::vector<Range> selections() const = 0;   // each {anchor, caret}, the main one last
     virtual void set_selections(const std::vector<Range>& all) = 0;
     virtual void complete(bool asked) = 0;
+    virtual void go_to_bracket(bool select) = 0;
     virtual void insert_snippet(std::string_view source) = 0;
     [[nodiscard]] virtual std::pair<std::size_t, std::size_t> visible_lines() const = 0;   // the first, how many
     virtual void scroll_to(std::size_t block, LinePlace place) = 0;
@@ -487,6 +489,12 @@ public:
     void set_wrap(bool on);
     [[nodiscard]] std::optional<bool> wrap() const { return wrap_; }
 
+    // A thin line at each step of the indentation, and a dot or an arrow for each space or tab, in every view of this document.
+    void set_indent_guides(bool on);
+    [[nodiscard]] bool indent_guides() const { return indent_guides_; }
+    void set_spaces_shown(bool on);
+    [[nodiscard]] bool spaces_shown() const { return spaces_shown_; }
+
     // For modal editing (Vim's keys): `handler` gets what is pressed, typed or pasted in an editor of this document
     // before the menus, Tab and the editor. A press that types comes only as its text (an input method's too); not
     // asked while the find bar has the keyboard, nor for the keys of an open completion list (Escape excepted).
@@ -549,6 +557,9 @@ public:
     void close_find();
     // What a menu's "Toggle Comment" or "Move Line Up" does: edits the lines selected in the view last used.
     void edit_lines(LineEdit what);
+    // From the bracket at the caret of the view last used to the one that goes with it, or to the one open around the caret;
+    // `select`: all from one to the other, both too.
+    void go_to_bracket(bool select = false);
     // Gives the keyboard to the view last used, so that typing goes to the text: for a file just opened, or a
     // place gone to. Waits for a view as set_caret does.
     void focus();
@@ -592,6 +603,17 @@ public:
     // One of the list was taken, and will be written next. What an observer changes now undoes with it: the import that the
     // name needs. The text is still the one the source was asked about, as is what a language server knows of it.
     core::SenderHub<const Completion&>& on_completing() { return completing_; }
+
+    // A text proposed for what comes next at `at`, drawn greyed in the view that has the caret there, its other lines under
+    // that one: Tab writes it, Ctrl+Right (Option+Right) its next word. Typing its letters keeps the rest of it; any other
+    // edit, a caret that goes elsewhere and Escape drop it. An empty text: none.
+    void suggest(Position at, std::string text);
+    struct Suggestion {
+        Position at;
+        std::string text;
+        bool operator==(const Suggestion&) const = default;
+    };
+    [[nodiscard]] const std::optional<Suggestion>& suggestion() const { return suggestion_; }
 
     void set_hover(HoverSource source);
     [[nodiscard]] const HoverSource& hover() const { return hover_; }
@@ -742,6 +764,8 @@ private:
     std::optional<Replaced> told_;        // while changed_ tells it
     std::optional<Replaced> replacing_;   // what the insertion or erasure under way does, for its splice
     std::vector<InlayHint> inlay_hints_;
+    std::optional<Suggestion> suggestion_;
+    void follow_suggestion(const Replaced& edit);
     std::vector<SemanticSpan> semantic_spans_;
     std::uint64_t overlay_version_ = 0;
     std::string language_{};
@@ -751,6 +775,7 @@ private:
     KeyHandler key_handler_{};
     CaretShape caret_shape_ = CaretShape::bar;
     std::optional<bool> wrap_;
+    bool indent_guides_ = false, spaces_shown_ = false;
     std::vector<CaretHost*> caret_hosts_;
     CaretHost* active_host_ = nullptr;
     [[nodiscard]] CaretHost* find_host() const;

@@ -370,10 +370,6 @@ You can also build a `text::Language` with your own lists:
 | `keys` | JSON: a string followed by `:` is a key |
 | `sections` | TOML and INI: `[a section]`, and a key before `=` |
 
-## See also
-
-- [Views and editors](views-and-editors.md), [Completion](completion.md).
-
 ## Reviewing changes: phantom lines
 
 An agent's edit, or any diff, can be shown in the text itself. `set_line_changes` takes
@@ -467,12 +463,29 @@ doc.set_indent({.width = 2});                  // two spaces
 doc.set_indent({.width = 8, .tabs = true});    // a tab, drawn 8 columns wide
 ```
 
+Two things show it, in every view of the document. `set_indent_guides` draws a thin line at each step, through empty lines
+too. `set_spaces_shown` draws a dot for each space and an arrow for each tab, and underlines the no-break spaces, which look
+like the others and make a compiler complain:
+
+```cpp
+doc.set_indent_guides(true);
+doc.set_spaces_shown(true);
+```
+
+```python
+doc.set_indent_guides(True)
+doc.set_spaces_shown(True)
+```
+
 With several lines selected, Tab and Shift+Tab indent them and take one step off. Enter goes one step deeper after an
 opening bracket or, in code, a colon. A closing bracket typed first on its line goes under the line that opened it.
 
 A bracket or a quote typed brings the one that closes it, unless a word follows, the quote ends a string or it is in
 a comment. Typing the closing one steps over it, and Backspace right after takes both away. Typed over a selection, they go
 around it. `doc.set_close_pairs(false)` turns this off.
+
+`doc.go_to_bracket()` takes the caret from a bracket to the one that goes with it; between two, to the one open around it.
+`go_to_bracket(true)` selects from one to the other, both too.
 
 The other edits of whole lines have no key of their own, so that your menu can choose one. `edit_lines` does them
 to the lines selected in the editor last used, or to the caret's line. Each is one undo step:
@@ -488,6 +501,24 @@ doc.edit_lines("comment")
 ```
 
 The comment marks are those of the document's language; one without comments is left as it is.
+
+## A text suggested for what comes next
+
+`suggest` proposes a text at the caret, one line or several: the rest of a call, a whole block that a model or a rule of your own
+found. It is greyed and no part of the document. Tab writes it, Ctrl+Right (Option+Right on a Mac) its next word. Typing its letters keeps
+the rest of it; Escape, any other edit or a move of the caret drop it.
+
+```cpp
+doc.suggest(*doc.caret(), " < limit) {\n    return;\n}");
+```
+
+```python
+block, byte = doc.caret
+doc.suggest(block, byte, " < limit) {\n    return;\n}")
+```
+
+A model takes a while to answer. Ask when the typing rests, from a thread of yours, and give up on an answer when the caret or the text changed
+meanwhile: `suggest` drops nothing by itself but what is out of place.
 
 ## Several carets
 
@@ -634,3 +665,7 @@ A press on the row opens it. So does whatever goes in: a caret set there, a jump
 edit. The arrow keys go over it. Backspace and Delete against it open it and remove nothing. Copying a
 selection that goes over a fold copies the hidden lines too. `folds()` says which are left, and
 `on_folds_change` when one opened. The minimap shows the whole file.
+
+## See also
+
+- [Views and editors](views-and-editors.md), [Completion](completion.md).

@@ -185,7 +185,7 @@ View::Marks Editor::marks() {
     std::vector<Range> others;
     for (const Cursor& o : others_) others.push_back({o.anchor, o.caret});
     std::ranges::merge(brackets, hits, std::back_inserter(highlights), {}, &Range::begin, &Range::begin);
-    return {caret_, anchor_, std::move(highlights), in_find_box() ? std::string{} : preedit_, preedit_caret_, std::move(others), !options_.page};
+    return {caret_, anchor_, std::move(highlights), in_find_box() ? std::string{} : preedit_, preedit_caret_, {}, std::move(others), !options_.page};
 }
 
 void Editor::show() {
@@ -201,47 +201,9 @@ void Editor::tell_caret() {
     if (reported_caret_ != caret_ || reported_others_ != others_.size()) {
         reported_caret_ = caret_;
         reported_others_ = others_.size();
+        if (const auto& s = doc_.suggestion(); s && s->at != caret_) doc_.suggest({}, {});
         doc_.on_caret().emit(caret_);   // what an app follows: a language server's definition, a status bar
     }
-}
-
-// The bracket at the caret (else just before it) and its match, counting nesting across blocks.
-// Those in comments and strings pair among themselves, within one comment or string that goes on over the lines.
-// simplify: gives up after a fixed number of blocks and of bytes, as editors do on huge files.
-std::vector<Range> Editor::bracket_pair() {
-    constexpr std::string_view open = "([{", close = ")]}";
-    constexpr std::size_t max_blocks = 5000, max_bytes = 200'000;
-    for (const Position p : {caret_, prev_char(caret_)}) {
-        const auto& t = doc_[p.block].text;
-        if (p.byte >= t.size()) continue;
-        const char c = t[p.byte];
-        const auto o = open.find(c), cl = close.find(c);
-        if (o == std::string_view::npos && cl == std::string_view::npos) continue;
-        const bool forward = o != std::string_view::npos;
-        const char mine = c, other = forward ? close[o] : open[cl];
-        const bool quoted = view.in_comment_or_string(p);
-        int depth = 0;
-        Position q = p;
-        for (std::size_t blocks = 0, bytes = 0; blocks < max_blocks && bytes < max_bytes; ++bytes) {
-            const auto& s = doc_[q.block].text;
-            if (q.byte < s.size() && (s[q.byte] == mine || s[q.byte] == other) && view.in_comment_or_string(q) == quoted) {
-                if (s[q.byte] == mine) ++depth;
-                else if (--depth == 0)
-                    return {{p, {p.block, p.byte + 1}}, {q, {q.block, q.byte + 1}}};
-            }
-            if (forward) {
-                if (q.byte + 1 < s.size()) ++q.byte;
-                else if (q.block + 1 < doc_.size() && (!quoted || view.continues(q.block + 1))) { q = {q.block + 1, 0}; ++blocks; }
-                else break;
-            } else {
-                if (q.byte > 0) --q.byte;
-                else if (q.block > 0 && (!quoted || view.continues(q.block))) { --q.block; q.byte = doc_[q.block].text.empty() ? 0 : doc_[q.block].text.size() - 1; ++blocks; }
-                else break;
-            }
-        }
-        // no match for this one: the bracket before the caret may have one
-    }
-    return {};
 }
 
 void Editor::set_caret(Position p, bool extend) {
@@ -731,6 +693,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         if (k->key == keys::space && (k->mods & mods::ctrl) && has_completer()) { complete(true); return true; }
         if (completing_ && completion_key(*k)) return true;
         if (k->key == keys::escape && end_call_hint()) return true;
+        if (suggestion_key(*k)) return true;
         if (snippet_key(*k)) return true;
         const bool narrowing = completing_ && k->key == keys::backspace && !(k->mods & mods::ctrl);
         completing_.reset();

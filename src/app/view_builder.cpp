@@ -613,7 +613,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const bool several = editor->selections().size() > 1 && k.key == keys::escape;
             const bool selected = editor->options().page && !editor->selection().empty();
             const bool of_page = editor->options().page && !in_box && mods::shortcut(k.mods) && (k.key == keys::a || (selected && k.key == keys::c));
-            const bool hinted = editor->has_call_hint() && k.key == keys::escape;
+            const bool hinted = (editor->has_call_hint() || editor->suggesting()) && k.key == keys::escape;
             const bool filling = editor->in_snippet() && !in_box && (k.key == keys::tab || k.key == keys::escape);
             return editor->completing() || several || hinted || filling || of_page || (selected && k.key == keys::escape) || (bar && find_key) || open_find || (k.key == keys::tab && editor->options().tab_inserts)
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
@@ -625,6 +625,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             const Theme& theme = node.theme ? *node.theme : fallback;
             node.draws.clear();
             if (!node.visual_state.hovered) editor->hover_clear();
+            editor->show_suggestion(node.visual_state.focused);
             auto marks = editor->view.marks;
             if (!node.visual_state.focused) editor->view.marks.reset();   // no caret or selection unfocused
             editor->view.draw(node.draws, node.canvas_bounds.extent, theme);

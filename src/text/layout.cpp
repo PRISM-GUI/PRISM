@@ -62,6 +62,7 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::removed_line: l.background = t.text_deleted; break;
     case Style::dim: l.color = t.text_muted; break;
     case Style::underline: l.underline = true; break;
+    case Style::suggested: l.color = t.text_placeholder; break;
     case Style::hint: l.color = t.text_muted; l.size *= 0.85f; break;
     default:
         if (const auto i = terminal_index(s)) l.color = t.terminal[static_cast<std::size_t>(*i)];

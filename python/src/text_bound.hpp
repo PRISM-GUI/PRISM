@@ -611,6 +611,38 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, on] { d->set_wrap(on); });
     }
+    bool indent_guides() const {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->indent_guides(); });
+    }
+    bool spaces_shown() const {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->spaces_shown(); });
+    }
+    void set_indent_guides(bool on) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, on] { d->set_indent_guides(on); });
+    }
+    void set_spaces_shown(bool on) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, on] { d->set_spaces_shown(on); });
+    }
+    void suggest(std::size_t block, std::size_t byte, std::string text) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, block, byte, text = std::move(text)] { d->suggest({block, byte}, text); });
+    }
+    std::optional<std::tuple<std::size_t, std::size_t, std::string>> suggestion() const {
+        auto* d = &bound();
+        using Told = std::optional<std::tuple<std::size_t, std::size_t, std::string>>;
+        return dispatch_sync_read<Told>([d] {
+            const auto& s = d->suggestion();
+            return s ? Told{std::tuple{s->at.block, s->at.byte, s->text}} : Told{};
+        });
+    }
+    void go_to_bracket(bool select) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, select] { d->go_to_bracket(select); });
+    }
     void set_indent(int width, bool tabs) {
         if (width < 1 || width > 16) throw nb::value_error("Document.set_indent: width is from 1 to 16");
         auto* d = &bound();

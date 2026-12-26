@@ -48,3 +48,22 @@ def test_its_tooltip_shows_even_when_it_is_made_after_the_window():
     assert prism._tooltips(page) == []
     page.names.replace_all(["a.py"])
     assert prism._tooltips(page) == ["Keep a.py"]
+
+
+def test_a_field_a_class_defines_again_is_its_own():
+    class Road(prism.Model):
+        name = prism.field("road")
+        lanes = prism.field(2)
+        text = prism.document("a road")
+
+    class Motorway(Road):
+        lanes = prism.field(6)
+        text = prism.document("a motorway")
+
+    class Path(Motorway):
+        text = None
+
+    way = Motorway()
+    assert (way.name.value, way.lanes.value, way.text.text) == ("road", 6, "a motorway")
+    assert (Road().lanes.value, Road().text.text) == (2, "a road")
+    assert Path().text is None and Path().lanes.value == 6

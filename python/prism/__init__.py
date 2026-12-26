@@ -1999,10 +1999,11 @@ class Model(_ModelBase):
         # Allocate descriptors eagerly so view ordering matches class definition order
         # Eager allocation here is what makes the check-then-act in _allocate safe:
         # no other thread can see the instance before __init__ returns.
-        for cls in reversed(type(self).__mro__):
-            for name, attr in cls.__dict__.items():
-                if isinstance(attr, _Descriptor):
-                    self._give_tooltip(attr._allocate(self), attr)
+        # One a class defines again keeps its place and is the class's own, as for any attribute.
+        for name in dict.fromkeys(name for cls in reversed(type(self).__mro__) for name in cls.__dict__):
+            attr = getattr(type(self), name, None)
+            if isinstance(attr, _Descriptor):
+                self._give_tooltip(attr._allocate(self), attr)
         # Apply kwargs overrides — each key must name a real descriptor,
         # so a typo'd field name fails loudly instead of silently setting
         # a plain attribute.

@@ -138,6 +138,10 @@ public:
     void set_find_options(FindOptions options);
     void close_find() override;
     void edit_lines(LineEdit what) override;
+    void go_to_bracket(bool select) override;
+    // The document's suggestion, when it is drawn here (`focused`), and whether one is.
+    void show_suggestion(bool focused);
+    [[nodiscard]] bool suggesting() const { return view.marks && !view.marks->suggestion.empty(); }
     [[nodiscard]] const std::optional<FindBar>& find_bar() const { return find_; }
     void focus_find(FindBar::Focus focus);   // which box (or the text) gets the keys while the bar is open
 
@@ -325,7 +329,11 @@ private:
     Position next_word(Position p) const;
     Position prev_word(Position p) const;
     Range word_at(Position p) const;
+    [[nodiscard]] std::string suggested() const;
+    bool suggestion_key(const input::KeyPress& k);
     std::vector<Range> bracket_pair();
+    std::optional<Position> open_bracket();
+    std::optional<Position> bracket_ending(Position from, bool forward, std::string_view raises, std::string_view lowers, int depth, bool quoted);
     void toggle(Style s);
     void markdown_shortcut();
     bool leave_block();          // Backspace at the start of a heading, quote or list item
