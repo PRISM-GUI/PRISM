@@ -115,6 +115,7 @@ struct Node {
     // What the app's fields say of that look (a part's note, whether it is chosen): read at every layout. Copied too.
     std::function<void(Framing&)> frame_now;
     std::vector<std::function<Connection(std::function<void()>)>> frame_follows;   // tell when it may have changed
+    std::vector<std::function<Connection(std::function<void()>)>> brings;   // tell when the scroll areas around it are to show it
     bool focus_on_open = false;   // takes the focus when the popup holding it opens; copied too
     std::function<void(Node&)> popup_builder;   // ui::Popup content; copied to WidgetNode
     // What a list, a table or a text says while it has nothing to show (vb.when_empty), read when drawn; copied to WidgetNode.

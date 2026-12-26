@@ -744,7 +744,7 @@ ViewBuilder::TextHandle&& ViewBuilder::TextHandle::follow_editor() && {
 }
 
 void ViewBuilder::previewed_editor(text::Document& doc, std::string_view language, Field<bool>& shown,
-                                   std::function<void(ViewBuilder&)> preview) {
+                                   std::function<void(ViewBuilder&)> preview, std::string_view button) {
     struct State {
         std::shared_ptr<EditorScroll> scroll = std::make_shared<EditorScroll>();
         Field<Button> toggle;
@@ -752,7 +752,7 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
         bool built = false;
     };
     auto state = std::make_shared<State>();
-    state->toggle.set(Button{.text = "Preview", .primary = false, .checked = shown.get()});
+    state->toggle.set(Button{.text = std::string(button), .primary = false, .checked = shown.get()});
     state->links.push_back(state->toggle.on_change().connect([&shown](const Button& b) {
         if (b.checked && *b.checked != shown.get()) shown.set(*b.checked);
     }));
@@ -774,12 +774,12 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
     c.on_change = view_builder_detail::adapt_on_change(shown);
     c.content_stale = [&shown, built_shown] { return *built_shown != shown.get(); };
     c.build_content = [&tree = tree_, &doc, lang = std::string(language), &shown, preview = std::move(preview), state,
-                       built_shown, key](Node& target) {
+                       built_shown, key, has_button = !button.empty()](Node& target) {
         *built_shown = shown.get();
         ViewBuilder vb{tree, target};
         // The button lies over the editor's top, left of its minimap; the preview begins under it.
-        static constexpr float button_row = 34.f;
-        vb.layers([] { return std::vector<Rect>{Rect{Point{X{0}, Y{0}}, Size{Width{1e6f}, Height{button_row}}}}; }, [&] {
+        const float button_row = has_button ? 34.f : 0.f;
+        vb.layers([button_row] { return std::vector<Rect>{Rect{Point{X{0}, Y{0}}, Size{Width{1e6f}, Height{button_row}}}}; }, [&] {
             vb.hstack([&] {
                 vb.keep_as(key, [&] {
                     auto editor = vb.code_editor(doc, lang);
@@ -792,13 +792,14 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
                     vb.handle();
                     vb.previewed_ = state->scroll;
                     vb.vstack([&] {
-                        vb.gap(button_row);
+                        if (has_button) vb.gap(button_row);
                         preview(vb);
                     });
                     vb.previewed_.reset();
                 }
             });
             vb.hstack([&] {
+                if (!has_button) return;
                 vb.spacer();
                 vb.widget(state->toggle);
                 vb.gap(shown.get() ? 8.f : 100.f);   // clear of the minimap, when it is at the right edge

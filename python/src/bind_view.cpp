@@ -196,7 +196,8 @@ void bind_view(nb::module_& m) {
              "its text, in a scroll area, which follows the caret. Ctrl+F "
              "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
-                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows, bool tinted) {
+                               nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows, bool tinted,
+                               const std::string& preview_button) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
@@ -211,9 +212,9 @@ void bind_view(nb::module_& m) {
                         catch (...) { report_python_callback_error(); }
                     };
                     if (nb::isinstance<BoundField<bool>>(preview_shown))
-                        vb.previewed_editor(doc, language, *nb::cast<BoundField<bool>&>(preview_shown).field, build);
+                        vb.previewed_editor(doc, language, *nb::cast<BoundField<bool>&>(preview_shown).field, build, preview_button);
                     else
-                        vb.previewed_editor(doc, language, nb::cast<bool>(preview_shown), build);
+                        vb.previewed_editor(doc, language, nb::cast<bool>(preview_shown), build, preview_button);
                     return;
                 }
                 auto handle = vb.code_editor(doc, language, read_only);
@@ -224,12 +225,14 @@ void bind_view(nb::module_& m) {
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
              nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
              nb::arg("minimap") = true, nb::arg("grows") = false, nb::arg("tinted") = false,
+             nb::arg("preview_button") = "Preview",
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "
              "Markdown rendering, a graph); a Preview button in the editor's corner shows or hides it. "
              "preview_shown: a bool field (prism.field(True)) holding whether it shows, or where it "
-             "starts. In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor. "
+             "starts. preview_button: the button's word; \"\" for none, when the program itself opens it. "
+             "In the preview, vb.text_view(h, follow_editor=True) scrolls along with the editor. "
              "read_only: nothing edits (typing, paste, cut, delete); the caret, selection, copy, find, "
              "scrolling and gutter clicks work. Not with a preview (ValueError). Ctrl+F opens a find "
              "bar (Ctrl+H adds the replace row; F3, Alt+C case, Alt+W whole word, Alt+Z fuzzy); "
@@ -340,8 +343,12 @@ void bind_view(nb::module_& m) {
              nb::arg("title"), nb::arg("fn"), "Widgets that belong together, outlined, under a title.")
         .def("card", [](ViewBuilder& vb, nb::callable fn) { vb.card([&] { fn(); }); }, nb::arg("fn"),
              "A raised surface on its own background, outlined: what lies over other widgets.")
-        .def("part", [](ViewBuilder& vb, nb::callable fn, nb::object chosen, nb::object note, nb::object on_press) {
+        .def("part", [](ViewBuilder& vb, nb::callable fn, nb::object chosen, nb::object note, nb::object on_press, nb::object reveal) {
                 auto part = vb.part([&] { fn(); });
+                if (!reveal.is_none()) {
+                    if (!nb::isinstance<BoundField<int>>(reveal)) throw nb::type_error("ViewBuilder.part: reveal must be a field of an int");
+                    std::move(part).reveal(*nb::cast<BoundField<int>&>(reveal).field);
+                }
                 if (!chosen.is_none()) with_py_flag("ViewBuilder.part: chosen", chosen, [&](auto& f) { std::move(part).chosen(f); });
                 if (!note.is_none()) {
                     if (!nb::isinstance<BoundField<std::string>>(note)) throw nb::type_error("ViewBuilder.part: note must be a field of text");
@@ -354,11 +361,12 @@ void bind_view(nb::module_& m) {
                         try { holder->obj(clicks); }
                         catch (...) { report_python_callback_error(); }
                     });
-            }, nb::arg("fn"), nb::arg("chosen") = nb::none(), nb::arg("note") = nb::none(), nb::arg("on_press") = nb::none(),
+            }, nb::arg("fn"), nb::arg("chosen") = nb::none(), nb::arg("note") = nb::none(), nb::arg("on_press") = nb::none(), nb::arg("reveal") = nb::none(),
              "One of the parts of a page among which the user chooses (a notebook's cells): what fn() places, outlined. "
              "chosen: a bool field, a derived bool or a checkbox; a bar shows on its left while it is true. note: a field() "
              "of a few characters, shown in a margin on its left. on_press(clicks): called on the logic thread after each "
-             "press in it, whatever it landed on; clicks is 2 for a double click.")
+             "press in it, whatever it landed on; clicks is 2 for a double click. reveal: a field of an int, a count: each "
+             "change of it scrolls the page to this part, to its top when it is taller than the page.")
         .def("with_corner", [](ViewBuilder& vb, nb::callable fn, nb::callable over) { vb.with_corner([&] { fn(); }, [&] { over(); }); },
              nb::arg("fn"), nb::arg("over"),
              "What fn() places and, over its top right corner, what over() places in a row, as big as it asks: the few "

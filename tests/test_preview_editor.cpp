@@ -71,6 +71,35 @@ std::shared_ptr<SceneSnapshot> frame(WidgetTree& tree, int n) {
 
 } // namespace
 
+TEST_CASE("the preview's button has the word the program gives; without one the program alone opens it") {
+    struct Results {
+        text::Document source{numbered(10)};
+        text::Document page = halves(3);
+        Field<bool> shown{true};
+        std::string button;
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.previewed_editor(source, "", shown, [&](WidgetTree::ViewBuilder& p) { p.text_view(page); }, button);
+        }
+    };
+    Results named{.button = "PDF"};
+    WidgetTree with_word(named);
+    auto s = frame(with_word, 1);
+    CHECK(drawn_at(*s, "PDF"));
+    CHECK_FALSE(drawn_at(*s, "Preview"));
+    const auto under_button = drawn_at(*s, "r0");
+
+    Results bare;
+    WidgetTree without(bare);
+    s = frame(without, 1);
+    CHECK_FALSE(drawn_at(*s, "Preview"));
+    const auto at_top = drawn_at(*s, "r0");
+    REQUIRE(under_button);
+    REQUIRE(at_top);
+    CHECK(at_top->origin.y < under_button->origin.y);
+    bare.shown.set(false);
+    CHECK_FALSE(drawn_at(*frame(without, 3), "r0"));
+}
+
 TEST_CASE("the preview shows beside the editor; the corner button hides it and shows it again") {
     Page page;
     WidgetTree tree{page};

@@ -257,7 +257,9 @@ until the next answer. Only the lines in sight are laid out again, so a long fil
 `vb.previewed_editor(doc, language, shown, preview)` is a code editor with a preview of its text
 beside it, in a split: what `preview` builds while `shown` is true, such as a Markdown rendering
 or a graph. A **Preview** button in the editor's top right corner shows or hides it. The editor
-stays the same widget either way: its caret, selection and scroll stay.
+stays the same widget either way: its caret, selection and scroll stay. A last argument gives the
+button another word (`"PDF"`); an empty one leaves it out, for a preview that the program itself
+opens and closes through `shown`.
 
 ```cpp
 struct Note {
@@ -278,7 +280,8 @@ by the user, the preview stays there until the editor scrolls again. A document 
 lines follows line for line.
 
 In Python: `vb.code_editor(h, "markdown", preview=lambda p: p.text_view(r, follow_editor=True),
-preview_shown=True)`, where `preview_shown` is a `prism.field(bool)` or where it starts.
+preview_shown=True)`, where `preview_shown` is a `prism.field(bool)` or where it starts, and
+`preview_button=` the button's word.
 
 ## KDE syntax definitions
 

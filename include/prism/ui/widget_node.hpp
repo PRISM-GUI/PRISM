@@ -156,6 +156,7 @@ struct WidgetNode {
     // An animating widget's next frame (set by its record(); see WidgetTree::next_wake).
     std::optional<std::chrono::steady_clock::time_point> redraw_at;
     std::optional<core::Rect> to_reveal;   // a part of it the scroll areas around it show, at redraw_at
+    std::optional<std::chrono::steady_clock::time_point> bring_until;   // the scroll areas show it, and follow what it grows to, till then
     WidgetId focus_before_popup = 0;   // given back when the popup closes
     bool popup_scroll_closes = false;   // a wheel turn anywhere closes the popup and then scrolls as usual (a table's list)
     Width popup_min_width{320.f};   // the card's, narrowed to the window

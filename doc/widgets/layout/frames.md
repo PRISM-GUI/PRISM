@@ -75,11 +75,12 @@ struct Step {
 | `.chosen(flag)` | a bar on its left edge while the `Field<bool>` or `Derived<bool>` is true |
 | `.note(text)` | a few characters of a `Field<std::string>` in a margin on its left |
 | `.on_press(fn)` | `fn(clicks)` after each press in it, whatever it landed on; `2` for a double click |
+| `.reveal(asked)` | each change of a `Field<int>`, a count, scrolls the page to the part, to its top when it is taller than the page |
 | `vb.with_corner(fn, over)` | what `fn` places, and what `over` places in its top right corner |
 
 The widget under the pointer has the press first: a double click in a text still chooses a word.
 
-In Python: `vb.part(fn, chosen=field, note=field, on_press=call)` and `vb.with_corner(fn, over)`.
+In Python: `vb.part(fn, chosen=field, note=field, on_press=call, reveal=field)` and `vb.with_corner(fn, over)`.
 
 ## Floating bar
 

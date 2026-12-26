@@ -18,9 +18,16 @@
 #include <cassert>
 #include <chrono>
 #include <cstdio>
+#include <limits>
 #include <utility>
 
 namespace prism::app {
+
+namespace {
+constexpr Height whole{std::numeric_limits<float>::infinity()};   // for reveal(): all of it, or its top when it is taller than the page
+// A part brought into sight (PartHandle::reveal) may get its text or its picture just after.
+constexpr auto brings_for = std::chrono::milliseconds{300}, brings_every = std::chrono::milliseconds{30};
+}
 
 void WidgetTree::set_text_measurer(const TextMeasurer* m) {
     if (theme_.measurer == m) return;
@@ -393,6 +400,11 @@ void WidgetTree::tick(TooltipState::clock::time_point now) {
                 reveal(n, DY{part->origin.y.raw()}, part->extent.h);
             n.dirty = true;
             n.redraw_at.reset();
+            if (n.bring_until) {
+                reveal(n, DY{0}, whole);
+                if (now < *n.bring_until) n.redraw_at = now + brings_every;
+                else n.bring_until.reset();
+            }
         }
         for (auto& c : n.children) self(self, c);
     };
@@ -625,7 +637,8 @@ void WidgetTree::reveal(const WidgetNode& widget, DY from, Height tall) {
         if (!area || area->viewport_h.raw() <= 0.f) continue;
         const float scale = it->second->view_scale;
         const DY top{(y - it->second->absolute_y.raw()) / scale + area->offset_y.raw()};
-        const DY offset = reveal_row_offset(top, tall, area->offset_y, area->viewport_h,
+        const Height shown = tall == whole ? std::min(widget.arranged_extent.h, area->viewport_h) : tall;
+        const DY offset = reveal_row_offset(top, shown, area->offset_y, area->viewport_h,
                                             max_scroll(area->content_h, area->viewport_h));
         if (offset == area->offset_y) continue;
         y -= (offset - area->offset_y).raw() * scale;
@@ -1193,6 +1206,16 @@ void WidgetTree::connect_frame(Node& node, WidgetNode& wn) {
         wn.connections.push_back(subscribe([this, id = wn.id] {
             auto it = index_.find(id);
             if (it == index_.end()) return;
+            it->second->dirty = true;
+            if (building_) changed_while_building_.push_back(id);
+        }));
+    for (auto& subscribe : node.brings)
+        wn.connections.push_back(subscribe([this, id = wn.id] {
+            auto it = index_.find(id);
+            if (it == index_.end()) return;
+            const auto now = std::chrono::steady_clock::now();
+            it->second->bring_until = now + brings_for;
+            it->second->redraw_at = now + brings_every;
             it->second->dirty = true;
             if (building_) changed_while_building_.push_back(id);
         }));

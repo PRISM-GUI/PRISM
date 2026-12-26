@@ -220,6 +220,27 @@ def test_a_part_has_its_note_and_its_tools_while_chosen():
     assert "[2]" in texts and "Up" not in texts
 
 
+def test_a_part_is_brought_into_sight_by_a_count(capfd):
+    class Page(Parts):
+        asked = prism.field(0)
+
+        def cell(self, vb, name):
+            vb.part(lambda: vb.code_editor(self.docs[name], grows=True), reveal=self.asked)
+
+    page = Page()
+    with prism.headless(page) as app:
+        app.wait_until(lambda: app.is_running, 5)
+        page.asked.value += 1
+    assert capfd.readouterr().err == ""
+
+    class Wrong(Page):
+        def cell(self, vb, name):
+            vb.part(lambda: None, reveal=self.note)
+
+    prism._texts(Wrong())
+    assert "a field of an int" in capfd.readouterr().err
+
+
 def test_an_unknown_place_for_a_scrollbar_is_refused(capfd):
     class Wrong(Cells):
         def view(self, vb):

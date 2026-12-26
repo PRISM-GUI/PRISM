@@ -6081,6 +6081,22 @@ def test_a_code_editor_with_a_preview_shows_it_beside_and_its_button_hides_it():
     assert texts.count("Some text") == 1
 
 
+def test_the_button_of_a_preview_has_another_word_or_is_left_out():
+    class Page(prism.Model):
+        source = prism.document("x = 1")
+        said = prism.label("beside")
+        word = "Results"
+
+        def view(self, vb):
+            vb.code_editor(self.source, preview=lambda p: p.widget(self.said), preview_button=self.word)
+
+    page = Page()
+    assert "Results" in prism._texts(page) and "Preview" not in prism._texts(page)
+    page.word = ""
+    texts = prism._texts(page)
+    assert "beside" in texts and "Results" not in texts and "Preview" not in texts
+
+
 def test_a_table_source_without_header_gets_empty_titles():
     class NoHeader:
         def column_count(self):

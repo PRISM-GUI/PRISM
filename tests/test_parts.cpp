@@ -83,6 +83,44 @@ TEST_CASE("a part draws its note, and a bar while it is chosen") {
     CHECK(s.bars() == 1);
 }
 
+TEST_CASE("a page scrolls to the part one asks for, and to the top of one taller than it") {
+    struct Results {
+        Field<Label<>> small{{"SMALL"}}, tall{{"TALL"}}, last{{"LAST"}};
+        Field<bool> more{false};
+        Field<int> to_small{0}, to_tall{0};
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.scroll([&] {
+                vb.gap(600);
+                vb.part([&] { vb.widget(small); vb.visible_if(more, [&] { vb.gap(100); }); vb.widget(last); }).reveal(to_small);
+                vb.part([&] { vb.widget(tall); vb.gap(2000); }).reveal(to_tall);
+            });
+        }
+    } model;
+    WidgetTree tree(model);
+    std::uint64_t version = 0;
+    auto frames = [&](std::chrono::milliseconds after = std::chrono::seconds{1}) {
+        static_cast<void>(tree.build_snapshot(400, 300, ++version));
+        tree.tick(std::chrono::steady_clock::now() + after);
+        return tree.build_snapshot(400, 300, ++version);
+    };
+    auto top_of = [&](const SceneSnapshot& s, std::string_view words) -> float {
+        for (std::size_t i = 0; i < s.draw_lists.size(); ++i)
+            for (auto& c : s.draw_lists[i]->commands)
+                if (auto* t = std::get_if<TextCmd>(&c); t && t->text == words) return s.geometry[i].second.origin.y.raw();
+        return -1.f;
+    };
+    CHECK(top_of(*frames(), "SMALL") == -1.f);
+    model.to_small.set(1);
+    CHECK(top_of(*frames(std::chrono::milliseconds{50}), "SMALL") > 200.f);   // at the bottom of the page: no further than it has to
+    model.more.set(true);   // what it shows came just after
+    CHECK(top_of(*frames(std::chrono::milliseconds{100}), "LAST") > 200.f);
+    CHECK(top_of(*frames(), "SMALL") < 180.f);
+    model.to_tall.set(1);
+    const float top = top_of(*frames(), "TALL");
+    CHECK(top >= 0.f);
+    CHECK(top < 40.f);
+}
+
 TEST_CASE("a flat button has no box until the pointer is on it, and all of it takes a press") {
     struct Tools {
         Field<Button> flat{{.text = "+", .primary = false, .flat = true}}, boxed{{.text = "-", .primary = false}};

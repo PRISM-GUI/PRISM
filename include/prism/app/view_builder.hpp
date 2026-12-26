@@ -1004,6 +1004,14 @@ public:
             node_ref.on_press = std::move(told);
             return std::move(*this);
         }
+        // Each change of `asked` (a count, say) scrolls the page to it, and to what it grows to
+        // just after: to its top when it is taller than the page.
+        template <typename T>
+        PartHandle&& reveal(Field<T>& asked) && {
+            placed_ref.insert(&asked);
+            node_ref.brings.push_back(view_builder_detail::adapt_on_change(asked));
+            return std::move(*this);
+        }
 
     private:
         void follow(auto& field, std::function<void(Framing&)> say) {
@@ -1181,16 +1189,16 @@ public:
     TextHandle log_view(text::Document& doc);
 
     // A code editor with a preview of its text beside it, in a split: what `preview` builds while
-    // `shown` is true (a Markdown rendering, a graph). A "Preview" button in the editor's top
-    // right corner shows or hides it. In `preview`, text_view(...).follow_editor() scrolls along
+    // `shown` is true (a Markdown rendering, a graph). A button in the editor's top right corner,
+    // `button`, shows or hides it; "" leaves it out, for a preview that `shown` alone opens. In `preview`, text_view(...).follow_editor() scrolls along
     // with the editor. The editor is the same widget either way: its caret and scroll stay.
     void previewed_editor(text::Document& doc, std::string_view language, Field<bool>& shown,
-                          std::function<void(ViewBuilder&)> preview);
+                          std::function<void(ViewBuilder&)> preview, std::string_view button = "Preview");
     // The same, the shown flag its own, starting at `shown` (an editor made at run time).
     void previewed_editor(text::Document& doc, std::string_view language, bool shown,
-                          std::function<void(ViewBuilder&)> preview) {
+                          std::function<void(ViewBuilder&)> preview, std::string_view button = "Preview") {
         auto own = std::make_shared<Field<bool>>(shown);
-        previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); });
+        previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); }, button);
     }
 
     // A model with watched_fields() (a std::tie of its Fields) is repainted on each of them
