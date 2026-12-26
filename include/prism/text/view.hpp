@@ -153,6 +153,11 @@ public:
     // The first line of the section (Document::set_sections) that a press at p opens or closes: on its
     // triangle, or on what stands for its lines; without a gutter, anywhere on that line.
     [[nodiscard]] std::optional<std::size_t> section_under(core::Point p);
+
+    // The heads kept at the top at the last draw (Document::set_kept_heads), one row each.
+    [[nodiscard]] const std::vector<std::size_t>& kept_heads() const { return kept_; }
+    // Where a point on one of them is on its own line, scrolled away above; any other point as it is.
+    [[nodiscard]] core::Point on_its_line(core::Point p) const;
     [[nodiscard]] Position step_lines(Position from, int lines, float x);   // up or down, at x
     [[nodiscard]] float caret_x(Position p);                        // from the text's left edge
     [[nodiscard]] Range visual_line(Position p);                    // the wrapped line holding p
@@ -168,7 +173,7 @@ public:
     [[nodiscard]] float height_of_rows(int n, const ui::Theme& theme) const;   // of n lines, nothing left to scroll
     [[nodiscard]] double line_at_top();
     void scroll_to_line(double line);
-    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const;   // those wholly in sight: the first, how many
+    [[nodiscard]] std::pair<std::size_t, std::size_t> visible_lines() const;   // those wholly in sight, not under a kept head: the first, how many
     void place_line(std::size_t block, LinePlace place);
 
     [[nodiscard]] Document& document() { return doc_; }
@@ -254,6 +259,7 @@ private:
     std::size_t last_drawn_ = 0;
     float text_w_ = 0.f;   // the text's column at the last draw
     std::size_t first_drawn_ = 0;
+    std::vector<std::size_t> kept_;
     struct Pending {
         Position at;
         bool centred = false;
@@ -333,6 +339,10 @@ private:
     void clamp_sideways();
     void keep_first_line(std::size_t block, float above);
     void draw_minimap(render::DrawList& dl, const ui::Theme& theme);
+    std::vector<std::size_t> heads_to_keep() const;
+    float room_of_heads(std::size_t block) const;   // what those over it cover, once it is at the top
+    std::size_t most_heads() const;
+    void draw_kept_heads(render::DrawList& dl, float width, const ui::Theme& theme);
     // In content coordinates: where block i's phantom rows begin (its text follows them); block_top
     // of the block count is where the phantom rows after the last block begin.
     float block_top(std::size_t i) const;

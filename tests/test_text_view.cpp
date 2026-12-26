@@ -823,6 +823,57 @@ TEST_CASE("sections to the end, one in the other") {
     CHECK(r.view.content_h.raw() == doctest::Approx(6 * 21.f));
 }
 
+TEST_CASE("the first lines of the sections one reads stay at the top") {
+    Document doc{"class A:\n    def f():\n        a\n        b\n        c\n    def g():\n        d\n        e\n" + numbered_lines(40)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_sections_by_indent(true);
+    const auto kept_at = [&](float scroll) {
+        view.scroll = core::DY{scroll};
+        render::DrawList dl;
+        view.draw(dl, window, theme);
+        return view.kept_heads();
+    };
+    using Heads = std::vector<std::size_t>;
+    CHECK(kept_at(50.f) == Heads{});   // nobody asked
+    doc.set_kept_heads(4);
+    CHECK(kept_at(0.f) == Heads{});
+    CHECK(kept_at(5.f) == Heads{0, 1});        // as soon as its line begins to leave
+    CHECK(kept_at(4 * 21.f) == Heads{0});      // g's own line shows, under the class's
+    CHECK(kept_at(5 * 21.f) == Heads{0, 5});
+    CHECK(kept_at(9 * 21.f) == Heads{});
+    doc.set_kept_heads(1);
+    CHECK(kept_at(5.f) == Heads{0});
+    doc.set_kept_heads(4);
+    doc.close_sections();
+    CHECK(kept_at(21.f) == Heads{});
+}
+
+TEST_CASE("a line brought into sight is not left under the kept ones, and a point on one of these is on its line") {
+    Document doc{"def f():\n    a\n    if a:\n" + [] { std::string s; for (int i = 0; i < 60; ++i) s += "        x\n"; return s; }()};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    doc.set_sections_by_indent(true);
+    doc.set_kept_heads(4);
+    const auto draw = [&] { render::DrawList dl; view.draw(dl, window, theme); return dl; };
+    view.scroll = core::DY{30 * 21.f};
+    CHECK(draws_text(draw(), "def f():"));
+    REQUIRE(view.kept_heads() == std::vector<std::size_t>{0, 2});
+    CHECK(view.hit(view.on_its_line({core::X{45}, core::Y{25}})) == Position{2, 4});
+    CHECK(view.on_its_line({core::X{45}, core::Y{45}}).y == core::Y{45});
+    view.reveal({20, 0});
+    draw();
+    CHECK(view.caret_rect({20, 0}).origin.y.raw() == doctest::Approx(2 * 21.f));
+    view.reveal({2, 0});   // where its row was
+    draw();
+    CHECK(view.caret_rect({2, 0}).origin.y.raw() == doctest::Approx(21.f));
+    CHECK(view.kept_heads() == std::vector<std::size_t>{0});
+    for (int again = 0; again < 2; ++again) {
+        view.place_line(30, LinePlace::top);
+        draw();
+        CHECK(view.caret_rect({30, 0}).origin.y.raw() == doctest::Approx(2 * 21.f));
+        CHECK(view.visible_lines().first == 30);
+    }
+}
+
 TEST_CASE("the gutter has a column for the triangles, and a press elsewhere in it is none") {
     Document doc{"def f():\n    x\nend"};
     View view{doc, {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .line_numbers = true}};

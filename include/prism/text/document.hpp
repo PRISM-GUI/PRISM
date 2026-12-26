@@ -653,6 +653,11 @@ public:
     // simplify: an edit that adds a line or changes an indent reads every line's; upgrade: the lines around the edit only, for
     // files over 100 000 lines.
     void set_sections_by_indent(bool on);
+    // Of the open sections the first shown line is in, the first lines of up to `most` stay at the top, the outermost first,
+    // over the text that scrolls under them: which function one reads. 0: none do.
+    void set_kept_heads(std::size_t most);
+    [[nodiscard]] std::size_t kept_heads() const { return kept_heads_; }
+    [[nodiscard]] std::vector<std::size_t> heads_over(std::size_t block) const;   // of the open sections it is in, outermost first
     void toggle_section(std::size_t head);
     // The innermost open section that `block` heads or is in. False when there is none.
     bool close_section(std::size_t block);
@@ -753,6 +758,7 @@ private:
     std::vector<Fold> folds_;   // by block, apart: those given and those of closed sections
     std::vector<Section> sections_;
     bool sections_by_indent_ = false;
+    std::size_t kept_heads_ = 0;
     void sections_changed(std::vector<Section> sections);
     [[nodiscard]] std::vector<std::pair<std::string, bool>> closed_by_text() const;
     std::vector<Range> changed_words_;   // by position

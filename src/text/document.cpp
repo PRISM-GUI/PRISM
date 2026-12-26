@@ -1121,6 +1121,19 @@ void Document::set_sections_by_indent(bool on) {
     else sections_changed({});
 }
 
+void Document::set_kept_heads(std::size_t most) {
+    if (std::exchange(kept_heads_, most) != most) marks_changed_.emit();
+}
+
+std::vector<std::size_t> Document::heads_over(std::size_t block) const {
+    std::vector<std::size_t> heads;
+    for (const Section& s : sections_) {
+        if (s.head >= block) break;
+        if (!s.closed && block <= s.head + s.count) heads.push_back(s.head);
+    }
+    return heads;
+}
+
 const Section* Document::section_at(std::size_t head) const {
     const auto at = std::ranges::lower_bound(sections_, head, {}, &Section::head);
     return at != sections_.end() && at->head == head ? &*at : nullptr;

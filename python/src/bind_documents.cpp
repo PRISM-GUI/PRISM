@@ -116,6 +116,10 @@ void bind_plot(nb::module_& m) {
         .def("set_sections_by_indent", &BoundDocument::set_sections_by_indent, nb::arg("on") = true,
              "Code folding: a section under each line whose next one is further in, kept so as the "
              "text changes. Any thread: posted.")
+        .def_prop_rw("kept_heads", &BoundDocument::kept_heads, &BoundDocument::set_kept_heads,
+             "Of the open sections the first shown line is in, how many first lines at most stay at the top, the "
+             "outermost first, over the text that scrolls under them. A press on one goes there. 0, as at first: none. "
+             "Any thread: posted.")
         .def_prop_ro("sections", &BoundDocument::sections, "The sections now: [(head, count, closed)]. A read.")
         .def("close_section", &BoundDocument::close_section, nb::arg("block"),
              "Closes the innermost open section that line `block` begins or is in. Any thread: posted.")

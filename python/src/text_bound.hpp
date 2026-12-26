@@ -755,6 +755,14 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d, on] { d->set_sections_by_indent(on); });
     }
+    std::size_t kept_heads() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::size_t>([d] { return d->kept_heads(); });
+    }
+    void set_kept_heads(std::size_t most) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, most] { d->set_kept_heads(most); });
+    }
     static std::vector<PySection> sections_of(const prism::text::Document& d) {
         std::vector<PySection> out;
         for (const auto& s : d.sections()) out.emplace_back(s.head, s.count, s.closed);

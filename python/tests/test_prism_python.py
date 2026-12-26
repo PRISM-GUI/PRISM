@@ -6973,6 +6973,9 @@ def test_sections_open_and_close():
         assert m.doc.sections == []
         m.doc.set_sections_by_indent()
         assert m.doc.sections == [(0, 2, False), (1, 1, False)]
+        assert m.doc.kept_heads == 0
+        m.doc.kept_heads = 3
+        assert m.doc.kept_heads == 3
         assert told == []
         m.doc.close_section(2)
         assert m.doc.sections == [(0, 2, False), (1, 1, True)] and m.doc.folds == [(2, 1, "")]

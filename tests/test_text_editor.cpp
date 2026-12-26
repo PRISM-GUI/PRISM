@@ -1649,6 +1649,25 @@ TEST_CASE("a press opens and closes a section; a caret inside goes to the end of
     CHECK_FALSE(r.doc.sections()[0].closed);
 }
 
+TEST_CASE("a press on a first line kept at the top goes to it") {
+    std::string text = "def f():\n";
+    for (int i = 0; i < 80; ++i) text += "    x\n";
+    Rig r{text, {.view = {.family = render::FontRole::Mono, .padding = 0, .line_numbers = true}}};   // without, a press folds it
+    r.doc.set_sections_by_indent(true);
+    r.doc.set_kept_heads(3);
+    r.draw();
+    r.ed.view.scroll = core::DY{800.f};
+    r.draw();
+    REQUIRE(r.ed.view.kept_heads() == std::vector<std::size_t>{0});
+    r.ed.handle(input::MouseButton{r.ed.view.caret_rect({40, 2}).origin, input::buttons::left, false}, &r.clip);   // a release alone moves nothing
+    CHECK(r.ed.view.scroll.raw() == 800.f);
+    const float pad = r.ed.view.caret_rect({0, 0}).origin.y.raw() + 800.f;
+    r.ed.handle(input::MouseButton{{r.ed.view.caret_rect({0, 4}).origin.x, core::Y{pad + 3.f}}, input::buttons::left, true}, &r.clip);
+    r.draw();
+    CHECK(r.ed.caret() == Position{0, 4});
+    CHECK(r.ed.view.scroll.raw() == 0.f);
+}
+
 TEST_CASE("Enter at the end of a closed section's first line opens it, and Delete there removes nothing") {
     Rig r{"head\n  a\n  b\nend"};
     r.doc.set_sections_by_indent(true);

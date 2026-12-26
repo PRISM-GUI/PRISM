@@ -588,6 +588,20 @@ A closed section opens as a fold does: a jump, a search hit or an edit that goes
 first line leaves it closed. Without line numbers, as in `text_view`, the triangle comes after the
 line and a press anywhere on the line does it: a Markdown page's `<details>` is a section.
 
+### The function one reads
+
+In a long function its first line soon scrolls away. `set_kept_heads(4)` keeps it at the top, with that of its class and of the
+loop one is in: of the open sections the first shown line is in, up to four, the outermost first, and never over more than a
+third of the view. A press on one goes to it; its line number, breakpoint and triangle work there too.
+
+```cpp
+doc.set_kept_heads(4);
+```
+
+```python
+doc.kept_heads = 4
+```
+
 ## Hiding lines: folds
 
 `set_folds` hides ranges of lines; one row with a label stands for each. A diff hides what did not

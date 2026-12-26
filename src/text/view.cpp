@@ -547,6 +547,8 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
                 draw_caret(dl, caret_rect(other.end), other.end, theme);
     if (peers)
         for (const PeerMark& mark : peers->get()) draw_peer(dl, mark);
+    kept_ = heads_to_keep();
+    if (!kept_.empty()) draw_kept_heads(dl, width, theme);
     if (options_.minimap) draw_minimap(dl, theme);
     dl.clip_pop();
     clamp_scroll();   // the blocks just laid out replaced their estimates
@@ -554,6 +556,54 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     pin_ = false;
     at_bottom_ = scroll.raw() >= content_h.raw() - viewport_h.raw() - 0.5f;
     drawn_scroll_ = scroll.raw();
+}
+
+// Never more than a third of what is in sight.
+std::size_t View::most_heads() const {
+    return std::min(doc_.kept_heads(), static_cast<std::size_t>(viewport_h.raw() / phantom_line_h() / 3.f));
+}
+
+// One more while the line that shows right under the rows kept so far, or would without the next, is in a section further in.
+std::vector<std::size_t> View::heads_to_keep() const {
+    std::vector<std::size_t> kept;
+    for (const std::size_t most = most_heads(); kept.size() < most;) {
+        const std::size_t under = block_at(scroll.raw() + static_cast<float>(kept.size() + 1) * phantom_line_h() - 0.5f);
+        const auto heads = doc_.heads_over(under);
+        if (heads.size() <= kept.size() || !std::ranges::equal(kept, heads | std::views::take(kept.size()))) break;
+        kept.push_back(heads[kept.size()]);
+    }
+    return kept;
+}
+
+float View::room_of_heads(std::size_t block) const {
+    const std::size_t most = most_heads();
+    return most == 0 ? 0.f : static_cast<float>(std::min(most, doc_.heads_over(block).size())) * phantom_line_h();
+}
+
+Point View::on_its_line(Point p) const {
+    const float row = phantom_line_h(), y = p.y.raw() - options_.padding;
+    if (y < 0.f || y >= static_cast<float>(kept_.size()) * row || in_minimap(p)) return p;
+    const auto i = static_cast<std::size_t>(y / row);
+    return {p.x, Y{options_.padding + text_top(kept_[i]) - scroll.raw() + y - static_cast<float>(i) * row}};
+}
+
+void View::draw_kept_heads(render::DrawList& dl, float width, const ui::Theme& theme) {
+    const float pad = options_.padding, row = phantom_line_h(), column = pad + gutter_;
+    const float bottom = pad + static_cast<float>(kept_.size()) * row, whole = column + width;
+    dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{whole}, Height{bottom}}}, options_.tinted ? theme.code_bg : theme.canvas_bg);
+    if (options_.line_numbers) {
+        const float edge = column - ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
+        dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{edge}, Height{bottom}}}, theme.gutter);
+        dl.filled_rect(Rect{Point{X{edge}, Y{0}}, Size{Width{1.f}, Height{bottom}}}, theme.divider);
+    }
+    for (std::size_t k = 0; k < kept_.size(); ++k) {
+        const float top = pad + static_cast<float>(k) * row;
+        dl.clip_push(Point{X{column}, Y{top}}, Size{Width{width}, Height{row}});   // of a wrapped one, the first line
+        draw_block(dl, kept_[k], layout(kept_[k]), 0.f, width, theme, -column);
+        dl.clip_pop();
+        if (options_.line_numbers) draw_number(dl, kept_[k], layout(kept_[k]), top, theme);
+    }
+    dl.filled_rect(Rect{Point{X{0}, Y{bottom}}, Size{Width{whole}, Height{1.f}}}, theme.divider);
 }
 
 void View::pin_to_bottom() {
@@ -1341,7 +1391,8 @@ void View::reveal(Position p) {
     }
     const float top = text_top(p.block) + line.y;
     const bool first_line = &line == &l.lines.front();
-    if (top < scroll.raw()) scroll = DY{first_line ? block_top(p.block) : top};
+    const float room = room_of_heads(p.block);
+    if (top < scroll.raw() + room) scroll = DY{std::max(0.f, (first_line ? block_top(p.block) : top) - room)};
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
 }
 
@@ -1406,7 +1457,8 @@ void View::draw_caret(render::DrawList& dl, Rect at, Position p, const ui::Theme
 }
 
 std::pair<std::size_t, std::size_t> View::visible_lines() const {
-    const float top = scroll.raw(), bottom = top + viewport_h.raw() - options_.padding;
+    const float bottom = scroll.raw() + viewport_h.raw() - options_.padding;
+    const float top = scroll.raw() + static_cast<float>(heads_to_keep().size()) * phantom_line_h();
     std::size_t first = std::min(block_at(top), doc_.size() - 1);
     if (block_top(first) < top - 0.5f && first + 1 < doc_.size()) ++first;
     std::size_t last = std::max(first, std::min(block_at(bottom), doc_.size() - 1));
@@ -1417,7 +1469,7 @@ std::pair<std::size_t, std::size_t> View::visible_lines() const {
 void View::place_line(std::size_t block, LinePlace place) {
     const float top = block_top(block), bottom = block_top(block + 1);
     const float room = viewport_h.raw() - 2.f * options_.padding;
-    const float to = place == LinePlace::top ? top : place == LinePlace::bottom ? bottom - room : (top + bottom - room) / 2.f;
+    const float to = place == LinePlace::top ? top - room_of_heads(block) : place == LinePlace::bottom ? bottom - room : (top + bottom - room) / 2.f;
     scroll = DY{std::max(0.f, to)};
 }
 

@@ -635,6 +635,7 @@ bool Editor::mouse_button(const input::MouseButton& b) {
     }
     if (const auto head = view.section_under(b.position); head && !link_at(b.position)) {
         doc_.toggle_section(*head);
+        if (b.position.y.raw() < 0.f) view.reveal({*head, 0});   // pressed where it is kept at the top
         return true;
     }
     if (doc_.phantom_click())
@@ -775,7 +776,9 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         completing_.reset();
         if (find_click(*b)) return true;
         if (find_ && b->pressed) find_->focus = FindBar::Focus::text;
-        return mouse_button(*b);
+        input::MouseButton there = *b;
+        if (b->pressed) there.position = view.on_its_line(b->position);
+        return mouse_button(there);
     }
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && hover_scrolls()) {
         auto& scroll = hover_card_->view.scroll;   // drawing it keeps it within the text
@@ -786,7 +789,11 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
         return true;
     }
-    if (auto* m = std::get_if<input::MouseMove>(&ev)) return mouse_move(*m);
+    if (auto* m = std::get_if<input::MouseMove>(&ev)) {
+        input::MouseMove there = *m;
+        if ((m->buttons & input::buttons::left_mask) == 0) there.position = view.on_its_line(m->position);
+        return mouse_move(there);
+    }
     return false;
 }
 
