@@ -499,11 +499,13 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     // A window that opens is laid out at a height or two before its own: brought into sight again
     // at the next one, unless the user scrolled meanwhile.
     if (!reveal_at_draw_ && revealed_ && revealed_h_ != viewport_h && scroll.raw() == drawn_scroll_) reveal_at_draw_ = revealed_;
-    revealed_ = std::exchange(reveal_at_draw_, std::nullopt);
-    revealed_h_ = viewport_h;
-    if (revealed_ && revealed_->at.block < doc_.size()) {
-        reveal(revealed_->at);
-        if (revealed_->centred) centre(revealed_->at);
+    if (viewport_h.raw() > 0.f) {   // without a height nothing is in sight: it waits
+        revealed_ = std::exchange(reveal_at_draw_, std::nullopt);
+        revealed_h_ = viewport_h;
+        if (revealed_ && revealed_->at.block < doc_.size()) {
+            reveal(revealed_->at);
+            if (revealed_->centred) centre(revealed_->at);
+        }
     }
     age_glow();
     const auto clamp_scroll = [&] {

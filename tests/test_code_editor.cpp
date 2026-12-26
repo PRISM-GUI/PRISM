@@ -2021,3 +2021,15 @@ TEST_CASE("nothing is suggested while the list of completions is open, nor in th
     s.draw();
     CHECK_FALSE(s.ed.suggesting());
 }
+
+TEST_CASE("a place jumped to before the editor has a height lands in the middle once it has one") {
+    std::string text = "0";
+    for (int i = 1; i < 200; ++i) text += "\n" + std::to_string(i);
+    Suggesting s{text};
+    s.ed.jump_to({{100, 0}, {100, 3}});
+    render::DrawList none;
+    s.ed.view.draw(none, core::Size{window.w, core::Height{0}}, theme);
+    s.draw();
+    const float middle = s.ed.view.caret_rect({100, 0}).origin.y.raw() + 10.5f;
+    CHECK(std::abs(middle - window.h.raw() / 2.f) < 21.f);
+}
