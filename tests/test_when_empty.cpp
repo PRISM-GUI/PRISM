@@ -115,3 +115,23 @@ TEST_CASE("a screen reader finds the sentence in the empty list") {
     REQUIRE(list->children.size() == 1);
     CHECK(list->children[0].info.name == "no list row");
 }
+
+TEST_CASE("the sentence of an empty code editor is beside the number of its line, not over it") {
+    struct Code {
+        text::Document doc;
+        void view(WidgetTree::ViewBuilder& vb) {
+            vb.code_editor(doc);
+            vb.when_empty("nothing yet");
+        }
+    } page;
+    WidgetTree tree{page};
+    const auto snap = tree.build_snapshot(400, 300, 1);
+    const TextCmd *number = nullptr, *words = nullptr;
+    for (const auto& list : snap->draw_lists)
+        for (const auto& c : list->commands)
+            if (const auto* t = std::get_if<TextCmd>(&c)) (t->text == "1" ? number : words) = t;
+    REQUIRE(number);
+    REQUIRE(words);
+    CHECK(words->text == "nothing yet");
+    CHECK(words->origin.x.raw() > number->origin.x.raw() + 8.f);
+}

@@ -630,7 +630,11 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             if (!node.visual_state.focused) editor->view.marks.reset();   // no caret or selection unfocused
             editor->view.draw(node.draws, node.canvas_bounds.extent, theme);
             editor->view.marks = marks;
-            if (node.when_empty && has_no_text(doc)) draw_when_empty(node.draws, node.when_empty(), Rect{Point{X{0}, Y{0}}, node.canvas_bounds.extent}, theme);
+            if (node.when_empty && has_no_text(doc)) {
+                const Width gutter{editor->view.gutter_width()};
+                const Size whole = node.canvas_bounds.extent;
+                draw_when_empty(node.draws, node.when_empty(), Rect{Point{X{gutter.raw()}, Y{0}}, Size{whole.w - gutter, whole.h}}, theme);
+            }
             node.overlay_draws.clear();
             if (editor->find_bar()) {
                 render::DrawList bar;

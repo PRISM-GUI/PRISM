@@ -129,6 +129,7 @@ public:
 
     // Geometry, in the view's coordinates ((0, 0) is its corner). Each lays out what it needs.
     [[nodiscard]] Position hit(core::Point p);                      // the position nearest a point
+    [[nodiscard]] float gutter_width() const { return gutter_; }   // 0 without line numbers
     [[nodiscard]] bool in_gutter(core::Point p) const { return gutter_ > 0.f && p.x.raw() < options_.padding + gutter_; }
     // Of the gutter, the column of Document::set_margin_texts; and the text of the line under p there, when it has one.
     [[nodiscard]] bool in_margin(core::Point p) const { return in_gutter(p) && p.x.raw() < options_.padding + margin_; }
