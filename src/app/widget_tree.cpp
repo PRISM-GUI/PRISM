@@ -1319,40 +1319,16 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
 
         // Virtual list: connect List<T> signals
         if (node.layout_kind == LayoutKind::VirtualList) {
-            auto id = wn.id;
-            if (node.vlist_on_insert) {
-                wn.connections.push_back(
-                    node.vlist_on_insert(0, [this, id]() {
-                        auto it = index_.find(id);
-                        if (it != index_.end()) {
-                            if (auto* vls = get_vlist_state(*it->second))
-                                vls->item_count = ItemCount{vls->item_count.raw() + 1};
-                        }
-                        set_dirty(id);
-                    })
-                );
-            }
-            if (node.vlist_on_remove) {
-                wn.connections.push_back(
-                    node.vlist_on_remove(0, [this, id]() {
-                        auto it = index_.find(id);
-                        if (it != index_.end()) {
-                            if (auto* vls = get_vlist_state(*it->second)) {
-                                if (vls->item_count.raw() > 0)
-                                    vls->item_count = ItemCount{vls->item_count.raw() - 1};
-                            }
-                        }
-                        set_dirty(id);
-                    })
-                );
-            }
-            if (node.vlist_on_update) {
-                wn.connections.push_back(
-                    node.vlist_on_update(0, [this, id]() {
-                        set_dirty(id);
-                    })
-                );
-            }
+            // By its state, not its id: a list kept while another tab is shown is in no index, and still counts.
+            auto counted = [this, id = wn.id, vls = get_vlist_state(wn)](int change) {
+                return [this, id, vls, change] {
+                    if (vls) vls->item_count = ItemCount{vls->item_count.raw() + static_cast<size_t>(change)};
+                    set_dirty(id);
+                };
+            };
+            if (node.vlist_on_insert) wn.connections.push_back(node.vlist_on_insert(0, counted(1)));
+            if (node.vlist_on_remove) wn.connections.push_back(node.vlist_on_remove(0, counted(-1)));
+            if (node.vlist_on_update) wn.connections.push_back(node.vlist_on_update(0, counted(0)));
             return; // no child nodes to recurse into
         }
 

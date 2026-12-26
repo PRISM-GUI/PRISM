@@ -210,3 +210,49 @@ TEST_CASE("a find bar left open on a log survives the tabs being rebuilt") {
     CHECK(editor->find_bar()->query.text == "alpha");
     CHECK(editor->find_bar()->matches.size() == 2);
 }
+
+namespace {
+struct KeptList {
+    List<std::string> open;
+    Field<TabBar<>> current;
+    List<std::string> rows;
+    Field<Label<>> other{Label<>{"OTHER"}};
+    KeptList() {
+        for (auto name : {"list", "other"}) open.push_back(name);
+        for (int i = 0; i < 5; ++i) rows.push_back("row " + std::to_string(i));
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.tabs(current, open, [](const std::string& f) { return f; }, [this](WidgetTree::ViewBuilder& p, const std::string& f) {
+            if (f == "list") p.keep_as("list", [&] { p.list(rows); });
+            else p.widget(other);
+        });
+    }
+};
+
+int rows_shown(WidgetTree& tree, uint64_t version) {
+    const auto snap = tree.build_snapshot(400, 300, version);
+    int count = 0;
+    for (auto& dl : snap->draw_lists)
+        for (auto& c : dl->commands)
+            if (auto* t = std::get_if<TextCmd>(&c); t && t->text.starts_with("row ")) ++count;
+    return count;
+}
+} // namespace
+
+TEST_CASE("a list kept while another tab is shown knows the rows that came and went meanwhile") {
+    KeptList model;
+    WidgetTree tree(model);
+    CHECK(rows_shown(tree, 1) == 5);
+    model.current.set({1});
+    CHECK(rows_shown(tree, 2) == 0);
+    SUBCASE("gone") {
+        while (model.rows.size() > 2) model.rows.erase(model.rows.size() - 1);
+        model.current.set({0});
+        CHECK(rows_shown(tree, 3) == 2);
+    }
+    SUBCASE("come") {
+        model.rows.push_back("row 5");
+        model.current.set({0});
+        CHECK(rows_shown(tree, 3) == 6);
+    }
+}
