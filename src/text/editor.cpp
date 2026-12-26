@@ -48,6 +48,8 @@ std::size_t skip_back(std::string_view t, std::size_t i, bool word) {
 // How long the pointer stays still before the hover source is asked.
 constexpr auto hover_delay = std::chrono::milliseconds(500);
 constexpr float hover_wheel_step = 60.f;   // pixels a wheel notch scrolls its card
+constexpr float list_wheel_rows = 3.f;     // a wheel notch scrolls them by
+constexpr float list_most_width = 44.f;    // in heights of a letter
 
 std::optional<std::string_view> typed_or_pasted(const input::InputEvent& ev) {
     if (const auto* t = std::get_if<input::TextInput>(&ev)) return t->text;
@@ -76,9 +78,10 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         if (!at_each_) view.marks = marks();
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
-        if (completing_) complete(true);   // the source has more: the open list follows
+        if (completing_) follow_source();
         else if (completion_wanted_ && completion_wanted_->at == caret_) complete(completion_wanted_->asked);
     });
+    about_refresh_ = doc_.on_completion_about_refresh().connect([this] { about_of_.reset(); });
     hover_refresh_ = doc_.on_hover_refresh().connect([this] {
         if (!hover_at_) return;
         hover_asked_.reset();
@@ -122,9 +125,11 @@ Editor::~Editor() {
     doc_.remove_caret_host(this);
 }
 
-// simplify: a caret inside a changed line keeps its byte; upgrade: ycpp sticky positions, which
-// move with the text itself.
+// Whole lines put where the caret is push it down; another text, it stays before.
+// simplify: a caret inside the text that went keeps its byte; upgrade: ycpp sticky positions, which move with the text itself.
 Position Editor::clamp_after(Position p, const Change& c) const {
+    if (const auto& e = doc_.edit_told(); e && (p <= e->begin || p >= e->old_end))
+        return clamp(moved_by(*e, p, e->new_end.byte == 0 && e->new_end.block > e->begin.block));
     const bool dropped = c.inserted == 0 && p.block >= c.first && p.block < c.first + c.removed;
     if (dropped) return clamp({c.first, 0});
     if (p.block >= c.first + c.removed) {
@@ -743,6 +748,7 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         preedit_.clear();
         type_at_each(t->text);
         if (!t->text.empty() && is_word_before(t->text, t->text.size())) complete(false);
+        else if (after_an_opening() && !view.in_comment_or_string({caret_.block, caret_.byte - 1})) complete(true);   // no end of a sentence
         show();
         return !options_.read_only;
     }
@@ -780,9 +786,13 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         if (b->pressed) there.position = view.on_its_line(b->position);
         return mouse_button(there);
     }
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && hover_scrolls()) {
-        auto& scroll = hover_card_->view.scroll;   // drawing it keeps it within the text
-        scroll = core::DY{std::max(0.f, scroll.raw() - w->dy.raw() * hover_wheel_step)};
+    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && hover_scrolls())
+        return hover_card_->turn(w->dy);
+    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && completing_ && about_ && about_rect_.contains(w->position))
+        return about_->turn(w->dy);
+    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && list_scrolls()) {
+        const float rows = static_cast<float>(list_first_) - w->dy.raw() * list_wheel_rows;
+        list_first_ = static_cast<std::size_t>(std::clamp(rows, 0.f, static_cast<float>(completing_->items.size() - most_rows)));
         return true;
     }
     if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !doc_.wrap().value_or(options_.view.wrap)) {
@@ -1045,6 +1055,11 @@ Position Editor::word_start() const {
     return {caret_.block, skip_back(doc_[caret_.block].text, caret_.byte, true)};
 }
 
+bool Editor::after_an_opening() const {
+    const auto before = std::string_view(doc_[caret_.block].text).substr(0, caret_.byte);
+    return std::ranges::any_of(doc_.completes_after(), [&](const std::string& ending) { return !ending.empty() && before.ends_with(ending); });
+}
+
 void Editor::complete(bool asked) {
     close_completion();
     const Completer& source = doc_.completer() ? doc_.completer() : options_.complete;
@@ -1100,7 +1115,7 @@ void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
 }
 
 Editor::HoverCard::HoverCard(const HoverFormat& format, std::string_view text)
-    : doc(format(text)), view(doc, {.size = ui::tooltip_metrics::font_size, .padding = 0.f}) {}
+    : doc(format ? format(text) : Document{text}), view(doc, {.size = ui::tooltip_metrics::font_size, .padding = 0.f}) {}
 
 namespace {
 // A docstring is wider than a one-line tooltip; taller than this, it scrolls.
@@ -1116,6 +1131,28 @@ float drawn_width(const render::DrawList& dl, const ui::Theme& theme) {
     return right;
 }
 } // namespace
+
+bool Editor::HoverCard::turn(core::DY wheel) {
+    view.scroll = core::DY{std::max(0.f, view.scroll.raw() - wheel.raw() * hover_wheel_step)};   // drawing it keeps it within the text
+    return true;
+}
+
+bool Editor::HoverCard::scrolls() const {
+    return view.viewport_h.raw() > 0.f && view.content_h.raw() > view.viewport_h.raw() + 0.5f;
+}
+
+// In `r`, its text `text` large.
+void Editor::HoverCard::draw(render::DrawList& dl, core::Rect r, core::Size text, const ui::Theme& theme) {
+    using namespace ui::tooltip_metrics;
+    ui::draw_tooltip_card(dl, r, theme);
+    dl.clip_push(core::Point{r.origin.x + core::DX{pad_x}, r.origin.y + core::DY{pad_y}}, text);
+    view.draw(dl, text, theme);
+    dl.clip_pop();
+    if (scrolls())
+        dl.filled_rect(ui::scrollbar::thumb(core::Rect{core::Point{r.origin.x, r.origin.y + core::DY{pad_y}}, core::Size{r.extent.w, text.h}},
+                                            view.content_h, view.scroll),
+                       theme.scrollbar_thumb);
+}
 
 namespace {
 // How large a card's text is, at most `widest`: laid out as wide as allowed, then again as wide as what was
@@ -1170,19 +1207,9 @@ void Editor::draw_hover(render::DrawList& dl, core::Size window, const ui::Theme
         return;
     }
     using namespace ui::tooltip_metrics;
-    auto& card_view = hover_card_->view;
-    core::Size text = card_text_size(card_view, std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x)), window, theme);
+    core::Size text = card_text_size(hover_card_->view, std::max(1.f, std::min(card_max_width, window.w.raw() - 2 * pad_x)), window, theme);
     text.h = core::Height{std::min(text.h.raw(), card_max_height_share * window.h.raw())};
-    const auto r = ui::tooltip_rect(hover_pointer_, text, window);
-    ui::draw_tooltip_card(dl, r, theme);
-    dl.clip_push(core::Point{r.origin.x + core::DX{pad_x}, r.origin.y + core::DY{pad_y}}, text);
-    card_view.draw(dl, text, theme);
-    dl.clip_pop();
-    if (hover_scrolls())
-        dl.filled_rect(ui::scrollbar::thumb(core::Rect{core::Point{r.origin.x, r.origin.y + core::DY{pad_y}},
-                                                       core::Size{r.extent.w, text.h}},
-                                            card_view.content_h, card_view.scroll),
-                       theme.scrollbar_thumb);
+    hover_card_->draw(dl, ui::tooltip_rect(hover_pointer_, text, window), text, theme);
 }
 
 std::optional<core::Rect> Editor::caret_to_reveal() {
@@ -1192,8 +1219,7 @@ std::optional<core::Rect> Editor::caret_to_reveal() {
 }
 
 bool Editor::hover_scrolls() const {
-    return hover_card_ && hover_card_->view.viewport_h.raw() > 0.f
-        && hover_card_->view.content_h.raw() > hover_card_->view.viewport_h.raw() + 0.5f;
+    return hover_card_ && hover_card_->scrolls();
 }
 
 std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {
@@ -1211,17 +1237,20 @@ void Editor::hover_clear() {
     hover_card_.reset();
 }
 
-constexpr std::size_t list_rows = 8;   // shown at once; the list scrolls to keep the pick in sight
-
 // Up and Down go round, Page Up/Down jump a list's height; Enter and Tab take, Escape closes.
 bool Editor::completion_key(const input::KeyPress& k) {
     auto& c = *completing_;
     const std::size_t n = c.items.size();
+    const auto pick = [&](std::size_t item) {
+        c.selected = item;
+        bring_pick_in_sight();
+        return true;
+    };
     switch (k.key) {
-    case keys::down: c.selected = (c.selected + 1) % n; return true;
-    case keys::up: c.selected = (c.selected + n - 1) % n; return true;
-    case keys::page_down: c.selected = std::min(n - 1, c.selected + list_rows); return true;
-    case keys::page_up: c.selected = c.selected > list_rows ? c.selected - list_rows : 0; return true;
+    case keys::down: return pick((c.selected + 1) % n);
+    case keys::up: return pick((c.selected + n - 1) % n);
+    case keys::page_down: return pick(std::min(n - 1, c.selected + most_rows));
+    case keys::page_up: return pick(c.selected > most_rows ? c.selected - most_rows : 0);
     case keys::enter:
     case keys::tab: take(c.selected); return true;
     case keys::escape: close_completion(); return true;
@@ -1229,21 +1258,51 @@ bool Editor::completion_key(const input::KeyPress& k) {
     }
 }
 
-// The word typed so far gives way to the completion: one undo step of its own.
+// It has more: the open list follows, and what was picked in it stays picked.
+void Editor::follow_source() {
+    const auto pick = completing_->selected > 0 ? std::optional{completing_->items[completing_->selected]} : std::nullopt;
+    complete(true);
+    if (!pick || !completing_) return;
+    const auto at = std::ranges::find(completing_->items, *pick);
+    if (at == completing_->items.end()) return;
+    completing_->selected = static_cast<std::size_t>(at - completing_->items.begin());
+    bring_pick_in_sight();
+}
+
+void Editor::bring_pick_in_sight() {
+    const std::size_t pick = completing_->selected;
+    list_first_ = std::clamp(list_first_, pick + 1 > most_rows ? pick + 1 - most_rows : 0, pick);
+}
+
+bool Editor::completions_scroll() const { return list_scrolls() || (completing_ && about_ && about_->scrolls()); }
+
+Range Editor::given_way_to(const Completion& c) const {
+    if (!c.around) return {word_start(), caret_};
+    const std::size_t after = doc_[caret_.block].text.size() - caret_.byte;
+    return {{caret_.block, caret_.byte - std::min(c.around->before, caret_.byte)}, {caret_.block, caret_.byte + std::min(c.around->after, after)}};
+}
+
+// One undo step of its own.
 void Editor::take(std::size_t item) {
     const Completion c = std::move(completing_->items[item]);
     completing_.reset();
-    if (c.snippet) return insert_snippet(c.insert.empty() ? c.label : c.insert, [this] { return Range{word_start(), caret_}; });
+    const std::string& text = c.insert.empty() ? c.label : c.insert;
     doc_.break_undo_group();
-    at_each([&](std::size_t) {
-        caret_ = anchor_ = doc_.replace({word_start(), caret_}, c.insert.empty() ? c.label : c.insert);
-        column_x_ = -1.f;
+    doc_.together(selections(), [&] {
+        doc_.on_completing().emit(c);
+        if (c.snippet) insert_snippet(text, [&] { return given_way_to(c); });
+        else at_each([&](std::size_t) {
+            caret_ = anchor_ = doc_.replace(given_way_to(c), text);
+            column_x_ = -1.f;
+        });
+        return selections();
     });
     doc_.break_undo_group();
-    show();
+    if (!c.snippet) show();
 }
 
 bool Editor::completion_click(const input::MouseButton& b) {
+    if (completing_ && about_rect_.contains(b.position)) return true;
     if (!completing_ || !list_.contains(b.position)) return false;
     if (b.pressed && b.button == input::buttons::left) {
         const auto row = static_cast<std::size_t>((b.position.y.raw() - list_.origin.y.raw()) / completion_row_height());
@@ -1252,26 +1311,63 @@ bool Editor::completion_click(const input::MouseButton& b) {
     return true;
 }
 
-void Editor::draw_completions(render::DrawList& dl, const ui::Theme& theme) {
+void Editor::ask_about() {
+    const auto& picked = completing_->items[completing_->selected];
+    if (about_of_ == picked) return;
+    about_of_ = picked;
+    const std::string text = doc_.completion_about()(picked);
+    about_ = text.empty() ? nullptr : std::make_unique<HoverCard>(doc_.completion_about_format(), text);
+}
+
+// Beside the list, on its right unless the room is on its left.
+void Editor::draw_about(render::DrawList& dl, core::Rect room, const ui::Theme& theme) {
+    about_rect_ = {};
+    if (!doc_.completion_about()) return;
+    ask_about();
+    if (!about_) return;
+    using namespace ui::tooltip_metrics;
+    constexpr float gap = 4.f, widest = 420.f, enough = 260.f, least = 120.f;
+    const float list_right = list_.origin.x.raw() + list_.extent.w.raw(), room_bottom = room.origin.y.raw() + room.extent.h.raw();
+    const float on_right = room.origin.x.raw() + room.extent.w.raw() - list_right - gap;
+    const float on_left = list_.origin.x.raw() - room.origin.x.raw() - gap;
+    const bool right = on_right >= enough || on_right >= on_left;
+    const float side = std::min(widest, right ? on_right : on_left);
+    if (side < least) return;
+    core::Size text = card_text_size(about_->view, side - 2.f * pad_x, room.extent, theme);
+    text.h = core::Height{std::min(text.h.raw(), card_max_height_share * room.extent.h.raw())};
+    const float w = text.w.raw() + 2.f * pad_x, h = text.h.raw() + 2.f * pad_y;
+    const float x = right ? list_right + gap : list_.origin.x.raw() - gap - w;
+    const float y = std::max(room.origin.y.raw(), std::min(list_.origin.y.raw(), room_bottom - h));
+    about_rect_ = core::Rect{core::Point{core::X{x}, core::Y{y}}, core::Size{core::Width{w}, core::Height{h}}};
+    about_->draw(dl, about_rect_, text, theme);
+}
+
+// Within the room there is: a long detail ends in an ellipsis first, then a long label.
+void Editor::draw_completions(render::DrawList& dl, core::Rect room, const ui::Theme& theme) {
     if (!completing_) return;
-    const auto& c = *completing_;
+    auto& c = *completing_;
     const float size = options_.view.size, row = completion_row_height(), pad = 8.f;
     const render::FontStyle label_font{options_.view.family};
     const float detail_size = 0.85f * size;
-    const std::size_t rows = std::min(list_rows, c.items.size());
-    list_first_ = std::clamp(list_first_, c.selected + 1 > rows ? c.selected + 1 - rows : 0, c.selected);
-    float label_w = 0.f, detail_w = 0.f;
-    for (const auto& item : c.items) {
-        label_w = std::max(label_w, ui::text_width(theme.measurer, item.label, size, label_font));
-        detail_w = std::max(detail_w, ui::text_width(theme.measurer, item.detail, detail_size, render::FontRole::Ui));
+    const std::size_t rows = std::min(most_rows, c.items.size());
+    if (!c.widths) {
+        c.widths.emplace(0.f, 0.f);
+        for (const auto& item : c.items) {
+            c.widths->first = std::max(c.widths->first, ui::text_width(theme.measurer, item.label, size, label_font));
+            c.widths->second = std::max(c.widths->second, ui::text_width(theme.measurer, item.detail, detail_size, render::FontRole::Ui));
+        }
     }
-    const float w = std::max(120.f, label_w + (detail_w > 0.f ? detail_w + 3.f * pad : 0.f) + 2.f * pad);
+    const auto [label_w, detail_w] = *c.widths;
+    const float wanted = std::max(120.f, label_w + (detail_w > 0.f ? detail_w + 3.f * pad : 0.f) + 2.f * pad);
+    const float w = std::min({wanted, list_most_width * size, std::max(120.f, room.extent.w.raw())});
     const float h = row * static_cast<float>(rows);
     const core::Rect word = view.caret_rect(word_start());
     const float below = word.origin.y.raw() + word.extent.h.raw();
-    const float room = view.viewport_h.raw() + 2.f * options_.view.padding;
-    const float top = below + h > room && word.origin.y.raw() >= h ? word.origin.y.raw() - h : below;
-    list_ = core::Rect{core::Point{word.origin.x, core::Y{top}}, core::Size{core::Width{w}, core::Height{h}}};
+    const float room_left = room.origin.x.raw(), room_top = room.origin.y.raw();
+    const bool above = below + h > room_top + room.extent.h.raw() && word.origin.y.raw() - h >= room_top;
+    const float top = above ? word.origin.y.raw() - h : below;
+    const core::X x{std::max(room_left, std::min(word.origin.x.raw(), room_left + room.extent.w.raw() - w))};
+    list_ = core::Rect{core::Point{x, core::Y{top}}, core::Size{core::Width{w}, core::Height{h}}};
 
     dl.filled_rect(list_, theme.popup_bg);
     dl.rect_outline(list_, theme.popup_border, 1.f);
@@ -1280,16 +1376,22 @@ void Editor::draw_completions(render::DrawList& dl, const ui::Theme& theme) {
         const auto& item = c.items[list_first_ + i];
         const bool picked = list_first_ + i == c.selected;
         const core::Y y{top + row * static_cast<float>(i)};
-        const core::X x = word.origin.x;
         if (picked) dl.filled_rect(core::Rect{core::Point{x, y}, core::Size{core::Width{w}, core::Height{row}}}, theme.popup_highlight);
-        dl.text(item.label, core::Point{x + core::DX{pad}, y + core::DY{text_dy}}, size,
+        const std::string label = ui::fit_text(theme.measurer, item.label, w - 2.f * pad, size, label_font);
+        dl.text(label, core::Point{x + core::DX{pad}, y + core::DY{text_dy}}, size,
                 picked ? theme.text_on_primary : theme.text, 0.f, render::TextAnchor::TopLeft, label_font);
-        if (item.detail.empty()) continue;
-        const float dw = ui::text_width(theme.measurer, item.detail, detail_size, render::FontRole::Ui);
+        const float left = w - 3.f * pad - ui::text_width(theme.measurer, label, size, label_font);
+        const std::string detail = ui::fit_text(theme.measurer, item.detail, left - pad, detail_size);
+        if (detail.empty()) continue;
+        const float dw = ui::text_width(theme.measurer, detail, detail_size, render::FontRole::Ui);
         const float ddy = (row - ui::line_height(theme.measurer, detail_size, render::FontRole::Ui)) / 2.f;
-        dl.text(item.detail, core::Point{x + core::DX{w - pad - dw}, y + core::DY{ddy}}, detail_size,
+        dl.text(detail, core::Point{x + core::DX{w - pad - dw}, y + core::DY{ddy}}, detail_size,
                 picked ? theme.text_on_primary : theme.text_muted);
     }
+    if (list_scrolls())
+        dl.filled_rect(ui::scrollbar::thumb(list_, core::Height{row * static_cast<float>(c.items.size())}, core::DY{row * static_cast<float>(list_first_)}),
+                       theme.scrollbar_thumb);
+    draw_about(dl, room, theme);
 }
 
 } // namespace prism::text

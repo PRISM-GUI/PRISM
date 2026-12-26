@@ -311,6 +311,72 @@ def test_a_snippet_is_filled_with_tab_put_in_by_a_call_or_by_a_completion():
         app.wait_until(lambda: m.a.text == "def 2():\n    ", timeout=5)
 
 
+def test_a_completion_taken_is_told_and_its_import_undoes_with_it():
+    m = Two()
+    m.a.set_text("x = 1\nsq")
+    m.a.set_completer(lambda block, byte: [("sqrt", "sqrt", "function")])
+    taken = []
+    heard = m.a.observe_completing(lambda item: (taken.append(item), m.a.replace((0, 0), (0, 0), "from math import sqrt\n")))
+    with prism.headless(m) as app:
+        m.a.set_caret(1, 2)
+        m.a.focus()
+        app.press_keys(["Ctrl+Space", "Enter"])
+        app.wait_until(lambda: m.a.text == "from math import sqrt\nx = 1\nsqrt", timeout=5)
+        assert taken == [("sqrt", "sqrt", "function", False)]
+        app.type_text("(")
+        app.wait_until(lambda: m.a.text.endswith("sqrt()") or m.a.text.endswith("sqrt("), timeout=5)
+        assert m.a.undo() and m.a.undo()
+        assert m.a.text == "x = 1\nsq"
+    del heard
+
+
+def test_a_completion_may_replace_more_than_the_word():
+    m = Two()
+    m.a.set_text('d["é-k"]')
+    m.a.set_completer(lambda block, byte: [('"é-key"', '"é-key"', "str", False, (byte - 2, 1))])
+    with prism.headless(m) as app:
+        m.a.set_caret(0, 7)
+        m.a.focus()
+        app.press_keys(["Ctrl+Space", "Enter"])
+        app.wait_until(lambda: m.a.text == 'd["é-key"]', timeout=5)
+
+
+def test_the_list_opens_after_what_is_named_and_has_a_name_typed_whole():
+    m = Two()
+    m.a.set_text("os")
+    m.a.set_completer(lambda block, byte: [("path", "path", "", False, None, True)])
+    m.a.set_completes_after(["."])
+    with prism.headless(m) as app:
+        m.a.set_caret(0, 2)
+        m.a.focus()
+        app.type_text(".")
+        app.press_keys(["Enter"])
+        app.wait_until(lambda: m.a.text == "os.path", timeout=5)
+        taken = []
+        heard = m.a.observe_completing(taken.append)
+        app.press_keys(["Ctrl+Space", "Enter"])
+        app.wait_until(lambda: taken, timeout=5)
+        assert m.a.text == "os.path"
+        del heard
+
+
+def test_what_is_known_of_the_completion_picked_is_asked_for_and_asked_again():
+    m = Two()
+    m.a.set_text("os.")
+    m.a.set_completer(lambda block, byte: [("path", "path", "module"), "name"])
+    asked = []
+    m.a.set_completion_about(lambda item: asked.append(item) or "**a module**", markdown=prism.has_markdown)
+    with prism.headless(m) as app:
+        m.a.set_caret(0, 3)
+        m.a.focus()
+        app.press_keys(["Ctrl+Space"])
+        app.wait_until(lambda: asked == [("path", "path", "module", False)], timeout=5)
+        m.a.refresh_completion_about()
+        app.wait_until(lambda: len(asked) == 2, timeout=5)
+        app.press_keys(["Down"])
+        app.wait_until(lambda: asked[-1][0] == "name", timeout=5)
+
+
 class Barred(prism.Model):
     bar = prism.floating_bar(shown=False)
     under = prism.label("under")

@@ -275,6 +275,13 @@ struct Completion {
     std::string insert{};   // what replaces the word; empty: the label
     std::string detail{};   // shown muted on the right: "keyword", a type, a signature
     bool snippet = false;   // `insert` is one: Document::insert_snippet
+    // The bytes that it replaces before and after the caret, in its line: `"a-k"` whole, for `"a-key"`. None: the word typed.
+    struct Around {
+        std::size_t before = 0, after = 0;
+        bool operator==(const Around&) const = default;
+    };
+    std::optional<Around> around{};
+    bool does_more = false;   // than write it, such as add its import: offered even when it is typed whole
     bool operator==(const Completion&) const = default;
 };
 
@@ -297,6 +304,8 @@ using LinkClick = std::function<void(const Document&, const std::string& target)
 // Turns the hover text into the document the tooltip shows: text::markdown for a language server's
 // Markdown. Without one the text is drawn as it is.
 using HoverFormat = std::function<Document(std::string_view)>;
+// What is known of a name in the list of completions: its documentation. Empty: nothing to show, or not yet.
+using CompletionAbout = std::function<std::string(const Completion&)>;
 
 struct FindBar;   // text/find_bar.hpp
 
@@ -497,6 +506,8 @@ public:
     core::SenderHub<const Change&>& on_change() { return changed_; }
     // The same edits to the byte, each told before on_change: for what has a place in the text to follow.
     core::SenderHub<const Replaced&>& on_replaced() { return replaced_; }
+    // For an observer of on_change: what that edit did to the byte, when it is one that says so.
+    [[nodiscard]] const std::optional<Replaced>& edit_told() const { return told_; }
     // The language or the indentation changed, no text did: a view resets its highlighting and draws again.
     core::SenderHub<>& on_language_change() { return language_changed_; }
 
@@ -565,9 +576,22 @@ public:
     void set_completer(Completer source);
     [[nodiscard]] const Completer& completer() const { return completer_; }
     void refresh_completion();
+    // Once one of these is typed the list opens by itself, as it does after a word's letter: ".", "->" and "::" for members.
+    void set_completes_after(std::vector<std::string> endings) { completes_after_ = std::move(endings); }
+    [[nodiscard]] const std::vector<std::string>& completes_after() const { return completes_after_; }
     // Opens the completions at the caret of the view last used: as a letter typed does, or `asked`, as Ctrl+Space.
     void complete(bool asked = false);
     core::SenderHub<>& on_completion_refresh() { return completion_refresh_; }
+    // Shown beside the list for the one picked, as `format` makes it (none: as it is). refresh_completion_about() asks
+    // again, for a source that answers later.
+    void set_completion_about(CompletionAbout source, HoverFormat format = {});
+    [[nodiscard]] const CompletionAbout& completion_about() const { return completion_about_; }
+    [[nodiscard]] const HoverFormat& completion_about_format() const { return completion_about_format_; }
+    void refresh_completion_about() { completion_about_refresh_.emit(); }
+    core::SenderHub<>& on_completion_about_refresh() { return completion_about_refresh_; }
+    // One of the list was taken, and will be written next. What an observer changes now undoes with it: the import that the
+    // name needs. The text is still the one the source was asked about, as is what a language server knows of it.
+    core::SenderHub<const Completion&>& on_completing() { return completing_; }
 
     void set_hover(HoverSource source);
     [[nodiscard]] const HoverSource& hover() const { return hover_; }
@@ -715,6 +739,7 @@ private:
     core::SumTree<Block, std::size_t, Bytes> blocks_;
     core::SenderHub<const Change&> changed_;
     core::SenderHub<const Replaced&> replaced_;
+    std::optional<Replaced> told_;        // while changed_ tells it
     std::optional<Replaced> replacing_;   // what the insertion or erasure under way does, for its splice
     std::vector<InlayHint> inlay_hints_;
     std::vector<SemanticSpan> semantic_spans_;
@@ -773,7 +798,12 @@ private:
     LinkClick link_click_{};
     core::SenderHub<> marks_changed_;
     Completer completer_{};
+    std::vector<std::string> completes_after_{};
     core::SenderHub<> completion_refresh_;
+    core::SenderHub<const Completion&> completing_;
+    CompletionAbout completion_about_{};
+    HoverFormat completion_about_format_{};
+    core::SenderHub<> completion_about_refresh_;
     HoverSource hover_{};
     core::SenderHub<> hover_refresh_;
     HoverFormat hover_format_{};

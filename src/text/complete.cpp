@@ -40,15 +40,18 @@ std::vector<Completion> rank(std::vector<Completion> candidates, std::string_vie
         int score;
         Completion c;
     };
+    if (typed.empty()) {
+        candidates.resize(std::min(limit, candidates.size()));
+        return candidates;
+    }
     std::vector<Scored> kept;
     for (auto& c : candidates)
-        if (auto s = fuzzy_score(typed, c.label); s && c.label != typed) kept.push_back({*s, std::move(c)});
+        if (auto s = fuzzy_score(typed, c.label); s && (c.label != typed || c.does_more)) kept.push_back({*s, std::move(c)});
     std::ranges::sort(kept, [](const Scored& a, const Scored& b) {
         if (a.score != b.score) return a.score > b.score;
         if (a.c.label.size() != b.c.label.size()) return a.c.label.size() < b.c.label.size();
         return a.c.label < b.c.label;
     });
-    if (typed.empty()) std::ranges::sort(kept, {}, [](const Scored& s) -> const std::string& { return s.c.label; });
     std::vector<Completion> out;
     for (std::size_t i = 0; i < kept.size() && i < limit; ++i) out.push_back(std::move(kept[i].c));
     return out;
@@ -69,6 +72,7 @@ Completer document_words(const Language* language) {
             for (auto k : language->types) if (seen.insert(k).second) out.push_back({std::string(k), {}, "type"});
         }
         add_words(doc, at, seen, out);
+        std::ranges::sort(out, {}, &Completion::label);
         return out;
     };
 }

@@ -34,6 +34,7 @@ struct SlotDocument : SlotBase {
     nb::object completer = nb::none();
     nb::object hover = nb::none();
     nb::object gutter_hover = nb::none();
+    nb::object completion_about = nb::none();
     nb::object gutter_click = nb::none();
     nb::object margin_click = nb::none();
     nb::object link_click = nb::none();
@@ -45,6 +46,7 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = completer.ptr()) visit(o, arg);
         if (PyObject* o = hover.ptr()) visit(o, arg);
         if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
+        if (PyObject* o = completion_about.ptr()) visit(o, arg);
         if (PyObject* o = gutter_click.ptr()) visit(o, arg);
         if (PyObject* o = margin_click.ptr()) visit(o, arg);
         if (PyObject* o = link_click.ptr()) visit(o, arg);
@@ -55,6 +57,7 @@ struct SlotDocument : SlotBase {
         completer = nb::none();
         hover = nb::none();
         gutter_hover = nb::none();
+        completion_about = nb::none();
         gutter_click = nb::none();
         margin_click = nb::none();
         link_click = nb::none();
@@ -65,6 +68,7 @@ struct SlotDocument : SlotBase {
         release_py_object_guarded(completer);
         release_py_object_guarded(hover);
         release_py_object_guarded(gutter_hover);
+        release_py_object_guarded(completion_about);
         release_py_object_guarded(gutter_click);
         release_py_object_guarded(margin_click);
         release_py_object_guarded(link_click);
@@ -150,6 +154,11 @@ inline prism::text::Completion completion_from(nb::handle item) {
     if (n > 1) c.insert = nb::cast<std::string>(parts[1]);
     if (n > 2) c.detail = nb::cast<std::string>(parts[2]);
     if (n > 3) c.snippet = nb::cast<bool>(parts[3]);
+    if (n > 4 && !parts[4].is_none()) {
+        const auto [before, after] = nb::cast<std::pair<std::size_t, std::size_t>>(parts[4]);
+        c.around = {before, after};
+    }
+    if (n > 5) c.does_more = nb::cast<bool>(parts[5]);
     return c;
 }
 
@@ -180,6 +189,24 @@ inline prism::text::HoverSource python_hover(SlotDocument* slot) {
         if (slot->hover.is_none()) return std::string{};
         try {
             nb::object answer = slot->hover(at.block, at.byte);
+            return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
+        } catch (...) {
+            report_python_callback_error();
+            return std::string{};
+        }
+    };
+}
+
+// What the callbacks are told of a completion.
+inline auto told_completion(const prism::text::Completion& c) { return std::make_tuple(c.label, c.insert, c.detail, c.snippet); }
+
+inline prism::text::CompletionAbout python_completion_about(SlotDocument* slot) {
+    return [slot](const prism::text::Completion& picked) {
+        if (!Py_IsInitialized()) return std::string{};
+        nb::gil_scoped_acquire gil;
+        if (slot->completion_about.is_none()) return std::string{};
+        try {
+            nb::object answer = slot->completion_about(told_completion(picked));
             return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
         } catch (...) {
             report_python_callback_error();
@@ -860,9 +887,27 @@ struct BoundDocument {
         slot->completer = fn;
         list_op_dispatch(owner, [d, slot] { d->set_completer(python_completer(slot)); });
     }
+    void set_completes_after(std::vector<std::string> endings) {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d, endings = std::move(endings)] { d->set_completes_after(endings); });
+    }
     void refresh_completion() {
         auto* d = &bound();
         list_op_dispatch(owner, [d] { d->refresh_completion(); });
+    }
+    void set_completion_about(nb::callable fn, bool markdown) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_completion_about(): document handle is not bound to a Model");
+        if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
+        slot->completion_about = fn;
+        prism::text::HoverFormat format;
+        if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
+        list_op_dispatch(owner, [d, slot, format = std::move(format)] { d->set_completion_about(python_completion_about(slot), format); });
+    }
+    void refresh_completion_about() {
+        auto* d = &bound();
+        list_op_dispatch(owner, [d] { d->refresh_completion_about(); });
     }
     void set_hover(nb::callable fn, bool markdown) {
         auto* d = &bound();
@@ -1010,6 +1055,12 @@ struct BoundDocument {
     void set_paused_line(std::optional<std::size_t> block) {
         auto* d = &bound();
         list_op_dispatch(owner, [d, block] { d->set_paused_line(block); });
+    }
+    Connection observe_completing(nb::callable cb) {
+        auto conn = bound().on_completing().connect(
+            [w = WeakCallback(cb)](const prism::text::Completion& c) { w(told_completion(c)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
     }
     Connection observe_follow(nb::callable cb) {
         auto conn = bound().on_follow().connect(

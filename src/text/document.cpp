@@ -686,10 +686,13 @@ void Document::splice(std::size_t first, std::size_t removed, std::vector<Block>
     }
     follow_edit_sections(first, removed, inserted, as_far_in);
     follow_edit_marks(first, removed, inserted, survivor);
+    auto told = replacing_;
     follow_text(first, before, inserted);
     record(first, std::move(before), inserted, survivor);
     if (!untracked_) redo_.clear();
+    told.swap(told_);   // an observer may edit in its turn
     changed_.emit(Change{first, removed, inserted});
+    told.swap(told_);
 }
 
 // An edit inside the blocks the last step produced joins that step: typing is one undo, unless the
@@ -979,6 +982,11 @@ void Document::set_completer(Completer source) { completer_ = std::move(source);
 
 void Document::refresh_completion() {
     if (completer_) completion_refresh_.emit();
+}
+
+void Document::set_completion_about(CompletionAbout source, HoverFormat format) {
+    completion_about_ = std::move(source);
+    completion_about_format_ = std::move(format);
 }
 
 void Document::set_hover(HoverSource source) { hover_ = std::move(source); }

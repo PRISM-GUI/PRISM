@@ -247,19 +247,20 @@ inline std::vector<LineSpan> wrap_lines(std::string_view text, core::Width text_
 
 // `text` if it fits in `max_width`, else its longest prefix (cut between code points) plus an
 // ellipsis that fits, or nothing when fewer than two code points would be left.
-inline std::string fit_text(const TextMeasurer* m, std::string_view text, float max_width, float font_size)
+inline std::string fit_text(const TextMeasurer* m, std::string_view text, float max_width, float font_size,
+                            FontStyle font = render::FontRole::Ui)
 {
     if (text.empty() || !(max_width > 0.f)) return {};
     // simplify: only the first 512 code points are measured: no line is drawn wider than
     // its window, which holds far fewer glyphs. Raise it for windows wider than ~2000 em.
     constexpr std::size_t measured_code_points = 512;
     const std::string_view head = text.substr(0, core::utf8::offset(text, measured_code_points));
-    if (head.size() == text.size() && text_width(m, text, font_size) <= max_width) return std::string(text);
+    if (head.size() == text.size() && text_width(m, text, font_size, font) <= max_width) return std::string(text);
 
     constexpr std::string_view ellipsis = "…";
-    const float room = max_width - text_width(m, ellipsis, font_size);
+    const float room = max_width - text_width(m, ellipsis, font_size, font);
     if (room <= 0.f) return {};
-    const std::size_t bytes = fit_bytes(m, head, font_size, room);
+    const std::size_t bytes = fit_bytes(m, head, font_size, room, font);
     if (core::utf8::count_upto(head, bytes) < 2) return {};
     return std::string(head.substr(0, bytes)).append(ellipsis);
 }

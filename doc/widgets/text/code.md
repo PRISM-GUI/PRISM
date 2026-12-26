@@ -80,6 +80,18 @@ completion list then updates, and the hover is asked again. `doc.caret()` and
 `doc.set_caret(...)` move every editor showing the document, and `doc.on_caret()` reports each
 move.
 
+The list opens as a word is typed. `doc.set_completes_after({".", "->"})` opens it after these too, for the members of an object: with nothing
+typed it is in the order the source gives. It shows eight rows; the wheel and Page Down go through the others.
+
+`doc.set_completion_about(source, text::markdown)` shows beside the list what `source` says of the completion picked, such as its
+documentation. `source` answers at once, with nothing when it does not know yet; `doc.refresh_completion_about()` then asks it again.
+
+A completion replaces the word before the caret. One that has `around` replaces that many bytes before and after the caret instead:
+`"a-k"` with its quotes, for `"a-key"`.
+
+`doc.on_completing()` (`doc.observe_completing(cb)` in Python) says which completion was taken, just before it is written. What
+the observer adds then, the import or the `#include` that the name needs, is one undo step with it.
+
 `doc.focus()` gives the keyboard to the editor: call it when the user opens a file, or they must click before typing.
 
 `doc.jump_to(range)` is for a place the user asked for: a definition, a search hit, an error. It selects the

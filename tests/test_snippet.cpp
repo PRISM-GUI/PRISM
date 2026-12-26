@@ -137,6 +137,12 @@ TEST_CASE("a stop in another's default goes with it when that is replaced, and i
     CHECK(replaced.ed.caret() == Position{0, 2});
 }
 
+TEST_CASE("an empty line of a snippet stays empty") {
+    Rig r{"  x", {0, 2}};
+    r.doc.insert_snippet("${1:a}\n\n\nb\n\n");
+    CHECK(r.text() == "  a\n\n\n  b\n\n  x");
+}
+
 TEST_CASE("several lines take the line's margin and the document's indent, and stops on them are found") {
     Rig r{"    ", {0, 4}};
     r.doc.set_indent({.width = 2});
@@ -222,6 +228,22 @@ TEST_CASE("a completion that is a snippet replaces the word and selects its firs
     r.key(keys::escape);   // the list open for the word typed, or the snippet
     r.key(keys::tab);
     CHECK(r.text().starts_with("def f"));
+}
+
+TEST_CASE("a line added above for a completion that is a snippet leaves its stops at their places") {
+    Rig r{"so", {0, 2}};
+    r.doc.set_completer([](const Document&, Position) {
+        return std::vector<Completion>{{.label = "sort", .insert = "sort(${1:first}, ${2:last})", .detail = "", .snippet = true}};
+    });
+    auto heard = r.doc.on_completing().connect([&](const Completion&) { r.doc.replace({{0, 0}, {0, 0}}, "#include <algorithm>\n"); });
+    r.key(keys::space, mods::ctrl);
+    r.key(keys::enter);
+    CHECK(r.text() == "#include <algorithm>\nsort(first, last)");
+    CHECK(r.ed.selected_text() == "first");
+    r.type("a");
+    r.key(keys::tab);
+    CHECK(r.ed.selected_text() == "last");
+    CHECK(r.text() == "#include <algorithm>\nsort(a, last)");
 }
 
 TEST_CASE("a snippet without stops leaves the caret at its end; a text only to read takes none") {

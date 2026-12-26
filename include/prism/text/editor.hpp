@@ -111,6 +111,7 @@ public:
     struct Completing {
         std::vector<Completion> items;
         std::size_t selected = 0;
+        std::optional<std::pair<float, float>> widths{};   // of the longest label and detail, once drawn
     };
     [[nodiscard]] const std::optional<Completing>& completing() const { return completing_; }
     [[nodiscard]] core::Rect completion_rect() const { return list_; }   // where the list was drawn
@@ -118,9 +119,11 @@ public:
     // A source set on the document completes every editor of it; one set here wins.
     [[nodiscard]] bool has_completer() const;
     void close_completion() { completing_.reset(); completion_wanted_.reset(); }
-    // The open list, in the view's coordinates: under the word's line, or above it when the view
-    // has no room below. A click on a row takes it.
-    void draw_completions(render::DrawList& dl, const ui::Theme& theme);
+    // The open list, in the view's coordinates: under the word's line, or above it when `room`, the window in
+    // these coordinates, ends before. A click on a row takes it. What the document says about the one picked is beside it.
+    void draw_completions(render::DrawList& dl, core::Rect room, const ui::Theme& theme);
+    [[nodiscard]] core::Rect completion_about_rect() const { return about_rect_; }   // where that was drawn; empty: nowhere
+    [[nodiscard]] bool completions_scroll() const;   // the open list, or what is beside it, has more than it shows
     // The document's CallHint, above its line, in a view as large as `window`: it may reach above the view.
     void draw_call_hint(render::DrawList& dl, core::Size window, const ui::Theme& theme);
     [[nodiscard]] bool has_call_hint() const { return doc_.call_hint().has_value(); }
@@ -232,6 +235,7 @@ private:
     core::Field<Range>* caret_field_ = nullptr;   // where publish_caret() sends {anchor, caret}
     core::Connection follow_;
     core::Connection completion_refresh_;   // the document's source has new completions
+    core::Connection about_refresh_;        // the document's source knows more of the completion picked
     core::Connection hover_refresh_;        // the document's source has the hover text
     core::Connection folds_;                // a section closed over the caret
     void leave_closed_section();
@@ -268,8 +272,18 @@ private:
         Document doc;
         View view;
         HoverCard(const HoverFormat& format, std::string_view text);
+        bool turn(core::DY wheel);
+        [[nodiscard]] bool scrolls() const;
+        void draw(render::DrawList& dl, core::Rect r, core::Size text, const ui::Theme& theme);
     };
     std::unique_ptr<HoverCard> hover_card_;
+    std::optional<Completion> about_of_{};   // the completion last asked about
+    std::unique_ptr<HoverCard> about_;       // what was answered
+    core::Rect about_rect_{};
+    void ask_about();
+    void draw_about(render::DrawList& dl, core::Rect room, const ui::Theme& theme);
+    [[nodiscard]] bool list_scrolls() const { return completing_ && completing_->items.size() > most_rows; }
+    static constexpr std::size_t most_rows = 8;   // of the completions shown at once
     core::Rect call_hint_{};
     bool end_call_hint();   // whether there was one
 
@@ -327,7 +341,11 @@ private:
     void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
     View::Marks marks();
     Position word_start() const;          // where the word ending at the caret starts
+    Range given_way_to(const Completion& c) const;   // the text around the caret that it replaces
     bool completion_key(const input::KeyPress& k);
+    [[nodiscard]] bool after_an_opening() const;   // what the document completes after ends at the caret
+    void bring_pick_in_sight();
+    void follow_source();
     void take(std::size_t item);
     bool completion_click(const input::MouseButton& b);
     bool find_click(const input::MouseButton& b);

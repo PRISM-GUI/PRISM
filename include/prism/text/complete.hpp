@@ -22,9 +22,9 @@
 namespace prism::text {
 
 // The candidates matching `typed`, best first, at most `limit`; the word already typed whole is
-// left out (nothing to complete). With nothing typed: all of them, in alphabetical order.
+// left out (nothing to complete), unless taking it does more. With nothing typed: all of them, in the source's order.
 [[nodiscard]] std::vector<Completion> rank(std::vector<Completion> candidates, std::string_view typed,
-                                           std::size_t limit = 50);
+                                           std::size_t limit = 1000);
 
 // Always these.
 [[nodiscard]] Completer from_list(std::vector<std::string> words);

@@ -231,10 +231,20 @@ void bind_plot(nb::module_& m) {
         .def("set_completer", &BoundDocument::set_completer, nb::arg("source"),
              "Call source(block, byte) when completion opens, returning [(label, insert, "
              "detail)] or [(label, insert, detail, snippet)]: with snippet True, insert is one, as "
-             "insert_snippet() takes it. Called on the logic thread; it must not block — call "
+             "insert_snippet() takes it. A fifth, (before, after), says how many bytes around the caret it "
+             "replaces, else the word typed; a sixth, True, that taking it does more than write it (it adds "
+             "an import), so it is offered even when typed whole. Called on the logic thread; it must not block — call "
              "refresh_completion() when a later answer arrives.")
+        .def("set_completes_after", &BoundDocument::set_completes_after, nb::arg("endings"),
+             "Once one of these strings is typed the list opens by itself, as after a word's letter: \".\", \"->\" and "
+             "\"::\" for members. With nothing typed the list is in the completer's order. Any thread: posted.")
         .def("refresh_completion", &BoundDocument::refresh_completion,
              "Re-ask the completer for an open completion list. Any thread: posted.")
+        .def("set_completion_about", &BoundDocument::set_completion_about, nb::arg("source"), nb::arg("markdown") = false,
+             "Call source((label, insert, detail, snippet)) for the completion picked in the open list: the string it returns "
+             "(None: nothing) shows beside the list. markdown=True: it is Markdown. Same threading as set_hover(); "
+             "refresh_completion_about() asks again.")
+        .def("refresh_completion_about", &BoundDocument::refresh_completion_about)
         .def("set_hover", &BoundDocument::set_hover, nb::arg("source"), nb::arg("markdown") = false,
              "Call source(block, byte) after the pointer rests on text, returning a string to "
              "show in a tooltip or None. markdown=True: the string is Markdown (a language "
@@ -314,6 +324,11 @@ void bind_plot(nb::module_& m) {
         .def("set_paused_line", &BoundDocument::set_paused_line, nb::arg("block").none(),
              "Shade the whole line `block` and put an arrow in its gutter (the line a debugger is "
              "stopped on); every view scrolls it into view. None clears it. Any thread: posted.")
+        .def("observe_completing", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_completing(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback((label, insert, detail, snippet)) once a completion of the list was taken, just before "
+             "it is written. What the callback changes in the document undoes with it: the import the name needs.")
         .def("observe_follow", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_follow(cb), cb);
         }, nb::arg("callback"),

@@ -581,6 +581,24 @@ TEST_CASE("a caret inside the block a peer changed keeps its byte, clamped") {
     CHECK(r.ed.caret() == Position{1, 1});
 }
 
+TEST_CASE("text put before the caret in its own line pushes it along, whole lines with it") {
+    Rig r{"abc def"};
+    r.ed.set_caret({0, 4});
+    r.doc.replace({{0, 0}, {0, 0}}, "12");
+    CHECK(r.ed.caret() == Position{0, 6});
+    r.doc.replace({{0, 1}, {0, 3}}, "");
+    CHECK(r.ed.caret() == Position{0, 4});
+    r.doc.replace({{0, 0}, {0, 0}}, "new\nlines\n");
+    CHECK(r.ed.caret() == Position{2, 4});
+    r.doc.replace({{2, 5}, {2, 5}}, "after");
+    CHECK(r.ed.caret() == Position{2, 4});
+    r.doc.replace({{2, 4}, {2, 4}}, "here");   // before what another writes at the same place
+    CHECK(r.ed.caret() == Position{2, 4});
+    r.ed.set_caret({2, 0});
+    r.doc.replace({{2, 0}, {2, 0}}, "above\n");
+    CHECK(r.ed.caret() == Position{3, 0});
+}
+
 // What a peer's presence reads: {anchor, caret}, in the order they stand, so a selection made
 // backwards keeps its direction.
 TEST_CASE("moving the caret and selecting publish {anchor, caret}") {

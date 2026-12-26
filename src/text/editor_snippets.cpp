@@ -19,6 +19,16 @@ std::string replaced(std::string text, std::string_view from, std::string_view t
     return text;
 }
 
+// Before each line but the first; an empty one stays empty.
+std::string with_margin(std::string_view text, std::string_view margin) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        out += text[i];
+        if (text[i] == '\n' && !text.substr(i + 1).starts_with('\n')) out += margin;
+    }
+    return out;
+}
+
 // The snippet as written on the line of `at`: its tabs in the document's indent, its lines under that one's first word.
 ParsedSnippet snippet_at(const Document& doc, std::string_view source, Position at) {
     const std::string_view line = std::string_view(doc[at.block].text).substr(0, at.byte);
@@ -26,7 +36,7 @@ ParsedSnippet snippet_at(const Document& doc, std::string_view source, Position 
     const std::string indent = doc.indent().tabs ? "\t" : std::string(static_cast<std::size_t>(doc.indent().width), ' ');
     std::string text = replaced(std::string(source), "\r\n", "\n");
     if (!doc.indent().tabs) text = replaced(std::move(text), "\t", indent);
-    return parse_snippet(replaced(std::move(text), "\n", "\n" + margin));
+    return parse_snippet(with_margin(text, margin));
 }
 
 // Where a text that now ends at `end` starts.

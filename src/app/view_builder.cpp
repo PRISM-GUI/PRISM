@@ -508,6 +508,14 @@ void append_placed(WidgetNode& node, render::DrawList piece, Point corner) {
     out.insert(out.end(), std::make_move_iterator(piece.commands.begin()), std::make_move_iterator(piece.commands.end()));
 }
 
+// The window in the widget's coordinates; the widget itself before it has a place there.
+Rect window_around(const WidgetNode& node) {
+    if (node.viewport_height.raw() <= 0.f) return Rect{Point{X{0}, Y{0}}, node.canvas_bounds.extent};
+    const float zoom = node.view_scale;
+    return Rect{Point{X{-node.absolute_x.raw() / zoom}, Y{-node.absolute_y.raw() / zoom}},
+                Size{Width{node.viewport_width.raw() / zoom}, Height{node.viewport_height.raw() / zoom}}};
+}
+
 // A press on a pop-up part, in the coordinates the editor drew it in; nothing when it misses it.
 std::optional<InputEvent> on_popup_part(const InputEvent& ev, const WidgetNode& node, Rect part) {
     const auto* b = std::get_if<MouseButton>(&ev);
@@ -522,7 +530,8 @@ InputEvent on_popups(const InputEvent& ev, const WidgetNode& node, const text::E
     if (editor.find_bar())
         if (auto at = on_popup_part(ev, node, editor.find_bar_rect())) return *at;
     if (editor.completing())
-        if (auto at = on_popup_part(ev, node, editor.completion_rect())) return *at;
+        for (const Rect part : {editor.completion_rect(), editor.completion_about_rect()})
+            if (auto at = on_popup_part(ev, node, part)) return *at;
     return ev;
 }
 
@@ -535,6 +544,7 @@ std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc
         links->push_back(doc.on_language_change().connect([dirty] { dirty(); }));
         links->push_back(doc.on_marks_change().connect([dirty] { dirty(); }));
         links->push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
+        links->push_back(doc.on_completion_about_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
         links->push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
         links->push_back(doc.on_focus_request().connect([dirty](const text::CaretHost*) { dirty(); }));
@@ -609,7 +619,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
                 || (k.key == keys::space && (k.mods & mods::ctrl) && editor->has_completer());
         };
         wn.key_is_command = [editor](const KeyPress& k) { return editor->runs_find_command(k); };
-        wn.keeps_wheel = [editor](const MouseScroll& ms) { return ms.dy.raw() != 0.f && editor->hover_scrolls(); };
+        wn.keeps_wheel = [editor](const MouseScroll& ms) { return ms.dy.raw() != 0.f && (editor->hover_scrolls() || editor->completions_scroll()); };
         wn.record = [&doc, editor](WidgetNode& node) {
             static const Theme fallback{};
             const Theme& theme = node.theme ? *node.theme : fallback;
@@ -628,7 +638,7 @@ Node text_editor_node(text::Document& doc, std::shared_ptr<text::Editor> editor,
             }
             if (node.visual_state.focused) {
                 render::DrawList list;
-                editor->draw_completions(list, theme);
+                editor->draw_completions(list, window_around(node), theme);
                 append_placed(node, std::move(list), editor->completion_rect().origin);
                 render::DrawList hint;
                 editor->draw_call_hint(hint, node.canvas_bounds.extent, theme);
