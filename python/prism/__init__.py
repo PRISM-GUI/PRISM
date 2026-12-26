@@ -73,6 +73,7 @@ from ._prism_ext import (
     syntax_names,
     PlotHandle,
     BoundImageView,
+    BoundPageView,
     SpanHit,
     IntervalHit,
     FrameHit,
@@ -278,6 +279,8 @@ __all__ = [
     "plot_field",
     "image_view",
     "BoundImageView",
+    "page_view",
+    "BoundPageView",
     "tree_field",
     "TreeSource",
     "TreeNodeId",
@@ -1702,6 +1705,14 @@ class _ImageViewDescriptor(_Descriptor):
         return h
 
 
+class _PageViewDescriptor(_Descriptor):
+    def _allocate(self, instance):
+        cache, h = self._cached(instance)
+        if h is None:
+            h = cache[self.name] = instance._add_page_view_internal()
+        return h
+
+
 _TREE_METHODS = (
     "root_count",
     "root_at",
@@ -1788,6 +1799,17 @@ def image_view():
     only shown, see ``prism.picture()``.
     """
     return _ImageViewDescriptor()
+
+
+def page_view():
+    """
+    The pages of a document (a PDF, a scanned book) one under another, placed with
+    ``vb.canvas(self.pages)``. ``self.pages.show(sizes)`` says how large each page is;
+    ``on_wanted(cb)`` then asks for the pictures of those in sight, and only those:
+    answer with ``set_picture()``, from any thread. The wheel goes through the pages,
+    Ctrl+wheel zooms, a drag moves them.
+    """
+    return _PageViewDescriptor()
 
 
 def plot_field():

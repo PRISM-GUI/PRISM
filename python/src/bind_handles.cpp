@@ -105,6 +105,7 @@ static void bind_context_menu_extras(nb::class_<BoundContextMenu>& cls) {
 
 void bind_handles(nb::module_& m) {
     bind_image_view(m);
+    bind_page_view(m);
     nb::class_<BoundSliderValue>(m, "BoundSlider", nb::dynamic_attr(), nb::is_weak_referenceable(),
                                  "Bound handle for a Model's slider field. .value/.range "
                                  "assignments may be made from any thread (posted to the "

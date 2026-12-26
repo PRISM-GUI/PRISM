@@ -297,7 +297,8 @@ void bind_model(nb::module_& m) {
                 auto [owner, p] = self.add_plot_slot();
                 BoundPlot h; h.owner = std::move(owner); h.plot = p; return h;
             })
-        .def("_add_image_view_internal", &PyModel::add_image_view_slot)
+        .def("_add_image_view_internal", &PyModel::add_view_slot<SlotImageView, BoundImageView>)
+        .def("_add_page_view_internal", &PyModel::add_view_slot<SlotPageView, BoundPageView>)
         .def("_add_table_internal", [](PyModel& self, nb::object py_obj){
                 auto [owner, p] = self.add_table_slot(std::move(py_obj));
                 BoundTable h; h.owner = std::move(owner); h.slot = p; return h;

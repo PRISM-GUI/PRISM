@@ -6,6 +6,7 @@
 #include "tree_table.hpp"
 #include "bound_handles.hpp"
 #include "image_view_bound.hpp"
+#include "page_view_bound.hpp"
 #include "text_bound.hpp"
 #include "terminal_bound.hpp"
 #include "fuzzy_bound.hpp"

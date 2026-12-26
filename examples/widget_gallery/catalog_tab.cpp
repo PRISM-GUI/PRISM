@@ -20,6 +20,20 @@ void Waves::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const 
     dl.polyline(line, node.theme->accent, 2.f);
 }
 
+// Grey lines where a book has words.
+static prism::widgets::PageView::Picture printed_page(unsigned number) {
+    constexpr int width = 300, height = 420, margin = 30, line = 14;
+    std::vector<std::uint8_t> pixels(4 * width * height, 255);
+    for (int y = margin; y < height - margin; ++y)
+        for (int x = margin; x < width - margin; ++x) {
+            const unsigned row = static_cast<unsigned>((y - margin) / line);
+            const int end = width - margin - ((row * 7 + number) % 9 == 0 ? 120 : 0);
+            if ((y - margin) % line < 5 && x < end && row != 1)
+                std::fill_n(pixels.begin() + 4 * (y * width + x), 3, static_cast<std::uint8_t>(row == 0 ? 60 : 170));
+        }
+    return *prism::render::Image::from_rgba(width, height, std::move(pixels));
+}
+
 Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
     for (auto s : {"Milk", "Eggs", "Flour", "Sugar"}) list.push_back(s);
     for (const auto& icon : prism::ui::icons::all()) icon_names.push_back(std::string{icon.glyph} + "  " + std::string{icon.name});
@@ -35,6 +49,8 @@ Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
     calls.link(start, parse);
     calls.link(parse, calls.add({.title = "report", .subtitle = "errors.cpp"}));
     looked_at.show(picture_of("info.svg", 256));
+    book.show(std::vector<prism::core::Size>(3, {prism::core::Width{300}, prism::core::Height{420}}));
+    for (std::size_t page = 0; page < 3; ++page) book.set_picture(page, printed_page(static_cast<unsigned>(page)), 1.f);   // so few that none is forgotten
     std::vector<double> xs, ys;
     for (int i = 0; i < 200; ++i) {
         xs.push_back(i * 0.05);
@@ -206,6 +222,9 @@ std::vector<Entry> catalog_entries(Samples& s) {
         E{"Image view", "Graphics", "A picture to look at closely: the wheel zooms, a drag moves it, a double click shows its real size.",
           "widgets::ImageView picture; ... vb.canvas(picture);",
           [&s](Vb& vb) { vb.canvas(s.looked_at); }},
+        E{"Page view", "Graphics", "The pages of a document: it asks for those in sight, so a long one costs no more. Ctrl+wheel zooms.",
+          "widgets::PageView book; ... book.show(sizes); ... vb.canvas(book);",
+          [&s](Vb& vb) { vb.canvas(s.book); }},
         E{"Canvas", "Graphics", "A struct that draws itself: a canvas() method, placed with vb.canvas.",
           "void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode&) { ... }",
           [&s](Vb& vb) { vb.canvas(s.waves); }},

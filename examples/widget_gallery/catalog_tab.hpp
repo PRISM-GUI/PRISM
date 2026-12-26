@@ -9,6 +9,7 @@
 #include <prism/prism.hpp>
 #include <prism/widgets/chooser.hpp>
 #include <prism/widgets/image_view.hpp>
+#include <prism/widgets/page_view.hpp>
 #include <prism/widgets/plot.hpp>
 
 #include <deque>
@@ -148,6 +149,7 @@ struct Samples {
     prism::text::Document log{"compiling main.cpp\nlinking\ndone\n"};
     prism::plot::PlotModel plot;
     prism::widgets::ImageView looked_at;
+    prism::widgets::PageView book;
     Waves waves;
     prism::core::Wiring wire;
 

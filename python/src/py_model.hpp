@@ -54,7 +54,9 @@ inline void py_canvas_dispatch(ViewBuilder& vb, nb::object h) {
         vb.canvas(*b.plot);   // it lists the fields it repaints on (watched_fields)
     } else if (nb::isinstance<BoundImageView>(h)) {
         vb.canvas(*nb::cast<BoundImageView&>(h).view);
-    } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected a plot or an image view)");
+    } else if (nb::isinstance<BoundPageView>(h)) {
+        vb.canvas(*nb::cast<BoundPageView&>(h).view);
+    } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected a plot, an image view or a page view)");
 }
 inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true, bool filter = false, bool fuzzy = false) {
     if (nb::isinstance<BoundTree>(h)) {
@@ -258,8 +260,9 @@ struct PyModel {
         slots.push_back(s);
         return {s, p};
     }
-    BoundImageView add_image_view_slot() {
-        auto s = std::make_shared<SlotImageView>();
+    template <typename Slot, typename Bound>
+    Bound add_view_slot() {
+        auto s = std::make_shared<Slot>();
         std::lock_guard<std::mutex> lk(slots_mutex);
         slots.push_back(s);
         return {s, &s->view};

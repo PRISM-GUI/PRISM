@@ -383,6 +383,38 @@ drag moves the picture, a double click goes from all of it to its real size and 
 | `zoom` | How large a pixel of the picture is drawn; `None`: all of it is shown. Read it or set it. |
 | `size` | `(width, height)` of the picture, or `None`. |
 
+### The pages of a document
+
+`prism.page_view()` makes the field; place it with `vb.canvas(self.pages)`. It shows the pages of a PDF or of a scanned book one
+under another. It knows only their sizes, and asks for the pictures of those in sight.
+
+```python
+class Reader(prism.Model):
+    pages = prism.page_view()
+
+    def __init__(self, book):
+        self.kept = self.pages.on_wanted(lambda pages, scale: worker.submit(self.draw, book, pages, scale))
+        self.pages.show(book.sizes)
+
+    def draw(self, book, pages, scale):   # on a thread of yours
+        for page in pages:
+            rgba, width, height = book.draw(page, 2 * scale)
+            self.pages.set_picture(page, rgba, width, height, scale)
+
+    def view(self, vb):
+        vb.canvas(self.pages)
+```
+
+| Member | What it does |
+|---|---|
+| `show(sizes)` | The `(width, height)` of each page, in any unit. The place and the zoom are kept: for another document, call `go_to(0)` too. |
+| `on_wanted(cb)` | `cb(pages, scale)`: the pages that lack a picture for how large they are drawn. Each call takes the place of the one before. |
+| `set_picture(page, rgba, width, height, scale)` | What a page looks like, from any thread. `scale` is the one that was asked for. |
+| `go_to(page, y=0)`, `page`, `on_page(cb)` | The page that is read. |
+| `on_click(cb)` | `cb(page, x, y, ctrl)`, in the page's units. |
+| `set_marks(page, boxes)`, `clear_marks()` | Lights places of a page: what was looked for. |
+| `zoom` | How large a unit of the pages is drawn; `None`: they take the width there is. |
+
 ### Plots
 
 ```python

@@ -302,7 +302,7 @@ void bind_view(nb::module_& m) {
              "Show a prism.Diagram: cards and links, with pan, zoom and fit. The board keeps the "
              "diagram alive. height: in a scroll area, where there is no space to fill.")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
-             "Add a canvas widget for a bound plot (plot_field()) or image view (image_view()).")
+             "Add a canvas widget for a bound plot (plot_field()), image view (image_view()) or page view (page_view()).")
         .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy){ py_tree_dispatch(vb, h, detail, filter, fuzzy); },
              nb::arg("handle"), nb::arg("detail") = true, nb::arg("filter") = false, nb::arg("fuzzy") = false,
              "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "

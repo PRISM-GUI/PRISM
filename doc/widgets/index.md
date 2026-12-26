@@ -128,6 +128,7 @@ The larger widgets have a header of their own, so a program that has none does n
 |---|---|
 | `prism/widgets/plot.hpp` | [plots](graphics/plot.md) |
 | `prism/widgets/image_view.hpp` | [a picture to zoom and move](graphics/image-view.md) |
+| `prism/widgets/page_view.hpp` | [the pages of a document](graphics/page-view.md) |
 | `prism/widgets/chooser.hpp` | [the chooser](popups/chooser.md) |
 | `prism/nodes/graph.hpp`, `prism/nodes/diagram.hpp` | [node boards](data/node-board.md) and [diagrams](data/diagram.md) |
 | `prism/terminal/terminal.hpp` | [a terminal](text/terminal.md) |

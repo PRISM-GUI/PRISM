@@ -579,6 +579,44 @@ def test_a_picture_is_zoomed():
         look.picture.zoom = -1
 
 
+class Book(prism.Model):
+    pages = prism.page_view()
+
+    def view(self, vb):
+        vb.canvas(self.pages)
+
+
+def test_the_pages_in_sight_are_asked_for_and_the_others_not():
+    book, asked, read = Book(), [], []
+    kept = [book.pages.on_wanted(lambda pages, scale: asked.append((pages, scale))), book.pages.on_page(read.append)]
+    with prism.headless(book, timeout=20) as app:
+        book.pages.show([(100, 1000)] * 10)
+        app.wait_until(lambda: asked and asked[-1][0] == [0, 1], 10)
+        scale = asked[-1][1]
+        for page in (0, 1):
+            book.pages.set_picture(page, bytes(4 * 6), 2, 3, scale)
+        book.pages.go_to(7)
+        app.wait_until(lambda: asked[-1][0][0] == 7, 10)
+        assert book.pages.page == 7 and read[-1] == 7
+        book.pages.zoom = 0.5
+        app.wait_until(lambda: asked[-1][1] == 0.5, 10)
+        book.pages.set_marks(7, [(1, 2, 3, 4)])
+        book.pages.clear_marks()
+        book.pages.zoom = None
+        app.wait_until(lambda: asked[-1][1] == scale, 10)
+    del kept
+
+
+def test_a_page_that_makes_no_sense_is_refused():
+    book = Book()
+    with pytest.raises(ValueError, match="show"):
+        book.pages.show([(100, 0)])
+    with pytest.raises(ValueError, match="four bytes"):
+        book.pages.set_picture(0, b"abc", 1, 1, 1.0)
+    with pytest.raises(ValueError, match="zoom"):
+        book.pages.zoom = 0
+
+
 # A pixel of two colours, one after the other every 20 ms.
 _GIF = (
     b"GIF89a\x01\0\x01\0\x80\0\0\xff\0\0\0\0\xff!\xff\x0bNETSCAPE2.0\x03\x01\0\0\0"
