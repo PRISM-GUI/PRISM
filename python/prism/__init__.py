@@ -823,7 +823,7 @@ def choice(options, default=None, placeholder="", *, tooltip=None):
     """Value may be set from any thread (posted to the logic thread).
 
     One of ``options``, known at run time (serial ports, recent files), picked from a
-    dropdown (C++ ``Choice``). ``.value`` is the chosen option, or None; setting a string
+    dropdown (C++ ``Choice``). ``.value`` is the chosen option, or None, which can be set too; a string
     that is not an option raises ``ValueError``. ``.options`` can be replaced; a choice no
     longer among them becomes None. ``placeholder`` shows while nothing is chosen.
     """

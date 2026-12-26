@@ -524,16 +524,23 @@ void validated_set(nb::object self, nb::object value) {
     nb::cast<Handle&>(self).set(std::move(v));
 }
 
+// nanobind refuses None unless told: an optional value takes it.
+template <typename V>
+auto value_arg() {
+    if constexpr (std::is_constructible_v<V, std::nullopt_t>) return nb::arg("value").none();
+    else return nb::arg("value");
+}
+
 // One registration for each BoundWidgetValue instantiation (radio, spin box, progress).
 template <typename H, typename V>
 nb::class_<H> bind_widget_value(nb::module_& m, const char* name, const char* doc) {
     return nb::class_<H>(m, name, nb::dynamic_attr(), nb::is_weak_referenceable(), doc)
-        .def_prop_rw("value", &H::get, &validated_set<H, V>, "Any thread. Writes are posted to the logic thread.")
+        .def_prop_rw("value", &H::get, &validated_set<H, V>, nb::for_setter(value_arg<V>()), "Any thread. Writes are posted to the logic thread.")
         .def("observe", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<H&>(self).observe(cb), cb);
         }, nb::arg("callback"), kObserveDoc)
         .def("get", &H::get, "Any thread; dispatched read. Same as .value.")
-        .def("set", &validated_set<H, V>, nb::arg("value"), "Any thread; posted to the logic thread.");
+        .def("set", &validated_set<H, V>, value_arg<V>(), "Any thread; posted to the logic thread.");
 }
 
 // A menu handle: its choices by label (as shown, without the "&"), and its items' state.

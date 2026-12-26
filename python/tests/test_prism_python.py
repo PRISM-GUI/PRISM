@@ -4561,6 +4561,9 @@ def test_a_choice_takes_one_of_its_options_or_none():
     assert f.port.value is None
     f.port.value = "ttyUSB1"
     assert f.port.value == "ttyUSB1"
+    f.port.value = None  # nothing is chosen any more
+    assert f.port.value is None
+    f.port.value = "ttyUSB1"
     with pytest.raises(ValueError):
         f.port.value = "COM3"
     f.port.options = ["ttyACM0"]  # the ports changed: the old choice is gone
