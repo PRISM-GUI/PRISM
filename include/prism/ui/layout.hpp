@@ -412,7 +412,10 @@ inline SizeHint layout_detail::said_size(const LayoutNode& node, LayoutAxis pare
     const bool horiz = parent_axis == LayoutAxis::Horizontal;
     const auto along = horiz ? node.canvas_min_width : node.canvas_min_height;
     const auto across = horiz ? node.canvas_min_height : node.canvas_min_width;
-    return {.preferred = along.value_or(0), .cross = across.value_or(0), .expand = !along};
+    // Of a said height only, it takes the width there is and no more height, whatever rows and columns it is in.
+    const auto wants = node.canvas_min_width.has_value() == node.canvas_min_height.has_value() ? ExpandAxis::None
+                     : axis_flag(node.canvas_min_width ? LayoutAxis::Vertical : LayoutAxis::Horizontal);
+    return {.preferred = along.value_or(0), .cross = across.value_or(0), .expand = !along, .expand_axis = wants};
 }
 
 inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis) {

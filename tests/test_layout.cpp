@@ -491,6 +491,27 @@ TEST_CASE("a canvas's minimum width counts across a column, not only along a row
     CHECK(col.hint.cross >= 200);
 }
 
+TEST_CASE("a canvas of a said height takes the width there is, in a column of a row too, and no more height") {
+    auto canvas = [] {
+        prism::LayoutNode n;
+        n.kind = prism::LayoutNode::Kind::Canvas;
+        n.canvas_min_height = 24.f;
+        return n;
+    };
+    prism::LayoutNode col;
+    col.kind = prism::LayoutNode::Kind::Column;
+    col.children.push_back(canvas());
+    prism::layout_measure(col, prism::LayoutAxis::Horizontal);   // among the parts of a row
+    CHECK(col.hint.expand);
+
+    prism::LayoutNode row;
+    row.kind = prism::LayoutNode::Kind::Row;
+    row.children.push_back(canvas());
+    prism::layout_measure(row, prism::LayoutAxis::Vertical);     // among the parts of a column
+    CHECK_FALSE(row.hint.expand);
+    CHECK(row.hint.preferred == doctest::Approx(24.f));
+}
+
 TEST_CASE("a column spaces its children by the layout's spacing") {
     prism::LayoutNode col;
     col.kind = prism::LayoutNode::Kind::Column;
