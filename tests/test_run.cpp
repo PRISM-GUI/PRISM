@@ -92,6 +92,59 @@ TEST_CASE("app::run with quit_after closes itself and returns 0, well under 10 s
     CHECK(elapsed < std::chrono::seconds(10));
 }
 
+namespace {
+void set_variable(const char* name, const std::string& value) {   // empty: unset
+#ifdef _WIN32
+    _putenv_s(name, value.c_str());
+#else
+    value.empty() ? unsetenv(name) : setenv(name, value.c_str(), 1);
+#endif
+}
+
+// The width and height of a PNG, from its first chunk; {0, 0} for no PNG.
+std::pair<unsigned, unsigned> png_size(const std::string& bytes) {
+    if (bytes.size() < 24 || bytes.compare(1, 3, "PNG") != 0) return {0, 0};
+    auto number = [&](std::size_t at) {
+        unsigned value = 0;
+        for (std::size_t i = at; i < at + 4; ++i) value = value << 8 | static_cast<unsigned char>(bytes[i]);
+        return value;
+    };
+    return {number(16), number(20)};
+}
+} // namespace
+
+TEST_CASE("PRISM_SCREENSHOT writes the picture of the still window, and the app ends by itself") {
+    const fs::path folder = fs::temp_directory_path() / "prism_test_picture";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    run_test::Tiny model;
+    const app::AppConfig cfg{.title = "prism test picture", .width = 320, .height = 200, .quit_after = std::chrono::seconds(20)};
+
+    const auto start = std::chrono::steady_clock::now();
+    set_variable("PRISM_SCREENSHOT", (folder / "window.png").string());
+    CHECK(app::run(model, cfg) == 0);
+    CHECK(png_size(read_file(folder / "window.png")) == std::pair{320u, 200u});
+
+    set_variable("PRISM_SCREENSHOT", (folder / "no such folder" / "window.png").string());
+    CHECK(app::run(model, cfg) == 0);   // said on stderr; the app ends all the same
+    set_variable("PRISM_SCREENSHOT", "");
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(15));
+    fs::remove_all(folder);
+}
+
+TEST_CASE("PRISM_SCREENSHOT does not wait for an app that never is still") {
+    run_test::Tiny model;
+    const fs::path file = fs::temp_directory_path() / "prism_test_restless.png";
+    fs::remove(file);
+    set_variable("PRISM_SCREENSHOT", file.string());
+    app::run(model, {.width = 200, .height = 100, .quit_after = std::chrono::seconds(20)}, [&model](app::AppContext& ctx) {
+        ctx.clock().add([&model](ui::AnimationClock::time_point) { model.count.set(model.count.get() + 1); return true; });
+    });
+    set_variable("PRISM_SCREENSHOT", "");
+    CHECK(png_size(read_file(file)) == std::pair{200u, 100u});
+    fs::remove(file);
+}
+
 TEST_CASE("run_detail::quit_after_from_env parses PRISM_QUIT_AFTER_MS, ignores what does not parse") {
     using namespace std::chrono;
     CHECK_FALSE(app::run_detail::quit_after_from_env(nullptr).has_value());

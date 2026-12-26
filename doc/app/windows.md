@@ -124,6 +124,20 @@ In the browser there is one canvas, so `open_window` returns 0 there. A dock's f
 becomes a card over the dock instead ([Docking](../widgets/docking.md)).
 :::
 
+## A picture of the window
+
+Set `PRISM_SCREENSHOT` to the name of a file, and any PRISM app, in C++ or Python, writes the picture of its main window there and ends:
+
+```sh
+PRISM_SCREENSHOT=window.png ./builddir/hello
+```
+
+Nothing shows on the screen, and no screen is needed: it works on a build server too. The picture is taken once no new frame came
+for 0.3 s, or after 5 s in an app that never stops moving. It has the size the app asks for, and its title bar when PRISM draws it.
+
+`PRISM_QUIT_AFTER_MS=2000` runs the app as usual and closes it after two seconds, which is enough for a build server to see that
+it starts.
+
 ## Choosing the renderer
 
 By default PRISM draws with SDL's renderer. A build with `-Dwebgpu=enabled` adds an experimental

@@ -25,6 +25,8 @@
 namespace prism::backends {
 using namespace prism::app;
 
+class WindowPicture;
+
 struct PendingWindowRequest {
     WindowConfig cfg;
     Window* result = nullptr;
@@ -94,6 +96,8 @@ private:
     // Owned: released after the windows, whose surfaces belong to it.
     WgpuContext* wgpu_ = nullptr;
     bool wants_webgpu() const;
+    std::unique_ptr<WindowPicture> picture_;   // PRISM_SCREENSHOT: run() ends once it is saved
+    void save_picture();
     void prepare_window(SdlWindow& win);   // before ensure_created()
 
     // Frame pacing — see doc/design/render-backend.md "Present Cadence".

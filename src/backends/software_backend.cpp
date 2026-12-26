@@ -3,12 +3,14 @@
 #include <prism/backends/sdl_clipboard.hpp>
 #include "sdl_platform.hpp"
 #include "sdl_webgpu.hpp"
+#include "window_picture.hpp"
 #include <prism/backends/font_lookup.hpp>
 #include <prism/backends/system_fonts.hpp>
 #include <prism/core/utf8.hpp>
 #include <prism/profile/profile.hpp>
 #include <prism/ui/window_chrome.hpp>
 
+#include <algorithm>
 #include <cassert>
 #include <cstdlib>
 #include <cstring>
@@ -101,6 +103,7 @@ SoftwareBackend::~SoftwareBackend() {
 
 // RenderConfig::renderer, unless PRISM_RENDERER=webgpu|sdl says otherwise.
 bool SoftwareBackend::wants_webgpu() const {
+    if (picture_) return false;   // it is read back from SDL's renderer
     if (const char* env = std::getenv("PRISM_RENDERER")) {
         if (std::strcmp(env, "webgpu") == 0) return true;
         if (std::strcmp(env, "sdl") == 0) return false;
@@ -323,6 +326,11 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
     };
     // Closing the last window sends a quit too: the app would be asked twice.
     SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
+    picture_ = WindowPicture::asked(std::getenv("PRISM_SCREENSHOT"));
+    if (picture_) {
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "offscreen", SDL_HINT_OVERRIDE);
+        SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER, "software", SDL_HINT_OVERRIDE);
+    }
     SDL_Init(SDL_INIT_VIDEO);
 
     platform_.set_has_menu_bar(platform_has_menu_bar());
@@ -454,6 +462,8 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
         if (pacer_ && any_dirty()) {
             have_event = SDL_WaitEventTimeout(&ev, static_cast<int>(
                 pacer_->ms_until_next_frame(FramePacer::clock::now()).count()));
+        } else if (picture_) {
+            have_event = SDL_WaitEventTimeout(&ev, static_cast<int>(picture_->left(WindowPicture::clock::now()).count()));
         } else {
             have_event = SDL_WaitEvent(&ev);
             if (!have_event) continue;
@@ -729,10 +739,23 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                 }
             }
             if (presented_any && pacer_) pacer_->mark_presented(now);
+            if (presented_any && picture_) picture_->presented(now);
+        }
+        if (picture_ && picture_->due(WindowPicture::clock::now())) {
+            save_picture();
+            break;
         }
     }
     drain_window_requests();
     drain_close_requests();
+}
+
+void SoftwareBackend::save_picture() {
+    std::lock_guard<std::mutex> lk(windows_mutex_);
+    const auto main = std::ranges::min_element(windows_, {}, [](const auto& each) { return each.first; });
+    const auto shown = main != windows_.end() ? last_presented_[main->first] : nullptr;
+    if (shown) main->second->render_snapshot(*shown, fonts_, /*present=*/false);
+    picture_->save(shown ? main->second->renderer() : nullptr);
 }
 
 void SoftwareBackend::submit(WindowId window, std::shared_ptr<const SceneSnapshot> snap) {
