@@ -258,4 +258,4 @@ A window that cannot get a WebGPU surface falls back to SDL's renderer, with a w
 | Concepts | picking a widget for a type, geometry types | yes |
 | `std::expected` | errors returned, not thrown | yes |
 | Designated initializers | `{.value = 0.5, .max = 1.0}` | yes |
-| magic_enum | a dropdown for an enum | only without reflection |
+| magic_enum | a dropdown for an enum | only without reflection, as clangd reads the headers |

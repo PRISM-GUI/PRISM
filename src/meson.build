@@ -14,14 +14,10 @@ if not get_option('fmt_locale')
   fmt_dep = declare_dependency(dependencies : fmt_dep, compile_args : ['-DFMT_USE_LOCALE=0'])
 endif
 
-if not has_reflection
-  # test=false here, not as -Dmagic_enum:test=false on the command line: with reflection the
-  # subproject is never configured, and meson rejects that option on reconfigure.
-  magic_enum_dep = dependency('magic_enum', fallback : ['magic_enum', 'magic_enum_dep'],
-                              default_options : ['test=false'])
-else
-  magic_enum_dep = dependency('', required : false)
-endif
+# Not used by a compiler with reflection, and there all the same: clangd has none, and reads these headers with the include
+# directories of the build. test=false here, not only as -Dmagic_enum:test=false on the command line.
+magic_enum_dep = dependency('magic_enum', fallback : ['magic_enum', 'magic_enum_dep'],
+                            default_options : ['test=false'], required : not has_reflection)
 
 # Unicode text boundaries (ui/text_segmentation.hpp): graphemes and line breaks.
 # Static: it links into our libraries, so a wheel needs no extra shared library to bundle.
