@@ -777,6 +777,7 @@ struct Widget<bool> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::CheckBox;
     static void describe(const Field<bool>& f, AccessInfo& a) { a.checked = f.get(); }
+    static float intrinsic_width(const Field<bool>&, const WidgetNode&) { return 32.f; }   // the box and 8 on each side
 
     static void record(DrawList& dl, const Field<bool>& field, WidgetNode& node);
     static void handle_input(Field<bool>& field, const InputEvent& ev, WidgetNode& node);
@@ -784,9 +785,11 @@ struct Widget<bool> {
 
 namespace delegate_detail {
 // A label laid out in its widget's box: wrapped when asked; a heading is larger, brighter, and
-// has no box behind it; a flat one draws no box either. Defined in delegate.cpp.
-void draw_label(DrawList& dl, const WidgetNode& node, std::string_view text, float size,
+// has no box behind it; a flat one draws no box either. One that does not wrap is cut. Defined in delegate.cpp.
+void draw_label(DrawList& dl, WidgetNode& node, std::string_view text, float size,
                 bool heading, bool wrap, bool flat);
+// `text` as it is drawn in `room`: cut with an ellipsis when it is wider, the node's tooltip then its whole.
+std::string cut_to(WidgetNode& node, std::string_view text, float room, float size);
 }
 
 template <StringLike T>
@@ -798,7 +801,7 @@ struct Widget<Label<T>> {
         return 8.f + text_width(node_theme(n).measurer, std::string_view(f.get().value.data(), f.get().value.size()),
                                 size_of(f.get()));
     }
-    static GivesWay gives_way(const Field<Label<T>>& f) { return f.get().wrap ? GivesWay::Wraps : GivesWay::No; }
+    static GivesWay gives_way(const Field<Label<T>>& f) { return f.get().wrap ? GivesWay::Wraps : GivesWay::Cut; }
     static constexpr Role access_role = Role::Label;
     static void describe(const Field<Label<T>>& f, AccessInfo& a) {
         a.value = std::string(f.get().value.data(), f.get().value.size());

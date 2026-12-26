@@ -204,6 +204,36 @@ TEST_CASE("in a row too narrow, a button with a long name is cut: the one after 
     CHECK(drawn(*again) == m.branch.get().text);
 }
 
+TEST_CASE("in a row too narrow, a label is cut, tells its whole text on hover, and lets what follows stay in sight") {
+    struct Bar {
+        Field<Label<>> said{{.value = "failed: one, two, three, four, five, six, seven, eight, nine and ten of the tests"}};
+        Field<Button> place{{"Line 12"}};
+        void view(WidgetTree::ViewBuilder& vb) { vb.hstack(said, place); }
+    } m;
+    WidgetTree tree{m};
+    const auto ids = tree.leaf_ids();
+    const auto drawn = [&](const SceneSnapshot& s) {
+        for (std::size_t i = 0; i < s.geometry.size(); ++i)
+            if (s.geometry[i].first == ids[0])
+                for (auto& c : s.draw_lists[i]->commands)
+                    if (auto* text = std::get_if<TextCmd>(&c)) return std::string{text->text};
+        return std::string{};
+    };
+    const auto told = [&] { return tree.tooltip_resolve(ids[0], Point{X{10}, Y{10}}).value_or(WidgetTree::TooltipHit{}).text; };
+    auto wide = tree.build_snapshot(1400, 100, 1);
+    CHECK(drawn(*wide) == m.said.get().value);
+    CHECK(told().empty());
+
+    auto narrow = tree.build_snapshot(300, 100, 2);
+    CHECK(rect_of(*narrow, ids[1]).origin.x.raw() + rect_of(*narrow, ids[1]).extent.w.raw() <= 300.5f);
+    CHECK(drawn(*narrow).ends_with("\u2026"));
+    CHECK(told() == m.said.get().value);
+
+    m.said.set({.value = "done"});
+    CHECK(drawn(*tree.build_snapshot(300, 100, 3)) == "done");
+    CHECK(told().empty());
+}
+
 TEST_CASE("a popup makes room for the page of its tabs, each as tall as it is") {
     struct Settings {
         Field<Popup> open{{.open = true, .min_width = Width{300}}};

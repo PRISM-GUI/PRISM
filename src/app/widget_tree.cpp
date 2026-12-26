@@ -369,6 +369,7 @@ std::optional<WidgetTree::TooltipHit> WidgetTree::tooltip_resolve(WidgetId from,
             if (!text.empty()) return TooltipHit{id, std::move(text)};
         }
         if (!n.tooltip.empty()) return TooltipHit{id, n.tooltip};
+        if (!n.cut_text.empty()) return TooltipHit{id, n.cut_text};
         id = parent_of(id).value_or(0);
     }
     return std::nullopt;

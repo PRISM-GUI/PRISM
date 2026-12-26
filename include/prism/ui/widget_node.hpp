@@ -97,6 +97,7 @@ struct WidgetNode {
     std::size_t kept_nodes = 0;   // layout nodes this subtree kept the last time it was walked
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
+    std::string cut_text;                 // its whole text while it is drawn cut: the tooltip of one without
     // A tooltip that varies by where the pointer is in the widget (a tab bar: the tab under it);
     // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.
     std::function<std::string(const WidgetNode&, core::Point)> tooltip_at{};

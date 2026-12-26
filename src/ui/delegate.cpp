@@ -68,7 +68,15 @@ void Widget<bool>::handle_input(Field<bool>& field, const InputEvent& ev, Widget
         field.set(!field.get());
 }
 
-void delegate_detail::draw_label(DrawList& dl, const WidgetNode& node, std::string_view text, float size,
+std::string delegate_detail::cut_to(WidgetNode& node, std::string_view text, float room, float size) {
+    // Half a pixel more: the width it was given is the one it asked for, but for the rounding.
+    std::string shown = fit_text(node_theme(node).measurer, text, room + 0.5f, size);
+    if (shown == text) node.cut_text.clear();
+    else node.cut_text = text;
+    return shown;
+}
+
+void delegate_detail::draw_label(DrawList& dl, WidgetNode& node, std::string_view text, float size,
                                  bool heading, bool wrap, bool flat) {
     auto& t = node_theme(node);
     Width w = widget_w(node);
@@ -81,8 +89,9 @@ void delegate_detail::draw_label(DrawList& dl, const WidgetNode& node, std::stri
     // the clear box still gives the widget its height.
     const bool boxed = !heading && !flat && t.idle_boxes;
     dl.filled_rect(make_rect(X{0}, Y{0}, w, h), boxed ? t.surface : Color::rgba(0, 0, 0, 0));
+    const std::string one = wrap ? std::string{} : cut_to(node, text, w.raw() - 8.f, size);
     for (std::size_t i = 0; i < lines.size(); ++i)
-        dl.text(std::string(text.substr(lines[i].start, lines[i].length)),
+        dl.text(wrap ? std::string(text.substr(lines[i].start, lines[i].length)) : one,
                 make_point(X{4}, Y{4 + line_h * static_cast<float>(i)}), size,
                 heading ? t.text : t.text_muted);
 }
@@ -300,8 +309,7 @@ void Widget<Button>::record(DrawList& dl, const Field<Button>& field, WidgetNode
                                      t.primary_outline, 1.0f, t.corner_radius);
     const float icon_w = b.icon ? icon_size + (b.text.empty() ? 0.f : icon_gap) : 0.f;
     const float keys_w = b.shortcut.key ? shortcut_gap + text_width(t.measurer, shortcut_text(b.shortcut), 14.f) : 0.f;
-    // Half a pixel more: the width it was given is the one it asked for, but for the rounding.
-    const std::string text = fit_text(t.measurer, b.text, w.raw() - 16.f - icon_w - keys_w + 0.5f, 14.f);
+    const std::string text = delegate_detail::cut_to(node, b.text, w.raw() - 16.f - icon_w - keys_w, 14.f);
     // In a button wider than its label the label is centred, unless a shortcut takes the right side.
     const float label_w = icon_w + text_width(t.measurer, text, 14.f);
     float x = b.shortcut.key ? 8.f : std::max(8.f, (w.raw() - label_w) / 2);
