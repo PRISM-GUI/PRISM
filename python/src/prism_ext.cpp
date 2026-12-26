@@ -1,6 +1,9 @@
 // The module: running an app, its windows, syntax files, terminals; the other parts are in bind_*.cpp.
 #include "bindings.hpp"
+#include <prism/app/run.hpp>
+#include <prism/app/window_geometry.hpp>
 #include <prism/ui/icons.hpp>
+#include <nanobind/stl/tuple.h>
 
 // A path as Python names it, as os.fsdecode would: any file name, even one that is not valid
 // UTF-8 (its bytes come back through os.fsencode).
@@ -60,6 +63,19 @@ static PyType_Slot py_watcher_type_slots[] = {
     {Py_tp_clear, (void*)PyWatcher::clear},
     {0, nullptr},
 };
+
+// Width, height, x, y, whether x and y are known, maximized: a window as prism.run() keeps it in a file.
+using WindowKept = std::tuple<int, int, int, int, bool, bool>;
+
+static WindowGeometry geometry_of(const WindowKept& kept) {
+    WindowGeometry g;
+    std::tie(g.width.value, g.height.value, g.x.value, g.y.value, g.positioned.value, g.maximized.value) = kept;
+    return g;
+}
+
+static WindowKept kept_of(const WindowGeometry& g) {
+    return {g.width.get(), g.height.get(), g.x.get(), g.y.get(), g.positioned.get(), g.maximized.get()};
+}
 
 struct DelayHeadlessBackend final : BackendBase {
     HeadlessWindow window_{0, {}};
@@ -865,7 +881,8 @@ void bind_app(nb::module_& m) {
         model_app(backend, window, model, setup);
     }, nb::arg("model"), nb::arg("delay_ms")=100);
 
-    m.def("run", [](PyModel& model, std::string title, std::string ui_font, std::string mono_font, std::string symbols_font){
+    m.def("run", [](PyModel& model, std::string title, std::string ui_font, std::string mono_font, std::string symbols_font,
+                     WindowKept kept){
         {
             bool expected = false;
             if (!g_run_guard.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
@@ -884,8 +901,10 @@ void bind_app(nb::module_& m) {
         auto backend = Backend::software(render_cfg);
         WindowConfig cfg;
         cfg.title = title.c_str();
-        auto& window = backend.create_window(cfg);
-        auto setup = [](AppContext& ctx){
+        WindowGeometry geometry = geometry_of(kept);
+        auto& window = backend.create_window(geometry.applied_to(cfg));
+        auto setup = [&geometry](AppContext& ctx){
+            ctx.remember_window_size(geometry);
             ctx.set_logic_wrapper([](std::function<void()> fn){
                 // Once the interpreter is finalized, nothing that might drain Python
                 // callbacks (mouse/tick logic-thread work) may run — drop it.
@@ -898,9 +917,14 @@ void bind_app(nb::module_& m) {
             ctx.on_close_request(&python_may_close);
             ctx.on_theme_change(python_theme_change());
             handle_is_ready(ctx);
+            if (const auto after = prism::app::run_detail::quit_after_from_env(std::getenv("PRISM_QUIT_AFTER_MS"))) {
+                prism::app::run_detail::schedule_quit(ctx, *after);
+            }
         };
         model_app(backend, window, model, setup);
-    }, nb::arg("model"), nb::arg("title")="PRISM App", nb::arg("ui_font")="", nb::arg("mono_font")="", nb::arg("symbols_font")="");
+        return kept_of(geometry);
+    }, nb::arg("model"), nb::arg("title"), nb::arg("ui_font"), nb::arg("mono_font"), nb::arg("symbols_font"), nb::arg("window"),
+       "Private, see prism.run(). `window`: width, height, x, y, whether x and y are known, maximized; gives them as they were left.");
 }
 
 // KDE syntax definitions (prism-syntax). Without it these raise, as document(markdown=True)

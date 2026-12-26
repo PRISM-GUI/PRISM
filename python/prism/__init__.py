@@ -2147,7 +2147,68 @@ def _fonts(ui, mono):
     return own[0] or bundled_ui, own[1] or bundled_mono, bundled_mono
 
 
-def run(model, title="PRISM App", headless_seconds: float | None = None, until=None, *, ui_font="", mono_font=""):
+_LARGEST_WINDOW = 20_000
+
+
+def _is_size(value):
+    return type(value) is int and 0 < value <= _LARGEST_WINDOW
+
+
+def _kept_window(path, width, height, maximized):
+    """What run(remember=path) wrote there the last time, as `_run` takes it; without one, or with a file it did
+    not write, the size asked for."""
+    asked = (width, height, 0, 0, False, bool(maximized))
+    if path is None:
+        return asked
+    import json
+
+    try:
+        with open(path, encoding="utf-8") as file:
+            kept = json.load(file)
+        size = kept["width"], kept["height"]
+        x, y = kept.get("x"), kept.get("y")
+    except (OSError, ValueError, LookupError, TypeError, AttributeError, RecursionError):
+        return asked
+    if not all(map(_is_size, size)):
+        return asked
+    placed = all(type(at) is int and abs(at) <= 1_000_000 for at in (x, y))
+    return (*size, x if placed else 0, y if placed else 0, placed, kept.get("maximized") is True)
+
+
+def _keep_window(path, left):
+    """Whole or not at all, and over a link rather than through it. One that cannot be written is not worth an error
+    at the end of the application."""
+    import json
+    import tempfile
+
+    width, height, x, y, placed, maximized = left
+    kept = {"width": width, "height": height, "maximized": maximized, **({"x": x, "y": y} if placed else {})}
+    path = _os.path.abspath(path)
+    with _contextlib_mod.suppress(OSError):
+        _os.makedirs(_os.path.dirname(path), exist_ok=True)
+        handle, made = tempfile.mkstemp(dir=_os.path.dirname(path), suffix=".tmp")
+        try:
+            with open(handle, "w", encoding="utf-8") as file:
+                json.dump(kept, file)
+            _os.replace(made, path)
+        except OSError:
+            _os.unlink(made)
+            raise
+
+
+def run(
+    model,
+    title="PRISM App",
+    headless_seconds: float | None = None,
+    until=None,
+    *,
+    width=800,
+    height=600,
+    maximized=False,
+    remember=None,
+    ui_font="",
+    mono_font="",
+):
     """Blocks the calling thread until the window closes (or the headless run ends).
 
     Starts the app event loop for *model* and returns once the window
@@ -2165,6 +2226,10 @@ def run(model, title="PRISM App", headless_seconds: float | None = None, until=N
     common CLI pattern is
     ``prism.run(m, title="...", headless_seconds=1.0 if "--headless" in sys.argv else None)``.
 
+    *width* and *height* are the window's size, its title bar included; *maximized* opens it so.
+    *remember* names a file where the window's size, its place and whether it is maximized are kept when
+    it closes: it opens again as it was left, and *width*, *height* and *maximized* are for the first time.
+
     *ui_font* and *mono_font* are font files (.ttf, .otf, .ttc) to use instead of the bundled ones, for
     the text of the interface and for code; what they lack, PRISM's icons too, comes from the
     bundled ones. A file that is not there raises ``FileNotFoundError``. A headless run ignores them.
@@ -2173,6 +2238,9 @@ def run(model, title="PRISM App", headless_seconds: float | None = None, until=N
         raise TypeError(
             "run(): headless_seconds must be a duration in seconds or None, not a bool"
         )
+    for name, size in (("width", width), ("height", height)):
+        if not _is_size(size):
+            raise ValueError(f"run(): {name} must be a whole number of pixels, not {size!r}")
     fonts = _fonts(ui_font, mono_font)
     if headless_seconds is not None:
         with headless(model, timeout=headless_seconds) as app:
@@ -2199,7 +2267,9 @@ def run(model, title="PRISM App", headless_seconds: float | None = None, until=N
                     _time_mod.sleep(0.005)
         return
     try:
-        return _run(model, title, *fonts)
+        left = _run(model, title, *fonts, _kept_window(remember, width, height, maximized))
+        if remember is not None and not _os.environ.get("PRISM_SCREENSHOT"):
+            _keep_window(remember, left)
     finally:
         _stop_all_workers()
         _disconnect_model_observers(model)

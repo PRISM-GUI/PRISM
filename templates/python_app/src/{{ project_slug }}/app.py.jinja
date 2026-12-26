@@ -5,8 +5,8 @@ import prism
 
 class {{ project_class }}Model(prism.Model):
     name = prism.field("PRISM")
-    volume = prism.field(0.6)
-    mute = prism.field(False)
+    volume = prism.slider(0.6)
+    mute = prism.checkbox(False, "Mute")
     status = prism.derived(
         lambda self: "Muted"
         if self.mute.value
@@ -14,13 +14,17 @@ class {{ project_class }}Model(prism.Model):
     )
 
     def view(self, vb):
-        vb.vstack(self.name, self.volume, self.mute)
-        vb.widget(self.status)
+        vb.form(lambda: (
+            vb.form_row("Name", self.name),
+            vb.form_row("Volume", self.volume),
+            vb.form_row("", self.mute),
+            vb.form_row("Status", self.status),
+        ))
 
 
 def main():
     headless_seconds = 0.5 if "--headless" in sys.argv else None
-    prism.run({{ project_class }}Model(), title={{ project_name | tojson }}, headless_seconds=headless_seconds)
+    prism.run({{ project_class }}Model(), title={{ project_name | tojson }}, width=480, height=320, headless_seconds=headless_seconds)
 
 
 if __name__ == "__main__":

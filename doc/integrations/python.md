@@ -57,7 +57,9 @@ prism.run(m, title="Mixer")
   instance gets its own.
 - `prism.derived` declares a value computed from other fields. It follows what the function
   reads, and recomputes when one of them changes.
-- `prism.run` opens the window and returns when the user closes it.
+- `prism.run` opens the window and returns when the user closes it. `width=` and `height=` give its
+  size, `maximized=True` opens it so, and `remember="window.json"` keeps in that file how the user left
+  it: the next run opens it at the same size and place.
 
 With no `view` method, the fields are stacked in the order they are declared.
 

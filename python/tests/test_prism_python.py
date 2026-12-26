@@ -3926,7 +3926,7 @@ def test_bundled_fonts_are_found_next_to_the_package(tmp_path):
 def test_an_applications_fonts_come_first_and_the_bundled_one_still_draws_the_icons(tmp_path, monkeypatch):
     monkeypatch.setattr(prism, "_bundled_fonts", lambda: ("ui.ttf", "icons.ttf"))
     given = []
-    monkeypatch.setattr(prism, "_run", lambda _model, _title, *fonts: given.append(fonts))
+    monkeypatch.setattr(prism, "_run", lambda _model, _title, *fonts_and_window: given.append(fonts_and_window[:3]))
     own = tmp_path / "own.ttf"
     own.write_bytes(b"")
 
