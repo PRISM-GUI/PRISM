@@ -587,17 +587,20 @@ void render_plot_panel(DrawList& dl, Rect bounds, const WidgetNode& node,
     const LaneAxis* lanes = lane_axis ? &*lane_axis : nullptr;
     const std::optional<NameAxis> name_axis = kinds ? kinds->name_axis(t.measurer) : std::nullopt;
     const bool pointer_here = node_vs(node).hovered;
-    const auto [map, ticks] = [&] {
-        PRISM_PROFILE_SCOPE("plot mapping and ticks");
+    const PlotMapping map = [&] {
+        PRISM_PROFILE_SCOPE("plot mapping");
         const Width right{std::max(min_right.raw(), kinds ? kinds->right_margin(t.measurer).raw() : 0.f)};
-        auto m = compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
-                                 AxisTitles{.x = !x_label.empty() || axes.x_dates, .y = !y_label.empty(), .y_log10 = axes.y_log10}, lanes, min_left, right,
-                                 name_axis ? &*name_axis : nullptr);
-        auto tk = compute_ticks(m, t.measurer, lanes, name_axis.has_value(), x_tick_format);
-        if (axes.x_dates && !name_axis) set_date_ticks(tk, m, t.measurer);
-        else if (axes.x_log10 && !name_axis) set_power_ticks_x(tk, m, t.measurer);
-        if (axes.y_log10 && !lanes) set_power_ticks_y(tk, m);
-        return std::pair{m, tk};
+        return compute_mapping(bounds, x_range, y_range, view, series, draw_x_axis, t.measurer,
+                               AxisTitles{.x = !x_label.empty() || axes.x_dates, .y = !y_label.empty(), .y_log10 = axes.y_log10}, lanes, min_left, right,
+                               name_axis ? &*name_axis : nullptr);
+    }();
+    const TickArrays ticks = [&] {   // 1 KB: made where it stays
+        PRISM_PROFILE_SCOPE("plot ticks");
+        TickArrays tk = compute_ticks(map, t.measurer, lanes, name_axis.has_value(), x_tick_format);
+        if (axes.x_dates && !name_axis) set_date_ticks(tk, map, t.measurer);
+        else if (axes.x_log10 && !name_axis) set_power_ticks_x(tk, map, t.measurer);
+        if (axes.y_log10 && !lanes) set_power_ticks_y(tk, map);
+        return tk;
     }();
     const double step = x_step(map);
     const AxisFormat x_text = axes.x_dates   ? AxisFormat{[step](double x) { return date_text(x, step); }}

@@ -839,7 +839,7 @@ public:
     template <typename C>
     void block(C& comp) {
         auto& parent = current_parent();
-        parent.children.push_back(tree_.build_node_tree(comp));
+        tree_.build_node_tree(comp, parent.children.emplace_back());
         auto& root = parent.children.back();
         root.block = std::string(view_builder_detail::block_name<C>());
         // In a toolbar or status bar the block's widgets are the bar's items: they run along
@@ -1086,12 +1086,15 @@ private:
     // check doesn't flag them.
     void add_spacer(float size);
 
+    // A node made where it stays: nested containers would each hold one (1 KB on a 32-bit chip) on
+    // the stack while their content is built. Good until its parent gets another child.
+    Node& add_node(Node& parent, LayoutKind kind, bool leaf);
+    Node& add_container(LayoutKind kind) { return add_node(current_parent(), kind, false); }
+    Node& add_leaf(LayoutKind kind) { return add_node(current_parent(), kind, true); }
+
     template <typename F>
     void attach_popup_content(F&& content) {
-        Node scratch;
-        ViewBuilder probe{tree_, scratch};
-        content(probe);
-        placed_.insert(probe.placed().begin(), probe.placed().end());
+        probe_placed(std::ref(content));
         current_parent().children.back().popup_builder =
             [&tree = tree_, cb = std::forward<F>(content)](Node& target) mutable {
                 ViewBuilder vb{tree, target};
@@ -1111,14 +1114,8 @@ private:
 
     // The frame is set before `fn` builds the content: a block placed in a bar reads it.
     Node& push_container(LayoutKind kind, std::invocable auto&& fn, std::optional<Framing> frame = {}) {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = kind;
-        container.frame = std::move(frame);
-        auto& parent = current_parent();
-        parent.children.push_back(std::move(container));
-        auto& ref = parent.children.back();
+        Node& ref = add_container(kind);
+        ref.frame = std::move(frame);
         stack_.push_back(&ref);
         fn();
         stack_.pop_back();
@@ -1280,10 +1277,7 @@ public:
 
     template <typename T>
     ListHandle<T> list(List<T>& items, std::function<void(size_t, const T&)> on_row_click = nullptr) {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = LayoutKind::VirtualList;
+        Node& container = add_container(LayoutKind::VirtualList);
         container.vlist_item_count = items.size();
 
         auto shifted_at = std::make_shared<std::uint64_t>(0);
@@ -1352,7 +1346,6 @@ public:
             });
         };
 
-        current_parent().children.push_back(std::move(container));
         return {current_parent().children.back(), items, tree_, placed_};
     }
 
@@ -1368,10 +1361,7 @@ public:
 
     template <ColumnStorage T>
     TableBuilder table(T& data) {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = LayoutKind::Table;
+        Node& container = add_container(LayoutKind::Table);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_column_storage(data);
@@ -1379,7 +1369,6 @@ public:
         container.table_state = state;
         container.when_empty = view_builder_detail::nothing_matches(state);
 
-        current_parent().children.push_back(std::move(container));
         return TableBuilder{current_parent().children.back(), placed_};
     }
 
@@ -1387,10 +1376,7 @@ public:
     template <typename T>
         requires RowStorage<List<T>>
     TableBuilder table(List<T>& list) {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = LayoutKind::Table;
+        Node& container = add_container(LayoutKind::Table);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_row_storage(list);
@@ -1404,17 +1390,13 @@ public:
 
         view_builder_detail::wire_list_signals(container, list);
 
-        current_parent().children.push_back(std::move(container));
         return TableBuilder{current_parent().children.back(), placed_};
     }
 
     template <typename T>
         requires SoaStorage<T>
     TableBuilder table(T& data) {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = LayoutKind::Table;
+        Node& container = add_container(LayoutKind::Table);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_soa_columns(data);
@@ -1422,7 +1404,6 @@ public:
         container.table_state = state;
         container.when_empty = view_builder_detail::nothing_matches(state);
 
-        current_parent().children.push_back(std::move(container));
         return TableBuilder{current_parent().children.back(), placed_};
     }
 #endif // __cpp_impl_reflection
@@ -1477,10 +1458,7 @@ public:
         auto version = std::make_shared<std::uint64_t>(0);
         auto built = std::make_shared<std::uint64_t>(0);
         auto follow = view_builder_detail::follow_list_tabs(items, selected, version);
-        Node c;
-        c.id = tree_.next_id_++;
-        c.is_leaf = false;
-        c.layout_kind = LayoutKind::Column;
+        Node& c = add_container(LayoutKind::Column);
         c.dependencies = view_builder_detail::list_changes(items);
         c.content_stale = [version, built] { return *version != *built; };
         c.build_content = [&tree = tree_, &selected, &items, title, page, options, version, built, follow](Node& target) {
@@ -1491,7 +1469,6 @@ public:
                     vb.tab(title(items[i]), [&items, i, page](ViewBuilder& p) { page(p, items[i]); });
             }, list_tab_actions(items, selected, *options));
         };
-        current_parent().children.push_back(std::move(c));
         return {options};
     }
 
@@ -1537,10 +1514,7 @@ private:
         builder();
         current_tabs_state_ = prev_tabs_state;
 
-        Node tabs_node;
-        tabs_node.id = tree_.next_id_++;
-        tabs_node.is_leaf = false;
-        tabs_node.layout_kind = LayoutKind::Tabs;
+        Node& tabs_node = add_container(LayoutKind::Tabs);
         tabs_node.tabs_state = state;
 
         // Child 0: the tab bar, or for pages an empty spacer (the layout gives it no height).
@@ -1596,23 +1570,14 @@ private:
             tabs_node.children.push_back(drag.menu ? view_builder_detail::bar_with_menu(std::move(bar), *drag.menu, tree_.next_id_)
                                                    : std::move(bar));
         } else {
-            Node none;
-            none.id = tree_.next_id_++;
-            none.is_leaf = true;
-            none.layout_kind = LayoutKind::Spacer;
+            Node& none = add_node(tabs_node, LayoutKind::Spacer, true);
             none.on_change = view_builder_detail::adapt_on_change(field);   // a new pick redraws
-            tabs_node.children.push_back(std::move(none));
         }
 
         // Content container (child 1) — filled by materialize_tabs on first frame
-        Node content;
-        content.id = tree_.next_id_++;
-        content.is_leaf = false;
-        content.layout_kind = LayoutKind::Column;
+        Node& content = add_node(tabs_node, LayoutKind::Column, false);
         if (header) content.frame = Framing{.look = FrameLook::Page};
-        tabs_node.children.push_back(std::move(content));
 
-        current_parent().children.push_back(std::move(tabs_node));
     }
 
     template <typename F>
@@ -1669,14 +1634,11 @@ public:
             auto& member = field.value.pages.[:m:];
             state->tab_node_builders.push_back(
                 [&member, &tree = tree_](Node& target) {
-                    target.children.push_back(tree.build_node_tree(member));
+                    tree.build_node_tree(member, target.children.emplace_back());
                 });
         }
 
-        Node tabs_node;
-        tabs_node.id = tree_.next_id_++;
-        tabs_node.is_leaf = false;
-        tabs_node.layout_kind = LayoutKind::Tabs;
+        Node& tabs_node = add_container(LayoutKind::Tabs);
         tabs_node.tabs_state = state;
 
         // Tab bar leaf — custom build since we don't have a Field<TabBar<>>
@@ -1711,14 +1673,9 @@ public:
         tabs_node.children.push_back(std::move(bar));
 
         // Content container
-        Node content;
-        content.id = tree_.next_id_++;
-        content.is_leaf = false;
-        content.layout_kind = LayoutKind::Column;
+        Node& content = add_node(tabs_node, LayoutKind::Column, false);
         content.frame = Framing{.look = FrameLook::Page};
-        tabs_node.children.push_back(std::move(content));
 
-        current_parent().children.push_back(std::move(tabs_node));
     }
 #endif
 

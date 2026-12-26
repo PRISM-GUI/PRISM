@@ -989,15 +989,25 @@ ShortcutMatch run_key_action(const std::vector<KeyAction>& actions, Shortcut pre
 }
 } // namespace
 
-WidgetNode WidgetTree::build_widget_node(Node& node) {
+void WidgetTree::show(Node& described, Edges edges) {
+    collect_drains(described);
+    if (edges == Edges::page && page_of_controls(described)) described.frame = Framing{.look = FrameLook::Page};
+    build_widget_node(described, root_);
+    propagate_theme(root_);
+    connect_dirty(described, root_);
+    build_index(root_);
+    for (auto& c : root_.children) adopt(root_, c);
+    clear_dirty();
+}
+
+void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     if (auto kept = parked_.find(node.keep_key); !node.keep_key.empty() && kept != parked_.end()) {
-        WidgetNode wn = std::move(kept->second);   // the widgets built before, state and all
+        wn = std::move(kept->second);   // the widgets built before, state and all
         parked_.erase(kept);
         wn.reused = true;
         mark_all_dirty_impl(wn);   // redrawn at their new size
-        return wn;
+        return;
     }
-    WidgetNode wn;
     wn.id = node.id;
     wn.layout_kind = node.layout_kind;
     wn.spacer_size = node.spacer_size;
@@ -1049,7 +1059,6 @@ WidgetNode WidgetTree::build_widget_node(Node& node) {
     if (!node.enablers.empty()) make_disableable(wn, node.enablers);
     if (!node.visibles.empty()) make_visible_while(wn, node.visibles);
     if (node.split_get) restore_split(node, wn);
-    return wn;
 }
 
 void WidgetTree::restore_split(const Node& node, WidgetNode& wn) {
@@ -1103,7 +1112,7 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
         if (node.layout_kind != LayoutKind::VirtualList
             && node.layout_kind != LayoutKind::Table) {
             for (auto& child : node.children)
-                wn.children.push_back(build_widget_node(child));
+                build_widget_node(child, wn.children.emplace_back());
         }
     }
 }
@@ -1435,17 +1444,26 @@ void WidgetTree::materialize_popup(WidgetNode& node) {
     else if (!node.popup_content_open && built) close_popup_content(node);
 }
 
+std::unique_ptr<Node> WidgetTree::described_column() {
+    auto column = std::make_unique<Node>();
+    column->id = next_id_++;
+    column->is_leaf = false;
+    column->layout_kind = LayoutKind::Column;
+    return column;
+}
+
+void WidgetTree::build_child(WidgetNode& parent, Node& described) {
+    auto& child = parent.children.emplace_back();
+    build_widget_node(described, child);
+    propagate_theme(child);
+    connect_dirty(described, child);
+    parent_map_[child.id] = parent.id;
+}
+
 void WidgetTree::open_popup_content(WidgetNode& node) {
-    Node content;
-    content.id = next_id_++;
-    content.is_leaf = false;
-    content.layout_kind = LayoutKind::Column;
-    node.popup_builder(content);
-    auto wn = build_widget_node(content);
-    propagate_theme(wn);
-    connect_dirty(content, wn);
-    parent_map_[wn.id] = node.id;
-    node.children.push_back(std::move(wn));
+    const auto content = described_column();
+    node.popup_builder(*content);
+    build_child(node, *content);
     adopt(node, node.children.back());
     build_index(node.children.back());
     widget_detail::refresh_dirty(node.children.back());
@@ -1486,20 +1504,9 @@ void WidgetTree::materialize_tabs(WidgetNode& node) {
     content_wn.children.clear();
 
     if (selected < ts->tab_node_builders.size()) {
-        Node content_node;
-        content_node.id = next_id_++;
-        content_node.is_leaf = false;
-        content_node.layout_kind = LayoutKind::Column;
-
-        ts->tab_node_builders[selected](content_node);
-
-        for (auto& child_node : content_node.children) {
-            auto child_wn = build_widget_node(child_node);
-            propagate_theme(child_wn);
-            connect_dirty(child_node, child_wn);
-            parent_map_[child_wn.id] = content_wn.id;
-            content_wn.children.push_back(std::move(child_wn));
-        }
+        const auto page = described_column();
+        ts->tab_node_builders[selected](*page);
+        for (auto& child : page->children) build_child(content_wn, child);
 
         for (auto& c : content_wn.children) {
             adopt(content_wn, c);
@@ -1515,13 +1522,12 @@ void WidgetTree::materialize_virtual_list(WidgetNode& node) {
 
     // Measure item height from first item if not yet known
     if (vls->item_height.raw() <= 0.f && vls->item_count.raw() > 0) {
-        WidgetNode probe;
-        probe.id = next_id_++;
-        probe.theme = &theme_;
-        vls->bind_row(probe, 0);
-        auto bb = probe.draws.bounding_box();
-        vls->item_height = bb.extent.h;
-        if (vls->unbind_row) vls->unbind_row(probe);
+        const auto probe = std::make_unique<WidgetNode>();
+        probe->id = next_id_++;
+        probe->theme = &theme_;
+        vls->bind_row(*probe, 0);
+        vls->item_height = probe->draws.bounding_box().extent.h;
+        if (vls->unbind_row) vls->unbind_row(*probe);
     }
 
     if (vls->row_wanted && vls->viewport_h.raw() > 0.f)
@@ -1543,13 +1549,9 @@ void WidgetTree::materialize_virtual_list(WidgetNode& node) {
     size_t range_size = new_end.raw() - new_start.raw();
     node.children.reserve(range_size);
     for (size_t i = new_start.raw(); i < new_end.raw(); ++i) {
-        WidgetNode wn;
-        if (!vls->pool.empty()) {
-            wn = std::move(vls->pool.back());
-            vls->pool.pop_back();
-        } else {
-            wn.id = next_id_++;
-        }
+        WidgetNode& wn = vls->pool.empty() ? node.children.emplace_back() : node.children.emplace_back(std::move(vls->pool.back()));
+        if (vls->pool.empty()) wn.id = next_id_++;
+        else vls->pool.pop_back();
         wn.theme = &theme_;
         vls->bind_row(wn, i);
         if (node.enabled) make_disableable(wn, node.enabled);   // rows follow the list's flag
@@ -1557,7 +1559,6 @@ void WidgetTree::materialize_virtual_list(WidgetNode& node) {
         parent_map_[wn.id] = node.id;
         if (wn.focus_policy != FocusPolicy::none)
             focus_order_.push_back(wn.id);
-        node.children.push_back(std::move(wn));
     }
 
     // Wire and fix index pointers after all children are in final positions
@@ -1664,18 +1665,9 @@ void WidgetTree::materialize_content(WidgetNode& node) {
     for (auto& c : node.children) park_kept(c);
     for (auto& c : node.children) unindex_subtree(c);
     node.children.clear();
-    Node content;
-    content.id = next_id_++;
-    content.is_leaf = false;
-    content.layout_kind = LayoutKind::Column;
-    node.build_content(content);
-    for (auto& child_node : content.children) {
-        auto child_wn = build_widget_node(child_node);
-        propagate_theme(child_wn);
-        connect_dirty(child_node, child_wn);
-        parent_map_[child_wn.id] = node.id;
-        node.children.push_back(std::move(child_wn));
-    }
+    const auto content = described_column();
+    node.build_content(*content);
+    for (auto& child : content->children) build_child(node, child);
     for (auto& c : node.children) {
         adopt(node, c);
         build_index(c);

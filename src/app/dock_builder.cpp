@@ -745,27 +745,16 @@ void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels,
     placed_.insert(&layout);
     auto state = std::make_shared<dock_builder::DockState>();
     state->tab_menu = std::move(tab_menu);
-    auto probe_panel = [&](const DockPanel& p) {
-        // Built later, when the dock builds: run once now, as popups do, to learn the fields it
-        // places (they count as placed by the view).
-        Node scratch;
-        ViewBuilder probe{tree_, scratch};
-        p.build(probe);
-        placed_.insert(probe.placed().begin(), probe.placed().end());
-    };
     for (auto& p : panels) {
         state->names.push_back(p.name);
-        probe_panel(p);
+        probe_placed(p.build);
     }
-    if (documents.start.build) probe_panel(documents.start);
+    if (documents.start.build) probe_placed(documents.start.build);
     auto shared_panels = std::make_shared<std::vector<DockPanel>>(panels);
     auto documents_links = documents.names ? dock_builder::follow_documents(state, shared_panels, std::move(panels),
                                                                             std::move(documents), layout)
                                            : nullptr;
-    Node c;
-    c.id = tree_.next_id_++;
-    c.is_leaf = false;
-    c.layout_kind = LayoutKind::Column;
+    Node& c = add_container(LayoutKind::Column);
     c.on_change = view_builder_detail::adapt_on_change(layout);   // a change: the next frame checks
     c.content_stale = [state, &layout, documents_links] {
         (void)documents_links;   // held, not used: the documents' links live as long as the dock
@@ -805,7 +794,6 @@ void ViewBuilder::dock(Field<DockLayout>& layout, std::vector<DockPanel> panels,
         else dock_builder::place_with_side_bars(vb, where, fit, body);
     };
     c.drag = dock_builder::dock_outer_role(*state, layout);
-    current_parent().children.push_back(std::move(c));
 }
 
 } // namespace prism::app

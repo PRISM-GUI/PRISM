@@ -68,15 +68,9 @@ public:
 
     template <typename Model>
     explicit WidgetTree(Model& model, Edges edges = Edges::bare) {
-        auto node_tree = build_node_tree(model);
-        collect_drains(node_tree);
-        if (edges == Edges::page && page_of_controls(node_tree)) node_tree.frame = Framing{.look = FrameLook::Page};
-        root_ = build_widget_node(node_tree);
-        propagate_theme(root_);
-        connect_dirty(node_tree, root_);
-        build_index(root_);
-        for (auto& c : root_.children) adopt(root_, c);
-        clear_dirty();
+        const auto described = std::make_unique<Node>();   // 1 KB on a 32-bit chip: not on the stack
+        build_node_tree(model, *described);
+        show(*described, edges);
     }
 
     WidgetTree(const WidgetTree&) = delete;
@@ -718,7 +712,10 @@ private:
 
     // --- Node → WidgetNode conversion ---
 
-    WidgetNode build_widget_node(Node& node);
+    void show(Node& described, Edges edges);   // the constructor's part that needs no model
+    void build_widget_node(Node& node, WidgetNode& wn);   // into wn, made where it stays
+    [[nodiscard]] std::unique_ptr<Node> described_column();   // an empty one, for a content or a popup to be placed in
+    void build_child(WidgetNode& parent, Node& described);
 
     // Starts the panes at their remembered sizes; sizes for another number of panes (an older
     // layout) are ignored.
@@ -768,8 +765,7 @@ private:
     // --- Node tree construction ---
 
     template <typename Model>
-    Node build_node_tree(Model& model) {
-        Node root;
+    void build_node_tree(Model& model, Node& root) {
         root.id = next_id_++;
         root.is_leaf = false;
 #ifdef PRISM_DEBUG_TOOLS_ENABLED
@@ -857,7 +853,7 @@ private:
                     node.tooltip = std::string(tip);
                     root.children.push_back(std::move(node));
                 } else if constexpr (is_block_v<M>) {
-                    root.children.push_back(build_node_tree(member));
+                    build_node_tree(member, root.children.emplace_back());
                 }
             }
         }
@@ -865,7 +861,6 @@ private:
 
         if constexpr (requires(Model& m, AppContext& ctx) { m.attach(ctx); })
             note_attach(&model, [&model](AppContext& ctx) { model.attach(ctx); });
-        return root;
     }
 
 #if __cpp_impl_reflection

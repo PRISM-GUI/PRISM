@@ -8,6 +8,8 @@
 #include <prism/core/field.hpp>
 #include <prism/input/input_event.hpp>
 
+#include <array>
+#include <cstdint>
 #include <string>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
@@ -861,5 +863,53 @@ TEST_CASE("a range annotation makes a model's number a captioned slider that wri
     model.volts.set(7.5);   // and the other way: the slider follows the field
     snap = tree.build_snapshot(400, 200, 3);
     CHECK(shows_text(*snap, "7.5 V"));
+}
+#endif
+
+#ifdef __GNUC__
+namespace {
+struct Depth { int which = 0; };
+std::array<std::uintptr_t, 2> placed_at{}, drawn_at{};
+std::uintptr_t stack_here() { return reinterpret_cast<std::uintptr_t>(__builtin_frame_address(0)); }
+}
+
+template <>
+struct prism::ui::Widget<Depth> {
+    static constexpr FocusPolicy focus_policy = FocusPolicy::none;
+    static void record(prism::render::DrawList&, const prism::core::Field<Depth>& field, const WidgetNode&) {
+        drawn_at[std::size_t(field.get().which)] = stack_here();
+    }
+    static void handle_input(prism::core::Field<Depth>&, const prism::input::InputEvent&, WidgetNode&) {}
+};
+
+namespace {
+constexpr int levels = 20;
+struct NestedView {
+    prism::Field<Depth> outer{{0}}, inner{{1}};
+    void view(prism::ViewBuilder& vb) {
+        placed_at[0] = stack_here();
+        vb.widget(outer);
+        nest(vb, levels);
+    }
+    void nest(prism::ViewBuilder& vb, int more) {
+        if (more == 0) {
+            placed_at[1] = stack_here();
+            vb.widget(inner);
+        } else {
+            vb.vstack([&] { nest(vb, more - 1); });
+        }
+    }
+};
+}
+
+// A thread of a board has a few KB of stack: a container inside another must not cost a whole node of it.
+TEST_CASE("a container inside another keeps no node on the stack") {
+    NestedView model;
+    prism::WidgetTree tree(model);
+    const auto each = [](const std::array<std::uintptr_t, 2>& at) { return (at[0] - at[1]) / levels; };
+    REQUIRE(placed_at[1] != 0);
+    REQUIRE(drawn_at[1] != 0);
+    CHECK(each(placed_at) < sizeof(prism::Node));
+    CHECK(each(drawn_at) < sizeof(prism::WidgetNode));
 }
 #endif

@@ -513,10 +513,7 @@ ViewBuilder::BoardHandle ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagr
     placed_.insert(&graph.structure);
     placed_.insert(&graph.layout);
     auto parts = std::make_shared<NodeBoardParts>();
-    Node b;
-    b.id = tree_.next_id_++;
-    b.is_leaf = false;
-    b.layout_kind = LayoutKind::Board;
+    Node& b = add_container(LayoutKind::Board);
     b.drag = dot_target(*parts);
     b.on_change = on_either(graph.structure, graph.layout);
     // A new wire bumps `structure` too, but changes no card: only a change of nodes rebuilds.
@@ -565,8 +562,7 @@ ViewBuilder::BoardHandle ViewBuilder::board_of(nodes::Graph& graph, nodes::Diagr
         draw_probe(dl, *parts, theme);
         draw_board_legend(dl, *parts, rect_of, theme);
     };
-    current_parent().children.push_back(std::move(b));
-    return {current_parent().children.back()};
+    return {b};
 }
 
 ViewBuilder::LeafHandle ViewBuilder::port(nodes::Port& p) {

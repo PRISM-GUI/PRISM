@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 #include <string_view>
 #include <utility>
 
@@ -59,12 +60,17 @@ int interlaced_row(int n, int height) {
     return height;
 }
 
+struct CodeTables {
+    std::array<std::uint16_t, most_codes> before{};
+    std::array<std::uint8_t, most_codes> last{}, unrolled{};
+};
+
 // Calls put(color) for each pixel of LZW data, at most `most` times.
 template <typename Put>
 void each_color(CodeBits bits, int color_bits, long long most, Put&& put) {
     const int clear = 1 << color_bits, end = clear + 1;
-    std::array<std::uint16_t, most_codes> before{};
-    std::array<std::uint8_t, most_codes> last{}, unrolled{};
+    const auto tables = std::make_unique<CodeTables>();   // 16 KB: too much for a thread's stack on a board
+    auto& [before, last, unrolled] = *tables;
     for (int code = 0; code < clear; ++code) last[code] = static_cast<std::uint8_t>(code);
     int codes = end + 1, width = color_bits + 1, previous = -1;
     std::uint8_t first = 0;

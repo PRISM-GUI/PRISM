@@ -163,10 +163,7 @@ void ViewBuilder::section(Field<Expander>& state, std::function<void(ViewBuilder
         widget(state);
         probe_placed(build);
         auto built_open = std::make_shared<std::optional<bool>>();
-        Node c;
-        c.id = tree_.next_id_++;
-        c.is_leaf = false;
-        c.layout_kind = LayoutKind::Column;
+        Node& c = add_container(LayoutKind::Column);
         c.on_change = view_builder_detail::adapt_on_change(state);   // a flip: the next frame checks
         c.content_stale = [&state, built_open] { return *built_open != state.get().open; };
         c.of_controls = true;
@@ -176,27 +173,27 @@ void ViewBuilder::section(Field<Expander>& state, std::function<void(ViewBuilder
             ViewBuilder vb{tree, target};
             build(vb);
         };
-        current_parent().children.push_back(std::move(c));
     });
 }
 
+Node& ViewBuilder::add_node(Node& parent, LayoutKind kind, bool leaf) {
+    Node& node = parent.children.emplace_back();
+    node.id = tree_.next_id_++;
+    node.is_leaf = leaf;
+    node.layout_kind = kind;
+    return node;
+}
+
 void ViewBuilder::add_spacer(float size) {
-    Node s;
-    s.id = tree_.next_id_++;
-    s.is_leaf = true;
-    s.layout_kind = LayoutKind::Spacer;
+    Node& s = add_leaf(LayoutKind::Spacer);
     s.spacer_size = size;
-    current_parent().children.push_back(std::move(s));
 }
 
 void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&, const std::string&)> build) {
     const auto now = [&keys] { return std::vector<std::string>(keys.begin(), keys.end()); };
     for (const auto& key : keys) probe_placed([&](ViewBuilder& p) { build(p, key); });
     auto built = std::make_shared<std::vector<std::string>>();
-    Node c;
-    c.id = tree_.next_id_++;
-    c.is_leaf = false;
-    c.layout_kind = LayoutKind::Column;
+    Node& c = add_container(LayoutKind::Column);
     c.dependencies = view_builder_detail::list_changes(keys);
     c.content_stale = [now, built] { return *built != now(); };
     c.of_controls = true;
@@ -206,12 +203,11 @@ void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&,
         for (const auto& key : *built)
             vb.keep_as("each " + owner + " " + key, [&] { vb.vstack([&] { build(vb, key); }); });
     };
-    current_parent().children.push_back(std::move(c));
 }
 
 void ViewBuilder::probe_placed(const std::function<void(ViewBuilder&)>& build) {
-    Node scratch;
-    ViewBuilder probe{tree_, scratch};
+    const auto scratch = std::make_unique<Node>();   // probes nest: not on the stack
+    ViewBuilder probe{tree_, *scratch};
     build(probe);
     placed_.insert(probe.placed().begin(), probe.placed().end());
 }
@@ -283,16 +279,12 @@ void ViewBuilder::wire_split_handles(Node& container) {
 }
 
 void ViewBuilder::handle() {
-    Node h;
-    h.id = tree_.next_id_++;
-    h.is_leaf = true;
-    h.layout_kind = LayoutKind::Handle;
+    Node& h = add_leaf(LayoutKind::Handle);
     h.build_widget = [](WidgetNode& wn) {
         wn.focus_policy = FocusPolicy::none;
         wn.record = &draw_divider;
         wn.record(wn);
     };
-    current_parent().children.push_back(std::move(h));
 }
 
 static bool alt_z(const KeyPress& kp) { return kp.key == keys::z && (kp.mods & mods::alt) && !(kp.mods & mods::ctrl); }
@@ -370,10 +362,7 @@ void ViewBuilder::when_empty(std::function<std::string()> words) {
 
 void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
     hstack([&] {
-        Node container;
-        container.id = tree_.next_id_++;
-        container.is_leaf = false;
-        container.layout_kind = LayoutKind::VirtualList;
+        Node& container = add_container(LayoutKind::VirtualList);
         container.vlist_item_count = ctrl.rows.size();
         container.when_empty = [&ctrl] { return ctrl.filter.get().value.empty() ? std::string{} : "Nothing matches"; };
 
@@ -445,7 +434,6 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
         view_builder_detail::wire_list_signals(container, ctrl.rows);
         container.row_drag = [&ctrl](std::size_t i) { return view_builder_detail::tree_row_drag(ctrl, i); };
 
-        current_parent().children.push_back(std::move(container));
         if (!detail) return;
         handle();
         widget(ctrl.detail);
@@ -459,13 +447,8 @@ bool stays_itself(const Node& n) { return n.build_content || n.frame || n.on_out
 
 void ViewBuilder::finalize() {
     if (target_.children.size() > 1) {
-        Node wrapper;
-        wrapper.id = tree_.next_id_++;
-        wrapper.is_leaf = false;
-        wrapper.layout_kind = LayoutKind::Column;
-        wrapper.children = std::move(target_.children);
-        target_.children.clear();
-        target_.children.push_back(std::move(wrapper));
+        auto placed = std::exchange(target_.children, {});
+        add_node(target_, LayoutKind::Column, false).children = std::move(placed);
     }
     // Hoist single Row/Column child: avoids an unnecessary nesting level
     // when view() produces exactly one container (the common case).
@@ -784,10 +767,7 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
     placed_.insert(&shown);
     auto built_shown = std::make_shared<std::optional<bool>>();
     const std::string key = "previewed_editor:" + std::to_string(reinterpret_cast<std::uintptr_t>(state.get()));
-    Node c;
-    c.id = tree_.next_id_++;
-    c.is_leaf = false;
-    c.layout_kind = LayoutKind::Column;
+    Node& c = add_container(LayoutKind::Column);
     c.on_change = view_builder_detail::adapt_on_change(shown);
     c.content_stale = [&shown, built_shown] { return *built_shown != shown.get(); };
     c.build_content = [&tree = tree_, &doc, lang = std::string(language), &shown, preview = std::move(preview), state,
@@ -823,6 +803,5 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
             });
         });
     };
-    current_parent().children.push_back(std::move(c));
 }
 } // namespace prism::app
