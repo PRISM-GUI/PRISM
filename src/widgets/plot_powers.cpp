@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <limits>
 
 namespace prism::plot {
 
@@ -23,6 +24,21 @@ void each_between(double min, double max, Take&& take) {
     for (double power = std::floor(min); power <= max; power += 1.0)
         for (int n = 1; n <= 9; ++n)
             if (const double at = power + std::log10(n); at >= min - whole_enough && at <= max + whole_enough) take(at, n);
+}
+
+// Without the labels that would touch the one kept before them: 1, 2, 5 and 10 are not evenly spaced.
+PowerTicks without_crowd(PowerTicks ticks, const PlotMapping& map, const TextMeasurer* m) {
+    PowerTicks kept{.at = {}, .labels = {}, .between = ticks.between};
+    const float line = line_height(m, tick_font_size);
+    float last = std::numeric_limits<float>::infinity();
+    for (std::size_t i = 0; i < ticks.at.size(); ++i) {
+        const float y = map.to_pixel(0.0, ticks.at[i]).y.raw();
+        if (last - y < line) continue;
+        last = y;
+        kept.at.push_back(ticks.at[i]);
+        kept.labels.push_back(std::move(ticks.labels[i]));
+    }
+    return kept;
 }
 } // namespace
 
@@ -52,12 +68,12 @@ PowerTicks power_ticks(double min, double max, int most) {
 
 Width widest_power_label(const AxisRange& range, const TextMeasurer* m) {
     float widest = 0.f;
-    for (const std::string& label : power_ticks(range.min, range.max, 5).labels) widest = std::max(widest, text_width(m, label, tick_font_size));
+    for (const std::string& label : power_ticks(range.min, range.max, most_y_ticks).labels) widest = std::max(widest, text_width(m, label, tick_font_size));
     return Width{widest};
 }
 
-void set_power_ticks_y(TickArrays& ticks, const PlotMapping& map) {
-    PowerTicks powers = power_ticks(map.y_range.min, map.y_range.max, 5);
+void set_power_ticks_y(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m) {
+    PowerTicks powers = without_crowd(power_ticks(map.y_range.min, map.y_range.max, most_y_ticks), map, m);
     ticks.y = powers.at;
     ticks.y_labels = std::move(powers.labels);
     ticks.y_between = powers.between;

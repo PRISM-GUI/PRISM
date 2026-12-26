@@ -235,6 +235,7 @@ constexpr float short_tick_len = 3.f;   // of a mark without a label
 constexpr float tick_gap = tick_len + 2.f; // from the plot's edge to its tick labels
 constexpr float tick_font_size = 11.f;
 constexpr float label_font_size = 12.f;
+constexpr float title_gap = 3.f;   // between the y axis' title and its numbers
 
 // Which axes have a title (x_label / y_label): each takes one line of the margin.
 struct AxisTitles {
@@ -245,7 +246,10 @@ struct AxisTitles {
 
 inline std::string y_tick_text(double v) { return fmt::format("{:.6g}", v); }
 
-inline TickList y_ticks_for(const AxisRange& y) { return nice_ticks(y.min, y.max, 5); }
+constexpr int most_y_ticks = 5;
+inline TickList y_ticks_for(const AxisRange& y) { return nice_ticks(y.min, y.max, most_y_ticks); }
+// As many as have a line of text each, and one at least.
+TickList y_ticks_for(const AxisRange& y, Height plot_height, const TextMeasurer* m);
 
 // The y axis of a plot holding graph kinds: one label in the middle of each lane, its name, or
 // the lane number when there are no names. Lanes past the names get no label.
@@ -309,7 +313,7 @@ inline Width widest_y_tick_label(const TickList& y_ticks, const TextMeasurer* m)
 // (a 240 px panel on a microcontroller's screen) is not mostly margin.
 inline Width left_margin(Width widest_label, const TextMeasurer* m, AxisTitles titles)
 {
-    const float title = titles.y ? line_height(m, label_font_size) : 0.f;
+    const float title = titles.y ? line_height(m, label_font_size) + title_gap : 0.f;
     return Width{margin_edge + title + widest_label.raw() + tick_gap};
 }
 
@@ -410,7 +414,7 @@ void set_date_ticks(TickArrays& ticks, const PlotMapping& map, const TextMeasure
 
 // Puts the powers of ten of an axis of logarithms in `ticks`, as many as have room.
 void set_power_ticks_x(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m);
-void set_power_ticks_y(TickArrays& ticks, const PlotMapping& map);
+void set_power_ticks_y(TickArrays& ticks, const PlotMapping& map, const TextMeasurer* m = nullptr);
 
 // The x between two pixels: how precise a text about one is worth being.
 inline double x_step(const PlotMapping& map) { return (map.x_range.max - map.x_range.min) / std::max(1.f, map.plot_area.extent.w.raw()); }
@@ -433,7 +437,7 @@ inline TickArrays compute_ticks(const PlotMapping& map, const TextMeasurer* m = 
                             : nice_ticks(map.x_range.min, map.x_range.max, x_tick_target(map, m));
     if (lanes && lanes_unlabelled(*lanes)) return {x, {}, lanes};
     if (lanes) return {x, lane_ticks_below(map.y_range, map.plot_area.extent.h, m, *lanes), lanes};
-    return {x, y_ticks_for(map.y_range)};
+    return {x, y_ticks_for(map.y_range, map.plot_area.extent.h, m)};
 }
 
 inline void draw_grid_lines(DrawList& dl, const PlotMapping& map,
@@ -852,7 +856,7 @@ inline void draw_axes_labels(DrawList& dl, const PlotMapping& map, const TickArr
 
     if (!y_label.empty()) {
         const float title_h = line_height(t.measurer, label_font_size);
-        X lx = map.left() - DX{tick_gap + (ticks.lanes ? ticks.lanes->widest : widest_label(ticks, t.measurer)).raw() + title_h / 2.f};
+        X lx = map.left() - DX{tick_gap + (ticks.lanes ? ticks.lanes->widest : widest_label(ticks, t.measurer)).raw() + title_gap + title_h / 2.f};
         Y cy = map.top() + (map.bottom() - map.top()) / 2.f;
         dl.text(y_label, Point{lx, cy}, label_font_size, t.text, 90.f, TextAnchor::Center);
     }

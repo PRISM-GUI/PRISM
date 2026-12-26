@@ -57,6 +57,19 @@ void set_date_ticks(TickArrays& ticks, const PlotMapping& map, const TextMeasure
     ticks.during = std::move(dates.during);
 }
 
+TickList y_ticks_for(const AxisRange& y, Height plot_height, const TextMeasurer* m)
+{
+    TickList ticks;
+    for (int target = most_y_ticks; target >= 1; --target) {
+        const TickList fewer = nice_ticks(y.min, y.max, target);
+        if (fewer.empty()) break;   // no round number in so short a range: those before
+        ticks = fewer;
+        const double apart = ticks.size() < 2 ? y.max - y.min : ticks[1] - ticks[0];
+        if (apart / (y.max - y.min) * plot_height.raw() >= line_height(m, tick_font_size)) break;
+    }
+    return ticks;
+}
+
 TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order)
 {
     const double lo = std::min(lane_space(y.min, order), lane_space(y.max, order));

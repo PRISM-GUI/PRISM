@@ -325,6 +325,26 @@ using namespace prism::app;
     CHECK(has_text);
 }
 
+TEST_CASE("the numbers of a short y axis do not run into each other")
+{
+    using namespace prism::plot;
+    for (const bool powers : {false, true})
+        for (const auto& [lo, hi] : {std::pair{25.13, 26.47}, {13215.0, 13284.0}, {-0.5, 0.5}, {0.0, 1.0}, {0.0, 9.0}, {-7.0, 12.0}})
+            for (float height = 18.f; height < 300.f; height += 7.f) {
+                PlotMapping map{.x_range = {0.0, 10.0}, .y_range = {lo, hi},
+                                .plot_area = Rect{Point{X{60}, Y{10}}, Size{Width{300}, Height{height}}}};
+                auto ticks = compute_ticks(map);
+                if (powers) set_power_ticks_y(ticks, map);
+                CAPTURE(powers);
+                CAPTURE(lo);
+                CAPTURE(height);
+                CHECK(!ticks.y.empty());
+                if (ticks.y.size() > 1)
+                    CHECK(map.to_pixel(0.0, ticks.y.front()).y.raw() - map.to_pixel(0.0, *(ticks.y.begin() + 1)).y.raw() >= 15.f);
+                if (height > 200.f && !powers) CHECK(ticks.y.size() >= 3);   // and a tall one keeps them
+            }
+}
+
 TEST_CASE("draw_tick_labels suppresses x-axis output when draw_x_axis is false")
 {
     using namespace prism;
