@@ -532,7 +532,7 @@ void Editor::open_address(const std::string& target) const {
 bool Editor::underline_address(const input::MouseMove& m) {
     const auto address = mods::shortcut(m.mods) ? address_at(m.position) : std::nullopt;
     const auto range = address ? std::optional{address->range} : std::nullopt;
-    if (range) over_link_ = true;
+    if (range) cursor_ = ui::CursorShape::Pointer;
     return std::exchange(view.underlined, range) != range;
 }
 
@@ -975,13 +975,25 @@ bool Editor::find_box_key(const input::KeyPress& k, const ui::Clipboard* clipboa
     return true;
 }
 
+// As mouse_button() takes a press there.
+ui::CursorShape Editor::cursor_at(core::Point p) {
+    const auto hand_if = [](bool acts) { return acts ? ui::CursorShape::Pointer : ui::CursorShape::Default; };
+    if (completing_ && list_.contains(p)) return hand_if(true);
+    if (view.in_minimap(p)) return hand_if(false);
+    if (view.fold_row_at(p) || view.section_under(p) || link_at(p)) return hand_if(true);
+    if (doc_.phantom_click() && view.phantom_at(p)) return hand_if(true);
+    if (view.in_margin(p)) return hand_if(doc_.margin_click() && view.margin_text_under(p));
+    if (view.in_gutter(p)) return hand_if(doc_.gutter_click() && !view.below_text(p));
+    const bool kept_at_the_top = p.y.raw() < 0.f;
+    return kept_at_the_top ? ui::CursorShape::Pointer : ui::CursorShape::Text;
+}
+
 bool Editor::mouse_move(const input::MouseMove& m) {
     const bool held = (m.buttons & input::buttons::left_mask) != 0;
     const bool dragging = held && (dragging_ || dragging_map_ || link_press_);   // a drag goes on under the bar
     over_bar_ = find_ && !dragging && find_rect_.contains(m.position);
     if (over_bar_) return find_hover(m.position);
-    over_link_ = link_at(m.position).has_value();
-    over_margin_ = !dragging && doc_.margin_click() && view.margin_text_under(m.position);
+    cursor_ = held && dragging_ ? ui::CursorShape::Text : held && dragging_map_ ? ui::CursorShape::Default : cursor_at(m.position);
     const bool underline_changed = underline_address(m);
     if (held && link_press_ && drag_link(m.position)) return false;
     if (held && dragging_map_) {

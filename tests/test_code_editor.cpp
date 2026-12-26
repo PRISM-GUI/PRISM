@@ -1806,6 +1806,31 @@ TEST_CASE("margin texts follow edits: a new line has none, a removed one takes i
     CHECK(doc.margin_texts() == Texts{{0, 1, "@Bo"}});
 }
 
+TEST_CASE("the pointer is a beam over the text only: a hand over what a click acts on, else an arrow") {
+    using enum ui::CursorShape;
+    Document doc{"def f():\n    x\n    y\nend\n" + many_lines(60)};
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .wrap = false, .padding = 0, .line_numbers = true, .minimap = true}}};
+    doc.set_sections_by_indent(true);
+    (void)drawn(ed.view);
+    const float text = ed.view.caret_rect({0, 0}).origin.x.raw();
+    const auto over = [&](float x, float y) {
+        (void)ed.handle(input::MouseMove{core::Point{core::X{x}, core::Y{y}}, 0}, nullptr);
+        return ed.cursor();
+    };
+    CHECK(over(text + 5.f, 5.f) == Text);
+    CHECK(over(ed.view.minimap_left() + 5.f, 5.f) == Default);
+    CHECK(over(2.f, 5.f) == Default);         // a number, and nobody listens
+    bool triangle = false;
+    for (float x = 2.f; x < text; x += 1.f) triangle = triangle || (ed.view.section_under({core::X{x}, core::Y{5.f}}) && over(x, 5.f) == Pointer);
+    CHECK(triangle);
+    CHECK(over(text + 5.f, -30.f) == Pointer);   // a line kept at the top
+    doc.set_gutter_click([](const Document&, std::size_t) {});
+    CHECK(over(2.f, 26.f) == Pointer);
+    doc.close_sections();
+    (void)drawn(ed.view);
+    CHECK(over(ed.view.caret_rect({0, 8}).origin.x.raw() + 25.f, 5.f) == Pointer);   // what stands for the hidden lines
+}
+
 TEST_CASE("a margin text whose first lines are scrolled away shows at the first line in sight") {
     Document doc{many_lines(100)};
     Editor ed{doc, numbered};

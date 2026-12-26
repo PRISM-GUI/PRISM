@@ -159,12 +159,10 @@ public:
     // True once after the bar's drawing scrolled the view to uncover the match: draw again.
     [[nodiscard]] bool take_view_moved() { return std::exchange(view_moved_, false); }
 
-    // The pointer's shape at the last mouse move: a hand over a link a click would follow or a margin text, with Ctrl
-    // held over a web address too, the text beam elsewhere, the arrow over the find bar (which no text lies under).
-    [[nodiscard]] ui::CursorShape cursor() const {
-        if (over_bar_ && find_) return ui::CursorShape::Default;
-        return over_link_ || over_margin_ ? ui::CursorShape::Pointer : ui::CursorShape::Text;
-    }
+    // The pointer's shape at the last mouse move: a hand over what a click acts on (a link, with Ctrl held a web address
+    // too, a triangle, a hidden part, a line kept at the top, a margin text, the numbers when a click there is heard), the
+    // arrow over the minimap, the rest of the gutter and the find bar, the text beam over the text.
+    [[nodiscard]] ui::CursorShape cursor() const { return over_bar_ && find_ ? ui::CursorShape::Default : cursor_; }
 
     // What the pointer rests on: the document's hover source, asked once the pointer has stayed
     // still for a moment. Empty: nothing to show.
@@ -223,8 +221,7 @@ private:
     void paste(std::string_view text);
     bool key_at_each(const input::KeyPress& k, const ui::Clipboard* clipboard);
     void replayed();
-    bool over_link_ = false;
-    bool over_margin_ = false;   // the pointer is over a margin text that a press reports
+    ui::CursorShape cursor_ = ui::CursorShape::Text;
     bool over_bar_ = false;   // the pointer is over the find bar
     // A press on a link, kept until its release (a click) or a drag past the slop (a selection).
     struct LinkPress {
@@ -304,6 +301,7 @@ private:
     bool underline_address(const input::MouseMove& m);   // whether what is underlined changed
     bool page_key(const input::KeyPress& k, const ui::Clipboard* clipboard);
     bool release_link(core::Point at);                   // a click if it stayed within the slop
+    [[nodiscard]] ui::CursorShape cursor_at(core::Point p);
     bool mouse_move(const input::MouseMove& m);
     bool drag_link(core::Point at);                      // past the slop the press becomes a selection
     void type(std::string_view text);

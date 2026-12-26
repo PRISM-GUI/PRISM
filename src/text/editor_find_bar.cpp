@@ -253,7 +253,7 @@ std::string Editor::find_tip(FindPart part) {
 }
 
 bool Editor::find_hover(core::Point at) {
-    over_link_ = false;
+    cursor_ = ui::CursorShape::Text;
     const auto part = find_part_at(at);
     const auto tipped = part && !find_tip(*part).empty() ? part : std::nullopt;
     if (tipped == hover_part_ && !hover_at_) return false;
