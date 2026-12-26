@@ -40,6 +40,7 @@ struct SlotDocument : SlotBase {
     nb::object link_click = nb::none();
     nb::object phantom_click = nb::none();
     nb::object key_handler = nb::none();
+    nb::object paste_image = nb::none();
     explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
@@ -52,6 +53,7 @@ struct SlotDocument : SlotBase {
         if (PyObject* o = link_click.ptr()) visit(o, arg);
         if (PyObject* o = phantom_click.ptr()) visit(o, arg);
         if (PyObject* o = key_handler.ptr()) visit(o, arg);
+        if (PyObject* o = paste_image.ptr()) visit(o, arg);
     }
     void clear() override {
         completer = nb::none();
@@ -63,6 +65,7 @@ struct SlotDocument : SlotBase {
         link_click = nb::none();
         phantom_click = nb::none();
         key_handler = nb::none();
+        paste_image = nb::none();
     }
     ~SlotDocument() override {
         release_py_object_guarded(completer);
@@ -74,6 +77,7 @@ struct SlotDocument : SlotBase {
         release_py_object_guarded(link_click);
         release_py_object_guarded(phantom_click);
         release_py_object_guarded(key_handler);
+        release_py_object_guarded(paste_image);
     }
 };
 
@@ -288,6 +292,19 @@ inline prism::text::KeyHandler python_key_handler(SlotDocument* slot) {
         } catch (...) {
             report_python_callback_error();
             return false;
+        }
+    };
+}
+
+inline prism::text::PasteImageHandler python_paste_image(SlotDocument* slot) {
+    return [slot](const prism::input::PasteImage& image) {
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire gil;
+        if (slot->paste_image.is_none()) return;
+        try {
+            slot->paste_image(image.mime, nb::bytes(reinterpret_cast<const char*>(image.data.data()), image.data.size()));
+        } catch (...) {
+            report_python_callback_error();
         }
     };
 }
@@ -695,6 +712,15 @@ struct BoundDocument {
         slot->key_handler = fn ? nb::object(*fn) : nb::none();
         list_op_dispatch(owner, [d, slot, on = fn.has_value()] {
             d->set_key_handler(on ? python_key_handler(slot) : prism::text::KeyHandler{});
+        });
+    }
+    void set_paste_image(std::optional<nb::callable> fn) {
+        auto* d = &bound();
+        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
+        if (!slot) throw nb::value_error("set_paste_image(): document handle is not bound to a Model");
+        slot->paste_image = fn ? nb::object(*fn) : nb::none();
+        list_op_dispatch(owner, [d, slot, on = fn.has_value()] {
+            d->set_paste_image(on ? python_paste_image(slot) : prism::text::PasteImageHandler{});
         });
     }
     void set_caret_shape(const std::string& shape) {

@@ -652,6 +652,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                     drain_close_requests();
                     drain_raise_requests();
                     clipboard_.drain([](const std::string& text) { SDL_SetClipboardText(text.c_str()); });
+                    clipboard_.drain_text_requests(read_sdl_clipboard_text);
                     clipboard_.drain_paste_requests([&](WindowId window) { send_clipboard_paste(window, event_cb); });
                     url_opener_.drain([](const std::string& url) { SDL_OpenURL(url.c_str()); });
                     show_platform_requests();

@@ -199,6 +199,9 @@ void bind_plot(nb::module_& m) {
              "before the menus, Tab and the editor: (\"key\", \"Ctrl+D\"), (\"text\", \"a\"), (\"paste\", \"...\"). True: taken, "
              "nobody else sees it. A press that types comes only as its text. The keys that move in an open completion "
              "list stay its own, and those of the find bar. None: no handler. Called on the logic thread; it must not block.")
+        .def("set_paste_image", &BoundDocument::set_paste_image, nb::arg("handler").none(),
+             "For a picture pasted in an editor of this document, which holds only text: handler(mime, data), \"image/png\" and its "
+             "bytes, saves it and writes its name, say. None: such a paste does nothing. Called on the logic thread.")
         .def("set_caret_shape", &BoundDocument::set_caret_shape, nb::arg("shape"),
              "\"bar\" (the usual one), \"block\" or \"underline\", as wide as the character under it. Any thread: posted.")
         .def_prop_ro("visible_lines", &BoundDocument::visible_lines,

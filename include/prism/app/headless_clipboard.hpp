@@ -17,6 +17,7 @@ class HeadlessClipboard final : public ui::Clipboard {
 public:
     void set_text(std::string utf8) const override;
     void request_paste(ui::WindowId window) const override;
+    void request_text(std::function<void(std::string)> done) const override;
 
     // Where pastes go; an empty callback detaches (run() does so when it returns).
     void attach(std::function<void(const WindowEvent&)> deliver);

@@ -113,6 +113,7 @@ prism_lib_sources = [
   'text/snippet.cpp',
   'text/editor_brackets.cpp',
   'text/editor_pairs.cpp',
+  'text/markdown_typing.cpp',
   'text/line_edits.cpp',
   'text/highlight.cpp',
   'text/to_markdown.cpp',

@@ -311,6 +311,8 @@ private:
     void erase_beside(Range r);
     void enter();
     void new_line();             // Enter, with the margin code wants
+    bool continue_list();        // Enter in a Markdown list or quote; false: it is in none
+    [[nodiscard]] bool deepens_item() const;
     void indent(bool more);
     bool erase_step();           // Backspace in a margin of spaces
     bool type_pair(std::string_view text);   // whether it was a bracket or a quote, dealt with

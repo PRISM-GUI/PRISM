@@ -28,6 +28,8 @@ void HeadlessClipboard::request_paste(ui::WindowId window) const {
     deliver(WindowEvent{window, std::move(pasted)});
 }
 
+void HeadlessClipboard::request_text(std::function<void(std::string)> done) const { done(text()); }
+
 void HeadlessClipboard::attach(std::function<void(const WindowEvent&)> deliver) {
     std::lock_guard lk(mutex_);
     deliver_ = std::move(deliver);

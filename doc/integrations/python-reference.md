@@ -732,6 +732,7 @@ These need a running app; call them from any thread.
 | `in_front()` | Whether one of the app's windows is the one the user works in. |
 | `show_message(text, title="", kind="info")` | The system's message box: `"info"`, `"warning"` or `"error"`. |
 | `copy_text(text)` | Puts `text` on the clipboard. Does nothing when no app runs or the backend has no clipboard. |
+| `read_clipboard(on_text)` | `on_text(text)` on the logic thread, soon, with the text on the clipboard; `""` when it holds none. Never called when no app runs. |
 | `paste()` | Pastes the clipboard into the focused widget of the main window, as Ctrl/Cmd+V does. Does nothing when no app runs. |
 | `on_close_request(callback)` | `callback()` when the user closes the main window or quits the app. `False` keeps it open: ask, then call `quit()`. |
 | `on_file_drop(callback)` | `callback(paths, x, y)` for files dropped on the window. Set it before or during `run`. |

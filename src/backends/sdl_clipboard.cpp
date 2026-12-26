@@ -21,12 +21,6 @@ struct SdlFree { void operator()(void* p) const { SDL_free(p); } };
 struct SurfaceFree { void operator()(SDL_Surface* s) const { SDL_DestroySurface(s); } };
 using Surface = std::unique_ptr<SDL_Surface, SurfaceFree>;
 
-// Clipboard text comes from other apps: it may hold NULs or invalid UTF-8, so it is sanitized.
-std::string clipboard_text() {
-    const std::unique_ptr<char, SdlFree> text{SDL_GetClipboardText()};
-    return text ? core::utf8::sanitize(text.get()) : std::string{};
-}
-
 std::vector<std::uint8_t> clipboard_bytes(const char* mime) {
     if (!SDL_HasClipboardData(mime)) return {};
     std::size_t size = 0;
@@ -79,8 +73,14 @@ std::optional<PasteImage> clipboard_image() {
 
 } // namespace
 
+// Clipboard text comes from other apps: it may hold NULs or invalid UTF-8, so it is sanitized.
+std::string read_sdl_clipboard_text() {
+    const std::unique_ptr<char, SdlFree> text{SDL_GetClipboardText()};
+    return text ? core::utf8::sanitize(text.get()) : std::string{};
+}
+
 std::optional<input::InputEvent> read_sdl_clipboard() {
-    if (auto text = clipboard_text(); !text.empty()) return input::Paste{std::move(text)};
+    if (auto text = read_sdl_clipboard_text(); !text.empty()) return input::Paste{std::move(text)};
     if (auto image = clipboard_image()) return std::move(*image);
     return std::nullopt;
 }

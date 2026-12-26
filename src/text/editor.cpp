@@ -334,6 +334,7 @@ void Editor::enter() {
     }
     const bool at_start = caret_.byte == 0 && caret_ == anchor_;
     doc_.break_undo_group();
+    if (options_.auto_indent && continue_list()) return;
     if (options_.auto_indent) return new_line();
     type("\n");
     if (options_.rich) continue_block(at_start);
@@ -396,7 +397,7 @@ void Editor::indent(bool more) {
         const Position begin = std::min(r.begin, r.end), end = std::max(r.begin, r.end);
         return begin.block != end.block || (begin != end && begin.byte == 0 && end.byte == doc_[end.block].text.size());
     });
-    if (lines) return edit_lines(LineEdit::indent);
+    if (lines || deepens_item()) return edit_lines(LineEdit::indent);
     at_each([&](std::size_t) { type(indent_at(doc_, selection().begin)); });
 }
 
@@ -731,6 +732,13 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         paste(p->text);
         doc_.break_undo_group();
         return !options_.read_only;
+    }
+    if (auto* image = std::get_if<input::PasteImage>(&ev)) {
+        const PasteImageHandler handler = doc_.paste_image();   // a copy: it may set another
+        if (options_.read_only || in_find_box() || !handler) return false;
+        doc_.note_active(this);
+        handler(*image);
+        return true;
     }
     if (auto* drop = std::get_if<input::TextDrop>(&ev)) {   // the text follows as a Paste
         if (options_.read_only || in_find_box()) return false;

@@ -7618,6 +7618,9 @@ def test_copy_text_and_paste_use_the_running_apps_clipboard():
         prism._inject_input(["Tab"], "")  # focuses the field
         prism.paste()
         assert _eventually(lambda: m.name.value == "xyz")
+        read = []
+        prism.read_clipboard(lambda text: (read.append(text), m.name.set("read here")))  # on the logic thread
+        assert _eventually(lambda: read == ["xyz"] and m.name.value == "read here")
     finally:
         prism._request_quit()
         t.join()

@@ -1,5 +1,6 @@
 #include <prism/text/editor.hpp>
 #include <prism/text/fuzzy.hpp>
+#include <prism/text/markdown_typing.hpp>
 #include <prism/text/pairs.hpp>
 
 #include <algorithm>
@@ -89,9 +90,10 @@ bool Editor::type_pair(std::string_view text) {
     return true;
 }
 
-// A bracket or a quote typed over a selection goes around it; the selection stays on the same text.
+// A bracket or a quote typed over a selection goes around it, in Markdown a star or a backquote too; the selection stays on the same text.
 bool Editor::surround(char typed) {
-    const char closer = closer_or_quote(typed);
+    const bool emphasis = is_markdown(doc_.language()) && std::string_view("*_`~").contains(typed);
+    const char closer = emphasis ? typed : closer_or_quote(typed);
     if (!closer) return false;
     const Range sel = selection();
     const bool backwards = caret_ < anchor_;

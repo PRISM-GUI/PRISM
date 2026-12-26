@@ -31,6 +31,20 @@ public:
         while (auto text = pending_.pop()) apply(*text);
     }
 
+    void request_text(std::function<void(std::string)> done) const override {
+        pending_reads_.push(std::move(done));
+        if (wake_) wake_();
+    }
+
+    // Reads once for all those that wait, and not at all when none does.
+    template <typename Read>
+    void drain_text_requests(Read&& read) {
+        auto done = pending_reads_.pop();
+        if (!done) return;
+        const std::string text = read();
+        for (; done; done = pending_reads_.pop()) (*done)(text);
+    }
+
     template <typename Apply>
     void drain_paste_requests(Apply&& apply) {
         while (auto window = pending_pastes_.pop()) apply(*window);
@@ -39,6 +53,7 @@ public:
 private:
     mutable core::mpsc_queue<std::string> pending_;
     mutable core::mpsc_queue<ui::WindowId> pending_pastes_;
+    mutable core::mpsc_queue<std::function<void(std::string)>> pending_reads_;
     std::function<void()> wake_;
 };
 

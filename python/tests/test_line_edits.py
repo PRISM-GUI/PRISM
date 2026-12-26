@@ -118,6 +118,28 @@ def test_a_key_handler_takes_what_it_wants_before_the_editor():
         assert len(told) == 4
 
 
+def test_a_picture_pasted_in_an_editor_and_a_markdown_list():
+    m = Two()
+    m.a.set_text("- a")
+    m.a.set_language("markdown")
+    pasted = []
+    m.a.set_paste_image(lambda mime, data: pasted.append((mime, data)))
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.set_caret(0, 3)
+        app.press_keys(["Enter"])
+        app.wait_until(lambda: m.a.text == "- a\n- ", timeout=5)
+        prism._set_clipboard_image("image/png", b"\x89PNG\0")
+        prism.paste()
+        app.wait_until(lambda: pasted == [("image/png", b"\x89PNG\0")], timeout=5)
+        m.a.set_paste_image(None)
+        prism.paste()
+        prism._set_clipboard_text("b")
+        prism.paste()
+        app.wait_until(lambda: m.a.text.endswith("b"), timeout=5)
+        assert len(pasted) == 1
+
+
 def test_selections_shape_and_place_are_set_from_python():
     m = Two()
     m.a.set_text("line\n" * 300)

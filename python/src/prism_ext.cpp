@@ -628,6 +628,20 @@ void bind_app(nb::module_& m) {
     }, nb::arg("text"),
        "Any thread: puts `text` on the clipboard of the running app. Does nothing when no app runs, "
        "or when its backend has no clipboard.");
+    m.def("read_clipboard", [](nb::callable on_text) {
+        auto holder = std::make_shared<PyHolder>(std::move(on_text));
+        if (!wait_for_app()) return;
+        std::lock_guard<std::mutex> lk(g_handle_mutex);
+        if (!g_ctx) return;
+        g_ctx->read_clipboard([holder](std::string text) {
+            if (!Py_IsInitialized()) return;
+            nb::gil_scoped_acquire gil;
+            try { holder->obj(text); }
+            catch (...) { report_python_callback_error(); }
+        });
+    }, nb::arg("on_text"),
+       "Any thread: on_text(text) runs on the logic thread, soon, with the text on the clipboard; '' "
+       "when it holds none. Never called when no app runs.");
     m.def("paste", []() {
         if (!wait_for_app()) return;
         std::lock_guard<std::mutex> lk(g_handle_mutex);

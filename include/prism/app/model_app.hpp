@@ -188,6 +188,8 @@ public:
     void request_paste(WindowId window) const {
         if (auto* cb = backend_->clipboard()) cb->request_paste(window);
     }
+    // done(text) runs on the logic thread, soon; "" when the clipboard holds no text or there is none.
+    void read_clipboard(std::function<void(std::string)> done) const;
 
     // Injectable wrapper for logic-thread work (e.g. GIL acquire for Python callbacks).
     // Keep SDL-free: caller provides the wrapping logic.

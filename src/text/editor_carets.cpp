@@ -1,5 +1,6 @@
 #include <prism/text/editor.hpp>
 #include <prism/text/find.hpp>
+#include <prism/text/markdown_typing.hpp>
 
 #include <algorithm>
 #include <functional>
@@ -180,7 +181,11 @@ void Editor::type_at_each(std::string_view text) {
 void Editor::paste(std::string_view text) {
     const auto lines = lines_of(text);
     const bool shared = !others_.empty() && lines.size() == others_.size() + 1;
-    at_each([&](std::size_t i) { type(shared ? lines[i] : text); });
+    at_each([&](std::size_t i) {
+        const std::string_view one = shared ? lines[i] : text;
+        const std::string link = is_markdown(doc_.language()) && !in_fenced_code(doc_, caret_.block) ? markdown_link(selected_text(), one) : "";
+        type(link.empty() ? one : link);
+    });
 }
 
 bool Editor::key_at_each(const input::KeyPress& pressed, const ui::Clipboard* clipboard) {

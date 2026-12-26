@@ -335,6 +335,7 @@ enum class LinePlace { top, middle, bottom };   // of the view
 
 // A key (KeyPress), typed text (TextInput) or a Paste; true: taken.
 using KeyHandler = std::function<bool(const input::InputEvent&)>;
+using PasteImageHandler = std::function<void(const input::PasteImage&)>;
 
 // What a call takes, shown above `at` (its opening bracket) while its arguments are typed. Bytes [lit_begin, lit_end)
 // of `text` are the argument typed now; `note`, on lines of its own, says more.
@@ -500,6 +501,9 @@ public:
     // asked while the find bar has the keyboard, nor for the keys of an open completion list (Escape excepted).
     void set_key_handler(KeyHandler handler) { key_handler_ = std::move(handler); }
     [[nodiscard]] const KeyHandler& key_handler() const { return key_handler_; }
+    // For a picture pasted in an editor of this document, which holds only text: save it and write its name, say.
+    void set_paste_image(PasteImageHandler handler) { paste_image_ = std::move(handler); }
+    [[nodiscard]] const PasteImageHandler& paste_image() const { return paste_image_; }
     // A block or an underline is as wide as the character under it.
     void set_caret_shape(CaretShape shape);
     [[nodiscard]] CaretShape caret_shape() const { return caret_shape_; }
@@ -773,6 +777,7 @@ private:
     Indent indent_;
     bool close_pairs_ = true;
     KeyHandler key_handler_{};
+    PasteImageHandler paste_image_{};
     CaretShape caret_shape_ = CaretShape::bar;
     std::optional<bool> wrap_;
     bool indent_guides_ = false, spaces_shown_ = false;

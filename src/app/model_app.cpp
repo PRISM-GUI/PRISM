@@ -27,6 +27,14 @@ void AppContext::choose_files(FileDialog dialog, std::function<void(FileDialogRe
     services->show_file_dialog(window_->id(), std::move(dialog), std::move(on_logic_thread));
 }
 
+void AppContext::read_clipboard(std::function<void(std::string)> done) const {
+    auto on_logic_thread = [gate = wake_gate_, done = std::move(done)](std::string text) {
+        gate->post([done, text = std::move(text)]() mutable { done(std::move(text)); });
+    };
+    if (auto* clipboard = backend_->clipboard()) clipboard->request_text(std::move(on_logic_thread));
+    else on_logic_thread({});
+}
+
 void AppContext::close_window(WindowId id) {
     if (id == window_->id() || !window_open(id)) return;
     registry_->remove(id);

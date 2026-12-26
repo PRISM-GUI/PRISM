@@ -484,6 +484,11 @@ A bracket or a quote typed brings the one that closes it, unless a word follows,
 a comment. Typing the closing one steps over it, and Backspace right after takes both away. Typed over a selection, they go
 around it. `doc.set_close_pairs(false)` turns this off.
 
+In a document whose language is `"markdown"`, Enter goes on with the list or the quote, and leaves it when the item is empty. Tab
+at an empty item puts it under the one above. A web address pasted on selected words makes them a link, and a `*`, `_`, `` ` `` or
+`~` typed on them goes around. A picture has no place in a text: `doc.set_paste_image(handler)` gets one that is pasted, for you to
+save it and write its name. The handler takes an `input::PasteImage` in C++, `(mime, data)` in Python.
+
 `doc.go_to_bracket()` takes the caret from a bracket to the one that goes with it; between two, to the one open around it.
 `go_to_bracket(true)` selects from one to the other, both too.
 

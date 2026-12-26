@@ -523,6 +523,89 @@ TEST_CASE("a paste of one bracket stays one, and a read-only editor takes none")
     CHECK(shown.doc.text() == "a");
 }
 
+namespace {
+// What Enter makes of a page, the caret at its end.
+std::string after_enter(std::string text, std::string language = "markdown") {
+    Pairs r{std::move(text), std::move(language)};
+    r.key(keys::enter);
+    return r.doc.text();
+}
+}
+
+TEST_CASE("Enter in a Markdown list or quote goes on with it, and leaves it when nothing is written") {
+    CHECK(after_enter("- a") == "- a\n- ");
+    CHECK(after_enter("  * a", "Markdown") == "  * a\n  * ");
+    CHECK(after_enter("9. a") == "9. a\n10. ");
+    CHECK(after_enter("1)  a") == "1)  a\n2)  ");
+    CHECK(after_enter("- [x] a") == "- [x] a\n- [ ] ");
+    CHECK(after_enter("> a") == "> a\n> ");
+    CHECK(after_enter("> - a") == "> - a\n> - ");
+    CHECK(after_enter("- a\n- ") == "- a\n");
+    CHECK(after_enter("- [ ] ") == "");
+    CHECK(after_enter("> ") == "");
+    for (const char* none : {"a", "-a", "- - -", "***", "1.5", "```\n- a", "2025"}) CHECK(after_enter(none) == std::string(none) + "\n");
+    CHECK(after_enter("```\n- a\n```\n- b") == "```\n- a\n```\n- b\n- ");
+    CHECK(after_enter("- a", "cpp") == "- a\n");
+}
+
+TEST_CASE("Enter in the middle of an item parts it, before its mark it is a line's end") {
+    Pairs r{"- one two", "markdown"};
+    r.ed.set_caret({0, 6});
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "- one \n- two");
+    r.ed.set_caret({0, 0});
+    r.key(keys::enter);
+    CHECK(r.doc.text() == "\n- one \n- two");
+}
+
+TEST_CASE("Tab at an item with nothing written in it puts it under the one above") {
+    Pairs r{"- a\n- ", "markdown"};
+    r.key(keys::tab);
+    CHECK(r.doc.text() == "- a\n    - ");
+    r.write("b");
+    r.key(keys::tab);
+    CHECK(r.doc.text().starts_with("- a\n    - b "));
+    r.key(keys::tab, mods::shift);
+    CHECK(r.doc.text().starts_with("- a\n- b"));
+}
+
+TEST_CASE("an address pasted on words makes them a link, and a star or a backquote goes around them") {
+    const auto pasted = [](std::string text, std::string address, std::string language = "markdown") {
+        Pairs r{std::move(text), std::move(language)};
+        r.key(keys::a, mods::ctrl);
+        r.ed.handle(input::Paste{std::move(address)}, &r.clip);
+        return r.doc.text();
+    };
+    CHECK(pasted("the page", "https://a.org/b") == "[the page](https://a.org/b)");
+    CHECK(pasted("it", "https://a.org/b_(c)") == "[it](<https://a.org/b_(c)>)");
+    CHECK(pasted("https://b.org", "https://a.org") == "https://a.org");
+    CHECK(pasted("a\nb", "https://a.org") == "https://a.org");
+    CHECK(pasted("it", "see https://a.org") == "see https://a.org");
+    CHECK(pasted("it", "https://a.org", "python") == "https://a.org");
+    Pairs r{"bold", "markdown"};
+    r.key(keys::a, mods::ctrl);
+    r.write("**`");
+    CHECK(r.doc.text() == "**`bold`**");
+    Pairs code{"bold", "cpp"};
+    code.key(keys::a, mods::ctrl);
+    code.write("*");
+    CHECK(code.doc.text() == "*");
+}
+
+TEST_CASE("a picture pasted goes to the document's handler, which a read-only editor does not ask") {
+    Pairs r{"a", "markdown"};
+    const input::PasteImage png{"image/png", {1, 2, 3}};
+    CHECK_FALSE(r.ed.handle(png, &r.clip));
+    std::string told;
+    r.doc.set_paste_image([&](const input::PasteImage& image) { told = image.mime + std::to_string(image.data.size()); });
+    CHECK(r.ed.handle(png, &r.clip));
+    CHECK(told == "image/png3");
+    CHECK(r.doc.text() == "a");
+    Rig shown{"a", {.read_only = true}};
+    shown.doc.set_paste_image([](const input::PasteImage&) { FAIL("asked"); });
+    CHECK_FALSE(shown.ed.handle(png, &shown.clip));
+}
+
 TEST_CASE("Home goes to the first word, then to the line's start") {
     Code r{"    x"};
     r.key(keys::end);
