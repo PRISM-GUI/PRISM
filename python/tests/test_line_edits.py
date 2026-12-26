@@ -447,3 +447,19 @@ def test_a_floating_bar_shows_and_keeps_its_place():
     assert m.bar.place == (0.5, 0.0)
     m.bar.place = (0.25, 7)
     assert m.bar.place == (0.25, 1.0)
+
+
+class _Prompt(prism.Model):
+    line = prism.document("x")
+
+    def __init__(self, numbered):
+        super().__init__()
+        self.numbered = numbered
+
+    def view(self, vb):
+        vb.code_editor(self.line, "python", grows=True, minimap=False, line_numbers=self.numbered)
+
+
+def test_a_line_to_type_a_command_in_needs_no_number():
+    assert "1" in prism._texts(_Prompt(True))
+    assert "1" not in prism._texts(_Prompt(False))

@@ -488,6 +488,10 @@ public:
             view->show_minimap(on);
             return std::move(*this);
         }
+        TextHandle&& line_numbers(bool on) && {   // code_editor has them; without, no gutter either
+            view->number_lines(on);
+            return std::move(*this);
+        }
         // On the theme's background for code: set apart from a page of texts it is among.
         TextHandle&& tinted() && {
             view->tint(true);

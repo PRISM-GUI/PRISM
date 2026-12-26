@@ -82,6 +82,7 @@ public:
     // in sight. On a document taller than the column it scrolls along with the view.
     void show_minimap(bool on) { options_.minimap = on; }
     void tint(bool on) { options_.tinted = on; }
+    void number_lines(bool on) { options_.line_numbers = on; }
     [[nodiscard]] float minimap_left() const { return minimap_left_; }
     [[nodiscard]] std::size_t minimap_first() const { return minimap_first_; }   // the block at its top
     [[nodiscard]] std::size_t minimap_rows() const { return minimap_rows_; }

@@ -197,7 +197,7 @@ left and right edges the titles are turned.
 - While a tab is dragged, the dock shows, one step in from each of its edge buttons, a button
   with a thin strip on that edge: a drop there auto-hides the panel on that edge, even one with
   no side bar yet.
-- Drag the inner edge of a shown panel to resize it; the layout keeps its `size`.
+- Drag the inner edge of a shown panel to resize it, and the others of its side with it: the layout keeps their `size`.
 
 A panel's `icon` (a glyph, `DockPanel::icon`; in Python the fourth item of its tuple) shows
 upright before its title on a side bar.

@@ -559,6 +559,13 @@ inline float auto_hide_size(const AutoHidden& a) {
     return a.side == DockSide::Left || a.side == DockSide::Right ? 280.f : 200.f;
 }
 
+// Every auto-hidden panel of `side` reaching as far: the user sizes the side, not one panel of it.
+inline DockLayout with_side_size(DockLayout layout, DockSide side, float size) {
+    for (auto& a : layout.auto_hidden)
+        if (a.side == side) a.size = size;
+    return layout;
+}
+
 // The auto-hidden panels on side `side`, in tab order.
 inline std::vector<std::string> auto_hidden_on(const DockLayout& layout, DockSide side) {
     std::vector<std::string> out;

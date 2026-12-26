@@ -63,7 +63,7 @@ Resting on a link shows where it leads.
 | `wrap` | `bool` | `true` | long lines wrap; `false`: they scroll sideways |
 | `padding` | `float` | `8` | space around the text |
 | `highlighter` | `const text::Highlighter*` | none | the colors of code; see [Code](code.md) |
-| `line_numbers` | `bool` | `false` | a gutter numbering the blocks |
+| `line_numbers` | `bool` | `false` | a gutter numbering the blocks. A code editor has one: `vb.code_editor(doc).line_numbers(false)` leaves it out, for a line to type a command in |
 | `current_line` | `bool` | `false` | the caret's line shaded |
 | `minimap` | `bool` | `false` | the whole document, shrunk, in a column on the right |
 | `tinted` | `bool` | `false` | on the theme's background for code, apart from the page around it: `vb.code_editor(doc).tinted()` |

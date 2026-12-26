@@ -388,8 +388,9 @@ bool same_auto_hidden(const std::vector<AutoHidden>& a, const std::vector<AutoHi
     });
 }
 
-// The grip on an open auto-hidden panel's inner edge: dragging it writes the panel's size into
-// the layout, which lays the card out again (its layer's rect follows the size).
+// The grip on an open auto-hidden panel's inner edge: dragging it writes the size of its side's panels
+// into the layout, which lays the card out again (its layer's rect follows the size), and gives it to
+// their grips.
 template <Orientation O>
 void place_size_grip(ViewBuilder& vb, std::deque<Field<SizeGrip<O>>>& grips, std::vector<Connection>& links,
                             Field<DockLayout>& layout, const AutoHidden& entry) {
@@ -397,11 +398,17 @@ void place_size_grip(ViewBuilder& vb, std::deque<Field<SizeGrip<O>>>& grips, std
     auto& grip = grips.emplace_back(SizeGrip<O>{.size = auto_hide_size(entry), .sign = grows_forward ? 1.f : -1.f});
     vb.widget(grip);
     links.push_back(grip.on_change().connect([&layout, name = entry.name](const SizeGrip<O>& g) {
-        auto l = layout.get();
+        const auto& hidden = layout.get().auto_hidden;
+        auto it = std::ranges::find(hidden, name, &AutoHidden::name);
+        if (it == hidden.end() || auto_hide_size(*it) == g.size) return;
+        layout.set(with_side_size(layout.get(), it->side, g.size));
+    }));
+    links.push_back(layout.on_change().connect([&grip, name = entry.name](const DockLayout& l) {
         auto it = std::ranges::find(l.auto_hidden, name, &AutoHidden::name);
-        if (it == l.auto_hidden.end() || it->size == g.size) return;
-        it->size = g.size;
-        layout.set(std::move(l));
+        if (it == l.auto_hidden.end() || auto_hide_size(*it) == grip.get().size) return;
+        auto g = grip.get();
+        g.size = auto_hide_size(*it);
+        grip.set(g);
     }));
 }
 

@@ -197,11 +197,12 @@ void bind_view(nb::module_& m) {
              "opens a find bar (Ctrl+H adds the replace row); fuzzy=True starts its fuzzy toggle on.")
         .def("code_editor", [](ViewBuilder& vb, nb::object h, std::string language, int rows, nb::object preview,
                                nb::object preview_shown, bool read_only, bool fuzzy, bool minimap, bool grows, bool tinted,
-                               const std::string& preview_button) {
+                               const std::string& preview_button, bool line_numbers) {
                 auto& doc = as_document(h, "ViewBuilder.code_editor").bound();
                 if (!preview.is_none()) {
                     if (read_only) throw nb::value_error("code_editor(): read_only cannot be combined with preview");
                     if (!minimap) throw nb::value_error("code_editor(): minimap cannot be combined with preview");
+                    if (!line_numbers) throw nb::value_error("code_editor(): line_numbers cannot be combined with preview");
                     if (fuzzy) throw nb::value_error("code_editor(): fuzzy cannot be combined with preview");
                     // Run on each build of the preview, on the logic thread; PyHolder releases the
                     // callable safely from any thread.
@@ -220,12 +221,13 @@ void bind_view(nb::module_& m) {
                 auto handle = vb.code_editor(doc, language, read_only);
                 if (!minimap) std::move(handle).minimap(false);
                 if (tinted) std::move(handle).tinted();
+                if (!line_numbers) std::move(handle).line_numbers(false);
                 if (fuzzy) std::move(handle).find(fuzzy_find_options());
                 set_height(std::move(handle), rows, grows);
             }, nb::arg("handle"), nb::arg("language") = "", nb::arg("rows") = 0, nb::arg("preview") = nb::none(),
              nb::arg("preview_shown") = true, nb::arg("read_only") = false, nb::arg("fuzzy") = false,
              nb::arg("minimap") = true, nb::arg("grows") = false, nb::arg("tinted") = false,
-             nb::arg("preview_button") = "Preview",
+             nb::arg("preview_button") = "Preview", nb::arg("line_numbers") = true,
              "Edit a document field as code: line numbers, the language's colors (\"python\", "
              "\"cpp\", \"sql\", \"json\", \"toml\", \"shell\"), Tab to indent, matching brackets. "
              "preview: preview(vb) builds a preview of the text beside the editor, in a split (a "

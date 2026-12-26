@@ -1927,6 +1927,34 @@ std::optional<Rect> grip_rect(const SceneSnapshot& snap) {
 }
 } // namespace
 
+TEST_CASE("the panels of a side share the size one of them is given, and are dragged on from there") {
+    Edges model;
+    model.layout.set(auto_hide_panel(auto_hide_panel(model.layout.get(), "files", DockSide::Left), "search", DockSide::Left));
+    auto size_of = [&](std::string_view name) {
+        return std::ranges::find(model.layout.get().auto_hidden, name, &AutoHidden::name)->size;
+    };
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    std::uint64_t version = 0;
+    auto drag = [&](const char* name, float by) {
+        model.layout.set(toggle_auto_open(model.layout.get(), name));
+        auto snap = tree.build_snapshot(900, 400, ++version);
+        auto grip = grip_rect(*snap);
+        REQUIRE(grip);
+        const Point from = grip->center(), to{from.x + DX{by}, from.y};
+        route_event(tree, snap.get(), MouseButton{from, buttons::left, true});
+        route_event(tree, snap.get(), MouseMove{to});
+        snap = tree.build_snapshot(900, 400, ++version);
+        route_event(tree, snap.get(), MouseButton{to, buttons::left, false});
+    };
+    drag("files", 60);
+    CHECK(size_of("files") == doctest::Approx(340.f));
+    CHECK(size_of("search") == doctest::Approx(340.f));
+    drag("search", 20);
+    CHECK(size_of("files") == doctest::Approx(360.f));
+    CHECK(size_of("search") == doctest::Approx(360.f));
+}
+
 TEST_CASE("dragging the inner edge of an open side panel resizes it, and the size is kept") {
     Edges model;
     model.layout.set(toggle_auto_open(model.layout.get(), "files"));
