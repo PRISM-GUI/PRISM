@@ -90,3 +90,43 @@ TEST_CASE("another picture of the same size keeps the zoom; of another size, it 
     rig.send(MouseScroll{Point{}, DX{0}, DY{1}});
     CHECK(rig.view.zoom.get().fits);
 }
+
+TEST_CASE("a place in the picture is clicked by a press that does not move, and says what it is") {
+    Rig rig;
+    std::vector<std::size_t> clicked;
+    const auto heard = rig.view.spot_clicked.connect([&](std::size_t spot) { clicked.push_back(spot); });
+    rig.view.show(picture(400, 200));   // drawn at half its size, from (10, 20)
+    const Rect all{Point{}, Size{Width{400}, Height{200}}};
+    const Rect button{Point{X{100}, Y{40}}, Size{Width{80}, Height{40}}};
+    rig.view.set_spots({{all, "Lab"}, {button, "Lab::start"}});
+    const Point inside{X{65}, Y{45}}, beside{X{150}, Y{100}};
+    CHECK(rig.view.tooltip_at(inside, room) == "Lab::start");   // the last of those there
+    CHECK(rig.view.tooltip_at(beside, room) == "Lab");
+    CHECK(rig.view.tooltip_at(Point{X{5}, Y{5}}, room).empty());
+
+    auto press = [&](Point from, Point to) {
+        rig.send(MouseButton{from, buttons::left, true});
+        rig.send(MouseMove{to});
+        rig.send(MouseButton{to, buttons::left, false});
+    };
+    press(inside, inside + Offset{DX{2}, DY{1}});
+    CHECK(clicked == std::vector<std::size_t>{1});
+    press(inside, inside + Offset{DX{20}, DY{0}});   // the picture was dragged
+    CHECK(clicked.size() == 1);
+    press(beside, beside);
+    CHECK(clicked == std::vector<std::size_t>{1, 0});
+
+    rig.send(MouseMove{inside});
+    CHECK(rig.node.visual_state.cursor == ui::CursorShape::Pointer);
+    render::DrawList with, without;
+    const ui::Theme theme = ui::light_theme();
+    rig.node.theme = &theme;
+    rig.view.canvas(with, room, rig.node);
+    rig.send(MouseLeave{});
+    CHECK(rig.node.visual_state.cursor == ui::CursorShape::Default);
+    rig.view.canvas(without, room, rig.node);
+    CHECK(with.size() > without.size());   // its outline
+
+    rig.view.show(picture(400, 200));
+    CHECK(rig.view.tooltip_at(inside, room).empty());   // the places were those of the picture before
+}

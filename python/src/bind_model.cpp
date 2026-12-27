@@ -1,11 +1,33 @@
 // Model, its slots and the values that live outside of one.
 #include "bindings.hpp"
 
+namespace {
+// What the code calls what handle `h` shows ("Lab.rate"), for the list beside a window's picture: not the kinds without a widget.
+void py_name_in_code(nb::object h, std::string text) {
+    using prism::app::CodeNames;
+    auto* const names = prism::app::code_names();
+    if (!names) return;
+    const void* part = nullptr;
+    if (nb::isinstance<BoundPlot>(h)) part = nb::cast<BoundPlot&>(h).plot;
+    else if (nb::isinstance<BoundImageView>(h)) part = nb::cast<BoundImageView&>(h).view;
+    else if (nb::isinstance<BoundPageView>(h)) part = nb::cast<BoundPageView&>(h).view;
+    else if (nb::isinstance<BoundTable>(h)) part = &nb::cast<BoundTable&>(h).slot->data;
+    else if (nb::isinstance<BoundTree>(h)) part = nb::cast<BoundTree&>(h).ctrl;
+    else if (nb::isinstance<BoundDocument>(h)) part = nb::cast<BoundDocument&>(h).doc;
+    if (part) return names->name(part, CodeNames::Kind::Part, std::move(text));
+    try {
+        if (const void* field = py_field_of(h)) names->name(field, CodeNames::Kind::Field, std::move(text));
+    } catch (const nb::builtin_exception&) {}   // it has no widget, or several
+}
+} // namespace
+
 void bind_model(nb::module_& m) {
     nb::class_<PyModel>(m, "Model", nb::type_slots(pymodel_type_slots))
         .def(nb::init<>())
         .def("_set_view_callback", &PyModel::set_view_callback, nb::arg("callback"))
         .def("_set_tooltip_internal", &PyModel::set_tooltip, nb::arg("handle"), nb::arg("text"))
+        .def("_name_in_code", [](PyModel&, nb::object handle, std::string text) { py_name_in_code(std::move(handle), std::move(text)); })
+        .def_rw("_class_name", &PyModel::class_name)
         // Single internal allocator set — deduped (public add_* was duplicate dead code)
         .def("_add_int_internal", [](PyModel& self, int v){
                 auto [owner, p] = self.add_int_slot(v);

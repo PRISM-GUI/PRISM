@@ -97,6 +97,7 @@ struct WidgetNode {
     std::size_t kept_nodes = 0;   // layout nodes this subtree kept the last time it was walked
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
+    const std::string* in_code = nullptr;   // see Node::in_code
     std::string cut_text;                 // its whole text while it is drawn cut: the tooltip of one without
     // A tooltip that varies by where the pointer is in the widget (a tab bar: the tab under it);
     // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.
@@ -615,6 +616,9 @@ Node node_canvas(T& model, WidgetId& next_id) {
                 node.redraw_at = model.moves_at();   // drawn again then: a canvas that moves
         };
         wn.record(wn);
+
+        if constexpr (requires(Point at, Rect r) { { model.tooltip_at(at, r) } -> std::convertible_to<std::string>; })
+            wn.tooltip_at = [&model](const WidgetNode& node, Point at) -> std::string { return model.tooltip_at(at, node.canvas_bounds); };
 
         if constexpr (requires(T& t, const InputEvent& ev, WidgetNode& nd, Rect r) {
                            t.handle_canvas_input(ev, nd, r);

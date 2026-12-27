@@ -9,6 +9,7 @@
 #include <prism/delegates/menu_delegates.hpp>
 #include <prism/delegates/tabs_delegates.hpp>
 #include <prism/delegates/text_delegates.hpp>
+#include <prism/app/code_names.hpp>
 #include <prism/core/list.hpp>
 #include <prism/core/traits.hpp>
 #include <prism/text/editor.hpp>
@@ -316,6 +317,7 @@ class ViewBuilder {
     template <typename T>
     void apply_field_name([[maybe_unused]] Node& leaf, [[maybe_unused]] T& observable) {
         if (auto tip = declared_tooltip(&observable); !tip.empty()) leaf.tooltip = std::move(tip);
+        leaf.in_code = code_name(static_cast<const void*>(&observable), CodeNames::Kind::Field);
 #if __cpp_impl_reflection
         auto it = tree_.field_names_.find(static_cast<const void*>(&observable));
         if (it == tree_.field_names_.end()) return;
@@ -839,7 +841,9 @@ public:
     template <typename C>
     void block(C& comp) {
         auto& parent = current_parent();
+        const auto* in_code = code_name(static_cast<const void*>(&comp), CodeNames::Kind::Part);   // before its own members are named
         tree_.build_node_tree(comp, parent.children.emplace_back());
+        if (in_code) parent.children.back().in_code = in_code;
         auto& root = parent.children.back();
         root.block = std::string(view_builder_detail::block_name<C>());
         // In a toolbar or status bar the block's widgets are the bar's items: they run along
@@ -1215,6 +1219,7 @@ public:
         }
     auto canvas(T& model) {
         current_parent().children.push_back(node_canvas(model, tree_.next_id_));
+        current_parent().children.back().in_code = code_name(static_cast<const void*>(&model), CodeNames::Kind::Part);
         CanvasHandle handle{{current_parent().children.back(), placed_}};
         if constexpr (requires { model.watched_fields(); }) {
             using Watched = std::remove_cvref_t<decltype(model.watched_fields())>;
@@ -1278,6 +1283,7 @@ public:
     template <typename T>
     ListHandle<T> list(List<T>& items, std::function<void(size_t, const T&)> on_row_click = nullptr) {
         Node& container = add_container(LayoutKind::VirtualList);
+        container.in_code = code_name(static_cast<const void*>(&items), CodeNames::Kind::Part);
         container.vlist_item_count = items.size();
 
         auto shifted_at = std::make_shared<std::uint64_t>(0);
@@ -1362,6 +1368,7 @@ public:
     template <ColumnStorage T>
     TableBuilder table(T& data) {
         Node& container = add_container(LayoutKind::Table);
+        container.in_code = code_name(static_cast<const void*>(&data), CodeNames::Kind::Part);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_column_storage(data);
@@ -1377,6 +1384,7 @@ public:
         requires RowStorage<List<T>>
     TableBuilder table(List<T>& list) {
         Node& container = add_container(LayoutKind::Table);
+        container.in_code = code_name(static_cast<const void*>(&list), CodeNames::Kind::Part);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_row_storage(list);
@@ -1397,6 +1405,7 @@ public:
         requires SoaStorage<T>
     TableBuilder table(T& data) {
         Node& container = add_container(LayoutKind::Table);
+        container.in_code = code_name(static_cast<const void*>(&data), CodeNames::Kind::Part);
 
         auto state = std::make_shared<TableState>();
         state->source = wrap_soa_columns(data);

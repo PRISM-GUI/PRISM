@@ -19,6 +19,19 @@ struct BoundImageView {
         list_op_dispatch(owner, [v = view, picture = data ? image_of_bytes(*data, "set_image()") : nullptr,
                                  moving = data ? frames_of_bytes(*data) : nullptr] { v->show(picture, moving); });
     }
+    using PySpot = std::tuple<float, float, float, float, std::string>;   // x, y, width, height, tip
+    void set_spots(const std::vector<PySpot>& given) const {
+        std::vector<View::Spot> spots;
+        spots.reserve(given.size());
+        for (const auto& [x, y, width, height, tip] : given)
+            spots.push_back({prism::core::Rect{prism::core::Point{X{x}, Y{y}}, prism::core::Size{Width{width}, Height{height}}}, tip});
+        list_op_dispatch(owner, [v = view, spots = std::move(spots)] { v->set_spots(spots); });
+    }
+    Connection observe_spot_click(nb::callable cb) const {
+        auto c = view->spot_clicked.connect(WeakCallback(cb));
+        c.keep_alive(owner);
+        return c;
+    }
     std::optional<std::pair<int, int>> size() const {
         return dispatch_sync_read<std::optional<std::pair<int, int>>>([v = view]() -> std::optional<std::pair<int, int>> {
             const auto& picture = v->image.get();
@@ -47,6 +60,15 @@ inline void bind_image_view(nb::module_& m) {
         .def("set_image", &BoundImageView::set_image, nb::arg("data").none(),
              "Shows this image file (its bytes); None shows nothing. A GIF plays. Another picture of the same size keeps the zoom and "
              "the place. ValueError for a file that cannot be read. Any thread.")
+        .def("set_spots", &BoundImageView::set_spots, nb::arg("spots"),
+             "Places in the picture that one can click, each (x, y, width, height, tip) in its pixels: outlined under the pointer, "
+             "where the tip is said. Where two lie over each other the last one is meant. Another picture has none until it is "
+             "given its own. Any thread.")
+        .def("observe_spot_click", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundImageView&>(self).observe_spot_click(cb), cb);
+        }, nb::arg("callback"),
+           "cb(index) when one of the places set_spots() gave is clicked, by its place in that list. Subscribe before the app "
+           "runs. The subscription lives as long as this handle (or its Model) does.")
         .def_prop_ro("size", &BoundImageView::size, "(width, height) of the picture in its own pixels, or None.")
         .def_prop_rw("zoom", &BoundImageView::zoom, &BoundImageView::set_zoom, nb::for_setter(nb::arg("scale").none()),
                      "How large a pixel of the picture is drawn, or None while all of it is shown, as large as the room there "

@@ -381,6 +381,8 @@ drag moves the picture, a double click goes from all of it to its real size and 
 | Member | What it does |
 |---|---|
 | `set_image(data)` | Shows the bytes of an image file, or nothing with `None`. Another picture of the same size keeps the zoom. |
+| `set_spots(spots)` | Places that one can click, each `(x, y, width, height, tip)` in the picture's pixels: outlined under the pointer, where the tip is said. Another picture has none until it is given its own. |
+| `observe_spot_click(cb)` | `cb(index)` when one is clicked. Where two lie over each other, the last one is meant. |
 | `zoom` | How large a pixel of the picture is drawn; `None`: all of it is shown. Read it or set it. |
 | `size` | `(width, height)` of the picture, or `None`. |
 

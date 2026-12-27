@@ -108,6 +108,9 @@ struct Pad {
 };
 ```
 
+With a `std::string tooltip_at(core::Point at, core::Rect bounds)`, it also says something about what is under the pointer once that rests; ""
+says nothing.
+
 `input::InputEvent` is a variant: `MouseMove`, `MouseButton`, `MouseScroll`, `KeyPress`,
 `KeyRelease`, `TextInput` and others. Positions are in the canvas's coordinates.
 

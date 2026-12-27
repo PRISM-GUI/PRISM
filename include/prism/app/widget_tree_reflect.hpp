@@ -1,6 +1,7 @@
 #pragma once
 
 #if __cpp_impl_reflection
+#include <prism/app/code_names.hpp>
 #include <prism/core/reflect.hpp>
 #include <prism/core/reflect_annotations.hpp>
 #include <prism/core/traits.hpp>
@@ -37,6 +38,27 @@ void record_field_names(Model& model, std::unordered_map<const void*, std::strin
                                 std::meta::identifier_of(m));
             if constexpr (constexpr auto tip = core::extract_string_annotation<m, core::tooltip_t>(); !tip.empty())
                 field_tooltips.emplace(static_cast<const void*>(&member), tip);
+        }
+    }
+}
+
+// What the code calls the members of a model, for the list beside a window's picture.
+template <typename Model>
+void record_code_names(Model& model, CodeNames& names) {
+    if constexpr (std::meta::has_identifier(^^Model)) {
+        static constexpr auto own_members = std::define_static_array(
+            std::meta::nonstatic_data_members_of(^^Model, std::meta::access_context::unchecked()));
+        template for (constexpr auto m : own_members) {
+            if constexpr (std::meta::has_identifier(m) && !std::meta::is_bit_field(m)) {
+                auto& member = model.[:m:];
+                using M = std::remove_cvref_t<decltype(member)>;
+                constexpr auto kind = is_field_v<M> || is_derived_v<M> || is_shared_v<M> ? CodeNames::Kind::Field : CodeNames::Kind::Part;
+                auto text = std::string(std::meta::identifier_of(^^Model)) + "::" + std::string(std::meta::identifier_of(m));
+                if constexpr (std::meta::is_reference_type(std::meta::type_of(m)))
+                    names.name_unnamed(static_cast<const void*>(&member), kind, std::move(text));
+                else
+                    names.name(static_cast<const void*>(&member), kind, std::move(text));
+            }
         }
     }
 }

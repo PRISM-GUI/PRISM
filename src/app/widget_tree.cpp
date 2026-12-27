@@ -1014,6 +1014,7 @@ void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     wn.theme = &theme_;
     wn.name = node.name;
     wn.tooltip = node.tooltip;
+    wn.in_code = node.in_code;
     wn.frame = node.frame;
     wn.frame_now = node.frame_now;
     wn.flush = node.flush;

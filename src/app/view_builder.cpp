@@ -364,6 +364,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
     hstack([&] {
         Node& container = add_container(LayoutKind::VirtualList);
         container.vlist_item_count = ctrl.rows.size();
+        container.in_code = code_name(&ctrl, CodeNames::Kind::Part);
         container.when_empty = [&ctrl] { return ctrl.filter.get().value.empty() ? std::string{} : "Nothing matches"; };
 
         container.build_widget = [&ctrl, container_id = container.id, &tree = tree_](WidgetNode& wn) {
@@ -691,12 +692,14 @@ ViewBuilder::TextHandle ViewBuilder::code_view(text::Document& doc, std::string_
 ViewBuilder::TextHandle ViewBuilder::text_editor(text::Document& doc, text::EditorOptions options) {
     auto editor = std::make_shared<text::Editor>(doc, std::move(options));
     current_parent().children.push_back(text_editor_node(doc, editor, tree_.next_id_));
+    current_parent().children.back().in_code = code_name(&doc, CodeNames::Kind::Part);
     return {current_parent().children.back(), placed_, std::shared_ptr<text::View>(editor, &editor->view), editor};
 }
 
 ViewBuilder::TextHandle ViewBuilder::text_view(text::Document& doc, text::ViewOptions options) {
     auto page = std::make_shared<text::Editor>(doc, text::EditorOptions{.view = std::move(options), .read_only = true, .page = true});
     current_parent().children.push_back(text_editor_node(doc, page, tree_.next_id_));
+    current_parent().children.back().in_code = code_name(&doc, CodeNames::Kind::Part);
     return {current_parent().children.back(), placed_, std::shared_ptr<text::View>(page, &page->view), nullptr, previewed_};
 }
 

@@ -347,6 +347,9 @@ import time as _time_mod
 import traceback as _traceback_mod
 import types as _types_mod
 
+# A picture of the window comes with a list of its widgets, each with its name in the code.
+_LISTS_WIDGETS = bool(_os.environ.get("PRISM_SCREENSHOT") and _os.environ.get("PRISM_SCREENSHOT_WIDGETS"))
+
 from . import _prism_ext
 
 # Fire-and-forget keepalive: each observe*() binding in prism_ext.cpp appends the returned
@@ -1977,7 +1980,7 @@ class Model(_ModelBase):
             return made
         field.__set_name__(type(self), name)
         handle = field._allocate(self)
-        self._give_tooltip(handle, field)
+        self._describe_handle(handle, field)
         return handle
 
     def set_tooltip(self, handle, text):
@@ -1985,12 +1988,16 @@ class Model(_ModelBase):
         built, so what shows already keeps the one it has until it is shown again. Any thread."""
         self._set_tooltip_internal(handle, str(text))  # type: ignore[attr-defined]
 
-    def _give_tooltip(self, handle, field):
+    def _describe_handle(self, handle, field):
         if field.tooltip:
             self._set_tooltip_internal(handle, field.tooltip)  # type: ignore[attr-defined]
+        if _LISTS_WIDGETS:
+            made_by = next((cls for cls in type(self).__mro__ if field.name in cls.__dict__), type(self))
+            self._name_in_code(handle, f"{made_by.__name__}.{field.name}")  # type: ignore[attr-defined]
 
     def __init__(self, **kwargs):
         super().__init__()
+        self._class_name = type(self).__name__
         # register for atexit cleanup before nanobind leak check
         try:
             _all_models.add(self)  # type: ignore[name-defined]
@@ -2005,7 +2012,7 @@ class Model(_ModelBase):
         for name in dict.fromkeys(name for cls in reversed(type(self).__mro__) for name in cls.__dict__):
             attr = getattr(type(self), name, None)
             if isinstance(attr, _Descriptor):
-                self._give_tooltip(attr._allocate(self), attr)
+                self._describe_handle(attr._allocate(self), attr)
         # Apply kwargs overrides — each key must name a real descriptor,
         # so a typo'd field name fails loudly instead of silently setting
         # a plain attribute.

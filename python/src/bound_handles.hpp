@@ -1037,3 +1037,5 @@ BoundList<T> bound_list(std::shared_ptr<SlotBase> owner, List<T>* list) {
     auto& slot = static_cast<SlotList<T>&>(*owner);
     return {std::move(owner), list, &slot.selected, &slot.clicked};
 }
+
+inline nb::object keep_connection(nb::object self, Connection conn, nb::callable cb);   // py_model.hpp, which needs the handles above

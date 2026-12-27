@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace prism::widgets {
 using namespace prism::core;
@@ -9,6 +10,7 @@ using namespace prism::input;
 
 namespace {
 constexpr float wheel_step = 1.2f;
+constexpr float still = 4.f;   // a press that moves less than that is a click
 
 // The middle that keeps `length` of a picture `whole` long (both on screen) covering the view, or centred when smaller.
 float within(float middle, float whole, float length) {
@@ -42,10 +44,36 @@ void ImageView::show(ImagePtr picture) { show(std::move(picture), nullptr); }
 void ImageView::show(ImagePtr picture, std::shared_ptr<render::MovingPicture> moving) {
     const Size before = size();
     moving_ = std::move(moving);
+    set_spots({});
     image.set(std::move(picture));
     if (size() == before) return;
     middle_.set({});
     fit();
+}
+
+void ImageView::set_spots(std::vector<Spot> spots) {
+    spots_ = std::move(spots);
+    under_pointer_.set(std::nullopt);
+}
+
+std::optional<std::size_t> ImageView::spot_at(Point at, Rect bounds) const {
+    const float scale = scale_in(bounds);
+    const Offset in = at - placed(bounds).origin;
+    const Point pixel{X{in.dx.raw() / scale}, Y{in.dy.raw() / scale}};
+    for (std::size_t i = spots_.size(); i-- > 0;)
+        if (spots_[i].area.contains(pixel)) return i;
+    return std::nullopt;
+}
+
+std::string ImageView::tooltip_at(Point at, Rect bounds) const {
+    const auto spot = spot_at(at, bounds);
+    return spot ? spots_[*spot].tip : std::string{};
+}
+
+void ImageView::point_at(std::optional<std::size_t> spot, ui::WidgetNode& node) {
+    if (spots_.empty()) return;
+    under_pointer_.set(spot);
+    ui::set_node_cursor(node, spot ? ui::CursorShape::Pointer : ui::CursorShape::Default);
 }
 
 void ImageView::set_scale(float scale) {
@@ -69,29 +97,46 @@ void ImageView::zoom_at(Point at, float scale, Rect bounds) {
             scale, bounds);
 }
 
-void ImageView::canvas(render::DrawList& dl, Rect bounds, const ui::WidgetNode&) {
+void ImageView::canvas(render::DrawList& dl, Rect bounds, const ui::WidgetNode& node) {
     if (!image.get()) return;
+    const Rect drawn = placed(Rect{Point{}, bounds.extent});
     dl.clip_push(bounds.origin, bounds.extent);
-    dl.image(moving_ ? moving_->at(std::chrono::steady_clock::now()) : image.get(), placed(Rect{Point{}, bounds.extent}));
+    dl.image(moving_ ? moving_->at(std::chrono::steady_clock::now()) : image.get(), drawn);
+    if (const auto spot = under_pointer_.get(); spot && *spot < spots_.size()) {
+        const float scale = scale_in(bounds);
+        const Rect area = spots_[*spot].area;
+        const Offset in{DX{area.origin.x.raw() * scale}, DY{area.origin.y.raw() * scale}};
+        dl.rect_outline(Rect{drawn.origin + in, area.extent * scale}, node.theme->accent, 2.f);
+    }
     dl.clip_pop();
 }
 
-void ImageView::handle_canvas_input(const InputEvent& ev, ui::WidgetNode&, Rect bounds) {
+void ImageView::handle_canvas_input(const InputEvent& ev, ui::WidgetNode& node, Rect bounds) {
     if (!image.get()) return;
     const float scale = scale_in(bounds);
     if (const auto* wheel = std::get_if<MouseScroll>(&ev)) {
         zoom_at(wheel->position, scale * std::pow(wheel_step, wheel->dy.raw()), bounds);
     } else if (const auto* button = std::get_if<MouseButton>(&ev); button && button->button == buttons::left) {
-        drag_.reset();
-        if (!button->pressed) return;
+        const auto ended = std::exchange(drag_, std::nullopt);
+        if (!button->pressed) {
+            const auto spot = ended && !ended->has_moved ? spot_at(button->position, bounds) : std::nullopt;
+            if (spot) spot_clicked.emit(*spot);
+            return;
+        }
         if (button->clicks == 2) {
             if (zoom.get().fits && scale < 1.f) zoom_at(button->position, 1.f, bounds);
             else fit();
             return;
         }
         drag_ = Drag{button->position, middle_.get()};
-    } else if (const auto* move = std::get_if<MouseMove>(&ev); move && drag_) {
+    } else if (std::holds_alternative<MouseLeave>(ev)) {
+        point_at(std::nullopt, node);
+    } else if (const auto* move = std::get_if<MouseMove>(&ev); move && !drag_) {
+        point_at(spot_at(move->position, bounds), node);
+    } else if (move) {
         const Offset by = move->position - drag_->from;
+        drag_->has_moved = drag_->has_moved || std::hypot(by.dx.raw(), by.dy.raw()) >= still;
+        if (!drag_->has_moved) return;
         move_to({drag_->middle.x - by.dx.raw() / (size().w.raw() * scale), drag_->middle.y - by.dy.raw() / (size().h.raw() * scale)},
                 scale, bounds);
     } else if (const auto* key = std::get_if<KeyPress>(&ev)) {

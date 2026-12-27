@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/app/code_names.hpp>
 #include <prism/app/picture_look.hpp>
 #include <prism/app/run.hpp>
 #include <prism/app/settings.hpp>
@@ -32,6 +33,23 @@ struct WithWindow {
 struct Tiny {
     core::Field<int> count{0};
     void view(app::ViewBuilder& vb) { vb.widget(count); }
+};
+struct Dial {
+    core::Field<int> count{0};   // it starts where the Dial does
+    void view(app::ViewBuilder& vb) { vb.widget(count); }
+};
+struct Bench {
+    core::Field<bool> shown{false};
+    core::Field<std::string> title{"Bench"};
+    core::Field<int> hidden{1};
+    Dial dial;
+    Plain plain;   // without a view of its own
+    void view(app::ViewBuilder& vb) {
+        vb.widget(title);
+        vb.visible_if(shown, [&] { vb.widget(hidden); });
+        vb.block(dial);
+        vb.block(plain);
+    }
 };
 } // namespace run_test
 
@@ -156,6 +174,35 @@ TEST_CASE("PRISM_SCREENSHOT_SIZE and _THEME say how the window looks in its pict
     CHECK(drawn("wide", "") == std::pair{320u, 200u});
     CHECK(std::exchange(dark, {}) == std::vector{false});
     fs::remove(file);
+}
+
+TEST_CASE("PRISM_SCREENSHOT_WIDGETS lists the widgets of the picture, with their places and their names in the code") {
+    const fs::path folder = fs::temp_directory_path() / "prism_test_widgets";
+    fs::remove_all(folder);
+    fs::create_directories(folder);
+    run_test::Bench model;
+    set_variable("PRISM_SCREENSHOT", (folder / "window.png").string());
+    set_variable("PRISM_SCREENSHOT_WIDGETS", (folder / "widgets.json").string());
+    CHECK(app::code_names() != nullptr);
+    app::run(model, {.width = 320, .height = 200, .quit_after = std::chrono::seconds(20)});
+    set_variable("PRISM_SCREENSHOT", "");
+    CHECK(app::code_names() == nullptr);   // a list goes with a picture
+    set_variable("PRISM_SCREENSHOT_WIDGETS", "");
+
+    const std::string list = read_file(folder / "widgets.json");
+    CAPTURE(list);
+    CHECK(list.starts_with("{\"width\": 320, \"height\": 200, \"widgets\": ["));
+#if __cpp_impl_reflection
+    std::size_t at = 0;
+    for (const char* name : {"\"Bench\"", "\"Bench::title\"", "\"Bench::dial\"", "\"Dial::count\"", "\"Bench::plain\"", "\"Plain::volume\""}) {
+        const auto found = list.find(name, at);
+        CAPTURE(name);
+        REQUIRE(found != std::string::npos);   // in their order on the screen, a part before what it holds
+        at = found;
+    }
+    CHECK(list.find("hidden") == std::string::npos);
+#endif
+    fs::remove_all(folder);
 }
 
 TEST_CASE("the look of a picture is read from words that all parse, and only for a picture") {

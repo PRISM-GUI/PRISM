@@ -75,8 +75,6 @@ struct BoundPageView {
     }
 };
 
-inline nb::object keep_connection(nb::object self, Connection conn, nb::callable cb);   // py_model.hpp, which needs the handle above
-
 template <typename Connect>
 nb::object observe_pages(nb::object self, nb::callable cb, Connect connect) {
     auto& h = nb::cast<BoundPageView&>(self);

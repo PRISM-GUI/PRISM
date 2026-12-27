@@ -12,6 +12,7 @@
 #include <prism/delegates/text_delegates.hpp>
 #include <prism/core/traits.hpp>
 #include <prism/ui/widget_node.hpp>
+#include <prism/app/code_names.hpp>
 #include <prism/app/menu_bar.hpp>
 #include <prism/app/widget_tree_traversal.hpp>
 #include <prism/app/handle_drag.hpp>
@@ -768,6 +769,15 @@ private:
     void build_node_tree(Model& model, Node& root) {
         root.id = next_id_++;
         root.is_leaf = false;
+        if (auto* names = code_names()) {
+            if constexpr (requires { model.name_in_code(); }) root.in_code = names->keep(model.name_in_code());
+#if __cpp_impl_reflection
+            else {
+                record_code_names(model, *names);
+                if constexpr (std::meta::has_identifier(^^Model)) root.in_code = names->keep(std::string(std::meta::identifier_of(^^Model)));
+            }
+#endif
+        }
 #ifdef PRISM_DEBUG_TOOLS_ENABLED
 #if __cpp_impl_reflection
         // Every block() nesting call (PRISM's primary composition mechanism) wraps its
@@ -834,6 +844,7 @@ private:
                 } else if constexpr (is_field_v<M>) {
                     auto leaf = reflected_leaf<m>(member);
                     leaf.name = std::string(std::meta::identifier_of(m));
+                    leaf.in_code = code_name(static_cast<const void*>(&member), CodeNames::Kind::Field);
                     leaf.tooltip = std::string(core::extract_string_annotation<m, core::tooltip_t>());
 #ifdef PRISM_DEBUG_TOOLS_ENABLED
                     leaf.debug_name = leaf.name;
@@ -844,6 +855,7 @@ private:
                     root.children.push_back(node_readonly_leaf<Inner>(member, next_id_));
                     constexpr auto tip = core::extract_string_annotation<m, core::tooltip_t>();
                     root.children.back().tooltip = std::string(tip);
+                    root.children.back().in_code = code_name(static_cast<const void*>(&member), CodeNames::Kind::Field);
                 } else if constexpr (is_shared_v<M>) {
                     using Inner = std::remove_cvref_t<decltype(member.get())>;
                     auto node = node_readonly_leaf<Inner>(member, next_id_);
@@ -851,9 +863,12 @@ private:
                     node.bind_waker_fn = [&member](std::function<void()> w) { member.set_waker(std::move(w)); };
                     constexpr auto tip = core::extract_string_annotation<m, core::tooltip_t>();
                     node.tooltip = std::string(tip);
+                    node.in_code = code_name(static_cast<const void*>(&member), CodeNames::Kind::Field);
                     root.children.push_back(std::move(node));
                 } else if constexpr (is_block_v<M>) {
+                    const auto* in_code = code_name(static_cast<const void*>(&member), CodeNames::Kind::Part);
                     build_node_tree(member, root.children.emplace_back());
+                    if (in_code) root.children.back().in_code = in_code;
                 }
             }
         }

@@ -138,6 +138,17 @@ for 0.3 s, or after 5 s in an app that never stops moving. It has the size the a
 `PRISM_SCREENSHOT_SIZE=900x600` asks for another size, and `PRISM_SCREENSHOT_THEME=light` or `dark` for the other theme: the way to
 see a narrow window, or a picture for each half of a documentation page, without a change in the app.
 
+`PRISM_SCREENSHOT_WIDGETS=widgets.json` also writes where each widget is in the picture, and what the code calls it, so that a tool can go from
+a click on the picture to the code (Candide's Window tab does):
+
+```json
+{"width": 480, "height": 320, "widgets": [
+  {"code": "Lab", "x": 0.0, "y": 0.0, "width": 480.0, "height": 320.0},
+  {"code": "Lab::rate", "x": 12.0, "y": 12.0, "width": 456.0, "height": 28.0}]}
+```
+
+One around others comes before them. In Python the name is `Lab.rate`. In C++ the names of members come from reflection (`-freflection`, GCC 16).
+
 `PRISM_QUIT_AFTER_MS=2000` runs the app as usual and closes it after two seconds, which is enough for a build server to see that
 it starts.
 

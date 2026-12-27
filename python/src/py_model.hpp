@@ -95,6 +95,9 @@ struct PyModel {
         if (field) tooltips->of.insert_or_assign(field, std::move(text));
     }
 
+    std::string class_name;   // of the Python class, for the list beside a window's picture
+    const std::string& name_in_code() const { return class_name; }
+
     std::pair<std::shared_ptr<SlotBase>, Field<int>*> add_int_slot(int v) {
         auto s = std::make_shared<Slot<int>>(v);
         auto* p = &s->field;

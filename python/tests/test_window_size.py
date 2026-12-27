@@ -5,6 +5,7 @@ import os
 import struct
 import subprocess
 import sys
+import zlib
 
 import pytest
 
@@ -25,6 +26,14 @@ def _run(tmp_path, *arguments, **asked):
     (tmp_path / "app.py").write_text(APP)
     env = {**os.environ, "SDL_VIDEO_DRIVER": "offscreen", "SDL_VIDEODRIVER": "offscreen", **asked}
     subprocess.run([sys.executable, str(tmp_path / "app.py"), *arguments], env=env, check=True, timeout=60)
+
+
+def _png(width, height):
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", head) + chunk(b"IDAT", zlib.compress(bytes(width + 1) * height)) + chunk(b"IEND", b"")
 
 
 def _png_size(path):
@@ -86,3 +95,53 @@ def test_the_picture_can_have_another_size_and_the_other_theme(tmp_path):
     _run(tmp_path, PRISM_SCREENSHOT=str(tmp_path / "light.png"), PRISM_SCREENSHOT_SIZE="700x500", PRISM_SCREENSHOT_THEME="light")
     dark, light = ((tmp_path / name).read_bytes() for name in ("dark.png", "light.png"))
     assert _png_size(tmp_path / "light.png") == (700, 500) and dark != light
+
+
+WIDGETS = """\
+import prism
+
+class Part(prism.Model):
+    rate = prism.field(0.5)
+
+class Lab(Part):
+    name = prism.field("PRISM")
+    curve = prism.plot_field()
+    notes = prism.document("a text")
+    unseen = prism.field(3)
+
+    def view(self, vb):
+        vb.widget(self.name)
+        vb.widget(self.rate)
+        vb.widget(self.new_field(prism.checkbox(False, "One"), 'made "here"'))
+        vb.canvas(self.curve)
+        vb.text_view(self.notes)
+
+prism.run(Lab(), width=480, height=420)
+"""
+
+
+def test_the_widgets_of_the_picture_are_listed_with_their_names_in_the_code(tmp_path):
+    (tmp_path / "app.py").write_text(WIDGETS)
+    env = {**os.environ, "SDL_VIDEO_DRIVER": "offscreen", "SDL_VIDEODRIVER": "offscreen"}
+    env |= {"PRISM_SCREENSHOT": str(tmp_path / "window.png"), "PRISM_SCREENSHOT_WIDGETS": str(tmp_path / "widgets.json")}
+    subprocess.run([sys.executable, str(tmp_path / "app.py")], env=env, check=True, timeout=60)
+    said = json.loads((tmp_path / "widgets.json").read_text())
+    assert (said["width"], said["height"]) == (480, 420)
+    assert [each["code"] for each in said["widgets"]] == ["Lab", "Lab.name", "Part.rate", 'Lab.made "here"', "Lab.curve", "Lab.notes"]
+    tops = [each["y"] for each in said["widgets"][1:]]
+    assert tops == sorted(tops) and all(0 <= each["x"] and each["x"] + each["width"] <= 480 for each in said["widgets"])
+
+
+def test_a_place_in_a_picture_tells_that_it_is_clicked():
+    class Look(prism.Model):
+        picture = prism.image_view()
+
+        def view(self, vb):
+            vb.canvas(self.picture)
+
+    look, clicked = Look(), []
+    look.picture.set_image(_png(200, 100))
+    look.picture.set_spots([(0, 0, 200, 100, "all of it"), (10, 10, 50, 40, "a button")])
+    look.picture.observe_spot_click(clicked.append)
+    prism._click_at(look, 200, 150)  # the middle of the window, and of the picture
+    assert clicked == [0]

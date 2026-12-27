@@ -3,6 +3,7 @@
 // The bodies live here so that every model_app() caller stops compiling the publish pipeline:
 // event routing, the error hub and the sender-graph schedule/then instantiations are only
 // needed where the logic thread actually runs.
+#include <prism/app/code_names.hpp>
 #include <prism/app/event_routing.hpp>
 #include <prism/core/error_hub.hpp>
 #include <prism/core/logic_thread.hpp>
@@ -249,6 +250,10 @@ bool AppContext::set_mono_font(const std::string& path) {
 namespace app_run_detail {
 
 namespace {
+Height title_bar_of(const Window& window) {
+    return window.decoration_mode() == DecorationMode::Custom ? WindowChrome::title_bar_h : Height{0.f};
+}
+
 // Debug builds: a field set by every build republishes forever; say once which widget shows it.
 // More frames than an animation has whose steps are taken in the build, as the glide of a tidied board.
 [[maybe_unused]] constexpr std::size_t most_in_a_row = 120;
@@ -352,6 +357,7 @@ void AppRun::publish_entry(WindowId id, WindowRegistry::Entry& entry) {
                                         ++entry.version));
     }
     publish_menu_bar(id, entry);
+    if (id == primary_id_) write_asked_widget_list(entry.tree->root(), title_bar_of(*entry.window));
     backend_.submit(id, entry.current_snap);
     backend_.wake();
     // A field set while the frame was built (a board's fit, made in its layout) gets the next
