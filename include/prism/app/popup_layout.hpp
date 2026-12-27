@@ -55,11 +55,11 @@ inline std::optional<input::Placed> anchor_place(const LayoutNode& node, WidgetI
 
 // A list or table asks for no height of its own: it takes what is left. A card sized to its
 // content would leave it none, so the card makes room for the rows, stacked as laid out.
-// simplify: a table's header and a frame around a list are not counted; count them when a
-// popup holds one.
+// simplify: a frame around a list is not counted; count it when a popup holds one.
 inline float rows_height(const LayoutNode& n) {
     using K = LayoutNode::Kind;
-    if (n.kind == K::VirtualList || n.kind == K::Table) return n.scroll_content_h.raw();
+    if (n.kind == K::VirtualList) return n.scroll_content_h.raw();
+    if (n.kind == K::Table) return n.table_header_h.raw() + n.scroll_content_h.raw();
     if (n.kind == K::Tabs && !n.as_tall_as_page && n.children.size() >= 2)
         return n.children[0].hint.cross + n.children[1].hint.preferred + rows_height(n.children[1]);
     float sum = 0, most = 0;

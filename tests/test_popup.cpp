@@ -615,3 +615,48 @@ TEST_CASE("a popup taller than the window scrolls: the wheel and Tab reach its l
     snap = tree.build_snapshot(500, 2000, ++v);   // room for all of it: nothing is scrolled
     CHECK(shown(first));
 }
+
+namespace {
+struct ThreeRows {
+    size_t column_count() const { return 2; }
+    size_t row_count() const { return 3; }
+    std::string cell_text(size_t r, size_t c) const { return std::to_string(r) + "," + std::to_string(c); }
+    std::string_view header(size_t) const { return "Option"; }
+};
+struct TableDialog {
+    Field<Popup> dialog{{.open = true, .modal = true}};
+    Field<Button> ok{{"OK"}};
+    ThreeRows rows;
+    bool filter = false;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.popup(dialog, [this](WidgetTree::ViewBuilder& p) {
+            if (filter) p.table(rows).filter();
+            else p.table(rows);
+            p.widget(ok);
+        });
+    }
+};
+}
+
+TEST_CASE("a popup has room for a table's header, its filter and all its rows") {
+    for (bool filter : {false, true}) {
+        CAPTURE(filter);
+        TableDialog model;
+        model.filter = filter;
+        WidgetTree tree{model};
+        tree.set_theme(classic_dark_theme());
+        uint64_t v = 0;
+        auto snap = tree.build_snapshot(800, 600, ++v);
+        snap = tree.build_snapshot(800, 600, ++v);
+        const auto table_in = [](auto& self, WidgetNode& node) -> WidgetNode* {
+            if (node.layout_kind == LayoutKind::Table) return &node;
+            for (auto& child : node.children)
+                if (auto* found = self(self, child)) return found;
+            return nullptr;
+        };
+        WidgetNode* table = table_in(table_in, tree.root());
+        REQUIRE(table);
+        const auto& state = *table->find_state<std::shared_ptr<TableState>>();
+        CHECK(state->viewport_h.raw() >= 3 * state->row_height.raw());
+    }
+}
