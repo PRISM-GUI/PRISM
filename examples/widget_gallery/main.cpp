@@ -90,17 +90,18 @@ struct Gallery {
             vb.widget(wrap_tool).tooltip("A toggle: stays pressed");
             vb.spacer();
         });
+        constexpr auto always = ui::ScrollBarPolicy::Always;   // the bar covers no control
         vb.tabs(tabs, [&] {
-            vb.tab(tab_names[0], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(controls); }); });
+            vb.tab(tab_names[0], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(controls); }); });
             vb.tab(tab_names[1], [&](app::ViewBuilder& t) { t.block(catalog); });
-            vb.tab(tab_names[2], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(text); }); });
+            vb.tab(tab_names[2], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(text); }); });
             vb.tab(tab_names[3], [&](app::ViewBuilder& t) { t.block(code); });
             vb.tab(tab_names[4], [&](app::ViewBuilder& t) { t.block(document); });
             vb.tab(tab_names[5], [&](app::ViewBuilder& t) { t.block(data); });
             vb.tab(tab_names[6], [&](app::ViewBuilder& t) { t.block(plot); });
             vb.tab(tab_names[7], [&](app::ViewBuilder& t) { t.block(popups); });
             vb.tab(tab_names[8], [&](app::ViewBuilder& t) { t.block(docking); });
-            vb.tab(tab_names[9], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(build_your_own); }); });
+            vb.tab(tab_names[9], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(build_your_own); }); });
             vb.tab(tab_names[10], [&](app::ViewBuilder& t) { t.block(orbit); });
             vb.tab(tab_names[11], [&](app::ViewBuilder& t) { t.block(nodes); });
         });
