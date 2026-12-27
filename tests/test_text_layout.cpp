@@ -62,6 +62,16 @@ TEST_CASE("without wrapping a long line stays one line") {
     CHECK(layout_block(b, {}, style).lines.size() == 1);
 }
 
+TEST_CASE("an emoji that begins with a digit stays whole where the digit has a colour of its own") {
+    const std::string keycap = "1\xEF\xB8\x8F\xE2\x83\xA3";
+    Block b{.text = "a " + keycap + "\xC3\xA9 2", .spans = {{2, 3, Style::strong}, {9, 11, Style::strong}, {12, 13, Style::strong}}};
+    auto out = layout_block(b, {}, prose(500));
+    std::vector<std::string> pieces;
+    for (const auto& run : out.lines[0].runs) pieces.push_back(b.text.substr(run.begin, run.end - run.begin));
+    CHECK(pieces == std::vector<std::string>{"a ", keycap, "\xC3\xA9", " ", "2"});
+    CHECK(out.lines[0].runs[2].look.font.bold);
+}
+
 TEST_CASE("a bold span is its own run, in a bold face, placed after the run before it") {
     Block b{.text = "say hello now", .spans = {{4, 9, Style::strong}}};
     auto out = layout_block(b, {}, prose(500));

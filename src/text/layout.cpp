@@ -116,6 +116,12 @@ void cut_long_line(std::vector<std::size_t>& cuts, const std::string& text) {
         cuts.push_back(ui::next_grapheme(text, core::utf8::snap(text, at)));
 }
 
+// A character is never cut in two: a number has a colour in code, and the emoji 1\uFE0F\u20E3 begins with one.
+std::size_t whole_character(std::string_view text, std::size_t cut) {
+    if (cut == 0 || cut >= text.size() || (static_cast<unsigned char>(text[cut]) & 0x80U) == 0) return cut;
+    return std::max(cut, ui::next_grapheme(text, ui::prev_grapheme(text, cut)));
+}
+
 // Goes through a text's spans piece after piece, and gives those that cover the piece, in the order they were given.
 class Covering {
 public:
@@ -144,8 +150,8 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
     for (auto some : {std::span<const Span>(b.spans), computed})
         for (const auto& s : some) {
             spans.push_back(&s);
-            cuts.push_back(std::min(s.begin, n));
-            cuts.push_back(std::min(s.end, n));
+            cuts.push_back(whole_character(b.text, std::min(s.begin, n)));
+            cuts.push_back(whole_character(b.text, std::min(s.end, n)));
         }
     if (n > long_line && b.kind != BlockKind::table_row && !(st.wrap && st.width > 0.f)) cut_long_line(cuts, b.text);
     if (b.kind != BlockKind::table_row)
