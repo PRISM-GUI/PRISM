@@ -127,6 +127,8 @@ meson test -C builddir
   check the line survives an update, or the SDL tests lose their display-free driver.
   `subprojects/nanobind.wrap` carries `diff_files = nanobind-cstdio.patch` (upstream's missing
   `<cstdio>`, which libc++ needs); drop it once a nanobind release includes it.
+  `subprojects/ycpp.wrap` carries `diff_files = ycpp-when-used.patch` (an app that shares nothing does not compile it: two
+  minutes of processor time); drop it once ycpp's own `meson.build` says so.
   `subprojects/sdl3_image.wrap` uses our own build file (`subprojects/packagefiles/sdl3_image/`,
   `patch_directory`) instead of WrapDB's, whose port compiles every format as a stub: an update
   would bring theirs back, so keep ours. It also carries `diff_files = sdl3_image-gif.patch` (a GIF's first bytes were read from before

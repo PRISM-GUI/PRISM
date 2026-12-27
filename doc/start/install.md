@@ -193,8 +193,8 @@ executable('my_app', 'main.cpp', dependencies : [
 | `prism_net_dep` | [HTTP](../integrations/http-and-io.md) | cpp-httplib, OpenSSL when there is one |
 | `prism_io_dep` | [TCP and serial ports](../integrations/http-and-io.md) | Asio |
 
-What a library brings is fetched and compiled in any case, some of it for a minute of processor time. An option leaves it
-out altogether: `subproject('prism', default_options : ['crdt=disabled'])`.
+What a library brings is fetched in any case, and a few small C libraries are compiled (some fifteen seconds of processor time). An
+option leaves it out altogether: `subproject('prism', default_options : ['crdt=disabled'])`.
 
 `prism_core_dep` is the widgets without a window, for a test or for a board.
 

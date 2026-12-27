@@ -1,0 +1,10 @@
+--- a/meson.build
++++ b/meson.build
+@@ -156,6 +156,7 @@ ycpp_lib = library(
+   'ycpp',
+   ycpp_sources,
+   include_directories: ycpp_include,
++  build_by_default: not meson.is_subproject(),
+   dependencies: [dragonbox_dep, fast_float_dep] + simd_deps,
+   cpp_args: no_exceptions_args + [ycpp_depth_arg] + simd_args,
+ )
