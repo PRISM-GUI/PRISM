@@ -79,3 +79,10 @@ def test_a_link_is_replaced_and_what_it_names_is_left_alone(tmp_path):
 def test_a_size_that_is_none_is_refused(size):
     with pytest.raises(ValueError, match="width"):
         prism.run(prism.Model(), width=size)
+
+
+def test_the_picture_can_have_another_size_and_the_other_theme(tmp_path):
+    _run(tmp_path, PRISM_SCREENSHOT=str(tmp_path / "dark.png"), PRISM_SCREENSHOT_SIZE="700x500")
+    _run(tmp_path, PRISM_SCREENSHOT=str(tmp_path / "light.png"), PRISM_SCREENSHOT_SIZE="700x500", PRISM_SCREENSHOT_THEME="light")
+    dark, light = ((tmp_path / name).read_bytes() for name in ("dark.png", "light.png"))
+    assert _png_size(tmp_path / "light.png") == (700, 500) and dark != light

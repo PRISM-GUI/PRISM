@@ -83,7 +83,7 @@ void AppContext::follow_system_theme() {
 }
 
 void AppContext::main_window_resized(const WindowResize& r) {
-    if (!geometry_) return;
+    if (!geometry_ || picture_.size) return;
     geometry_->maximized.set(r.maximized);
     if (r.maximized) return;   // the size to come back to stays
     bool custom = window_->decoration_mode() == DecorationMode::Custom;
@@ -216,10 +216,17 @@ void AppContext::open_requested(const WidgetTree::WindowRequest& r) {
 }
 
 void AppContext::apply_theme(const Theme& t) {
-    asked_theme_ = t;
-    theme_ = compact_ ? compact_spacing(t) : t;
+    // An app with colours of its own keeps them in a picture of the kind they are.
+    asked_theme_ = picture_.dark && *picture_.dark != t.is_dark() ? (*picture_.dark ? dark_theme() : light_theme()) : t;
+    theme_ = compact_ ? compact_spacing(asked_theme_) : asked_theme_;
     registry_->for_each([&](WindowId, WindowRegistry::Entry& e) { e.tree->set_theme(theme_); });
     if (theme_change_) theme_change_(theme_);
+}
+
+bool AppContext::look_as_the_picture_asks() {
+    if (!picture_.dark || *picture_.dark == theme_.is_dark()) return false;
+    apply_theme(Theme{asked_theme_});
+    return true;
 }
 
 void AppContext::set_compact(bool on) {
@@ -460,6 +467,7 @@ void AppRun::logic_main(std::function<void(AppContext&)> setup) {
         publish_dirty();   // what setup changed or opened (a theme, a second window)
         schedule_tick();
     }
+    if (ctx.look_as_the_picture_asks()) publish_dirty();
     // A Shared or Channel written before its waker was bound, or before setup() let other threads
     // post, woke nobody. Delivered here and not by a queued turn, which a post made meanwhile
     // would join, ahead of the input sent before it.

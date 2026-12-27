@@ -3,6 +3,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/app/picture_look.hpp>
 #include <prism/app/run.hpp>
 #include <prism/app/settings.hpp>
 
@@ -13,6 +14,8 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+#include <utility>
+#include <vector>
 
 using namespace prism;
 namespace fs = std::filesystem;
@@ -130,6 +133,39 @@ TEST_CASE("PRISM_SCREENSHOT writes the picture of the still window, and the app 
     set_variable("PRISM_SCREENSHOT", "");
     CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(15));
     fs::remove_all(folder);
+}
+
+TEST_CASE("PRISM_SCREENSHOT_SIZE and _THEME say how the window looks in its picture, whatever the app chose") {
+    const fs::path file = fs::temp_directory_path() / "prism_test_look.png";
+    run_test::Tiny model;
+    std::vector<bool> dark;
+    auto drawn = [&](const std::string& size, const std::string& theme) {
+        fs::remove(file);
+        set_variable("PRISM_SCREENSHOT_SIZE", size);
+        set_variable("PRISM_SCREENSHOT_THEME", theme);
+        set_variable("PRISM_SCREENSHOT", file.string());
+        app::run(model, {.width = 320, .height = 200, .quit_after = std::chrono::seconds(20)}, [&](app::AppContext& ctx) {
+            ctx.on_theme_change([&](const ui::Theme& now) { dark.push_back(now.is_dark()); });
+            ctx.set_theme(ui::light_theme());
+        });
+        for (const char* name : {"PRISM_SCREENSHOT", "PRISM_SCREENSHOT_SIZE", "PRISM_SCREENSHOT_THEME"}) set_variable(name, "");
+        return png_size(read_file(file));
+    };
+    CHECK(drawn("500x400", "dark") == std::pair{500u, 400u});
+    CHECK(std::exchange(dark, {}) == std::vector{true});
+    CHECK(drawn("wide", "") == std::pair{320u, 200u});
+    CHECK(std::exchange(dark, {}) == std::vector{false});
+    fs::remove(file);
+}
+
+TEST_CASE("the look of a picture is read from words that all parse, and only for a picture") {
+    using app::picture_look;
+    CHECK(picture_look("a.png", "900x600", "light") == app::PictureLook{std::pair{900, 600}, false});
+    CHECK(picture_look("a.png", nullptr, "dark") == app::PictureLook{std::nullopt, true});
+    CHECK(picture_look(nullptr, "900x600", "light") == app::PictureLook{});
+    CHECK(picture_look("", "900x600", "light") == app::PictureLook{});
+    for (const char* size : {"", "900", "900x", "x600", "900x600x3", "-900x600", "9x9", "99999x600", "900 x 600"})
+        CHECK(picture_look("a.png", size, "blue") == app::PictureLook{});
 }
 
 TEST_CASE("PRISM_SCREENSHOT does not wait for an app that never is still") {

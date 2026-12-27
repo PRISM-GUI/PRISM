@@ -53,6 +53,7 @@ prism_lib_sources = [
   'app/dock_builder.cpp',
   'app/headless_clipboard.cpp',
   'app/model_app.cpp',
+  'app/picture_look.cpp',
   'app/node_board.cpp',
   'app/node_board_drag.cpp',
   'app/node_board_glide.cpp',

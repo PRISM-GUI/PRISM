@@ -135,6 +135,9 @@ PRISM_SCREENSHOT=window.png ./builddir/hello
 Nothing shows on the screen, and no screen is needed: it works on a build server too. The picture is taken once no new frame came
 for 0.3 s, or after 5 s in an app that never stops moving. It has the size the app asks for, and its title bar when PRISM draws it.
 
+`PRISM_SCREENSHOT_SIZE=900x600` asks for another size, and `PRISM_SCREENSHOT_THEME=light` or `dark` for the other theme: the way to
+see a narrow window, or a picture for each half of a documentation page, without a change in the app.
+
 `PRISM_QUIT_AFTER_MS=2000` runs the app as usual and closes it after two seconds, which is enough for a build server to see that
 it starts.
 

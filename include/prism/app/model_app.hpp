@@ -4,6 +4,7 @@
 #include <prism/app/backend.hpp>
 #include <prism/core/exec.hpp>
 #include <prism/input/input_event.hpp>
+#include <prism/app/picture_look.hpp>
 #include <prism/app/widget_tree.hpp>
 #include <prism/ui/window_chrome.hpp>
 #include <prism/app/window_registry.hpp>
@@ -169,6 +170,7 @@ public:
     void main_window_moved(const WindowMove& m);
     // From the event loop, on a SystemTheme event.
     void system_theme_changed(bool dark);
+    bool look_as_the_picture_asks();   // PRISM_SCREENSHOT_THEME; whether that changed the windows
     [[nodiscard]] const std::function<void(const FileDrop&)>& file_drop_handler() const { return file_drop_; }
 
     // A message box, for what the app cannot show in its own window. Ignored when the
@@ -321,6 +323,7 @@ private:
     bool compact_ = false;
     float zoom_ = 1.f;
     Theme theme_ = asked_theme_;   // the windows' current theme, for windows opened later
+    const PictureLook picture_ = asked_picture_look();
     void apply_theme(const Theme& t);
     AnimationClock* clock_;
     Window* window_;

@@ -4,6 +4,7 @@
 #include "sdl_platform.hpp"
 #include "sdl_webgpu.hpp"
 #include "window_picture.hpp"
+#include <prism/app/picture_look.hpp>
 #include <prism/backends/font_lookup.hpp>
 #include <prism/backends/system_fonts.hpp>
 #include <prism/core/utf8.hpp>
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <filesystem>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 // Set by src/meson.build; defaulted so this file still builds elsewhere (then only
@@ -120,6 +122,10 @@ bool SoftwareBackend::opens_windows() const { return platform_opens_windows(); }
 Window& SoftwareBackend::create_window(WindowConfig cfg) {
     // Pre-run only; after run() use request_window() (queued, thread-safe).
     assert(!ready_.load(std::memory_order_acquire) && "create_window after run(): use request_window()");
+    if (const auto size = app::asked_picture_look().size) {
+        std::tie(cfg.width, cfg.height) = *size;
+        cfg.maximized = false;
+    }
     std::lock_guard<std::mutex> lk(windows_mutex_);
     auto id = ++next_id_;
     auto window = std::make_unique<SdlWindow>(id, cfg);
