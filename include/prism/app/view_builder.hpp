@@ -664,12 +664,11 @@ public:
     // The same for sizes not kept in a field: shares at first, then `changed` hears the user's.
     void remember_split(std::vector<float> sizes, std::function<void(const std::vector<float>&)> changed);
 
-    // What `fn` places (at this level) is kept when rebuilt elsewhere, under `key` (Node::keep_key).
+    // What `fn` places, in a column, is kept when rebuilt elsewhere, under `key` (Node::keep_key). The column is what
+    // moves then: what a widget wired says where the widget is, and those in the column stay there.
     void keep_as(const std::string& key, std::invocable auto&& fn) {
-        auto& parent = current_parent();
-        auto first = parent.children.size();
-        fn();
-        for (auto i = first; i < parent.children.size(); ++i) parent.children[i].keep_key = key;
+        vstack(fn);
+        current_parent().children.back().keep_key = key;
     }
 
     // A part for each of `keys`, one above another in their order: build(vb, key) places it. As the list changes, a

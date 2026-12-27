@@ -201,7 +201,7 @@ void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&,
         *built = now();
         ViewBuilder vb{tree, target};
         for (const auto& key : *built)
-            vb.keep_as("each " + owner + " " + key, [&] { vb.vstack([&] { build(vb, key); }); });
+            vb.keep_as("each " + owner + " " + key, [&] { build(vb, key); });
     };
 }
 

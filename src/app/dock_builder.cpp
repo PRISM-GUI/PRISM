@@ -276,7 +276,7 @@ void place_group(ViewBuilder& vb, const Place& where, const DockNode& node) {
                 auto& p = panel(where.panels, name);
                 auto key = panel_key(where.state, name);
                 vb.tab(p.title, p.tooltip, [build = p.build, key](ViewBuilder& inner) {
-                    inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
+                    inner.keep_as(key, [&] { build(inner); });
                 });
             }
         }, {.source = [dock_id, names](std::size_t i, Point) {
@@ -348,7 +348,7 @@ void place_card_of(ViewBuilder& vb, const Place& where, const std::string& name)
     vb.card([&] {
         vb.tabs(bar, [&] {
             vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(where.state, name)](ViewBuilder& inner) {
-                inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
+                inner.keep_as(key, [&] { build(inner); });
             });
         }, {.source = [dock_id, name, inset](std::size_t, Point at) {
                 return std::any(CardDrag{dock_id, name, Point{at.x + DX{inset.left}, at.y + DY{inset.top}}});
@@ -443,7 +443,7 @@ void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const std::stri
         with_grip(vb, state, layout, entry, [&] { vb.card([&] {
             vb.tabs(bar, [&] {
                 vb.tab(p.title, p.tooltip, [build = p.build, key = panel_key(where.state, name)](ViewBuilder& inner) {
-                    inner.keep_as(key, [&] { inner.vstack([&] { build(inner); }); });
+                    inner.keep_as(key, [&] { build(inner); });
                 });
             }, {.closable = [closable = p.closable](std::size_t) { return closable; },
                 .close = [&panels = where.panels, &state, &layout, name](std::size_t) { close(panels, state, layout, name); },

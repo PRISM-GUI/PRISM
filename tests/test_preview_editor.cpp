@@ -119,6 +119,25 @@ TEST_CASE("the preview shows beside the editor; the corner button hides it and s
     CHECK(drawn_at(*snap, "Preview"));   // the button stays, to show it again
 }
 
+TEST_CASE("the editor kept as the preview comes and goes still says its pointer: what it wired is where it is now") {
+    Page page;
+    WidgetTree tree{page};
+    auto snap = frame(tree, 1);
+    const auto pointer_at = [&](Point p) {
+        route_event(tree, snap.get(), MouseMove{p});
+        return tree.desired_cursor();
+    };
+    for (int n = 3; n < 9; n += 2) {
+        const auto line = drawn_at(*snap, "line 0");
+        REQUIRE(line);
+        const Point text{line->origin.x + DX{100}, line->origin.y + DY{30}}, margin{line->origin.x + DX{4}, line->origin.y + DY{30}};
+        CHECK(pointer_at(text) == CursorShape::Text);
+        CHECK(pointer_at(margin) == CursorShape::Default);
+        page.shown.set(!page.shown.get());
+        snap = frame(tree, n);
+    }
+}
+
 TEST_CASE("scrolling the editor scrolls the preview to the block made from its top line") {
     Page page;
     WidgetTree tree{page};
