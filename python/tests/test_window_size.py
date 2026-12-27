@@ -145,3 +145,5 @@ def test_a_place_in_a_picture_tells_that_it_is_clicked():
     look.picture.observe_spot_click(clicked.append)
     prism._click_at(look, 200, 150)  # the middle of the window, and of the picture
     assert clicked == [0]
+    look.picture.show_spot(1)
+    look.picture.show_spot(None)

@@ -27,6 +27,7 @@ struct BoundImageView {
             spots.push_back({prism::core::Rect{prism::core::Point{X{x}, Y{y}}, prism::core::Size{Width{width}, Height{height}}}, tip});
         list_op_dispatch(owner, [v = view, spots = std::move(spots)] { v->set_spots(spots); });
     }
+    void show_spot(std::optional<std::size_t> spot) const { list_op_dispatch(owner, [v = view, spot] { v->show_spot(spot); }); }
     Connection observe_spot_click(nb::callable cb) const {
         auto c = view->spot_clicked.connect(WeakCallback(cb));
         c.keep_alive(owner);
@@ -64,6 +65,9 @@ inline void bind_image_view(nb::module_& m) {
              "Places in the picture that one can click, each (x, y, width, height, tip) in its pixels: outlined under the pointer, "
              "where the tip is said. Where two lie over each other the last one is meant. Another picture has none until it is "
              "given its own. Any thread.")
+        .def("show_spot", &BoundImageView::show_spot, nb::arg("index").none(),
+             "Outlines one of these places until another is given, or None, and brings it to the middle when the picture is larger "
+             "than the view. Any thread.")
         .def("observe_spot_click", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundImageView&>(self).observe_spot_click(cb), cb);
         }, nb::arg("callback"),

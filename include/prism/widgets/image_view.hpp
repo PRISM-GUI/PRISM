@@ -42,6 +42,8 @@ struct ImageView {
         std::string tip{};
     };
     void set_spots(std::vector<Spot> spots);
+    // Outlines this one until another is given, and brings it to the middle when the picture is larger than the view.
+    void show_spot(std::optional<std::size_t> spot);
     core::SenderHub<std::size_t> spot_clicked;   // its place in the list
     std::optional<std::size_t> spot_at(core::Point at, core::Rect bounds) const;
     std::string tooltip_at(core::Point at, core::Rect bounds) const;
@@ -50,7 +52,7 @@ struct ImageView {
     core::Rect placed(core::Rect bounds) const;
     float scale_in(core::Rect bounds) const;
 
-    auto watched_fields() { return std::tie(image, zoom, middle_, under_pointer_); }
+    auto watched_fields() { return std::tie(image, zoom, middle_, under_pointer_, shown_); }
     std::optional<render::MovingPicture::time_point> moves_at() const { return moving_ ? moving_->next() : std::nullopt; }
     void canvas(render::DrawList& dl, core::Rect bounds, const ui::WidgetNode& node);
     void handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& node, core::Rect bounds);
@@ -68,10 +70,11 @@ private:
     void move_to(Middle middle, float scale, core::Rect bounds);
 
     void point_at(std::optional<std::size_t> spot, ui::WidgetNode& node);
+    void outline(render::DrawList& dl, const Spot& spot, core::Point from, float scale, const ui::Theme& theme) const;
 
     core::Field<Middle> middle_{};
     std::vector<Spot> spots_{};
-    core::Field<std::optional<std::size_t>> under_pointer_{};
+    core::Field<std::optional<std::size_t>> under_pointer_{}, shown_{};
     std::shared_ptr<render::MovingPicture> moving_{};
     struct Drag {
         core::Point from{};

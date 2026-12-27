@@ -127,6 +127,22 @@ TEST_CASE("a place in the picture is clicked by a press that does not move, and 
     rig.view.canvas(without, room, rig.node);
     CHECK(with.size() > without.size());   // its outline
 
+    rig.view.show_spot(1);
+    render::DrawList shown;
+    rig.view.canvas(shown, room, rig.node);
+    CHECK(shown.size() > without.size());   // outlined without the pointer
+    CHECK(rig.view.zoom.get().fits);
+
+    rig.view.set_scale(4.f);
+    rig.view.show_spot(1);   // at 100, 40 and 80 x 40: its middle comes to the middle of the view
+    CHECK(rig.under(room.center()).first == doctest::Approx(140));
+    CHECK(rig.under(room.center()).second == doctest::Approx(60));
+    rig.view.show_spot(7);   // none has this number
+    CHECK(rig.under(room.center()).first == doctest::Approx(140));
+    render::DrawList none;
+    rig.view.canvas(none, room, rig.node);
+    CHECK(none.size() == without.size());
+
     rig.view.show(picture(400, 200));
     CHECK(rig.view.tooltip_at(inside, room).empty());   // the places were those of the picture before
 }

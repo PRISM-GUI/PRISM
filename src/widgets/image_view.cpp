@@ -54,6 +54,14 @@ void ImageView::show(ImagePtr picture, std::shared_ptr<render::MovingPicture> mo
 void ImageView::set_spots(std::vector<Spot> spots) {
     spots_ = std::move(spots);
     under_pointer_.set(std::nullopt);
+    shown_.set(std::nullopt);
+}
+
+void ImageView::show_spot(std::optional<std::size_t> spot) {
+    shown_.set(spot && *spot < spots_.size() ? spot : std::nullopt);
+    if (!shown_.get() || !image.get()) return;
+    const Point middle = spots_[*shown_.get()].area.center();
+    middle_.set({middle.x.raw() / size().w.raw(), middle.y.raw() / size().h.raw()});
 }
 
 std::optional<std::size_t> ImageView::spot_at(Point at, Rect bounds) const {
@@ -102,13 +110,14 @@ void ImageView::canvas(render::DrawList& dl, Rect bounds, const ui::WidgetNode& 
     const Rect drawn = placed(Rect{Point{}, bounds.extent});
     dl.clip_push(bounds.origin, bounds.extent);
     dl.image(moving_ ? moving_->at(std::chrono::steady_clock::now()) : image.get(), drawn);
-    if (const auto spot = under_pointer_.get(); spot && *spot < spots_.size()) {
-        const float scale = scale_in(bounds);
-        const Rect area = spots_[*spot].area;
-        const Offset in{DX{area.origin.x.raw() * scale}, DY{area.origin.y.raw() * scale}};
-        dl.rect_outline(Rect{drawn.origin + in, area.extent * scale}, node.theme->accent, 2.f);
-    }
+    for (const auto spot : {shown_.get(), under_pointer_.get()})
+        if (spot && *spot < spots_.size()) outline(dl, spots_[*spot], drawn.origin, scale_in(bounds), *node.theme);
     dl.clip_pop();
+}
+
+void ImageView::outline(render::DrawList& dl, const Spot& spot, Point from, float scale, const ui::Theme& theme) const {
+    const Offset in{DX{spot.area.origin.x.raw() * scale}, DY{spot.area.origin.y.raw() * scale}};
+    dl.rect_outline(Rect{from + in, spot.area.extent * scale}, theme.accent, 2.f);
 }
 
 void ImageView::handle_canvas_input(const InputEvent& ev, ui::WidgetNode& node, Rect bounds) {
