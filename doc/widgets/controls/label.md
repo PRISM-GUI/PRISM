@@ -54,7 +54,8 @@ plain struct shown by the inspector or by reflection keeps a member as text with
 A label takes no focus and no input. It redraws when its field changes.
 
 In a row too narrow for all it holds, a label that does not wrap gives way: its text ends in "…", what
-follows it stays in sight, and the whole text is its tooltip.
+follows it stays in sight, and the whole text is its tooltip. The longest texts of the row are cut first: a short one
+beside a long one stays whole. Buttons and drop-down lists give way in the same way.
 
 ## See also
 

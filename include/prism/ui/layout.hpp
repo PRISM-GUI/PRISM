@@ -293,34 +293,48 @@ inline void add_frame_insets(LayoutNode& node, LayoutAxis parent_axis) {
 // The narrowest that what gives way is made for its neighbours.
 inline constexpr float min_given_width = 64.f;
 
-inline float can_lose(const LayoutNode& child, GivesWay how) {
-    return child.gives_way == how && !child.hint.expand ? std::max(0.f, child.hint.preferred - min_given_width) : 0.f;
+inline float can_lose(const LayoutNode& child, GivesWay how, float down_to = min_given_width) {
+    return child.gives_way == how && !child.hint.expand ? std::max(0.f, child.hint.preferred - down_to) : 0.f;
 }
 
 // What does not fit in a row is taken from what gives way in it, so that its last button stays in
-// sight: first from the texts that wrap, which lose nothing, then from what is cut. Of can_lose(),
-// the part each of them loses, 0 to 1.
-struct PartsLost {
-    float wraps = 0.f, cut = 0.f;
+// sight: first from the texts that wrap, which lose nothing, then from what is cut. The widest give
+// first: a short text beside a long one stays whole.
+struct WidestGiven {
+    float wraps = std::numeric_limits<float>::max(), cut = std::numeric_limits<float>::max();
 
     [[nodiscard]] float length(const LayoutNode& child) const {
-        return child.hint.preferred - wraps * can_lose(child, GivesWay::Wraps) - cut * can_lose(child, GivesWay::Cut);
+        return child.hint.preferred - can_lose(child, GivesWay::Wraps, wraps) - can_lose(child, GivesWay::Cut, cut);
     }
 };
 
-inline PartsLost parts_lost(const LayoutNode& row, Width available) {
+// The width past which each child that gives way `how` is cut, for all to lose `missing`.
+inline float widest_given(const LayoutNode& row, GivesWay how, float missing) {
+    float widest = min_given_width;
+    for (std::size_t i = 0; i < row.children.size(); ++i) {   // one more is short enough at each turn, or none
+        float spare = 0.f;
+        int longer = 0;
+        for (const auto& child : row.children) {
+            const float lost = can_lose(child, how, widest);
+            spare += lost;
+            longer += lost > 0.f;
+        }
+        if (longer == 0 || spare <= missing) break;
+        widest += (spare - missing) / static_cast<float>(longer);
+    }
+    return widest;
+}
+
+inline WidestGiven widest_given(const LayoutNode& row, Width available) {
     float missing = stack_gaps(row) - available.raw();
     for (const auto& child : row.children)
         if (!child.hint.expand) missing += child.hint.preferred;
-    const auto take = [&](GivesWay how) {
-        float spare = 0.f;
-        for (const auto& child : row.children) spare += can_lose(child, how);
-        const float part = missing > 0.f && spare > 0.f ? std::min(1.f, missing / spare) : 0.f;
-        missing -= part * spare;
-        return part;
-    };
-    const float wraps = take(GivesWay::Wraps);
-    return {wraps, take(GivesWay::Cut)};
+    WidestGiven given;
+    if (missing <= 0.f) return given;
+    given.wraps = widest_given(row, GivesWay::Wraps, missing);
+    for (const auto& child : row.children) missing -= can_lose(child, GivesWay::Wraps, given.wraps);
+    if (missing > 0.01f) given.cut = widest_given(row, GivesWay::Cut, missing);
+    return given;
 }
 
 // The frame's drawing, and the area left inside it for the children.
@@ -568,7 +582,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     if (node.children.empty()) return;
 
     bool horizontal = (node.kind == LayoutNode::Kind::Row);
-    const auto lost = horizontal ? layout_detail::parts_lost(node, available.extent.w) : layout_detail::PartsLost{};
+    const auto given = horizontal ? layout_detail::widest_given(node, available.extent.w) : layout_detail::WidestGiven{};
 
     // Count expanders and sum preferred sizes
     float total_preferred = 0;
@@ -577,7 +591,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
         if (child.hint.expand)
             ++expand_count;
         else
-            total_preferred += lost.length(child);
+            total_preferred += given.length(child);
     }
 
     // The gaps come out of the room before the expanders share what is left, and out of a
@@ -589,7 +603,7 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
     float offset = 0;
     layout_detail::StackSpacing room{node.spacing};
     for (auto& child : node.children) {
-        float main_size = child.hint.expand ? expand_share : lost.length(child);
+        float main_size = child.hint.expand ? expand_share : given.length(child);
         offset += room.before(child);
         Rect child_rect;
         if (horizontal) {

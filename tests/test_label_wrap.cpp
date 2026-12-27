@@ -271,3 +271,29 @@ TEST_CASE("a popup makes room for the page of its tabs, each as tall as it is") 
     auto low = tree.build_snapshot(800, 200, 2);   // too low a window: it scrolls, nothing is squeezed
     CHECK(placed(*low, m.two_id).extent.h.raw() == doctest::Approx(two.extent.h.raw()));
 }
+
+TEST_CASE("in a row too narrow, the long texts are cut and the short ones stay whole") {
+    struct Bar {
+        Field<Label<>> said{{.value = "Build: done: 2 warnings, longest catch_commandline.cpp 14 s, catch_clara.cpp 11 s"}};
+        Field<Button> line{{"Someone, 7 years ago: Split containers in traits and algorithms and implemented some more"}};
+        Field<Label<>> found{{.value = "2 warnings, 3 errors"}};
+        Field<Button> place{{"Ln 1, Col 1, 4 selected"}};
+        void view(WidgetTree::ViewBuilder& vb) { vb.hstack(said, line, found, place); }
+    } m;
+    WidgetTree tree{m};
+    const auto ids = tree.leaf_ids();
+    const auto width = [&](const SceneSnapshot& s, int i) { return rect_of(s, ids[i]).extent.w.raw(); };
+    auto wide = tree.build_snapshot(2400, 100, 1);
+    auto narrow = tree.build_snapshot(900, 100, 2);
+    CHECK(rect_of(*narrow, ids[3]).origin.x.raw() + width(*narrow, 3) == doctest::Approx(900.f));
+    CHECK(width(*narrow, 2) == width(*wide, 2));
+    CHECK(width(*narrow, 3) == width(*wide, 3));
+    CHECK(width(*narrow, 0) == doctest::Approx(width(*narrow, 1)));
+
+    // Once the long ones are as short as they are, all are cut alike, down to the least there is for one.
+    auto less = tree.build_snapshot(400, 100, 3);
+    CHECK(width(*less, 2) == doctest::Approx(width(*less, 0)));
+    CHECK(width(*less, 2) < width(*wide, 2));
+    auto least = tree.build_snapshot(100, 100, 4);
+    for (int i = 0; i < 4; ++i) CHECK(width(*least, i) == doctest::Approx(64.f));
+}
