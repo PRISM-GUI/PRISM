@@ -116,6 +116,11 @@ bool skipped(const Setup& setup, const std::filesystem::path& folder) {
     return setup.options.skip && setup.options.skip(folder);
 }
 
+bool real_folder(const std::filesystem::path& path) {
+    std::error_code error;
+    return std::filesystem::is_directory(std::filesystem::symlink_status(path, error));
+}
+
 } // namespace file_watcher_detail
 
 std::expected<FileWatcher, std::error_code>

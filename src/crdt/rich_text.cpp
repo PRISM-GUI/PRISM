@@ -14,6 +14,12 @@
 
 namespace prism::crdt::rich_detail {
 
+const ycpp::Any* find_entry(const ycpp::AnyMap& map, std::string_view key) {
+    for (const auto& [name, value] : map.entries)
+        if (std::string_view(name) == key) return &value;
+    return nullptr;
+}
+
 namespace {
 
 using prism::text::Block;
@@ -48,19 +54,13 @@ std::string bullet_mark(int depth) {
 constexpr std::string_view checked_mark = "\xE2\x96\xA0";     // ■
 constexpr std::string_view unchecked_mark = "\xE2\x96\xA1";   // □
 
-const Any* value_of(const AnyMap& map, std::string_view key) {
-    for (const auto& [name, value] : map.entries)
-        if (std::string_view(name) == key) return &value;
-    return nullptr;
-}
-
 bool flagged(const AnyMap& map, std::string_view key) {
-    const Any* value = value_of(map, key);
+    const Any* value = find_entry(map, key);
     return value != nullptr && value->kind() == AnyKind::boolean && value->as_bool();
 }
 
 std::optional<std::int64_t> whole_number(const AnyMap& map, std::string_view key) {
-    const Any* value = value_of(map, key);
+    const Any* value = find_entry(map, key);
     if (value == nullptr) return std::nullopt;
     if (value->kind() == AnyKind::integer) return value->as_integer();
     if (value->kind() == AnyKind::real) return static_cast<std::int64_t>(value->as_real());
@@ -101,7 +101,7 @@ void read_inline(const AnyMap& attributes, std::size_t begin, std::size_t end, s
 
 // What one run's attributes say of one inline style: a link's target, a flag, or nothing.
 std::optional<std::string> inline_value(const AnyMap& attributes, const Inline& style) {
-    const Any* value = value_of(attributes, style.key);
+    const Any* value = find_entry(attributes, style.key);
     if (value == nullptr) return std::nullopt;
     if (style.style == Style::link) {
         if (value->kind() != AnyKind::string) return std::nullopt;
@@ -118,7 +118,7 @@ void read_kind(const AnyMap& attributes, Block& block) {
         block.kind = BlockKind::rule;
         return;
     }
-    if (const Any* code = value_of(attributes, "code-block")) {
+    if (const Any* code = find_entry(attributes, "code-block")) {
         if (code->kind() == AnyKind::string) {
             block.kind = BlockKind::code;
             block.info = std::string(code->as_string());
@@ -129,7 +129,7 @@ void read_kind(const AnyMap& attributes, Block& block) {
             return;
         }
     }
-    if (const Any* row = value_of(attributes, "table-row"); row != nullptr && row->kind() == AnyKind::string) {
+    if (const Any* row = find_entry(attributes, "table-row"); row != nullptr && row->kind() == AnyKind::string) {
         const std::string_view where = row->as_string();
         if (where == "header") {
             block.kind = BlockKind::table_row;
@@ -151,7 +151,7 @@ void read_kind(const AnyMap& attributes, Block& block) {
         block.kind = BlockKind::quote;
         return;
     }
-    const Any* list = value_of(attributes, "list");
+    const Any* list = find_entry(attributes, "list");
     if (list == nullptr || list->kind() != AnyKind::string) return;
     const std::string_view kind = list->as_string();
     if (kind != "bullet" && kind != "ordered" && kind != "checked" && kind != "unchecked") return;

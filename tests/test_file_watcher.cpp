@@ -252,6 +252,29 @@ TEST_CASE("a poll racing a folder moved out and back never sees half a tree") {
     CHECK(std::ranges::all_of(got.all, expected));
 }
 
+// A poll that cannot read a folder holds a walk that did not reach what is inside it: those paths
+// still exist, so nothing is reported for them.
+TEST_CASE("a folder a poll cannot read does not lose what it holds") {
+    Tree tree;
+    auto file = tree.write("d/f.txt");
+    Collected got;
+    auto watcher = FileWatcher::watch(tree.root, options_for(20ms), got.sink());
+    REQUIRE(watcher);
+    settle();
+    const auto folder = tree.root / "d";
+    fs::permissions(folder, fs::perms::owner_read, fs::perm_options::replace);   // listed, not searched
+    std::error_code stat_error;
+    const bool searched = fs::exists(file, stat_error) && !stat_error;   // root reads it anyway
+    settle();
+    fs::permissions(folder, fs::perms::owner_all, fs::perm_options::replace);
+    settle();
+    INFO(got.log());
+    if (!searched) CHECK(got.about(file).empty());
+    got.clear();
+    auto later = tree.write("d/later.txt");
+    CHECK(got.wait_for(later, FileChangeKind::created));
+}
+
 TEST_CASE("a skipped folder is never reported, the root is never asked about") {
     for (auto poll : backends()) {
         CAPTURE(poll.has_value());

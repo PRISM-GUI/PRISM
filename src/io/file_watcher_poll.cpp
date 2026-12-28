@@ -153,7 +153,7 @@ public:
     }
     std::size_t watched_folders() const override { return 1; }
     void wake() override {
-        std::lock_guard lock(mutex_);
+        std::lock_guard lock(scan_mutex_);
         cv_.notify_all();
     }
 
@@ -161,7 +161,7 @@ public:
         auto next_scan = std::chrono::steady_clock::now() + interval_;
         while (!stopping) {
             {
-                std::unique_lock lock(mutex_);
+                std::unique_lock lock(scan_mutex_);
                 const auto due = wait_time();
                 const auto until = due ? std::min(next_scan, std::chrono::steady_clock::now() + *due) : next_scan;
                 cv_.wait_until(lock, until, [&] { return stopping.load() || has_test_task(); });
@@ -179,6 +179,7 @@ public:
 private:
     void scan() {
         Snapshot now = steady_walk(setup);
+        if (now.torn) return;
         std::set<fs::path> newly_skipped;
         for (auto& folder : now.skipped)
             if (!last_.skipped.contains(folder) && last_.entries.contains(folder)) newly_skipped.insert(folder);
@@ -203,7 +204,7 @@ private:
 
     std::chrono::milliseconds interval_;
     Snapshot last_;
-    std::mutex mutex_;
+    std::mutex scan_mutex_;
     std::condition_variable cv_;
 };
 

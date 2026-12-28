@@ -6,11 +6,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-bool real_folder(const fs::path& path) {
-    std::error_code error;
-    return fs::is_directory(fs::symlink_status(path, error));   // a symlinked folder is not followed
-}
-
 bool present(const fs::path& path) {
     std::error_code error;
     return fs::exists(fs::symlink_status(path, error));

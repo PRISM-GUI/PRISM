@@ -5,6 +5,7 @@
 #include <prism/crdt/doc.hpp>
 #include <prism/text/document.hpp>
 
+#include "rich_text.hpp"
 #include "utf16.hpp"
 
 #include <ycpp/any.hpp>
@@ -24,9 +25,7 @@ namespace {
 
 const ycpp::Any* member(const ycpp::Any& object, std::string_view name) {
     if (object.kind() != ycpp::AnyKind::map) return nullptr;
-    for (const auto& [key, value] : object.as_map().entries)
-        if (std::string_view(key) == name) return &value;
-    return nullptr;
+    return rich_detail::find_entry(object.as_map(), name);
 }
 
 std::optional<std::string_view> text_member(const ycpp::Any& object, std::string_view name) {
@@ -76,10 +75,10 @@ std::string hex_color(core::Color color) {
     return text;
 }
 
-std::string user_state(const User& user) {
+std::string state_json(const User& user, std::string_view cursor) {
     const std::string color = hex_color(user.color);
     return "{\"user\":{\"name\":" + ycpp::to_json_string(user.name) + ",\"color\":\"" + color +
-           "\",\"colorLight\":\"" + color + "33\"}";
+           "\",\"colorLight\":\"" + color + "33\"},\"cursor\":" + std::string(cursor) + "}";
 }
 
 } // namespace
@@ -127,10 +126,9 @@ void Presence::tick(std::uint64_t now_ms) {
 }
 
 void Presence::publish() {
-    std::string state = user_state(impl_->user);
     if (impl_->document.text().empty()) {
         // An empty document has no character to stick a position to: the peer shows no caret.
-        impl_->doc.set_awareness_state(state + ",\"cursor\":null}");
+        impl_->doc.set_awareness_state(state_json(impl_->user, "null"));
         return;
     }
     const text::Range selection = mine.get();
@@ -139,8 +137,8 @@ void Presence::publish() {
     const std::optional<std::string> head =
         impl_->doc.sticky_position(impl_->key, impl_->document.offset_of(selection.end));
     if (!anchor || !head) return;
-    impl_->doc.set_awareness_state(state + ",\"cursor\":{\"anchor\":" + *anchor +
-                                   ",\"head\":" + *head + "}}");
+    impl_->doc.set_awareness_state(
+        state_json(impl_->user, "{\"anchor\":" + *anchor + ",\"head\":" + *head + "}"));
 }
 
 void Presence::rebuild() {

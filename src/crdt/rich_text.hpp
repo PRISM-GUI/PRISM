@@ -33,6 +33,10 @@ std::string_view run_text(const ycpp::TextRun& run);
 // compared, and whatever else they hold ignored.
 bool same_inline(const ycpp::AnyMap& a, const ycpp::AnyMap& b);
 
+// The value a map holds under `key`, or null. An attribute map holds a handful of keys, so a search
+// is the lookup, and this is the one copy of it.
+const ycpp::Any* find_entry(const ycpp::AnyMap& map, std::string_view key);
+
 // The five styles a run of shared text can carry, a link's target included: what a formatting change
 // compares and applies.
 std::span<const prism::text::Style> inline_styles();

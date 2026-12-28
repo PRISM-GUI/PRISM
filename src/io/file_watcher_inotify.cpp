@@ -21,11 +21,6 @@ namespace fs = std::filesystem;
 constexpr std::uint32_t mask = IN_CREATE | IN_DELETE | IN_MODIFY | IN_CLOSE_WRITE | IN_MOVED_FROM |
                                IN_MOVED_TO | IN_ONLYDIR | IN_DONT_FOLLOW;
 
-bool real_folder(const fs::path& path) {
-    std::error_code error;
-    return fs::is_directory(fs::symlink_status(path, error));   // a symlinked folder is not followed
-}
-
 class Inotify final : public Backend {
 public:
     Inotify(Setup setup, int fd, int wake_fd) : Backend(std::move(setup)), fd_(fd), wake_fd_(wake_fd) {

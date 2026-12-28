@@ -139,9 +139,7 @@ void collect_list_entry(void* context, std::string_view key, const ycpp::Any& va
     auto* entries = static_cast<std::vector<ListEntry>*>(context);
     if (value.kind() != ycpp::AnyKind::map) return;
     const ycpp::AnyMap& item = value.as_map();
-    const ycpp::Any* order = nullptr;
-    for (const auto& [name, field] : item.entries)
-        if (std::string_view(name) == "o") order = &field;
+    const ycpp::Any* order = rich_detail::find_entry(item, "o");
     if (order == nullptr || order->kind() != ycpp::AnyKind::string) return;
     // Placing a row next to this one walks its key a digit at a time (fractional_index.hpp): an
     // absurd key a peer wrote by hand would exhaust the stack. Keys this code writes grow by about a
@@ -232,14 +230,8 @@ Difference difference(std::string_view before, std::string_view after) {
 
 // One entry of a text's delta, as YText.toDelta writes them: {"insert": text},
 // {"delete": units} or {"retain": units}, the number in UTF-16 units.
-const ycpp::Any* delta_value(const ycpp::AnyMap& op, std::string_view key) {
-    for (const auto& [name, value] : op.entries)
-        if (std::string_view(name) == key) return &value;
-    return nullptr;
-}
-
 std::optional<std::string_view> delta_text(const ycpp::AnyMap& op, std::string_view key) {
-    const ycpp::Any* value = delta_value(op, key);
+    const ycpp::Any* value = rich_detail::find_entry(op, key);
     if (value == nullptr || value->kind() != ycpp::AnyKind::string) return std::nullopt;
     return value->as_string();
 }
@@ -251,12 +243,12 @@ constexpr std::string_view object_replacement = "\xEF\xBF\xBC";
 
 std::optional<std::string_view> inserted_text(const ycpp::AnyMap& op) {
     if (const std::optional<std::string_view> text = delta_text(op, "insert")) return text;
-    if (delta_value(op, "insert") != nullptr) return object_replacement;
+    if (rich_detail::find_entry(op, "insert") != nullptr) return object_replacement;
     return std::nullopt;
 }
 
 std::size_t delta_count(const ycpp::AnyMap& op, std::string_view key) {
-    const ycpp::Any* value = delta_value(op, key);
+    const ycpp::Any* value = rich_detail::find_entry(op, key);
     if (value == nullptr) return 0;
     if (value->kind() == ycpp::AnyKind::integer)
         return static_cast<std::size_t>(std::max<std::int64_t>(0, value->as_integer()));
@@ -633,17 +625,15 @@ struct Doc::Impl {
     // nothing sends nothing.
     void list_updated(ListBinding& b, std::size_t index, list_detail::Fields fields) {
         if (b.applying || b.hooks.alive.expired() || index >= b.ids.size()) return;
-        bool wrote = false;
         {
             ycpp::Doc::TransactionGuard one_update = doc.transact();
             ycpp::MapRef item = b.map.map(b.ids[index]);
             for (const auto& [name, value] : fields) {
                 const std::optional<Value> stored = current_value(item, name);
                 if (stored && value_detail::same_value(*stored, value)) continue;
-                wrote = write_value(item, name, value) || wrote;
+                static_cast<void>(write_value(item, name, value));
             }
         }
-        if (!wrote) return;
     }
 
     // A local move: the mirror rotates as core::List::move rotated the items, and only the one row

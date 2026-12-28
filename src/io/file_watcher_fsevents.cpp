@@ -50,7 +50,7 @@ public:
 
     std::size_t watched_folders() const override { return 1; }
     void wake() override {
-        std::lock_guard lock(mutex_);
+        std::lock_guard lock(queue_mutex_);
         cv_.notify_all();
     }
 
@@ -58,7 +58,7 @@ public:
         while (!stopping) {
             std::deque<std::pair<fs::path, unsigned>> events;
             {
-                std::unique_lock lock(mutex_);
+                std::unique_lock lock(queue_mutex_);
                 const auto woken = [&] { return stopping.load() || !raw_.empty() || has_test_task(); };
                 if (const auto due = wait_time()) cv_.wait_for(lock, *due + std::chrono::milliseconds{1}, woken);
                 else cv_.wait(lock, woken);
@@ -75,7 +75,7 @@ private:
     static void queue_event(void* context, const char* path, unsigned flags) {
         auto* self = static_cast<FsEvents*>(context);
         auto given = self->as_given(fs::path(path));
-        std::lock_guard lock(self->mutex_);
+        std::lock_guard lock(self->queue_mutex_);
         self->raw_.emplace_back(std::move(given), flags);
         self->cv_.notify_all();
     }
@@ -104,7 +104,7 @@ private:
     const timespec started_ = clock_now();   // before the first scan
     prism_fsevents* stream_ = nullptr;
     TreeState tree_{*this};
-    std::mutex mutex_;
+    std::mutex queue_mutex_;
     std::condition_variable cv_;
     std::deque<std::pair<fs::path, unsigned>> raw_;   // from the stream's queue, not handled yet
 };

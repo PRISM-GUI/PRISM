@@ -29,18 +29,12 @@ using prism::text::Range;
 using prism::text::Span;
 using prism::text::Style;
 
-const ycpp::Any* attribute_of(const ycpp::AnyMap& map, std::string_view name) {
-    for (const auto& [key, value] : map.entries)
-        if (std::string_view(key) == name) return &value;
-    return nullptr;
-}
-
 // What the ychange mark on a run says of its characters: added since the original's snapshot, removed
 // since it, or there in both (where their formatting may still differ).
 review_detail::Mark mark_of(const ycpp::AnyMap& attributes) {
-    const ycpp::Any* change = attribute_of(attributes, "ychange");
+    const ycpp::Any* change = rich_detail::find_entry(attributes, "ychange");
     if (change == nullptr || change->kind() != ycpp::AnyKind::map) return review_detail::Mark::none;
-    const ycpp::Any* type = attribute_of(change->as_map(), "type");
+    const ycpp::Any* type = rich_detail::find_entry(change->as_map(), "type");
     if (type == nullptr || type->kind() != ycpp::AnyKind::string) return review_detail::Mark::none;
     if (type->as_string() == "added") return review_detail::Mark::added;
     if (type->as_string() == "removed") return review_detail::Mark::removed;
@@ -222,8 +216,8 @@ std::ptrdiff_t apply_change(Document& target, const Document& review, const Revi
         case Review::Kind::inserted: {
             const std::string text = review.text(change.range);
             const Position at = target.position_at(from);
-            const Position end = target.insert(at, text);
-            format_inserted(target, review, change.range, {at, end});
+            const Position last = target.insert(at, text);
+            format_inserted(target, review, change.range, {at, last});
             return static_cast<std::ptrdiff_t>(text.size());
         }
         case Review::Kind::deleted:

@@ -74,6 +74,8 @@ private:
 // Whether a folder is watched: not the root's business, depth and skip for the others.
 bool skipped(const Setup& setup, const std::filesystem::path& folder);
 int depth_of(const Setup& setup, const std::filesystem::path& folder);   // root: 0
+// A folder that is one, not a link to one: a symlinked folder is not followed.
+bool real_folder(const std::filesystem::path& path);
 
 // Built and started; null with `error` set when the system refused.
 std::shared_ptr<Backend> make_native(const Setup& setup, std::error_code& error);
