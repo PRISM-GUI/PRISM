@@ -92,8 +92,6 @@ enum class PostResult { Posted, NoApp, Closed };
 // What a turn of the posts' queue needs, kept alive until it ran.
 struct PostQueue {
     std::shared_ptr<mpsc_queue<std::function<void()>>> queue;
-    std::shared_ptr<prism::core::PendingFlag> scheduled;
-    std::shared_ptr<std::atomic<bool>> closed;
     std::shared_ptr<std::function<void()>> publish;   // may be null
     AppContext::scheduler_type sched;
 };
@@ -116,27 +114,16 @@ inline void run_queued(const PostQueue& p) {
     if (p.publish && *p.publish) run_reported(*p.publish);
 }
 
-inline void schedule_turn(PostQueue p);
-
-// One turn, as AppContext::drain_queue(): what came meanwhile waits behind the rest of the logic thread's work. Threads
-// that ask faster than it answers would keep a loop here going for ever, and neither input nor the end would come.
-// Once the app is closed no more can come: the last ones run at once, since the loop may end.
-inline void run_turn(const PostQueue& p) {
-    do {
-        run_queued(p);
-        p.scheduled->lower();
-        if (p.queue->empty() || !p.scheduled->raise()) return;
-    } while (p.closed->load(std::memory_order_acquire));
-    schedule_turn(p);
-}
-
-// Once the interpreter is finalized, nothing queued may run: it may hold Python callbacks.
+// One turn per post, in the loop's own order: a function runs before the input its thread asked for after it. The
+// first turn runs all that waits, and the others find nothing. A loop here instead would never end when threads ask
+// faster than it answers, and neither input nor the end would come. Once the interpreter is finalized, nothing
+// queued may run: it may hold Python callbacks.
 inline void schedule_turn(PostQueue p) {
     auto sched = p.sched;
     exec::start_detached(stdexec::schedule(sched) | stdexec::then([p = std::move(p)] {
-        if (!Py_IsInitialized()) return;
+        if (p.queue->empty() || !Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        run_turn(p);
+        run_queued(p);
     }));
 }
 
@@ -180,11 +167,19 @@ inline PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
         g_app_closed.store(true, std::memory_order_release);
         return PostResult::Closed;
     }
-    auto sched_flag = h.scheduled.lock();
-    if (!sched_flag) return PostResult::Closed;
-    q->push(std::move(fn));
-    if (sched_flag->raise()) schedule_turn({q, sched_flag, closed_flag, h.drain_publish.lock(), h.sched});
-    return PostResult::Posted;
+    // Built, and dropped, outside the gate: what a queue holds when it goes is dropped with it,
+    // and a Python object's destructor takes the GIL, which nothing may wait for under the gate.
+    PostQueue turn{q, h.drain_publish.lock(), h.sched};
+    // The push and its turn are one step with close_waker(): a close in flight
+    // waits for them, and a finished one refuses them instead of leaving `fn` on a queue whose
+    // loop is gone. Two references only: what the gate is handed stays out of the heap.
+    const bool open = h.if_open([&] {
+        turn.queue->push(std::move(fn));
+        schedule_turn(std::move(turn));
+    });
+    if (open) return PostResult::Posted;
+    g_app_closed.store(true, std::memory_order_release);
+    return PostResult::Closed;
 }
 
 inline PostResult try_post_any_thread(std::function<void()> fn) {

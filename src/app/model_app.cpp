@@ -279,8 +279,8 @@ void AppRun::run(std::function<void(AppContext&)> setup) {
 
     // Finish only after the pump returned: it keeps dispatching already-queued OS events
     // after quit(), and each one schedules onto this loop (see app.hpp). Close the gate
-    // first: after this, no cross-thread post() or wake can reach the finishing run_loop.
-    // (Python's PostHandle path does not go through the gate -- see prism_ext.cpp.)
+    // first: after this, no cross-thread post() or wake can reach the finishing run_loop --
+    // Python's PostHandle path included, which posts through the same gate.
     ctx_holder_->close_waker();   // a deadline firing from here on posts nothing
     loop_.finish();
     logic_thread_.join();

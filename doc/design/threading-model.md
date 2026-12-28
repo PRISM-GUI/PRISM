@@ -46,13 +46,19 @@ task on the logic thread, whose drain runs `drain_shared()` and publishes — so
 for worker data and otherwise sleeps. Anything else goes through `ctx.receive(x, callback)`: it
 observes `x` and binds a waker that posts a drain of `x` alone, so no model lists it in a `drain()`.
 All cross-thread enqueues go through one gate that `model_app` closes before `run_loop::finish()`,
-so a waker or `post()` that outlives the app is a no-op. Python's `PostHandle` path is the one
-exception: it does not go through the gate (`python/src/prism_ext.cpp`).
+so a waker or `post()` that outlives the app is a no-op. Python's `PostHandle` path posts through
+that gate too (`AppContext::PostHandle::if_open`), so a post racing the app's end either reached the
+loop before it finished or was refused, never scheduled on it after.
 
 One turn of the logic thread runs the posts that were queued when it began, publishes, and queues
 the next turn behind whatever else waits (the animation clock's tick, input). It never loops on the
 spot: a producer faster than the logic thread would keep the queue full forever, and nothing else
 would run again (`tests/test_mutation_queue.cpp`, the starvation case).
+
+A post from Python queues a turn of its own instead, and a turn that finds nothing left does nothing. So
+a call keeps its place among the input its thread asks for next: `document.set_caret(...)` then
+`prism.paste()` pastes at the new caret, even when the app was busy
+(`python/tests/test_line_edits.py`).
 
 ## Startup Handshake
 

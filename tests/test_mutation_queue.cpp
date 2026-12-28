@@ -10,6 +10,7 @@
 
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -566,6 +567,32 @@ TEST_CASE("waker outliving the app is a harmless no-op") {
     });
     model.reading.set(1);   // app is gone; the tree-bound waker must not touch it
     CHECK(model.reading.get() == 1);
+}
+
+// The Python path posts through this handle, from worker threads. if_open() is one step with
+// close_waker(): a post racing the app's end either reached the run_loop before it finished or is
+// refused, never scheduled on it after.
+TEST_CASE("a post handle runs its action while the app is open and refuses it once closed") {
+    IdleModel model;
+    std::atomic<bool> ready{false};
+    std::optional<prism::AppContext::PostHandle> handle;
+    std::atomic<int> accepted{0};
+    std::atomic<int> ran{0};
+    auto backend = prism::Backend{std::make_unique<WorkerOnlyBackend>(
+        [&] {
+            if (handle->if_open([&] { ran.fetch_add(1); })) accepted.fetch_add(1);
+        },
+        [&] { return ran.load() == 1; }, ready)};
+    auto& window = backend.create_window({.width = 200, .height = 100});
+    prism::model_app(backend, window, model, [&](prism::AppContext& ctx) {
+        handle = ctx.post_handle();
+        ready.store(true, std::memory_order_release);
+    });
+    REQUIRE(handle.has_value());
+    CHECK(accepted.load() == 1);   // open: the gate ran what it was given
+    CHECK(ran.load() == 1);
+    CHECK_FALSE(handle->if_open([&] { ran.fetch_add(1); }));   // close_waker() returned
+    CHECK(ran.load() == 1);        // ... and the action did not run
 }
 
 TEST_CASE("ctx.poster() runs work from any thread on the logic thread, and drops it after close") {

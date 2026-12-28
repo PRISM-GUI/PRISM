@@ -1,3 +1,5 @@
+import threading
+
 import pytest
 
 import prism
@@ -463,3 +465,22 @@ class _Prompt(prism.Model):
 def test_a_line_to_type_a_command_in_needs_no_number():
     assert "1" in prism._texts(_Prompt(True))
     assert "1" not in prism._texts(_Prompt(False))
+
+
+def test_a_paste_asked_after_a_caret_move_comes_after_it():
+    """The move is posted while the app is busy with an earlier call, the paste is input: the call must not lose its place."""
+    m = Two()
+    m.a.set_text("one")
+    busy, free = threading.Event(), threading.Event()
+    with prism.headless(m) as app:
+        m.a.focus()
+        m.a.set_caret(0, 0)
+        app.wait_until(lambda: m.a.selection == ((0, 0), (0, 0)), timeout=5)
+        prism._set_clipboard_text("X")
+        prism.post(lambda: (busy.set(), free.wait(5)))
+        assert busy.wait(5)
+        m.a.set_caret(0, 3)
+        prism.paste()
+        free.set()
+        app.wait_until(lambda: "X" in m.a.text, timeout=5)
+        assert m.a.text == "oneX"

@@ -754,7 +754,7 @@ inline std::mutex g_headless_cv_mutex;
 inline std::condition_variable g_headless_cv;
 inline std::atomic<bool> g_headless_quit_requested{false};
 
-// Runs the same drain a mutation-queue post/tick already does (run_turn,
+// Runs the same drain a mutation-queue post/tick already does (run_queued,
 // whose tail is AppContext's shared drain_publish — WidgetTree::drain_shared(),
 // which calls model.drain(), then publish_dirty/schedule_tick) on the logic
 // thread, and blocks the caller until it completes. Called right before the
@@ -769,16 +769,14 @@ inline void final_drain_before_close() {
         hopt = *g_post_handle;
     }
     auto q = hopt->queue.lock();
-    auto sf = hopt->scheduled.lock();
-    auto closed = hopt->closed.lock();
-    if (!q || !sf || !closed) return;
-    PostQueue posts{q, sf, closed, hopt->drain_publish.lock(), hopt->sched};
+    if (!q) return;
+    PostQueue posts{q, hopt->drain_publish.lock(), hopt->sched};
     auto prom = std::make_shared<std::promise<void>>();
     auto fut = prom->get_future();
     exec::start_detached(stdexec::schedule(hopt->sched) | stdexec::then([posts, prom] {
         if (Py_IsInitialized()) {
             nb::gil_scoped_acquire gil;
-            run_turn(posts);
+            run_queued(posts);
         }
         prom->set_value();
     }));

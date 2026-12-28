@@ -206,12 +206,18 @@ public:
 
     struct PostHandle {
         std::weak_ptr<mpsc_queue<std::function<void()>>> queue;
-        std::weak_ptr<core::PendingFlag> scheduled;
         std::weak_ptr<std::atomic<bool>> closed;
         std::weak_ptr<std::function<void()>> drain_publish;
         scheduler_type sched;
+        // Runs a post under the wake gate and says whether it did: false, and nothing run, once
+        // close_waker() returned. A handle outlives the app on purpose (a worker thread holds
+        // one), and sched may name a run_loop that is gone by then.
+        std::function<bool(std::function<void()>)> if_open;
     };
-    PostHandle post_handle() const { return {queue_, scheduled_, closed_, drain_publish_, sched_}; }
+    PostHandle post_handle() const {
+        return {queue_, closed_, drain_publish_, sched_,
+                [gate = wake_gate_](std::function<void()> act) { return gate->if_open(std::move(act)); }};
+    }
     std::shared_ptr<std::function<void(std::function<void()>)>> logic_wrapper_ptr() const { return logic_wrapper_; }
 
     void post(std::function<void()> fn);
@@ -276,9 +282,19 @@ private:
         AppContext* ctx_;
     public:
         explicit WakeGate(AppContext& ctx) : ctx_(&ctx) {}
-        void post(std::function<void()> fn) {
+        // True, and `act` ran, while the app is open: close() waits on this mutex, so whatever
+        // `act` enqueued or scheduled reached the run_loop before close_waker() returned. `act`
+        // must not take the GIL, nor let a queued closure go: the thread holding the GIL may be
+        // waiting for this mutex to post, and a closure's Python object takes it back.
+        template <typename F>
+        bool if_open(F&& act) {
             std::lock_guard lock{mutex_};
-            if (ctx_) ctx_->enqueue(std::move(fn));
+            if (!ctx_) return false;
+            std::forward<F>(act)();
+            return true;
+        }
+        void post(std::function<void()> fn) {
+            if_open([this, fn = std::move(fn)]() mutable { ctx_->enqueue(std::move(fn)); });
         }
         void wake() { post([] {}); }
         void close() {

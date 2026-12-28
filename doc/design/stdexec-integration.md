@@ -121,4 +121,9 @@ stdexec's constexpr-exceptions code path uses an incomplete type (`completion_si
 
 - Should the app scheduler be a `run_loop` or a custom scheduler with batching (process all pending events, then publish once)?
 - Should `Field<T>` pipe syntax be `core::then` or `stdexec::then` with a custom sender adapter?
-- How does `run_loop::finish()` interact with pending scheduled work during shutdown? (Currently: unprocessed items are dropped.)
+
+## Shutdown
+
+`run_loop::finish()` drops nothing: `run()` returns once everything scheduled has run, what that work schedules
+included (`__run_loop.hpp`, `run()`). So a post accepted before the wake gate closes always runs, and a thread
+waiting for its answer gets it.
