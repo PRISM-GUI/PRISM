@@ -4,6 +4,7 @@
 #include <prism/render/image_ops.hpp>
 
 #include "sdl_registered.hpp"
+#include "sdl_surface.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3_image/SDL_image.h>
@@ -24,13 +25,7 @@ std::expected<std::shared_ptr<const Image>, std::string> to_image(SDL_Surface* d
     if (!rgba) return std::unexpected(std::string{SDL_GetError()});
     const int width = rgba->w;
     const int height = rgba->h;
-    const auto row = static_cast<std::size_t>(width) * 4;
-    std::vector<std::uint8_t> pixels(row * static_cast<std::size_t>(height));
-    const auto* source = static_cast<const std::uint8_t*>(rgba->pixels);
-    for (int y = 0; y < height; ++y) {
-        std::memcpy(pixels.data() + static_cast<std::size_t>(y) * row,
-                    source + static_cast<std::size_t>(y) * static_cast<std::size_t>(rgba->pitch), row);
-    }
+    auto pixels = backends::rgba_rows(rgba);
     SDL_DestroySurface(rgba);
     return Image::from_rgba(width, height, std::move(pixels));
 }

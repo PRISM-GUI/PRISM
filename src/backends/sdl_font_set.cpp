@@ -8,6 +8,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "sdl_surface.hpp"
+
 #include <SDL3_ttf/SDL_ttf.h>
 
 #include <algorithm>
@@ -181,12 +183,7 @@ std::optional<render::TextBitmap> rasterize_run(TTF_Font* font, std::string_view
     SDL_Surface* rgba = SDL_ConvertSurface(raw, SDL_PIXELFORMAT_RGBA32);
     SDL_DestroySurface(raw);
     if (!rgba) return std::nullopt;
-    render::TextBitmap out{rgba->w, rgba->h, {}};
-    out.rgba.resize(static_cast<size_t>(rgba->w) * rgba->h * 4);
-    for (int y = 0; y < rgba->h; ++y)
-        std::memcpy(&out.rgba[static_cast<size_t>(y) * rgba->w * 4],
-                    static_cast<const std::uint8_t*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch,
-                    static_cast<size_t>(rgba->w) * 4);
+    render::TextBitmap out{rgba->w, rgba->h, rgba_rows(rgba)};
     SDL_DestroySurface(rgba);
     return out;
 }

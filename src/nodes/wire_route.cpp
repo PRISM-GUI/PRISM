@@ -13,7 +13,8 @@ using Path = std::vector<core::Point>;
 
 struct Box { float x0, x1, y0, y1; };   // a card grown by the margin
 
-core::Point at(float x, float y) { return {core::X{x}, core::Y{y}}; }
+using wire_detail::at;
+
 core::Point flipped(core::Point p) { return at(p.y.raw(), p.x.raw()); }
 
 Box box_of(core::Rect r, float margin, bool flip) {

@@ -1,3 +1,4 @@
+#include <prism/core/utf8.hpp>
 #include <prism/nodes/port.hpp>
 
 #include <algorithm>
@@ -52,19 +53,10 @@ std::optional<std::size_t> builtin_slot(std::string_view name) {
     return std::nullopt;
 }
 
-// The byte offset just past `count` code points of `text`, so a cut never splits a character.
-std::size_t utf8_prefix(const std::string& text, std::size_t count) {
-    std::size_t at = 0;
-    for (std::size_t seen = 0; seen < count && at < text.size(); ++seen) {
-        const auto lead = static_cast<unsigned char>(text[at]);
-        at += lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
-    }
-    return std::min(at, text.size());
-}
-
+// `text` in quotes, cut after 24 code points so a cut never splits a character.
 std::string quote_and_cut(const std::string& text) {
     constexpr std::size_t shown = 24;
-    const std::size_t cut = utf8_prefix(text, shown);
+    const std::size_t cut = core::utf8::offset(text, shown);
     if (cut == text.size()) return '"' + text + '"';
     return '"' + text.substr(0, cut) + "…";
 }

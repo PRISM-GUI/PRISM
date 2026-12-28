@@ -32,7 +32,7 @@ bool parse_id(std::string_view id, SDL_AudioDeviceID& device)
 {
     if (!id.starts_with(kIdPrefix)) return false;
     const auto digits = id.substr(kIdPrefix.size());
-    if (digits.empty() || digits == "default") return false;
+    if (digits.empty()) return false;
     unsigned int value = 0;
     const auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), value);
     if (parsed.ec != std::errc{} || parsed.ptr != digits.data() + digits.size()) return false;
@@ -114,38 +114,42 @@ private:
     SDL_AudioStream* stream = nullptr;
 };
 
-// One device aside from SDL's default: a stream opened by id, so a player can name what it wants.
-class SdlBackend final : public DeviceBackend {
-public:
-    [[nodiscard]] std::vector<DeviceInfo> devices() override
-    {
-        std::vector<DeviceInfo> out;
-        out.push_back({.id = kDefaultId,
-                       .name = "Default",
-                       .rates = {},
-                       .max_channels = 2,
-                       .native = SampleType::f32,
-                       .is_default = true});
-        if (!init_audio()) return out;
-        int count = 0;
-        SDL_AudioDeviceID* ids = SDL_GetAudioPlaybackDevices(&count);
-        if (ids == nullptr) {
-            SDL_QuitSubSystem(SDL_INIT_AUDIO);
-            return out;
-        }
-        for (int i = 0; i < count; ++i) {
-            const char* name = SDL_GetAudioDeviceName(ids[i]);
-            out.push_back({.id = device_id(ids[i]),
-                           .name = name != nullptr ? name : "SDL device",
-                           .rates = {},
-                           .max_channels = 2,
-                           .native = SampleType::f32,
-                           .is_default = false});
-        }
-        SDL_free(ids);
+// The devices SDL lists, playback or recording: SDL's default first, then one entry per device.
+std::vector<DeviceInfo> list_devices(bool recording)
+{
+    std::vector<DeviceInfo> out;
+    out.push_back({.id = kDefaultId,
+                   .name = "Default",
+                   .rates = {},
+                   .max_channels = 2,
+                   .native = SampleType::f32,
+                   .is_default = true});
+    if (!init_audio()) return out;
+    int count = 0;
+    SDL_AudioDeviceID* ids =
+        recording ? SDL_GetAudioRecordingDevices(&count) : SDL_GetAudioPlaybackDevices(&count);
+    if (ids == nullptr) {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return out;
     }
+    for (int i = 0; i < count; ++i) {
+        const char* name = SDL_GetAudioDeviceName(ids[i]);
+        out.push_back({.id = device_id(ids[i]),
+                       .name = name != nullptr ? name : "SDL device",
+                       .rates = {},
+                       .max_channels = 2,
+                       .native = SampleType::f32,
+                       .is_default = false});
+    }
+    SDL_free(ids);
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    return out;
+}
+
+// One device aside from SDL's default: a stream opened by id, so a player can name what it wants.
+class SdlBackend final : public DeviceBackend {
+public:
+    [[nodiscard]] std::vector<DeviceInfo> devices() override { return list_devices(false); }
 
     [[nodiscard]] std::unique_ptr<DeviceStream> open(std::string_view id, const Format& format, PullFn pull,
                                                      std::string& error) override
@@ -245,35 +249,7 @@ private:
 // The recording devices, listed and opened the way SdlBackend does playback.
 class SdlCaptureBackend final : public CaptureBackend {
 public:
-    [[nodiscard]] std::vector<DeviceInfo> devices() override
-    {
-        std::vector<DeviceInfo> out;
-        out.push_back({.id = kDefaultId,
-                       .name = "Default",
-                       .rates = {},
-                       .max_channels = 2,
-                       .native = SampleType::f32,
-                       .is_default = true});
-        if (!init_audio()) return out;
-        int count = 0;
-        SDL_AudioDeviceID* ids = SDL_GetAudioRecordingDevices(&count);
-        if (ids == nullptr) {
-            SDL_QuitSubSystem(SDL_INIT_AUDIO);
-            return out;
-        }
-        for (int i = 0; i < count; ++i) {
-            const char* name = SDL_GetAudioDeviceName(ids[i]);
-            out.push_back({.id = device_id(ids[i]),
-                           .name = name != nullptr ? name : "SDL device",
-                           .rates = {},
-                           .max_channels = 2,
-                           .native = SampleType::f32,
-                           .is_default = false});
-        }
-        SDL_free(ids);
-        SDL_QuitSubSystem(SDL_INIT_AUDIO);
-        return out;
-    }
+    [[nodiscard]] std::vector<DeviceInfo> devices() override { return list_devices(true); }
 
     [[nodiscard]] std::unique_ptr<DeviceStream> open(std::string_view id, const Format& format,
                                                      PushFn push) override

@@ -3,6 +3,8 @@
 #include <prism/core/utf8.hpp>
 #include <prism/render/png_encode.hpp>
 
+#include "sdl_surface.hpp"
+
 #include <SDL3/SDL_clipboard.h>
 #include <SDL3/SDL_surface.h>
 
@@ -51,14 +53,7 @@ std::vector<std::uint8_t> png_of_bmp(const std::vector<std::uint8_t>& bmp) {
     if (!read) return {};
     const Surface rgba{SDL_ConvertSurface(read.get(), SDL_PIXELFORMAT_RGBA32)};
     if (!rgba) return {};
-    const auto row = static_cast<std::size_t>(rgba->w) * 4;
-    std::vector<std::uint8_t> pixels;
-    pixels.reserve(row * static_cast<std::size_t>(rgba->h));
-    for (int y = 0; y < rgba->h; ++y) {
-        const auto* from = static_cast<const std::uint8_t*>(rgba->pixels) + y * rgba->pitch;
-        pixels.insert(pixels.end(), from, from + row);
-    }
-    return render::encode_png(rgba->w, rgba->h, pixels);
+    return render::encode_png(rgba->w, rgba->h, rgba_rows(rgba.get()));
 }
 
 std::optional<PasteImage> clipboard_image() {

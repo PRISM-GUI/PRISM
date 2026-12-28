@@ -458,6 +458,24 @@ void text_area_record(DrawList& dl, const Field<Sentinel>& field, WidgetNode& no
                    node);
 }
 
+// How far the area is scrolled once the caret, where the last edit left it, is in sight.
+template <typename Sentinel>
+void scroll_to_caret(const Field<Sentinel>& field, TextAreaEditState& es, WidgetNode& node, Width text_area_w) {
+    const TextMeasurer* m = node.theme ? node.theme->measurer : nullptr;
+    const FontRole role = field.get().font;
+    auto value = std::string_view(field.get().value.data(), field.get().value.size());
+    auto wrapped = ui::wrap_lines(value, text_area_w, m, ta_font_size, role);
+    const std::size_t cur_line = cursor_to_line_col(value, es.cursor, wrapped, es.upstream).line;
+    Y cursor_y{static_cast<float>(cur_line) * ta_line_h(m, role).raw()};
+    const auto rows = shown_rows(wrapped.size(), field.get().rows, field.get().max_rows);
+    Height text_area_h{static_cast<float>(rows) * ta_line_h(m, role).raw()};
+
+    if (cursor_y.raw() - es.scroll_y.raw() > text_area_h.raw() - ta_line_h(m, role).raw())
+        es.scroll_y = DY{cursor_y.raw() - text_area_h.raw() + ta_line_h(m, role).raw()};
+    if (cursor_y.raw() < es.scroll_y.raw())
+        es.scroll_y = DY{cursor_y.raw()};
+}
+
 template <typename Sentinel>
 void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, WidgetNode& node) {
     if (auto* kp = std::get_if<KeyPress>(&ev)) {
@@ -556,17 +574,7 @@ void text_area_handle_input(Field<Sentinel>& field, const InputEvent& ev, Widget
     if (after) es.upstream = upstream_after;
 
     if (!after) return;   // only a moved caret or an edit brings the caret into view (not a hover)
-    auto new_value = std::string_view(field.get().value.data(), field.get().value.size());
-    auto new_wrapped = ui::wrap_lines(new_value, text_area_w, m, ta_font_size, role);
-    auto [cur_line, cur_col] = cursor_to_line_col(new_value, es.cursor, new_wrapped, es.upstream);
-    Y cursor_y{static_cast<float>(cur_line) * ta_line_h(m, role).raw()};
-    const auto rows = shown_rows(new_wrapped.size(), field.get().rows, field.get().max_rows);
-    Height text_area_h{static_cast<float>(rows) * ta_line_h(m, role).raw()};
-
-    if (cursor_y.raw() - es.scroll_y.raw() > text_area_h.raw() - ta_line_h(m, role).raw())
-        es.scroll_y = DY{cursor_y.raw() - text_area_h.raw() + ta_line_h(m, role).raw()};
-    if (cursor_y.raw() < es.scroll_y.raw())
-        es.scroll_y = DY{cursor_y.raw()};
+    scroll_to_caret(field, es, node, text_area_w);
 }
 
 } // namespace text_detail
@@ -580,10 +588,8 @@ constexpr float row_h = 24.f;
 // when real option lists outgrow it.
 constexpr std::size_t max_rows = 8;
 
-std::string lower(std::string_view s);
-
 // The options containing what was typed (all of them when nothing is), at most max_rows.
-// simplify: ASCII case folding; Unicode folding needs the text segmentation dependency (P2).
+// simplify: letters core::fold_case folds; those of rarer scripts match only as typed.
 std::vector<std::size_t> matches(const ComboBox& c);
 
 inline bool list_open(const ComboBox& c, const WidgetNode& node, const TextEditState& es) {
