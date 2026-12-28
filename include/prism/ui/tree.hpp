@@ -498,7 +498,7 @@ public:
         if (rename_)
             for (auto& r : fresh)
                 if (r.id == rename_->first) r.rename = rename_->second;
-        while (!rows.empty()) rows.erase(rows.size() - 1);
+        rows.clear();
         for (auto& r : fresh) rows.push_back(r);
     }
 

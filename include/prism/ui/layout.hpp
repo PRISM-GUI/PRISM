@@ -510,72 +510,100 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
     }
 }
 
+namespace layout_detail {
+
+// A table: its header at the top, then a uniform row per child.
+inline void arrange_table(LayoutNode& node, Rect available) {
+    Height item_h = node.vlist_item_height;
+    if (item_h.raw() <= 0) item_h = Height{24.f};
+    Height header_h = node.table_header_h.raw() > 0 ? node.table_header_h : item_h;
+    Y body_top{available.origin.y.raw() + header_h.raw()};
+    arrange_uniform_rows(node, available, item_h, body_top);
+}
+
+// A virtual list: uniform rows from the top, as tall as the first one when the node says none.
+inline void arrange_vlist(LayoutNode& node, Rect available) {
+    Height item_h = node.vlist_item_height;
+    if (item_h.raw() <= 0 && !node.children.empty())
+        item_h = Height{node.children[0].hint.preferred};
+    arrange_uniform_rows(node, available, item_h, available.origin.y);
+}
+
+// A scroll view: the children stacked down, each as tall as it asked (an expanding one, as tall as
+// the viewport); their total is what the thumb scrolls.
+inline void arrange_scroll(LayoutNode& node, Rect available) {
+    Height viewport_h = available.extent.h;
+    const Width content_w = node.scrollbar == ScrollBarPolicy::Always
+        ? Width{std::max(0.f, available.extent.w.raw() - scrollbar::strip.raw())} : available.extent.w;
+    DY offset{0};
+    for (auto& child : node.children) {
+        Height main_size = child.hint.expand
+            ? Height{std::max(child.hint.preferred, viewport_h.raw())} : Height{child.hint.preferred};
+        layout_arrange(child, {
+            Point{available.origin.x, available.origin.y + offset},
+            Size{content_w, main_size}
+        });
+        offset += DY{main_size.raw()};
+    }
+    node.scroll_content_h = Height{offset.raw()};
+}
+
+// Layers: the first child fills it, the others lie where their rects say.
+inline void arrange_layers(LayoutNode& node, Rect available) {
+    for (std::size_t i = 0; i < node.children.size(); ++i)
+        layout_arrange(node.children[i], i == 0 ? available : layer_rect(node, i - 1, available));
+}
+
+// A board: the first child fills it, the cards at their points.
+inline void arrange_board(LayoutNode& node, Rect available) {
+    for (std::size_t i = 0; i < node.children.size(); ++i)
+        layout_arrange(node.children[i], i == 0 ? available : card_rect(node, i - 1, available));
+}
+
+// Tabs: the bar across the top, the page under it.
+inline void arrange_tabs(LayoutNode& node, Rect available) {
+    Height bar_h{node.children.size() >= 1 ? node.children[0].hint.cross : 0.f};
+    if (node.children.size() >= 1) {
+        layout_arrange(node.children[0], {
+            available.origin,
+            Size{available.extent.w, bar_h}
+        });
+    }
+    if (node.children.size() >= 2) {
+        layout_arrange(node.children[1], {
+            Point{available.origin.x, available.origin.y + DY{bar_h.raw()}},
+            Size{available.extent.w, Height{available.extent.h.raw() - bar_h.raw()}}
+        });
+    }
+}
+
+} // namespace layout_detail
+
 inline void layout_arrange(LayoutNode& node, Rect available) {
     if (node.kept && node.allocated == available) return;
     node.allocated = available;
 
-    if (node.kind == LayoutNode::Kind::Table) {
-        Height item_h = node.vlist_item_height;
-        if (item_h.raw() <= 0) item_h = Height{24.f};
-        Height header_h = node.table_header_h.raw() > 0 ? node.table_header_h : item_h;
-        Y body_top{available.origin.y.raw() + header_h.raw()};
-        layout_detail::arrange_uniform_rows(node, available, item_h, body_top);
+    switch (node.kind) {
+    case LayoutNode::Kind::Table:
+        layout_detail::arrange_table(node, available);
         return;
-    }
-
-    if (node.kind == LayoutNode::Kind::VirtualList) {
-        Height item_h = node.vlist_item_height;
-        if (item_h.raw() <= 0 && !node.children.empty())
-            item_h = Height{node.children[0].hint.preferred};
-        layout_detail::arrange_uniform_rows(node, available, item_h, available.origin.y);
+    case LayoutNode::Kind::VirtualList:
+        layout_detail::arrange_vlist(node, available);
         return;
-    }
-
-    if (node.kind == LayoutNode::Kind::Scroll) {
-        Height viewport_h = available.extent.h;
-        const Width content_w = node.scrollbar == ScrollBarPolicy::Always
-            ? Width{std::max(0.f, available.extent.w.raw() - scrollbar::strip.raw())} : available.extent.w;
-        DY offset{0};
-        for (auto& child : node.children) {
-            Height main_size = child.hint.expand
-                ? Height{std::max(child.hint.preferred, viewport_h.raw())} : Height{child.hint.preferred};
-            layout_arrange(child, {
-                Point{available.origin.x, available.origin.y + offset},
-                Size{content_w, main_size}
-            });
-            offset += DY{main_size.raw()};
-        }
-        node.scroll_content_h = Height{offset.raw()};
+    case LayoutNode::Kind::Scroll:
+        layout_detail::arrange_scroll(node, available);
         return;
-    }
-
-    if (node.kind == LayoutNode::Kind::Layers) {
-        for (std::size_t i = 0; i < node.children.size(); ++i)
-            layout_arrange(node.children[i], i == 0 ? available : layout_detail::layer_rect(node, i - 1, available));
+    case LayoutNode::Kind::Layers:
+        layout_detail::arrange_layers(node, available);
         return;
-    }
-
-    if (node.kind == LayoutNode::Kind::Board) {
-        for (std::size_t i = 0; i < node.children.size(); ++i)
-            layout_arrange(node.children[i], i == 0 ? available : layout_detail::card_rect(node, i - 1, available));
+    case LayoutNode::Kind::Board:
+        layout_detail::arrange_board(node, available);
         return;
-    }
-
-    if (node.kind == LayoutNode::Kind::Tabs) {
-        Height bar_h{node.children.size() >= 1 ? node.children[0].hint.cross : 0.f};
-        if (node.children.size() >= 1) {
-            layout_arrange(node.children[0], {
-                available.origin,
-                Size{available.extent.w, bar_h}
-            });
-        }
-        if (node.children.size() >= 2) {
-            layout_arrange(node.children[1], {
-                Point{available.origin.x, available.origin.y + DY{bar_h.raw()}},
-                Size{available.extent.w, Height{available.extent.h.raw() - bar_h.raw()}}
-            });
-        }
+    case LayoutNode::Kind::Tabs:
+        layout_detail::arrange_tabs(node, available);
         return;
+    default:
+        break;
     }
 
     available = layout_detail::apply_frame(node, available);
@@ -693,6 +721,20 @@ inline void push_entry(SceneSnapshot& snap, WidgetId id, Rect rect, DrawList dl,
     snap.z_order.push_back(static_cast<uint32_t>(snap.geometry.size() - 1));
 }
 
+// The entry that opens a clipped region (`area` is what its children are cut to), and the one
+// that closes it: draws nothing, takes no hits, so what follows goes on unclipped.
+inline void push_clip_open(SceneSnapshot& snap, WidgetId id, Rect area, std::optional<Rect> clip = std::nullopt) {
+    DrawList open;
+    open.clip_push(area.origin, area.extent);
+    push_entry(snap, id, area, std::move(open), clip);
+}
+
+inline void push_clip_pop(SceneSnapshot& snap) {
+    DrawList close;
+    close.clip_pop();
+    push_entry(snap, 0, Rect{}, std::move(close));
+}
+
 // The list of a choice cell goes to the overlay, over what is below the table too.
 inline void flatten_popup_draws(LayoutNode& node, SceneSnapshot& snap) {
     if (node.popup_draws.empty()) return;
@@ -741,9 +783,7 @@ inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<R
         Point{vp.origin.x, vp.origin.y + DY{header_h.raw()}},
         Size{vp.extent.w, vp.extent.h - header_h}};
 
-    DrawList body_clip;
-    body_clip.clip_push(body_rect.origin, body_rect.extent);
-    push_entry(snap, 0, body_rect, std::move(body_clip));
+    push_clip_open(snap, 0, body_rect);
 
     flatten_when_empty(node, body_rect, snap);
 
@@ -757,19 +797,14 @@ inline void flatten_table(LayoutNode& node, SceneSnapshot& snap, std::optional<R
         layout_detail::offset_subtree_y(child, DY{scroll_dy.raw()});
     }
 
-    DrawList body_clip_pop;
-    body_clip_pop.clip_pop();
-    push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(body_clip_pop));
+    push_clip_pop(snap);
 
     scrollbar::emit_thumb(snap, node.id, body_rect, node.scroll_content_h, scroll_dy, *node.theme, clip);
     flatten_popup_draws(node, snap);
 }
 
 inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {
-    // ClipPush for the viewport
-    DrawList clip_dl;
-    clip_dl.clip_push(node.allocated.origin, node.allocated.extent);
-    push_entry(snap, node.id, node.allocated, std::move(clip_dl), clip);
+    push_clip_open(snap, node.id, node.allocated, clip);
 
     flatten_when_empty(node, node.allocated, snap);
 
@@ -792,9 +827,7 @@ inline void flatten_scrollable(LayoutNode& node, SceneSnapshot& snap, std::optio
     }
 
     // ClipPop
-    DrawList clip_pop_dl;
-    clip_pop_dl.clip_pop();
-    push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(clip_pop_dl));
+    push_clip_pop(snap);
 
     if (node.scrollbar == ScrollBarPolicy::Never) return;
     scrollbar::emit_thumb(snap, node.id, node.allocated, node.scroll_content_h,
@@ -820,12 +853,9 @@ inline bool overflows(const LayoutNode& node, Rect bounds) {
 // widgets under it from reusing their cached draw lists (see flatten_node_draws).
 inline void flatten_page(LayoutNode& page, SceneSnapshot& snap, std::optional<Rect> clip) {
     if (!overflows(page, page.allocated)) return layout_flatten(page, snap, clip);
-    DrawList open, close;
-    open.clip_push(page.allocated.origin, page.allocated.extent);
-    close.clip_pop();
-    push_entry(snap, 0, Rect{}, std::move(open));
+    push_clip_open(snap, 0, page.allocated);
     layout_flatten(page, snap, narrow(clip, page.allocated));
-    push_entry(snap, 0, Rect{}, std::move(close));
+    push_clip_pop(snap);
 }
 
 using RectsById = std::vector<std::pair<WidgetId, Rect>>;   // sorted
@@ -966,18 +996,14 @@ void flatten_zoomed_cards(LayoutNode& board, SceneSnapshot& snap, Rect inside);
 
 inline void flatten_board(LayoutNode& node, SceneSnapshot& snap, std::optional<Rect> clip) {
     const Rect inside = narrow(clip, node.allocated);
-    DrawList clip_dl;
-    clip_dl.clip_push(node.allocated.origin, node.allocated.extent);
-    push_entry(snap, node.id, node.allocated, std::move(clip_dl), clip);
+    push_clip_open(snap, node.id, node.allocated, clip);
     if (!node.children.empty()) layout_flatten(node.children[0], snap, inside);
     const RectsById rects = board_rects(node);
     flatten_board_draw(node, node.board_under, rects, snap);
     if (node.board_scale == 1.f) flatten_cards(node, snap, inside);
     else flatten_zoomed_cards(node, snap, inside);
     flatten_board_draw(node, node.board_over, rects, snap);
-    DrawList pop_dl;
-    pop_dl.clip_pop();
-    push_entry(snap, 0, Rect{Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}}, std::move(pop_dl));
+    push_clip_pop(snap);
 }
 
 } // namespace layout_detail

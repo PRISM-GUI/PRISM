@@ -104,7 +104,8 @@ inline std::vector<char> grapheme_marks(std::string_view s) {
 namespace segmentation_detail {
 // Where a character ends depends on what is near it: never on what is past a newline (UAX #29 always
 // breaks after one), nor past two ASCII letters (what joins letters together, as a run of regional
-// indicators, holds none). So stepping reads a few bytes, on a line of any length.
+// indicators, holds none). So stepping reads a few bytes of a line written in ASCII; on a line of
+// another script, none of whose bytes counts, it reads from the line's start to its end.
 inline bool is_ascii(char c) { return (static_cast<unsigned char>(c) & 0x80U) == 0; }
 
 inline std::size_t nearby_start(std::string_view s, std::size_t at) {

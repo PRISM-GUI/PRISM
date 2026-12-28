@@ -241,7 +241,6 @@ inline std::vector<LineSpan> wrap_lines(std::string_view text, core::Width text_
         pos = nl + 1;
     }
 
-    if (result.empty()) result.push_back({0, 0});
     return result;
 }
 
