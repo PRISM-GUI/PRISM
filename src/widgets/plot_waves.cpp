@@ -97,19 +97,19 @@ struct RowPainter {
     Y low() const { return rows.bottom - DY{line_px}; }
 };
 
-Color faded(Color c, std::uint8_t alpha) { return Color::rgba(c.r, c.g, c.b, alpha); }
+Color with_alpha(Color c, std::uint8_t alpha) { return Color::rgba(c.r, c.g, c.b, alpha); }
 
 bool is_known(WaveLevel l) { return l == WaveLevel::Low || l == WaveLevel::High; }
 
 void draw_bit_run(const RowPainter& p, const WaveRun& run, WaveLevel level, bool from_known)
 {
     const Color wire = p.color.value_or(p.t.line_added);
-    if (run.changes > 1) return p.block(run, faded(wire, 170));
+    if (run.changes > 1) return p.block(run, with_alpha(wire, 170));
     if (from_known && is_known(level)) p.edge(run, wire);
-    if (level == WaveLevel::High) p.block(run, faded(wire, 30));
+    if (level == WaveLevel::High) p.block(run, with_alpha(wire, 30));
     if (is_known(level)) p.level_line(run, level == WaveLevel::High ? p.rows.top : p.low(), wire);
     else if (level == WaveLevel::Floating) p.level_line(run, p.middle(), p.t.warning);
-    else p.block(run, faded(p.t.error, 110));
+    else p.block(run, with_alpha(p.t.error, 110));
 }
 
 void draw_bus_text(const RowPainter& p, const WaveData& data, std::size_t i, const WaveRun& run)
@@ -129,9 +129,9 @@ void draw_bus_run(const RowPainter& p, const WaveData& data, std::size_t i, cons
     const WaveLevel level = data.level(i, run.change);
     const Color own = p.color.value_or(p.t.accent);
     const Color wire = level == WaveLevel::Unknown ? p.t.error : own;
-    if (run.changes > 1) return p.block(run, faded(own, 170));
+    if (run.changes > 1) return p.block(run, with_alpha(own, 170));
     if (level == WaveLevel::Floating) return p.level_line(run, p.middle(), p.t.warning);
-    p.block(run, faded(wire, level == WaveLevel::Unknown ? 90 : 36));
+    p.block(run, with_alpha(wire, level == WaveLevel::Unknown ? 90 : 36));
     p.level_line(run, p.rows.top, wire);
     p.level_line(run, p.low(), wire);
     p.edge(run, wire);
@@ -158,7 +158,7 @@ void draw_curve(const RowPainter& p, const WaveData& data, std::size_t i, std::s
     for (const WaveRun& run : runs) {
         const auto [least, most] = heights_in(data, i, run);
         if (!(least <= most)) {
-            p.block(run, faded(p.t.error, 110));
+            p.block(run, with_alpha(p.t.error, 110));
             before.reset();
             continue;
         }
@@ -173,7 +173,7 @@ void draw_curve(const RowPainter& p, const WaveData& data, std::size_t i, std::s
 
 void draw_heading(const RowPainter& p)
 {
-    p.dl.filled_rect(Rect{Point{p.map.left(), p.rows.top}, Size{p.map.plot_area.extent.w, p.rows.height()}}, faded(p.t.text, 14));
+    p.dl.filled_rect(Rect{Point{p.map.left(), p.rows.top}, Size{p.map.plot_area.extent.w, p.rows.height()}}, with_alpha(p.t.text, 14));
 }
 
 // Marks a pixel or less apart are drawn as one.
@@ -185,7 +185,7 @@ void draw_marks(const RowPainter& p, const std::vector<std::pair<double, double>
         X right = std::max(p.xs.to_pixel(mark->second), left + DX{2.f});
         for (++mark; mark != marks.end() && p.xs.to_pixel(mark->first) <= right + DX{1.f}; ++mark)
             right = std::max(right, p.xs.to_pixel(mark->second));
-        p.dl.filled_rect(Rect{Point{left, p.rows.top}, Size{Width{(right - left).raw()}, p.rows.height()}}, faded(p.t.error, 80));
+        p.dl.filled_rect(Rect{Point{left, p.rows.top}, Size{Width{(right - left).raw()}, p.rows.height()}}, with_alpha(p.t.error, 80));
     }
 }
 

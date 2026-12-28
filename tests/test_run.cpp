@@ -55,7 +55,7 @@ struct Bench {
 
 namespace {
 std::string read_file(const fs::path& p) {
-    std::ifstream in(p);
+    std::ifstream in(p, std::ios::binary);
     std::stringstream s;
     s << in.rdbuf();
     return s.str();
