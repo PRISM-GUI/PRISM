@@ -82,7 +82,7 @@ void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const Circle& c) {
 }
 
 template <class P>
-void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const FilledPolygon& c) {
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float, const FilledPolygon& c) {
     canvas.filled_polygon(canvas.scaled(c.points), c.color);
 }
 
