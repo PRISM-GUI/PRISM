@@ -86,12 +86,6 @@ constexpr float faded_port_alpha = 0.35f;
 // A size drawn to the cards' zoom, never below `floor` px: a wire or a dot zoomed far out stays seen.
 float zoomed(float size, float scale, float floor) { return std::max(size * scale, floor); }
 
-// `c` at a fraction of its own alpha: a selected wire's under-stroke, a port a drag cannot take.
-Color faded(Color c, float by) {
-    c.a = static_cast<std::uint8_t>(float(c.a) * by + 0.5f);
-    return c;
-}
-
 // How opaque a muted card or link is drawn; the others are drawn as they are.
 constexpr float muted_alpha = 0.45f;
 constexpr float flagged_tint_alpha = 0.35f;   // the error colour over a flagged card's header
@@ -610,17 +604,15 @@ void draw_wires(render::DrawList& dl, const NodeBoardParts& parts, const ui::Boa
     const Probe* probe = shown_probe(parts);
     const nodes::Graph& graph = *parts.graph;
     for (const auto id : graph.edges()) {
-        const auto* e = graph.edge(id);
-        const auto* port = graph.port(e->from);
+        const auto* port = graph.port(graph.edge(id)->from);
         if (!port) continue;
-        const auto from = wire_end(parts, port, rect_of);
-        const auto to = wire_end(parts, graph.port(e->to), rect_of);
-        if (!from || !to) continue;
+        const auto curve = graph_wire_curve(parts, id, rect_of, scale);
+        if (!curve) continue;
+        const auto path = nodes::polyline(*curve);
         const Color color = port_color(t, *port);
-        const auto curve = nodes::polyline(nodes::wire_curve(*from, *to, nodes::WireAxis::horizontal, nodes::min_reach * scale));
         if (parts.selected.wire == id || (probe && probe->edge == id))
-            dl.polyline(curve, faded(color, wire_under_alpha), zoomed(wire_under, scale, 1.f));
-        dl.polyline(curve, color, zoomed(wire_width(*port), scale, 1.f));
+            dl.polyline(path, faded(color, wire_under_alpha), zoomed(wire_under, scale, 1.f));
+        dl.polyline(path, color, zoomed(wire_width(*port), scale, 1.f));
     }
 }
 

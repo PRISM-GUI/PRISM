@@ -57,6 +57,14 @@ private:
     std::shared_ptr<void> keepalive_;
 };
 
+// One Connection for a group of them: disconnecting it disconnects each of `links`.
+inline Connection connected_all(std::vector<Connection> links) {
+    auto held = std::make_shared<std::vector<Connection>>(std::move(links));
+    return Connection{std::make_shared<std::function<void()>>([held] {
+        for (auto& link : *held) link.disconnect();
+    })};
+}
+
 // A signal: callbacks connected to it run on emit(). Like a QObject, it may die before the
 // Connections it handed out: they share its receiver list only weakly, so a Connection that
 // outlives its hub disconnects from nothing. Moving a hub moves that list, and the Connections

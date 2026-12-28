@@ -30,11 +30,6 @@ core::Rect rect(float left, float top, float right, float bottom) {
 
 float right_of(const core::Rect& r) { return r.origin.x.raw() + r.extent.w.raw(); }
 
-Color with_alpha(Color c, float by) {
-    c.a = static_cast<std::uint8_t>(static_cast<float>(c.a) * by + 0.5f);
-    return c;
-}
-
 core::Rect note_box(const nodes::SequenceStep& step, float from, float to, float top, float scale, const ui::TextMeasurer* measurer) {
     const auto lines = nodes::note_lines(step.text);
     float text = 0.f;
@@ -154,9 +149,9 @@ std::vector<core::Rect> sequence_rects(const SequenceShape& shape) {
 }
 
 void draw_sequence_back(render::DrawList& dl, const SequenceShape& shape, float scale, const ui::Theme& t) {
-    const Color line = with_alpha(t.text_muted, faint);
+    const Color line = faded(t.text_muted, faint);
     for (const auto& frame : shape.frames) {
-        dl.rounded_rect(frame.box, with_alpha(t.text_muted, 0.06f), 6.f * scale);
+        dl.rounded_rect(frame.box, faded(t.text_muted, 0.06f), 6.f * scale);
         dl.rounded_rect(frame.box, line, 6.f * scale, 1.f);
         for (const auto& [y, title] : frame.sections)
             dl.line({frame.box.origin.x, core::Y{y}}, {core::X{right_of(frame.box)}, core::Y{y}}, line, 1.f);
@@ -181,7 +176,7 @@ void draw_sequence_front(render::DrawList& dl, const SequenceShape& shape, float
     }
     for (const auto& note : shape.notes) {
         dl.rounded_rect(note.box, t.surface, 4.f * scale);
-        dl.rounded_rect(note.box, with_alpha(t.accent, 0.6f), 4.f * scale, 1.f);
+        dl.rounded_rect(note.box, faded(t.accent, 0.6f), 4.f * scale, 1.f);
         core::Point at = note.box.origin + core::Offset{core::DX{nodes::note_pad * scale}, core::DY{nodes::note_pad * scale}};
         for (const auto& line : note.lines) {
             dl.text(line, at, nodes::note_text_size * scale, t.text);

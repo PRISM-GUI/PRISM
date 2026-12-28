@@ -135,7 +135,7 @@ void AppContext::post(std::function<void()> fn) {
             run_wrapped(std::move(fn));
             return;
         }
-        run_wrapped([&]{
+        run_wrapped([fn = std::move(fn), this]{
             fn();
             if (drain_publish_ && *drain_publish_) (*drain_publish_)();
         });

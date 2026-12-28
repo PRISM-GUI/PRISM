@@ -140,6 +140,53 @@ TEST_CASE("posts are FIFO per producer") {
     }
 }
 
+// A logic wrapper may hold the work it is handed (a GIL hand-off that runs it on its own turn),
+// and post() returns before it does: what the wrapper kept must not be post()'s parameter.
+TEST_CASE("post() from the logic thread survives a wrapper that runs its work later") {
+    IdleModel model;
+    std::atomic<size_t> submit_count{0};
+    bool first = false, second = false;
+
+    struct Backend final : public prism::BackendBase {
+        std::atomic<size_t>& count;
+        prism::HeadlessWindow window_{0, {}};
+        explicit Backend(std::atomic<size_t>& c) : count(c) {}
+        prism::Window& create_window(prism::WindowConfig cfg) override {
+            window_ = prism::HeadlessWindow{1, cfg};
+            return window_;
+        }
+        void run(std::function<void(const prism::WindowEvent&)> cb) override {
+            count.wait(0, std::memory_order_acquire);
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            cb(prism::WindowEvent{window_.id(), prism::WindowClose{}});
+        }
+        void submit(prism::WindowId, std::shared_ptr<const prism::SceneSnapshot>) override {
+            count.fetch_add(1, std::memory_order_release);
+            count.notify_all();
+        }
+        void wake() override {}
+        void quit() override {}
+    };
+
+    auto backend = prism::Backend{std::make_unique<Backend>(submit_count)};
+    auto& window = backend.create_window({});
+    prism::model_app(backend, window, model, [&](prism::AppContext& ctx) {
+        std::vector<std::function<void()>> held;
+        ctx.set_logic_wrapper([&held](std::function<void()> fn) { held.push_back(std::move(fn)); });
+        ctx.post([&first] { first = true; });
+        ctx.post([&second] { second = true; });
+        auto work = held;
+        held.clear();
+        REQUIRE(work.size() == 2);
+        work[0]();              // the wrapper's turn: the first post() returned long ago
+        CHECK(first);
+        CHECK_FALSE(second);    // a closure read from a dead parameter runs the second post's work
+        work[1]();
+        CHECK(second);
+        ctx.set_logic_wrapper({});   // the app's own turns run inline again, so it can end
+    });
+}
+
 TEST_CASE("concurrent posts from N threads all run") {
     IdleModel model;
     std::atomic<size_t> submit_count{0};

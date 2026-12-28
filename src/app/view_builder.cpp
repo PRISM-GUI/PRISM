@@ -36,10 +36,7 @@ void show_selection(WidgetNode& wn, size_t index, Field<std::optional<std::size_
         Rect row{Point{X{0}, Y{0}}, Size{delegate_detail::widget_w(node), node.draws.bounding_box().extent.h}};
         // A rounded theme rounds the band it paints behind the row; the classic look keeps it square.
         const Theme& t = node_theme(node);
-        if (t.corner_radius > 0.f)
-            node.draws.rounded_rect(row, t.text_selection, std::min(t.corner_radius, row.extent.h.raw() / 2.f));
-        else
-            node.draws.filled_rect(row, t.text_selection);
+        delegate_detail::fill_box(node.draws, row, t.text_selection, std::min(t.corner_radius, row.extent.h.raw() / 2.f));
     };
     wn.record(wn);
     wn.wire = [wire = std::move(wn.wire), index, &selected, &tree, list_id](WidgetNode& node) {
@@ -525,18 +522,16 @@ InputEvent on_popups(const InputEvent& ev, const WidgetNode& node, const text::E
 // and a caret moved from outside: what its view or editor shows may have changed.
 std::function<Connection(std::function<void()>)> text_wakeup(text::Document& doc) {
     return [&doc](std::function<void()> dirty) {
-        auto links = std::make_shared<std::vector<Connection>>();
-        links->push_back(doc.on_change().connect([dirty](const text::Change&) { dirty(); }));
-        links->push_back(doc.on_language_change().connect([dirty] { dirty(); }));
-        links->push_back(doc.on_marks_change().connect([dirty] { dirty(); }));
-        links->push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
-        links->push_back(doc.on_completion_about_refresh().connect([dirty] { dirty(); }));
-        links->push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
-        links->push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
-        links->push_back(doc.on_focus_request().connect([dirty](const text::CaretHost*) { dirty(); }));
-        return Connection{std::make_shared<std::function<void()>>([links] {
-            for (auto& l : *links) l.disconnect();
-        })};
+        std::vector<Connection> links;
+        links.push_back(doc.on_change().connect([dirty](const text::Change&) { dirty(); }));
+        links.push_back(doc.on_language_change().connect([dirty] { dirty(); }));
+        links.push_back(doc.on_marks_change().connect([dirty] { dirty(); }));
+        links.push_back(doc.on_completion_refresh().connect([dirty] { dirty(); }));
+        links.push_back(doc.on_completion_about_refresh().connect([dirty] { dirty(); }));
+        links.push_back(doc.on_hover_refresh().connect([dirty] { dirty(); }));
+        links.push_back(doc.on_caret().connect([dirty](const text::Position&) { dirty(); }));
+        links.push_back(doc.on_focus_request().connect([dirty](const text::CaretHost*) { dirty(); }));
+        return connected_all(std::move(links));
     };
 }
 

@@ -4,6 +4,7 @@
 
 #include <prism/app/node_board.hpp>
 #include <prism/nodes/sequence.hpp>
+#include <prism/nodes/wire_geometry.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/context.hpp>
 
@@ -55,6 +56,11 @@ std::optional<core::Point> window_to_graph(const NodeBoardParts& parts, core::Po
 
 // Where each card with a size lies, in graph units: those the graph still has, in id order.
 std::map<nodes::NodeId, core::Rect> card_rects(const NodeBoardParts& parts);
+
+// The curve of `edge`'s wire, in `rect_of`'s coordinates: the one a press finds and the one drawn.
+// None when an end of it was not placed.
+std::optional<nodes::WireCurve> graph_wire_curve(const NodeBoardParts& parts, nodes::EdgeId edge,
+                                                 const ui::BoardRectOf& rect_of, float scale);
 
 // A fit or a tidy gives up waiting for the sizes to settle after this many passes: a layout that never
 // settles must not keep asking for publishes.

@@ -112,15 +112,12 @@ namespace {
 std::optional<nodes::EdgeId> wire_at(const NodeBoardParts& parts, core::Point p) {
     constexpr float wire_reach = 6.f;
     const auto rect_of = board_coords::window_rects(parts);
-    const float shortest = nodes::min_reach * parts.graph->view().zoom;   // as draw_wires
     std::optional<nodes::EdgeId> best;
     float nearest = wire_reach;
     for (const auto id : parts.graph->edges()) {
-        const auto* e = parts.graph->edge(id);
-        const auto from = wire_end(parts, parts.graph->port(e->from), rect_of);
-        const auto to = wire_end(parts, parts.graph->port(e->to), rect_of);
-        if (!from || !to) continue;
-        if (const float d = nodes::distance_to(nodes::wire_curve(*from, *to, nodes::WireAxis::horizontal, shortest), p); d <= nearest) {
+        const auto curve = graph_wire_curve(parts, id, rect_of, parts.graph->view().zoom);
+        if (!curve) continue;
+        if (const float d = nodes::distance_to(*curve, p); d <= nearest) {
             nearest = d;
             best = id;
         }
@@ -322,6 +319,15 @@ std::optional<core::Point> wire_end(const NodeBoardParts& parts, const nodes::Po
     return core::Point{core::X{x}, core::Y{row->origin.y.raw() + row->extent.h.raw() / 2.f}};
 }
 
+std::optional<nodes::WireCurve> graph_wire_curve(const NodeBoardParts& parts, nodes::EdgeId edge,
+                                                 const ui::BoardRectOf& rect_of, float scale) {
+    const auto* e = parts.graph->edge(edge);
+    const auto from = wire_end(parts, parts.graph->port(e->from), rect_of);
+    const auto to = wire_end(parts, parts.graph->port(e->to), rect_of);
+    if (!from || !to) return std::nullopt;
+    return nodes::wire_curve(*from, *to, nodes::WireAxis::horizontal, nodes::min_reach * scale);
+}
+
 namespace {
 
 // Wakes the board on either change: the next frame rebuilds it if its nodes changed and lays it
@@ -329,12 +335,10 @@ namespace {
 std::function<core::Connection(std::function<void()>)> on_either(core::Field<std::uint64_t>& a,
                                                                  core::Field<std::uint64_t>& b) {
     return [&a, &b](std::function<void()> cb) {
-        auto links = std::make_shared<std::array<core::Connection, 2>>(std::array{
-            a.on_change().connect([cb](std::uint64_t) { cb(); }),
-            b.on_change().connect([cb](std::uint64_t) { cb(); })});
-        return core::Connection{std::make_shared<std::function<void()>>([links] {
-            for (auto& l : *links) l.disconnect();
-        })};
+        std::vector<core::Connection> links;
+        links.push_back(a.on_change().connect([cb](std::uint64_t) { cb(); }));
+        links.push_back(b.on_change().connect([cb](std::uint64_t) { cb(); }));
+        return core::connected_all(std::move(links));
     };
 }
 

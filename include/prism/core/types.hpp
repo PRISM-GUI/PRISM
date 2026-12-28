@@ -261,6 +261,12 @@ inline Color lerp(Color a, Color b, EasedProgress t) {
     return {mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a)};
 }
 
+// `c` at a fraction of its own alpha: drawn over what is under it.
+inline Color faded(Color c, float by) {
+    c.a = static_cast<uint8_t>(static_cast<float>(c.a) * by + 0.5f);
+    return c;
+}
+
 enum class ExpandAxis { None, Both, Horizontal, Vertical };
 // What becomes of a widget in a row too narrow for all: a text that wraps gets more lines, a name
 // that is cut ends in an ellipsis.
