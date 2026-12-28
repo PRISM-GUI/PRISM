@@ -19,7 +19,7 @@ namespace prism::text {
 inline constexpr std::size_t furthest_name = 60;   // lines above the head: a longer list of arguments is not climbed
 
 // Whether a line took the place of a line as far in, with the same braces: the sections by indent are then what they were.
-[[nodiscard]] bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after);
+[[nodiscard]] bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after, std::size_t tab);
 
 // After an edit that replaced `removed` blocks from `first` on by `inserted`. One edited inside opens.
 [[nodiscard]] std::vector<Section> shifted_sections(std::vector<Section> sections, std::size_t first, std::size_t removed,

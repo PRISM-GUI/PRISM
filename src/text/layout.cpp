@@ -143,16 +143,14 @@ private:
     std::size_t next_ = 0;
 };
 
-std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, const LayoutStyle& st) {
+std::vector<std::size_t> cuts_of(const Block& b, std::span<const Span* const> spans, std::span<const Span* const> pictures,
+                                 const LayoutStyle& st) {
     const std::size_t n = b.text.size();
     std::vector<std::size_t> cuts{0, n};
-    std::vector<const Span*> spans;
-    for (auto some : {std::span<const Span>(b.spans), computed})
-        for (const auto& s : some) {
-            spans.push_back(&s);
-            cuts.push_back(whole_character(b.text, std::min(s.begin, n)));
-            cuts.push_back(whole_character(b.text, std::min(s.end, n)));
-        }
+    for (const Span* s : spans) {
+        cuts.push_back(whole_character(b.text, std::min(s->begin, n)));
+        cuts.push_back(whole_character(b.text, std::min(s->end, n)));
+    }
     if (n > long_line && b.kind != BlockKind::table_row && !(st.wrap && st.width > 0.f)) cut_long_line(cuts, b.text);
     if (b.kind != BlockKind::table_row)
         for (std::size_t at = b.text.find('\t'); at != std::string::npos; at = b.text.find('\t', at + 1)) {
@@ -161,11 +159,19 @@ std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, con
         }
     std::ranges::sort(cuts);
     cuts.erase(std::unique(cuts.begin(), cuts.end()), cuts.end());
-    const auto pictures = pictured_spans(b, st);
     std::erase_if(cuts, [&](std::size_t c) {   // a picture is one piece, whatever is marked within its words
         const Span* s = pictured(pictures, c, c);
         return s && s->begin < c && c < s->end;
     });
+    return cuts;
+}
+
+std::vector<Piece> pieces_of(const Block& b, std::span<const Span> computed, const LayoutStyle& st) {
+    std::vector<const Span*> spans;
+    for (auto some : {std::span<const Span>(b.spans), computed})
+        for (const auto& s : some) spans.push_back(&s);
+    const auto pictures = pictured_spans(b, st);
+    const std::vector<std::size_t> cuts = cuts_of(b, spans, pictures, st);
     const Look base = base_look(b, st);
     const auto& t = theme_of(st);
     Covering covering{std::move(spans)};
@@ -396,18 +402,6 @@ void frame(BlockLayout& out, const Block& b, const LayoutStyle& st, float& above
     }
     out.margin = items(b.inside);
     out.indent += out.margin;
-}
-
-using Bytes = std::pair<std::size_t, std::size_t>;
-
-std::vector<Bytes> cells_of(const std::string& row) {
-    std::vector<Bytes> out;
-    for (std::size_t start = 0;;) {
-        const std::size_t tab = row.find('\t', start);
-        out.push_back({start, tab == std::string::npos ? row.size() : tab});
-        if (tab == std::string::npos) return out;
-        start = tab + 1;
-    }
 }
 
 // Of a column's cells, the pictures that take the most room side by side: 0 before they are there.

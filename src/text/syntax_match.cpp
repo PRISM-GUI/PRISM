@@ -50,11 +50,7 @@ struct Decoded {
 // The code point at byte i of s (i < s.size()) and its length in bytes.
 Decoded decode_at(string_view s, std::size_t i) {
     const std::size_t end = core::utf8::next(s, i);
-    const std::size_t len = end > i ? std::min<std::size_t>(end - i, 4) : 1;
-    char32_t cp = static_cast<unsigned char>(s[i]);
-    if (len > 1) cp &= 0xFFu >> (len + 1);
-    for (std::size_t k = 1; k < len; ++k) cp = (cp << 6) | (static_cast<unsigned char>(s[i + k]) & 0x3F);
-    return {cp, len};
+    return {core::utf8::code_point(s, i), end > i ? std::min<std::size_t>(end - i, 4) : 1};
 }
 
 std::optional<Decoded> first_of(string_view s) {

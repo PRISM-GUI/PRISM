@@ -260,11 +260,6 @@ std::vector<Range> shifted_words(std::vector<Range> words, std::size_t first, st
     return words;
 }
 
-Position after_bytes(Position from, std::string_view text) {
-    const auto breaks = static_cast<std::size_t>(std::ranges::count(text, '\n'));
-    return breaks == 0 ? Position{from.block, from.byte + text.size()} : Position{from.block + breaks, text.size() - text.rfind('\n') - 1};
-}
-
 // What an edit that does not say it changed between two texts that start at block `first`: all but what is the same at both ends.
 // simplify: one stretch, so of several replacements in the same blocks, what lies between them counts as changed.
 Replaced difference(std::string_view before, std::string_view now, std::size_t first) {
@@ -324,6 +319,11 @@ std::optional<std::size_t> merged_survivor(std::size_t step_first, std::size_t s
 }
 
 } // namespace
+
+Position after_bytes(Position from, std::string_view text) {
+    const auto breaks = static_cast<std::size_t>(std::ranges::count(text, '\n'));
+    return breaks == 0 ? Position{from.block, from.byte + text.size()} : Position{from.block + breaks, text.size() - text.rfind('\n') - 1};
+}
 
 Position moved_by(const Replaced& e, Position p, bool after) {
     if (p < e.begin || (p == e.begin && !(after && e.begin == e.old_end))) return p;
@@ -691,7 +691,7 @@ void Document::rewrite(std::size_t first, std::vector<Block> blocks) {
 void Document::splice(std::size_t first, std::size_t removed, std::vector<Block> blocks, std::size_t survivor) {
     auto before = take(first, removed);
     const std::size_t inserted = blocks.size();
-    const bool as_far_in = same_indent(before, blocks);
+    const bool as_far_in = same_indent(before, blocks, static_cast<std::size_t>(indent_.width));
     for (auto& b : blocks) b.version = next_version_++;
     blocks_.erase(first, first + removed);
     blocks_.insert(first, std::make_move_iterator(blocks.begin()), std::make_move_iterator(blocks.end()));
@@ -1300,9 +1300,8 @@ void widen(std::vector<Column>& columns, std::vector<std::size_t>& most, const B
     std::ranges::sort(images, {}, &Span::begin);
     auto next = images.begin();
     std::size_t c = 0;
-    for (std::size_t start = 0; start != std::string_view::npos; ++c) {
-        const std::size_t tab = row.find('\t', start);
-        const auto cell = row.substr(start, tab == std::string_view::npos ? tab : tab - start);
+    for (const auto& [from, to] : cells_of(row)) {
+        const auto cell = row.substr(from, to - from);
         if (c == columns.size()) {
             columns.emplace_back();
             most.push_back(0);
@@ -1311,10 +1310,10 @@ void widen(std::vector<Column>& columns, std::vector<std::size_t>& most, const B
             columns[c].widest = cell;
             most[c] = n;
         }
-        const auto end = std::find_if(next, images.end(), [&](const Span& s) { return s.begin >= start + cell.size(); });
+        const auto end = std::find_if(next, images.end(), [&](const Span& s) { return s.begin >= to; });
         if (next != end) columns[c].images.emplace_back(next, end);
         next = end;
-        start = tab == std::string_view::npos ? tab : tab + 1;
+        ++c;
     }
 }
 }
@@ -1345,6 +1344,16 @@ void size_tables(std::vector<Block>& blocks) {
             widen(columns, most, blocks[last]);
         const auto shared = std::make_shared<const std::vector<Column>>(std::move(columns));
         for (; first < last; ++first) blocks[first].columns = shared;
+    }
+}
+
+std::vector<std::pair<std::size_t, std::size_t>> cells_of(std::string_view row) {
+    std::vector<std::pair<std::size_t, std::size_t>> out;
+    for (std::size_t start = 0;;) {
+        const std::size_t tab = row.find('\t', start);
+        out.push_back({start, tab == std::string_view::npos ? row.size() : tab});
+        if (tab == std::string_view::npos) return out;
+        start = tab + 1;
     }
 }
 

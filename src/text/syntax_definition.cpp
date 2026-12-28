@@ -114,16 +114,6 @@ std::vector<string> split_semicolons(string_view s) {
     return out;
 }
 
-// The first code point of a UTF-8 string, 0 for an empty one.
-char32_t first_code_point(string_view s) {
-    if (s.empty()) return 0;
-    const std::size_t len = std::min<std::size_t>(core::utf8::next(s, 0), 4);
-    char32_t cp = static_cast<unsigned char>(s[0]);
-    if (len > 1) cp &= 0xFFu >> (len + 1);
-    for (std::size_t i = 1; i < len; ++i) cp = (cp << 6) | (static_cast<unsigned char>(s[i]) & 0x3F);
-    return cp;
-}
-
 // "#pop(N)", N of one or two digits, is N pops; a bare "#pop" is one. Returns the pops and the text it covers.
 std::pair<int, std::size_t> pop_token(string_view s) {
     constexpr std::size_t bare = 4;
@@ -277,8 +267,8 @@ Rule read_rule(pugi::xml_node n, RuleKind kind, int depth) {
     r.attribute = n.attribute("attribute").as_string();
     r.context = parse_switch(n.attribute("context").as_string());
     r.string = n.attribute("String").as_string();
-    r.char0 = first_code_point(n.attribute("char").as_string());
-    r.char1 = first_code_point(n.attribute("char1").as_string());
+    r.char0 = core::utf8::code_point(n.attribute("char").as_string(), 0);
+    r.char1 = core::utf8::code_point(n.attribute("char1").as_string(), 0);
     r.has_insensitive = static_cast<bool>(n.attribute("insensitive"));
     r.insensitive = is_true(n.attribute("insensitive"));
     r.dynamic = is_true(n.attribute("dynamic"));

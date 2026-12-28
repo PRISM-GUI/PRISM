@@ -9,10 +9,10 @@
 namespace prism::text {
 
 namespace {
-constexpr std::size_t tab = 8;
+std::size_t indent_width(const Document& doc) { return static_cast<std::size_t>(doc.indent().width); }
 
 // Nothing for a blank line.
-std::optional<std::size_t> indent_of(std::string_view line) {
+std::optional<std::size_t> indent_of(std::string_view line, std::size_t tab) {
     std::size_t at = 0;
     for (const char c : line) {
         if (c == '\t') at += tab - at % tab;
@@ -38,8 +38,8 @@ bool ends_with_brace(std::string_view line) {
     return next == std::string_view::npos || after.substr(next).starts_with("//") || after.substr(next).starts_with("/*");
 }
 
-std::optional<Shape> shape_of(std::string_view line) {
-    const auto indent = indent_of(line);
+std::optional<Shape> shape_of(std::string_view line, std::size_t tab) {
+    const auto indent = indent_of(line, tab);
     if (!indent) return std::nullopt;
     Shape shape{.indent = *indent};
     const bool starts_with_end = line[line.find_first_not_of(" \t")] == '}';
@@ -108,8 +108,9 @@ private:
 
 std::vector<Section> sections_by_indent(const Document& doc) {
     SectionFinder finder;
+    const std::size_t tab = indent_width(doc);
     for (std::size_t i = 0; i < doc.size(); ++i)
-        if (const auto shape = shape_of(doc[i].text)) finder.line(i, *shape);
+        if (const auto shape = shape_of(doc[i].text, tab)) finder.line(i, *shape);
     return std::move(finder).found();
 }
 
@@ -139,30 +140,31 @@ int unopened(std::string_view code) {
 
 std::optional<std::size_t> line_above(const Document& doc, std::size_t line) {
     while (line-- > 0)
-        if (indent_of(doc[line].text)) return line;
+        if (indent_of(doc[line].text, indent_width(doc))) return line;
     return std::nullopt;
 }
 
 // `line` goes on with what a line above began: it closes parentheses opened there, or is further in than the brace after it.
-bool goes_on(std::string_view text, int unopened, std::optional<std::size_t> brace_indent) {
+bool goes_on(std::string_view text, int unopened, std::optional<std::size_t> brace_indent, std::size_t tab) {
     if (unopened > 0) return true;
     const std::string_view code = trimmed(text);
-    return brace_indent && (indent_of(text).value_or(0) > *brace_indent || code.starts_with(',') || (code.starts_with(':') && !code.starts_with("::")));
+    return brace_indent && (indent_of(text, tab).value_or(0) > *brace_indent || code.starts_with(',') || (code.starts_with(':') && !code.starts_with("::")));
 }
 } // namespace
 
 std::optional<std::size_t> named_by(const Document& doc, std::size_t head) {
     const std::string_view text = doc[head].text;
     if (is_access(trimmed(text))) return std::nullopt;
+    const std::size_t tab = indent_width(doc);
     std::optional<std::size_t> brace_indent, line = head;
     if (is_lone_brace(trimmed(text))) {
-        brace_indent = indent_of(text);
+        brace_indent = indent_of(text, tab);
         line = line_above(doc, head);
         if (!line || !may_name(trimmed(doc[*line].text))) return std::nullopt;
     }
     const auto nearest = line;
     int open = unopened(doc[*line].text);
-    while (goes_on(doc[*line].text, open, brace_indent)) {
+    while (goes_on(doc[*line].text, open, brace_indent, tab)) {
         line = line_above(doc, *line);
         if (!line || head - *line > furthest_name) return nearest;
         open += unopened(doc[*line].text);
@@ -170,8 +172,8 @@ std::optional<std::size_t> named_by(const Document& doc, std::size_t head) {
     return line;
 }
 
-bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after) {
-    return before.size() == 1 && after.size() == 1 && shape_of(before[0].text) == shape_of(after[0].text);
+bool same_indent(const std::vector<Block>& before, const std::vector<Block>& after, std::size_t tab) {
+    return before.size() == 1 && after.size() == 1 && shape_of(before[0].text, tab) == shape_of(after[0].text, tab);
 }
 
 std::vector<Section> shifted_sections(std::vector<Section> sections, std::size_t first, std::size_t removed,

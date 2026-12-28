@@ -120,7 +120,7 @@ struct Block {
     std::vector<Span> spans{};
     BlockKind kind = BlockKind::paragraph;
     int level = 0;               // a heading's level (1-6), a list item's depth
-    // A code block's language; a list item's marker ("•", "3.", "☑"); a table row's sides, a letter for each cell:
+    // A code block's language; a list item's marker ("•", "3.", "■"); a table row's sides, a letter for each cell:
     // "lcr" (left, centre, right; one missing: left).
     std::string info{};
     int source_line = -1;        // made from a source's line (text::markdown's, from 0); -1: not
@@ -137,6 +137,9 @@ void space_groups(std::vector<Block>& blocks);
 
 // Gives the rows of each table in `blocks` (table_row blocks in a row, a header starting one) their `columns`.
 void size_tables(std::vector<Block>& blocks);
+
+// The bytes each of a table row's cells takes, between the tabs that part them.
+[[nodiscard]] std::vector<std::pair<std::size_t, std::size_t>> cells_of(std::string_view row);
 
 // What is drawn for an image's address. `scale`: the picture's pixels per unit of the view, 2 for one made
 // twice as large so that it is sharp on a dense screen.
@@ -394,6 +397,9 @@ struct Replaced {
 // Where a position went when blocks [first, first + removed) became [first, first + inserted): one in
 // the blocks the edit dropped is at their start.
 [[nodiscard]] Position moved_by(const Change& change, Position p);
+
+// Where a position goes when `text` is inserted at it: on to the block and the byte a line break in it leaves.
+[[nodiscard]] Position after_bytes(Position from, std::string_view text);
 
 // Undo and redo, kept elsewhere: a document bound to a crdt::Doc has its history in the shared
 // document, so Ctrl+Z undoes this peer's own edits and a peer's edit drops nothing

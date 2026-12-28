@@ -150,11 +150,6 @@ void write(const std::vector<Node>& nodes, const Defaults& defaults, ParsedSnipp
     }
 }
 
-Position after(Position from, std::string_view text) {
-    const auto breaks = static_cast<std::size_t>(std::ranges::count(text, '\n'));
-    return breaks == 0 ? Position{from.block, from.byte + text.size()} : Position{from.block + breaks, text.size() - text.rfind('\n') - 1};
-}
-
 bool within(const Range& r, Position p) { return r.begin <= p && p <= r.end; }
 
 } // namespace
@@ -177,7 +172,7 @@ void SnippetStops::add(const ParsedSnippet& snippet, Position at) {
     for (const SnippetPlace& p : snippet.places) {
         auto stop = std::ranges::find(stops_, p.number, &Stop::number);
         if (stop == stops_.end()) stop = stops_.insert(stops_.end(), Stop{p.number});
-        stop->places.push_back({{after(at, text.substr(0, p.begin)), after(at, text.substr(0, p.end))}, before + p.open, before + p.close});
+        stop->places.push_back({{after_bytes(at, text.substr(0, p.begin)), after_bytes(at, text.substr(0, p.end))}, before + p.open, before + p.close});
         ends_ = std::max(ends_, before + p.close + 1);
     }
     std::ranges::sort(stops_, {}, [](const Stop& s) { return std::pair{s.number == 0, s.number}; });

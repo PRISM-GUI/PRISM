@@ -577,6 +577,10 @@ TEST_CASE("sections by indent: one under each line whose next is further in, wit
     CHECK(code_sections("int f() {\n\tif (x)\n\t    y;\n  \n}\n") == std::vector<Section>{{0, 2}, {1, 1}});
 }
 
+TEST_CASE("a tab is as far in as the document's indent says, so a line indented with spaces is under it") {
+    CHECK(code_sections("\tvoid f() {\n        body\n}") == std::vector<Section>{{0, 1}});
+}
+
 TEST_CASE("a brace left open holds the lines as far in as it, up to the one that ends it") {
     CHECK(code_sections("class A {\npublic:\n  int x;\nprivate:\n  int y;\n};\nint z;") ==
           std::vector<Section>{{0, 4}, {1, 1}, {3, 1}});
