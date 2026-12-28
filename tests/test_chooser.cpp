@@ -131,6 +131,50 @@ TEST_CASE("what the rows hold is let go once it closes") {
     CHECK(held.use_count() == 1);
 }
 
+TEST_CASE("asking again while looking for the rows shows the rows of the last question") {
+    Shown w;
+    w.model.chooser.open([&](std::string_view typed) {
+        if (typed == "x") w.ask(w.rows({"from the second"}));
+        return w.rows({"from the first"});
+    });
+    w.frame();
+    w.frame();
+    w.type("x");
+    w.key(keys::enter);
+    CHECK(w.taken == std::vector<std::string>{"from the second"});
+}
+
+TEST_CASE("closing while looking for the rows leaves none") {
+    Shown w;
+    auto kept = std::make_shared<int>(1);
+    w.model.chooser.open([&, held = std::weak_ptr{kept}](std::string_view typed) {
+        if (typed == "x") w.model.chooser.close();
+        return std::vector<Chooser::Row>{{"a", [strong = held.lock()] {}}};
+    });
+    w.frame();
+    w.frame();
+    w.type("x");
+    CHECK_FALSE(w.model.chooser.is_open());
+    CHECK(kept.use_count() == 1);
+}
+
+TEST_CASE("the rows are looked for once each time it opens, whatever was typed before") {
+    Shown w;
+    int looks = 0;
+    const auto ask = [&] {
+        w.model.chooser.open([&](std::string_view) { ++looks; return w.rows({"a"}); });
+        w.frame();
+        w.frame();
+    };
+    ask();
+    w.type("a");
+    w.model.chooser.close();
+    w.frame();
+    looks = 0;
+    ask();
+    CHECK(looks == 1);
+}
+
 TEST_CASE("a block given as a shared_ptr lives as long as the view that shows it") {
     struct Owner {
         std::weak_ptr<Chooser> shown;

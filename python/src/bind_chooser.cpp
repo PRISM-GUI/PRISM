@@ -2,7 +2,7 @@
 #include "bindings.hpp"
 
 void bind_chooser(nb::module_& m) {
-    nb::class_<PyChooser>(m, "Chooser",
+    nb::class_<PyChooser>(m, "Chooser", nb::type_slots(chooser_type_slots),
                           "A popup to choose one thing by typing a part of its name, a command to run or a "
                           "file to open: shown with vb.chooser(chooser). open() asks; the rows holding the "
                           "typed letters in order are left, best first; Enter or a click takes one, Escape "

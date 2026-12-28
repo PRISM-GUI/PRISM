@@ -1,5 +1,6 @@
 #include <prism/ui/text_input_hooks.hpp>
 
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <memory>
@@ -25,6 +26,7 @@ struct SubmitEntry {
 struct KeyEntry {
     std::uint64_t id = 0;
     std::shared_ptr<const KeyCallback> cb;
+    HookedKeys keys = HookedKeys::ArrowsAndPages;
 };
 
 struct CaretEntry {
@@ -67,12 +69,12 @@ Registry& registry() {
 }
 
 template <typename Map>
-core::Connection registered(const void* field, Map& map, auto callback) {
+core::Connection registered(const void* field, Map& map, auto callback, auto... more) {
     using Entry = typename Map::mapped_type::value_type;
     const auto id = [&] {
         std::lock_guard<std::mutex> lock(registry().mutex);
         const auto id = registry().next_id++;
-        map[field].push_back(Entry{id, std::make_shared<const std::decay_t<decltype(callback)>>(std::move(callback))});
+        map[field].push_back(Entry{id, std::make_shared<const std::decay_t<decltype(callback)>>(std::move(callback)), more...});
         return id;
     }();
     auto detach = std::make_shared<std::function<void()>>([field, id, &map] {
@@ -101,8 +103,8 @@ core::Connection on_text_submit(const void* field, SubmitCallback cb) {
     return registered(field, registry().submits, std::move(cb));
 }
 
-core::Connection on_text_key(const void* field, KeyCallback cb) {
-    return registered(field, registry().keys, std::move(cb));
+core::Connection on_text_key(const void* field, KeyCallback cb, HookedKeys keys) {
+    return registered(field, registry().keys, std::move(cb), keys);
 }
 
 core::Connection on_text_caret(const void* field, CaretCallback cb) {
@@ -188,9 +190,13 @@ bool text_key(const void* field, const input::KeyPress& kp) {
     return false;
 }
 
-bool has_text_key_hook(const void* field) {
+bool has_text_key_hook(const void* field, const input::KeyPress& kp) {
+    if (text_key_name(kp).empty()) return false;
+    const bool page = kp.key == input::keys::page_up || kp.key == input::keys::page_down;
     std::lock_guard<std::mutex> lock(registry().mutex);
-    return registry().keys.contains(field);
+    const auto it = registry().keys.find(field);
+    return it != registry().keys.end()
+        && std::ranges::any_of(it->second, [page](const KeyEntry& e) { return !page || e.keys == HookedKeys::ArrowsAndPages; });
 }
 
 core::Connection on_paste_image(const void* field, ImageCallback cb) {

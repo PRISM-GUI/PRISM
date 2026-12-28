@@ -56,16 +56,26 @@ TEST_CASE("newer walks forward, gives the draft back, and stops there") {
     history.add("one");
     history.add("two");
     REQUIRE(history.older("draft") == "two");
-    REQUIRE(history.older("") == "one");
-    CHECK(history.newer() == "two");
-    CHECK(history.newer() == "draft");
-    CHECK(history.newer() == std::nullopt);
+    REQUIRE(history.older("two") == "one");
+    CHECK(history.newer("one") == "two");
+    CHECK(history.newer("two") == "draft");
+    CHECK(history.newer("draft") == std::nullopt);
 }
 
 TEST_CASE("nothing to walk says nothing, either way") {
     TextHistory history;
     CHECK(history.older("draft") == std::nullopt);
-    CHECK(history.newer() == std::nullopt);
+    CHECK(history.newer("draft") == std::nullopt);
+}
+
+TEST_CASE("an entry edited while walking becomes the draft to come back to") {
+    TextHistory history;
+    history.add("one");
+    history.add("two");
+    REQUIRE(history.older("draft") == "two");
+    CHECK(history.older("two and more") == "one");
+    CHECK(history.newer("one") == "two");
+    CHECK(history.newer("two") == "two and more");
 }
 
 TEST_CASE("a new entry ends the walk where it was, on the newest one") {
@@ -144,6 +154,12 @@ TEST_CASE("Up shows the line before and Down comes back to what was being typed"
     CHECK(w.text() == "draft");
     w.key(keys::down);   // past the draft: nothing more
     CHECK(w.text() == "draft");
+}
+
+TEST_CASE("the page keys still scroll what the field is in") {
+    Shown w;
+    CHECK(ui::has_text_key_hook(&w.model.line, KeyPress{keys::up, 0}));
+    CHECK_FALSE(ui::has_text_key_hook(&w.model.line, KeyPress{keys::page_down, 0}));
 }
 
 TEST_CASE("the page keys are left to the field") {

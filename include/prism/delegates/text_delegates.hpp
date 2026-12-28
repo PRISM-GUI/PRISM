@@ -618,7 +618,7 @@ void Widget<TextField<T>>::record(DrawList& dl, const Field<TextField<T>>& field
 
 template <StringLike T>
 bool Widget<TextField<T>>::keeps_key(const Field<TextField<T>>& field, const KeyPress& kp) {
-    return !text_key_name(kp).empty() && has_text_key_hook(&field);
+    return has_text_key_hook(&field, kp);
 }
 
 template <StringLike T>
@@ -708,7 +708,7 @@ void Widget<TextArea<T>>::record(DrawList& dl, const Field<TextArea<T>>& field,
 
 template <StringLike T>
 bool Widget<TextArea<T>>::keeps_key(const Field<TextArea<T>>& field, const KeyPress& kp) {
-    return !text_key_name(kp).empty() && has_text_key_hook(&field);
+    return has_text_key_hook(&field, kp);
 }
 
 template <StringLike T>

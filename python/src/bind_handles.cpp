@@ -16,13 +16,6 @@ bool took_key(const WeakValue& callback, const prism::input::KeyPress& kp) {
     }
 }
 
-// What a keep_history() connection holds: the history, which nothing else owns, and the slot the
-// field lives in, as every other hook's Connection holds its own.
-struct KeptHistory {
-    std::shared_ptr<prism::ui::TextHistory> history;
-    std::shared_ptr<SlotBase> owner;
-};
-
 // on_submit/on_key for the one-line fields: the hook registry takes a plain C++ callback because
 // the delegate sees the Field, not the Python handle.
 template <typename H>
@@ -46,7 +39,8 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
         return keep_connection(self, std::move(conn), cb);
     }, nb::arg("callback"),
        "cb(key_name) -> bool for Up, Down, PageUp and PageDown while the field has focus; True "
-       "means the field leaves the key alone. Returns a Connection.");
+       "means you took the key, False leaves it to the field. The page keys no longer scroll what the "
+       "field is in. Returns a Connection.");
     cls.def("on_caret", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("on_caret(): handle is not bound to a Model");
@@ -274,8 +268,8 @@ void bind_handles(nb::module_& m) {
         if (!h.field) throw nb::value_error("keep_history(): handle is not bound to a Model");
         auto history = std::make_shared<prism::ui::TextHistory>();
         for (auto& entry : entries) history->add(std::move(entry));
-        auto conn = prism::ui::keep_history(*h.field, history);
-        conn.keep_alive(std::make_shared<KeptHistory>(KeptHistory{std::move(history), h.owner}));
+        auto conn = prism::ui::keep_history(*h.field, std::move(history));
+        conn.keep_alive(h.owner);
         return keep_connection(self, std::move(conn));
     }, nb::arg("entries") = std::vector<std::string>{},
        "Up and Down walk the lines entered before, as a shell does, and Enter adds the line; the one "

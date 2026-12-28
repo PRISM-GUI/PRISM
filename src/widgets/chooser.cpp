@@ -39,10 +39,11 @@ void Chooser::open(std::vector<Row> rows, std::string title) {
 }
 
 void Chooser::open(Find find, std::string title) {
-    find_ = std::move(find);
+    find_ = nullptr;   // emptying the text asks nothing yet
     has_title_.set(!title.empty());
     title_.set({std::move(title)});
     typed_.set({});
+    find_ = std::make_shared<const Find>(std::move(find));
     refresh();
     ui::show(popup_);
 }
@@ -53,8 +54,10 @@ void Chooser::close() {
 
 void Chooser::refresh() {
     if (!find_) return;
-    const auto find = find_;   // it may close the chooser, which lets go of find_
-    rows_ = find(typed_.get().value);
+    const auto find = find_;
+    auto rows = (*find)(typed_.get().value);
+    if (find_ != find) return;   // it closed the chooser, or asked something else in it
+    rows_ = std::move(rows);
     selected_.set(std::nullopt);
     shown_.replace_all(rows_ | std::views::transform(&Row::text) | std::ranges::to<std::vector>());
     if (!rows_.empty()) selected_.set(0);   // what Enter takes

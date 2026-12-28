@@ -853,6 +853,7 @@ public:
     template <typename C>
     void block(std::shared_ptr<C> comp) {
         block(*comp);
+        // Not a dependency: what the widget keeps for one lives as long as the widget.
         current_parent().children.back().dependencies.push_back([comp](const std::function<void()>&) {
             return Connection{nullptr, comp};
         });

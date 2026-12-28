@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -31,9 +32,8 @@ public:
     Chooser(const Chooser&) = delete;
     Chooser& operator=(const Chooser&) = delete;
 
-    // What the rows and `find` hold is let go once it closes.
     // Asks among `rows`, in their order until something is typed, then those that have its letters in order, best first.
-    // `title`: what is asked, over the rows.
+    // `title`: what is asked, over the rows. What the rows hold is let go once it closes.
     void open(std::vector<Row> rows, std::string title = "");
     // Asks among the rows `find` gives, called on each change of the text: it chooses them and their order.
     void open(Find find, std::string title = "");
@@ -54,7 +54,7 @@ private:
     core::Field<bool> has_title_{false};
     core::List<std::string> shown_;
     core::Field<std::optional<std::size_t>> selected_{std::nullopt};
-    Find find_;
+    std::shared_ptr<const Find> find_;   // none while it is closed
     std::vector<Row> rows_;   // those shown
     std::array<core::Connection, 4> links_;
 };

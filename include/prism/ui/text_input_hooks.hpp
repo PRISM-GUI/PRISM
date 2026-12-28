@@ -20,7 +20,12 @@ using FocusCallback = std::function<void(FocusAsk)>;
 // Extra keys an app can give to a text field or a text area. A handle holds the Field, not
 // the node its delegate edits, so the hooks are keyed by the field's address.
 core::Connection on_text_submit(const void* field, std::function<void(std::string_view)> cb);
-core::Connection on_text_key(const void* field, std::function<bool(const input::KeyPress&)> cb);
+
+// The keys a hook is for: the others of a field that has it do what they do elsewhere (the page keys
+// scroll the container).
+enum class HookedKeys { ArrowsAndPages, Arrows };
+core::Connection on_text_key(const void* field, std::function<bool(const input::KeyPress&)> cb,
+                             HookedKeys keys = HookedKeys::ArrowsAndPages);
 
 // Run the submission hooks; false when none is registered (Enter does nothing in a field, and a
 // new line in an area).
@@ -29,9 +34,8 @@ bool text_submit(const void* field, std::string_view text);
 // True when a hook took the key.
 bool text_key(const void* field, const input::KeyPress& kp);
 
-// Whether a key hook is registered for `field`: then its field keeps the hooked keys (the page
-// keys would otherwise scroll the container).
-bool has_text_key_hook(const void* field);
+// Whether a hook of `field` is for this key: then the field keeps it, be it one the hook leaves alone.
+bool has_text_key_hook(const void* field, const input::KeyPress& kp);
 
 // `cb(text, caret)` after each edit or caret move of the user's, the caret in bytes, just before the
 // field takes the new text: a completion watching the field knows which word is being typed.

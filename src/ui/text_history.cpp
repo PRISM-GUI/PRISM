@@ -17,20 +17,23 @@ void TextHistory::add(std::string text) {
     if (entries_.size() > most) entries_.erase(entries_.begin());
 }
 
+void TextHistory::keep_draft(std::string_view typing) {
+    if (!walking_ || typing != entries_[shown_]) draft_ = typing;
+}
+
 std::optional<std::string> TextHistory::older(std::string_view typing) {
     if (entries_.empty()) return std::nullopt;
-    if (!walking_) {
-        draft_ = typing;
-        shown_ = entries_.size();
-        walking_ = true;
-    }
+    keep_draft(typing);
+    if (!walking_) shown_ = entries_.size();
+    walking_ = true;
     if (shown_ == 0) return std::nullopt;
     --shown_;
     return entries_[shown_];
 }
 
-std::optional<std::string> TextHistory::newer() {
+std::optional<std::string> TextHistory::newer(std::string_view typing) {
     if (!walking_) return std::nullopt;
+    keep_draft(typing);
     if (shown_ + 1 < entries_.size()) {
         ++shown_;
         return entries_[shown_];
@@ -57,7 +60,8 @@ core::Connection joined(core::Connection first, core::Connection second) {
 // caret goes to the end of the line recalled, so typing continues it, as a shell's does.
 bool walk(const std::shared_ptr<TextHistory>& history, core::Field<TextField<>>& field, std::string_view key) {
     if (key != "Up" && key != "Down") return false;
-    const auto text = key == "Up" ? history->older(field.get().value) : history->newer();
+    const auto& typing = field.get().value;
+    const auto text = key == "Up" ? history->older(typing) : history->newer(typing);
     if (!text) return false;
     place_text_caret(&field, *text, text->size());
     field.update([&text](TextField<>& line) { line.value = *text; });
@@ -72,7 +76,7 @@ core::Connection keep_history(core::Field<TextField<>>& field, std::shared_ptr<T
     auto submit = on_text_submit(&field, [history](std::string_view text) { history->add(std::string{text}); });
     auto arrows = on_text_key(&field, [&field, history](const input::KeyPress& key) {
         return text_history_detail::walk(history, field, text_key_name(key));
-    });
+    }, HookedKeys::Arrows);
     return text_history_detail::joined(std::move(submit), std::move(arrows));
 }
 

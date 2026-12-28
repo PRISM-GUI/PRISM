@@ -179,3 +179,53 @@ def test_the_rows_before_are_let_go_when_it_opens_again():
     del listener
     gc.collect()
     assert probe() is None
+
+
+class Asking(prism.Model):
+    """The usual shape: the rows are methods of the model that shows the chooser."""
+
+    def __init__(self):
+        super().__init__()
+        self.chooser = prism.Chooser()
+
+    def view(self, vb):
+        vb.chooser(self.chooser)
+
+    def ask(self, how):
+        self.chooser.open(how)
+
+    def rows(self, typed=""):
+        return [("Build", self.rows)]
+
+
+@pytest.mark.parametrize("by_function", [True, False])
+def test_a_model_and_the_chooser_it_left_open_are_let_go(by_function):
+    board = Asking()
+    board.ask(board.rows if by_function else board.rows())
+    probe = weakref.ref(board)
+    del board
+    gc.collect()
+    assert probe() is None
+
+
+def test_what_a_view_still_shows_is_kept():
+    """Nobody but the rows keeps the listener, which keeps the chooser: a cycle, and one the window needs."""
+    taken, shown = [], []
+
+    class Listener:
+        def take(self):
+            taken.append("Build")
+
+    class Shows(prism.Model):
+        def view(self, vb):
+            listener = Listener()
+            shown.append(weakref.ref(listener))
+            listener.chooser = prism.Chooser()
+            listener.chooser.open([("Build", listener.take)])
+            vb.chooser(listener.chooser)
+
+    with prism.headless(Shows(), timeout=10) as app:
+        app.wait_until(lambda: shown, timeout=5)
+        gc.collect()
+        app.press_keys("Enter")
+        app.wait_until(lambda: taken == ["Build"], timeout=5)
