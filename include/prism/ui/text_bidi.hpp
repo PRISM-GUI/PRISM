@@ -7,7 +7,7 @@
 #include <vector>
 
 // Bidirectional text (UAX #9): where a line's left-to-right and right-to-left runs go on screen.
-// One interface, implemented with SheenBidi (chosen at build time, doc/review-2026-11-02.md §4).
+// One interface, implemented with SheenBidi (chosen at build time, doc/history/review-2026-11-02.md §4).
 // UTF-8 in, byte offsets out.
 namespace prism::ui {
 

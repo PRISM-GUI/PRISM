@@ -1,4 +1,4 @@
-// Perf-lab benchmark: what one frame costs with N ordinary widgets (doc/review-2026-11-02.md P3
+// Perf-lab benchmark: what one frame costs with N ordinary widgets (doc/history/review-2026-11-02.md P3
 // #11). Layout runs over the whole tree on every publish; this measures whether that matters.
 //
 // The window holds N widgets in rows of five (label, slider, checkbox, text field, button) inside

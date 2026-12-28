@@ -14,7 +14,7 @@ myst_fence_as_directive = ["mermaid"]
 
 source_suffix = {".md": "markdown"}
 root_doc = "index"
-exclude_patterns = ["_build", "review-*.md", "handover-*.md", "design", "superpowers"]
+exclude_patterns = ["_build", "history", "design", "superpowers"]
 # Pygments cannot lex C++26 annotations ([[=core::range<...>]]): the block is still shown, uncolored.
 suppress_warnings = ["myst.header", "misc.highlighting_failure"]
 

@@ -1,4 +1,4 @@
-// Golden snapshot tests (doc/review-2026-08-28.md, step 3): deterministic regression coverage
+// Golden snapshot tests (doc/history/review-2026-08-28.md, step 3): deterministic regression coverage
 // for the whole event -> WidgetTree -> layout -> SceneSnapshot path, using TestBackend's
 // scripted event replay to drive model_app() and TestBackend::submitted() to capture every
 // snapshot that path actually produced. Flagged in the review response as "cheap because the

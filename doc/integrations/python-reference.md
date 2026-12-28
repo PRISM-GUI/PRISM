@@ -107,7 +107,7 @@ Each takes `tooltip="..."` as a keyword. `model.set_tooltip(handle, text)` gives
 | `text_area(default="", rows=6, read_only=False, placeholder="", *, max_rows=0, mono=None)` | `Field<TextArea<>>` | the text; with `max_rows` it grows with it |
 | `button(text, icon=None, *, shortcut="", checked=None, primary=True)` | `Field<Button>` | the click count |
 | `link(text, url="")` | `Field<Link>` | the click count |
-| `command_link(text, note="", icon=None, keys="")` | `Field<CommandLink>` | the click count; `.text`, `.note` and `.keys` may be set |
+| `command_link(text, note="", icon=None, keys="")` | `Field<CommandLink>` | the click count; `.text`, `.note` and `.keys` may be set, the icon with `set_icon(icon)` |
 | `color(value="#000000")` | `Field<Color>` | `"#RRGGBB"` |
 | `date(value)` | `Field<year_month_day>` | `"YYYY-MM-DD"` |
 | `time_of_day(value="00:00")` | `Field<TimeOfDay>` | `"HH:MM"` |
@@ -173,7 +173,7 @@ class Status(prism.Model):
 ```
 
 - `progress.busy = True` shows a moving segment when the length is unknown.
-- `picture.load(path)` shows another file; `description` is read by assistive tech.
+- `picture.load(path)` shows another file; `description` is read by assistive tech; `has_image` says whether there is one.
 
 ## Containers and popups
 
@@ -226,6 +226,7 @@ A context menu replaces and answers its items:
 the current ones; it runs on the logic thread after the row under the pointer has been selected, so
 the items fit what was right-clicked.
 
+Menu: `set_enabled(label, on)` greys an item out or back, `checked(label)` is its check mark.
 Dialog: set `.open = True` to ask. `on_choice(cb)` gets the button's text; `.chosen` is the last
 answer, `None` after Escape.
 
@@ -289,7 +290,8 @@ above the header.
 
 ### Trees
 
-`tree_field(source)` shows a tree. Ids are any integers the source chooses:
+`tree_field(source)` shows a tree: a nested `dict`, or any object with these methods (`prism.TreeSource` names them, for a type checker).
+Ids are any integers the source chooses:
 
 | Source method | Meaning |
 |---|---|
@@ -509,11 +511,12 @@ class Notes(prism.Model):
 | `set_image(address, data=None, scale=1, depth=None)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `depth`: in a line of text, how far it goes below the line the letters stand on, as a formula does; without it, its bottom is the text's. Of an animation, its first picture, with a note saying so. `ValueError` for a file that cannot be read. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
-| `set_indent_guides(on)` | Whether every view draws a thin line at each step of the indentation (not at first). Any thread: posted. |
-| `set_spaces_shown(on)` | Whether every view shows spaces as dots and tabs as arrows, and underlines no-break spaces (not at first). Any thread: posted. |
+| `set_indent_guides(on)`, `indent_guides` | Whether every view draws a thin line at each step of the indentation (not at first). Any thread: posted. |
+| `set_spaces_shown(on)`, `spaces_shown` | Whether every view shows spaces as dots and tabs as arrows, and underlines no-break spaces (not at first). Any thread: posted. |
 | `suggest(block, byte, text)`, `suggestion` | Propose a text for what comes next there, one line or several, drawn greyed at the caret: Tab writes it, Ctrl+Right its next word, Escape or any other edit drops it. `suggestion` is `(block, byte, text)`, or None. Any thread: posted. |
 | `go_to_bracket(select=False)` | From the bracket at the caret of the editor last used to the one that goes with it, or to the one open around the caret; `select=True` selects from one to the other. Any thread: posted. |
 | `set_wrap(on)` | Whether long lines go on in the next row, in every view of the document. Until then a code editor and a log do not. Any thread: posted. |
+| `sections`, `close_section(line)`, `open_section(line)`, `close_sections()`, `open_sections()` | The parts that can be closed, `[(head, count, closed)]`; close or open one by its first line, or all. Any thread: posted. |
 | `observe_sections(callback)` | `callback(sections)` when sections were opened or closed, by the user or the app, with `sections` as they are then: `[(head, count, closed)]`. |
 | `set_lit_lines(lines)`, `lit_lines` | Lines the app points at, by their numbers from 0, shaded in a colour of their own; those lit now. They follow the edits. |
 | `set_uses(uses)`, `uses` | The other uses of the name under the caret: `[(line, begin, end)]`, a wash behind them until the next edit; those lit now. |
@@ -553,6 +556,8 @@ class Notes(prism.Model):
 | `set_completer(fn)` | `fn(block, byte)` returns the completions, each `(label, insert, detail)`, `(label, insert, detail, snippet)` (`True`: `insert` is a snippet, see `insert_snippet`), these four and `(before, after)`, the bytes around the caret that it replaces instead of the word typed (`None`: the word), and a sixth, `True` when taking it does more than write it, so that it is offered even when typed whole, or a label alone. Called when completion opens (typing a word, Ctrl+Space), so answer at once from a cache; call `refresh_completion()` when the real answer arrives. |
 | `set_completes_after(endings)` | Once one of these is typed, the list opens by itself, as after a letter: `[".", "->", "::"]` for members. With nothing typed it is in the completer's order. |
 | `set_completion_about(source, markdown=False)` | What is known of the completion picked, shown beside the list: `source((label, insert, detail, snippet))` returns a string or `None`. `refresh_completion_about()` asks again when a later answer arrives. |
+| `set_line_coverage(covered, missed)`, `line_coverage` | Lines a test ran and lines none did: their numbers are coloured in a code editor's gutter. `line_coverage` is `[(line, covered)]`, as the edits left them. Any thread: posted. |
+| `observe_follow(cb)` | `cb((block, byte))` on a Ctrl+click (Cmd+click) in an editor: go to the definition of the name there. |
 | `observe_completing(cb)` | `cb((label, insert, detail, snippet))` once a completion was taken, just before it is written. What `cb` changes in the document undoes with it: the import that the name needs. |
 | `refresh_completion()` | Asks the completer again; an open completion list updates. Posted. |
 | `set_hover(fn)` | `fn(block, byte)` returns a tooltip string (or `None`), asked once the pointer rests on text. Answer at once from a cache; call `refresh_hover()` when the answer arrives. |

@@ -156,12 +156,11 @@ TreeNodeId = int
 class TreeSource(Protocol):
     """Pythonic structural type for ``prism.tree_field(source)``.
 
-    C++ calls these with the GIL held (see ``python/src/prism_ext.cpp:365``
-    ``PythonTreeSource``). All six methods below are needed for a useful
-    tree, but C++ will not raise if any are missing — each is
-    ``hasattr``-gated on the C++ side with a silent fallback
-    (``root_count`` → 0, ``label`` → ``str(id)``, ``has_children`` →
-    false, etc.; see ``prism_ext.cpp:373-414``). A source missing
+    C++ calls these with the GIL held (``PythonTreeSource`` in
+    ``python/src/tree_table.hpp``). All six methods below are needed for a
+    useful tree, but C++ will not raise if any are missing — each has a
+    silent fallback there (``root_count`` → 0, ``label`` → ``str(id)``,
+    ``has_children`` → false, etc.). A source missing
     ``child_at`` etc. will simply render as empty/leaf rather than error,
     so consider these *behaviourally* required and ``attributes``/``icon``
     the truly optional ones.
@@ -1767,7 +1766,7 @@ class _TreeDescriptor(_Descriptor):
         # Exercise @runtime_checkable: warn when a non-dict source looks
         # intentionally tree-like but is missing methods — catches typos
         # (e.g. ``childs_at``) that C++ would otherwise silently fallback to
-        # empty/leaf (prism_ext.cpp:373-414).
+        # empty/leaf (PythonTreeSource).
         if not isinstance(src, dict):
             try:
                 if not is_tree_source(src):

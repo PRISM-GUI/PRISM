@@ -56,7 +56,7 @@ SceneSnapshot
   → SDL_RenderPresent
 ```
 
-Known limitations (tracked in `doc/review-2026-11-01.md`):
+Known limitations (tracked in `doc/history/review-2026-11-01.md`):
 - Text: two bundled fonts by role — Noto Sans (`FontRole::Ui`) and JetBrains Mono
   (`FontRole::Mono`), each the other's fallback (`SdlFontSet`). Rasterised text is cached per
   window across frames (`render::FrameCache`); widgets measure through `SdlTextMeasurer`.

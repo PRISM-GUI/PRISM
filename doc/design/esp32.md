@@ -1,6 +1,6 @@
 # ESP32-P4 Port (and S3)
 
-Design note for plan item 20 of `doc/review-2026-11-13.md`. Date: 2026-11-15.
+Design note for plan item 20 of `doc/history/review-2026-11-13.md`. Date: 2026-11-15.
 
 ## Overview
 

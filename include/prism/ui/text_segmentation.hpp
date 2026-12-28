@@ -15,7 +15,7 @@
 
 // Unicode text boundaries: user-perceived characters (UAX #29 graphemes) for the caret, and where
 // a line may break (UAX #14) for word wrap. One interface, implemented with libunibreak (chosen
-// at build time, doc/review-2026-11-02.md §4), or — with the meson option line_breaking=simple —
+// at build time, doc/history/review-2026-11-02.md §4), or — with the meson option line_breaking=simple —
 // with the small rule set below, which needs no tables (and no libunibreak at all).
 // UTF-8 in, byte offsets out.
 namespace prism::ui {

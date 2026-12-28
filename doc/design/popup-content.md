@@ -1,6 +1,6 @@
 # Popups that hold widgets
 
-**Status:** implemented 2026-11-02 (plan item P1 #5 in `doc/review-2026-11-02.md`): `ui::Popup`,
+**Status:** implemented 2026-11-02 (plan item P1 #5 in `doc/history/review-2026-11-02.md`): `ui::Popup`,
 `ViewBuilder::popup`, `WidgetTree::layout_popup`/`flatten_popup`/`focus_ring`, routing in
 `app/event_routing.hpp`; `model_notes` uses it for File > Rename…. Builds on
 `doc/design/menus-and-dialogs.md`. Revised after an opencode challenge: a second layout pass and

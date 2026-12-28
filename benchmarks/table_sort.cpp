@@ -1,5 +1,5 @@
 // Perf-lab benchmark: what re-sorting a sorted table costs when a few rows change, the shape of
-// a live feed (doc/review-2026-11-12.md P3 #10). A full re-sort rebuilds every row's key and
+// a live feed (doc/history/review-2026-11-12.md P3 #10). A full re-sort rebuilds every row's key and
 // sorts them; a table that knows its changed rows (TableState::changed_rows, kept by a table
 // over a List) re-keys those and merges them back (ui::refresh_order).
 //

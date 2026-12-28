@@ -1,4 +1,4 @@
-// Perf-lab benchmark #1 (doc/review-2026-08-28.md, "Recommended order of work" step 1):
+// Perf-lab benchmark #1 (doc/history/review-2026-08-28.md, "Recommended order of work" step 1):
 // how long does an input event take to reach the screen when the app thread's own
 // scene-production work (record()/build_snapshot()) is slow?
 //

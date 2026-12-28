@@ -208,9 +208,5 @@ function returning a reference to it there, since a Windows DLL cannot export a 
   the site with `sphinx-build doc <out>` and `doc/requirements.txt` (no C++ is compiled); expect
   no warnings.
 - `doc/design/` — per-subsystem design rationale (one file per major subsystem).
-- `doc/review-2026-11-13.md` — most recent review and the current plan. P0 (the scene
-  pipeline), P1 (the main window: toolbar, status bar, toggles, sections) and P2 (data widgets:
-  table editing and columns, tree selection/checkboxes/rename, list selection, color, date and
-  time pickers) are done; P3 items are picked up when a task touches their area.
-  `doc/review-2026-11-12.md` (the application shell) and earlier plans are done; older reviews
-  (`doc/review-2026-0*.md`, `doc/handover-*.md`) are history.
+- `doc/history/` — old reviews and plans; `doc/history/review-2026-11-13.md` is the current plan. Its P0, P1 and P2 are done;
+  P3 items are picked up when a task touches their area.

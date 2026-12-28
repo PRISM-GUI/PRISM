@@ -33,7 +33,7 @@ windows through `WidgetTree::request_window`, which `AppContext::serve_window_re
 after the frame (`open_window` with a `RequestedView` model); closing the window docks the panel
 again. Without an opener (tests, the browser) a panel stays docked. A floating panel is built
 anew in its window (its widgets are in another tree). Step 6 (dragging between windows) waits
-for a use. Plan items P1 #6 and #7 in `doc/review-2026-11-12.md`.
+for a use. Plan items P1 #6 and #7 in `doc/history/review-2026-11-12.md`.
 
 Tabs, 2026-11-17: a tab bar takes a dragged tab between its tabs (`DragRole::slot` and
 `slot_marker`: a line where it goes, the slot passed in `DropPlace`), so dock tabs reorder

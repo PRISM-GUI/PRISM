@@ -9,7 +9,7 @@
 
 // What an app asks of the platform beyond drawing and input: file dialogs and message boxes.
 // One interface, one implementation per platform layer (the SDL backend's), chosen at build
-// time -- the shape of Qt's platform plugins, see doc/review-2026-11-02.md §4. A request may
+// time -- the shape of Qt's platform plugins, see doc/history/review-2026-11-02.md §4. A request may
 // come from any thread and never blocks; an answer may come back on any thread. Apps use
 // AppContext::choose_files / show_message, which bring the answer to the logic thread.
 namespace prism::app {
