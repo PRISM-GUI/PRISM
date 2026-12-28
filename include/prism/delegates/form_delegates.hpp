@@ -2,6 +2,7 @@
 
 // Small form widgets: radio group, progress bar, spin box.
 
+#include <prism/core/reflect_leaf.hpp>
 #include <prism/ui/delegate.hpp>
 #include <prism/ui/widget_node.hpp>
 #include <prism/core/visibility.hpp>
@@ -82,15 +83,17 @@ template <ScopedEnum E>
 struct Widget<Radio<E>> {
     static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
     static constexpr Role access_role = Role::RadioGroup;
-    static void describe(const Field<Radio<E>>& f, AccessInfo& a) { a.value = enum_label<E>(enum_index(f.get().value)); }
+    static void describe(const Field<Radio<E>>& f, AccessInfo& a) { a.value = format_leaf_value(f.get().value); }
     static float intrinsic_width(const Field<Radio<E>>&, const WidgetNode& n) {
         return radio_detail::width(radio_detail::enum_labels<E>(), n);
     }
     static void record(DrawList& dl, const Field<Radio<E>>& f, WidgetNode& node) {
-        radio_detail::draw(dl, radio_detail::enum_labels<E>(), enum_index(f.get().value), node);
+        radio_detail::draw(dl, radio_detail::enum_labels<E>(),
+                           enum_index_or_none(f.get().value).value_or(enum_count<E>()), node);
     }
     static void handle_input(Field<Radio<E>>& f, const InputEvent& ev, WidgetNode&) {
-        if (auto to = radio_detail::pick(ev, enum_index(f.get().value), enum_count<E>()))
+        if (auto to = radio_detail::pick(ev, enum_index_or_none(f.get().value).value_or(enum_count<E>()),
+                                         enum_count<E>()))
             f.set(Radio<E>{enum_from_index<E>(*to)});
     }
 };

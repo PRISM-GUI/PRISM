@@ -17,10 +17,7 @@ struct TransactionState {
     std::vector<DeferredEmit> queue;
 };
 
-inline TransactionState& current_transaction() {
-    thread_local TransactionState state;
-    return state;
-}
+TransactionState& current_transaction();
 
 inline bool transaction_active() {
     return current_transaction().depth > 0;

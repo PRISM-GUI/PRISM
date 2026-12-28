@@ -181,6 +181,7 @@ TEST_CASE("LeafType/format_leaf_value: arithmetic, string, scoped and unscoped e
     CHECK(prism::format_leaf_value(std::string("hi")) == "hi");
     CHECK(prism::format_leaf_value(Color::Green) == "Green");
     CHECK(prism::format_leaf_value(UnscopedColor::Green) == "1");
+    CHECK(prism::format_leaf_value(static_cast<Color>(42)) == "42");
 }
 
 #endif // __cpp_impl_reflection

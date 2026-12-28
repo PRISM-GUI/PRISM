@@ -1,6 +1,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
+#include <prism/core/transaction.hpp>
 #include <prism/ui/widget_node.hpp>
 
 #include "cross_library_state_helper.hpp"
@@ -60,3 +61,12 @@ TEST_CASE("neither side invents a state the other did not write") {
     CHECK(node.edit_state.has_value() == false);
     CHECK(helper_shared_tab_range_count(node) == missing);
 }
+
+#ifndef _MSC_VER
+TEST_CASE("a transaction opened here is the one a hidden-visibility client sees") {
+    prism::TransactionGuard guard;
+
+    CHECK(prism::core::transaction_active());
+    CHECK(helper_in_transaction());
+}
+#endif

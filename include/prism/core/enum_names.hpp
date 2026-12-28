@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <type_traits>
 
@@ -48,10 +49,11 @@ std::string enum_label(size_t index) {
 }
 
 template <ScopedEnum T>
-constexpr size_t enum_index(T value) {
+constexpr std::optional<size_t> enum_index_or_none(T value) {
     static constexpr auto enums = std::define_static_array(
         std::meta::enumerators_of(^^T));
-    size_t result = 0, i = 0;
+    std::optional<size_t> result;
+    size_t i = 0;
     template for (constexpr auto e : enums) {
         if ([:e:] == value) result = i;
         ++i;
@@ -86,8 +88,8 @@ std::string enum_label(size_t index) {
 }
 
 template <ScopedEnum T>
-constexpr size_t enum_index(T value) {
-    return magic_enum::enum_index(value).value();
+constexpr std::optional<size_t> enum_index_or_none(T value) {
+    return magic_enum::enum_index(value);
 }
 
 template <ScopedEnum T>
@@ -96,5 +98,10 @@ T enum_from_index(size_t index) {
 }
 
 #endif
+
+template <ScopedEnum T>
+constexpr size_t enum_index(T value) {
+    return enum_index_or_none(value).value();
+}
 
 } // namespace prism::core

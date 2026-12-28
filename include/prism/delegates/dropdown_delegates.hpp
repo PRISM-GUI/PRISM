@@ -1,5 +1,6 @@
 #pragma once
 
+#include <prism/core/reflect_leaf.hpp>
 #include <prism/ui/delegate.hpp>
 
 #include <cstddef>
@@ -50,19 +51,17 @@ float Widget<T>::intrinsic_width(const Field<T>&, const WidgetNode& node) {
 template <ScopedEnum T>
     requires (!TextEditable<T>)
 void Widget<T>::record(DrawList& dl, const Field<T>& field, WidgetNode& node) {
-    size_t idx = enum_index(field.get());
-    std::string label = enum_label<T>(idx);
     dropdown_detail::DropdownLabelResolver resolver{
         .label_at = [](size_t i) { return enum_label<T>(i); },
         .count = enum_count<T>()
     };
-    dropdown_detail::dropdown_record(dl, node, label, resolver);
+    dropdown_detail::dropdown_record(dl, node, format_leaf_value(field.get()), resolver);
 }
 
 template <ScopedEnum T>
     requires (!TextEditable<T>)
 void Widget<T>::handle_input(Field<T>& field, const InputEvent& ev, WidgetNode& node) {
-    size_t current = enum_index(field.get());
+    size_t current = enum_index_or_none(field.get()).value_or(0);
     constexpr size_t count = enum_count<T>();
     dropdown_detail::dropdown_handle_input(ev, node, current, count,
         [&](size_t idx) { field.set(enum_from_index<T>(idx)); });
@@ -73,7 +72,7 @@ void Widget<T>::handle_input(Field<T>& field, const InputEvent& ev, WidgetNode& 
 namespace dropdown_detail {
 template <ScopedEnum T>
 DropdownLabelResolver labels_of(const Dropdown<T>& dd) {
-    return {.label_at = [&dd](size_t i) -> std::string { return dd.labels.empty() ? enum_label<T>(i) : dd.labels[i]; },
+    return {.label_at = [&dd](size_t i) -> std::string { return i < dd.labels.size() ? dd.labels[i] : enum_label<T>(i); },
             .count = enum_count<T>()};
 }
 } // namespace dropdown_detail
@@ -87,14 +86,16 @@ template <ScopedEnum T>
 void Widget<Dropdown<T>>::record(DrawList& dl, const Field<Dropdown<T>>& field,
                                     WidgetNode& node) {
     const auto resolver = dropdown_detail::labels_of(field.get());
-    dropdown_detail::dropdown_record(dl, node, resolver.label_at(enum_index(field.get().value)), resolver);
+    const auto idx = enum_index_or_none(field.get().value);
+    dropdown_detail::dropdown_record(dl, node,
+        idx ? resolver.label_at(*idx) : format_leaf_value(field.get().value), resolver);
 }
 
 template <ScopedEnum T>
 void Widget<Dropdown<T>>::handle_input(Field<Dropdown<T>>& field, const InputEvent& ev,
                                           WidgetNode& node) {
     auto dd = field.get();
-    size_t current = enum_index(dd.value);
+    size_t current = enum_index_or_none(dd.value).value_or(0);
     constexpr size_t count = enum_count<T>();
     dropdown_detail::dropdown_handle_input(ev, node, current, count,
         [&](size_t idx) {

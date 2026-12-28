@@ -216,47 +216,71 @@ Rect insertion_marker(const WidgetNode& bar, size_t index) {
     return Rect{Point{X{x - w / 2.f}, Y{0}}, Size{Width{w}, tab_h}};
 }
 
+namespace {
+
+using Select = std::function<void(size_t)>;
+
+bool tabs_press(const MouseButton& mb, WidgetNode& node, TabBarEditState& es, size_t selected, size_t count,
+                const Select& select) {
+    X mx = mb.position.x;
+    const auto tab = tab_at(node, mx);
+    if (tab && has_close(es, *tab)) {   // a close button, or a middle click
+        bool on_button = mb.button == buttons::left && *tab < es.close_x_ranges.size() && within(es.close_x_ranges[*tab], mx);
+        if (on_button || mb.button == buttons::middle) {
+            es.close(*tab);
+            node.dirty = true;
+            return true;
+        }
+    }
+    if (mb.button == buttons::right && es.menu_tab) {
+        es.menu_tab(tab);
+        return true;
+    }
+    if (mb.button != buttons::left) return false;
+    if (es.strip_end && (within(es.back_x_range, mx) || within(es.forward_x_range, mx))) {
+        const float most_of_it = std::max(wheel_step, es.strip_end->raw() * 0.8f);
+        return scroll_tabs(node, es, within(es.back_x_range, mx) ? -most_of_it : most_of_it);
+    }
+    if (es.detach && within(es.detach_x_range, mx) && count > 0) {
+        es.detach(selected);
+        return true;
+    }
+    if (es.auto_hide && within(es.auto_hide_x_range, mx) && count > 0) {
+        es.auto_hide(selected);
+        return true;
+    }
+    if (tab && mb.clicks == 2 && es.detach) {
+        es.detach(*tab);
+        return true;
+    }
+    if (tab && *tab != selected) {
+        select(*tab);
+        return true;
+    }
+    return false;
+}
+
+bool tabs_key(const KeyPress& kp, size_t selected, size_t count, const Select& select) {
+    if (kp.key == keys::right) {
+        select((selected + 1) % count);
+        return true;
+    }
+    if (kp.key == keys::left) {
+        select((selected + count - 1) % count);
+        return true;
+    }
+    return false;
+}
+
+} // namespace
+
 bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
                        size_t selected, size_t count,
                        std::function<void(size_t)> select) {
     auto& es = node.get_or_create<TabBarEditState>();
 
-    if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed) {
-        X mx = mb->position.x;
-        const auto tab = tab_at(node, mx);
-        if (tab && has_close(es, *tab)) {   // a close button, or a middle click
-            bool on_button = mb->button == buttons::left && *tab < es.close_x_ranges.size() && within(es.close_x_ranges[*tab], mx);
-            if (on_button || mb->button == buttons::middle) {
-                es.close(*tab);
-                node.dirty = true;
-                return true;
-            }
-        }
-        if (mb->button == buttons::right && es.menu_tab) {
-            es.menu_tab(tab);
-            return true;
-        }
-        if (mb->button != buttons::left) return false;
-        if (es.strip_end && (within(es.back_x_range, mx) || within(es.forward_x_range, mx))) {
-            const float most_of_it = std::max(wheel_step, es.strip_end->raw() * 0.8f);
-            return scroll_tabs(node, es, within(es.back_x_range, mx) ? -most_of_it : most_of_it);
-        }
-        if (es.detach && within(es.detach_x_range, mx) && count > 0) {
-            es.detach(selected);
-            return true;
-        }
-        if (es.auto_hide && within(es.auto_hide_x_range, mx) && count > 0) {
-            es.auto_hide(selected);
-            return true;
-        }
-        if (tab && mb->clicks == 2 && es.detach) {
-            es.detach(*tab);
-            return true;
-        }
-        if (tab && *tab != selected) {
-            select(*tab);
-            return true;
-        }
+    if (auto* mb = std::get_if<MouseButton>(&ev)) {
+        if (mb->pressed) return tabs_press(*mb, node, es, selected, count, select);
     } else if (auto* mm = std::get_if<MouseMove>(&ev)) {
         const X mx = mm->position.x;
         const auto hover = tab_at(node, mx);
@@ -270,13 +294,7 @@ bool tabs_handle_input(const InputEvent& ev, WidgetNode& node,
         const float turned = ms->dx.raw() != 0.f ? ms->dx.raw() : -ms->dy.raw();
         return scroll_tabs(node, es, turned * wheel_step);
     } else if (auto* kp = std::get_if<KeyPress>(&ev)) {
-        if (kp->key == keys::right) {
-            select((selected + 1) % count);
-            return true;
-        } else if (kp->key == keys::left) {
-            select((selected + count - 1) % count);
-            return true;
-        }
+        return tabs_key(*kp, selected, count, select);
     }
     return false;
 }

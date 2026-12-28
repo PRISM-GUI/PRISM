@@ -78,68 +78,84 @@ void dropdown_record(DrawList& dl, WidgetNode& node,
     }
 }
 
+namespace {
+
+using Select = std::function<void(size_t)>;
+
+bool dropdown_press(const MouseButton& mb, WidgetNode& node, size_t current_index, size_t count,
+                    const Select& select) {
+    auto& es = node.get_or_create<DropdownEditState>();
+    if (es.open) {
+        const Point at = in_popup(node, mb.position);
+        DY rel_y = at.y - es.popup_rect.origin.y;
+        const bool on_option = rel_y.raw() >= 0 && rel_y.raw() < static_cast<float>(count) * dd_option_h.raw()
+                            && at.x.raw() >= es.popup_rect.origin.x.raw()
+                            && at.x.raw() < es.popup_rect.origin.x.raw() + es.popup_rect.extent.w.raw();
+        if (on_option) select(static_cast<size_t>(rel_y.raw() / dd_option_h.raw()));
+        es.open = false;
+        node.dirty = true;
+        return on_option;
+    }
+    es.open = true;
+    es.highlighted = current_index;
+    Height popup_h{static_cast<float>(count) * dd_option_h.raw()};
+    // Default: open below; record() may flip upward
+    es.popup_rect = delegate_detail::make_rect(X{0}, in_popup(node, Point{X{0}, Y{node_theme(node).field_h}}).y,
+                                               delegate_detail::widget_w(node), popup_h);
+    node.dirty = true;
+    return false;
+}
+
+bool dropdown_key(const KeyPress& kp, WidgetNode& node, size_t current_index, size_t count,
+                  const Select& select) {
+    auto& es = node.get_or_create<DropdownEditState>();
+    if (!es.open) {
+        if (kp.key == keys::space || kp.key == keys::enter) {
+            es.open = true;
+            es.highlighted = current_index;
+            node.dirty = true;
+            return false;
+        }
+        if (kp.key == keys::down) {
+            select((current_index + 1) % count);
+            return true;
+        }
+        if (kp.key == keys::up) {
+            select((current_index + count - 1) % count);
+            return true;
+        }
+        return false;
+    }
+    if (kp.key == keys::down) {
+        es.highlighted = (es.highlighted + 1) % count;
+        node.dirty = true;
+    } else if (kp.key == keys::up) {
+        es.highlighted = (es.highlighted + count - 1) % count;
+        node.dirty = true;
+    } else if (kp.key == keys::enter) {
+        select(es.highlighted);
+        es.open = false;
+        node.dirty = true;
+        return true;
+    } else if (kp.key == keys::escape) {
+        es.open = false;
+        node.dirty = true;
+    }
+    return false;
+}
+
+} // namespace
+
 bool dropdown_handle_input(const InputEvent& ev, WidgetNode& node,
                            size_t current_index, size_t count,
                            std::function<void(size_t)> select) {
-    auto& es = node.get_or_create<DropdownEditState>();
-    bool changed = false;
-
-    if (auto* mb = std::get_if<MouseButton>(&ev); mb && mb->pressed) {
-        if (es.open) {
-            const Point at = in_popup(node, mb->position);
-            DY rel_y = at.y - es.popup_rect.origin.y;
-            if (rel_y.raw() >= 0 && rel_y.raw() < static_cast<float>(count) * dd_option_h.raw()
-                && at.x.raw() >= es.popup_rect.origin.x.raw()
-                && at.x.raw() < es.popup_rect.origin.x.raw() + es.popup_rect.extent.w.raw()) {
-                size_t idx = static_cast<size_t>(rel_y.raw() / dd_option_h.raw());
-                select(idx);
-                changed = true;
-            }
-            es.open = false;
-            node.dirty = true;
-        } else {
-            es.open = true;
-            es.highlighted = current_index;
-            Height popup_h{static_cast<float>(count) * dd_option_h.raw()};
-            // Default: open below; record() may flip upward
-            es.popup_rect = delegate_detail::make_rect(X{0}, in_popup(node, Point{X{0}, Y{node_theme(node).field_h}}).y,
-                                                       delegate_detail::widget_w(node), popup_h);
-            node.dirty = true;
-        }
-    } else if (auto* kp = std::get_if<KeyPress>(&ev)) {
-        if (es.open) {
-            if (kp->key == keys::down) {
-                es.highlighted = (es.highlighted + 1) % count;
-                node.dirty = true;
-            } else if (kp->key == keys::up) {
-                es.highlighted = (es.highlighted + count - 1) % count;
-                node.dirty = true;
-            } else if (kp->key == keys::enter) {
-                select(es.highlighted);
-                es.open = false;
-                node.dirty = true;
-                changed = true;
-            } else if (kp->key == keys::escape) {
-                es.open = false;
-                node.dirty = true;
-            }
-        } else {
-            if (kp->key == keys::space || kp->key == keys::enter) {
-                es.open = true;
-                es.highlighted = current_index;
-                node.dirty = true;
-            } else if (kp->key == keys::down) {
-                size_t next = (current_index + 1) % count;
-                select(next);
-                changed = true;
-            } else if (kp->key == keys::up) {
-                size_t prev = (current_index + count - 1) % count;
-                select(prev);
-                changed = true;
-            }
-        }
+    if (auto* mb = std::get_if<MouseButton>(&ev)) {
+        if (!mb->pressed) return false;
+        return dropdown_press(*mb, node, current_index, count, select);
     }
-    return changed;
+    if (auto* kp = std::get_if<KeyPress>(&ev))
+        return dropdown_key(*kp, node, current_index, count, select);
+    return false;
 }
 
 } // namespace dropdown_detail

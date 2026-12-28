@@ -16,7 +16,7 @@ class PendingFlag {
 
 public:
     [[nodiscard]] bool raise() { return !up_.exchange(true, std::memory_order_acq_rel); }
-    void lower() { up_.exchange(false, std::memory_order_acq_rel); }
+    bool lower() { return up_.exchange(false, std::memory_order_acq_rel); }
 };
 
 } // namespace prism::core

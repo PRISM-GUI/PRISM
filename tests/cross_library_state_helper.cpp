@@ -1,5 +1,6 @@
 #include "cross_library_state_helper.hpp"
 
+#include <prism/core/transaction.hpp>
 #include <prism/ui/widget_node.hpp>
 
 #include <any>
@@ -30,4 +31,8 @@ void helper_add_shared_tab_range(prism::ui::WidgetNode& node, float x0, float x1
     auto& state = node.get_or_create<SharedTabState>();
     if (!state) state = std::make_shared<TabBarEditState>();
     state->header_x_ranges.emplace_back(prism::core::X{x0}, prism::core::X{x1});
+}
+
+bool helper_in_transaction() {
+    return prism::core::transaction_active();
 }

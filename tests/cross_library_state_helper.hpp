@@ -22,3 +22,4 @@ CROSS_LIBRARY_EXPORT void helper_add_tab_range(prism::ui::WidgetNode& node, floa
 CROSS_LIBRARY_EXPORT std::size_t helper_shared_tab_range_count(const prism::ui::WidgetNode& node);
 CROSS_LIBRARY_EXPORT void helper_add_shared_tab_range(prism::ui::WidgetNode& node, float x0,
                                                       float x1);
+CROSS_LIBRARY_EXPORT bool helper_in_transaction();

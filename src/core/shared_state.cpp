@@ -4,6 +4,7 @@
 #include <prism/core/error_hub.hpp>
 #include <prism/core/logic_thread.hpp>
 #include <prism/core/read_log.hpp>
+#include <prism/core/transaction.hpp>
 #include <prism/text/highlight.hpp>
 
 #include <cstdio>
@@ -15,6 +16,11 @@ std::atomic<std::thread::id> logic_thread{};
 bool& model_lent() {
     thread_local bool lent = false;
     return lent;
+}
+
+TransactionState& current_transaction() {
+    thread_local TransactionState state;
+    return state;
 }
 
 [[noreturn]] void model_thread_violation() {

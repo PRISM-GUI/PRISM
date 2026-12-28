@@ -107,6 +107,21 @@ TEST_CASE("Enum delegate record produces background and current label") {
     CHECK(has_label);
 }
 
+TEST_CASE("Enum delegate record shows a value no enumerator has as its number") {
+    prism::Field<Color> field{static_cast<Color>(42)};
+    prism::DrawList dl;
+    auto node = make_node();
+    prism::Widget<Color>::record(dl, field, node);
+
+    bool has_number = false;
+    for (auto& cmd : dl.commands) {
+        if (auto* t = std::get_if<prism::TextCmd>(&cmd)) {
+            if (t->text == "42") has_number = true;
+        }
+    }
+    CHECK(has_number);
+}
+
 TEST_CASE("Enum delegate record shows arrow indicator") {
     prism::Field<Color> field{Color::Red};
     prism::DrawList dl;
@@ -381,6 +396,21 @@ TEST_CASE("Dropdown<T> falls back to reflection labels when labels empty") {
         }
     }
     CHECK(has_reflection_label);
+}
+
+TEST_CASE("Dropdown<T> with fewer labels than options names the rest") {
+    prism::Field<prism::Dropdown<Color>> field{{.value = Color::Blue, .labels = {"Rouge"}}};
+    prism::DrawList dl;
+    auto node = make_node();
+    prism::Widget<prism::Dropdown<Color>>::record(dl, field, node);
+
+    bool has_name = false;
+    for (auto& cmd : dl.commands) {
+        if (auto* t = std::get_if<prism::TextCmd>(&cmd)) {
+            if (t->text == "Blue") has_name = true;
+        }
+    }
+    CHECK(has_name);
 }
 
 TEST_CASE("Dropdown<T> selection updates value") {

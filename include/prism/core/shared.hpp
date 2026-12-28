@@ -2,6 +2,7 @@
 
 #include <prism/core/atomic_cell.hpp>
 #include <prism/core/connection.hpp>
+#include <prism/core/pending_flag.hpp>
 #include <prism/core/read_log.hpp>
 #include <prism/core/waker.hpp>
 
@@ -24,7 +25,7 @@ struct Shared {
 
     void set(T new_value) {
         cell_.store(std::move(new_value));
-        if (!pending_.exchange(true, std::memory_order_acq_rel))
+        if (pending_.raise())
             waker_();
     }
 
@@ -39,7 +40,7 @@ struct Shared {
     void set_waker(std::function<void()> fn) { waker_.set(std::move(fn)); }
 
     void drain_notifications() {
-        if (!pending_.exchange(false, std::memory_order_acquire))
+        if (!pending_.lower())
             return;
         changed_.emit(get());
     }
@@ -52,7 +53,7 @@ struct Shared {
 
 private:
     atomic_cell<T> cell_;
-    std::atomic<bool> pending_{false};
+    PendingFlag pending_;
     Waker waker_;
     SenderHub<const T&> changed_;
     std::vector<Connection> observers_;

@@ -2,6 +2,7 @@
 
 #include <prism/core/connection.hpp>
 #include <prism/core/mpsc_queue.hpp>
+#include <prism/core/pending_flag.hpp>
 #include <prism/core/waker.hpp>
 
 #include <atomic>
@@ -19,7 +20,7 @@ public:
     // Thread-safe -- may be called from any thread.
     void send(T value) {
         queue_.push(std::move(value));
-        if (!wake_pending_.exchange(true, std::memory_order_acq_rel))
+        if (wake_pending_.raise())
             waker_();
     }
 
@@ -34,7 +35,7 @@ public:
         // last sender's `true` (through the release sequence), which makes that sender's push
         // visible to the pops below. A send() ordered after this exchange reads `false` and
         // wakes again. So every send is either popped here or causes a new wake.
-        wake_pending_.exchange(false, std::memory_order_acq_rel);
+        wake_pending_.lower();
         while (auto value = queue_.pop())
             received_.emit(*value);
     }
@@ -50,7 +51,7 @@ private:
     // without limit. Add a bounded/drop-oldest policy if the stall-latency work shows this
     // matters in practice.
     mpsc_queue<T> queue_;
-    std::atomic<bool> wake_pending_{false};
+    PendingFlag wake_pending_;
     Waker waker_;
     SenderHub<const T&> received_;
     std::vector<Connection> observers_;
