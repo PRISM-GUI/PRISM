@@ -89,6 +89,20 @@ TEST_CASE("the accessibility tree lists the widgets, without layout-only contain
 #endif
 }
 
+TEST_CASE("a widget that is no container keeps what it holds, right after it") {
+    prism::ui::WidgetNode page;
+    page.id = 1;
+    page.access = [] { return prism::ui::AccessInfo{.role = Role::ScrollView, .name = "Files"}; };
+    page.children.emplace_back();
+    page.children[0].id = 2;
+    page.children[0].access = [] { return prism::ui::AccessInfo{.role = Role::Button, .name = "Save"}; };
+    std::vector<prism::AccessNode> found;
+    prism::app::access_detail::collect(page, 0, found);
+    REQUIRE(found.size() == 2);
+    CHECK(found[0].info.name == "Files");
+    CHECK(found[1].info.role == Role::Button);
+}
+
 TEST_CASE("a picture is an image and a link a link") {
     static_assert(prism::ui::access_role_of<prism::Picture>() == Role::Image);
     static_assert(prism::ui::access_role_of<prism::Link>() == Role::Link);

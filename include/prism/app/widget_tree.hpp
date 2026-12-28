@@ -306,8 +306,6 @@ public:
     // Resting hover (ViewBuilder::rests): the pointer moved at `now`, over widget `hovered` (0:
     // over nothing, or busy): the wait starts again on the nearest container with on_rest holding it.
     void hover_rest(WidgetId hovered, TooltipState::clock::time_point now);
-    // Whether `ancestor` is `id` or holds it.
-    [[nodiscard]] bool holds(WidgetId ancestor, WidgetId id) const;
 
     // The time animations here run on: the steady clock. set_clock exists for tests, which move
     // time by hand.
@@ -650,6 +648,8 @@ private:
     struct TitleMenus { WidgetId id; float right; };
     std::optional<TitleMenus> title_menus_;
     [[nodiscard]] Height lift_menus(LayoutNode& page, Width w);
+    // What floats above the frame: a highlight, the blocks, a tooltip or a started shortcut, the drag.
+    void draw_overlays(SceneSnapshot& snap);
     void emit_title_bar(SceneSnapshot& snap) const;
     std::vector<WidgetId> popup_stack_;   // open popups, bottom to top (see popup_owner())
     WidgetId hovered_id_ = 0;
@@ -724,9 +724,8 @@ private:
 
     void build_widget_kind(Node& node, WidgetNode& wn);
 
-    void connect_on_change_dirty(Node& node, WidgetNode& wn);
-
-    void connect_deps_dirty(Node& node, WidgetNode& wn);
+    // Draws `wn` again when `source` (a field's on_change, a dependency) tells it changed.
+    void connect_set_dirty(WidgetNode& wn, const std::function<Connection(std::function<void()>)>& source);
 
     // While dragging: soft markers on every target taking it (DragRole::hint_targets), a marker
     // on the target under the pointer, the dragged widget (or the part dragged) following the

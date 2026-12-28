@@ -48,8 +48,9 @@ inline std::vector<ui::AccessPart> parts_of(const WidgetNode& node) {
     return {};
 }
 
-// Leaves become nodes, and the containers that mean something; what the others hold is lifted into the parent.
-// A table's rows and cells, and what a page shows, are parts of theirs: those on screen, each with its place among all.
+// Leaves become nodes, and the containers that mean something; what the others hold is lifted into the
+// parent, right after them. A table's rows and cells, and what a page shows, are parts of theirs: those on
+// screen, each with its place among all.
 inline void collect(const WidgetNode& node, WidgetId focused, std::vector<AccessNode>& out) {
     if (is_hidden(node)) return;
     const auto role = container_role(node);
@@ -68,6 +69,8 @@ inline void collect(const WidgetNode& node, WidgetId focused, std::vector<Access
         if (std::string said = node.when_empty(); !said.empty())
             a.children.push_back({{.role = ui::Role::Label, .name = std::move(said)}, 0, false, a.bounds, {}});
     out.push_back(std::move(a));
+    if (!role)
+        for (const auto& child : node.children) collect(child, focused, out);
 }
 
 } // namespace access_detail

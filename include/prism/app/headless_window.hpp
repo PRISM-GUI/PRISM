@@ -1,5 +1,6 @@
 #pragma once
 
+#include <prism/app/backend.hpp>
 #include <prism/app/window.hpp>
 
 #include <string>
@@ -48,6 +49,26 @@ private:
     bool fullscreen_;
     DecorationMode decoration_;
     CursorShape cursor_ = CursorShape::Default;
+};
+
+// A backend with no platform: one window, whose only event is its close. What differs between
+// the backends over it is what they do with the frames submitted to them.
+class HeadlessBackend : public BackendBase {
+public:
+    Window& create_window(WindowConfig cfg) override {
+        window_ = HeadlessWindow{1, cfg};
+        return window_;
+    }
+
+    void run(std::function<void(const WindowEvent&)> event_cb) override {
+        event_cb(WindowEvent{window_.id(), WindowClose{}});
+    }
+
+    void wake() override {}
+    void quit() override {}
+
+protected:
+    HeadlessWindow window_{0, {}};
 };
 
 } // namespace prism::app

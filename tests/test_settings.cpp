@@ -5,9 +5,11 @@
 #include <prism/app/settings.hpp>
 #include <prism/ui/dock.hpp>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <thread>
 
 using namespace prism;
 using namespace prism::core;
@@ -52,7 +54,7 @@ struct TempDir {
 
 TEST_CASE("a settings struct writes as TOML: widgets as their value, enums by name, structs as tables") {
     Prefs p;
-    auto toml = app::to_toml(p);
+    const auto toml = app::to_toml(p).value();
     CHECK(toml.find("volume = 0.6") != std::string::npos);
     CHECK(toml.find("notify = true") != std::string::npos);
     CHECK(toml.find("theme = \"Dark\"") != std::string::npos);
@@ -128,6 +130,20 @@ TEST_CASE("a settings file loads at start and saves what changed, at the latest 
     CHECK(read_file(file).find("theme = \"System\"") != std::string::npos);
 }
 
+TEST_CASE("a save that cannot write the file says so, and writes nothing") {
+    TempDir dir;
+    fs::create_directories(dir.path);
+    std::ofstream(dir.path / "app") << "not a folder";   // so the settings folder cannot be made
+    auto file = dir.path / "app" / "settings.toml";
+    Prefs p;
+    app::SettingsFile settings{p, file, std::chrono::milliseconds{1}};
+    p.editor.font_size.set(21);
+    for (int i = 0; i < 200 && settings.save_error().empty(); ++i)
+        std::this_thread::sleep_for(std::chrono::milliseconds{5});
+    CHECK_FALSE(settings.save_error().empty());
+    CHECK_FALSE(fs::exists(file));
+}
+
 namespace settings_test {
 struct Layout {
     app::WindowGeometry window;
@@ -154,7 +170,7 @@ TEST_CASE("window geometry and pane sizes are settings too") {
     settings_test::Layout l;
     l.window.width.set(1200);
     l.window.height.set(800);
-    auto toml = app::to_toml(l);
+    const auto toml = app::to_toml(l).value();
     CHECK(toml.find("[window]") != std::string::npos);
     CHECK(toml.find("width = 1200") != std::string::npos);
     CHECK(toml.find("sidebar = [240") != std::string::npos);
@@ -177,7 +193,7 @@ struct Docked {
 TEST_CASE("a dock layout is a setting: written and read back whole") {
     settings_test::Docked d;
     d.layout.get();
-    auto toml = app::to_toml(d);
+    const auto toml = app::to_toml(d).value();
     settings_test::Docked back;
     back.layout.set({dock_group({"x"})});
     auto r = app::from_toml(back, toml);

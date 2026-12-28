@@ -115,7 +115,8 @@ if (!file.load_error().empty()) std::println("{}", file.load_error());
 |---|---|
 | `SettingsFile(S& settings, path file, milliseconds pause = 300ms)` | Loads `file` into `settings`, then saves after each change, `pause` after the last one. |
 | `load_error()` | Why the file did not load. Empty when it did. |
-| `to_toml(settings)` | The settings as TOML text. |
+| `save_error()` | Why the last save failed. Empty when it worked: the file then kept what it had. |
+| `to_toml(settings)` | The settings as TOML text, or why they could not be written. |
 | `from_toml(settings, text)` | Sets every field the text names. Returns a `std::expected<void, std::string>`. |
 | `load_settings(settings, path)` | Reads a file once. A missing file is not an error. |
 | `save_settings(settings, path)` | Writes a file once. |

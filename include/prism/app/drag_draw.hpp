@@ -58,10 +58,14 @@ inline Rect zone_area(Rect r, DockZone zone) {
     return r;
 }
 
-// One button of a guide: a rounded square, a small window inside, the side it docks to filled;
-// lit (in the accent) when the pointer is on it. A light surface either way, so it reads on a
-// light theme and a dark one.
-inline void guide_button(DrawList& dl, Rect r, DockZone zone, bool lit, Color accent) {
+// Where `pointer` (window coordinates) is in a target drawn at `r`: a drop's place there.
+inline DropPlace place_in(Rect r, Point pointer) {
+    return {Point{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}}, r.extent};
+}
+
+// The face of a guide button: a light plate, lit in the accent when the pointer is on it, and the
+// window inside it, outlined. Returns that window, which the caller fills.
+inline Rect button_face(DrawList& dl, Rect r, bool lit, Color accent) {
     auto surface = Color::rgba(250, 250, 252, 235);
     auto ink = lit ? Color::rgba(255, 255, 255) : accent;
     dl.rounded_rect(r, lit ? accent : surface, 4.f);
@@ -70,6 +74,14 @@ inline void guide_button(DrawList& dl, Rect r, DockZone zone, bool lit, Color ac
     Rect window{Point{r.origin.x + DX{inset}, r.origin.y + DY{inset}},
                 Size{Width{r.extent.w.raw() - 2 * inset}, Height{r.extent.h.raw() - 2 * inset}}};
     dl.rect_outline(window, ink, 1.25f);
+    return window;
+}
+
+// One button of a guide: a rounded square, the side it docks to filled; lit (in the accent) when
+// the pointer is on it.
+inline void guide_button(DrawList& dl, Rect r, DockZone zone, bool lit, Color accent) {
+    auto ink = lit ? Color::rgba(255, 255, 255) : accent;
+    auto window = button_face(dl, r, lit, accent);
     if (zone != DockZone::Middle) dl.filled_rect(zone_area(window, zone), ink);
 }
 
@@ -106,14 +118,10 @@ inline void guide(DrawList& dl, Rect r, DropPlace at, Color accent, bool buttons
 // A side bar button: a guide button whose window has a thin strip on that edge with a small tab
 // out of it, where an edge button fills half the window.
 inline void side_bar_button(DrawList& dl, Rect r, ui::DockSide side, bool lit, Color accent) {
-    auto surface = Color::rgba(250, 250, 252, 235);
     auto ink = lit ? Color::rgba(255, 255, 255) : accent;
-    dl.rounded_rect(r, lit ? accent : surface, 4.f);
-    dl.rounded_rect(r, accent, 4.f, 1.f);
-    float inset = r.extent.w.raw() / 5.f;
-    float x0 = r.origin.x.raw() + inset, y0 = r.origin.y.raw() + inset;
-    float w = r.extent.w.raw() - 2 * inset, h = r.extent.h.raw() - 2 * inset;
-    dl.rect_outline(Rect{Point{X{x0}, Y{y0}}, Size{Width{w}, Height{h}}}, ink, 1.25f);
+    auto window = button_face(dl, r, lit, accent);
+    float x0 = window.origin.x.raw(), y0 = window.origin.y.raw();
+    float w = window.extent.w.raw(), h = window.extent.h.raw();
     float strip = w / 6.f, tab = h / 3.f;
     auto box = [&](float x, float y, float bw, float bh) {
         dl.filled_rect(Rect{Point{X{x}, Y{y}}, Size{Width{bw}, Height{bh}}}, ink);
@@ -129,13 +137,13 @@ inline void side_bar_button(DrawList& dl, Rect r, ui::DockSide side, bool lit, C
 // A dock's edge guide: the four edge buttons (ui::dock_edge_guide) and the four side bar ones
 // beside them (ui::dock_side_bar_guide), the one under the pointer lit.
 inline void edge_guide(DrawList& dl, Rect r, Point pointer, Color accent) {
-    Point at{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}};
+    const DropPlace drop = place_in(r, pointer);
     auto place = [&](Rect local) {
         return Rect{Point{r.origin.x + DX{local.origin.x.raw()}, r.origin.y + DY{local.origin.y.raw()}}, local.extent};
     };
-    auto over = ui::dock_edge_zone(DropPlace{at, r.extent});
+    auto over = ui::dock_edge_zone(drop);
     for (auto& [zone, local] : ui::dock_edge_guide(r.extent)) guide_button(dl, place(local), zone, over == zone, accent);
-    auto over_bar = ui::dock_side_bar_zone(DropPlace{at, r.extent});
+    auto over_bar = ui::dock_side_bar_zone(drop);
     for (auto& [side, local] : ui::dock_side_bar_guide(r.extent))
         side_bar_button(dl, place(local), side, over_bar == side, accent);
 }
@@ -146,10 +154,6 @@ inline void preview(DrawList& dl, Rect area, Color accent) {
     shade.a = 60;
     dl.filled_rect(area, shade);
     dl.rect_outline(area, accent, 2.f);
-}
-
-inline DropPlace place_in(Rect r, Point pointer) {
-    return {Point{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}}, r.extent};
 }
 
 // A dock group under a dragged panel: the area the panel would take (ui/dock.hpp).
@@ -173,9 +177,9 @@ inline Rect side_strip(Rect r, ui::DockSide side) {
 // A dock under a dragged panel: the whole side an edge button would give it, or an outline while
 // the pointer is between the buttons (nothing there is a drop of its own).
 inline void dock_edge_marker(DrawList& dl, Rect r, Point pointer, Color accent) {
-    Point at{X{pointer.x.raw() - r.origin.x.raw()}, Y{pointer.y.raw() - r.origin.y.raw()}};
-    if (auto bar = ui::dock_side_bar_zone(DropPlace{at, r.extent})) return preview(dl, side_strip(r, *bar), accent);
-    auto side = ui::dock_edge_zone(DropPlace{at, r.extent});
+    const DropPlace place = place_in(r, pointer);
+    if (auto bar = ui::dock_side_bar_zone(place)) return preview(dl, side_strip(r, *bar), accent);
+    auto side = ui::dock_edge_zone(place);
     if (!side) return dl.rect_outline(r, accent, 2.f);
     preview(dl, zone_area(r, *side), accent);
 }

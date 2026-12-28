@@ -92,9 +92,9 @@ inline constexpr glz::opts read_opts{.format = glz::TOML, .error_on_unknown_keys
 } // namespace settings_detail
 
 template <typename S>
-std::string to_toml(const S& settings) {
+std::expected<std::string, std::string> to_toml(const S& settings) {
     std::string out;
-    if (auto ec = glz::write_toml(settings, out)) return {};
+    if (auto ec = glz::write_toml(settings, out)) return std::unexpected(glz::format_error(ec, out));
     return out;
 }
 
@@ -138,7 +138,9 @@ inline std::expected<void, std::string> write_file(const std::filesystem::path& 
 
 template <typename S>
 std::expected<void, std::string> save_settings(const S& settings, const std::filesystem::path& file) {
-    return settings_detail::write_file(file, to_toml(settings));
+    auto text = to_toml(settings);
+    if (!text) return std::unexpected(file.string() + ": " + text.error());
+    return settings_detail::write_file(file, *text);
 }
 
 // Loads `settings` from `file`, then saves it after each change: a short pause gathers a burst
@@ -178,13 +180,20 @@ public:
     // Why the file did not load, if it did not (empty otherwise).
     [[nodiscard]] const std::string& load_error() const { return load_error_; }
 
+    // Why the last save failed, if it did (empty otherwise): the file then kept what it had.
+    [[nodiscard]] std::string save_error() const {
+        std::lock_guard lk(m_);
+        return save_error_;
+    }
+
 private:
     S& settings_;
     std::filesystem::path file_;
     std::chrono::milliseconds pause_;
     std::string load_error_;
+    std::string save_error_;
     std::vector<core::Connection> watches_;
-    std::mutex m_;
+    mutable std::mutex m_;
     std::condition_variable cv_;
     std::optional<std::string> pending_;
     bool stop_ = false;
@@ -202,7 +211,11 @@ private:
         auto text = to_toml(settings_);
         {
             std::lock_guard lk(m_);
-            pending_ = std::move(text);
+            if (!text) {   // the file keeps what it had
+                save_error_ = text.error();
+                return;
+            }
+            pending_ = std::move(*text);
         }
         cv_.notify_one();
     }
@@ -215,8 +228,9 @@ private:
             auto text = std::exchange(pending_, std::nullopt);
             if (text) {
                 lk.unlock();
-                (void)settings_detail::write_file(file_, *text);
+                auto saved = settings_detail::write_file(file_, *text);
                 lk.lock();
+                save_error_ = saved ? std::string{} : saved.error();
             }
             if (stop_ && !pending_) return;
         }

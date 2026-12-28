@@ -436,12 +436,6 @@ void WidgetTree::tick(TooltipState::clock::time_point now) {
     due(due, root_);
 }
 
-bool WidgetTree::holds(WidgetId ancestor, WidgetId id) const {
-    for (std::optional<WidgetId> at = id; at; at = parent_of(*at))
-        if (*at == ancestor) return true;
-    return false;
-}
-
 namespace {
 // The on_outside of the containers that `pick` chooses, copied first: running one may rebuild
 // the very containers walked.
@@ -458,7 +452,7 @@ std::vector<std::function<void(WidgetId)>> outside_calls(const WidgetNode& n, Pi
 } // namespace
 
 void WidgetTree::notify_outside(WidgetId target) {
-    for (auto& call : outside_calls(root_, [&](WidgetId id) { return target == 0 || !holds(id, target); }))
+    for (auto& call : outside_calls(root_, [&](WidgetId id) { return target == 0 || !within(target, id); }))
         call(target);
 }
 
@@ -471,7 +465,7 @@ std::vector<std::function<void(int)>> WidgetTree::told_of_press(WidgetId target)
 
 bool WidgetTree::dismiss_focused() {
     if (focused_id_ == 0) return false;
-    auto calls = outside_calls(root_, [&](WidgetId id) { return holds(id, focused_id_); });
+    auto calls = outside_calls(root_, [&](WidgetId id) { return within(focused_id_, id); });
     for (auto& call : calls) call(0);
     if (!calls.empty()) clear_focus();   // what held it is going: keys must not go on typing into it
     return !calls.empty();
@@ -896,25 +890,7 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         if (popup) flatten_popup(*popup, *snap, theme_);
         emit_title_bar(*snap);
     }
-    if (highlight_id_) {
-        for (auto& [id, rect] : snap->geometry) {
-            if (id == *highlight_id_) {
-                snap->overlay.rect_outline(rect, Color::rgba(255, 140, 0), 2.0f);
-                break;
-            }
-        }
-    }
-    if (show_blocks_) draw_block_outlines(root_, *snap);
-    if (popup_owner() != 0) tooltip_ = tooltip_dismissed(tooltip_);   // e.g. a dialog the app opened
-    if (shortcut_started() && popup_owner() == 0) {
-        const Point bottom{X{snap->viewport.w.raw() / 2.f}, Y{snap->viewport.h.raw()}};
-        draw_tooltip(snap->overlay, shortcut_text(shortcut_start_) + ", then…", bottom, snap->viewport, theme_);
-    }
-    if (tooltip_.shown) {
-        if (auto hit = tooltip_resolve(tooltip_.target, tooltip_.pointer); hit && !hit->text.empty() && hit->text == tooltip_text_)
-            draw_tooltip(snap->overlay, hit->text, tooltip_.pointer, snap->viewport, theme_);
-    }
-    if (dragging()) draw_drag(*snap);
+    draw_overlays(*snap);
 
     snap->dirty_widget_count = dirty_widgets;
     snap->layout_pass_count = layout_passes;
@@ -937,6 +913,30 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
     }
     last_layout_ = std::move(layout);
     tell_widths();
+}
+
+// What floats above the frame: the debug highlight, the blocks' outlines, a tooltip or a started
+// shortcut, and the drag in progress.
+void WidgetTree::draw_overlays(SceneSnapshot& snap) {
+    if (highlight_id_) {
+        for (auto& [id, rect] : snap.geometry) {
+            if (id == *highlight_id_) {
+                snap.overlay.rect_outline(rect, Color::rgba(255, 140, 0), 2.0f);
+                break;
+            }
+        }
+    }
+    if (show_blocks_) draw_block_outlines(root_, snap);
+    if (popup_owner() != 0) tooltip_ = tooltip_dismissed(tooltip_);   // e.g. a dialog the app opened
+    if (shortcut_started() && popup_owner() == 0) {
+        const Point bottom{X{snap.viewport.w.raw() / 2.f}, Y{snap.viewport.h.raw()}};
+        draw_tooltip(snap.overlay, shortcut_text(shortcut_start_) + ", then…", bottom, snap.viewport, theme_);
+    }
+    if (tooltip_.shown) {
+        if (auto hit = tooltip_resolve(tooltip_.target, tooltip_.pointer); hit && !hit->text.empty() && hit->text == tooltip_text_)
+            draw_tooltip(snap.overlay, hit->text, tooltip_.pointer, snap.viewport, theme_);
+    }
+    if (dragging()) draw_drag(snap);
 }
 
 namespace {
@@ -1118,22 +1118,9 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
     }
 }
 
-void WidgetTree::connect_on_change_dirty(Node& node, WidgetNode& wn) {
-    auto id = wn.id;
-    if (node.on_change) {
-        wn.connections.push_back(
-            node.on_change([this, id]() { set_dirty(id); })
-        );
-    }
-}
-
-void WidgetTree::connect_deps_dirty(Node& node, WidgetNode& wn) {
-    auto id = wn.id;
-    for (auto& dep : node.dependencies) {
-        wn.connections.push_back(
-            dep([this, id]() { set_dirty(id); })
-        );
-    }
+void WidgetTree::connect_set_dirty(WidgetNode& wn, const std::function<Connection(std::function<void()>)>& source) {
+    if (!source) return;
+    wn.connections.push_back(source([this, id = wn.id] { set_dirty(id); }));
 }
 
 void WidgetTree::draw_drag(SceneSnapshot& snap) const {
@@ -1314,13 +1301,13 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
     connect_visibles(node, wn);
     connect_frame(node, wn);
     if (node.is_leaf) {
-        connect_on_change_dirty(node, wn);
-        connect_deps_dirty(node, wn);
+        connect_set_dirty(wn, node.on_change);
+        for (auto& dep : node.dependencies) connect_set_dirty(wn, dep);
         if (node.on_focus_request)
             wn.connections.push_back(node.on_focus_request([this, id = wn.id](FocusAsk ask) { focus_asked(id, ask); }));
     } else {
         // Scroll containers with Field<ScrollArea> have their own on_change
-        connect_on_change_dirty(node, wn);
+        connect_set_dirty(wn, node.on_change);
 
         // Table: connect List<T> signals (RowStorage) and depends_on (ColumnStorage)
         if (node.layout_kind == LayoutKind::Table) {
@@ -1370,23 +1357,14 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
         if (node.layout_kind == LayoutKind::Tabs) {
             if (node.children.size() >= 1 && wn.children.size() >= 1)
                 connect_dirty(node.children[0], wn.children[0]);
-            auto id = wn.id;
-            if (node.children.size() >= 1 && node.children[0].on_change) {
-                wn.connections.push_back(
-                    node.children[0].on_change([this, id]() { set_dirty(id); })
-                );
-            }
+            if (node.children.size() >= 1) connect_set_dirty(wn, node.children[0].on_change);
             return;
         }
 
         // A container whose content is built from a dependency (list-backed tabs, a board's cards)
         // is only rebuilt when it is dirty: a model change that marks nothing would leave its
         // content as it was, since no publish is asked for.
-        if (!node.dependencies.empty()) {
-            auto id = wn.id;
-            for (auto& dep : node.dependencies)
-                wn.connections.push_back(dep([this, id]() { set_dirty(id); }));
-        }
+        for (auto& dep : node.dependencies) connect_set_dirty(wn, dep);
 
         assert(node.children.size() == wn.children.size());
         for (size_t i = 0; i < node.children.size(); ++i)

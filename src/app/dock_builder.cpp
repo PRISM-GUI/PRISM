@@ -436,7 +436,7 @@ void place_auto_hidden_card(ViewBuilder& vb, const Place& where, const std::stri
     auto& layout = where.layout;
     vb.dismissable([&state, &layout, &tree = where.tree, name](WidgetId target) {
         // A side tab decides for itself: it closes its own panel, or opens another in its place.
-        if (std::ranges::any_of(state.side_bar_ids, [&](WidgetId bar) { return target && tree.holds(bar, target); })) return;
+        if (std::ranges::any_of(state.side_bar_ids, [&](WidgetId bar) { return target && tree.within(target, bar); })) return;
         if (layout.get().auto_open == name) layout.set(close_auto_open(fitted(layout.get(), state.names)));
     }, [&] {
         auto entry = *std::ranges::find(layout.get().auto_hidden, name, &AutoHidden::name);

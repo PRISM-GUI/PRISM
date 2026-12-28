@@ -59,8 +59,7 @@ public:
           closed_(std::move(closed)), drain_publish_(std::move(drain_publish)),
           logic_wrapper_(std::move(logic_wrapper)) {}
 
-    // Keep old 3-arg ctor for tests that construct BackendBase directly without queue —
-    // delegates to the full ctor with empty queue (post becomes no-op).
+    // With a queue of its own that nothing drains: what is posted to it never runs.
     explicit AppContext(scheduler_type s, AnimationClock& c, Window& w, Backend& b,
                          WindowRegistry& r, std::function<void(const KeyPress&)>& key_handler,
                          std::function<void()>& post_dispatch_hook)
