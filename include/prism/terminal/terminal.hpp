@@ -57,7 +57,7 @@ public:
     void read();   // reads what was fed, now; a running app does it by itself
 
     // Runs a program of this computer here, in place of the one that ran before: it gets the input and
-    // the size itself, without on_input or on_resize. Fails when it cannot start. Linux and macOS.
+    // the size itself, without on_input or on_resize. Fails when it cannot start.
     std::expected<void, std::error_code> run(const Program& program);
     // It ended, and all it printed was read; its exit code, or 128 plus the signal that ended it.
     void on_exit(std::function<void(int)> ended);

@@ -73,6 +73,43 @@ std::vector<DeviceInfo> defaults_first(std::vector<DeviceInfo> all)
     return ordered;
 }
 
+// What a registry does, written once for the playback backends and the capture ones.
+template <typename Backend>
+void add_to(std::vector<Backend*>& list, Backend& backend)
+{
+    const std::lock_guard lock{registry_mutex()};
+    if (std::ranges::find(list, &backend) == list.end()) list.push_back(&backend);
+}
+
+template <typename Backend>
+void remove_from(std::vector<Backend*>& list, Backend& backend)
+{
+    const std::lock_guard lock{registry_mutex()};
+    std::erase(list, &backend);
+}
+
+template <typename Backend>
+std::vector<DeviceInfo> listed(std::vector<Backend*>& list)
+{
+    // The lock is held while a backend answers: it keeps an unregistered backend from being asked.
+    const std::lock_guard lock{registry_mutex()};
+    std::vector<DeviceInfo> all;
+    for (auto* backend : list) {
+        auto devices = backend->devices();
+        std::ranges::move(devices, std::back_inserter(all));
+    }
+    return defaults_first(std::move(all));
+}
+
+// Under the caller's lock: the one backend that lists `id`.
+template <typename Backend>
+Backend* backend_of(std::vector<Backend*>& list, std::string_view id)
+{
+    for (auto* backend : list)
+        if (lists(backend->devices(), id)) return backend;
+    return nullptr;
+}
+
 } // namespace
 
 bool DeviceInfo::accepts(const Format& format) const
@@ -81,74 +118,28 @@ bool DeviceInfo::accepts(const Format& format) const
     return rates.empty() || std::ranges::find(rates, format.sample_rate) != rates.end();
 }
 
-void register_backend(DeviceBackend& backend)
-{
-    const std::lock_guard lock{registry_mutex()};
-    if (std::ranges::find(registry(), &backend) == registry().end()) registry().push_back(&backend);
-}
-
-void unregister_backend(DeviceBackend& backend)
-{
-    const std::lock_guard lock{registry_mutex()};
-    std::erase(registry(), &backend);
-}
-
-std::vector<DeviceInfo> devices()
-{
-    // The lock is held while a backend answers: it keeps an unregistered backend from being asked.
-    const std::lock_guard lock{registry_mutex()};
-    std::vector<DeviceInfo> all;
-    for (auto* backend : registry()) {
-        auto listed = backend->devices();
-        std::ranges::move(listed, std::back_inserter(all));
-    }
-    return defaults_first(std::move(all));
-}
+void register_backend(DeviceBackend& backend) { add_to(registry(), backend); }
+void unregister_backend(DeviceBackend& backend) { remove_from(registry(), backend); }
+std::vector<DeviceInfo> devices() { return listed(registry()); }
 
 std::unique_ptr<DeviceStream> open_device(std::string_view id, const Format& format, PullFn pull,
                                           std::string& error)
 {
     const std::lock_guard lock{registry_mutex()};
-    for (auto* backend : registry()) {
-        if (!lists(backend->devices(), id)) continue;
-        return backend->open(id, format, std::move(pull), error);
-    }
+    if (auto* backend = backend_of(registry(), id)) return backend->open(id, format, std::move(pull), error);
     error = "no such device";
     return nullptr;
 }
 
-void register_capture_backend(CaptureBackend& backend)
-{
-    const std::lock_guard lock{registry_mutex()};
-    if (std::ranges::find(capture_registry(), &backend) == capture_registry().end())
-        capture_registry().push_back(&backend);
-}
-
-void unregister_capture_backend(CaptureBackend& backend)
-{
-    const std::lock_guard lock{registry_mutex()};
-    std::erase(capture_registry(), &backend);
-}
-
-std::vector<DeviceInfo> capture_devices()
-{
-    const std::lock_guard lock{registry_mutex()};
-    std::vector<DeviceInfo> all;
-    for (auto* backend : capture_registry()) {
-        auto listed = backend->devices();
-        std::ranges::move(listed, std::back_inserter(all));
-    }
-    return defaults_first(std::move(all));
-}
+void register_capture_backend(CaptureBackend& backend) { add_to(capture_registry(), backend); }
+void unregister_capture_backend(CaptureBackend& backend) { remove_from(capture_registry(), backend); }
+std::vector<DeviceInfo> capture_devices() { return listed(capture_registry()); }
 
 std::unique_ptr<DeviceStream> open_capture_device(std::string_view id, const Format& format, PushFn push,
                                                   std::string& error)
 {
     const std::lock_guard lock{registry_mutex()};
-    for (auto* backend : capture_registry()) {
-        if (!lists(backend->devices(), id)) continue;
-        return backend->open(id, format, std::move(push));
-    }
+    if (auto* backend = backend_of(capture_registry(), id)) return backend->open(id, format, std::move(push));
     error = "no such device";
     return nullptr;
 }

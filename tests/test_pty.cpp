@@ -82,6 +82,20 @@ TEST_CASE("a program that is not there, or a folder, says why") {
     CHECK(Pty::start({}).error() == std::errc::invalid_argument);
 }
 
+// The pipe that reports a failure is made before the terminal: with the app's standard files closed
+// it is fd 2 or lower, and the child's copies of the terminal would take it away from the report.
+TEST_CASE("the folder's refusal reaches us, though the app has its standard files closed") {
+    const std::array<int, 3> kept{::dup(0), ::dup(1), ::dup(2)};
+    for (const int fd : {0, 1, 2}) ::close(fd);
+    const auto refused = Pty::start({.command = {"sh"}, .folder = "/no/such/folder", .environment = {}});
+    ::dup2(kept[0], 0);
+    ::dup2(kept[1], 1);
+    ::dup2(kept[2], 2);
+    for (const int fd : kept) ::close(fd);
+    REQUIRE_FALSE(refused);
+    CHECK(refused.error() == std::errc::no_such_file_or_directory);
+}
+
 TEST_CASE("what is written is typed, and Ctrl+C interrupts") {
     auto pty = started(shell("read line; echo got $line; sleep 20"));
     REQUIRE(pty.write(prism::io::as_bytes("hello\r")));

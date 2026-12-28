@@ -133,13 +133,14 @@ struct Launch {
     };
     ::setsid();
     if (::ioctl(l.terminal, TIOCSCTTY, 0) != 0) fail(l.failure);
-    for (int fd : {0, 1, 2}) ::dup2(l.terminal, fd);
-    int failure = l.failure;
-    if (failure != 3) {
-        ::dup2(failure, 3);
-        failure = 3;
+    // First, before the standard files: a pipe made while the app had two of them closed is fd 2 or
+    // lower, and would be gone with the copy taken below.
+    int failure = 3;
+    if (l.failure != failure) {
+        ::dup2(l.failure, failure);
         ::fcntl(failure, F_SETFD, FD_CLOEXEC);
     }
+    for (int fd : {0, 1, 2}) ::dup2(l.terminal, fd);
     close_from(4);
     sigset_t none;
     (void)sigemptyset(&none);   // a macro on macOS: no `::`

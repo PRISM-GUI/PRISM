@@ -196,6 +196,16 @@ TEST_CASE("a device no backend lists leaves Input not ok, reading nothing")
     audio::Input in{kFormat, "no-such-device"};
     CHECK_FALSE(in.ok());
     CHECK(in.name().empty());
+    CHECK(in.error() == "no such device");
     std::array<float, 16> out{};
     CHECK(in.read(out) == 0);
+}
+
+TEST_CASE("a device that cannot record the format says so")
+{
+    FakeCapture fake{audio::SampleType::f32};   // one channel at most
+    const audio::Format stereo{.sample_rate = 16000, .channels = 2, .block_frames = 256};
+    audio::Input in{stereo, "fake"};
+    CHECK_FALSE(in.ok());
+    CHECK(in.error() == "the device cannot record this format");
 }

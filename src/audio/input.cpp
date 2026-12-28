@@ -17,14 +17,18 @@ namespace {
 constexpr std::size_t kRingSamples = 4096;
 
 // The device a recorder gets when it asks for none: the first default capture device.
-bool pick_device(const Format& format, std::string_view wanted, DeviceInfo& out)
+bool pick_device(const Format& format, std::string_view wanted, DeviceInfo& out, std::string& error)
 {
     for (auto& device : capture_devices()) {
         if (!wanted.empty() ? device.id != wanted : !device.is_default) continue;
-        if (!device.accepts(format)) return false;
+        if (!device.accepts(format)) {
+            error = "the device cannot record this format";
+            return false;
+        }
         out = std::move(device);
         return true;
     }
+    error = wanted.empty() ? "no capture device" : "no such device";
     return false;
 }
 
@@ -34,6 +38,7 @@ struct Input::Impl {
     Format format;
     std::function<void()> on_samples;
     std::string name;
+    std::string error;   // why no device opened
     SampleType native = SampleType::f32;
     std::unique_ptr<DeviceStream> stream;
     dev::SpscRing<float, kRingSamples> ring;
@@ -53,10 +58,9 @@ struct Input::Impl {
     void start(std::string_view device_id)
     {
         DeviceInfo info;
-        if (!pick_device(format, device_id, info)) return;
+        if (!pick_device(format, device_id, info, error)) return;
         name = info.name;
         native = info.native;
-        std::string error;
         stream = open_capture_device(
             info.id, format, [this](std::span<const std::byte> block, int frames) { deliver(block, frames); },
             error);
@@ -87,6 +91,8 @@ Input::Input(Format format, std::string_view device_id, std::function<void()> on
 Input::~Input() = default;
 
 bool Input::ok() const { return impl_->stream != nullptr; }
+
+const std::string& Input::error() const { return impl_->error; }
 
 std::string_view Input::name() const { return impl_->name; }
 

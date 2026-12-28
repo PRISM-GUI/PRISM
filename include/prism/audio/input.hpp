@@ -15,6 +15,7 @@
 #include <functional>
 #include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace prism::audio {
@@ -31,6 +32,7 @@ public:
     Input &operator=(const Input &) = delete;
 
     [[nodiscard]] bool ok() const;  // a device opened
+    [[nodiscard]] const std::string& error() const;  // why no device opened
     [[nodiscard]] std::string_view name() const;
     [[nodiscard]] float sample_rate() const;
 
