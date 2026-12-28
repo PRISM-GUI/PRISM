@@ -31,6 +31,7 @@ public:
     Chooser(const Chooser&) = delete;
     Chooser& operator=(const Chooser&) = delete;
 
+    // What the rows and `find` hold is let go once it closes.
     // Asks among `rows`, in their order until something is typed, then those that have its letters in order, best first.
     // `title`: what is asked, over the rows.
     void open(std::vector<Row> rows, std::string title = "");
@@ -43,6 +44,7 @@ public:
 
 private:
     void refresh();
+    void forget();
     void take(std::size_t row);
     bool move_by(std::string_view key);
 
@@ -54,7 +56,7 @@ private:
     core::Field<std::optional<std::size_t>> selected_{std::nullopt};
     Find find_;
     std::vector<Row> rows_;   // those shown
-    std::array<core::Connection, 3> links_;
+    std::array<core::Connection, 4> links_;
 };
 
 // `rows` whose text has the letters of `typed` in order, best first; all of them, as they are, when nothing is typed.

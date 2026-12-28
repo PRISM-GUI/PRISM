@@ -1,6 +1,8 @@
 // The handles of a Model's fields: text, choices, sliders, dialogs, menus, docks, lists.
 #include "bindings.hpp"
 
+#include <prism/ui/text_history.hpp>
+
 // Whether `callback`, which the handle holds, took the key.
 bool took_key(const WeakValue& callback, const prism::input::KeyPress& kp) {
     if (!Py_IsInitialized()) return false;
@@ -13,6 +15,13 @@ bool took_key(const WeakValue& callback, const prism::input::KeyPress& kp) {
         return false;
     }
 }
+
+// What a keep_history() connection holds: the history, which nothing else owns, and the slot the
+// field lives in, as every other hook's Connection holds its own.
+struct KeptHistory {
+    std::shared_ptr<prism::ui::TextHistory> history;
+    std::shared_ptr<SlotBase> owner;
+};
 
 // on_submit/on_key for the one-line fields: the hook registry takes a plain C++ callback because
 // the delegate sees the Field, not the Python handle.
@@ -260,6 +269,18 @@ void bind_handles(nb::module_& m) {
     auto text_field_cls = bind_widget_value<BoundTextField, std::string>(m, "BoundTextField",
         "Bound handle for a Model's one-line text field: .value is its text.");
     text_field_cls.def_prop_ro("placeholder", [](const BoundTextField& h) { return h.state().placeholder; });
+    text_field_cls.def("keep_history", [](nb::object self, std::vector<std::string> entries) {
+        auto& h = nb::cast<BoundTextField&>(self);
+        if (!h.field) throw nb::value_error("keep_history(): handle is not bound to a Model");
+        auto history = std::make_shared<prism::ui::TextHistory>();
+        for (auto& entry : entries) history->add(std::move(entry));
+        auto conn = prism::ui::keep_history(*h.field, history);
+        conn.keep_alive(std::make_shared<KeptHistory>(KeptHistory{std::move(history), h.owner}));
+        return keep_connection(self, std::move(conn));
+    }, nb::arg("entries") = std::vector<std::string>{},
+       "Up and Down walk the lines entered before, as a shell does, and Enter adds the line; the one "
+       "being typed comes back once the newest is passed. entries: lines from before, oldest first. "
+       "Returns a Connection, which ends the arrows and Enter alike.");
     bind_text_field_hooks(text_field_cls);
     auto password_cls = bind_widget_value<BoundPassword, std::string>(m, "BoundPassword",
         "Bound handle for a Model's password field: .value is its text, shown as bullets.");

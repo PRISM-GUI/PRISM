@@ -7,6 +7,7 @@
 #include <prism/widgets/chooser.hpp>
 
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -119,4 +120,30 @@ TEST_CASE("a function may give the rows of each text, and a choice may ask the n
     w.key(keys::down);
     w.key(keys::enter);
     CHECK(w.taken == std::vector<std::string>{"in tests"});
+}
+
+TEST_CASE("what the rows hold is let go once it closes") {
+    Shown w;
+    auto held = std::make_shared<int>(1);
+    w.ask({{"Build", [held] {}}});
+    CHECK(held.use_count() > 1);
+    w.key(keys::escape);
+    CHECK(held.use_count() == 1);
+}
+
+TEST_CASE("a block given as a shared_ptr lives as long as the view that shows it") {
+    struct Owner {
+        std::weak_ptr<Chooser> shown;
+        void view(WidgetTree::ViewBuilder& vb) {
+            auto made = std::make_shared<Chooser>();
+            shown = made;
+            vb.block(made);
+        }
+    };
+    Owner model;
+    {
+        WidgetTree tree{model};
+        CHECK_FALSE(model.shown.expired());
+    }
+    CHECK(model.shown.expired());
 }

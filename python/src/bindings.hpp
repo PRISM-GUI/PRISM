@@ -11,6 +11,7 @@
 #include "terminal_bound.hpp"
 #include "fuzzy_bound.hpp"
 #include "diagram_bound.hpp"
+#include "chooser_bound.hpp"
 #include "plot_handles.hpp"
 #include "py_view.hpp"
 #include "py_model.hpp"
@@ -32,6 +33,7 @@ void bind_handles(nb::module_& m);
 void bind_plot(nb::module_& m);
 void bind_tree_table(nb::module_& m);
 void bind_diagram(nb::module_& m);
+void bind_chooser(nb::module_& m);
 void bind_family_color(nb::module_& m);
 void bind_view(nb::module_& m);
 void bind_model(nb::module_& m);

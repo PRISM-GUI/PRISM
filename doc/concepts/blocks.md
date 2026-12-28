@@ -21,6 +21,7 @@ struct ChannelStrip {
 
 There is no base class and nothing to register.
 A parent places it with `vb.block(strip)`, wherever it wants it.
+Given a `std::shared_ptr`, the view owns the block: it lives as long as its widgets do.
 
 ## Reuse is declaring more
 

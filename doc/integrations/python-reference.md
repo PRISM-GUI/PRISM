@@ -142,6 +142,7 @@ Extra members:
 | text_field, text_area | `on_paste_image(cb)` | `cb(mime, data)` when a picture is pasted: `data` is the bytes of an image file, `mime` its kind (`"image/png"`). |
 | text_field, text_area | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | text_field, text_area, password | `focus()` | Puts the keyboard in the field, a one-line field's text selected; when its panel is not shown yet, as soon as it is. |
+| text_field | `keep_history(entries=[])` | Up and Down walk the lines entered before, and Enter adds the line; `entries` are lines from before, oldest first. Returns a `Connection`, which ends the arrows and Enter alike. |
 | text_field | `on_caret(cb)` | `cb(text, caret)` after each edit or caret move of the user's, just before `.value` takes the text: a completion learns which word is being typed. |
 | text_field | `set_text(text, caret)` | Sets `.value` with the caret at an index in it; setting `.value` alone puts it at the end. |
 | button | `checked` | A toggle's state, or `None` for a plain button. Assignable. |
@@ -242,6 +243,41 @@ Dock layouts are built from:
 layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"),
                                             prism.dock_group("editor", "log"), sizes=[0.3, 0.7]))
 ```
+
+### A chooser
+
+`prism.Chooser()` is a popup to choose one thing by typing a part of its name (a file to open, a
+command to run). Place it with `vb.chooser(chooser)`.
+
+```python
+class App(prism.Model):
+    commands = prism.button("Commands")
+    heard = prism.list_field([])
+
+    def __init__(self):
+        super().__init__()
+        self.chooser = prism.Chooser()
+        self.commands.observe(lambda clicks: self.chooser.open(self.rows(), title="What to do"))
+
+    def rows(self):
+        return [("Build", lambda: self.heard.push("building")),
+                ("Run tests", lambda: self.heard.push("testing"))]
+
+    def view(self, vb):
+        vb.vstack(lambda: (vb.widget(self.commands), vb.list(self.heard), vb.chooser(self.chooser)))
+```
+
+| Call | What it does |
+|---|---|
+| `open(rows, title="")` | Asks among the rows, `(text, fn)` pairs, in their order until something is typed; `fn` of the row taken runs on the logic thread. |
+| `open(find, title="")` | `find(typed)` gives the rows each time the text changes, in the order it chooses. |
+| `close()` | Closes it, with nothing chosen. |
+| `is_open` | Whether it is asking. |
+
+Typing narrows the rows to those holding its letters in order, best first; Enter or a click takes
+the one highlighted, Escape none. A row may call `open` again, to ask a second question. The rows'
+functions are let go once it closes. Any thread: writes are posted to the logic
+thread, reads wait for it.
 
 ## Data widgets
 

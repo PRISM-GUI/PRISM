@@ -65,6 +65,38 @@ Put `ui::TextField<>` in the field when it needs a placeholder or a length limit
 A focused text field keeps its own keys: Ctrl+C there copies, even when a menu item has
 Ctrl+C as its shortcut.
 
+## Remember what was entered
+
+`ui::keep_history(field, history)` (`#include <prism/ui/text_history.hpp>`) makes a one-line field
+the prompt a shell has: Up walks back through what was entered, Down forward, and the line being
+typed comes back once the newest is passed. Enter adds the line.
+
+```cpp
+struct Prompt {
+    core::Field<ui::TextField<>> line{{.placeholder = "Command"}};
+    std::shared_ptr<ui::TextHistory> history = std::make_shared<ui::TextHistory>();
+    core::Connection kept = ui::keep_history(line, history);
+
+    void view(app::ViewBuilder& vb) { vb.widget(line); }
+};
+```
+
+What Enter adds is the text the field was submitted with, so an app whose own `on_text_submit`
+empties the field (a prompt does) still gets the line remembered. The `Connection` ends the
+arrows and Enter alike.
+
+`ui::TextHistory` alone, for another use:
+
+| Call | Does |
+|---|---|
+| `add(text)` | makes it the newest entry, unless it is empty or the one just before it; 1000 are kept |
+| `older(typing)` | the entry before the one shown, or the newest one at first; `typing` is the draft that `newer()` comes back to |
+| `newer()` | the entry after the one shown, or the draft once past the newest |
+| `entries()`, `size()` | what is kept, oldest first |
+
+Python: `handle.keep_history(entries=[])` on a text field returns a `Connection`, as `on_key`
+does; `entries` are lines from before, oldest first.
+
 ## See also
 
 - [Text area](text-area.md), for several lines.

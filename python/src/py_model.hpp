@@ -443,7 +443,10 @@ inline nb::handle observed_handles() {
 // that as "referenced from outside," which keeps the whole cycle alive forever regardless of
 // what else also references the same callback; mirroring `cb` elsewhere without first making
 // the receivers_ side weak would not have fixed anything).
-inline nb::object keep_connection(nb::object self, Connection conn, nb::callable cb) {
+//
+// A subscription the app makes with no callback of its own (keep_history) uses the two-argument
+// form: the handle holds the Connection, and nothing goes in _prism_callbacks.
+inline nb::object keep_connection(nb::object self, Connection conn) {
     nb::object result = nb::cast(std::move(conn));
     nb::dict d = self.attr("__dict__");
     // setdefault, not contains()-then-[]= : the two-step check-then-set race
@@ -452,9 +455,14 @@ inline nb::object keep_connection(nb::object self, Connection conn, nb::callable
     // setdefault's own C level get-or-insert is atomic under the dict's lock.
     nb::list keepalive = nb::cast<nb::list>(d.attr("setdefault")("_prism_keepalive", nb::list()));
     keepalive.append(result);
-    nb::list callbacks = nb::cast<nb::list>(d.attr("setdefault")("_prism_callbacks", nb::list()));
-    callbacks.append(cb);
     observed_handles().attr("add")(self);
+    return result;
+}
+
+inline nb::object keep_connection(nb::object self, Connection conn, nb::callable cb) {
+    nb::object result = keep_connection(self, std::move(conn));
+    nb::list callbacks = nb::cast<nb::list>(self.attr("__dict__").attr("setdefault")("_prism_callbacks", nb::list()));
+    callbacks.append(cb);
     return result;
 }
 

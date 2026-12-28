@@ -1013,6 +1013,7 @@ NB_MODULE(_prism_ext, m) {
     bind_plot(m);
     bind_tree_table(m);
     bind_diagram(m);
+    bind_chooser(m);
     bind_family_color(m);
     bind_view(m);
     bind_model(m);

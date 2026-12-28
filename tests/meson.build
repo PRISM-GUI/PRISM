@@ -61,6 +61,7 @@ headless_tests = {
   'widget' : files('test_widget.cpp'),
   'exec' : files('test_exec.cpp'),
   'text_field' : files('test_text_field.cpp'),
+  'text_history' : files('test_text_history.cpp'),
   'dropdown' : files('test_dropdown.cpp'),
   'password' : files('test_password.cpp'),
   'text_area' : files('test_text_area.cpp'),

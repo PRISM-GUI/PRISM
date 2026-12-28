@@ -306,6 +306,12 @@ void bind_view(nb::module_& m) {
             }, nb::arg("diagram"), nb::arg("height") = nb::none(),
              "Show a prism.Diagram: cards and links, with pan, zoom and fit. The board keeps the "
              "diagram alive. height: in a scroll area, where there is no space to fill.")
+        .def("chooser", [](ViewBuilder& vb, nb::object h) {
+                if (!nb::isinstance<PyChooser>(h)) throw nb::type_error("ViewBuilder.chooser: needs a prism.Chooser");
+                vb.block(nb::cast<PyChooser&>(h).chooser);
+            }, nb::arg("chooser"),
+             "Show a prism.Chooser: a popup that asks one thing by typing a part of its name, opened "
+             "by its open().")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot (plot_field()), image view (image_view()) or page view (page_view()).")
         .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy){ py_tree_dispatch(vb, h, detail, filter, fuzzy); },

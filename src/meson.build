@@ -133,6 +133,7 @@ prism_lib_sources = [
   'ui/side_bar.cpp',
   'ui/shortcut.cpp',
   'ui/text_input_hooks.cpp',
+  'ui/text_history.cpp',
   'widgets/plot.cpp',
   'widgets/plot_render.cpp',
   'widgets/chooser.cpp',

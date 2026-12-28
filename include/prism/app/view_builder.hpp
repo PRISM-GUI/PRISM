@@ -849,6 +849,14 @@ public:
         // the bar's row, and a spacer among them stretches across it, not down the window.
         if (view_builder_detail::is_bar(parent)) root.layout_kind = parent.layout_kind;
     }
+    // The same, owned by the view: `comp` lives as long as its widgets do.
+    template <typename C>
+    void block(std::shared_ptr<C> comp) {
+        block(*comp);
+        current_parent().children.back().dependencies.push_back([comp](const std::function<void()>&) {
+            return Connection{nullptr, comp};
+        });
+    }
 
     void vstack(auto&... args) { push_container(LayoutKind::Column, [&] { (item(args), ...); }); }
 

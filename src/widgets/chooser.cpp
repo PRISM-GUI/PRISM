@@ -31,7 +31,8 @@ std::vector<Chooser::Row> matching(const std::vector<Chooser::Row>& rows, std::s
 Chooser::Chooser()
     : links_{typed_.on_change().connect([this](const auto&) { refresh(); }),
              ui::on_text_submit(&typed_, [this](std::string_view) { take(selected_.get().value_or(0)); }),
-             ui::on_text_key(&typed_, [this](const input::KeyPress& key) { return move_by(ui::text_key_name(key)); })} {}
+             ui::on_text_key(&typed_, [this](const input::KeyPress& key) { return move_by(ui::text_key_name(key)); }),
+             popup_.on_change().connect([this](const ui::Popup& popup) { if (!popup.open) forget(); })} {}
 
 void Chooser::open(std::vector<Row> rows, std::string title) {
     open([rows = std::move(rows)](std::string_view typed) { return matching(rows, typed); }, std::move(title));
@@ -52,10 +53,16 @@ void Chooser::close() {
 
 void Chooser::refresh() {
     if (!find_) return;
-    rows_ = find_(typed_.get().value);
+    const auto find = find_;   // it may close the chooser, which lets go of find_
+    rows_ = find(typed_.get().value);
     selected_.set(std::nullopt);
     shown_.replace_all(rows_ | std::views::transform(&Row::text) | std::ranges::to<std::vector>());
     if (!rows_.empty()) selected_.set(0);   // what Enter takes
+}
+
+void Chooser::forget() {
+    find_ = nullptr;
+    rows_.clear();
 }
 
 void Chooser::take(std::size_t row) {

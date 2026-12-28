@@ -59,6 +59,49 @@ A row may call `open` again, to ask a second question.
 - `Up`, `Down`, `Page Up` and `Page Down` move among the rows while the text keeps the keyboard.
 - A click takes a row. `Escape`, or a press outside, takes none.
 
+## In Python
+
+`prism.Chooser()` is the same chooser, placed with `vb.chooser(chooser)`. A row is a `(text, fn)` pair,
+and `fn` runs on the logic thread.
+
+```python
+import prism
+
+
+class App(prism.Model):
+    commands = prism.button("Commands")
+    heard = prism.list_field([])
+
+    def __init__(self):
+        super().__init__()
+        self.chooser = prism.Chooser()
+        self.commands.observe(lambda clicks: self.chooser.open(self.rows(), title="What to do"))
+
+    def rows(self):
+        return [("Build", lambda: self.heard.push("building")),
+                ("Run tests", lambda: self.heard.push("testing"))]
+
+    def view(self, vb):
+        vb.vstack(lambda: (vb.widget(self.commands),
+                           vb.list(self.heard),
+                           vb.chooser(self.chooser)))
+```
+
+A function instead of the rows gives them for each text typed, in the order it chooses:
+
+```python
+self.chooser.open(lambda typed: [(path, lambda path=path: open_file(path)) for path in files_like(typed)])
+```
+
+| Call | Does |
+|---|---|
+| `open(rows, title="")` | asks among these `(text, fn)` rows |
+| `open(find, title="")` | asks among the rows `find(typed)` gives |
+| `close()` | closes it, with nothing chosen |
+| `is_open` | whether it is asking |
+
+The rows' functions are let go once it closes.
+
 ## See also
 
 - [Popover](popup.md), for any widgets in a popup.
