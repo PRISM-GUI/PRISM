@@ -480,7 +480,7 @@ inline void draw_tick_labels(DrawList& dl, const PlotMapping& map,
             if (x < map.left() || x > map.right()) continue;
             dl.line(Point{x, map.bottom()},
                     Point{x, map.bottom() + DY{tick_len}}, t.border, 1.f);
-            auto label = i < ticks.x_labels.size() ? ticks.x_labels[i] : x_tick_format ? x_tick_format(tx) : fmt::format("{:.6g}", tx);
+            auto label = i < ticks.x_labels.size() ? ticks.x_labels[i] : x_tick_format ? x_tick_format(tx) : y_tick_text(tx);
             Width label_w = label_width(label);
             dl.text(std::move(label),
                     Point{x - DX{label_w.raw() / 2.f}, map.bottom() + DY{tick_len + 2.f}},

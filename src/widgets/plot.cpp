@@ -561,10 +561,10 @@ std::optional<KindHit> KindLayer::route_kind_input(const InputEvent& ev, const P
         hovered_wave.set(alternative_of<WaveHit>(h));
         return std::nullopt;
     }
-    if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_ && (key->key == keys::left || key->key == keys::right))
-        step_cursor(key->key == keys::right);
-    if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_ && (key->key == keys::up || key->key == keys::down))
-        step_row(key->key == keys::down);
+    if (const auto* key = std::get_if<KeyPress>(&ev); key && waves_) {
+        if (key->key == keys::left || key->key == keys::right) step_cursor(key->key == keys::right);
+        else if (key->key == keys::up || key->key == keys::down) step_row(key->key == keys::down);
+    }
     const auto at = clicked_at(ev, map, press_was_here, press_at);
     if (!at) return std::nullopt;
     const auto h = hit(map, *at);

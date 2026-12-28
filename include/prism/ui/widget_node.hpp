@@ -415,6 +415,15 @@ inline const Theme& node_theme(const WidgetNode& n) { return *n.theme; }
 
 namespace widget_node_detail {
 
+// What the tree subscribes to to hear when a leaf's model changes: its field's own subscription,
+// told whatever the model says.
+template <typename T, typename O>
+void wire_on_change(Node& n, O& obs) {
+    n.on_change = [&obs](std::function<void()> cb) -> Connection {
+        return obs.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
+    };
+}
+
 // Fallback paint for a leaf whose T has no Widget<T> delegate: a plain hover-tinted box.
 inline void record_fallback_box(WidgetNode& node) {
     node.draws.clear();
@@ -521,9 +530,7 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
         wn.record(wn);
     };
 
-    n.on_change = [&field](std::function<void()> cb) -> Connection {
-        return field.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
-    };
+    widget_node_detail::wire_on_change<T>(n, field);
 
     if constexpr (widget_node_detail::types_text<T>())
         n.on_focus_request = [&field](FocusCallback cb) { return on_text_focus(&field, std::move(cb)); };
@@ -563,9 +570,7 @@ Node node_slider_leaf(Field<T>& field, Slider<T> look, WidgetId& next_id) {
         };
         wn.record(wn);
     };
-    n.on_change = [&field](std::function<void()> cb) -> Connection {
-        return field.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
-    };
+    widget_node_detail::wire_on_change<T>(n, field);
     return n;
 }
 
@@ -595,9 +600,7 @@ Node node_readonly_leaf(Observable& obs, WidgetId& next_id) {
         wn.record(wn);
     };
 
-    n.on_change = [&obs](std::function<void()> cb) -> Connection {
-        return obs.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
-    };
+    widget_node_detail::wire_on_change<T>(n, obs);
 
     return n;
 }
