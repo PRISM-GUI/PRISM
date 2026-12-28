@@ -467,7 +467,7 @@ void bind_tree_table(nb::module_& m) {
         .def("rows", &BoundTree::rows,
              "Any thread; dispatched read. Returns the visible rows as a list of TreeRow "
              "namedtuples (label, depth, has_children, expanded, selected, checked, note).");
-    nb::class_<TreeHandle>(m, "TreeHandle", nb::dynamic_attr(), nb::is_weak_referenceable(),
+    nb::class_<TreeHandle>(m, "TreeHandle", nb::type_slots(tree_handle_type_slots), nb::dynamic_attr(), nb::is_weak_referenceable(),
                            "Standalone tree controller (owns its source) — for quick tests "
                            "and non-model usage. Same thread rules as BoundTree.")
         .def(nb::init<nb::object>(), nb::arg("source"))

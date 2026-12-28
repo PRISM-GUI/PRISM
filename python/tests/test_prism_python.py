@@ -1737,6 +1737,76 @@ def test_plot_and_tree_thread_dispatch():
     assert isinstance(rows, list)
 
 
+class _RootOnlyTreeSource:
+    """One root node called "root", with the optional methods a tree source may have."""
+
+    def root_count(self):
+        return 1
+
+    def root_at(self, i):
+        return 0
+
+    def child_count(self, nid):
+        return 0
+
+    def child_at(self, nid, i):
+        return 0
+
+    def label(self, nid):
+        return "root"
+
+    def has_children(self, nid):
+        return False
+
+
+def test_a_tree_source_saying_none_for_a_method_is_called_nothing():
+    """A source says "no icon, no note, no tone" by setting them to None: a callback
+    must not call None() and lose the whole refresh over it."""
+
+    class Src(_RootOnlyTreeSource):
+        icon = None
+        note = None
+        tone = None
+
+    rows = prism.TreeHandle(Src()).rows()
+    assert [(row.label, row.note) for row in rows] == [("root", "")]
+
+
+def test_a_tree_callback_that_raises_is_reported_and_the_row_keeps_its_default():
+    """label() raising costs that node its label (its id, as without the method),
+    not the whole refresh; the exception goes to prism.on_error."""
+
+    class Src(_RootOnlyTreeSource):
+        def label(self, nid):
+            raise ValueError("boom")
+
+        def has_children(self, nid):
+            raise ValueError("boom")
+
+    caught = []
+    try:
+        prism.on_error(caught.append)
+        rows = prism.TreeHandle(Src()).rows()
+    finally:
+        prism.on_error(None)
+    assert [(row.label, row.has_children) for row in rows] == [("0", False)]
+    assert caught and all(isinstance(e, ValueError) for e in caught)
+
+
+def test_a_tree_handle_whose_source_keeps_it_is_collectable():
+    """The handle holds its Python source on the C++ side: the cyclic GC has to see
+    that edge, or a source pointing back at its own handle leaks the pair."""
+
+    def make():
+        src = _RootOnlyTreeSource()
+        src.handle = prism.TreeHandle(src)
+        return weakref.ref(src.handle)
+
+    handle = make()
+    gc.collect()
+    assert handle() is None
+
+
 def test_replace_series_converges_to_last_call_from_background_thread():
     """replace_series() is one dispatched post — unlike clear/add/notify, a background
     thread hammering it can never leave the plot mid-update (handover Task 4)."""

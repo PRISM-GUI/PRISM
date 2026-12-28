@@ -14,93 +14,91 @@ struct PythonTreeSource {
     // source as a huge unsigned int and misses every lookup (labels fall back to
     // std::to_string(id) and the tree renders giant integers).
     static int64_t to_py_id(prism::ui::TreeNodeId id) { return static_cast<int64_t>(id); }
+    // The same the other way, for an id a source answers with.
+    static prism::ui::TreeNodeId from_py_id(nb::handle id) { return static_cast<prism::ui::TreeNodeId>(nb::cast<int64_t>(id)); }
 
-    // Takes the ONE shared holder for the source object (SlotTree::py_src_holder),
+    // Calls the source's method `name` through `fn`, under the GIL, when it has one and it is not
+    // None; an exception is reported and `fn` does not run. False: there was nothing to call. Every
+    // callback below goes through it, so a source that raises, or that says "none" with None, costs
+    // one node its data rather than the whole refresh.
+    template <typename F>
+    static bool call_python(const std::shared_ptr<nb::object>& held, const char* name, F&& fn) {
+        nb::gil_scoped_acquire g;
+        if (!held || !*held) return false;   // released (PySourceSlot's destructor): no source left
+        try {
+            if (!nb::hasattr(*held, name)) return false;
+            nb::object method = held->attr(name);
+            if (method.is_none()) return false;
+            fn(method);
+            return true;
+        } catch (...) {
+            report_python_callback_error();
+            return false;
+        }
+    }
+    // What `name` answers, as R; `fallback` when it has no such method, answers None, or raises.
+    template <typename R, typename... Args>
+    static R call(const std::shared_ptr<nb::object>& held, const char* name, R fallback, Args&&... args) {
+        R out = std::move(fallback);
+        call_python(held, name, [&](nb::object& method) { out = nb::cast<R>(method(std::forward<Args>(args)...)); });
+        return out;
+    }
+    // The id `name` answers; none when it has no such method, answers None, or raises.
+    template <typename... Args>
+    static std::optional<prism::ui::TreeNodeId> call_id(const std::shared_ptr<nb::object>& held, const char* name, Args&&... args) {
+        std::optional<prism::ui::TreeNodeId> out;
+        call_python(held, name, [&](nb::object& method) { out = from_py_id(method(std::forward<Args>(args)...)); });
+        return out;
+    }
+    // The same, for a method that answers nothing.
+    template <typename... Args>
+    static void invoke(const std::shared_ptr<nb::object>& held, const char* name, Args&&... args) {
+        call_python(held, name, [&](nb::object& method) { method(std::forward<Args>(args)...); });
+    }
+    // Whether the source has this method at all, and it is not None: what a callback is installed for
+    // (a row then asks only the ones the source has).
+    static bool has(const std::shared_ptr<nb::object>& held, const char* name) {
+        nb::gil_scoped_acquire g;
+        return held && *held && nb::hasattr(*held, name) && !held->attr(name).is_none();
+    }
+
+    // Takes the ONE shared holder for the source object (PySourceSlot::py_src_holder),
     // so resetting *holder to None (SlotTree::clear) also neutralizes these
     // callbacks — they dereference the same shared_ptr on every call.
     static prism::ui::TreeSource make(std::shared_ptr<nb::object> held) {
         prism::ui::TreeSource src;
-        src.root_count = [held]() -> size_t {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "root_count")) return nb::cast<size_t>(o.attr("root_count")());
-            return 0;
+        src.root_count = [held]() { return call<size_t>(held, "root_count", 0); };
+        src.root_at = [held](size_t i) { return call_id(held, "root_at", i).value_or(0); };
+        src.child_count = [held](prism::ui::TreeNodeId id) { return call<size_t>(held, "child_count", 0, to_py_id(id)); };
+        src.child_at = [held](prism::ui::TreeNodeId id, size_t i) {
+            return call_id(held, "child_at", to_py_id(id), i).value_or(0);
         };
-        src.root_at = [held](size_t i) -> prism::ui::TreeNodeId {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "root_at")) {
-                auto v = o.attr("root_at")(i);
-                // allow negative Python hash -> uint64_t
-                int64_t tmp = nb::cast<int64_t>(v);
-                return static_cast<prism::ui::TreeNodeId>(tmp);
-            }
-            return 0;
+        src.label = [held](prism::ui::TreeNodeId id) {
+            return call<std::string>(held, "label", std::to_string(id), to_py_id(id));
         };
-        src.child_count = [held](prism::ui::TreeNodeId id) -> size_t {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "child_count")) return nb::cast<size_t>(o.attr("child_count")(to_py_id(id)));
-            return 0;
-        };
-        src.child_at = [held](prism::ui::TreeNodeId id, size_t i) -> prism::ui::TreeNodeId {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "child_at")) {
-                auto v = o.attr("child_at")(to_py_id(id), i);
-                int64_t tmp = nb::cast<int64_t>(v);
-                return static_cast<prism::ui::TreeNodeId>(tmp);
-            }
-            return 0;
-        };
-        src.label = [held](prism::ui::TreeNodeId id) -> std::string {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "label")) return nb::cast<std::string>(o.attr("label")(to_py_id(id)));
-            return std::to_string(id);
-        };
-        src.has_children = [held](prism::ui::TreeNodeId id) -> bool {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "has_children")) return nb::cast<bool>(o.attr("has_children")(to_py_id(id)));
-            return false;
-        };
-        src.attributes = [held](prism::ui::TreeNodeId id) -> std::vector<std::pair<std::string,std::string>> {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            std::vector<std::pair<std::string,std::string>> out;
-            if (nb::hasattr(o, "attributes")) {
-                auto res = o.attr("attributes")(to_py_id(id));
-                if (!res.is_none()) {
-                    auto d = nb::cast<nb::dict>(res);
-                    for (auto kv : d) out.emplace_back(nb::cast<std::string>(kv.first), nb::cast<std::string>(kv.second));
-                }
-            }
+        src.has_children = [held](prism::ui::TreeNodeId id) { return call<bool>(held, "has_children", false, to_py_id(id)); };
+        src.attributes = [held](prism::ui::TreeNodeId id) {
+            std::vector<std::pair<std::string, std::string>> out;
+            call_python(held, "attributes", [&](nb::object& method) {
+                nb::object res = method(to_py_id(id));
+                if (res.is_none()) return;
+                for (auto kv : nb::cast<nb::dict>(res))
+                    out.emplace_back(nb::cast<std::string>(kv.first), nb::cast<std::string>(kv.second));
+            });
             return out;
         };
-        if (nb::hasattr(*held, "note"))
-            src.note = [held](prism::ui::TreeNodeId id) -> std::string {
-                nb::gil_scoped_acquire g;
-                if (!nb::hasattr(*held, "note")) return {};
-                auto v = held->attr("note")(to_py_id(id));
-                return v.is_none() ? std::string{} : nb::cast<std::string>(v);
+        if (has(held, "note"))
+            src.note = [held](prism::ui::TreeNodeId id) {
+                return call<std::optional<std::string>>(held, "note", std::nullopt, to_py_id(id)).value_or(std::string{});
             };
-        if (nb::hasattr(*held, "tone"))
+        if (has(held, "tone"))
             src.tone = [held](prism::ui::TreeNodeId id) {
-                nb::gil_scoped_acquire g;
-                if (!nb::hasattr(*held, "tone")) return prism::ui::Tone::normal;
-                auto v = held->attr("tone")(to_py_id(id));
-                return v.is_none() ? prism::ui::Tone::normal : prism_py::tone_from_name(nb::cast<std::string>(v));
+                auto name = call<std::optional<std::string>>(held, "tone", std::nullopt, to_py_id(id));
+                return name ? prism_py::tone_from_name(*name) : prism::ui::Tone::normal;
             };
         // optional icon
-        src.icon = [held](prism::ui::TreeNodeId id) -> std::optional<std::string> {
-            nb::gil_scoped_acquire g;
-            auto o = *held;
-            if (nb::hasattr(o, "icon")) {
-                auto v = o.attr("icon")(to_py_id(id));
-                if (!v.is_none()) return nb::cast<std::string>(v);
-            }
-            return std::nullopt;
+        src.icon = [held](prism::ui::TreeNodeId id) {
+            return call<std::optional<std::string>>(held, "icon", std::nullopt, to_py_id(id));
         };
         add_edits(src, held);
         return src;
@@ -109,91 +107,68 @@ struct PythonTreeSource {
     // A source with `checked` (and `set_checked`) gets checkboxes; one with `rename` renames in
     // place, refusing a name when it returns False (None accepts it, as for table cells).
     static void add_edits(prism::ui::TreeSource& src, const std::shared_ptr<nb::object>& held) {
-        auto has = [&](const char* name) { return nb::hasattr(*held, name) && !held->attr(name).is_none(); };
-        if (has("checked")) {
-            src.checked = [held](prism::ui::TreeNodeId id) -> std::optional<bool> {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                if (!nb::hasattr(o, "checked")) return std::nullopt;
-                auto v = o.attr("checked")(to_py_id(id));
-                if (v.is_none()) return std::nullopt;
-                return nb::cast<bool>(v);
+        if (has(held, "checked")) {
+            src.checked = [held](prism::ui::TreeNodeId id) {
+                return call<std::optional<bool>>(held, "checked", std::nullopt, to_py_id(id));
             };
-            src.set_checked = [held](prism::ui::TreeNodeId id, bool on) {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                if (nb::hasattr(o, "set_checked")) o.attr("set_checked")(to_py_id(id), on);
-            };
+            src.set_checked = [held](prism::ui::TreeNodeId id, bool on) { invoke(held, "set_checked", to_py_id(id), on); };
         }
-        if (has("partly_checked")) {
-            src.partly_checked = [held](prism::ui::TreeNodeId id) {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                return nb::hasattr(o, "partly_checked") && nb::cast<bool>(nb::bool_(o.attr("partly_checked")(to_py_id(id))));
+        if (has(held, "partly_checked"))
+            src.partly_checked = [held](prism::ui::TreeNodeId id) { return call<bool>(held, "partly_checked", false, to_py_id(id)); };
+        if (has(held, "parent"))
+            src.parent = [held](prism::ui::TreeNodeId id) { return call_id(held, "parent", to_py_id(id)); };
+        if (has(held, "rename"))
+            src.rename = [held](prism::ui::TreeNodeId id, std::string_view text) {
+                bool takes = false;
+                call_python(held, "rename", [&](nb::object& method) {
+                    nb::object r = method(to_py_id(id), std::string(text));
+                    takes = r.is_none() || nb::cast<bool>(r);
+                });
+                return takes;
             };
-        }
-        if (has("parent")) {
-            src.parent = [held](prism::ui::TreeNodeId id) -> std::optional<prism::ui::TreeNodeId> {
-                nb::gil_scoped_acquire g;
-                auto v = held->attr("parent")(to_py_id(id));
-                if (v.is_none()) return std::nullopt;
-                return static_cast<prism::ui::TreeNodeId>(nb::cast<int64_t>(v));
-            };
-        }
-        if (has("rename")) {
-            src.rename = [held](prism::ui::TreeNodeId id, std::string_view text) -> bool {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                if (!nb::hasattr(o, "rename")) return false;
-                auto r = o.attr("rename")(to_py_id(id), std::string(text));
-                return r.is_none() || nb::cast<bool>(r);
-            };
-        }
-        if (has("actions")) {
-            src.actions = [held](prism::ui::TreeNodeId id) -> std::vector<std::string> {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                auto v = o.attr("actions")(to_py_id(id));
-                if (v.is_none()) return {};
-                auto l = nb::cast<nb::list>(v);
+        if (has(held, "actions")) {
+            src.actions = [held](prism::ui::TreeNodeId id) {
                 std::vector<std::string> glyphs;
-                for (auto e : l) glyphs.push_back(nb::cast<std::string>(e));
+                call_python(held, "actions", [&](nb::object& method) {
+                    nb::object v = method(to_py_id(id));
+                    if (v.is_none()) return;
+                    for (auto e : nb::cast<nb::list>(v)) glyphs.push_back(nb::cast<std::string>(e));
+                });
                 return glyphs;
             };
             src.run_action = [held](prism::ui::TreeNodeId id, std::size_t index) {
-                nb::gil_scoped_acquire g;
-                auto o = *held;
-                if (nb::hasattr(o, "run_action")) o.attr("run_action")(to_py_id(id), index);
+                invoke(held, "run_action", to_py_id(id), index);
             };
         }
     }
 };
-struct SlotTree : SlotBase {
+// A slot over one Python source object (a tree's, a table's): the ONE holder the callbacks built
+// from it capture, so that resetting it to None (clear) also neutralizes them — None is a safe
+// no-op source, a null PyObject* is not.
+struct PySourceSlot : SlotBase {
     std::shared_ptr<nb::object> py_src_holder;
-    prism::ui::TreeController ctrl;
-    explicit SlotTree(prism::ui::TreeSource src) : ctrl(std::move(src)) {}
-    explicit SlotTree(nb::object py_obj) : py_src_holder(std::make_shared<nb::object>(py_obj)), ctrl(PythonTreeSource::make(py_src_holder)) {}
-    void build(ViewBuilder& vb) override { vb.tree(ctrl); }
+    explicit PySourceSlot(nb::object py_obj) : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))) {}
     void traverse(visitproc visit, void* arg) override {
         if (py_src_holder) if (PyObject* o = py_src_holder->ptr()) visit(o, arg);
     }
-    // Reset to None rather than an empty object: PythonTreeSource's callbacks
-    // (captured shared_ptr<nb::object>) dereference *py_src_holder via
-    // nb::hasattr on every call — None is a safe no-op source, a null
-    // PyObject* is not.
     void clear() override {
         if (py_src_holder) *py_src_holder = nb::none();
     }
     // A `keep` shared_ptr<SlotBase> captured by a posted/queued closure (see
-    // list_op_dispatch/field_set_dispatch above) can be the reference that drops
-    // this SlotTree to zero — and the mutation queue itself is destroyed with the
-    // GIL released (model_app.hpp:190). Releasing py_src_holder's PyObject* must
-    // still happen under the GIL when the interpreter is alive; once it's gone,
-    // leak instead of decref'ing into a torn-down interpreter — see
-    // release_py_object_guarded above.
-    ~SlotTree() override {
+    // list_op_dispatch/field_set_dispatch above) can be the reference that drops this slot to zero —
+    // and the mutation queue itself is destroyed with the GIL released (model_app.hpp:190).
+    // Releasing py_src_holder's PyObject* must still happen under the GIL when the interpreter is
+    // alive; once it's gone, leak instead of decref'ing into a torn-down interpreter — see
+    // release_py_object_guarded above. It is released here, ahead of the copies the slots' own
+    // members hold, so what those leave behind is an empty object no callback can ask.
+    ~PySourceSlot() override {
         if (py_src_holder) release_py_object_guarded(*py_src_holder);
     }
+};
+struct SlotTree : PySourceSlot {
+    prism::ui::TreeController ctrl;
+    explicit SlotTree(nb::object py_obj) : PySourceSlot(std::move(py_obj)), ctrl(PythonTreeSource::make(py_src_holder)) {}
+    void build(ViewBuilder& vb) override { vb.tree(ctrl); }
 };
 // A table over a Python object with column_count(), row_count(), cell_text(row, col) and,
 // optionally, header(col) (prism.TableSource). Called on the logic thread: each call takes the
@@ -401,8 +376,7 @@ struct PyTableData {
     }
 };
 
-struct SlotTable : SlotBase {
-    std::shared_ptr<nb::object> py_src_holder;
+struct SlotTable : PySourceSlot {
     PyTableData data;
     Field<std::int64_t> revision{0};   // refresh() bumps it: the table re-reads the source
     Field<std::vector<std::size_t>> columns{};   // the columns shown, in order; empty: all
@@ -416,7 +390,7 @@ struct SlotTable : SlotBase {
     prism::core::SenderHub<std::size_t> activated;
     prism::core::SenderHub<std::size_t, std::size_t> cell_clicked;
     explicit SlotTable(nb::object py_obj)
-        : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))), data{py_src_holder, {}, {}} {}
+        : PySourceSlot(std::move(py_obj)), data{py_src_holder, {}, {}} {}
     ViewBuilder::TableBuilder place(ViewBuilder& vb) {
         auto t = vb.table(data);
         t.depends_on(revision).columns(columns).sort(sort).selection(selection).reveal(to_reveal).on_activate([this](std::size_t row) { activated.emit(row); });
@@ -424,11 +398,6 @@ struct SlotTable : SlotBase {
         return t;
     }
     void build(ViewBuilder& vb) override { place(vb); }
-    void traverse(visitproc visit, void* arg) override {
-        if (py_src_holder) if (PyObject* o = py_src_holder->ptr()) visit(o, arg);
-    }
-    void clear() override { if (py_src_holder) *py_src_holder = nb::none(); }
-    ~SlotTable() override { if (py_src_holder) release_py_object_guarded(*py_src_holder); }
 };
 
 struct BoundTable {
@@ -437,7 +406,10 @@ struct BoundTable {
     void refresh() {
         if (!slot) return;
         auto* s = slot;
-        list_op_dispatch(owner, [s] { s->revision.set(s->revision.get() + 1); });
+        list_op_dispatch(owner, [s] {
+            s->revision.set(s->revision.get() + 1);
+            s->data.images.clear();   // a file that could not be read then may be there now
+        });
     }
     using Sort = std::optional<std::pair<std::size_t, bool>>;   // the column, descending
     Sort get_sort() const {
@@ -625,7 +597,31 @@ struct BoundTree {
     }
 };
 struct TreeHandle {
+    std::shared_ptr<nb::object> py_src_holder;
     std::shared_ptr<prism::ui::TreeController> ctrl;
-    TreeHandle(prism::ui::TreeSource src): ctrl(std::make_shared<prism::ui::TreeController>(std::move(src))){}
-    TreeHandle(nb::object py_obj): ctrl(std::make_shared<prism::ui::TreeController>(PythonTreeSource::make(std::make_shared<nb::object>(py_obj)))){}
+    TreeHandle(nb::object py_obj)
+        : py_src_holder(std::make_shared<nb::object>(std::move(py_obj))),
+          ctrl(std::make_shared<prism::ui::TreeController>(PythonTreeSource::make(py_src_holder))) {}
+    ~TreeHandle() { if (py_src_holder) release_py_object_guarded(*py_src_holder); }
+    // The source is a Python object the controller's callbacks hold, so the cyclic GC has to see it:
+    // a source that refers back to its handle (a bound method of an object that keeps it) is
+    // otherwise a cycle no GC can break — the same reason SlotTree and SlotTable have these.
+    static int traverse(PyObject* self, visitproc visit, void* arg) {
+        Py_VISIT(Py_TYPE(self));
+        if (!nb::inst_ready(self)) return 0;
+        const auto& h = *nb::inst_ptr<TreeHandle>(self);
+        if (h.py_src_holder) Py_VISIT(h.py_src_holder->ptr());
+        return 0;
+    }
+    static int clear(PyObject* self) {
+        if (!nb::inst_ready(self)) return 0;
+        const auto& h = *nb::inst_ptr<TreeHandle>(self);
+        if (h.py_src_holder) *h.py_src_holder = nb::none();
+        return 0;
+    }
+};
+inline PyType_Slot tree_handle_type_slots[] = {
+    {Py_tp_traverse, (void*)TreeHandle::traverse},
+    {Py_tp_clear, (void*)TreeHandle::clear},
+    {0, nullptr},
 };
