@@ -592,6 +592,18 @@ struct Widget<T> {
     static void handle_input(Field<T>& f, const InputEvent& ev, WidgetNode& node);
 };
 
+namespace delegate_detail {
+// A value drawn as text and nothing else: how a read-only plain number or string looks.
+inline void draw_value_text(DrawList& dl, std::string_view text, WidgetNode& node, Color ink) {
+    fill_idle_bg(dl, node, widget_h(node));
+    dl.text(std::string(text), make_point(X{4}, Y{4}), 14, ink);
+}
+
+inline void draw_value_text(DrawList& dl, std::string_view text, WidgetNode& node) {
+    draw_value_text(dl, text, node, node_theme(node).text);
+}
+} // namespace delegate_detail
+
 // A string that cannot be typed into (a borrowed view): shown as its text, no input.
 template <StringLike T>
     requires (!EditableString<T>)
@@ -604,10 +616,8 @@ struct Widget<T> {
     static void describe(const Field<T>& f, AccessInfo& a) { a.value = std::string(f.get().data(), f.get().size()); }
 
     static void record(DrawList& dl, const Field<T>& field, WidgetNode& node) {
-        auto& t = node_theme(node);
-        delegate_detail::fill_idle_bg(dl, node, delegate_detail::widget_h(node));
-        dl.text(std::string(field.get().data(), field.get().size()),
-                delegate_detail::make_point(X{4}, Y{4}), 14, t.text);
+        delegate_detail::draw_value_text(dl, std::string_view(field.get().data(), field.get().size()), node,
+                                         node_theme(node).text);
     }
 
     static void handle_input(Field<T>&, const InputEvent&, WidgetNode&) {}
@@ -618,15 +628,6 @@ template <Numeric T>
 std::string value_text(T v) { return std::to_string(v); }
 template <StringLike T>
 std::string value_text(const T& s) { return std::string(s.data(), s.size()); }
-
-namespace delegate_detail {
-// A value drawn as text and nothing else: how a read-only plain number or string looks.
-inline void draw_value_text(DrawList& dl, std::string_view text, WidgetNode& node) {
-    auto& t = node_theme(node);
-    fill_idle_bg(dl, node, widget_h(node));
-    dl.text(std::string(text), make_point(X{4}, Y{4}), 14, t.text);
-}
-} // namespace delegate_detail
 
 // A line of text with a tone, for a log: List<TonedText> in vb.list shows each row in the colour
 // of its tone (Qt's foreground role). Read-only, like a plain string row.
@@ -646,9 +647,7 @@ struct Widget<TonedText> {
         return 8.f + text_width(node_theme(n).measurer, f.get().text, 14.f);
     }
     static void record(DrawList& dl, const Field<TonedText>& field, WidgetNode& node) {
-        auto& t = node_theme(node);
-        delegate_detail::fill_idle_bg(dl, node, delegate_detail::widget_h(node));
-        dl.text(field.get().text, delegate_detail::make_point(X{4}, Y{4}), 14, tone_color(field.get().tone, t));
+        delegate_detail::draw_value_text(dl, field.get().text, node, tone_color(field.get().tone, node_theme(node)));
     }
     static void handle_input(Field<TonedText>&, const InputEvent&, WidgetNode&) {}
 };

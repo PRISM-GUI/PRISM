@@ -311,3 +311,19 @@ TEST_CASE("transition() RAII — dropping stops interception") {
     CHECK(value.get() == doctest::Approx(50.f));
     CHECK_FALSE(clock.active());
 }
+
+TEST_CASE("transition() a moved-into guard follows the field") {
+    AnimationClock clock;
+    Field<float> value{0.f};
+
+    auto first = prism::transition(clock, value,
+        AnimationConfig{.duration = 100ms, .easing = ease::linear});
+    auto second = prism::transition(clock, value,
+        AnimationConfig{.duration = 100ms, .easing = ease::linear});
+    second = std::move(first);
+
+    value.set(100.f);
+    auto t0 = AnimationClock::clock::now();
+    clock.tick(t0 + 50ms);
+    CHECK(value.get() == doctest::Approx(50.f).epsilon(5.f));
+}

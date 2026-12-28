@@ -61,7 +61,7 @@ struct Spring {
     float damping = 10.f;
     float mass = 1.f;
 
-    std::pair<Progress, bool> evaluate(std::chrono::nanoseconds elapsed) const {
+    std::pair<Progress, bool> evaluate(std::chrono::nanoseconds elapsed, float threshold = 0.001f) const {
         float t = std::chrono::duration<float>(elapsed).count();
         float omega = std::sqrt(stiffness / mass);
         float zeta = damping / (2.f * std::sqrt(stiffness * mass));
@@ -83,7 +83,7 @@ struct Spring {
         }
 
         float progress = std::clamp(1.f + x, 0.f, 1.f);
-        bool settled = std::abs(x) < 0.001f;
+        bool settled = std::abs(x) < threshold;
         return {Progress{progress}, settled};
     }
 };
@@ -245,7 +245,7 @@ private:
     }
 
     bool tick_with(const SpringConfig& cfg, std::chrono::nanoseconds elapsed) {
-        auto [progress, settled] = cfg.spring.evaluate(elapsed);
+        auto [progress, settled] = cfg.spring.evaluate(elapsed, cfg.settle_threshold);
         auto eased = EasedProgress{progress.raw()};
         if (settled) {
             field_->set(to_);
@@ -270,9 +270,7 @@ public:
     TransitionGuard(AnimationClock& clock, Field<T>& field, TimingConfig config)
         : clock_(&clock), field_(&field), config_(std::move(config)),
           current_animated_(field.get()), target_(field.get()) {
-        subscription_ = field_->on_change().connect([this](const T& new_val) {
-            on_field_changed(new_val);
-        });
+        rebind();
     }
 
     ~TransitionGuard() {
@@ -292,12 +290,7 @@ public:
           start_(o.start_), animating_(o.animating_) {
         o.clock_ = nullptr;
         o.clock_id_ = 0;
-        if (clock_ && clock_id_) {
-            clock_->remove(clock_id_);
-            clock_id_ = clock_->add([this](AnimationClock::time_point now) {
-                return tick(now);
-            });
-        }
+        rebind();
     }
 
     TransitionGuard& operator=(TransitionGuard&& o) noexcept {
@@ -320,11 +313,7 @@ public:
             clock_id_ = 0;
             o.clock_ = nullptr;
             o.clock_id_ = 0;
-            if (clock_) {
-                clock_id_ = clock_->add([this](AnimationClock::time_point now) {
-                    return tick(now);
-                });
-            }
+            rebind();
         }
         return *this;
     }
@@ -340,6 +329,22 @@ private:
     T from_{};
     AnimationClock::time_point start_{};
     bool animating_ = false;
+
+    // Both the clock and the field's hub hold a lambda capturing `this`: the guard makes its own
+    // registrations here, and a guard moved into drops the source's first.
+    void rebind() {
+        if (clock_ && clock_id_) {
+            clock_->remove(clock_id_);
+            clock_id_ = clock_->add([this](AnimationClock::time_point now) {
+                return tick(now);
+            });
+        }
+        if (!field_) return;
+        subscription_.disconnect();
+        subscription_ = field_->on_change().connect([this](const T& new_val) {
+            on_field_changed(new_val);
+        });
+    }
 
     void on_field_changed(const T& new_val) {
         if (animating_) return;
@@ -385,7 +390,7 @@ private:
     }
 
     bool tick_with(const SpringConfig& cfg, std::chrono::nanoseconds elapsed) {
-        auto [progress, settled] = cfg.spring.evaluate(elapsed);
+        auto [progress, settled] = cfg.spring.evaluate(elapsed, cfg.settle_threshold);
         auto eased = EasedProgress{progress.raw()};
         if (settled) {
             animating_ = true;

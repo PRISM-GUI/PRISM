@@ -180,70 +180,81 @@ inline void draw_part(render::DrawList& dl, const Framing& f, Size size, const T
     const float width = text_width(t.measurer, f.title, title_size);
     dl.text(f.title, Point{X{std::max(part_bar + 2.f, part_margin - 8.f - width)}, Y{part_note_y}}, title_size, f.chosen ? t.text : t.text_muted);
 }
+
+// A chrome bar filled across the frame, lined on the dock's side: a toolbar or a status bar.
+inline void draw_bar(render::DrawList& dl, Size size, const Theme& t, float line_y) {
+    dl.filled_rect(Rect{Point{X{0}, Y{0}}, size}, t.chrome_bg);
+    dl.line(Point{X{0}, Y{line_y}}, Point{X{size.w.raw()}, Y{line_y}}, t.chrome_border, 1.f);
+}
+
+// A titled group: the title above, the outline under it.
+inline void draw_group(render::DrawList& dl, const Framing& f, Size size, const Theme& t) {
+    const float w = size.w.raw(), h = size.h.raw();
+    float top = f.title.empty() ? 0.f : title_h;
+    if (!f.title.empty()) dl.text(f.title, Point{X{2}, Y{3}}, title_size, t.text_muted);
+    const Rect border{Point{X{0.5f}, Y{top + 0.5f}}, Size{Width{w - 1}, Height{h - top - 1}}};
+    // A rounded theme rounds the frame; the classic look (radius 0) keeps its square outline.
+    if (t.corner_radius > 0.f) dl.rounded_rect(border, t.popup_border, t.corner_radius, 1.f);
+    else dl.rect_outline(border, t.popup_border, 1.f);
+}
+
+// A popup's card: a shadow, then the body, then the outline.
+inline void draw_card(render::DrawList& dl, Size size, const Theme& t) {
+    const float w = size.w.raw(), h = size.h.raw();
+    dl.filled_rect(Rect{Point{X{2}, Y{3}}, size}, Color::rgba(0, 0, 0, 40));   // a soft shadow
+    const Rect body{Point{X{0}, Y{0}}, size};
+    const Rect border{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1}, Height{h - 1}}};
+    if (t.corner_radius > 0.f) {
+        dl.rounded_rect(body, t.popup_bg, t.corner_radius);
+        dl.rounded_rect(border, t.popup_border, t.corner_radius, 1.f);
+    } else {
+        dl.filled_rect(body, t.popup_bg);
+        dl.rect_outline(border, t.popup_border, 1.f);
+    }
+}
+
+// A node's body: its shape filled, then outlined.
+inline void draw_node_card(render::DrawList& dl, const Framing& f, Size size, const Theme& t) {
+    const float w = size.w.raw(), h = size.h.raw();
+    fill_node_shape(dl, f.shape, Rect{Point{X{0}, Y{0}}, size}, t.node_surface);
+    outline_node_shape(dl, f.shape, Rect{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1}, Height{h - 1}}}, t.node_border, 1.f);
+}
+
+// A node's header: its family's band and dot, then its label.
+inline void draw_node_header(render::DrawList& dl, const Framing& f, Size size, const Theme& t) {
+    const float w = size.w.raw(), h = size.h.raw();
+    const Color family = node_family_color(t, f.family);
+    const Color band = mix(t.node_surface, family, node_header_mix);
+    if (f.shape == NodeShape::card) {   // the others are one surface: a band would cut their shape
+        dl.rounded_rect(Rect{Point{X{0}, Y{0}}, size}, band, node_card_radius);
+        // Only the header's top corners are the card's: square the lower two.
+        if (!f.title_only) dl.filled_rect(Rect{Point{X{0}, Y{h / 2.f}}, Size{Width{w}, Height{h / 2.f}}}, band);
+    }
+    if (f.shape == NodeShape::card || !f.family.empty()) dl.circle(Point{X{node_dot_x}, Y{h / 2.f}}, node_family_dot_radius, family);
+    if (!f.family.empty()) {
+        const std::string name = node_badge_name(f);
+        const float width = text_width(t.measurer, name, node_label_size);
+        const float x = w - node_label_pad - width;
+        const float y = (h - node_label_size) / 2.f;
+        dl.text(name, Point{X{x}, Y{y}}, node_label_size, mix(t.text, family, node_label_mix));
+    }
+}
 } // namespace frame_detail
 
 // What the frame draws behind its content, in the container's own coordinates.
 inline render::DrawList frame_draws(const Framing& f, Size size, const Theme& t) {
     using namespace render;
     DrawList dl;
-    float w = size.w.raw(), h = size.h.raw();
-    auto line = [&](float y) { dl.line(Point{X{0}, Y{y}}, Point{X{w}, Y{y}}, t.chrome_border, 1.f); };
+    const float h = size.h.raw();
     switch (f.look) {
     case FrameLook::Page: break;
-    case FrameLook::Toolbar:
-        dl.filled_rect(Rect{Point{X{0}, Y{0}}, size}, t.chrome_bg);
-        line(h - 0.5f);
-        break;
-    case FrameLook::StatusBar:
-        dl.filled_rect(Rect{Point{X{0}, Y{0}}, size}, t.chrome_bg);
-        line(0.5f);
-        break;
-    case FrameLook::Group: {
-        float top = f.title.empty() ? 0.f : frame_detail::title_h;
-        if (!f.title.empty()) dl.text(f.title, Point{X{2}, Y{3}}, frame_detail::title_size, t.text_muted);
-        const Rect border{Point{X{0.5f}, Y{top + 0.5f}}, Size{Width{w - 1}, Height{h - top - 1}}};
-        // A rounded theme rounds the frame; the classic look (radius 0) keeps its square outline.
-        if (t.corner_radius > 0.f) dl.rounded_rect(border, t.popup_border, t.corner_radius, 1.f);
-        else dl.rect_outline(border, t.popup_border, 1.f);
-        break;
-    }
-    case FrameLook::Card: {
-        dl.filled_rect(Rect{Point{X{2}, Y{3}}, size}, Color::rgba(0, 0, 0, 40));   // a soft shadow
-        const Rect body{Point{X{0}, Y{0}}, size};
-        const Rect border{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1}, Height{h - 1}}};
-        if (t.corner_radius > 0.f) {
-            dl.rounded_rect(body, t.popup_bg, t.corner_radius);
-            dl.rounded_rect(border, t.popup_border, t.corner_radius, 1.f);
-        } else {
-            dl.filled_rect(body, t.popup_bg);
-            dl.rect_outline(border, t.popup_border, 1.f);
-        }
-        break;
-    }
+    case FrameLook::Toolbar: frame_detail::draw_bar(dl, size, t, h - 0.5f); break;
+    case FrameLook::StatusBar: frame_detail::draw_bar(dl, size, t, 0.5f); break;
+    case FrameLook::Group: frame_detail::draw_group(dl, f, size, t); break;
+    case FrameLook::Card: frame_detail::draw_card(dl, size, t); break;
     case FrameLook::Part: frame_detail::draw_part(dl, f, size, t); break;
-    case FrameLook::NodeCard:
-        fill_node_shape(dl, f.shape, Rect{Point{X{0}, Y{0}}, size}, t.node_surface);
-        outline_node_shape(dl, f.shape, Rect{Point{X{0.5f}, Y{0.5f}}, Size{Width{w - 1}, Height{h - 1}}}, t.node_border, 1.f);
-        break;
-    case FrameLook::NodeHeader: {
-        const Color family = node_family_color(t, f.family);
-        const Color band = mix(t.node_surface, family, frame_detail::node_header_mix);
-        if (f.shape == NodeShape::card) {   // the others are one surface: a band would cut their shape
-            dl.rounded_rect(Rect{Point{X{0}, Y{0}}, size}, band, node_card_radius);
-            // Only the header's top corners are the card's: square the lower two.
-            if (!f.title_only) dl.filled_rect(Rect{Point{X{0}, Y{h / 2.f}}, Size{Width{w}, Height{h / 2.f}}}, band);
-        }
-        if (f.shape == NodeShape::card || !f.family.empty()) dl.circle(Point{X{frame_detail::node_dot_x}, Y{h / 2.f}}, node_family_dot_radius, family);
-        if (!f.family.empty()) {
-            const std::string name = node_badge_name(f);
-            const float width = text_width(t.measurer, name, frame_detail::node_label_size);
-            const float x = w - frame_detail::node_label_pad - width;
-            const float y = (h - frame_detail::node_label_size) / 2.f;
-            dl.text(name, Point{X{x}, Y{y}}, frame_detail::node_label_size,
-                    mix(t.text, family, frame_detail::node_label_mix));
-        }
-        break;
-    }
+    case FrameLook::NodeCard: frame_detail::draw_node_card(dl, f, size, t); break;
+    case FrameLook::NodeHeader: frame_detail::draw_node_header(dl, f, size, t); break;
     }
     return dl;
 }

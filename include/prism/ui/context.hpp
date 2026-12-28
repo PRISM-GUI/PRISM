@@ -25,12 +25,7 @@ inline constexpr std::size_t node_wire_slots = 6;
 
 // `t` is the weight of `b` in [0, 1]: mix(a, b, 0) is a, mix(a, b, 1) is b. Every channel mix,
 // alpha included, rounded to nearest.
-inline Color mix(Color a, Color b, float t) {
-    auto channel = [t](std::uint8_t from, std::uint8_t to) {
-        return static_cast<std::uint8_t>(float(from) + (float(to) - float(from)) * t + 0.5f);
-    };
-    return Color::rgba(channel(a.r, b.r), channel(a.g, b.g), channel(a.b, b.b), channel(a.a, b.a));
-}
+inline Color mix(Color a, Color b, float t) { return render::mix_color(a, b, t); }
 
 // A theme's fill for whatever is "on": the two ends are equal in the classic themes, so they draw
 // solid. The type lives in the draw list (a backend reads it), and `ui::Gradient` is the name the
@@ -374,8 +369,8 @@ inline Theme compact_spacing(Theme t) {
     return t;
 }
 
-// What PRISM draws with: the modern dark look. dark_theme() and light_theme() follow the system's
-// light or dark mode; classic_dark_theme() and classic_light_theme() keep the look before it.
+// What PRISM draws with: the modern dark look. dark_theme() and light_theme() are that look's two
+// modes; classic_dark_theme() and classic_light_theme() keep the look before it.
 inline Theme default_theme() { return modern_dark_theme(); }
 
 inline Theme dark_theme() { return modern_dark_theme(); }

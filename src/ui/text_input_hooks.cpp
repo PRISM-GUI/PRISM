@@ -18,39 +18,29 @@ using CaretCallback = std::function<void(std::string_view, std::size_t)>;
 
 using ImageCallback = std::function<void(const input::PasteImage&)>;
 
-struct SubmitEntry {
+// Callbacks sit behind shared_ptr so emitting copies no std::function: a copy of one wrapping a
+// Python object would change its reference count, maybe without the GIL.
+template <typename Cb>
+struct Hook {
     std::uint64_t id = 0;
-    std::shared_ptr<const SubmitCallback> cb;
+    std::shared_ptr<const Cb> cb;
 };
 
+using SubmitEntry = Hook<SubmitCallback>;
 struct KeyEntry {
     std::uint64_t id = 0;
     std::shared_ptr<const KeyCallback> cb;
     HookedKeys keys = HookedKeys::ArrowsAndPages;
 };
-
-struct CaretEntry {
-    std::uint64_t id = 0;
-    std::shared_ptr<const CaretCallback> cb;
-};
-
-struct ImageEntry {
-    std::uint64_t id = 0;
-    std::shared_ptr<const ImageCallback> cb;
-};
-
-struct FocusEntry {
-    std::uint64_t id = 0;
-    std::shared_ptr<const FocusCallback> cb;
-};
+using CaretEntry = Hook<CaretCallback>;
+using ImageEntry = Hook<ImageCallback>;
+using FocusEntry = Hook<FocusCallback>;
 
 struct PlacedCaret {
     std::string text;
     std::size_t caret = 0;
 };
 
-// Callbacks sit behind shared_ptr so emitting copies no std::function: a copy of one wrapping a
-// Python object would change its reference count, maybe without the GIL.
 struct Registry {
     std::mutex mutex;
     std::uint64_t next_id = 0;
@@ -66,6 +56,15 @@ struct Registry {
 Registry& registry() {
     static Registry instance;
     return instance;
+}
+
+// The field's hooks, copied under the registry's mutex and run once it is released: a hook may
+// register another one, or set the field it listens to.
+template <typename Map>
+typename Map::mapped_type hooks_for(Map& map, const void* field) {
+    std::lock_guard<std::mutex> lock(registry().mutex);
+    auto it = map.find(field);
+    return it == map.end() ? typename Map::mapped_type{} : it->second;
 }
 
 template <typename Map>
@@ -112,15 +111,11 @@ core::Connection on_text_caret(const void* field, CaretCallback cb) {
 }
 
 void text_caret_moved(const void* field, std::string_view text, std::size_t caret) {
-    std::vector<CaretEntry> copy;
     {
         std::lock_guard<std::mutex> lock(registry().mutex);
         registry().placed.erase(field);
-        auto it = registry().carets.find(field);
-        if (it == registry().carets.end()) return;
-        copy = it->second;
     }
-    for (const auto& e : copy) (*e.cb)(text, caret);
+    for (const auto& e : hooks_for(registry().carets, field)) (*e.cb)(text, caret);
 }
 
 FocusAsk next_focus_ask() {
@@ -165,27 +160,15 @@ std::optional<std::size_t> placed_text_caret(const void* field, std::string_view
 }
 
 bool text_submit(const void* field, std::string_view text) {
-    std::vector<SubmitEntry> copy;
-    {
-        std::lock_guard<std::mutex> lock(registry().mutex);
-        auto it = registry().submits.find(field);
-        if (it == registry().submits.end()) return false;
-        copy = it->second;
-    }
+    const auto hooks = hooks_for(registry().submits, field);
+    if (hooks.empty()) return false;
     const std::string submitted{text};   // `text` is the field's own: a hook may set the field
-    for (const auto& e : copy) (*e.cb)(submitted);
+    for (const auto& e : hooks) (*e.cb)(submitted);
     return true;
 }
 
 bool text_key(const void* field, const input::KeyPress& kp) {
-    std::vector<KeyEntry> copy;
-    {
-        std::lock_guard<std::mutex> lock(registry().mutex);
-        auto it = registry().keys.find(field);
-        if (it == registry().keys.end()) return false;
-        copy = it->second;
-    }
-    for (const auto& e : copy)
+    for (const auto& e : hooks_for(registry().keys, field))
         if ((*e.cb)(kp)) return true;
     return false;
 }
@@ -204,14 +187,9 @@ core::Connection on_paste_image(const void* field, ImageCallback cb) {
 }
 
 bool image_pasted(const void* field, const input::PasteImage& image) {
-    std::vector<ImageEntry> copy;
-    {
-        std::lock_guard<std::mutex> lock(registry().mutex);
-        auto it = registry().images.find(field);
-        if (it == registry().images.end()) return false;
-        copy = it->second;
-    }
-    for (const auto& e : copy) (*e.cb)(image);
+    const auto hooks = hooks_for(registry().images, field);
+    if (hooks.empty()) return false;
+    for (const auto& e : hooks) (*e.cb)(image);
     return true;
 }
 

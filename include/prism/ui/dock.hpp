@@ -281,6 +281,17 @@ inline void names_in(const DockNode& n, std::vector<std::string>& out) {
     for (auto& p : n.parts) names_in(p, out);
 }
 
+// Panel `name` out of its group: the emptied group goes and a split left with one part becomes
+// that part, as prune does; the root too, once nothing is docked.
+inline void detach(DockLayout& layout, const std::string& name) {
+    auto* from = group_of(layout.root, name);
+    if (!from) return;
+    std::erase(from->panels, name);
+    std::vector<std::string> left, seen;
+    names_in(layout.root, left);
+    if (!prune(layout.root, left, seen)) layout.root = DockNode{};
+}
+
 // Panel `name` off its side bar (and closed if it was open); false if it was not auto-hidden.
 inline bool drop_auto_hidden(DockLayout& layout, const std::string& name) {
     if (std::erase_if(layout.auto_hidden, [&](const AutoHidden& a) { return a.name == name; }) == 0) return false;
@@ -314,10 +325,7 @@ inline DockLayout move_panel(DockLayout layout, const std::string& name, std::st
         if (zone == DockZone::Middle || from->panels.size() == 1) return layout;   // already there
         anchor = *std::ranges::find_if(from->panels, [&](const std::string& p) { return p != name; });
     }
-    std::erase(from->panels, name);
-    std::vector<std::string> left, seen;
-    dock_detail::names_in(layout.root, left);
-    dock_detail::prune(layout.root, left, seen);   // drops the emptied group, collapses its split
+    dock_detail::detach(layout, name);   // drops the emptied group, collapses its split
     auto& target = *dock_detail::group_of(layout.root, anchor);
     if (zone == DockZone::Middle) {
         target.panels.push_back(name);
@@ -351,10 +359,7 @@ inline DockLayout insert_panel(DockLayout layout, const std::string& name, const
     auto other = std::ranges::find_if(tabs, [&](const std::string& p) { return p != name; });
     if (other == tabs.end()) return layout;
     const std::string kept = *other;   // a panel of the target group that stays in it
-    std::erase(from->panels, name);
-    std::vector<std::string> left, seen;
-    dock_detail::names_in(layout.root, left);
-    dock_detail::prune(layout.root, left, seen);
+    dock_detail::detach(layout, name);
     auto& target = *dock_detail::group_of(layout.root, kept);
     auto at = before.empty() ? target.panels.end() : std::ranges::find(target.panels, before);
     target.active = static_cast<std::size_t>(at - target.panels.begin());
@@ -369,10 +374,7 @@ inline DockLayout dock_panel_at_edge(DockLayout layout, const std::string& name,
     auto* from = dock_detail::group_of(layout.root, name);
     if (!from || side == DockZone::Middle) return layout;
     if (is_group(layout.root) && layout.root.panels.size() == 1) return layout;   // nothing to split it with
-    std::erase(from->panels, name);
-    std::vector<std::string> left, seen;
-    dock_detail::names_in(layout.root, left);
-    dock_detail::prune(layout.root, left, seen);   // drops the emptied group, collapses its split
+    dock_detail::detach(layout, name);   // drops the emptied group, collapses its split
     bool vertical = side == DockZone::Top || side == DockZone::Bottom;
     bool first = side == DockZone::Left || side == DockZone::Top;
     DockNode moved = dock_group({name});
@@ -386,21 +388,15 @@ inline DockLayout dock_panel_at_edge(DockLayout layout, const std::string& name,
 inline DockLayout float_panel(DockLayout layout, const std::string& name) {
     auto* from = dock_detail::group_of(layout.root, name);
     if (!from || std::ranges::contains(layout.floating, name)) return layout;
-    std::erase(from->panels, name);
-    std::vector<std::string> left, seen;
-    dock_detail::names_in(layout.root, left);
-    if (!dock_detail::prune(layout.root, left, seen)) layout.root = DockNode{};
+    dock_detail::detach(layout, name);
     layout.floating.push_back(name);
     return layout;
 }
 
 // The layout with panel `name` closed: out of its group or its window, kept in `closed`.
 inline DockLayout close_panel(DockLayout layout, const std::string& name) {
-    if (auto* from = dock_detail::group_of(layout.root, name)) {
-        std::erase(from->panels, name);
-        std::vector<std::string> left, seen;
-        dock_detail::names_in(layout.root, left);
-        if (!dock_detail::prune(layout.root, left, seen)) layout.root = DockNode{};
+    if (dock_detail::group_of(layout.root, name)) {
+        dock_detail::detach(layout, name);
     } else if (std::erase(layout.floating, name) == 0 && !dock_detail::drop_auto_hidden(layout, name)) {
         return layout;
     }
@@ -591,10 +587,7 @@ inline DockLayout auto_hide_panel(DockLayout layout, const std::string& name, st
         entry.side = nearest_side(layout.root, name);
         if (from->panels.size() == 1) entry.beside = dock_detail::beside_of(layout.root, name, entry.side);
         std::ranges::copy_if(from->panels, std::back_inserter(entry.mates), [&](const std::string& p) { return p != name; });
-        std::erase(from->panels, name);
-        std::vector<std::string> left, seen;
-        dock_detail::names_in(layout.root, left);
-        if (!dock_detail::prune(layout.root, left, seen)) layout.root = DockNode{};
+        dock_detail::detach(layout, name);
     } else if (std::erase(layout.floating, name) != 0) {
         std::erase_if(layout.places, [&](const PanelPlace& p) { return p.name == name; });
     } else if (std::erase(layout.closed, name) == 0) {

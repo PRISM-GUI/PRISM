@@ -1,5 +1,7 @@
 #include <prism/ui/icons.hpp>
 
+#include <prism/core/case_fold.hpp>
+
 #include <algorithm>
 #include <string>
 
@@ -36,16 +38,10 @@ std::string_view find(std::span<const Named> among, std::string_view name) {
     return it == among.end() ? std::string_view{} : it->glyph;
 }
 
-std::string lowered(std::string_view name) {
-    std::string out{name};
-    std::ranges::transform(out, out.begin(), [](char ch) { return ch >= 'A' && ch <= 'Z' ? static_cast<char>(ch - 'A' + 'a') : ch; });
-    return out;
-}
-
 } // namespace
 
 std::string_view for_file(std::string_view name) {
-    const std::string low = lowered(name);
+    const std::string low = core::fold_case(name);
     if (const auto whole = find(by_name, low); !whole.empty()) return whole;
     const auto dot = low.rfind('.');
     const auto ending = dot == std::string::npos ? std::string_view{} : find(by_ending, std::string_view{low}.substr(dot));
