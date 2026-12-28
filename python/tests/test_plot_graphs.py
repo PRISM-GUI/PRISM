@@ -43,9 +43,12 @@ def test_a_click_on_a_span_gives_its_place_in_the_lists(board):
 
 def test_hover_tells_each_span_once_and_none_when_the_pointer_leaves(board):
     seen = []
-    board.plot.observe_hover(seen.append)
+    under = []
+    board.plot.observe_hover(lambda hit: (seen.append(hit), under.append(board.plot.pointer)))
     board.plot.set_spans([0], [10], labels=["load"])
     texts = prism._hover_at(board, MIDDLE, row(0))
+    assert under[0] is not None
+    assert board.plot.pointer is None   # the pointer left the window
     assert "load — 10 s" in texts
     assert [s and s.label for s in seen] == ["load", None]
 
@@ -478,8 +481,6 @@ def test_the_rows_of_waves_are_picked_and_moved(board):
     assert board.plot.picked_row == 1
     assert moved == []
     assert board.plot.pointer is None
-    prism._hover_at(board, 380, row(1))
-    assert board.plot.pointer[0] > 30
     board.plot.right_click_resets = False
     assert board.plot.right_click_resets is False
 

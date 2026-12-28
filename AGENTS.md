@@ -133,6 +133,8 @@ meson test -C builddir
   `patch_directory`) instead of WrapDB's, whose port compiles every format as a stub: an update
   would bring theirs back, so keep ours. It also carries `diff_files = sdl3_image-gif.patch` (a GIF's first bytes were read from before
   their buffer); drop it once an SDL_image release has it.
+  `subprojects/sdl3_ttf.wrap` carries `diff_files = sdl3_ttf-colour-alignment.patch` (the pixels of a coloured emoji were read as
+  aligned words, which they are not); drop it once an SDL_ttf release has it.
   `subprojects/glaze.wrap` is not on WrapDB: bump it by hand (tag, hash), and keep
   `GLZ_REFLECTION26=0` in its build file (`subprojects/packagefiles/glaze/meson.build` says
   why). `subprojects/ghostty-vt*.wrap` are not on WrapDB either: bump the three together, their hashes

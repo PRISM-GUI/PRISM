@@ -1,0 +1,11 @@
+--- a/src/SDL_ttf.c
++++ b/src/SDL_ttf.c
+@@ -465,7 +465,7 @@
+         while (height--) {
+             /* *INDENT-OFF* */
+             DUFFS_LOOP4(
+-                *dst++ = *src++;
++                SDL_memcpy(dst++, src++, sizeof(*dst)); /* prevent misaligned load */
+             , width);
+             /* *INDENT-ON* */
+             src = (const Uint32 *)((const Uint8 *)src + srcskip);

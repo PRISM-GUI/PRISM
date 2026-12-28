@@ -52,8 +52,14 @@ struct Shown {
         frame();
         frame();
     }
-    void type(std::string text) { route_event(tree, snap.get(), TextInput{std::move(text)}); frame(); }
-    void key(std::int32_t k) { route_event(tree, snap.get(), KeyPress{k, 0}); frame(); }
+    // The event keeps its picture: a callback of this test draws the next one meanwhile.
+    void send(const InputEvent& ev) {
+        const auto shown = snap;
+        route_event(tree, shown.get(), ev);
+        frame();
+    }
+    void type(std::string text) { send(TextInput{std::move(text)}); }
+    void key(std::int32_t k) { send(KeyPress{k, 0}); }
     std::vector<std::string> words() const {
         std::vector<std::string> out;
         const auto add = [&](const DrawList& list) {
