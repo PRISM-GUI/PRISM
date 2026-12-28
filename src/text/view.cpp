@@ -345,9 +345,9 @@ bool View::in_comment_or_string(Position p) {
         quoted_ = Quoted{key, {}};
         for (const Span& s : spans)
             if (s.style == Style::comment || s.style == Style::string)
-                quoted_->ranges.push_back({{0, s.begin}, {0, s.end}});
+                quoted_->ranges.push_back({s.begin, s.end});
     }
-    return std::ranges::any_of(quoted_->ranges, [&](const Range& r) { return r.begin.byte <= p.byte && p.byte < r.end.byte; });
+    return std::ranges::any_of(quoted_->ranges, [&](const Word& r) { return r.begin <= p.byte && p.byte < r.end; });
 }
 
 // A composition goes before the hints at its byte, as the caret does.
@@ -466,14 +466,14 @@ const BlockLayout& View::layout(std::size_t i) {
 void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     moves_at_.reset();
     const float pad = options_.padding;
+    digit_ = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
     gutter_ = triangles_ = margin_ = 0.f;
     if (options_.line_numbers) {
-        const float digit = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
         // the numbers, then three characters' room: before the divider, the divider, after it
-        triangles_ = doc_.sections().empty() ? 0.f : 1.25f * digit;
+        triangles_ = doc_.sections().empty() ? 0.f : 1.25f * digit_;
         if (const int columns = doc_.margin_columns())   // the texts, and a character and a half before the numbers
             margin_ = (static_cast<float>(columns) + 1.5f) * ui::text_width(theme.measurer, "0", margin_text_size(), render::FontRole::Mono);
-        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit + triangles_ + margin_;
+        gutter_ = (static_cast<float>(std::to_string(doc_.size()).size()) + 3.f) * digit_ + triangles_ + margin_;
     }
     const float map = options_.minimap ? minimap_width : 0.f;
     minimap_left_ = size.w.raw() - pad - map + minimap_margin;
@@ -520,8 +520,7 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     dl.clip_push(Point{X{0}, Y{0}}, size);
     if (options_.tinted) dl.filled_rect(Rect{Point{X{0}, Y{0}}, size}, theme.code_bg);
     if (options_.line_numbers) {   // the gutter: tinted, and a line between it and the text
-        const float digit = ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
-        const float edge = pad + gutter_ - digit;
+        const float edge = pad + gutter_ - digit_;
         dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{edge}, size.h}}, theme.gutter);
         dl.filled_rect(Rect{Point{X{edge}, Y{0}}, Size{Width{1.f}, size.h}}, theme.divider);
     }
@@ -620,7 +619,7 @@ void View::draw_kept_heads(render::DrawList& dl, float width, const ui::Theme& t
     const float bottom = pad + static_cast<float>(kept_.size()) * row, whole = column + width;
     dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{whole}, Height{bottom}}}, options_.tinted ? theme.code_bg : theme.canvas_bg);
     if (options_.line_numbers) {
-        const float edge = column - ui::text_width(theme.measurer, "0", options_.size, render::FontRole::Mono);
+        const float edge = column - digit_;
         dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{edge}, Height{bottom}}}, theme.gutter);
         dl.filled_rect(Rect{Point{X{edge}, Y{0}}, Size{Width{1.f}, Height{bottom}}}, theme.divider);
     }
@@ -653,7 +652,6 @@ const LineCoverage* coverage_of(const Document& doc, std::size_t block) {
 void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const ui::Theme& theme) const {
     const std::string number = std::to_string(i + 1);
     const float left = options_.padding + gutter_;
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
     const float w = ui::text_width(style_.measurer, number, style_.size, render::FontRole::Mono);
     const bool caret_here = marks && marks->caret.block == i;
     const LineCoverage* coverage = coverage_of(doc_, i);
@@ -661,7 +659,7 @@ void View::draw_number(render::DrawList& dl, std::size_t i, const BlockLayout& l
     const render::Color color = !coverage ? plain : coverage->covered ? theme.line_added : theme.line_deleted;
     if (coverage && !coverage->covered)
         dl.filled_rect(Rect{Point{X{options_.padding + margin_}, Y{top}}, Size{Width{3.f}, Height{l.height}}}, color);
-    dl.text(number, Point{X{left - 1.75f * digit - triangles_ - w}, Y{top + l.lines.front().y}}, style_.size,
+    dl.text(number, Point{X{left - 1.75f * digit_ - triangles_ - w}, Y{top + l.lines.front().y}}, style_.size,
             color, 0.f, render::TextAnchor::TopLeft,
             render::FontStyle{render::FontRole::Mono});
     draw_gutter_marks(dl, i, l, top, theme);
@@ -714,8 +712,7 @@ void View::draw_triangle(render::DrawList& dl, std::size_t i, const BlockLayout&
     const Section* s = doc_.section_at(i);
     if (!s) return;
     const Line& line = options_.line_numbers ? l.lines.front() : l.lines.back();
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
-    const float in_gutter = options_.padding + gutter_ - 1.25f * digit - 0.5f * triangles_;
+    const float in_gutter = options_.padding + gutter_ - 1.25f * digit_ - 0.5f * triangles_;
     const float x = options_.line_numbers ? in_gutter : text_left(l) + text_end(l) + style_.size;
     const float y = top + line.y + 0.5f * line.height, half = 0.32f * style_.size, tip = 0.6f * half;
     if (s->closed)
@@ -736,13 +733,12 @@ std::optional<std::size_t> View::section_under(Point p) {
     const Section* s = i < doc_.size() && !doc_.fold_at(i) && y >= text_top(i) ? doc_.section_at(i) : nullptr;
     if (!s) return std::nullopt;
     if (!options_.line_numbers) return i;
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
-    const float divider = options_.padding + gutter_ - digit, x = p.x.raw();
-    if (x < divider) return x >= divider - triangles_ - 0.5f * digit ? std::optional{i} : std::nullopt;
+    const float divider = options_.padding + gutter_ - digit_, x = p.x.raw();
+    if (x < divider) return x >= divider - triangles_ - 0.5f * digit_ ? std::optional{i} : std::nullopt;
     const BlockLayout& l = layout(i);
-    const float dots = text_left(l) + text_end(l) + digit;   // two characters of gap, then "…"
+    const float dots = text_left(l) + text_end(l) + digit_;   // two characters of gap, then "…"
     const bool on_last_line = y - text_top(i) >= l.lines.back().y;
-    return s->closed && on_last_line && x >= dots && x < dots + 4.f * digit ? std::optional{i} : std::nullopt;
+    return s->closed && on_last_line && x >= dots && x < dots + 4.f * digit_ ? std::optional{i} : std::nullopt;
 }
 
 namespace {
@@ -776,8 +772,7 @@ void draw_breakpoint(render::DrawList& dl, Point dot, float radius, GutterMarkKi
 
 // A ribbon, its end cut in a V. The room left of the widest number is 1.25 characters, and a missed line's stripe takes 3 px.
 void View::draw_bookmark(render::DrawList& dl, const BlockLayout& l, float top, const ui::Theme& theme) const {
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
-    const float half = std::max(2.f, std::round(0.35f * digit)), height = std::round(1.1f * digit);
+    const float half = std::max(2.f, std::round(0.35f * digit_)), height = std::round(1.1f * digit_);
     const float x = std::round(options_.padding + margin_ + 3.f), y = std::round(top + l.lines.front().y + 0.5f * l.lines.front().height - 0.5f * (height + half));
     const auto at = [&](float dx, float dy) { return Point{X{x + dx}, Y{y + dy}}; };
     dl.filled_rect(Rect{at(0.f, 0.f), Size{Width{2.f * half}, Height{height}}}, theme.accent);
@@ -787,11 +782,10 @@ void View::draw_bookmark(render::DrawList& dl, const BlockLayout& l, float top, 
 
 void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
                              const ui::Theme& theme) const {
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
     const float left = options_.padding + gutter_;
-    const float radius = std::max(2.f, 0.28f * digit);
+    const float radius = std::max(2.f, 0.28f * digit_);
     const float middle = top + l.lines.front().y + 0.5f * l.lines.front().height;
-    const Point dot{X{left - 0.5f * digit}, Y{middle}};
+    const Point dot{X{left - 0.5f * digit_}, Y{middle}};
     const auto here = [&](bool bookmark) {
         return std::ranges::find_if(doc_.gutter_marks(), [&](const GutterMark& m) {
             return m.block == i && (m.kind == GutterMarkKind::bookmark) == bookmark;
@@ -806,7 +800,7 @@ void View::draw_gutter_marks(render::DrawList& dl, std::size_t i, const BlockLay
             if (i >= m.range.begin.block && i <= m.range.end.block) dl.circle(dot, radius, mark_color(theme, m.kind));
     }
     if (doc_.paused_line() == i) {
-        const float tip = left - 0.15f * digit, tail = left - 1.0f * digit, half = 0.4f * digit;
+        const float tip = left - 0.15f * digit_, tail = left - 1.0f * digit_, half = 0.4f * digit_;
         dl.line(Point{X{tail}, Y{middle}}, Point{X{tip}, Y{middle}}, theme.text, 2.f);
         dl.polyline({Point{X{tip - half}, Y{middle - half}}, Point{X{tip}, Y{middle}}, Point{X{tip - half}, Y{middle + half}}},
                     theme.text, 2.f);
@@ -874,8 +868,7 @@ void View::draw_line_notes(render::DrawList& dl, std::size_t i, const BlockLayou
 void View::draw_line_changes(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top,
                              const ui::Theme& theme) const {
     constexpr float bar = 3.f;
-    const float digit = ui::text_width(style_.measurer, "0", style_.size, render::FontRole::Mono);
-    const float edge = options_.padding + gutter_ - digit;
+    const float edge = options_.padding + gutter_ - digit_;
     const float height = l.height;
     const bool last = i + 1 == doc_.size();
     for (const LineChange& c : doc_.line_changes()) {
@@ -1068,16 +1061,14 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         for (const Range& h : decorations->get()) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
     if (peers)
         for (const PeerMark& mark : peers->get()) {
-            const Range selection{std::min(mark.selection.begin, mark.selection.end),
-                                  std::max(mark.selection.begin, mark.selection.end)};
+            const Range selection = Range::spanning(mark.selection.begin, mark.selection.end);
             if (!selection.empty()) draw_range(dl, i, l, top, selection, peer_tint(mark.color), true, dx);
         }
     if (marks) {
         for (const Range& h : highlights_on(marks->highlights, i)) draw_range(dl, i, l, top, h, theme.text_match, false, dx);
-        draw_range(dl, i, l, top, {std::min(marks->caret, marks->anchor), std::max(marks->caret, marks->anchor)},
-                   theme.text_selection, true, dx);
+        draw_range(dl, i, l, top, Range::spanning(marks->caret, marks->anchor), theme.text_selection, true, dx);
         for (const Range& other : marks->others)
-            draw_range(dl, i, l, top, {std::min(other.begin, other.end), std::max(other.begin, other.end)}, theme.text_selection, true, dx);
+            draw_range(dl, i, l, top, Range::spanning(other.begin, other.end), theme.text_selection, true, dx);
     }
     for (const Mark& m : doc_.marks()) draw_mark(dl, i, l, top, m.range, mark_color(theme, m.kind), dx);
     if (underlined) draw_mark(dl, i, l, top, *underlined, theme.primary, dx);
@@ -1169,16 +1160,12 @@ void View::draw_spaces(render::DrawList& dl, const Block& b, const Run& r, float
     }
 }
 
-// The part of range r on block i, line by line, behind the text. With `with_newline`, a range
-// that goes on past the block's end covers a space's width there: the newline it holds.
-void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
-                      render::Color color, bool with_newline, float dx) const {
-    if (r.empty() || i < r.begin.block || i > r.end.block) return;
+template <typename F>
+void View::for_each_span(std::size_t i, const BlockLayout& l, float top, const Range& r, float dx, float newline, F&& fn) const {
     const Block& b = shown_block(i, l);
     const std::size_t a = i == r.begin.block ? shown_byte(r.begin, true) : 0;
     const std::size_t z = i == r.end.block ? shown_byte(r.end) : b.text.size();
     const float text_x = text_left(l) + dx;
-    const float newline = with_newline && i < r.end.block ? 0.5f * style_.size : 0.f;
     for (std::size_t k = 0; k < l.lines.size(); ++k) {
         const Line& line = l.lines[k];
         if (!in_sight(line, top)) continue;
@@ -1186,26 +1173,28 @@ void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l,
         const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
         if (la > lz || (la == lz && !(last && newline > 0.f && la == b.text.size()))) continue;
         const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_) + (last ? newline : 0.f);
-        dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y}}, Size{Width{x1 - x0}, Height{line.height}}}, color);
+        fn(line, text_x + x0, text_x + x1);
     }
+}
+
+// The part of range r on block i, line by line, behind the text. With `with_newline`, a range
+// that goes on past the block's end covers a space's width there: the newline it holds.
+void View::draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
+                      render::Color color, bool with_newline, float dx) const {
+    if (r.empty() || i < r.begin.block || i > r.end.block) return;
+    const float newline = with_newline && i < r.end.block ? 0.5f * style_.size : 0.f;
+    for_each_span(i, l, top, r, dx, newline, [&](const Line& line, float x0, float x1) {
+        dl.filled_rect(Rect{Point{X{x0}, Y{top + line.y}}, Size{Width{x1 - x0}, Height{line.height}}}, color);
+    });
 }
 
 // A diagnostic's underline: a 2 px rule under the marked text, line by line.
 void View::draw_mark(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, const Range& r,
                      render::Color color, float dx) const {
     if (r.empty() || i < r.begin.block || i > r.end.block) return;
-    const Block& b = shown_block(i, l);
-    const std::size_t a = i == r.begin.block ? shown_byte(r.begin, true) : 0;
-    const std::size_t z = i == r.end.block ? shown_byte(r.end) : b.text.size();
-    const float text_x = text_left(l) + dx;
-    for (const Line& line : l.lines) {
-        if (!in_sight(line, top)) continue;
-        const std::size_t la = std::max(a, line.begin), lz = std::min(z, line.end);
-        if (la >= lz) continue;
-        const float x0 = text::x_of(b, line, la, style_), x1 = text::x_of(b, line, lz, style_);
-        dl.filled_rect(Rect{Point{X{text_x + x0}, Y{top + line.y + line.height - line.below - 2.f}},
-                            Size{Width{x1 - x0}, Height{2.f}}}, color);
-    }
+    for_each_span(i, l, top, r, dx, 0.f, [&](const Line& line, float x0, float x1) {
+        dl.filled_rect(Rect{Point{X{x0}, Y{top + line.y + line.height - line.below - 2.f}}, Size{Width{x1 - x0}, Height{2.f}}}, color);
+    });
 }
 
 // A peer's caret: a 2 px bar in its colour where it stands, with its name on a flag above. A peer

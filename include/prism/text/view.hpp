@@ -255,6 +255,7 @@ private:
     std::vector<Highlighter::State> ends_;
     std::size_t valid_ = 0;
     std::size_t edit_end_ = 0;
+    float digit_ = 0.f;
     float gutter_ = 0.f;
     float margin_ = 0.f;      // of the gutter, the column of margin texts
     float triangles_ = 0.f;   // of the gutter, the column of the sections' triangles
@@ -284,7 +285,7 @@ private:
     mutable std::optional<std::chrono::steady_clock::time_point> moves_at_;   // set by the drawing, which changes nothing else
     struct Quoted {
         Key key;
-        std::vector<Range> ranges;
+        std::vector<Word> ranges;
     };
     std::optional<Quoted> quoted_;   // the last block in_comment_or_string looked at
     void centre(Position p);
@@ -394,6 +395,8 @@ private:
     // A peer's caret and name flag, and the flag on its own (a caret at the view's top edge).
     void draw_peer(render::DrawList& dl, const PeerMark& mark);
     void draw_peer_name(render::DrawList& dl, const PeerMark& mark, const core::Rect& bar);
+    template <typename F>
+    void for_each_span(std::size_t i, const BlockLayout& l, float top, const Range& r, float dx, float newline, F&& fn) const;
     void draw_range(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, Range r,
                     render::Color color, bool with_newline, float dx) const;
     // A mark's underline under its range, and its dot in the gutter (draw_number).

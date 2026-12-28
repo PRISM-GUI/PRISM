@@ -19,7 +19,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 // A document edited: a caret and a selection, moved and changed by keys, typed text, pastes and
@@ -84,7 +83,7 @@ public:
 
     [[nodiscard]] Position caret() const override { return caret_; }
     [[nodiscard]] Position anchor() const override { return anchor_; }
-    [[nodiscard]] Range selection() const { return {std::min(caret_, anchor_), std::max(caret_, anchor_)}; }
+    [[nodiscard]] Range selection() const { return Range::spanning(caret_, anchor_); }
     // With several carets, each one's text on a line of its own, in the document's order.
     [[nodiscard]] std::string selected_text() const;
     [[nodiscard]] std::vector<Range> selections() const override;

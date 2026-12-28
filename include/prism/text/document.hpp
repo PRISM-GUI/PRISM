@@ -8,6 +8,7 @@
 #include <prism/ui/text_input_hooks.hpp>
 #include <prism/ui/tone.hpp>
 
+#include <algorithm>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
@@ -162,6 +163,7 @@ struct Position {
 
 struct Range {
     Position begin, end;
+    [[nodiscard]] static Range spanning(Position a, Position b) { return {std::min(a, b), std::max(a, b)}; }
     [[nodiscard]] bool empty() const { return begin == end; }
     bool operator==(const Range&) const = default;
 };
