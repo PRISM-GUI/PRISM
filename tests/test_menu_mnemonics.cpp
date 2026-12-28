@@ -70,12 +70,13 @@ TEST_CASE("Alt+letter opens the menu marked with it, wherever the focus is") {
 }
 
 TEST_CASE("AltGr+letter types in a text, and opens no menu") {
-    constexpr uint16_t alt_gr = 0x0200, left_alt = 0x0100;
+    constexpr uint16_t alt_gr = 0x0200;
     Fixture f;
     f.tree.set_focused(f.id_of(2));
     f.key(keys::e, alt_gr);
     CHECK(f.tree.popup_owner() == 0);
 #ifndef __APPLE__   // there the left one types too
+    constexpr uint16_t left_alt = 0x0100;
     f.key(keys::e, left_alt);
     CHECK(f.tree.popup_owner() == f.id_of(1));
 #endif
