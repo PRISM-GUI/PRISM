@@ -873,8 +873,8 @@ struct BoundDerived {
         return conn;
     }
 };
-// Standalone list — same shared_ptr-owned-state shape as FieldHandle above (see the
-// SharedHandle rationale comment below): observe*()'s Connection keep_alive(list)
+// Standalone list — same shared_ptr-owned-state shape as FieldHandle in runtime.hpp (see the
+// SharedHandle rationale comment above): observe*()'s Connection keep_alive(list)
 // keeps the hub alive, not the Python wrapper.
 template <typename T>
 struct ListHandle {

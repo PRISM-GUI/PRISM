@@ -531,7 +531,7 @@ inline std::vector<prism::ui::TreeRow> snapshot_tree_rows(const prism::ui::TreeC
     return out;
 }
 // rows() returns a list of this namedtuple (label, depth, has_children, expanded,
-// selected, checked) rather than anonymous dicts, so rows[0].label works. Created in
+// selected, checked, note) rather than anonymous dicts, so rows[0].label works. Created in
 // NB_MODULE; deliberately leaked — a static nb::object would decref at static
 // destruction, possibly after interpreter finalization.
 inline nb::object* g_tree_row_type = nullptr;

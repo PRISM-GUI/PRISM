@@ -466,7 +466,7 @@ void bind_tree_table(nb::module_& m) {
              "Any thread; dispatched read. Whether the node is open (False for a node never opened).")
         .def("rows", &BoundTree::rows,
              "Any thread; dispatched read. Returns the visible rows as a list of TreeRow "
-             "namedtuples (label, depth, has_children, expanded, selected).");
+             "namedtuples (label, depth, has_children, expanded, selected, checked, note).");
     nb::class_<TreeHandle>(m, "TreeHandle", nb::dynamic_attr(), nb::is_weak_referenceable(),
                            "Standalone tree controller (owns its source) — for quick tests "
                            "and non-model usage. Same thread rules as BoundTree.")
@@ -503,7 +503,7 @@ void bind_tree_table(nb::module_& m) {
             return tree_rows_to_pylist(snapshot);
          },
          "Any thread; dispatched read. Returns the visible rows as a list of TreeRow "
-         "namedtuples (label, depth, has_children, expanded, selected).");
+         "namedtuples (label, depth, has_children, expanded, selected, checked, note).");
 }
 
 void bind_diagram(nb::module_& m) {
