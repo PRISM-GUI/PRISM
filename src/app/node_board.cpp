@@ -319,8 +319,8 @@ std::optional<core::Point> wire_end(const NodeBoardParts& parts, const nodes::Po
     return core::Point{core::X{x}, core::Y{row->origin.y.raw() + row->extent.h.raw() / 2.f}};
 }
 
-std::optional<nodes::WireCurve> graph_wire_curve(const NodeBoardParts& parts, nodes::EdgeId edge,
-                                                 const ui::BoardRectOf& rect_of, float scale) {
+std::optional<nodes::WireCurve> node_board_detail::graph_wire_curve(const NodeBoardParts& parts, nodes::EdgeId edge,
+                                                                    const ui::BoardRectOf& rect_of, float scale) {
     const auto* e = parts.graph->edge(edge);
     const auto from = wire_end(parts, parts.graph->port(e->from), rect_of);
     const auto to = wire_end(parts, parts.graph->port(e->to), rect_of);

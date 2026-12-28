@@ -47,12 +47,6 @@ std::optional<render::Polyline> leaving(const std::vector<render::Polyline>& wir
     return std::nullopt;
 }
 
-// `c` at a fraction of its own alpha: how a wire's ports fade while it is dragged.
-Color faded(Color c, float by) {
-    c.a = static_cast<std::uint8_t>(float(c.a) * by + 0.5f);
-    return c;
-}
-
 struct Source {
     nodes::Out<double> out{"out", [] { return 1.0; }};
     WidgetId out_label = 0;
