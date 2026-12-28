@@ -37,3 +37,30 @@ def test_a_diagram_drawn_by_other_threads_while_the_window_closes():
     done = subprocess.run([sys.executable, "-c", _DRAWN_UNTIL_THE_END], capture_output=True, text=True, timeout=60)
     assert (done.returncode, done.stdout.strip()) == (0, "closed"), done.stderr[-2000:]
     assert "Traceback" not in done.stderr, done.stderr[-2000:]   # a thread's exception does not end the program
+
+
+_POSTS_ITSELF = """
+import time
+import prism
+
+class Page(prism.Model):
+    name = prism.label("page")
+    def view(self, vb): vb.widget(self.name)
+
+calls = []
+def again():
+    calls.append(1)
+    prism.post(again)
+
+started = time.monotonic()
+with prism.headless(Page(), timeout=20) as app:
+    prism.post(again)
+    app.wait_until(lambda: len(calls) > 100, 5)
+assert time.monotonic() - started < 10
+print("closed")
+"""
+
+
+def test_the_window_closes_while_a_function_posts_itself_again():
+    done = subprocess.run([sys.executable, "-c", _POSTS_ITSELF], capture_output=True, text=True, timeout=60)
+    assert (done.returncode, done.stdout.strip()) == (0, "closed"), done.stderr[-2000:]

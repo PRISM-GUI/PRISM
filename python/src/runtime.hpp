@@ -89,30 +89,55 @@ struct RunGuardReset {
 
 enum class PostResult { Posted, NoApp, Closed };
 
-inline void drain_queue_loop(const std::shared_ptr<mpsc_queue<std::function<void()>>>& q,
-                             const std::shared_ptr<prism::core::PendingFlag>& sf,
-                             const std::shared_ptr<std::function<void()>>& tp) {
+// What a turn of the posts' queue needs, kept alive until it ran.
+struct PostQueue {
+    std::shared_ptr<mpsc_queue<std::function<void()>>> queue;
+    std::shared_ptr<prism::core::PendingFlag> scheduled;
+    std::shared_ptr<std::atomic<bool>> closed;
+    std::shared_ptr<std::function<void()>> publish;   // may be null
+    AppContext::scheduler_type sched;
+};
+
+inline void run_reported(const std::function<void()>& fn) {
+    try {
+        fn();
+    } catch (...) {
+        prism::core::report_unhandled_error(std::current_exception());
+    }
+}
+
+// Runs what was queued when it began, then publishes.
+inline void run_queued(const PostQueue& p) {
+    std::vector<std::function<void()>> batch;
+    while (auto f = p.queue->pop()) batch.push_back(std::move(*f));
+    prism::app::detail_in_mutation_batch() = true;
+    for (const auto& f : batch) run_reported(f);
+    prism::app::detail_in_mutation_batch() = false;
+    if (p.publish && *p.publish) run_reported(*p.publish);
+}
+
+inline void schedule_turn(PostQueue p);
+
+// One turn, as AppContext::drain_queue(): what came meanwhile waits behind the rest of the logic thread's work. Threads
+// that ask faster than it answers would keep a loop here going for ever, and neither input nor the end would come.
+// Once the app is closed no more can come: the last ones run at once, since the loop may end.
+inline void run_turn(const PostQueue& p) {
     do {
-        prism::app::detail_in_mutation_batch() = true;
-        while (auto f = q->pop()) {
-            try {
-                (*f)();
-            } catch (...) {
-                prism::core::report_unhandled_error(std::current_exception());
-            }
-        }
-        prism::app::detail_in_mutation_batch() = false;
-        if (tp && *tp) {
-            try {
-                (*tp)();
-            } catch (...) {
-                prism::core::report_unhandled_error(std::current_exception());
-            }
-        }
-        sf->lower();
-        if (q->empty()) break;
-        if (!sf->raise()) break;
-    } while (true);
+        run_queued(p);
+        p.scheduled->lower();
+        if (p.queue->empty() || !p.scheduled->raise()) return;
+    } while (p.closed->load(std::memory_order_acquire));
+    schedule_turn(p);
+}
+
+// Once the interpreter is finalized, nothing queued may run: it may hold Python callbacks.
+inline void schedule_turn(PostQueue p) {
+    auto sched = p.sched;
+    exec::start_detached(stdexec::schedule(sched) | stdexec::then([p = std::move(p)] {
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire gil;
+        run_turn(p);
+    }));
 }
 
 // True while another thread's start-up is under way: the run began, its handle is not set yet. Never on
@@ -157,22 +182,8 @@ inline PostResult try_post_via_handle_impl(std::function<void()> fn, bool allow_
     }
     auto sched_flag = h.scheduled.lock();
     if (!sched_flag) return PostResult::Closed;
-    auto tail = h.drain_publish.lock();
     q->push(std::move(fn));
-    if (sched_flag->raise()) {
-        auto qq = q;
-        auto sf = sched_flag;
-        auto tp = tail;
-        auto sch = h.sched;
-        exec::start_detached(stdexec::schedule(sch) | stdexec::then([qq, sf, tp, sch] {
-            // AppContext::post's drain is now wrapped via logic_wrapper; keep GIL here too
-            // for the try_post path which bypasses AppContext::post. Once the interpreter
-            // is finalized, nothing queued here may run — it may hold Python callbacks.
-            if (!Py_IsInitialized()) return;
-            nb::gil_scoped_acquire gil;
-            drain_queue_loop(qq, sf, tp);
-        }));
-    }
+    if (sched_flag->raise()) schedule_turn({q, sched_flag, closed_flag, h.drain_publish.lock(), h.sched});
     return PostResult::Posted;
 }
 
