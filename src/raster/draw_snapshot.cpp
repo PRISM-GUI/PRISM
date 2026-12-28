@@ -24,46 +24,78 @@ Rect scaled(const Rect& r, float s) {
 
 Point scaled(Point p, float s) { return Point{X{p.x.raw() * s}, Y{p.y.raw() * s}}; }
 
-// The canvas draws in pixels; the commands are in logical units, `canvas.ui_scale()` pixels each.
+// One command painted: the canvas draws in pixels; the commands are in logical units,
+// `canvas.ui_scale()` pixels each.
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const FilledRect& c) {
+    canvas.fill_rect(scaled(c.rect, s), c.color);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const RectOutline& c) {
+    canvas.rect_outline(scaled(c.rect, s), c.color, c.thickness * s);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts& fonts, float s, const TextCmd& c) {
+    if (c.text.empty()) return;
+    PRISM_PROFILE_SCOPE("text");
+    canvas.text(fonts, c.text, scaled(c.origin, s), c.size * s, c.color, c.angle, c.anchor, c.font);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const ClipPush& c) {
+    canvas.push_clip(scaled(c.rect, s));
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float, const ClipPop&) {
+    canvas.pop_clip();
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const RoundedRect& c) {
+    canvas.rounded_rect(scaled(c.rect, s), c.color, c.radius * s, c.thickness * s);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const GradientRect& c) {
+    canvas.gradient_rect(scaled(c.rect, s), render::Gradient{c.from, c.to, c.axis}, c.radius * s);
+}
+
+// A line takes no mark: a plot draws hundreds of grid lines a frame, and two marks each fill the
+// recorder's ring (and cost more than the line) faster than a trace can use them.
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const Line& c) {
+    canvas.line(scaled(c.from, s), scaled(c.to, s), c.color, c.thickness * s);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const Polyline& c) {
+    PRISM_PROFILE_SCOPE("polyline");
+    canvas.polyline(canvas.scaled(c.points), c.color, c.thickness * s);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const Circle& c) {
+    canvas.circle(scaled(c.center, s), c.radius * s, c.color, c.thickness * s);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const FilledPolygon& c) {
+    canvas.filled_polygon(canvas.scaled(c.points), c.color);
+}
+
+template <class P>
+void draw_cmd(BasicCanvas<P>& canvas, const Fonts&, float s, const ImageCmd& c) {
+    if (c.image) canvas.image(*c.image, scaled(c.rect, s), c.alpha, c.tint);
+}
+
 template <class P>
 void draw_list(BasicCanvas<P>& canvas, const DrawList& dl, const Fonts& fonts) {
     const float s = canvas.ui_scale();
-    for (const DrawCmd& cmd : dl.commands) {
-        std::visit([&](const auto& c) {
-            using K = std::remove_cvref_t<decltype(c)>;
-            if constexpr (std::is_same_v<K, FilledRect>) {
-                canvas.fill_rect(scaled(c.rect, s), c.color);
-            } else if constexpr (std::is_same_v<K, RectOutline>) {
-                canvas.rect_outline(scaled(c.rect, s), c.color, c.thickness * s);
-            } else if constexpr (std::is_same_v<K, TextCmd>) {
-                if (!c.text.empty()) {
-                    PRISM_PROFILE_SCOPE("text");
-                    canvas.text(fonts, c.text, scaled(c.origin, s), c.size * s, c.color, c.angle, c.anchor, c.font);
-                }
-            } else if constexpr (std::is_same_v<K, ClipPush>) {
-                canvas.push_clip(scaled(c.rect, s));
-            } else if constexpr (std::is_same_v<K, ClipPop>) {
-                canvas.pop_clip();
-            } else if constexpr (std::is_same_v<K, RoundedRect>) {
-                canvas.rounded_rect(scaled(c.rect, s), c.color, c.radius * s, c.thickness * s);
-            } else if constexpr (std::is_same_v<K, GradientRect>) {
-                canvas.gradient_rect(scaled(c.rect, s), render::Gradient{c.from, c.to, c.axis}, c.radius * s);
-            } else if constexpr (std::is_same_v<K, Line>) {
-                // No mark: a plot draws hundreds of grid lines a frame, and two marks each fill the
-                // recorder's ring (and cost more than the line) faster than a trace can use them.
-                canvas.line(scaled(c.from, s), scaled(c.to, s), c.color, c.thickness * s);
-            } else if constexpr (std::is_same_v<K, Polyline>) {
-                PRISM_PROFILE_SCOPE("polyline");
-                canvas.polyline(canvas.scaled(c.points), c.color, c.thickness * s);
-            } else if constexpr (std::is_same_v<K, Circle>) {
-                canvas.circle(scaled(c.center, s), c.radius * s, c.color, c.thickness * s);
-            } else if constexpr (std::is_same_v<K, FilledPolygon>) {
-                canvas.filled_polygon(canvas.scaled(c.points), c.color);
-            } else if constexpr (std::is_same_v<K, ImageCmd>) {
-                if (c.image) canvas.image(*c.image, scaled(c.rect, s), c.alpha, c.tint);
-            }
-        }, cmd);
-    }
+    for (const DrawCmd& cmd : dl.commands)
+        std::visit([&](const auto& c) { draw_cmd(canvas, fonts, s, c); }, cmd);
 }
 
 // What a list that misses the band leaves behind: its effect on the clip stack.

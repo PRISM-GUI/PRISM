@@ -15,6 +15,7 @@
 // cache is a mutex-guarded map of shared_ptr, so a glyph in hand stays alive however the map
 // changes (the cache clears as a whole when full -- see glyph()).
 
+#include <prism/core/utf8.hpp>
 #include <prism/render/draw_list.hpp>
 #include <prism/ui/text_metrics.hpp>
 
@@ -30,17 +31,7 @@ namespace prism::raster {
 // One UTF-8 code point at byte i; malformed input decodes as U+FFFD, one byte each (the step
 // between code points is core::utf8::next, which snaps the same way).
 inline std::uint32_t decode_codepoint(std::string_view s, std::size_t i) {
-    const unsigned char c = static_cast<unsigned char>(s[i]);
-    if (c < 0x80) return c;
-    const int len = (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
-    if (len == 0 || i + static_cast<std::size_t>(len) > s.size()) return 0xFFFD;
-    std::uint32_t cp = c & (0xFFu >> (len + 1));
-    for (int k = 1; k < len; ++k) {
-        const unsigned char cc = static_cast<unsigned char>(s[i + k]);
-        if ((cc & 0xC0) != 0x80) return 0xFFFD;
-        cp = (cp << 6) | (cc & 0x3Fu);
-    }
-    return cp;
+    return prism::core::utf8::code_point_lossy(s, i);
 }
 
 class Fonts final : public prism::ui::TextMeasurer {

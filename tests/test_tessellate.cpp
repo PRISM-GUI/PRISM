@@ -69,6 +69,39 @@ TEST_CASE("the overlay comes last and is never clipped, even after an unbalanced
     CHECK(t.vertices.back().b == 1.f);
 }
 
+TEST_CASE("an outline too thick for its box fills the box once, as the canvas does") {
+    DrawList dl;
+    dl.rect_outline(R(10, 20, 40, 20), red, 12.f);   // two 12 point strokes in a 20 point box
+    auto snap = one_list(std::move(dl));
+    auto t = tessellate(snap);
+    REQUIRE(t.vertices.size() == 6);
+    float minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
+    for (auto& v : t.vertices) {
+        minx = std::min(minx, v.x);
+        maxx = std::max(maxx, v.x);
+        miny = std::min(miny, v.y);
+        maxy = std::max(maxy, v.y);
+    }
+    CHECK(minx == 10.f);
+    CHECK(maxx == 50.f);
+    CHECK(miny == 20.f);
+    CHECK(maxy == 40.f);
+}
+
+TEST_CASE("an outline thinner than half its box keeps its four bands inside the box") {
+    DrawList dl;
+    dl.rect_outline(R(10, 20, 40, 20), red, 2.f);
+    auto snap = one_list(std::move(dl));
+    auto t = tessellate(snap);
+    REQUIRE(t.vertices.size() == 24);
+    for (auto& v : t.vertices) {
+        CHECK(v.x >= 10.f);
+        CHECK(v.x <= 50.f);
+        CHECK(v.y >= 20.f);
+        CHECK(v.y <= 40.f);
+    }
+}
+
 TEST_CASE("rounded rects and circles come from the shared meshes, with an alpha fringe") {
     DrawList dl;
     dl.rounded_rect(R(0, 0, 40, 20), red, 6.f);

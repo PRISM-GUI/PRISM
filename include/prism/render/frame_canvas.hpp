@@ -11,6 +11,7 @@ namespace prism::render {
 class FrameCanvas {
 public:
     static constexpr long long most_pixels = 50'000'000;
+    static constexpr std::size_t most_frames = 20'000;
 
     // What becomes of a frame before the next one is drawn.
     enum class After : std::uint8_t { stays, cleared, taken_back };

@@ -9,7 +9,6 @@
 #include <vector>
 
 namespace prism::raster {
-namespace {
 
 // Argb8888 keeps 0xAARRGGBB in memory as B, G, R, A; an Image wants R, G, B, A.
 std::vector<std::uint8_t> rgba_bytes(std::span<const std::uint32_t> words) {
@@ -23,8 +22,6 @@ std::vector<std::uint8_t> rgba_bytes(std::span<const std::uint32_t> words) {
     }
     return rgba;
 }
-
-} // namespace
 
 template <class P>
 std::shared_ptr<const render::Image>

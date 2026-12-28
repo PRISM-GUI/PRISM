@@ -424,17 +424,14 @@ void BasicCanvas<P>::filled_polygon(std::span<const Point> pts, Color c) {
 
 namespace {
 
-// rgb565's 5- and 6-bit channels, replicated into 8 bits the way raster::Rgb565::pack's inverse
-// would (unpack is private to the pixel type: this is its one public use).
-constexpr std::uint8_t expand5(std::uint16_t v) { return static_cast<std::uint8_t>((v << 3) | (v >> 2)); }
-constexpr std::uint8_t expand6(std::uint16_t v) { return static_cast<std::uint8_t>((v << 2) | (v >> 4)); }
-
 // One image pixel as straight-alpha rgba; rgb565 has no alpha channel, so it is opaque there.
 Color image_pixel(std::span<const std::uint8_t> px, std::size_t at, prism::render::PixelFormat format) {
     if (format == prism::render::PixelFormat::rgb565) {
         std::uint16_t word;
         std::memcpy(&word, px.data() + at, sizeof word);
-        return Color::rgba(expand5((word >> 11) & 0x1F), expand6((word >> 5) & 0x3F), expand5(word & 0x1F), 255);
+        const auto c = Rgb565::unpack(word);
+        return Color::rgba(static_cast<std::uint8_t>(c.r), static_cast<std::uint8_t>(c.g),
+                           static_cast<std::uint8_t>(c.b), 255);
     }
     return Color::rgba(px[at], px[at + 1], px[at + 2], px[at + 3]);
 }

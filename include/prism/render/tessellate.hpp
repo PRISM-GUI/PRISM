@@ -157,6 +157,7 @@ struct Builder {
     void add(const RectOutline& c) {   // a box thinner than two strokes keeps its top and bottom only
         float x = c.rect.origin.x.raw(), y = c.rect.origin.y.raw();
         float w = c.rect.extent.w.raw(), h = c.rect.extent.h.raw(), t = std::max(c.thickness, 1.f);
+        if (t * 2.f >= std::min(w, h)) return add(FilledRect{c.rect, c.color});   // the bands would cover the rect
         rect(x, y, w, t, c.color);
         rect(x, y + h - t, w, t, c.color);
         rect(x, y + t, t, h - 2 * t, c.color);

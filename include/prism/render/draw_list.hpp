@@ -281,6 +281,27 @@ using DrawCmd = std::variant<FilledRect, RectOutline, TextCmd, ClipPush, ClipPop
                              RoundedRect, GradientRect, Line, Polyline, Circle, FilledPolygon,
                              ImageCmd>;
 
+// The union of rects, accumulated: a draw list's measured size, an SVG's viewBox. A rect() nobody
+// expanded is the zero rect.
+struct RectBounds {
+    float min_x = std::numeric_limits<float>::max();
+    float min_y = std::numeric_limits<float>::max();
+    float max_x = std::numeric_limits<float>::lowest();
+    float max_y = std::numeric_limits<float>::lowest();
+
+    void expand(Rect r) {
+        min_x = std::min(min_x, r.origin.x.raw());
+        min_y = std::min(min_y, r.origin.y.raw());
+        max_x = std::max(max_x, r.origin.x.raw() + r.extent.w.raw());
+        max_y = std::max(max_y, r.origin.y.raw() + r.extent.h.raw());
+    }
+    [[nodiscard]] bool empty() const { return min_x > max_x; }
+    [[nodiscard]] Rect rect() const {
+        if (empty()) return {Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
+        return {Point{X{min_x}, Y{min_y}}, Size{Width{max_x - min_x}, Height{max_y - min_y}}};
+    }
+};
+
 struct DrawList {
     std::vector<DrawCmd> commands;
 
@@ -376,26 +397,17 @@ struct DrawList {
     }
 
     [[nodiscard]] Rect bounding_box() const {
-        if (commands.empty()) return {Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
-        float min_x = std::numeric_limits<float>::max();
-        float min_y = std::numeric_limits<float>::max();
-        float max_x = std::numeric_limits<float>::lowest();
-        float max_y = std::numeric_limits<float>::lowest();
+        RectBounds bounds;
         // Inside a clip only what the clip lets through counts: a widget that draws something
         // scrolled out of its own view (a caret, a selection) must not grow its measured size.
         std::vector<Rect> clips;
-        bool any = false;
         auto expand = [&](Rect r) {
             if (!clips.empty()) {
                 auto cut = clip_closed(r, clips.back());
                 if (!cut) return;
                 r = *cut;
             }
-            any = true;
-            min_x = std::min(min_x, r.origin.x.raw());
-            min_y = std::min(min_y, r.origin.y.raw());
-            max_x = std::max(max_x, r.origin.x.raw() + r.extent.w.raw());
-            max_y = std::max(max_y, r.origin.y.raw() + r.extent.h.raw());
+            bounds.expand(r);
         };
         for (const auto& cmd : commands) {
             std::visit([&](const auto& c) {
@@ -423,9 +435,7 @@ struct DrawList {
                     expand({c.origin, Size{Width{0}, Height{c.size}}});
             }, cmd);
         }
-        if (!any) return {Point{X{0}, Y{0}}, Size{Width{0}, Height{0}}};
-        return {Point{X{min_x}, Y{min_y}},
-                Size{Width{max_x - min_x}, Height{max_y - min_y}}};
+        return bounds.rect();
     }
 
     // Rough heap footprint: command storage plus the string/point payloads

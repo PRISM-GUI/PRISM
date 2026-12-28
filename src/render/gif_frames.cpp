@@ -9,7 +9,6 @@
 namespace prism::render {
 namespace {
 
-constexpr std::size_t most_frames = 20'000;
 constexpr int most_codes = 4096;
 
 // The bits of a frame's compressed pixels, lowest first, across the sub-blocks they are cut in.
@@ -154,7 +153,7 @@ std::string GifFrames::read_header(Reading& r) {
 
 std::string GifFrames::read_frames(Reading& r) {
     Frame coming;
-    while (!r.cut && frames_.size() < most_frames) {
+    while (!r.cut && frames_.size() < FrameCanvas::most_frames) {
         const int kind = r.byte();
         if (kind == 0x21) {
             read_extension(r, coming);

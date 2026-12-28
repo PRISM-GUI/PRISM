@@ -62,14 +62,6 @@ int side_for(float content, float zoom, float extra, int max_side) {
     return std::clamp(needed, std::min(smallest_side, max_side), max_side);
 }
 
-std::vector<std::uint8_t> rgba_of(std::span<const std::uint32_t> argb) {
-    std::vector<std::uint8_t> out;
-    out.reserve(argb.size() * 4);
-    for (const std::uint32_t p : argb)
-        for (const int shift : {16, 8, 0, 24}) out.push_back(static_cast<std::uint8_t>(p >> shift));
-    return out;
-}
-
 } // namespace
 
 namespace {
@@ -99,7 +91,7 @@ Picture draw_diagram(nodes::Diagram& diagram, int max_side) {
     Canvas canvas{pixels, width, height, width};
     canvas.clear(snap->window.background);
     draw(canvas, *snap, fonts);
-    return {width, height, rgba_of(pixels)};
+    return {width, height, rgba_bytes(pixels)};
 }
 
 std::string diagram_svg(const nodes::Diagram& diagram, const ui::Theme& theme) {

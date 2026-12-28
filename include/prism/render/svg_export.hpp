@@ -23,6 +23,22 @@ inline std::string fmt_color(Color c) {
          + std::to_string(c.b) + "," + fmt_float(c.a / 255.0f) + ")";
 }
 
+// The four attributes a <rect> or an <image> is placed with: x, y, width and height.
+inline void rect_box(std::ostringstream& out, Rect r) {
+    out << "x=\"" << fmt_float(r.origin.x.raw())
+        << "\" y=\"" << fmt_float(r.origin.y.raw())
+        << "\" width=\"" << fmt_float(r.extent.w.raw())
+        << "\" height=\"" << fmt_float(r.extent.h.raw()) << "\"";
+}
+
+// A document's opening tag with its viewBox, and its closing one.
+inline void svg_start(std::ostringstream& out, float x, float y, float w, float h) {
+    out << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""
+        << fmt_float(x) << " " << fmt_float(y) << " " << fmt_float(w) << " " << fmt_float(h) << "\">\n";
+}
+
+inline void svg_end(std::ostringstream& out) { out << "</svg>\n"; }
+
 inline std::string xml_escape(const std::string& s) {
     std::string out;
     out.reserve(s.size());
@@ -44,29 +60,23 @@ struct SvgEmitter {
     int gradient_id = 0;
 
     void emit(const FilledRect& c) {
-        out << "<rect x=\"" << fmt_float(c.rect.origin.x.raw())
-            << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw())
-            << "\" height=\"" << fmt_float(c.rect.extent.h.raw())
-            << "\" fill=\"" << fmt_color(c.color) << "\"/>\n";
+        out << "<rect ";
+        rect_box(out, c.rect);
+        out << " fill=\"" << fmt_color(c.color) << "\"/>\n";
     }
 
     void emit(const RectOutline& c) {
-        out << "<rect x=\"" << fmt_float(c.rect.origin.x.raw())
-            << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw())
-            << "\" height=\"" << fmt_float(c.rect.extent.h.raw())
-            << "\" stroke=\"" << fmt_color(c.color)
+        out << "<rect ";
+        rect_box(out, c.rect);
+        out << " stroke=\"" << fmt_color(c.color)
             << "\" fill=\"none\""
             << " stroke-width=\"" << fmt_float(c.thickness) << "\"/>\n";
     }
 
     void emit(const RoundedRect& c) {
-        out << "<rect x=\"" << fmt_float(c.rect.origin.x.raw())
-            << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw())
-            << "\" height=\"" << fmt_float(c.rect.extent.h.raw())
-            << "\" rx=\"" << fmt_float(c.radius) << "\"";
+        out << "<rect ";
+        rect_box(out, c.rect);
+        out << " rx=\"" << fmt_float(c.radius) << "\"";
         if (c.thickness > 0.f) {
             out << " stroke=\"" << fmt_color(c.color)
                 << "\" fill=\"none\""
@@ -91,10 +101,8 @@ struct SvgEmitter {
                 << "<stop offset=\"1\" stop-color=\"" << fmt_color(c.to) << "\"/>\n"
                 << "</linearGradient></defs>\n";
         }
-        out << "<rect x=\"" << fmt_float(c.rect.origin.x.raw())
-            << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw())
-            << "\" height=\"" << fmt_float(c.rect.extent.h.raw()) << "\"";
+        out << "<rect ";
+        rect_box(out, c.rect);
         if (c.radius > 0.f) out << " rx=\"" << fmt_float(c.radius) << "\"";
         if (c.from == c.to) out << " fill=\"" << fmt_color(c.from) << "\"";
         else out << " fill=\"url(#g-" << id << ")\"";
@@ -117,9 +125,9 @@ struct SvgEmitter {
         if (!c.image) return;
         const auto image = converted(c.image, PixelFormat::rgba8888);
         auto png = encode_png(image->width(), image->height(), tinted(image->pixels(), c.tint));
-        out << "<image x=\"" << fmt_float(c.rect.origin.x.raw()) << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw()) << "\" height=\"" << fmt_float(c.rect.extent.h.raw())
-            << "\" preserveAspectRatio=\"none\"";
+        out << "<image ";
+        rect_box(out, c.rect);
+        out << " preserveAspectRatio=\"none\"";
         if (c.alpha < 255) out << " opacity=\"" << fmt_float(c.alpha / 255.f) << "\"";
         out << " href=\"data:image/png;base64,"
             << base64(std::as_bytes(std::span{png})) << "\"/>\n";
@@ -192,11 +200,9 @@ struct SvgEmitter {
     void emit(const ClipPush& c) {
         int id = clip_id++;
         out << "<clipPath id=\"clip-" << id << "\">"
-            << "<rect x=\"" << fmt_float(c.rect.origin.x.raw())
-            << "\" y=\"" << fmt_float(c.rect.origin.y.raw())
-            << "\" width=\"" << fmt_float(c.rect.extent.w.raw())
-            << "\" height=\"" << fmt_float(c.rect.extent.h.raw())
-            << "\"/></clipPath>\n"
+            << "<rect ";
+        rect_box(out, c.rect);
+        out << "/></clipPath>\n"
             << "<g clip-path=\"url(#clip-" << id << ")\">\n";
     }
 
@@ -226,47 +232,27 @@ inline void emit_scene(SvgEmitter& e, const SceneSnapshot& snap) {
 inline std::string to_svg(const DrawList& dl) {
     auto bb = dl.bounding_box();
     svg_detail::SvgEmitter e;
-    e.out << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""
-          << svg_detail::fmt_float(bb.origin.x.raw()) << " "
-          << svg_detail::fmt_float(bb.origin.y.raw()) << " "
-          << svg_detail::fmt_float(bb.extent.w.raw()) << " "
-          << svg_detail::fmt_float(bb.extent.h.raw()) << "\">\n";
+    svg_detail::svg_start(e.out, bb.origin.x.raw(), bb.origin.y.raw(), bb.extent.w.raw(), bb.extent.h.raw());
     e.emit_commands(dl);
-    e.out << "</svg>\n";
+    svg_detail::svg_end(e.out);
     return e.out.str();
 }
 
 inline std::string to_svg(const SceneSnapshot& snap) {
-    // Compute viewBox from union of all geometry rects
-    float min_x = std::numeric_limits<float>::max();
-    float min_y = std::numeric_limits<float>::max();
-    float max_x = std::numeric_limits<float>::lowest();
-    float max_y = std::numeric_limits<float>::lowest();
-
-    auto expand = [&](Rect r) {
-        min_x = std::min(min_x, r.origin.x.raw());
-        min_y = std::min(min_y, r.origin.y.raw());
-        max_x = std::max(max_x, r.origin.x.raw() + r.extent.w.raw());
-        max_y = std::max(max_y, r.origin.y.raw() + r.extent.h.raw());
-    };
-
+    // The viewBox is the union of all geometry rects
+    RectBounds bounds;
     for (const auto& [id, rect] : snap.geometry)
-        expand(rect);
+        bounds.expand(rect);
     for (const auto& [id, rect] : snap.overlay_geometry)
-        expand(rect);
-
-    if (min_x > max_x) { min_x = min_y = 0; max_x = max_y = 0; }
+        bounds.expand(rect);
+    const Rect view = bounds.rect();
 
     svg_detail::SvgEmitter e;
-    e.out << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\""
-          << svg_detail::fmt_float(min_x) << " "
-          << svg_detail::fmt_float(min_y) << " "
-          << svg_detail::fmt_float(max_x - min_x) << " "
-          << svg_detail::fmt_float(max_y - min_y) << "\">\n";
+    svg_detail::svg_start(e.out, view.origin.x.raw(), view.origin.y.raw(), view.extent.w.raw(), view.extent.h.raw());
 
     svg_detail::emit_scene(e, snap);
 
-    e.out << "</svg>\n";
+    svg_detail::svg_end(e.out);
     return e.out.str();
 }
 
@@ -275,9 +261,7 @@ inline std::string to_svg(const SceneSnapshot& snap) {
 inline std::string to_svg(const SceneSnapshot& snap, float width, float height) {
     Color bg = snap.window.background;
     svg_detail::SvgEmitter e;
-    e.out << "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 "
-          << svg_detail::fmt_float(width) << " "
-          << svg_detail::fmt_float(height) << "\">\n";
+    svg_detail::svg_start(e.out, 0.f, 0.f, width, height);
 
     e.out << "<rect width=\"" << svg_detail::fmt_float(width)
           << "\" height=\"" << svg_detail::fmt_float(height)
@@ -285,7 +269,7 @@ inline std::string to_svg(const SceneSnapshot& snap, float width, float height) 
 
     svg_detail::emit_scene(e, snap);
 
-    e.out << "</svg>\n";
+    svg_detail::svg_end(e.out);
     return e.out.str();
 }
 

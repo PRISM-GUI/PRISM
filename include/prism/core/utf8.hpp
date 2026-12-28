@@ -62,6 +62,28 @@ inline char32_t code_point(std::string_view s, std::size_t i) {
     return c;
 }
 
+// How many bytes the code point whose first byte is `lead` takes; 0 for a byte that starts none.
+inline std::size_t sequence_length(unsigned char lead) {
+    return lead < 0x80 ? 1 : (lead & 0xE0) == 0xC0 ? 2 : (lead & 0xF0) == 0xE0 ? 3 : (lead & 0xF8) == 0xF0 ? 4 : 0;
+}
+
+// The code point starting at byte i of any bytes: malformed input decodes as U+FFFD, one byte at a
+// time, which is what a caller that turns any byte into a glyph wants. Unlike sanitize it does not
+// reject overlong forms or surrogates.
+inline char32_t code_point_lossy(std::string_view s, std::size_t i) {
+    const auto lead = static_cast<unsigned char>(s[i]);
+    if (lead < 0x80) return lead;
+    const std::size_t len = sequence_length(lead);
+    if (len == 0 || i + len > s.size()) return 0xFFFD;
+    char32_t c = static_cast<char32_t>(lead & (0xFFu >> (len + 1)));
+    for (std::size_t k = 1; k < len; ++k) {
+        const auto byte = static_cast<unsigned char>(s[i + k]);
+        if ((byte & 0xC0) != 0x80) return 0xFFFD;
+        c = (c << 6) | (byte & 0x3Fu);
+    }
+    return c;
+}
+
 // Valid UTF-8 without NUL bytes: NULs are dropped, invalid or overlong sequences become U+FFFD.
 // For text from outside (the clipboard); SDL's own text input is already valid.
 inline std::string sanitize(std::string_view s) {
@@ -71,7 +93,7 @@ inline std::string sanitize(std::string_view s) {
     for (std::size_t i = 0; i < s.size();) {
         unsigned char c = byte(i);
         if (c == 0) { ++i; continue; }
-        std::size_t len = c < 0x80 ? 1 : (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
+        std::size_t len = sequence_length(c);
         bool ok = len > 0 && i + len <= s.size();
         for (std::size_t k = 1; ok && k < len; ++k) ok = (byte(i + k) & 0xC0) == 0x80;
         if (ok && len > 1) {   // reject overlong forms, surrogates and code points above U+10FFFF

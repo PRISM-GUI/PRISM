@@ -16,15 +16,21 @@ using namespace prism::render;
     return snap.visible.empty() ? snap.geometry[i].second : snap.visible[i];
 }
 
+[[nodiscard]] inline std::optional<WidgetId> hit_test_overlay(
+    const SceneSnapshot& snap, Point pos)
+{
+    for (auto it = snap.overlay_geometry.rbegin(); it != snap.overlay_geometry.rend(); ++it) {
+        if (it->second.contains(pos))
+            return it->first;
+    }
+    return std::nullopt;
+}
+
 [[nodiscard]] inline std::optional<WidgetId> hit_test(
     const SceneSnapshot& snap, Point pos)
 {
     // Overlays render on top — check them first
-    for (auto it = snap.overlay_geometry.rbegin(); it != snap.overlay_geometry.rend(); ++it) {
-        auto& [id, rect] = *it;
-        if (rect.contains(pos))
-            return id;
-    }
+    if (auto id = hit_test_overlay(snap, pos)) return id;
     // Then normal widget geometry, back-to-front (skip synthetic entries with id=0)
     for (auto it = snap.z_order.rbegin(); it != snap.z_order.rend(); ++it) {
         const WidgetId id = snap.geometry[*it].first;
@@ -62,16 +68,6 @@ using namespace prism::render;
     if (!top) return std::nullopt;
     for (auto& [id, rect] : snap.scrollbar_geometry)
         if (id == *top && rect.contains(pos)) return id;
-    return std::nullopt;
-}
-
-[[nodiscard]] inline std::optional<WidgetId> hit_test_overlay(
-    const SceneSnapshot& snap, Point pos)
-{
-    for (auto it = snap.overlay_geometry.rbegin(); it != snap.overlay_geometry.rend(); ++it) {
-        if (it->second.contains(pos))
-            return it->first;
-    }
     return std::nullopt;
 }
 

@@ -54,6 +54,20 @@ TEST_CASE("utf8 helpers on empty and malformed input do not run past the end") {
     CHECK(utf8::count(truncated) == 2);
 }
 
+TEST_CASE("utf8::code_point_lossy decodes valid text and makes U+FFFD of malformed bytes") {
+    CHECK(utf8::sequence_length(0x61) == 1);
+    CHECK(utf8::sequence_length(0xE2) == 3);
+    CHECK(utf8::sequence_length(0xF0) == 4);
+    CHECK(utf8::sequence_length(0x80) == 0);   // a continuation byte starts nothing
+    CHECK(utf8::code_point_lossy(mixed, 0) == 0x61);
+    CHECK(utf8::code_point_lossy(mixed, 1) == 0xE9);
+    CHECK(utf8::code_point_lossy(mixed, 3) == 0x20AC);
+    CHECK(utf8::code_point_lossy(mixed, 6) == 0x1F600);
+    const std::string truncated = "a\xC3";
+    CHECK(utf8::code_point_lossy(truncated, 1) == 0xFFFD);   // lead byte with no continuation
+    CHECK(utf8::code_point_lossy("\x80x", 0) == 0xFFFD);     // stray continuation byte
+}
+
 TEST_CASE("utf8::sanitize drops NULs and replaces invalid sequences") {
     using namespace std::string_literals;
     CHECK(utf8::sanitize("a\0b"s) == "ab");

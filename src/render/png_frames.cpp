@@ -13,7 +13,6 @@ namespace {
 using Bytes = std::span<const std::byte>;
 
 constexpr std::string_view signature{"\x89PNG\r\n\x1a\n", 8};
-constexpr std::size_t most_frames = 20'000;
 constexpr std::size_t header_length = 13, around = 12;   // around a chunk's data: its length, its name and its checksum
 
 Bytes bytes_of(std::string_view text) { return std::as_bytes(std::span{text}); }
@@ -101,7 +100,7 @@ std::string PngFrames::read(Bytes file) {
 
 // False for one that is cut, or leaves the canvas: the frames before it are played.
 bool PngFrames::read_frame(Bytes control) {
-    if (control.size() != 26 || frames_.size() >= most_frames) return false;
+    if (control.size() != 26 || frames_.size() >= FrameCanvas::most_frames) return false;
     const std::uint32_t w = number(control, 4), h = number(control, 8), x = number(control, 12), y = number(control, 16);
     const std::uint32_t width = static_cast<std::uint32_t>(canvas_.width()), height = static_cast<std::uint32_t>(canvas_.height());
     if (w == 0 || h == 0 || w > width || x > width - w || h > height || y > height - h) return false;

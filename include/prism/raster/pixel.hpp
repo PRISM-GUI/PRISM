@@ -7,6 +7,8 @@
 #include <prism/core/types.hpp>
 
 #include <cstdint>
+#include <span>
+#include <vector>
 
 namespace prism::raster {
 
@@ -17,6 +19,10 @@ constexpr std::uint32_t argb(Color c)
 {
     return (std::uint32_t(c.a) << 24) | (std::uint32_t(c.r) << 16) | (std::uint32_t(c.g) << 8) | c.b;
 }
+
+// argb()'s inverse, a buffer at a time: Argb8888 keeps 0xAARRGGBB in memory as B, G, R, A, and an
+// Image wants R, G, B, A. Defined in src/raster/paint_image.cpp.
+std::vector<std::uint8_t> rgba_bytes(std::span<const std::uint32_t> words);
 
 namespace pixel_detail {
 
@@ -93,7 +99,7 @@ struct Rgb565 {
                                 static_cast<std::uint8_t>(c.b)));
     }
 
-private:
+    // pack()'s inverse.
     static constexpr pixel_detail::Rgb8 unpack(storage p) {
         const std::uint32_t r5 = p >> 11, g6 = (p >> 5) & 0x3Fu, b5 = p & 0x1Fu;
         return {(r5 << 3) | (r5 >> 2), (g6 << 2) | (g6 >> 4), (b5 << 3) | (b5 >> 2)};
