@@ -126,6 +126,10 @@ Window& SoftwareBackend::create_window(WindowConfig cfg) {
         std::tie(cfg.width, cfg.height) = *size;
         cfg.maximized = false;
     }
+    return add_window(std::move(cfg));
+}
+
+SdlWindow& SoftwareBackend::add_window(WindowConfig cfg) {
     std::lock_guard<std::mutex> lk(windows_mutex_);
     auto id = ++next_id_;
     auto window = std::make_unique<SdlWindow>(id, cfg);
@@ -151,24 +155,14 @@ void SoftwareBackend::drain_window_requests() {
         auto req = *req_opt;
         Window* result = nullptr;
         if (running_.load(std::memory_order_relaxed)) {
-            WindowId id;
-            {
-                std::lock_guard<std::mutex> lk(windows_mutex_);
-                id = ++next_id_;
-            }
-            auto win = std::make_unique<SdlWindow>(id, req->cfg);
-            prepare_window(*win);
-            win->set_zoom(zoom_);
-            win->set_size(req->cfg.width, req->cfg.height);   // asked in the app's units
-            win->ensure_created();
-            if (pacer_) win->enable_vsync();
-            SDL_StartTextInput(win->sdl_window());
-            {
-                std::lock_guard<std::mutex> lk(windows_mutex_);
-                auto [it, _] = windows_.emplace(id, std::move(win));
-                snapshots_[id];
-                result = it->second.get();
-            }
+            auto& win = add_window(req->cfg);
+            prepare_window(win);
+            win.set_zoom(zoom_);
+            win.set_size(req->cfg.width, req->cfg.height);   // asked in the app's units
+            win.ensure_created();
+            if (pacer_) win.enable_vsync();
+            SDL_StartTextInput(win.sdl_window());
+            result = &win;
         }
         {
             std::lock_guard lock(req->m);
@@ -549,8 +543,7 @@ void SoftwareBackend::run(std::function<void(const WindowEvent&)> deliver) {
                         std::lock_guard<std::mutex> lk(windows_mutex_);
                         auto* win = find_window(wid);
                         if (win && win->in_resize()) {
-                            win->update_resize(
-                                static_cast<int>(ev.motion.x), static_cast<int>(ev.motion.y));
+                            win->update_resize();
                             break;
                         }
                         if (win && win->decoration_mode() == DecorationMode::Custom) {

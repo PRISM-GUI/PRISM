@@ -329,11 +329,7 @@ WgpuRenderer::Texture WgpuRenderer::upload(int width, int height, const std::uin
 const WgpuRenderer::Texture* WgpuRenderer::text_texture(const render::TextCmd& cmd, core::Color color, float scale) {
     if (!rasterize_) return nullptr;
     float px_size = cmd.size * scale;
-    key_.assign(1 + sizeof px_size + sizeof color, '\0');
-    key_[0] = static_cast<char>(cmd.font.key());
-    std::memcpy(key_.data() + 1, &px_size, sizeof px_size);
-    std::memcpy(key_.data() + 1 + sizeof px_size, &color, sizeof color);
-    key_ += cmd.text;
+    render::text_cache_key(key_, cmd.font, px_size, color, cmd.text);
     if (auto* hit = text_cache_.find(key_)) return hit;
     auto bitmap = rasterize_(cmd.text, px_size, cmd.font, color);
     if (!bitmap || bitmap->width <= 0 || bitmap->height <= 0) return nullptr;
@@ -345,9 +341,7 @@ const WgpuRenderer::Texture* WgpuRenderer::text_texture(const render::TextCmd& c
 // place (Image::rewrite) keeps its id: its texture is kept and the rows it changed written again.
 const WgpuRenderer::Texture* WgpuRenderer::image_texture(const render::ImageCmd& cmd) {
     const auto& img = *cmd.image;
-    std::uint64_t id = img.id();
-    key_.assign(sizeof id, '\0');
-    std::memcpy(key_.data(), &id, sizeof id);
+    render::image_cache_key(key_, img.id());
     if (auto* hit = image_cache_.find(key_)) {
         if (hit->version != img.version()) {
             const auto [first, last] = hit->version + 1 == img.version() ? img.dirty_rows() : std::pair{0, img.height()};

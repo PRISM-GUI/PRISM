@@ -68,7 +68,7 @@ private:
     std::unordered_map<WindowId, std::unique_ptr<SdlWindow>> windows_;
     uint32_t next_id_ = 0;
     SdlFontSet fonts_;   // render thread only; their size is whatever the last text-cache miss set
-    std::unique_ptr<SdlTextMeasurer> measurer_;
+    std::unique_ptr<SdlTextMeasurer> measurer_;   // logic thread's own font; see the class
     // Those before the last set_mono_font, their fonts closed: a layout kept by a widget says which measurer it was
     // made with by its address, which no other may take.
     std::vector<std::unique_ptr<SdlTextMeasurer>> retired_measurers_;
@@ -86,7 +86,7 @@ private:
     WindowId menu_bar_window_ = 0;
     std::vector<WindowEvent> menu_choices_;
     void show_menu_bar(WindowId window);
-    void show_platform_requests();   // run(): shows what platform_ queued   // logic thread's own font; see the class
+    void show_platform_requests();   // run(): shows what platform_ queued
     std::atomic<float> zoom_{1.f};   // asked for; run() gives it to the windows
     std::atomic<bool> running_{true};
     std::atomic<bool> ready_{false};
@@ -98,6 +98,8 @@ private:
     bool wants_webgpu() const;
     std::unique_ptr<WindowPicture> picture_;   // PRISM_SCREENSHOT: run() ends once it is saved
     void save_picture();
+    // A window in the map, with its snapshot slot: what create_window() and a drained request share.
+    SdlWindow& add_window(WindowConfig cfg);
     void prepare_window(SdlWindow& win);   // before ensure_created()
 
     // Frame pacing — see doc/design/render-backend.md "Present Cadence".

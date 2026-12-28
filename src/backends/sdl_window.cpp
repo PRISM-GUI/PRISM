@@ -490,11 +490,7 @@ const SdlWindow::CachedText* SdlWindow::text_texture(SdlFontSet& fonts, FontStyl
     // Keyed by style, not TTF_Font: valid because a window's fonts never change while it lives.
     // Reused buffer: building the key must not allocate on every text draw of every frame.
     std::string& key = text_key_;
-    key.assign(1 + sizeof px_size + sizeof color, '\0');
-    key[0] = static_cast<char>(font.key());
-    std::memcpy(key.data() + 1, &px_size, sizeof px_size);
-    std::memcpy(key.data() + 1 + sizeof px_size, &color, sizeof color);
-    key += text;
+    render::text_cache_key(key, font, px_size, color, text);
     if (auto* hit = text_cache_.find(key)) return hit;
 
     // Through the font set, as the WebGPU renderer does: one place shapes text (bidi runs, the
@@ -596,9 +592,8 @@ void SdlWindow::render_cmd(const Circle& cmd) {
 void SdlWindow::render_cmd(const ImageCmd& cmd) {
     if (!cmd.image) return;
     const Image& img = *cmd.image;
-    std::string key(sizeof(std::uint64_t), '\0');
-    std::uint64_t id = img.id();
-    std::memcpy(key.data(), &id, sizeof id);
+    std::string key;
+    render::image_cache_key(key, img.id());
     const bool packed = img.format() == PixelFormat::rgb565;
     const int pitch = img.width() * (packed ? 2 : 4);
     CachedImage* cached = image_cache_.find(key);
@@ -682,7 +677,7 @@ bool SdlWindow::begin_resize(int mouse_x, int mouse_y) {
     return true;
 }
 
-bool SdlWindow::update_resize(int /*mouse_x*/, int /*mouse_y*/) {
+bool SdlWindow::update_resize() {
     if (resize_zone_ == WindowChrome::HitZone::Client || !sdl_window_) return false;
     float gx, gy;
     SDL_GetGlobalMouseState(&gx, &gy);

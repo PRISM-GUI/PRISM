@@ -100,7 +100,7 @@ public:
 
     // Manual resize tracking for custom chrome
     bool begin_resize(int mouse_x, int mouse_y);
-    bool update_resize(int mouse_x, int mouse_y);
+    bool update_resize();
     void end_resize();
     bool in_resize() const { return resize_zone_ != WindowChrome::HitZone::Client; }
 

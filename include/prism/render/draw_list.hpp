@@ -12,6 +12,7 @@
 #include <atomic>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <optional>
 #include <vector>
@@ -476,6 +477,23 @@ inline void fade(DrawList& dl, float factor) {
                 c.to.a = scaled(c.to.a);
             }
         }, cmd);
+}
+
+// The key a backend's text cache holds a rasterized text under: its face, its size in pixels and its
+// ink, then the text. Filled into `out` rather than returned: a key is built for every text drawn in
+// every frame, and the buffer is the caller's to reuse.
+inline void text_cache_key(std::string& out, FontStyle font, float px_size, Color color, std::string_view text) {
+    out.assign(1 + sizeof px_size + sizeof color, '\0');
+    out[0] = static_cast<char>(font.key());
+    std::memcpy(out.data() + 1, &px_size, sizeof px_size);
+    std::memcpy(out.data() + 1 + sizeof px_size, &color, sizeof color);
+    out += text;
+}
+
+// The same for an uploaded image, keyed by its id: one rewritten in place keeps it (Image::rewrite).
+inline void image_cache_key(std::string& out, std::uint64_t id) {
+    out.assign(sizeof id, '\0');
+    std::memcpy(out.data(), &id, sizeof id);
 }
 
 } // namespace prism::render
