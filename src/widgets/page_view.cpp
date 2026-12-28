@@ -18,7 +18,7 @@ constexpr float text_reach = 6.f;   // units beside a line of text where a drag 
 // A page is white whatever the theme: so are these the same in all.
 const Color paper = Color::rgba(255, 255, 255), marked = Color::rgba(255, 200, 0, 90), selected = Color::rgba(60, 120, 220, 90);
 
-float within(float place, float whole, float length) { return std::clamp(place, 0.f, std::max(0.f, whole - length)); }
+float clamped_origin(float place, float whole, float length) { return std::clamp(place, 0.f, std::max(0.f, whole - length)); }
 } // namespace
 
 void PageView::show(std::vector<Size> pages) {
@@ -99,8 +99,8 @@ float PageView::scale_in(Rect bounds) const {
 PageView::Place PageView::shown_place(Rect bounds) const {
     const float scale = scale_in(bounds);
     const float width = bounds.extent.w.raw() / scale, whole = widest_ + 2.f * gap;
-    const float x = widest_ <= width ? (widest_ - width) / 2.f : within(place_.get().x + gap, whole, width) - gap;
-    return {x, within(place_.get().y, height(), bounds.extent.h.raw() / scale)};
+    const float x = widest_ <= width ? (widest_ - width) / 2.f : clamped_origin(place_.get().x + gap, whole, width) - gap;
+    return {x, clamped_origin(place_.get().y, height(), bounds.extent.h.raw() / scale)};
 }
 
 Rect PageView::placed(std::size_t page, Rect bounds) const {

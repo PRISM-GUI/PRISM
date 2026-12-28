@@ -676,6 +676,50 @@ TEST_CASE("route_plot_input with PlotGroupCursor sets data_x without data_y")
     CHECK(cursor.get().data_x == doctest::Approx(5.0));
 }
 
+TEST_CASE("a PlotGroup's cursor goes away with the pointer that left the plot")
+{
+    using namespace prism;
+    using namespace prism::plot;
+
+    Field<AxisRange> xr{{0.0, 10.0, false}};
+    Field<AxisRange> yr{{0.0, 10.0, false}};
+    Field<ViewTransform> vt{{}};
+    Field<PlotGroupCursor> cursor{{}};
+    DragMode drag_mode = DragMode::None;
+    Point drag_start_pixel{};
+    ViewTransform drag_start_view{};
+
+    Theme t = classic_dark_theme();
+    WidgetNode node;
+    node.theme = &t;
+    Rect bounds{Point{X{0}, Y{0}}, Size{Width{400}, Height{300}}};
+    node.canvas_bounds = bounds;
+
+    Series s(XYData{{0.0, 5.0, 10.0}, {0.0, 5.0, 10.0}}, SeriesStyle{});
+    std::array<Series, 1> arr = {std::move(s)};
+
+    Point center = compute_mapping(bounds, xr, yr, vt, std::span<const Series>(arr)).plot_area.center();
+    route_plot_input(MouseMove{center}, node, bounds, xr, yr, vt, cursor,
+                     drag_mode, drag_start_pixel, drag_start_view, std::span<const Series>(arr));
+    REQUIRE(cursor.get().visible);
+
+    route_plot_input(MouseLeave{}, node, bounds, xr, yr, vt, cursor,
+                     drag_mode, drag_start_pixel, drag_start_view, std::span<const Series>(arr));
+
+    DrawList dl;
+    render_plot_panel(dl, bounds, node, xr, yr, vt, cursor,
+                      std::span<const Series>(arr), "X", "Y", true);
+    int circles = 0;
+    bool value_text = false;
+    for (auto& cmd : dl.commands) {
+        if (std::holds_alternative<Circle>(cmd)) ++circles;
+        if (auto* txt = std::get_if<TextCmd>(&cmd); txt && txt->text == "5") value_text = true;
+    }
+    CHECK_FALSE(cursor.get().visible);
+    CHECK(circles == 0);
+    CHECK_FALSE(value_text);
+}
+
 TEST_CASE("PlotModel canvas produces draw commands")
 {
     using namespace prism;

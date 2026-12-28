@@ -13,7 +13,7 @@ constexpr float wheel_step = 1.2f;
 constexpr float still = 4.f;   // a press that moves less than that is a click
 
 // The middle that keeps `length` of a picture `whole` long (both on screen) covering the view, or centred when smaller.
-float within(float middle, float whole, float length) {
+float covered_middle(float middle, float whole, float length) {
     if (whole <= length) return 0.5f;
     const float half = length / 2.f / whole;
     return std::clamp(middle, half, 1.f - half);
@@ -35,7 +35,7 @@ Rect ImageView::placed(Rect bounds) const {
     const float scale = scale_in(bounds);
     const float w = size().w.raw() * scale, h = size().h.raw() * scale;
     const Point middle = bounds.center();
-    const Middle at{within(middle_.get().x, w, bounds.extent.w.raw()), within(middle_.get().y, h, bounds.extent.h.raw())};
+    const Middle at{covered_middle(middle_.get().x, w, bounds.extent.w.raw()), covered_middle(middle_.get().y, h, bounds.extent.h.raw())};
     return {Point{middle.x - DX{at.x * w}, middle.y - DY{at.y * h}}, Size{Width{w}, Height{h}}};
 }
 
@@ -89,8 +89,8 @@ void ImageView::set_scale(float scale) {
 }
 
 void ImageView::move_to(Middle middle, float scale, Rect bounds) {
-    middle_.set({within(middle.x, size().w.raw() * scale, bounds.extent.w.raw()),
-                 within(middle.y, size().h.raw() * scale, bounds.extent.h.raw())});
+    middle_.set({covered_middle(middle.x, size().w.raw() * scale, bounds.extent.w.raw()),
+                 covered_middle(middle.y, size().h.raw() * scale, bounds.extent.h.raw())});
 }
 
 void ImageView::zoom_at(Point at, float scale, Rect bounds) {

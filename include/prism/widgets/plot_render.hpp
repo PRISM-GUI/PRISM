@@ -156,6 +156,18 @@ concept ScannableSeries = requires(const S& s, void* ctx, void (*v)(void*, doubl
     { s.scan(ctx, v) } -> std::same_as<void>;
 };
 
+template <typename S>
+void scan_samples(const S& s, void* ctx, void (*visit)(void*, double, double))
+{
+    if constexpr (ScannableSeries<std::remove_cvref_t<S>>) {
+        if (s.has_scan()) {
+            s.scan(ctx, visit);
+            return;
+        }
+    }
+    for (size_t i = 0; i < s.size(); ++i) visit(ctx, s.x(i), s.y(i));
+}
+
 struct BothAxisFit {
     AxisRange x{};
     AxisRange y{};
@@ -192,17 +204,7 @@ BothAxisFit auto_fit_ranges(const Range& series)
         }
     };
 
-    for (auto& s : series) {
-        if constexpr (ScannableSeries<std::remove_cvref_t<decltype(s)>>) {
-            if (s.has_scan()) {
-                s.scan(&state, visit);
-                continue;
-            }
-        }
-        for (size_t i = 0; i < s.size(); ++i) {
-            visit(&state, s.x(i), s.y(i));
-        }
-    }
+    for (auto& s : series) scan_samples(s, &state, visit);
 
     auto finish = [](double lo, double hi) {
         if (lo == hi) { lo -= 0.5; hi += 0.5; }
@@ -518,22 +520,15 @@ bool series_is_monotonic_x(const S& s)
         bool first = true;
         bool ok = true;
     };
-    if constexpr (ScannableSeries<S>) {
-        if (s.has_scan()) {
-            MonoState state;
-            auto visit = [](void* ctx, double x, double) {
-                auto& st = *static_cast<MonoState*>(ctx);
-                if (!st.first && x < st.prev) st.ok = false;
-                st.prev = x;
-                st.first = false;
-            };
-            s.scan(&state, visit);
-            return state.ok;
-        }
-    }
-    for (size_t i = 1; i < s.size(); ++i)
-        if (s.x(i) < s.x(i - 1)) return false;
-    return true;
+    MonoState state;
+    auto visit = [](void* ctx, double x, double) {
+        auto& st = *static_cast<MonoState*>(ctx);
+        if (!st.first && x < st.prev) st.ok = false;
+        st.prev = x;
+        st.first = false;
+    };
+    scan_samples(s, &state, visit);
+    return state.ok;
 }
 
 // Min-max decimation: the min-y and max-y pixel point of each pixel column, in column
@@ -575,15 +570,7 @@ std::vector<Point> decimated_series_points(const S& s, const PlotMapping& map)
         if (!b.any || p.y.raw() > b.max_pt.y.raw()) { b.max_pt = p; b.max_i = i; }
         b.any = true;
     };
-    if constexpr (ScannableSeries<S>) {
-        if (s.has_scan()) {
-            s.scan(&state, visit);
-        } else {
-            for (size_t i = 0; i < s.size(); ++i) visit(&state, s.x(i), s.y(i));
-        }
-    } else {
-        for (size_t i = 0; i < s.size(); ++i) visit(&state, s.x(i), s.y(i));
-    }
+    scan_samples(s, &state, visit);
 
     std::vector<Point> out;
     out.reserve(static_cast<size_t>(columns) * 2);
@@ -678,18 +665,7 @@ void draw_series(DrawList& dl, const PlotMapping& map, const SeriesRange& series
                     auto& st = *static_cast<PushState*>(ctx);
                     st.pts->push_back(st.scale.at(x, y));
                 };
-                using Elem = std::remove_cvref_t<decltype(s)>;
-                if constexpr (ScannableSeries<Elem>) {
-                    if (s.has_scan()) {
-                        s.scan(&state, visit);
-                    } else {
-                        for (size_t i = 0; i < s.size(); ++i)
-                            visit(&state, s.x(i), s.y(i));
-                    }
-                } else {
-                    for (size_t i = 0; i < s.size(); ++i)
-                        visit(&state, s.x(i), s.y(i));
-                }
+                scan_samples(s, &state, visit);
             }
 
             if (slot)
@@ -801,16 +777,7 @@ void draw_series_values_at_cursor(DrawList& dl, const PlotMapping& map,
                 st.first = false;
             }
         };
-        using Elem = std::remove_cvref_t<decltype(s)>;
-        if constexpr (ScannableSeries<Elem>) {
-            if (s.has_scan()) {
-                s.scan(&state, visit);
-            } else {
-                for (size_t i = 0; i < s.size(); ++i) visit(&state, s.x(i), s.y(i));
-            }
-        } else {
-            for (size_t i = 0; i < s.size(); ++i) visit(&state, s.x(i), s.y(i));
-        }
+        scan_samples(s, &state, visit);
 
         double value = state.nearest_y;
         auto px = map.to_pixel(state.nearest_x, value);

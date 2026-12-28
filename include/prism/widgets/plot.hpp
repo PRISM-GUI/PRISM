@@ -148,8 +148,6 @@ size_t auto_fit_data_key(const SeriesRange& series)
     return key;
 }
 
-// The data ranges of a plot's line series and graph kinds together. Without kinds, exactly the
-// series' fit (padded 5%); kinds fit exactly (a lane axis starts at lane 0, not 5% below).
 // A plot's graph kinds, with the order its lanes sit in on y.
 struct KindSet {
     std::span<const GraphKind> list;
@@ -157,6 +155,8 @@ struct KindSet {
     std::size_t min_lanes = 0;   // the lanes the plot names, even where no span is (a timeline's empty track)
 };
 
+// The data ranges of a plot's line series and graph kinds together. Without kinds, exactly the
+// series' fit (padded 5%); kinds fit exactly (a lane axis starts at lane 0, not 5% below).
 template <typename SeriesRange>
 BothAxisFit fit_plot_content(const SeriesRange& series, KindSet kinds)
 {
@@ -725,6 +725,15 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
         y_range.set(AxisRange{});
     };
 
+    auto hide_cursor = [&] {
+        const auto c = cursor.get();
+        if (!c.visible) return;
+        if constexpr (requires (C cc) { cc.data_y; })
+            cursor.set(C{c.data_x, c.data_y, false});
+        else
+            cursor.set(C{c.data_x, false});
+    };
+
     // Freezes what is shown: the ranges this event was read with.
     const bool lock_x = extras.wheel_scrolls_rows && scrolls_lanes;
     auto needs_freeze = [&] { return (x_range.get().auto_fit && !lock_x) || (y_range.get().auto_fit && !lock_y); };
@@ -771,15 +780,11 @@ PlotMapping route_plot_input(const InputEvent& ev, WidgetNode& nd, Rect bounds,
             else
                 cursor.set(C{dx, true});
         } else {
-            auto c = cursor.get();
-            if (c.visible) {
-                // `cc` (not `c`) avoids shadowing the already-declared local `c` above.
-                if constexpr (requires (C cc) { cc.data_y; })
-                    cursor.set(C{c.data_x, c.data_y, false});
-                else
-                    cursor.set(C{c.data_x, false});
-            }
+            hide_cursor();
         }
+
+    } else if (std::holds_alternative<MouseLeave>(ev)) {
+        hide_cursor();
 
     } else if (auto* mb = std::get_if<MouseButton>(&ev)) {
         if (mb->button == buttons::left) {
