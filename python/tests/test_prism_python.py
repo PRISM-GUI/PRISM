@@ -343,6 +343,45 @@ def test_on_error_none_restores_default_no_crash():
     m.a.value = 1  # must not raise/crash; falls back to default stderr print
 
 
+def test_a_handler_replaced_while_an_error_is_reported_is_still_called():
+    """A handler swapped from another thread is never called once freed: the hub's own
+    reference to it is taken under the lock the setter swaps it under."""
+
+    class M(Model):
+        a = field(0)
+
+    m = M()
+    caught = []
+
+    def bad_observer(v):
+        raise ValueError("boom")
+
+    m.a.observe(bad_observer)
+    stop = threading.Event()
+
+    def keep_swapping():
+        while not stop.is_set():
+            prism.on_error(caught.append)
+            prism.on_error(None)
+
+    swapper = threading.Thread(target=keep_swapping)
+    try:
+        prism.on_error(caught.append)
+        swapper.start()
+        for i in range(50):
+            m.a.value = i
+    finally:
+        stop.set()
+        swapper.join()
+
+    prism.on_error(caught.append)
+    try:
+        m.a.value = 0
+        assert caught and str(caught[0]) == "boom"
+    finally:
+        prism.on_error(None)
+
+
 def test_on_error_handler_that_raises_is_reported_and_app_keeps_running(capfd):
     """Task 2 repro: an on_error handler that itself raises must not be
     silently swallowed — its own exception (not just the original one)

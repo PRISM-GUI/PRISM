@@ -28,56 +28,28 @@
 #include <utility>
 #include <vector>
 
+// The Python functions a document calls, one per event.
+enum class DocumentEvent : std::size_t { completer, hover, gutter_hover, completion_about, gutter_click, margin_click,
+                                         link_click, phantom_click, key_handler, paste_image, count };
+
 // The document a model owns. Without a view(), it shows as a text editor.
 struct SlotDocument : SlotBase {
     prism::text::Document doc;
-    nb::object completer = nb::none();
-    nb::object hover = nb::none();
-    nb::object gutter_hover = nb::none();
-    nb::object completion_about = nb::none();
-    nb::object gutter_click = nb::none();
-    nb::object margin_click = nb::none();
-    nb::object link_click = nb::none();
-    nb::object phantom_click = nb::none();
-    nb::object key_handler = nb::none();
-    nb::object paste_image = nb::none();
-    explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {}
+    std::array<nb::object, static_cast<std::size_t>(DocumentEvent::count)> called;
+    explicit SlotDocument(prism::text::Document d) : doc(std::move(d)) {
+        for (auto& fn : called) fn = nb::none();
+    }
+    nb::object& callback(DocumentEvent event) { return called[static_cast<std::size_t>(event)]; }
     void build(ViewBuilder& vb) override { vb.text_editor(doc); }
     void traverse(visitproc visit, void* arg) override {
-        if (PyObject* o = completer.ptr()) visit(o, arg);
-        if (PyObject* o = hover.ptr()) visit(o, arg);
-        if (PyObject* o = gutter_hover.ptr()) visit(o, arg);
-        if (PyObject* o = completion_about.ptr()) visit(o, arg);
-        if (PyObject* o = gutter_click.ptr()) visit(o, arg);
-        if (PyObject* o = margin_click.ptr()) visit(o, arg);
-        if (PyObject* o = link_click.ptr()) visit(o, arg);
-        if (PyObject* o = phantom_click.ptr()) visit(o, arg);
-        if (PyObject* o = key_handler.ptr()) visit(o, arg);
-        if (PyObject* o = paste_image.ptr()) visit(o, arg);
+        for (auto& fn : called)
+            if (PyObject* o = fn.ptr()) visit(o, arg);
     }
     void clear() override {
-        completer = nb::none();
-        hover = nb::none();
-        gutter_hover = nb::none();
-        completion_about = nb::none();
-        gutter_click = nb::none();
-        margin_click = nb::none();
-        link_click = nb::none();
-        phantom_click = nb::none();
-        key_handler = nb::none();
-        paste_image = nb::none();
+        for (auto& fn : called) fn = nb::none();
     }
     ~SlotDocument() override {
-        release_py_object_guarded(completer);
-        release_py_object_guarded(hover);
-        release_py_object_guarded(gutter_hover);
-        release_py_object_guarded(completion_about);
-        release_py_object_guarded(gutter_click);
-        release_py_object_guarded(margin_click);
-        release_py_object_guarded(link_click);
-        release_py_object_guarded(phantom_click);
-        release_py_object_guarded(key_handler);
-        release_py_object_guarded(paste_image);
+        for (auto& fn : called) release_py_object_guarded(fn);
     }
 };
 
@@ -176,9 +148,10 @@ inline prism::text::Completer python_completer(SlotDocument* slot) {
     return [slot](const prism::text::Document&, prism::text::Position at) {
         if (!Py_IsInitialized()) return std::vector<prism::text::Completion>{};
         nb::gil_scoped_acquire gil;
-        if (slot->completer.is_none()) return std::vector<prism::text::Completion>{};
+        auto& fn = slot->callback(DocumentEvent::completer);
+        if (fn.is_none()) return std::vector<prism::text::Completion>{};
         try {
-            return completions_from(slot->completer(at.block, at.byte));
+            return completions_from(fn(at.block, at.byte));
         } catch (...) {
             report_python_callback_error();
             return std::vector<prism::text::Completion>{};
@@ -190,9 +163,10 @@ inline prism::text::HoverSource python_hover(SlotDocument* slot) {
     return [slot](const prism::text::Document&, prism::text::Position at) {
         if (!Py_IsInitialized()) return std::string{};
         nb::gil_scoped_acquire gil;
-        if (slot->hover.is_none()) return std::string{};
+        auto& fn = slot->callback(DocumentEvent::hover);
+        if (fn.is_none()) return std::string{};
         try {
-            nb::object answer = slot->hover(at.block, at.byte);
+            nb::object answer = fn(at.block, at.byte);
             return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
         } catch (...) {
             report_python_callback_error();
@@ -208,9 +182,10 @@ inline prism::text::CompletionAbout python_completion_about(SlotDocument* slot) 
     return [slot](const prism::text::Completion& picked) {
         if (!Py_IsInitialized()) return std::string{};
         nb::gil_scoped_acquire gil;
-        if (slot->completion_about.is_none()) return std::string{};
+        auto& fn = slot->callback(DocumentEvent::completion_about);
+        if (fn.is_none()) return std::string{};
         try {
-            nb::object answer = slot->completion_about(told_completion(picked));
+            nb::object answer = fn(told_completion(picked));
             return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
         } catch (...) {
             report_python_callback_error();
@@ -223,9 +198,10 @@ inline prism::text::GutterHoverSource python_gutter_hover(SlotDocument* slot) {
     return [slot](const prism::text::Document&, std::size_t block) {
         if (!Py_IsInitialized()) return std::string{};
         nb::gil_scoped_acquire gil;
-        if (slot->gutter_hover.is_none()) return std::string{};
+        auto& fn = slot->callback(DocumentEvent::gutter_hover);
+        if (fn.is_none()) return std::string{};
         try {
-            nb::object answer = slot->gutter_hover(block);
+            nb::object answer = fn(block);
             return answer.is_none() ? std::string{} : nb::cast<std::string>(answer);
         } catch (...) {
             report_python_callback_error();
@@ -234,14 +210,15 @@ inline prism::text::GutterHoverSource python_gutter_hover(SlotDocument* slot) {
     };
 }
 
-// A press on a line's number or its margin text: `fn` is the member that holds which.
-inline prism::text::GutterClick python_line_click(SlotDocument* slot, nb::object SlotDocument::* fn) {
-    return [slot, fn](const prism::text::Document&, std::size_t block) {
+// A press on a line's number or its margin text: `event` is the one that holds which.
+inline prism::text::GutterClick python_line_click(SlotDocument* slot, DocumentEvent event) {
+    return [slot, event](const prism::text::Document&, std::size_t block) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        if ((slot->*fn).is_none()) return;
+        auto& fn = slot->callback(event);
+        if (fn.is_none()) return;
         try {
-            (slot->*fn)(block);
+            fn(block);
         } catch (...) {
             report_python_callback_error();
         }
@@ -252,9 +229,10 @@ inline prism::text::PhantomClick python_phantom_click(SlotDocument* slot) {
     return [slot](std::int64_t tag, std::size_t, const std::string& text) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        if (slot->phantom_click.is_none()) return;
+        auto& fn = slot->callback(DocumentEvent::phantom_click);
+        if (fn.is_none()) return;
         try {
-            slot->phantom_click(tag, text);
+            fn(tag, text);
         } catch (...) {
             report_python_callback_error();
         }
@@ -265,9 +243,10 @@ inline prism::text::LinkClick python_link_click(SlotDocument* slot) {
     return [slot](const prism::text::Document&, const std::string& target) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        if (slot->link_click.is_none()) return;
+        auto& fn = slot->callback(DocumentEvent::link_click);
+        if (fn.is_none()) return;
         try {
-            slot->link_click(target);
+            fn(target);
         } catch (...) {
             report_python_callback_error();
         }
@@ -285,10 +264,11 @@ inline prism::text::KeyHandler python_key_handler(SlotDocument* slot) {
     return [slot](const InputEvent& ev) {
         if (!Py_IsInitialized()) return false;
         nb::gil_scoped_acquire gil;
-        if (slot->key_handler.is_none()) return false;
+        auto& fn = slot->callback(DocumentEvent::key_handler);
+        if (fn.is_none()) return false;
         try {
             const auto [kind, value] = told_of(ev);
-            return nb::cast<bool>(slot->key_handler(kind, value));
+            return nb::cast<bool>(fn(kind, value));
         } catch (...) {
             report_python_callback_error();
             return false;
@@ -300,9 +280,10 @@ inline prism::text::PasteImageHandler python_paste_image(SlotDocument* slot) {
     return [slot](const prism::input::PasteImage& image) {
         if (!Py_IsInitialized()) return;
         nb::gil_scoped_acquire gil;
-        if (slot->paste_image.is_none()) return;
+        auto& fn = slot->callback(DocumentEvent::paste_image);
+        if (fn.is_none()) return;
         try {
-            slot->paste_image(image.mime, nb::bytes(reinterpret_cast<const char*>(image.data.data()), image.data.size()));
+            fn(image.mime, nb::bytes(reinterpret_cast<const char*>(image.data.data()), image.data.size()));
         } catch (...) {
             report_python_callback_error();
         }
@@ -453,12 +434,11 @@ inline void set_height(prism::app::ViewBuilder::TextHandle&& handle, int rows, b
 }
 
 struct BoundDocument {
-    std::shared_ptr<SlotBase> owner;
-    prism::text::Document* doc = nullptr;
+    std::shared_ptr<SlotDocument> owner;
 
     prism::text::Document& bound() const {
-        if (!doc) throw nb::value_error("document handle is not bound to a Model");
-        return *doc;
+        if (!owner) throw nb::value_error("document handle is not bound to a Model");
+        return owner->doc;
     }
     std::string text() const {
         auto* d = &bound();
@@ -707,18 +687,16 @@ struct BoundDocument {
     }
     void set_key_handler(std::optional<nb::callable> fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_key_handler(): document handle is not bound to a Model");
-        slot->key_handler = fn ? nb::object(*fn) : nb::none();
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::key_handler) = fn ? nb::object(*fn) : nb::none();
         list_op_dispatch(owner, [d, slot, on = fn.has_value()] {
             d->set_key_handler(on ? python_key_handler(slot) : prism::text::KeyHandler{});
         });
     }
     void set_paste_image(std::optional<nb::callable> fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_paste_image(): document handle is not bound to a Model");
-        slot->paste_image = fn ? nb::object(*fn) : nb::none();
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::paste_image) = fn ? nb::object(*fn) : nb::none();
         list_op_dispatch(owner, [d, slot, on = fn.has_value()] {
             d->set_paste_image(on ? python_paste_image(slot) : prism::text::PasteImageHandler{});
         });
@@ -924,9 +902,8 @@ struct BoundDocument {
     }
     void set_phantom_click(nb::callable fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_phantom_click(): document handle is not bound to a Model");
-        slot->phantom_click = fn;
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::phantom_click) = fn;
         list_op_dispatch(owner, [d, slot] { d->set_phantom_click(python_phantom_click(slot)); });
     }
     std::vector<PyLineChange> line_changes() const {
@@ -940,9 +917,8 @@ struct BoundDocument {
     }
     void set_completer(nb::callable fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_completer(): document handle is not bound to a Model");
-        slot->completer = fn;
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::completer) = fn;
         list_op_dispatch(owner, [d, slot] { d->set_completer(python_completer(slot)); });
     }
     void set_completes_after(std::vector<std::string> endings) {
@@ -955,10 +931,9 @@ struct BoundDocument {
     }
     void set_completion_about(nb::callable fn, bool markdown) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_completion_about(): document handle is not bound to a Model");
+        auto* slot = owner.get();
         if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
-        slot->completion_about = fn;
+        slot->callback(DocumentEvent::completion_about) = fn;
         prism::text::HoverFormat format;
         if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
         list_op_dispatch(owner, [d, slot, format = std::move(format)] { d->set_completion_about(python_completion_about(slot), format); });
@@ -969,10 +944,9 @@ struct BoundDocument {
     }
     void set_hover(nb::callable fn, bool markdown) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_hover(): document handle is not bound to a Model");
+        auto* slot = owner.get();
         if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
-        slot->hover = fn;
+        slot->callback(DocumentEvent::hover) = fn;
         prism::text::HoverFormat format;
         if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
         list_op_dispatch(owner, [d, slot, format = std::move(format)] {
@@ -982,10 +956,9 @@ struct BoundDocument {
     }
     void set_gutter_hover(nb::callable fn, bool markdown) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_gutter_hover(): document handle is not bound to a Model");
+        auto* slot = owner.get();
         if (markdown) (void)document_from("", true);   // no prism-markdown: raise here, not later
-        slot->gutter_hover = fn;
+        slot->callback(DocumentEvent::gutter_hover) = fn;
         prism::text::HoverFormat format;
         if (markdown) format = [](std::string_view text) { return document_from(std::string{text}, true); };
         list_op_dispatch(owner, [d, slot, format = std::move(format)] {
@@ -995,10 +968,9 @@ struct BoundDocument {
     }
     void set_gutter_click(nb::callable fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_gutter_click(): document handle is not bound to a Model");
-        slot->gutter_click = fn;
-        list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_line_click(slot, &SlotDocument::gutter_click)); });
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::gutter_click) = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_gutter_click(python_line_click(slot, DocumentEvent::gutter_click)); });
     }
     // Any thread: posted.
     void set_margin_texts(const std::vector<nb::tuple>& texts, int limit) {
@@ -1050,16 +1022,14 @@ struct BoundDocument {
     }
     void set_margin_click(nb::callable fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_margin_click(): document handle is not bound to a Model");
-        slot->margin_click = fn;
-        list_op_dispatch(owner, [d, slot] { d->set_margin_click(python_line_click(slot, &SlotDocument::margin_click)); });
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::margin_click) = fn;
+        list_op_dispatch(owner, [d, slot] { d->set_margin_click(python_line_click(slot, DocumentEvent::margin_click)); });
     }
     void set_link_click(nb::callable fn) {
         auto* d = &bound();
-        auto* slot = dynamic_cast<SlotDocument*>(owner.get());
-        if (!slot) throw nb::value_error("set_link_click(): document handle is not bound to a Model");
-        slot->link_click = fn;
+        auto* slot = owner.get();
+        slot->callback(DocumentEvent::link_click) = fn;
         list_op_dispatch(owner, [d, slot] { d->set_link_click(python_link_click(slot)); });
     }
     void append(const std::vector<nb::object>& given, std::size_t max_lines) {

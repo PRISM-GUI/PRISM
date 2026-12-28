@@ -45,12 +45,6 @@ inline std::atomic<bool> g_app_closed{false};
 // Exercises RunGuardReset below: a second run() after the forced failure must work.
 inline std::atomic<bool> g_fail_next_run{false};
 
-// run()/_run_headless() must reset g_run_guard/g_has_handle/g_post_handle/g_app_closed
-// on every exit path, including model_app() throwing — otherwise a failed run leaves
-// g_run_guard stuck true and every subsequent run()/_run_headless() call raises
-// "prism.run already running" forever. Constructed right after the CAS that claims
-// g_run_guard, so its destructor always runs exactly once per successful claim,
-// success or exception.
 // prism.on_file_drop's callback, called on the logic thread for every drop; may be set before a
 // run or during it.
 inline std::mutex g_file_drop_mutex;
@@ -65,6 +59,12 @@ inline bool python_may_close();
 inline std::mutex g_theme_change_mutex;
 inline std::shared_ptr<struct PyHolder> g_theme_change;
 
+// run()/_run_headless() must reset g_run_guard/g_has_handle/g_post_handle/g_app_closed
+// on every exit path, including model_app() throwing — otherwise a failed run leaves
+// g_run_guard stuck true and every subsequent run()/_run_headless() call raises
+// "prism.run already running" forever. Constructed right after the CAS that claims
+// g_run_guard, so its destructor always runs exactly once per successful claim,
+// success or exception.
 struct RunGuardReset {
     // Runs as run()/_run_headless() return, with the GIL held again: the windows are gone, so
     // the models prism.open_window kept for them can go too.
@@ -180,6 +180,19 @@ inline PostResult try_post_any_thread(std::function<void()> fn) {
     return try_post_via_handle_impl(std::move(fn), true);
 }
 
+// Runs `fn` with the running app's context, on the logic thread: what a prism function that changes the app
+// does. Posting takes g_handle_mutex, so the context is read inside the post.
+inline void post_to_app(std::function<void(AppContext&)> fn) {
+    (void)try_post_any_thread([fn = std::move(fn)] {
+        AppContext* ctx = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(g_handle_mutex);
+            ctx = g_ctx;
+        }
+        if (ctx) fn(*ctx);
+    });
+}
+
 // In a run's setup, on the logic thread: other threads may post from here on, after what they gave during the start-up.
 inline void handle_is_ready(AppContext& ctx) {
     {
@@ -267,6 +280,19 @@ T dispatch_sync_read(std::function<T()> reader) {
         fut.wait();
     }
     return fut.get();
+}
+
+// What the running app answers on the logic thread, or `when_none` when none runs.
+template <typename T>
+T read_from_app(std::function<T(AppContext&)> reader, T when_none) {
+    return dispatch_sync_read<T>([reader = std::move(reader), when_none = std::move(when_none)]() mutable -> T {
+        AppContext* ctx = nullptr;
+        {
+            std::lock_guard<std::mutex> lk(g_handle_mutex);
+            ctx = g_ctx;
+        }
+        return ctx ? reader(*ctx) : when_none;
+    });
 }
 
 // Transaction buffering — Python thread-local coalescing into one logic-thread closure.

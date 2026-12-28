@@ -13,7 +13,8 @@ void py_name_in_code(nb::object h, std::string text) {
     else if (nb::isinstance<BoundPageView>(h)) part = nb::cast<BoundPageView&>(h).view;
     else if (nb::isinstance<BoundTable>(h)) part = &nb::cast<BoundTable&>(h).slot->data;
     else if (nb::isinstance<BoundTree>(h)) part = nb::cast<BoundTree&>(h).ctrl;
-    else if (nb::isinstance<BoundDocument>(h)) part = nb::cast<BoundDocument&>(h).doc;
+    else if (nb::isinstance<BoundDocument>(h) && nb::cast<BoundDocument&>(h).owner)
+        part = &nb::cast<BoundDocument&>(h).owner->doc;
     if (part) return names->name(part, CodeNames::Kind::Part, std::move(text));
     try {
         if (const void* field = py_field_of(h)) names->name(field, CodeNames::Kind::Field, std::move(text));
@@ -295,14 +296,12 @@ void bind_model(nb::module_& m) {
                 return bound_list<prism::ui::TonedText>(std::move(owner), p);
             }, nb::arg("values") = nb::list())
         .def("_add_document_internal", [](PyModel& self, std::string text, bool markdown) {
-                auto [owner, p] = self.add_document_slot(document_from(text, markdown));
-                BoundDocument h; h.owner = std::move(owner); h.doc = p; return h;
+                return BoundDocument{self.add_document_slot(document_from(text, markdown))};
             }, nb::arg("text") = "", nb::arg("markdown") = false)
         // A document opened at run time (a file in an editor): its own undo, shown by whichever
         // page of a document_tabs() strip names it.
         .def("new_document", [](PyModel& self, std::string text, bool markdown) {
-                auto [owner, p] = self.add_document_slot(document_from(text, markdown));
-                BoundDocument h; h.owner = std::move(owner); h.doc = p; return h;
+                return BoundDocument{self.add_document_slot(document_from(text, markdown))};
             }, nb::arg("text") = "", nb::arg("markdown") = false,
              "A new document in this model, with its own undo, for a file opened at run time; show "
              "it with vb.code_editor(...) or as one page of vb.document_tabs(...). Any thread.")

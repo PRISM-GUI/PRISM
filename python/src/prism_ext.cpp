@@ -152,6 +152,44 @@ void bind_runtime(nb::module_& m) {
     bind_scalar<bool>(m, "Bool");
 }
 
+// The test helpers build a tree of their own over the model: not while an app drives it, on its logic thread.
+static void refuse_while_running(const char* who) {
+    if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
+        throw std::runtime_error(std::string(who) + ": not while an app is running");
+}
+
+// The one run this process has: g_run_guard's claim, and the flags a run starts with.
+static void claim_run(bool headless) {
+    bool expected = false;
+    if (!g_run_guard.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
+        throw std::runtime_error("prism.run already running");
+    g_app_closed.store(false, std::memory_order_release);
+    if (headless) g_headless_quit_requested.store(false, std::memory_order_release);
+}
+
+// _fail_next_run(): a run that fails right after taking the claim, for the tests of RunGuardReset.
+static void refuse_forced_failure() {
+    if (g_fail_next_run.exchange(false, std::memory_order_acq_rel))
+        throw std::runtime_error("_fail_next_run(): forced failure for testing");
+}
+
+// What a run installs before its logic thread starts: the Python hooks of the app, then the handle others post to.
+static void install_python_hooks(AppContext& ctx) {
+    // Install GIL wrapper for logic-thread drains (mouse/tick) — SDL-free core hook
+    ctx.set_logic_wrapper([](std::function<void()> fn) {
+        // Once the interpreter is finalized, nothing that might drain Python
+        // callbacks (mouse/tick logic-thread work) may run — drop it.
+        // Safe: g_post_handle is reset before run()/_run_headless() returns, so no post can reach this drain anyway.
+        if (!Py_IsInitialized()) return;
+        nb::gil_scoped_acquire g;
+        fn();
+    });
+    ctx.on_file_drop(&call_file_drop);
+    ctx.on_close_request(&python_may_close);
+    ctx.on_theme_change(python_theme_change());
+    handle_is_ready(ctx);
+}
+
 void bind_app(nb::module_& m) {
     m.def("_icon_for_file", [](const std::string& name) { return std::string{prism::ui::icons::for_file(name)}; }, nb::arg("name"),
           "The icon of a file called name, or a plain page's.");
@@ -199,14 +237,7 @@ void bind_app(nb::module_& m) {
             g_headless_quit_requested.store(true, std::memory_order_release);
         }
         g_headless_cv.notify_all();
-        (void)try_post_any_thread([] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->close_main_window();
-        });
+        post_to_app([](AppContext& ctx) { ctx.close_main_window(); });
     }, "Any thread. Ends the running app, without asking on_close_request: run() returns. "
        "Without a running app, does nothing.");
     m.def("post", [](nb::callable call) {
@@ -233,21 +264,12 @@ void bind_app(nb::module_& m) {
        "Keys as a menu shows them on this system: \"Ctrl+Shift+S\", \"Cmd+Shift+S\" on a Mac. mac: True or False "
        "for one or the other wherever it runs. \"\" stays \"\"; keys PRISM does not know raise ValueError.");
     m.def("raise_window", []() {
-        (void)try_post_any_thread([] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->raise_main_window();
-        });
+        post_to_app([](AppContext& ctx) { ctx.raise_main_window(); });
     }, "Any thread. Brings the running app's main window to the front, un-minimised; some systems "
        "(Wayland) only let it ask for attention. Without a running app, does nothing.");
     // Test helper: the tooltips of the widgets the model's view builds, in layout order.
     m.def("_tooltips", [](PyModel& model) {
-        // A second tree over a model an app is driving would race the logic thread.
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_tooltips: not while an app is running");
+        refuse_while_running("_tooltips");
         WidgetTree tree{model};
         auto snap = tree.build_snapshot(400, 300, 1);
         std::vector<std::string> out;
@@ -259,8 +281,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"));
     // Test helper: whether each widget of the model's view is enabled, in layout order.
     m.def("_enabled", [](PyModel& model) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_enabled: not while an app is running");
+        refuse_while_running("_enabled");
         WidgetTree tree{model};
         auto snap = tree.build_snapshot(400, 300, 1);
         std::vector<bool> out;
@@ -269,8 +290,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"));
     // Test helper: whether each widget of the model's view is laid out (not hidden), in order.
     m.def("_laid_out", [](PyModel& model) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_laid_out: not while an app is running");
+        refuse_while_running("_laid_out");
         WidgetTree tree{model};
         auto snap = tree.build_snapshot(400, 300, 1);
         std::vector<bool> out;
@@ -279,8 +299,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"));
     // Test helper: runs the model's view for a second of fake time, so a tidy glide ends.
     m.def("_settle", [](PyModel& model) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_settle: not while an app is running");
+        refuse_while_running("_settle");
         WidgetTree tree{model};
         auto now = std::chrono::steady_clock::now();
         tree.set_clock([&now] { return now; });
@@ -292,8 +311,7 @@ void bind_app(nb::module_& m) {
             (void)tree.build_snapshot(800, 600, ++version);
         }
     }, nb::arg("model"));
-    // Test helper: every text the model's view draws (after two frames, so built-on-demand parts
-    // such as a dock are there).
+    // Test helper: writes a cell of a Python table source, as the logic thread does.
     m.def("_table_set_cell", [](nb::object src, size_t r, size_t c, std::string text) {
         PyTableData d{std::make_shared<nb::object>(src), {}, {}};
         nb::gil_scoped_release rel;   // as the logic thread calls it
@@ -337,9 +355,10 @@ void bind_app(nb::module_& m) {
           "letters in a run; ties go to the shorter text, then the given order. An empty query "
           "keeps every candidate in order with no positions. key(candidate) gives the text, as "
           "for sorted(); limit keeps the best few. Matching runs without the GIL.");
+    // Test helper: every text the model's view draws (after two frames, so built-on-demand parts
+    // such as a dock are there).
     m.def("_texts", [](PyModel& model) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_texts: not while an app is running");
+        refuse_while_running("_texts");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(600, 400, 1);
@@ -355,8 +374,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"));
     // Test helper: the colour each text of the model's view is drawn in, as (r, g, b, a).
     m.def("_text_colors", [](PyModel& model) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_text_colors: not while an app is running");
+        refuse_while_running("_text_colors");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(600, 400, 1);
@@ -371,8 +389,7 @@ void bind_app(nb::module_& m) {
     // Test helper: drags from the widget showing `from` to the one showing `to` (its centre, or
     // its lower half), as a user would.
     m.def("_drag_text", [](PyModel& model, std::string from, std::string to, bool to_lower_half) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_drag_text: not while an app is running");
+        refuse_while_running("_drag_text");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
@@ -393,8 +410,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"), nb::arg("from_text"), nb::arg("to_text"), nb::arg("to_lower_half") = false);
     // Test helper: presses `keys` ("Ctrl+S", ...) in a tree over the model's view, as a user would.
     m.def("_press_keys", [](PyModel& model, std::vector<std::string> keys) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_press_keys: not while an app is running");
+        refuse_while_running("_press_keys");
         WidgetTree tree{model};
         auto snap = tree.build_snapshot(400, 300, 1);
         for (auto& k : keys) {
@@ -406,8 +422,7 @@ void bind_app(nb::module_& m) {
     // Test helper: clicks a widget showing `text` at its text (press then release), as a user
     // would; right=True is a context-menu press, clicks=2 a double click.
     m.def("_click", [](PyModel& model, std::string text, int clicks, bool right) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_click: not while an app is running");
+        refuse_while_running("_click");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
@@ -434,8 +449,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
     // Test helper: a click on the middle of the index-th wire the first frame draws.
     m.def("_click_wire", [](PyModel& model, std::size_t index) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_click_wire: not while an app is running");
+        refuse_while_running("_click_wire");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
@@ -452,8 +466,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"), nb::arg("index"));
     // Test helper: a click at (x, y) of the first frame.
     m.def("_click_at", [](PyModel& model, float x, float y) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_click_at: not while an app is running");
+        refuse_while_running("_click_at");
         WidgetTree tree{model};
         auto snap = tree.build_snapshot(400, 300, 1);
         const Point at{X{x}, Y{y}};
@@ -463,8 +476,7 @@ void bind_app(nb::module_& m) {
     }, nb::arg("model"), nb::arg("x"), nb::arg("y"));
     // Test helper: moves the pointer to (x, y), returns every text then drawn, and leaves the window.
     m.def("_hover_at", [](PyModel& model, float x, float y) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_hover_at: not while an app is running");
+        refuse_while_running("_hover_at");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
@@ -481,8 +493,7 @@ void bind_app(nb::module_& m) {
     // Test helper: rests the pointer on the widget showing `text` and reports whether the tooltip
     // `tip` is drawn (the hover delay passed and the pointer left the card).
     m.def("_hover_tooltip", [](PyModel& model, std::string text, std::string tip) {
-        if (g_has_handle.load(std::memory_order_acquire) || g_run_guard.load(std::memory_order_acquire))
-            throw std::runtime_error("_hover_tooltip: not while an app is running");
+        refuse_while_running("_hover_tooltip");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
         auto snap = tree.build_snapshot(400, 300, 1);
@@ -681,18 +692,12 @@ void bind_app(nb::module_& m) {
             throw nb::value_error("set_theme: 'light', 'dark', 'system', 'classic_dark' or 'classic_light'");
         wait_for_context("prism.set_theme");
         // Posted outside g_handle_mutex: posting takes it too.
-        try_post_any_thread([name, compact] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (!ctx) return;
-            if (compact) ctx->set_compact(*compact);
-            if (name == "system") ctx->follow_system_theme();
-            else if (name == "classic_dark") ctx->set_theme(classic_dark_theme());
-            else if (name == "classic_light") ctx->set_theme(classic_light_theme());
-            else ctx->set_theme(name == "light" ? light_theme() : dark_theme());
+        post_to_app([name, compact](AppContext& ctx) {
+            if (compact) ctx.set_compact(*compact);
+            if (name == "system") ctx.follow_system_theme();
+            else if (name == "classic_dark") ctx.set_theme(classic_dark_theme());
+            else if (name == "classic_light") ctx.set_theme(classic_light_theme());
+            else ctx.set_theme(name == "light" ? light_theme() : dark_theme());
         });
     }, nb::arg("name"), nb::kw_only(), nb::arg("compact") = nb::none(),
        "Any thread, while an app runs: 'light', 'dark', or 'system' (follow the OS, also when "
@@ -703,28 +708,14 @@ void bind_app(nb::module_& m) {
         if (!(factor >= AppContext::min_zoom && factor <= AppContext::max_zoom))
             throw nb::value_error("set_zoom: a factor between 0.5 and 3");
         wait_for_context("prism.set_zoom");
-        try_post_any_thread([factor] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->set_zoom(factor);
-        });
+        post_to_app([factor](AppContext& ctx) { ctx.set_zoom(factor); });
     }, nb::arg("factor"),
        "Any thread, while an app runs: everything in every window that much larger or smaller, 0.5 to "
        "3 (1.25 is 25% larger). The windows keep their size on the screen and lay their content out again.");
     m.def("set_mono_font", [](std::string path) {
         if (!path.empty() && !prism::backends::is_font(path)) throw nb::value_error(("set_mono_font: not a font: " + path).c_str());
         wait_for_context("prism.set_mono_font");
-        try_post_any_thread([path = std::move(path)] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->set_mono_font(path);
-        });
+        post_to_app([path = std::move(path)](AppContext& ctx) { ctx.set_mono_font(path); });
     }, nb::arg("path"),
        "Any thread, while an app runs: the font of the code editors, logs, terminals and mono text areas of every "
        "window, a font file (mono_fonts() lists the installed ones), or \"\" for the one the app started with. What "
@@ -741,20 +732,10 @@ void bind_app(nb::module_& m) {
     }, "The fixed-width font families installed, by name, each with the file of its regular face: what to offer for "
        "set_mono_font(). It opens every font file: call it from a worker thread.");
     m.def("_zoom", []() -> float {
-        return dispatch_sync_read<float>([] {
-            std::lock_guard<std::mutex> lk(g_handle_mutex);
-            return g_ctx ? g_ctx->zoom() : 1.f;
-        });
+        return read_from_app<float>([](AppContext& ctx) { return ctx.zoom(); }, 1.f);
     }, "Test-only: the running app's zoom.");
     m.def("theme", []() -> std::string {
-        return dispatch_sync_read<std::string>([] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            return std::string{theme_kind(ctx ? ctx->theme() : Theme{})};
-        });
+        return read_from_app<std::string>([](AppContext& ctx) { return std::string{theme_kind(ctx.theme())}; }, "dark");
     }, "Any thread: 'light' or 'dark', what the windows really show, whoever chose it: the app, or the OS "
        "while set_theme('system') follows it. 'dark', the look an app starts with, when none runs.");
     m.def("on_theme_change", [](nb::object fn) {
@@ -767,14 +748,7 @@ void bind_app(nb::module_& m) {
        "before prism.run or while it runs.");
     m.def("_simulate_system_theme", [](bool dark) {
         wait_for_context("_simulate_system_theme");
-        (void)try_post_any_thread([dark] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->inject_input(prism::input::SystemTheme{dark});
-        });
+        post_to_app([dark](AppContext& ctx) { ctx.inject_input(prism::input::SystemTheme{dark}); });
     }, nb::arg("dark"), "Test-only: the OS turns dark or light.");
     m.def("open_window", [](nb::object model, std::string title, int width, int height) {
         if (!nb::isinstance<PyModel>(model)) throw nb::type_error("open_window: needs a prism.Model");
@@ -787,30 +761,19 @@ void bind_app(nb::module_& m) {
             g_window_models.push_back(holder);
         }
         auto* pm = &nb::cast<PyModel&>(model);
-        try_post_any_thread([pm, holder, title = std::move(title), width, height] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (!ctx) return;
+        post_to_app([pm, holder, title = std::move(title), width, height](AppContext& ctx) {
             nb::gil_scoped_acquire gil;   // building its view runs the model's view()
-            ctx->open_window(*pm, {.title = title.c_str(), .width = width, .height = height});
+            ctx.open_window(*pm, {.title = title.c_str(), .width = width, .height = height});
         });
     }, nb::arg("model"), nb::arg("title") = "PRISM", nb::arg("width") = 480, nb::arg("height") = 360,
        "While an app runs (any thread): shows `model` in a window of its own (desktop). It may read "
        "the main model's fields. Closing it removes it; the app goes on.");
     m.def("_window_count", []() {
-        return dispatch_sync_read<int>([] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
+        return read_from_app<int>([](AppContext& ctx) {
             int n = 0;
-            if (ctx) ctx->registry().for_each([&](WindowId, WindowRegistry::Entry&) { ++n; });
+            ctx.registry().for_each([&](WindowId, WindowRegistry::Entry&) { ++n; });
             return n;
-        });
+        }, 0);
     }, "Test-only: how many windows the running app has.");
     m.def("settings_dir", [](std::string org, std::string app) {
         return prism::backends::settings_dir(org, app).string();
@@ -834,14 +797,7 @@ void bind_app(nb::module_& m) {
        "None removes it. Set it before prism.run or while it runs.");
     m.def("_simulate_close_request", []() {
         wait_for_context("_simulate_close_request");
-        (void)try_post_any_thread([] {
-            AppContext* ctx = nullptr;
-            {
-                std::lock_guard<std::mutex> lk(g_handle_mutex);
-                ctx = g_ctx;
-            }
-            if (ctx) ctx->inject_input(WindowClose{});
-        });
+        post_to_app([](AppContext& ctx) { ctx.inject_input(WindowClose{}); });
     }, "Test-only: the user closes the main window.");
     m.def("_simulate_file_drop", [](std::vector<std::string> paths, float x, float y) {
         wait_for_context("_simulate_file_drop");
@@ -850,48 +806,20 @@ void bind_app(nb::module_& m) {
         try_post_any_thread([drop] { call_file_drop(drop); });
     }, nb::arg("paths"), nb::arg("x") = 0.f, nb::arg("y") = 0.f, "Test-only: a file drop, as the window would deliver it.");
     m.def("_run_headless", [](PyModel& model, int delay_ms){
-        {
-            bool expected = false;
-            if (!g_run_guard.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
-                throw std::runtime_error("prism.run already running");
-            g_app_closed.store(false, std::memory_order_release);
-            g_headless_quit_requested.store(false, std::memory_order_release);
-        }
+        claim_run(true);
         RunGuardReset reset_guard;
-        if (g_fail_next_run.exchange(false, std::memory_order_acq_rel))
-            throw std::runtime_error("_fail_next_run(): forced failure for testing");
+        refuse_forced_failure();
         nb::gil_scoped_release release;
         auto backend = Backend{std::make_unique<DelayHeadlessBackend>(delay_ms)};
         auto& window = backend.create_window({});
-        auto setup = [](AppContext& ctx){
-            // Install GIL wrapper for logic-thread drains (mouse/tick) — SDL-free core hook
-            ctx.set_logic_wrapper([](std::function<void()> fn){
-                // Once the interpreter is finalized, nothing that might drain Python
-                // callbacks (mouse/tick logic-thread work) may run — drop it.
-                // Safe: g_post_handle is reset before run()/_run_headless() returns, so no post can reach this drain anyway.
-                if (!Py_IsInitialized()) return;
-                nb::gil_scoped_acquire g;
-                fn();
-            });
-            ctx.on_file_drop(&call_file_drop);
-            ctx.on_close_request(&python_may_close);
-            ctx.on_theme_change(python_theme_change());
-            handle_is_ready(ctx);
-        };
-        model_app(backend, window, model, setup);
+        model_app(backend, window, model, install_python_hooks);
     }, nb::arg("model"), nb::arg("delay_ms")=100);
 
     m.def("run", [](PyModel& model, std::string title, std::string ui_font, std::string mono_font, std::string symbols_font,
                      WindowKept kept){
-        {
-            bool expected = false;
-            if (!g_run_guard.compare_exchange_strong(expected, true, std::memory_order_acq_rel))
-                throw std::runtime_error("prism.run already running");
-            g_app_closed.store(false, std::memory_order_release);
-        }
+        claim_run(false);
         RunGuardReset reset_guard;
-        if (g_fail_next_run.exchange(false, std::memory_order_acq_rel))
-            throw std::runtime_error("_fail_next_run(): forced failure for testing");
+        refuse_forced_failure();
         // Must be called from main thread on macOS
         nb::gil_scoped_release release;
         RenderConfig render_cfg;
@@ -905,18 +833,7 @@ void bind_app(nb::module_& m) {
         auto& window = backend.create_window(geometry.applied_to(cfg));
         auto setup = [&geometry](AppContext& ctx){
             ctx.remember_window_size(geometry);
-            ctx.set_logic_wrapper([](std::function<void()> fn){
-                // Once the interpreter is finalized, nothing that might drain Python
-                // callbacks (mouse/tick logic-thread work) may run — drop it.
-                // Safe: g_post_handle is reset before run()/_run_headless() returns, so no post can reach this drain anyway.
-                if (!Py_IsInitialized()) return;
-                nb::gil_scoped_acquire g;
-                fn();
-            });
-            ctx.on_file_drop(&call_file_drop);
-            ctx.on_close_request(&python_may_close);
-            ctx.on_theme_change(python_theme_change());
-            handle_is_ready(ctx);
+            install_python_hooks(ctx);
             if (const auto after = prism::app::run_detail::quit_after_from_env(std::getenv("PRISM_QUIT_AFTER_MS"))) {
                 prism::app::run_detail::schedule_quit(ctx, *after);
             }

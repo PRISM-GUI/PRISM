@@ -98,34 +98,22 @@ struct PyModel {
     std::string class_name;   // of the Python class, for the list beside a window's picture
     const std::string& name_in_code() const { return class_name; }
 
-    std::pair<std::shared_ptr<SlotBase>, Field<int>*> add_int_slot(int v) {
-        auto s = std::make_shared<Slot<int>>(v);
-        auto* p = &s->field;
+    // A slot of type S, kept in slots, and the member of it a Python handle points at: every
+    // add_*_slot below is one line of this.
+    template <typename S, typename M, typename... Args>
+    std::pair<std::shared_ptr<SlotBase>, M*> add_slot(M S::* member, Args&&... args) {
+        auto s = std::make_shared<S>(std::forward<Args>(args)...);
+        auto* p = &(s.get()->*member);
         std::lock_guard<std::mutex> lk(slots_mutex);
         slots.push_back(s);
         return {s, p};
     }
-    std::pair<std::shared_ptr<SlotBase>, Field<double>*> add_float_slot(double v) {
-        auto s = std::make_shared<Slot<double>>(v);
-        auto* p = &s->field;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, Field<int>*> add_int_slot(int v) { return add_slot(&Slot<int>::field, v); }
+    std::pair<std::shared_ptr<SlotBase>, Field<double>*> add_float_slot(double v) { return add_slot(&Slot<double>::field, v); }
     std::pair<std::shared_ptr<SlotBase>, Field<std::string>*> add_str_slot(std::string v) {
-        auto s = std::make_shared<Slot<std::string>>(std::move(v));
-        auto* p = &s->field;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&Slot<std::string>::field, std::move(v));
     }
-    std::pair<std::shared_ptr<SlotBase>, Field<bool>*> add_bool_slot(bool v) {
-        auto s = std::make_shared<Slot<bool>>(v);
-        auto* p = &s->field;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, Field<bool>*> add_bool_slot(bool v) { return add_slot(&Slot<bool>::field, v); }
     SliderAlloc add_slider_slot(double v, double mn, double mx, bool vertical, double step = 0.0,
                                 std::string label = {}, std::string unit = {}) {
         std::lock_guard<std::mutex> lk(slots_mutex);
@@ -141,82 +129,35 @@ struct PyModel {
         return {s, p, nullptr};
     }
     template <typename S>
-    std::pair<std::shared_ptr<SlotBase>, Field<S>*> add_widget_slot(S v) {
-        auto s = std::make_shared<SlotWidget<S>>(std::move(v));
-        auto* p = &s->field;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, Field<S>*> add_widget_slot(S v) { return add_slot(&SlotWidget<S>::field, std::move(v)); }
     std::pair<std::shared_ptr<SlotBase>, Field<Checkbox>*> add_checkbox_slot(bool v, std::string label) {
-        auto s = std::make_shared<SlotCheckbox>(Checkbox{v, std::move(label)});
-        auto* p = &s->field;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotCheckbox::field, Checkbox{v, std::move(label)});
     }
-    std::pair<std::shared_ptr<SlotBase>, Shared<int>*> add_shared_int_slot(int v) {
-        auto s = std::make_shared<SlotShared<int>>(v);
-        auto* p = &s->shared;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, Shared<int>*> add_shared_int_slot(int v) { return add_slot(&SlotShared<int>::shared, v); }
     std::pair<std::shared_ptr<SlotBase>, Shared<double>*> add_shared_float_slot(double v) {
-        auto s = std::make_shared<SlotShared<double>>(v);
-        auto* p = &s->shared;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotShared<double>::shared, v);
     }
     std::pair<std::shared_ptr<SlotBase>, Shared<std::string>*> add_shared_str_slot(std::string v) {
-        auto s = std::make_shared<SlotShared<std::string>>(std::move(v));
-        auto* p = &s->shared;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotShared<std::string>::shared, std::move(v));
     }
     std::pair<std::shared_ptr<SlotBase>, Shared<bool>*> add_shared_bool_slot(bool v) {
-        auto s = std::make_shared<SlotShared<bool>>(v);
-        auto* p = &s->shared;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotShared<bool>::shared, v);
     }
-    std::pair<std::shared_ptr<SlotBase>, Channel<int>*> add_channel_int_slot() {
-        auto s = std::make_shared<SlotChannel<int>>();
-        auto* p = &s->channel;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, Channel<int>*> add_channel_int_slot() { return add_slot(&SlotChannel<int>::channel); }
     std::pair<std::shared_ptr<SlotBase>, Channel<double>*> add_channel_float_slot() {
-        auto s = std::make_shared<SlotChannel<double>>();
-        auto* p = &s->channel;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotChannel<double>::channel);
     }
     std::pair<std::shared_ptr<SlotBase>, Channel<std::string>*> add_channel_str_slot() {
-        auto s = std::make_shared<SlotChannel<std::string>>();
-        auto* p = &s->channel;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotChannel<std::string>::channel);
     }
     std::pair<std::shared_ptr<SlotBase>, Channel<bool>*> add_channel_bool_slot() {
-        auto s = std::make_shared<SlotChannel<bool>>();
-        auto* p = &s->channel;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotChannel<bool>::channel);
     }
-    std::pair<std::shared_ptr<SlotBase>, prism::text::Document*> add_document_slot(prism::text::Document doc) {
+    std::shared_ptr<SlotDocument> add_document_slot(prism::text::Document doc) {
         auto s = std::make_shared<SlotDocument>(std::move(doc));
-        auto* p = &s->doc;
         std::lock_guard<std::mutex> lk(slots_mutex);
         slots.push_back(s);
-        return {s, p};
+        return s;
     }
 #ifdef PRISM_PYTHON_TERMINAL
     std::shared_ptr<SlotTerminal> add_terminal_slot(prism::term::TerminalOptions options) {
@@ -226,33 +167,15 @@ struct PyModel {
         return s;
     }
 #endif
-    std::pair<std::shared_ptr<SlotBase>, List<int>*> add_list_int_slot(std::vector<int> v) {
-        auto s = std::make_shared<SlotList<int>>(std::move(v));
-        auto* p = &s->list;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
-    }
+    std::pair<std::shared_ptr<SlotBase>, List<int>*> add_list_int_slot(std::vector<int> v) { return add_slot(&SlotList<int>::list, std::move(v)); }
     std::pair<std::shared_ptr<SlotBase>, List<double>*> add_list_float_slot(std::vector<double> v) {
-        auto s = std::make_shared<SlotList<double>>(std::move(v));
-        auto* p = &s->list;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotList<double>::list, std::move(v));
     }
     std::pair<std::shared_ptr<SlotBase>, List<std::string>*> add_list_str_slot(std::vector<std::string> v) {
-        auto s = std::make_shared<SlotList<std::string>>(std::move(v));
-        auto* p = &s->list;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotList<std::string>::list, std::move(v));
     }
     std::pair<std::shared_ptr<SlotBase>, List<prism::ui::TonedText>*> add_list_toned_slot(std::vector<prism::ui::TonedText> v) {
-        auto s = std::make_shared<SlotList<prism::ui::TonedText>>(std::move(v));
-        auto* p = &s->list;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotList<prism::ui::TonedText>::list, std::move(v));
     }
     // List<bool> disabled due to vector<bool> proxy issues — Python bool lists map to List<int> via __init__.py
 
@@ -278,11 +201,7 @@ struct PyModel {
         return {s, p};
     }
     std::pair<std::shared_ptr<SlotBase>, prism::ui::TreeController*> add_tree_slot(nb::object py_obj) {
-        auto s = std::make_shared<SlotTree>(py_obj);
-        auto* p = &s->ctrl;
-        std::lock_guard<std::mutex> lk(slots_mutex);
-        slots.push_back(s);
-        return {s, p};
+        return add_slot(&SlotTree::ctrl, std::move(py_obj));
     }
 
     // Derived slots — vector-based deps (avoid immutable tuple assignment)
@@ -542,16 +461,22 @@ auto value_arg() {
     else return nb::arg("value");
 }
 
+// One registration for a handle family's observe(): the subscription lives as long as the handle.
+template <typename H>
+nb::class_<H>& def_observe(nb::class_<H>& handle, const char* doc = kObserveDoc) {
+    return handle.def("observe", [](nb::object self, nb::callable cb) {
+        return keep_connection(self, nb::cast<H&>(self).observe(cb), cb);
+    }, nb::arg("callback"), doc);
+}
+
 // One registration for each BoundWidgetValue instantiation (radio, spin box, progress).
 template <typename H, typename V>
 nb::class_<H> bind_widget_value(nb::module_& m, const char* name, const char* doc) {
-    return nb::class_<H>(m, name, nb::dynamic_attr(), nb::is_weak_referenceable(), doc)
+    auto handle = nb::class_<H>(m, name, nb::dynamic_attr(), nb::is_weak_referenceable(), doc)
         .def_prop_rw("value", &H::get, &validated_set<H, V>, nb::for_setter(value_arg<V>()), "Any thread. Writes are posted to the logic thread.")
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<H&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc)
         .def("get", &H::get, "Any thread; dispatched read. Same as .value.")
         .def("set", &validated_set<H, V>, value_arg<V>(), "Any thread; posted to the logic thread.");
+    return def_observe(handle);
 }
 
 // A menu handle: its choices by label (as shown, without the "&"), and its items' state.
@@ -610,9 +535,7 @@ void bind_scalar(nb::module_& m, const char* suffix) {
         .def_prop_rw("value", &FieldHandle<T>::get, &validated_set<FieldHandle<T>, T>)
         .def("get", &FieldHandle<T>::get)
         .def("set", &validated_set<FieldHandle<T>, T>);
-    field_cls.def("observe", [](nb::object self, nb::callable cb) {
-        return keep_connection(self, nb::cast<FieldHandle<T>&>(self).observe(cb), cb);
-    }, nb::arg("callback"), kObserveDoc);
+    def_observe(field_cls);
     if constexpr (std::is_same_v<T, int> || std::is_same_v<T, double>) {
         field_cls.def("add", [](nb::object self, T n) {
             auto& h = nb::cast<FieldHandle<T>&>(self);
@@ -623,11 +546,9 @@ void bind_scalar(nb::module_& m, const char* suffix) {
     std::string bound_field_name = std::string("Bound") + suffix;
     auto bound_field_cls = nb::class_<BoundField<T>>(m, bound_field_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
         .def_prop_rw("value", &BoundField<T>::get, &validated_set<BoundField<T>, T>)
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<BoundField<T>&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc)
         .def("get", &BoundField<T>::get)
         .def("set", &validated_set<BoundField<T>, T>);
+    def_observe(bound_field_cls);
     if constexpr (std::is_same_v<T, int> || std::is_same_v<T, double>) {
         bound_field_cls.def("add", [](nb::object self, T n) {
             auto& h = nb::cast<BoundField<T>&>(self);
@@ -640,44 +561,34 @@ void bind_scalar(nb::module_& m, const char* suffix) {
         .def(nb::init<T>(), nb::arg("value") = T{})
         .def_prop_rw("value", &SharedHandle<T>::get, &validated_set<SharedHandle<T>, T>)
         .def("get", &SharedHandle<T>::get).def("set", &validated_set<SharedHandle<T>, T>);
-    shared_cls.def("observe", [](nb::object self, nb::callable cb) {
-        return keep_connection(self, nb::cast<SharedHandle<T>&>(self).observe(cb), cb);
-    }, nb::arg("callback"), kObserveDoc);
+    def_observe(shared_cls);
 
     std::string bound_shared_name = std::string("BoundShared") + suffix;
-    nb::class_<BoundShared<T>>(m, bound_shared_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
+    auto bound_shared_cls = nb::class_<BoundShared<T>>(m, bound_shared_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
         .def_prop_rw("value", &BoundShared<T>::get, &validated_set<BoundShared<T>, T>)
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<BoundShared<T>&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc)
         .def("get", &BoundShared<T>::get).def("set", &validated_set<BoundShared<T>, T>);
+    def_observe(bound_shared_cls);
 
     std::string channel_name = std::string("Channel") + suffix;
-    nb::class_<ChannelHandle<T>>(m, channel_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
-        .def(nb::init<>()).def("send", &ChannelHandle<T>::send)
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<ChannelHandle<T>&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc);
+    auto channel_cls = nb::class_<ChannelHandle<T>>(m, channel_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
+        .def(nb::init<>()).def("send", &ChannelHandle<T>::send);
+    def_observe(channel_cls);
 
     std::string bound_channel_name = std::string("BoundChannel") + suffix;
-    nb::class_<BoundChannel<T>>(m, bound_channel_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
-        .def("send", &BoundChannel<T>::send)
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<BoundChannel<T>&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc);
+    auto bound_channel_cls = nb::class_<BoundChannel<T>>(m, bound_channel_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
+        .def("send", &BoundChannel<T>::send);
+    def_observe(bound_channel_cls);
 
     std::string bound_derived_name = std::string("BoundDerived") + suffix;
-    nb::class_<BoundDerived<T>>(m, bound_derived_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
+    auto bound_derived_cls = nb::class_<BoundDerived<T>>(m, bound_derived_name.c_str(), nb::dynamic_attr(), nb::is_weak_referenceable())
         .def_prop_ro("value", &BoundDerived<T>::get).def("get", &BoundDerived<T>::get)
-        .def("observe", [](nb::object self, nb::callable cb) {
-            return keep_connection(self, nb::cast<BoundDerived<T>&>(self).observe(cb), cb);
-        }, nb::arg("callback"), kObserveDoc)
         // Recomputes when `dep` changes too: a derived with no dep list adds what it read
         // (prism.derived). The owner is the SlotDerived itself (add_derived_slot_vec).
         .def("_follow", [](BoundDerived<T>& self, nb::object dep) {
             if (!self.derived || !self.owner) return;
             derived_attach_dep(std::static_pointer_cast<SlotDerived<T>>(self.owner), std::move(dep));
         }, nb::arg("dep"));
+    def_observe(bound_derived_cls);
 }
 
 // List<bool>/BoundList<bool> are deliberately never instantiated — vector<bool> proxy is
@@ -784,16 +695,17 @@ inline void python_error_hub(std::exception_ptr e) {
         return;
     }
     nb::gil_scoped_acquire gil;
-    PyObject* handler_raw;
+    PyObject* handler_raw = nullptr;
     {
         std::lock_guard<std::mutex> lk(g_error_handler_mutex);
         handler_raw = g_error_handler;
+        if (handler_raw) Py_INCREF(handler_raw);
     }
     if (!handler_raw) {
         print_default_error(e);
         return;
     }
-    nb::object handler = nb::borrow(nb::handle(handler_raw));
+    nb::object handler = nb::steal(nb::handle(handler_raw));
     try {
         handler(exception_to_python(e));
     } catch (nb::python_error& he) {
