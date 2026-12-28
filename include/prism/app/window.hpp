@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -22,7 +23,7 @@ using WindowId = uint32_t;
 enum class DecorationMode { Native, Custom, None };
 
 struct WindowConfig {
-    const char* title      = "PRISM";
+    std::string title      = "PRISM";
     int         width      = 800;
     int         height     = 600;
     bool        resizable  = true;

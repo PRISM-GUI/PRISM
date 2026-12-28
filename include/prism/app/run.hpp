@@ -153,8 +153,7 @@ int run(Model& model, const AppConfig& cfg, std::function<void(AppContext&)> set
     return platform::run(model, cfg, std::move(setup));
 #else
     const auto saved = run_detail::open_settings(cfg);   // loaded before the window opens
-    const std::string title{cfg.title};   // WindowConfig wants a C string; a view may not end in one
-    WindowConfig window{.title = title.c_str(), .width = cfg.width, .height = cfg.height,
+    WindowConfig window{.title = std::string(cfg.title), .width = cfg.width, .height = cfg.height,
                         .decoration = cfg.decoration};
     if (cfg.settings.window) window = cfg.settings.window->applied_to(window);
     // cfg wins when set; the environment variable is the no-code-change default (CI, headless).

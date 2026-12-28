@@ -24,7 +24,7 @@ using namespace prism::input;
 using namespace prism::ui;
 
 inline DY max_scroll_y(const TableState& ts) {
-    return DY{std::max(0.f, ts.row_height.raw() * static_cast<float>(view_count(ts)) - ts.viewport_h.raw())};
+    return widget_detail::max_scroll(content_height(ts), ts.viewport_h);
 }
 
 inline void reveal_current(TableState& ts) {
@@ -216,12 +216,18 @@ inline std::optional<CellPlace> cell_at(const TableState& ts, size_t row, Point 
     return shown ? std::optional{CellPlace{row, shown_columns(ts)[*shown]}} : std::nullopt;
 }
 
+inline std::optional<size_t> view_row_at(const TableState& ts, Point local) {
+    const float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
+    if (body_y < 0.f) return std::nullopt;
+    const auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
+    return pos < view_count(ts) ? std::optional{pos} : std::nullopt;
+}
+
 inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint8_t clicks) {
     if (ts.editing && !commit_edit(ts)) cancel_edit(ts);   // a click elsewhere ends the edit
-    float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
-    auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
-    if (pos >= view_count(ts)) return {true, CursorShape::Default};
-    size_t row = source_row(ts, pos);
+    auto pos = view_row_at(ts, local);
+    if (!pos) return {true, CursorShape::Default};
+    size_t row = source_row(ts, *pos);
     if (auto c = check_box_at(ts, row, local)) {   // every click on a box flips it
         toggle_check(ts, row, *c);
         return {true, CursorShape::Default};
@@ -233,7 +239,7 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
         return {true, CursorShape::Default, edits ? std::nullopt : std::optional{row}};
     }
     if (m & mods::shift)
-        select_range_to(ts, pos);
+        select_range_to(ts, *pos);
     else if (mods::shortcut(m))
         toggle_row(ts, row);
     else if (only_selected(ts, row))
@@ -248,10 +254,9 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
 // acts on the selection.
 inline TableInputResult context_press(TableState& ts, Point local) {
     if (in_filter_box(ts, local) || in_header(ts, local)) return {};
-    float body_y = local.y.raw() - header_height(ts).raw() + ts.scroll_y.raw();
-    auto pos = static_cast<size_t>(body_y / ts.row_height.raw());
-    if (body_y < 0.f || pos >= view_count(ts)) return {};
-    if (size_t row = source_row(ts, pos); !is_selected(ts, row)) select_single(ts, row);
+    auto pos = view_row_at(ts, local);
+    if (!pos) return {};
+    if (size_t row = source_row(ts, *pos); !is_selected(ts, row)) select_single(ts, row);
     return {true, CursorShape::Default};
 }
 
@@ -336,6 +341,23 @@ inline TableInputResult edit_key(TableState& ts, const KeyPress& kp) {
     return {true, std::nullopt};
 }
 
+inline bool apply_navigation_key(TableState& ts, const KeyPress& kp, std::optional<size_t> pos, size_t n) {
+    const bool extend = (kp.mods & mods::shift) != 0;
+    DY page{ts.viewport_h.raw()};
+    if (kp.key == keys::down) move_current(ts, pos ? std::min(*pos + 1, n - 1) : 0, extend);
+    else if (kp.key == keys::up && pos) move_current(ts, *pos > 0 ? *pos - 1 : 0, extend);
+    else if (kp.key == keys::home) move_current(ts, 0, extend);
+    else if (kp.key == keys::end) move_current(ts, n - 1, extend);
+    else if (kp.key == keys::page_down)
+        ts.scroll_y = DY{std::min(ts.scroll_y.raw() + page.raw(), max_scroll_y(ts).raw())};
+    else if (kp.key == keys::page_up)
+        ts.scroll_y = DY{std::max(ts.scroll_y.raw() - page.raw(), 0.f)};
+    else
+        return false;
+    if (kp.key != keys::page_down && kp.key != keys::page_up) reveal_current(ts);
+    return true;
+}
+
 inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
     if (ts.filter_edit) return filter_key(ts, kp);
     if (ts.editing) return edit_key(ts, kp);
@@ -350,10 +372,8 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
     }
     size_t n = view_count(ts);
     if (n == 0) return {};
-    bool extend = (kp.mods & mods::shift) != 0;
     auto current = ts.selected_row.get();
     auto pos = current ? std::optional{view_position(ts, *current)} : std::nullopt;
-    DY page{ts.viewport_h.raw()};
     if (kp.key == keys::space && pos && *pos != hidden_row) {   // the row's first box that takes the change
         const bool flipped = std::ranges::any_of(shown_columns(ts), [&](size_t c) { return toggle_check(ts, *current, c); });
         return {flipped, std::nullopt};
@@ -364,18 +384,7 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
         select_all(ts);
         return {true, std::nullopt};
     }
-    if (kp.key == keys::down) move_current(ts, pos ? std::min(*pos + 1, n - 1) : 0, extend);
-    else if (kp.key == keys::up && pos) move_current(ts, *pos > 0 ? *pos - 1 : 0, extend);
-    else if (kp.key == keys::home) move_current(ts, 0, extend);
-    else if (kp.key == keys::end) move_current(ts, n - 1, extend);
-    else if (kp.key == keys::page_down)
-        ts.scroll_y = DY{std::min(ts.scroll_y.raw() + page.raw(), max_scroll_y(ts).raw())};
-    else if (kp.key == keys::page_up)
-        ts.scroll_y = DY{std::max(ts.scroll_y.raw() - page.raw(), 0.f)};
-    else
-        return {};
-    if (kp.key != keys::page_down && kp.key != keys::page_up) reveal_current(ts);
-    return {true, std::nullopt};
+    return apply_navigation_key(ts, kp, pos, n) ? TableInputResult{true, std::nullopt} : TableInputResult{};
 }
 
 } // namespace table_input_detail

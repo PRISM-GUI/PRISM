@@ -138,9 +138,6 @@ private:
 template <typename State>
 void app(Backend& backend, Window& window, State initial,
          std::function<void(Ui<State>&)> view, UpdateFn<State> update = {}) {
-    stdexec::run_loop loop;
-    auto sched = loop.get_scheduler();
-
     State state = std::move(initial);
     Frame frame;
     auto [w, h] = window.size();
@@ -154,49 +151,28 @@ void app(Backend& backend, Window& window, State initial,
         backend.wake();
     };
 
-    // SDL's window creation and event pump must run on the process's real main
-    // thread on macOS (AppKit requirement -- Cocoa_CreateDevice() silently fails
-    // off-main-thread), so backend.run() stays on whichever thread calls app() here,
-    // and the stdexec run_loop that drives view rebuilding moves to a worker thread.
     bool closed = false; // logic-thread only
-    std::thread logic_thread([&] {
-        backend.wait_ready();
+    pump_with_logic_thread(backend, publish, [&](const InputEvent& ev) {
+        if (closed) return;
+        if (std::holds_alternative<WindowClose>(ev)) {
+            closed = true;
+            backend.quit();
+            return;
+        }
+        if (auto* resize = std::get_if<WindowResize>(&ev)) {
+            w = resize->width;
+            h = resize->height;
+        }
+        if (update) { update(state, ev); }
         publish();
-        loop.run();
     });
-
-    backend.run([&](const WindowEvent& we) {
-        const auto& ev = we.event;
-        exec::start_detached(
-            stdexec::schedule(sched)
-            | stdexec::then([&, ev] {
-                if (closed) return;
-                if (std::holds_alternative<WindowClose>(ev)) {
-                    closed = true;
-                    backend.quit();
-                    return;
-                }
-                if (auto* resize = std::get_if<WindowResize>(&ev)) {
-                    w = resize->width;
-                    h = resize->height;
-                }
-                if (update) { update(state, ev); }
-                publish();
-            })
-        );
-    });
-
-    // Finish only after the pump returned: it keeps dispatching already-queued OS events
-    // after quit(), and each one schedules onto this loop (see app.hpp).
-    loop.finish();
-    logic_thread.join();
 }
 
 template <typename State>
 void app(std::string_view title, State initial,
          std::function<void(Ui<State>&)> view, UpdateFn<State> update = {}) {
     auto backend = Backend::software(RenderConfig{});
-    auto& window = backend.create_window(WindowConfig{.title = title.data()});
+    auto& window = backend.create_window(WindowConfig{.title = std::string(title)});
     app<State>(backend, window, std::move(initial), std::move(view), std::move(update));
 }
 

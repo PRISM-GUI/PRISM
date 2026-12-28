@@ -663,10 +663,12 @@ struct Checkbox {
 // Shared checkbox box rendering for Widget<bool> and Widget<Checkbox>
 enum class CheckMark : std::uint8_t { none, some, all };   // some: a dash, for a box standing for several
 
+inline constexpr Height check_box_size{16.f};
+
 inline void draw_check_box(DrawList& dl, X x, Y y, CheckMark mark,
                            const WidgetVisualState& vs, const Theme& t) {
-    constexpr Width box_w{16.f};
-    constexpr Height box_h{16.f};
+    const Width box_w{check_box_size.raw()};
+    const Height box_h{check_box_size};
     constexpr float border = 1.5f;
 
     if (mark != CheckMark::none) {
@@ -765,7 +767,7 @@ struct Widget<Checkbox> {
     }
     static constexpr Role access_role = Role::CheckBox;
     static void describe(const Field<Checkbox>& f, AccessInfo& a);
-    static constexpr Height box_size{16.f};
+    static constexpr Height box_size = check_box_size;
 
     static void record(DrawList& dl, const Field<Checkbox>& field, WidgetNode& node);
     static void handle_input(Field<Checkbox>& field, const InputEvent& ev, WidgetNode& node);

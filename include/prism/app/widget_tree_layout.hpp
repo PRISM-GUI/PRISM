@@ -54,12 +54,10 @@ inline std::optional<ScrollView> get_scroll_view(WidgetNode& node) {
     if (auto* ss = node.find_state<ScrollState>())
         return ScrollView{ss->offset_y, ss->viewport_h, ss->content_h, ss->show_ticks, ss->event_policy};
     if (auto* vls = get_vlist_state(node)) {
-        Height ch{static_cast<float>(vls->item_count.raw()) * vls->item_height.raw()};
-        return ScrollView{vls->scroll_offset, vls->viewport_h, ch, vls->show_ticks, vls->event_policy};
+        return ScrollView{vls->scroll_offset, vls->viewport_h, content_height(*vls), vls->show_ticks, vls->event_policy};
     }
     if (auto* ts = get_table_state(node)) {
-        Height ch{static_cast<float>(view_count(*ts)) * ts->row_height.raw()};
-        return ScrollView{ts->scroll_y, ts->viewport_h, ch, ts->show_ticks, ts->event_policy};
+        return ScrollView{ts->scroll_y, ts->viewport_h, content_height(*ts), ts->show_ticks, ts->event_policy};
     }
     if (auto* tv = node.find_state<std::shared_ptr<text::View>>())
         return ScrollView{(*tv)->scroll, (*tv)->viewport_h, (*tv)->content_h, (*tv)->show_ticks,
@@ -262,41 +260,33 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         return;
     }
     node.relayout = false;
+    const auto laid_out = [&node](LayoutNode::Kind kind) {
+        LayoutNode l;
+        l.kind = kind;
+        l.id = node.id;
+        l.source = &node;
+        l.theme = node.theme;
+        return l;
+    };
     if (!node.is_container) {
         if (node.layout_kind == LK::Spacer) {
-            LayoutNode spacer;
-            spacer.kind = LayoutNode::Kind::Spacer;
+            LayoutNode spacer = laid_out(LayoutNode::Kind::Spacer);
             spacer.spacer_size = node.spacer_size;
-            spacer.id = node.id;
-            spacer.source = &node;
-            spacer.theme = node.theme;
             parent.children.push_back(std::move(spacer));
         } else if (node.layout_kind == LK::Canvas) {
-            LayoutNode canvas;
-            canvas.kind = LayoutNode::Kind::Canvas;
-            canvas.id = node.id;
-            canvas.source = &node;
-            canvas.theme = node.theme;
+            LayoutNode canvas = laid_out(LayoutNode::Kind::Canvas);
             canvas.overlay_draws = node.overlay_draws;
             canvas.canvas_min_width = node.canvas_min_width;
             canvas.canvas_min_height = node.canvas_text_height && node.theme ? node.canvas_text_height(*node.theme) : node.canvas_min_height;
             canvas.widget = &node;
             parent.children.push_back(std::move(canvas));
         } else if (node.layout_kind == LK::Handle) {
-            LayoutNode handle;
-            handle.kind = LayoutNode::Kind::Handle;
-            handle.id = node.id;
-            handle.source = &node;
-            handle.theme = node.theme;
+            LayoutNode handle = laid_out(LayoutNode::Kind::Handle);
             handle.overlay_draws = node.overlay_draws;
             handle.widget = &node;
             parent.children.push_back(std::move(handle));
         } else {
-            LayoutNode leaf;
-            leaf.kind = LayoutNode::Kind::Leaf;
-            leaf.id = node.id;
-            leaf.source = &node;
-            leaf.theme = node.theme;
+            LayoutNode leaf = laid_out(LayoutNode::Kind::Leaf);
             leaf.overlay_draws = node.overlay_draws;
             leaf.hint.expand = node.expand;
             leaf.hint.expand_axis = node.expand_axis;
@@ -309,11 +299,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
             parent.children.push_back(std::move(leaf));
         }
     } else if (node.layout_kind == LK::Scroll) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::Scroll;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::Scroll);
         if (auto* ss = node.find_state<ScrollState>()) {
             container.scroll_offset = ss->offset_y;
             container.scrollbar = ss->scrollbar;
@@ -321,30 +307,20 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::VirtualList) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::VirtualList;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::VirtualList);
         if (auto* vls = get_vlist_state(node)) {
             container.scroll_offset = vls->scroll_offset;
-            container.scroll_content_h = Height{
-                static_cast<float>(vls->item_count.raw()) * vls->item_height.raw()};
+            container.scroll_content_h = content_height(*vls);
             container.vlist_visible_start = vls->visible_start.raw();
             container.vlist_item_height = vls->item_height;
         }
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Table) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::Table;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::Table);
         if (auto* ts = get_table_state(node)) {
             container.scroll_offset = ts->scroll_y;
-            container.scroll_content_h = Height{
-                static_cast<float>(view_count(*ts)) * ts->row_height.raw()};
+            container.scroll_content_h = content_height(*ts);
             container.vlist_visible_start = ts->visible_start.raw();
             container.vlist_item_height = ts->row_height;
             container.table_column_count = ts->columns();
@@ -356,21 +332,13 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Layers) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::Layers;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::Layers);
         if (node.layer_places) container.layer_rects = node.layer_places();
         container.layers_at = node.layers_at;
         build_layers(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Board) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::Board;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::Board);
         if (node.board_places) container.board_points = node.board_places();
         container.board_under = node.board_under;
         container.canvas_min_width = node.canvas_min_width;
@@ -380,20 +348,12 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Tabs) {
-        LayoutNode container;
-        container.kind = LayoutNode::Kind::Tabs;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out(LayoutNode::Kind::Tabs);
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Row || node.layout_kind == LK::Column) {
-        LayoutNode container;
-        container.kind = (node.layout_kind == LK::Row)
-            ? LayoutNode::Kind::Row : LayoutNode::Kind::Column;
-        container.id = node.id;
-        container.source = &node;
-        container.theme = node.theme;
+        LayoutNode container = laid_out((node.layout_kind == LK::Row)
+            ? LayoutNode::Kind::Row : LayoutNode::Kind::Column);
         container.spacing = stack_spacing(node, node.theme);
         container.form = node.form;
         if (auto* ss = node.find_state<SplitState>(); ss && ss->engaged)

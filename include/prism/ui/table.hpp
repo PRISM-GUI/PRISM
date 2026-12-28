@@ -667,4 +667,8 @@ inline Height header_height(const TableState& ts) { return filter_band_height(ts
 // The rows on screen: the matching rows when filtered (ui::refresh_order), else every row.
 inline size_t view_count(const TableState& ts) { return ts.filtered ? ts.order.size() : ts.row_count(); }
 
+inline Height content_height(const TableState& ts) {
+    return Height{static_cast<float>(view_count(ts)) * ts.row_height.raw()};
+}
+
 } // namespace prism::ui

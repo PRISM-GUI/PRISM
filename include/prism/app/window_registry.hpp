@@ -30,10 +30,7 @@ public:
         Entry e;
         e.window = &window;
         e.tree = std::make_unique<WidgetTree>(model, Edges::page);
-        if (waker_) e.tree->bind_waker(waker_);
-        e.tree->set_text_measurer(measurer_);
-        e.tree->set_clipboard(clipboard_);
-        e.tree->set_url_opener(url_opener_);
+        configure(*e.tree);
         auto [w, h] = window.size();
         if (window.decoration_mode() == DecorationMode::Custom)
             h -= static_cast<int>(WindowChrome::title_bar_h.raw());
@@ -85,6 +82,13 @@ public:
     }
 
 private:
+    void configure(WidgetTree& tree) const {
+        if (waker_) tree.bind_waker(waker_);
+        tree.set_text_measurer(measurer_);
+        tree.set_clipboard(clipboard_);
+        tree.set_url_opener(url_opener_);
+    }
+
     std::unordered_map<WindowId, Entry> entries_;
     std::function<void()> waker_;
     const TextMeasurer* measurer_ = nullptr;

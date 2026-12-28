@@ -345,6 +345,10 @@ struct PRISM_SHARED_TYPE VirtualListState {
     std::function<void(WidgetNode&)> unbind_row;
 };
 
+inline Height content_height(const VirtualListState& vl) {
+    return Height{static_cast<float>(vl.item_count.raw()) * vl.item_height.raw()};
+}
+
 struct PRISM_SHARED_TYPE TabsState {
     PRISM_SHARED_TYPE_TAG
     std::shared_ptr<std::vector<std::string>> tab_names;

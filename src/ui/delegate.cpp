@@ -51,12 +51,11 @@ void Widget<bool>::record(DrawList& dl, const Field<bool>& field, WidgetNode& no
     auto& vs = node_vs(node);
     auto& t = node_theme(node);
     const Height widget_h{t.field_h};
-    constexpr Height box_size{16.f};
 
     if (t.corner_radius == 0.f) delegate_detail::fill_widget_bg(dl, node, widget_h);
     else dl.filled_rect(delegate_detail::make_rect(X{0}, Y{0}, delegate_detail::widget_w(node), widget_h), Color::rgba(0, 0, 0, 0));
 
-    Y box_y{(widget_h.raw() - box_size.raw()) / 2.f};
+    Y box_y{(widget_h.raw() - check_box_size.raw()) / 2.f};
     draw_check_box(dl, X{8}, box_y, field.get(), vs, t);
 
     if (vs.focus_visible)

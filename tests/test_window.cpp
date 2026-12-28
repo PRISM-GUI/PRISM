@@ -35,6 +35,13 @@ TEST_CASE("WindowConfig designated initializer override") {
     CHECK(cfg.decoration == prism::DecorationMode::Custom);
 }
 
+TEST_CASE("a window's title is the config's own copy, not the caller's") {
+    std::string source = "PRISM";
+    prism::WindowConfig cfg{.title = source.c_str()};
+    source.assign("Another title, long enough that its storage cannot stay where it was");
+    CHECK(cfg.title == "PRISM");
+}
+
 TEST_CASE("WindowEvent wraps InputEvent with WindowId") {
     prism::WindowEvent we{.window = 1, .event = prism::WindowClose{}};
     CHECK(we.window == 1);

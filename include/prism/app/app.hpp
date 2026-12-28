@@ -64,6 +64,36 @@ struct AppAccess {
     }
 };
 
+// SDL's window creation and event pump must run on the process's real main
+// thread on macOS (AppKit requirement -- Cocoa_CreateDevice() silently fails
+// off-main-thread), so backend.run() stays on whichever thread calls this,
+// and the stdexec run_loop that drives view rebuilding moves to a worker thread.
+inline void pump_with_logic_thread(Backend& backend, const std::function<void()>& publish,
+                                   const std::function<void(const InputEvent&)>& on_event) {
+    stdexec::run_loop loop;
+    auto sched = loop.get_scheduler();
+
+    std::thread logic_thread([&] {
+        backend.wait_ready();
+        publish();
+        loop.run();
+    });
+
+    backend.run([&](const WindowEvent& we) {
+        const auto& ev = we.event;
+        exec::start_detached(
+            stdexec::schedule(sched)
+            | stdexec::then([&, ev] { on_event(ev); })
+        );
+    });
+
+    // The pump is the loop's only producer and keeps dispatching already-queued OS
+    // events after quit(); finishing only once run() has returned means no task can
+    // be scheduled onto a loop that has already stopped draining.
+    loop.finish();
+    logic_thread.join();
+}
+
 class App {
 public:
     explicit App(WindowConfig config)
@@ -87,9 +117,6 @@ public:
     }
 
     void run(std::function<void(Frame&)> on_frame) {
-        stdexec::run_loop loop;
-        auto sched = loop.get_scheduler();
-
         Frame frame;
         uint64_t version = 0;
         auto [w, h] = window_->size();
@@ -101,41 +128,18 @@ public:
             backend_->wake();
         };
 
-        // SDL's window creation and event pump must run on the process's real main
-        // thread on macOS (AppKit requirement -- Cocoa_CreateDevice() silently fails
-        // off-main-thread), so backend_->run() stays on whichever thread calls run()
-        // here, and the stdexec run_loop that drives view rebuilding moves to a
-        // worker thread instead.
-        std::thread logic_thread([&] {
-            backend_->wait_ready();
+        pump_with_logic_thread(*backend_, publish, [&](const InputEvent& ev) {
+            if (quit_requested_.load(std::memory_order_acquire)) return;
+            if (std::holds_alternative<WindowClose>(ev)) {
+                quit();
+                return;
+            }
+            if (auto* resize = std::get_if<WindowResize>(&ev)) {
+                w = resize->width;
+                h = resize->height;
+            }
             publish();
-            loop.run();
         });
-
-        backend_->run([&](const WindowEvent& we) {
-            const auto& ev = we.event;
-            exec::start_detached(
-                stdexec::schedule(sched)
-                | stdexec::then([&, ev] {
-                    if (quit_requested_.load(std::memory_order_acquire)) return;
-                    if (std::holds_alternative<WindowClose>(ev)) {
-                        quit();
-                        return;
-                    }
-                    if (auto* resize = std::get_if<WindowResize>(&ev)) {
-                        w = resize->width;
-                        h = resize->height;
-                    }
-                    publish();
-                })
-            );
-        });
-
-        // The pump is the loop's only producer and keeps dispatching already-queued OS
-        // events after quit(); finishing only once run() has returned means no task can
-        // be scheduled onto a loop that has already stopped draining.
-        loop.finish();
-        logic_thread.join();
     }
 
 private:

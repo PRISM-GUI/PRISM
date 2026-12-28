@@ -607,6 +607,15 @@ public:
         }
     };
 
+private:
+    template <typename Obs>
+    LeafHandle place_leaf(Node leaf, Obs& observable) {
+        placed_.insert(&observable);
+        apply_field_name(leaf, observable);
+        current_parent().children.push_back(std::move(leaf));
+        return {current_parent().children.back(), placed_};
+    }
+
 public:
     ViewBuilder(WidgetTree& tree, Node& target)
         : tree_(tree), target_(target) {}
@@ -624,11 +633,7 @@ public:
 
     template <typename T>
     LeafHandle widget(Field<T>& field) {
-        placed_.insert(&field);
-        auto leaf = node_leaf(field, tree_.next_id_);
-        apply_field_name(leaf, field);
-        current_parent().children.push_back(std::move(leaf));
-        return {current_parent().children.back(), placed_};
+        return place_leaf(node_leaf(field, tree_.next_id_), field);
     }
 
     // Everything `fn` places, nested containers included, is greyed out and deaf to input while
@@ -799,40 +804,26 @@ public:
     // for prism::inspector's [[=prism::inspector::readonly]] annotation.
     template <typename T>
     LeafHandle widget_readonly(Field<T>& field) {
-        placed_.insert(&field);
-        auto leaf = node_readonly_leaf<T>(field, tree_.next_id_);
-        apply_field_name(leaf, field);
-        current_parent().children.push_back(std::move(leaf));
-        return {current_parent().children.back(), placed_};
+        return place_leaf(node_readonly_leaf<T>(field, tree_.next_id_), field);
     }
 
     template <typename T>
     LeafHandle widget(Derived<T>& derived) {
-        placed_.insert(&derived);
-        auto leaf = node_readonly_leaf<T>(derived, tree_.next_id_);
-        apply_field_name(leaf, derived);
-        current_parent().children.push_back(std::move(leaf));
-        return {current_parent().children.back(), placed_};
+        return place_leaf(node_readonly_leaf<T>(derived, tree_.next_id_), derived);
     }
 
     template <typename T>
     LeafHandle widget(Shared<T>& shared) {
-        placed_.insert(&shared);
         auto node = node_readonly_leaf<T>(shared, tree_.next_id_);
-        apply_field_name(node, shared);
         node.drain_fn = [&shared] { shared.drain_notifications(); };
         node.bind_waker_fn = [&shared](std::function<void()> w) { shared.set_waker(std::move(w)); };
-        current_parent().children.push_back(std::move(node));
-        return {current_parent().children.back(), placed_};
+        return place_leaf(std::move(node), shared);
     }
 
     // Generic read-only widget for custom observables (e.g. Python Derived).
     template <typename T, typename Obs>
     void widget_generic(Obs& obs) {
-        placed_.insert(static_cast<const void*>(&obs));
-        auto leaf = node_readonly_leaf<T>(obs, tree_.next_id_);
-        apply_field_name(leaf, obs);
-        current_parent().children.push_back(std::move(leaf));
+        place_leaf(node_readonly_leaf<T>(obs, tree_.next_id_), obs);
     }
 
     [[nodiscard]] const std::set<const void*>& placed() const { return placed_; }
