@@ -17,4 +17,9 @@ namespace prism::core {
 
 [[nodiscard]] bool has_non_ascii(std::string_view text);
 
+// The other case of one ASCII letter, and any other byte as it is. Written by hand: std::tolower and
+// friends go through the locale, which a search or a rank over thousands of labels cannot afford.
+constexpr char fold_ascii(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }
+constexpr char upper_ascii(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - ('a' - 'A')) : c; }
+
 } // namespace prism::core

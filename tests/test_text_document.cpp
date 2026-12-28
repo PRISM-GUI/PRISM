@@ -509,6 +509,19 @@ TEST_CASE("test_phantom_after_last_block") {
     CHECK(doc.phantom_lines()[0].block == doc.size());
 }
 
+TEST_CASE("an edit below every margin text leaves the marks alone") {
+    Document doc{lines(6)};
+    doc.set_margin_texts({{3, 1, "me", ""}});
+    int redraws = 0;
+    auto c = doc.on_marks_change().connect([&] { ++redraws; });
+    doc.insert({5, 0}, "new\n");   // two lines where one was, below the text: it stays where it is
+    CHECK(doc.margin_texts()[0].first == 3);
+    CHECK(redraws == 0);
+    doc.insert({0, 0}, "top\n");   // one above it: it moves down
+    CHECK(doc.margin_texts()[0].first == 4);
+    CHECK(redraws == 1);
+}
+
 TEST_CASE("folds that meet become one, and those outside the text go") {
     Document d{"0\n1\n2\n3\n4\n5\n6\n7\n8\n9"};
     d.set_folds({{5, 2, "b"}, {1, 2, "a"}, {3, 1}, {8, 50}, {40, 2}, {7, 0}});

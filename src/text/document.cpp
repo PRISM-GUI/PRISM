@@ -218,6 +218,13 @@ std::vector<MarginText> shifted_margin_texts(std::vector<MarginText> texts, std:
     return out;
 }
 
+// `member` becomes `shifted`; whether that moved it.
+template <class T> bool shifted_in_place(T& member, T shifted) {
+    const bool moved = shifted != member;
+    member = std::move(shifted);
+    return moved;
+}
+
 std::vector<Section> closed_as(std::vector<Section> sections, const std::vector<Section>& before) {
     for (Section& s : sections) {
         const auto same = std::ranges::lower_bound(before, s.head, {}, &Section::head);
@@ -325,6 +332,11 @@ Position moved_by(const Replaced& e, Position p, bool after) {
     return {p.block - e.old_end.block + e.new_end.block, p.byte};
 }
 
+Position moved_by(const Change& c, Position p) {
+    if (c.inserted == 0 && p.block >= c.first && p.block < c.first + c.removed) return {c.first, 0};
+    return p.block >= c.first + c.removed ? Position{p.block + c.inserted - c.removed, p.byte} : p;
+}
+
 // Blocks [first, first + after) are there where `before` was.
 void Document::follow_text(std::size_t first, const std::vector<Block>& before, std::size_t after) {
     const auto said = std::exchange(replacing_, std::nullopt);
@@ -359,17 +371,10 @@ void Document::follow_edit_marks(std::size_t first, std::size_t removed, std::si
     auto gutter = shifted_gutter_marks(gutter_marks_, first, removed, inserted, survivor);
     const auto paused = paused_line_ ? shifted_block(*paused_line_, first, removed, inserted, survivor) : std::nullopt;
     const bool gutter_moved = gutter != gutter_marks_;
-    auto phantoms = shifted_phantom_lines(phantom_lines_, first, removed, inserted, survivor);
-    const bool phantoms_moved = phantoms != phantom_lines_;
-    phantom_lines_ = std::move(phantoms);
-    auto lit = shifted_blocks(lit_lines_, first, removed, inserted, survivor);
-    const bool lit_moved = lit != lit_lines_;
-    lit_lines_ = std::move(lit);
-    auto coverage = shifted_coverage(line_coverage_, first, removed, inserted);
-    const bool coverage_moved = coverage != line_coverage_;
-    line_coverage_ = std::move(coverage);
-    const bool margin_moved = !margin_texts_.empty() && removed != inserted;
-    margin_texts_ = shifted_margin_texts(std::move(margin_texts_), first, removed, inserted, survivor);
+    const bool phantoms_moved = shifted_in_place(phantom_lines_, shifted_phantom_lines(phantom_lines_, first, removed, inserted, survivor));
+    const bool lit_moved = shifted_in_place(lit_lines_, shifted_blocks(lit_lines_, first, removed, inserted, survivor));
+    const bool coverage_moved = shifted_in_place(line_coverage_, shifted_coverage(line_coverage_, first, removed, inserted));
+    const bool margin_moved = shifted_in_place(margin_texts_, shifted_margin_texts(margin_texts_, first, removed, inserted, survivor));
     if (!gutter_moved && paused == paused_line_) {
         if (phantoms_moved || coverage_moved || lit_moved || margin_moved) marks_changed_.emit();
         return;

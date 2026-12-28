@@ -21,10 +21,7 @@ Lines lines_of(const Selection& s) {
     return {begin.block, end.block - (end.byte == 0 && end.block > begin.block ? 1 : 0)};
 }
 
-std::size_t margin_of(std::string_view line) {
-    const std::size_t code = line.find_first_not_of(" \t");
-    return code == std::string_view::npos ? line.size() : code;
-}
+std::size_t margin_of(std::string_view line) { return leading_space(line).size(); }
 
 bool blank(std::string_view line) { return margin_of(line) == line.size(); }
 
@@ -221,6 +218,11 @@ void put_back(Selections& all, const std::vector<std::size_t>& members, const Se
 }
 
 } // namespace
+
+std::string_view leading_space(std::string_view line) {
+    const std::size_t code = line.find_first_not_of(" \t");
+    return line.substr(0, code == std::string_view::npos ? line.size() : code);
+}
 
 std::string indent_at(const Document& doc, Position at) {
     if (doc.indent().tabs) return "\t";

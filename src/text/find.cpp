@@ -21,8 +21,6 @@ std::size_t fuzzy_errors(std::size_t query_chars) {
 
 namespace {
 
-char fold(char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c; }   // without tolower's locale lookup
-
 // A line as searched: letters beyond ASCII are folded when the needle has some, which moves no byte.
 class SearchedLine {
 public:
@@ -63,7 +61,7 @@ struct Decoded {
 // a private range no real character uses.
 Decoded decode(std::string_view s, std::size_t i) {
     const auto c = static_cast<unsigned char>(s[i]);
-    if (c < 0x80) return {static_cast<std::uint32_t>(fold(static_cast<char>(c))), 1};
+    if (c < 0x80) return {static_cast<std::uint32_t>(core::fold_ascii(static_cast<char>(c))), 1};
     const std::size_t len = (c & 0xE0) == 0xC0 ? 2 : (c & 0xF0) == 0xE0 ? 3 : (c & 0xF8) == 0xF0 ? 4 : 0;
     if (len == 0 || i + len > s.size()) return {0x110000u | c, 1};
     std::uint32_t cp = c & (0xFFu >> (len + 1));
@@ -187,9 +185,9 @@ public:
             std::size_t to = from;
             for (std::size_t c = 0; c < take; ++c) to += decode(needle, to).size;
             pieces_.emplace_back(needle.substr(from, to - from));
-            for (auto& b : pieces_.back()) b = fold(b);
+            for (auto& b : pieces_.back()) b = core::fold_ascii(b);
             starts_[static_cast<unsigned char>(pieces_.back().front())] = true;
-            starts_[static_cast<unsigned char>(upper(pieces_.back().front()))] = true;
+            starts_[static_cast<unsigned char>(core::upper_ascii(pieces_.back().front()))] = true;
             from = to;
         }
     }
@@ -200,11 +198,10 @@ public:
     }
 
 private:
-    static char upper(char c) { return c >= 'a' && c <= 'z' ? static_cast<char>(c - ('a' - 'A')) : c; }
     bool any_at(std::string_view text, std::size_t i) const {
         return std::ranges::any_of(pieces_, [&](const std::string& p) {
             return i + p.size() <= text.size() &&
-                   std::ranges::equal(p, text.substr(i, p.size()), {}, {}, [](char c) { return fold(c); });
+                   std::ranges::equal(p, text.substr(i, p.size()), {}, {}, [](char c) { return core::fold_ascii(c); });
         });
     }
     std::vector<std::string> pieces_;
@@ -293,8 +290,8 @@ std::vector<Range> find_all(const Document& doc, std::string_view needle, FindOp
     if (options.case_sensitive) {
         each_block(std::boyer_moore_horspool_searcher(needle.begin(), needle.end()));
     } else {
-        const auto hash = [](char c) { return std::hash<char>{}(fold(c)); };
-        const auto same = [](char a, char b) { return fold(a) == fold(b); };
+        const auto hash = [](char c) { return std::hash<char>{}(core::fold_ascii(c)); };
+        const auto same = [](char a, char b) { return core::fold_ascii(a) == core::fold_ascii(b); };
         each_block(std::boyer_moore_horspool_searcher(needle.begin(), needle.end(), hash, same));
     }
     return out;

@@ -32,19 +32,6 @@ namespace {
 bool is_blank(std::string_view s) {
     return std::ranges::all_of(s, [](char c) { return c == ' ' || c == '\t' || c == '\n'; });
 }
-std::string_view leading_space(std::string_view s) {
-    return s.substr(0, s.find_first_not_of(" \t") == std::string_view::npos ? s.size() : s.find_first_not_of(" \t"));
-}
-// Where the run of word characters (or of the others) starting at byte i ends, going on.
-std::size_t skip_forward(std::string_view t, std::size_t i, bool word) {
-    while (i < t.size() && is_word_at(t, i) == word) i = core::utf8::next(t, i);
-    return i;
-}
-// The same going back from byte i.
-std::size_t skip_back(std::string_view t, std::size_t i, bool word) {
-    while (i > 0 && is_word_before(t, i) == word) i = core::utf8::prev(t, i);
-    return i;
-}
 // How long the pointer stays still before the hover source is asked.
 constexpr auto hover_delay = std::chrono::milliseconds(500);
 constexpr float hover_wheel_step = 60.f;   // pixels a wheel notch scrolls its card
@@ -130,13 +117,7 @@ Editor::~Editor() {
 Position Editor::clamp_after(Position p, const Change& c) const {
     if (const auto& e = doc_.edit_told(); e && (p <= e->begin || p >= e->old_end))
         return clamp(moved_by(*e, p, e->new_end.byte == 0 && e->new_end.block > e->begin.block));
-    const bool dropped = c.inserted == 0 && p.block >= c.first && p.block < c.first + c.removed;
-    if (dropped) return clamp({c.first, 0});
-    if (p.block >= c.first + c.removed) {
-        if (c.inserted >= c.removed) p.block += c.inserted - c.removed;
-        else p.block -= c.removed - c.inserted;
-    }
-    return clamp(p);
+    return clamp(moved_by(c, p));
 }
 
 Position Editor::clamp(Position p) const {
@@ -161,19 +142,19 @@ Position Editor::prev_char(Position p) const {
 Position Editor::next_word(Position p) const {
     const auto& t = doc_[p.block].text;
     if (p.byte >= t.size()) return next_char(p);
-    return {p.block, skip_forward(t, skip_forward(t, p.byte, false), true)};
+    return {p.block, ui::text_edit::next_word(t, p.byte)};
 }
 
 // The start of the previous word: spaces skipped back, then the word.
 Position Editor::prev_word(Position p) const {
     if (p.byte == 0) return prev_char(p);
     const auto& t = doc_[p.block].text;
-    return {p.block, skip_back(t, skip_back(t, p.byte, false), true)};
+    return {p.block, ui::text_edit::prev_word(t, p.byte)};
 }
 
 Range Editor::word_at(Position p) const {
     const auto& t = doc_[p.block].text;
-    return {{p.block, skip_back(t, p.byte, true)}, {p.block, skip_forward(t, p.byte, true)}};
+    return {{p.block, ui::text_edit::word_detail::back(t, p.byte, true)}, {p.block, ui::text_edit::word_detail::forward(t, p.byte, true)}};
 }
 
 View::Marks Editor::marks() {
@@ -757,18 +738,18 @@ bool Editor::handle(const input::InputEvent& ev, const ui::Clipboard* clipboard,
         if (b->pressed) there.position = view.on_its_line(b->position);
         return mouse_button(there);
     }
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && hover_scrolls())
-        return hover_card_->turn(w->dy);
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && completing_ && about_ && about_rect_.contains(w->position))
-        return about_->turn(w->dy);
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dy.raw() != 0.f && list_scrolls()) {
-        const float rows = static_cast<float>(list_first_) - w->dy.raw() * list_wheel_rows;
-        list_first_ = static_cast<std::size_t>(std::clamp(rows, 0.f, static_cast<float>(completing_->items.size() - most_rows)));
-        return true;
-    }
-    if (auto* w = std::get_if<input::MouseScroll>(&ev); w && w->dx.raw() != 0.f && !doc_.wrap().value_or(options_.view.wrap)) {
-        view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
-        return true;
+    if (auto* w = std::get_if<input::MouseScroll>(&ev)) {
+        if (w->dy.raw() != 0.f && hover_scrolls()) return hover_card_->turn(w->dy);
+        if (w->dy.raw() != 0.f && completing_ && about_ && about_rect_.contains(w->position)) return about_->turn(w->dy);
+        if (w->dy.raw() != 0.f && list_scrolls()) {
+            const float rows = static_cast<float>(list_first_) - w->dy.raw() * list_wheel_rows;
+            list_first_ = static_cast<std::size_t>(std::clamp(rows, 0.f, static_cast<float>(completing_->items.size() - most_rows)));
+            return true;
+        }
+        if (w->dx.raw() != 0.f && !doc_.wrap().value_or(options_.view.wrap)) {
+            view.scroll_sideways(w->dx.raw() * sideways_step);   // up and down: the tree scrolls the view
+            return true;
+        }
     }
     if (auto* m = std::get_if<input::MouseMove>(&ev)) {
         input::MouseMove there = *m;
@@ -1035,7 +1016,7 @@ void Editor::hover_rest(core::Point pointer) {
 }
 
 Position Editor::word_start() const {
-    return {caret_.block, skip_back(doc_[caret_.block].text, caret_.byte, true)};
+    return {caret_.block, ui::text_edit::word_detail::back(doc_[caret_.block].text, caret_.byte, true)};
 }
 
 bool Editor::after_an_opening() const {

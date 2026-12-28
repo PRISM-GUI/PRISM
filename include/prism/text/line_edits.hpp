@@ -3,6 +3,7 @@
 #include <prism/text/document.hpp>
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace prism::text {
@@ -25,5 +26,8 @@ std::vector<Selection> edit_lines_each(Document& doc, std::vector<Selection> sel
 
 // The indentation typed at a column: a tab, or the spaces up to the next stop.
 [[nodiscard]] std::string indent_at(const Document& doc, Position at);
+
+// The spaces and tabs a line starts with: what a new line under, or a snippet on, that one starts with.
+[[nodiscard]] std::string_view leading_space(std::string_view line);
 
 } // namespace prism::text

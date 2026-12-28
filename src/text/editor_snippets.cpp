@@ -32,7 +32,7 @@ std::string with_margin(std::string_view text, std::string_view margin) {
 // The snippet as written on the line of `at`: its tabs in the document's indent, its lines under that one's first word.
 ParsedSnippet snippet_at(const Document& doc, std::string_view source, Position at) {
     const std::string_view line = std::string_view(doc[at.block].text).substr(0, at.byte);
-    const std::string margin(line.substr(0, std::min(line.find_first_not_of(" \t"), line.size())));
+    const std::string margin(leading_space(line));
     const std::string indent = doc.indent().tabs ? "\t" : std::string(static_cast<std::size_t>(doc.indent().width), ' ');
     std::string text = replaced(std::string(source), "\r\n", "\n");
     if (!doc.indent().tabs) text = replaced(std::move(text), "\t", indent);

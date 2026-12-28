@@ -391,6 +391,10 @@ struct Replaced {
 // `after`: behind the new text.
 [[nodiscard]] Position moved_by(const Replaced& edit, Position p, bool after);
 
+// Where a position went when blocks [first, first + removed) became [first, first + inserted): one in
+// the blocks the edit dropped is at their start.
+[[nodiscard]] Position moved_by(const Change& change, Position p);
+
 // Undo and redo, kept elsewhere: a document bound to a crdt::Doc has its history in the shared
 // document, so Ctrl+Z undoes this peer's own edits and a peer's edit drops nothing
 // (doc/design/sync.md step 6). A member left empty falls back to the document's own stack.

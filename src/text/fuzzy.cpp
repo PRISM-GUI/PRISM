@@ -9,10 +9,8 @@
 namespace prism::text {
 
 namespace {
-// ASCII by hand: std::tolower and friends go through the locale, which dominates a rank over thousands of labels.
 bool is_upper(char c) { return c >= 'A' && c <= 'Z'; }
 bool is_lower(char c) { return c >= 'a' && c <= 'z'; }
-char fold(char c) { return is_upper(c) ? static_cast<char>(c + ('a' - 'A')) : c; }
 
 // A letter right after the last one outweighs one at a word start: "st" is std before size_t.
 constexpr int matched = 1, at_start = 8, at_word_start = 6, consecutive = 8, same_case = 1;
@@ -41,7 +39,7 @@ std::string_view letter_at(std::string_view typed, std::size_t i) {
 // is found by all its bytes, so one that shares its lead byte with another is not mistaken for it.
 std::size_t find_letter(std::string_view letter, std::string_view label, std::size_t j) {
     if (letter.size() > 1) return label.find(letter, j);
-    while (j < label.size() && fold(label[j]) != fold(letter[0])) ++j;
+    while (j < label.size() && core::fold_ascii(label[j]) != core::fold_ascii(letter[0])) ++j;
     return j < label.size() ? j : std::string_view::npos;
 }
 
@@ -90,7 +88,7 @@ void fill_row(Table& t, std::string_view typed, std::string_view label, std::siz
             far_best = t.score(i - 1, j - 2);
             far_at = static_cast<int>(j - 2);
         }
-        if (fold(label[j]) != fold(typed[i])) continue;
+        if (core::fold_ascii(label[j]) != core::fold_ascii(typed[i])) continue;
         const int base = letter_score(typed, i, label, j);
         if (i == 0) { t.score(i, j) = base; continue; }
         const int diagonal = j > 0 && t.score(i - 1, j - 1) != none ? t.score(i - 1, j - 1) + consecutive : none;
@@ -134,7 +132,7 @@ int best_score(std::string_view typed, std::string_view label) {
 bool is_subsequence(std::string_view typed, std::string_view label) {
     std::size_t j = 0;
     for (const char c : typed) {
-        while (j < label.size() && fold(label[j]) != fold(c)) ++j;
+        while (j < label.size() && core::fold_ascii(label[j]) != core::fold_ascii(c)) ++j;
         if (j++ == label.size()) return false;
     }
     return true;
