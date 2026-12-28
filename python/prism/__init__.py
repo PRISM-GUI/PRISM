@@ -2433,7 +2433,7 @@ def headless(model, *, timeout: float = 10.0):
         raise
     finally:
         app.quit()
-        thread.join(timeout=5.0)
+        thread.join(timeout=max(timeout, 5.0))   # a busy computer ends it late, and the next headless() needs it ended
         if error and not block_raised:
             raise error[0]
 
