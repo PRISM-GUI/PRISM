@@ -1,6 +1,6 @@
 # Python SDK — Design Spec
 
-**Status:** Implemented — `python/` (nanobind extension + `prism` package), tested in CI incl. free-threaded 3.14t. §0 below records the pre-implementation ground truth this design was written against.  
+**Status:** Implemented — `python/` (nanobind extension + `prism` package), tested in CI incl. free-threaded 3.14t. §0 below records the pre-implementation ground truth this design was written against; the phases of §6 are the plan as it was written. What shipped is in [Python](../integrations/python.md).
 **Date:** 2026-08-31.  
 **Decisions here are fully multi-threaded from Python** — any Python thread may mutate the model. The single-thread rule (option a) is rejected.
 
@@ -40,7 +40,7 @@ Perf: lock+copy for 1–3 receivers ≈ tens of ns; `stall_latency` dominated by
 - **Dispatch check:** binding checks thread-id before choosing path. If already on logic thread (callbacks, `post` tail), call `field.set(v)` directly — synchronous nested emit per §3. Otherwise enqueue + wake. One sentence, enforced in P2 binding layer.
 - Posted task on logic thread: pop all closures FIFO, run each `field.set` (→ emit → `connect_dirty` → `set_dirty` on logic thread), then tail `drain_shared()` → `for_each_dirty(publish)` → `schedule_tick()`. Factor tail from `model_app.hpp:128-130` (tick path, all-windows drain) and `244-250` (input path, single-window — don't copy `244-250` verbatim or secondary windows starve; M3 fix) into shared callable.
 - Ordering: per-producer FIFO via mpsc; publish after whole batch, no interleaving mid-batch. `with prism.transaction():` enqueues single closure doing all sets under one `TransactionGuard` on logic thread (`transaction.hpp:20-23` stays thread_local).
-- **Read-your-writes & read staleness:** `set()` returns before value lands (next loop turn). Binding keeps per-field Python last-set cache for immediate `m.count.value` after assignment. **UI-mutated fields go stale**: after a slider drag (logic-thread write), worker-thread `.value` get still sees cached last Python set until next cache update. Document: "Python sees latest-set you made; UI-driven changes converge next publish; for latest-wins cross-thread reads use `Shared<T>`." `Field::get()` from worker thread races writer — binding `.value` getter checks thread-id: on logic thread reads `field.get()` directly; off logic thread returns cache (or optionally posts a blocking fetch — not in v1).
+- **Read-your-writes:** `set()` returns before the value lands (next loop turn), so the binding keeps a per-field last-set cache for an immediate `m.count.value` after assignment. A read from another thread is not that cache: the getter dispatches a synchronous read to the logic thread and waits for it (`python/src/bound_handles.hpp`, `python/src/runtime.hpp`), so what the user just did in the UI is what it returns. `Shared<T>` stays the way for C++ code to read a value off the logic thread.
 - **Shutdown protocol (deep B1 fix):** `run_loop` is a stack local (`model_app.hpp:61`) and the mutation queue is a heap `shared_ptr<mpsc_queue>` held locally (so `weak_ptr` is possible); posting after `loop.finish()` (`model_app.hpp:200`) / destroy is UAF (`__run_loop.hpp:43-52,144-148` assert). Binding ingress holds `weak_ptr` to that queue plus a closed flag; `post()` after close is rejected (no-op or `RuntimeError`); `prism.run()` quiesces queue before destroying `run_loop`. Also guard interpreter-exit-before-app: trampoline checks `Py_IsInitialized()` before `gil_scoped_acquire`.
 - **Pre-`run()` sets:** handles exist from construction, queue only after `model_app` starts. `m.count.value = x` before `prism.run()` does direct `set()` (single-threaded startup, documented).
 - New capability: idle app + off-thread set ⇒ publish with zero input (today impossible; see `model_system_monitor` workaround).
@@ -50,7 +50,7 @@ Perf: lock+copy for 1–3 receivers ≈ tens of ns; `stall_latency` dominated by
 - **Firing thread:** all PRISM callbacks (Field emit, Shared/Channel drain via `drain_callbacks_` `app/widget_tree.hpp:66-69,456-463` collected at `700,713`) fire on logic thread. Document: "callback runs on logic thread; you may `set()` synchronously inside it; don't block it."
 - **GIL:** every trampoline `gil_scoped_acquire`. Never use GIL as C++ state lock.
 - **Exceptions:** catch `nb::python_error` at boundary, print traceback to stderr (P3: mirror into debug Channel). Never unwind through `emit`/`run_loop` (terminates).
-- **Connection teardown:** `Connection` detach captures raw `this` (`connection.hpp:49-51`) — lock fixes races, not lifetime. Python `Connection` wrapper must keep `PyModel` owner alive (`nb::keep_alive` / `shared_ptr`), same as `FieldHandle` (§5). `__del__` is GIL-free pure C++ detach; GC from any thread is safe once hub is locked.
+- **Connection teardown:** a `Connection` detaches through a `std::weak_ptr` to its hub and the receiver's id (`core/connection.hpp`), so one that outlives its hub disconnects from nothing and calls nobody. Python's handle or `Model` owns the connection's lifetime (`python/src/runtime.hpp`), same as `FieldHandle` (§5). `__del__` is GIL-free pure C++ detach.
 - **Convenience `observe()`:** `ObservableValue::observe` / `Shared::observe` / `Channel::observe` mutate plain `observers_` vector (`field.hpp:27`, `shared.hpp:35`, `channel.hpp:29`) not covered by hub lock. Binding must call `on_change().connect()` / `on_receive().connect()` (hub-locked after P0) and own `Connection` Python-side; never expose convenience path directly.
 - **Reentrant set:** logic-thread emit → nested snapshot-emit; recursion follows C++ including 64-wave guard (`transaction.hpp:64-70`).
 - **Descriptor `__set__` branching:** on logic thread → direct `set()` + cache update; off-thread → enqueue + cache update. One place, both paths update cache.
@@ -96,14 +96,15 @@ conn = m.count.observe(lambda v: ...)  # fires on logic thread; keep conn alive
 
 **P2 — Python MVP.** nanobind wrap, `PyModel` + per-type stable slots + descriptors/handles for scalar/string + `Slider/Checkbox/Button`, auto-stack view, `prism.run` GIL release, §2/§3 trampolines. Tests: pytest multi-thread storm on headless app, read-your-writes cache, stale-read doc check, observer values, `Connection` GC from workers, clean shutdown with live app + post-after-close rejection. CI both GIL (3.13/3.14) and free-threaded (3.14t) — verify nanobind free-threaded support per docs (local is 3.15.0rc1).
 
-**P3 — completeness.** `Shared`/`Channel` wrappers (+ wake), custom Python `view()`, `prism.transaction()` (`with` block buffers per-Python-thread batch → single closure; parallel to C++ `thread_local`), `Derived` with Python compute, `List<T>`/table sources, quit/lifecycle, `doc/design/python-sdk.md` polish, exception sink beyond stderr.
+**P3 — completeness.** `Shared`/`Channel` wrappers (+ wake), custom Python `view()`, `prism.transaction()` (`with` block buffers per-Python-thread batch → single closure; parallel to C++ `thread_local`), `Derived` with Python compute, `List<T>`/table sources, quit/lifecycle, exception sink (`prism.on_error`, which replaces the default print to stderr).
 
-Deferred: GPU backend interplay, full widget catalog, asyncio, free-threaded perf tuning beyond correctness.
+Deferred: GPU backend interplay, free-threaded perf tuning beyond correctness. The widget catalog is
+in, and `python/examples/12_asyncio_bridge.py` pumps an asyncio loop from one `prism.worker()`.
 
 ## Open questions
 
 - nanobind free-threaded maturity on 3.15t — pin CI to minor nanobind cleanly supports.
-- Python exception sink beyond stderr (debug Channel) — P3 nicety.
+- Python exception sink beyond stderr — done: `prism.on_error`.
 - Pre-`run()` direct-set vs queued — documented as direct for startup single-thread.
 
 ## Conventions

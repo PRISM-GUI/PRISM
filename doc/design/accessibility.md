@@ -5,9 +5,11 @@
 
 ## What exists
 
-- Every widget describes itself: `Widget<T>::access_role` and `Widget<T>::describe(field, AccessInfo&)`
-  fill an `AccessInfo` (`include/prism/ui/access.hpp`): role, name, value, numeric value and range,
-  checked/selected/expanded. The name falls back to the field's member name.
+- A widget describes itself: `Widget<T>::access_role` says what it is, and a
+  `Widget<T>::describe(field, AccessInfo&)` fills an `AccessInfo` (`include/prism/ui/access.hpp`):
+  role, name, value, numeric value and range, checked/selected/expanded. `describe` is optional:
+  `Widget<Password<T>>` declares a role and no `describe`, so its value is never named. An empty
+  name falls back to `WidgetNode::name`, which a reflected member's name fills.
 - `ui::Role` values are AccessKit's `Role` discriminants (accesskit 0.25), so a bridge converts with a
   `static_cast`. Compute new ones from the crate source (count the variants of `pub enum Role` in
   `accesskit-0.25.0/src/lib.rs` from static.crates.io), never by hand, and check that the method
@@ -18,8 +20,9 @@
 - What a widget shows without a widget of its own are its *parts* (`WidgetNode::access_parts`), nodes with the
   id 0: a table's titles, rows and cells, the links and pictures of a page, the lines that open and close a
   section, and the "…" of hidden lines. Only those on screen are there; `row_index` and `row_count` place a row
-  among all.
-- Tests: `tests/test_access.cpp`, plus `describe` checks next to each widget's tests.
+  among all, `level` a tree item's depth, and `step` what an increment moves a number by.
+- Tests: `tests/test_access.cpp` for the tree; `describe` is checked in the tests of the widgets
+  that define one.
 
 ## What a bridge needs
 
@@ -35,10 +38,12 @@
 6. **Text details** for text widgets (character positions, selection), from `ui/text_metrics.hpp` and
    the edit states.
 
-Testing needs a real screen reader on each platform: none of it can be checked headless, unlike
-the rest of the UI. That, and the Rust dependency, is why it is deferred.
+The metadata needs no platform: `build_access_tree` is pure, and `tests/test_access.cpp` checks it
+headless. What needs a real screen reader is the bridge itself, AT-SPI, UI Automation or
+NSAccessibility on the other end, on each platform. That, and the Rust dependency, is why it is
+deferred.
 
 ## Keeping it ready
 
-- New widgets keep declaring `access_role` and `describe` (all built-in widgets do).
+- New widgets declare `access_role`, and `describe` where their value is worth reading.
 - Don't let `AccessInfo` grow platform-specific fields; it mirrors AccessKit's node properties.

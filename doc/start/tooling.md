@@ -12,6 +12,10 @@
 
 It lives in [`tools/prism-cli/`](../../tools/prism-cli/). It is Python 3.11 or newer.
 
+`prism-trace` is the other host tool ([`tools/prism-trace/`](https://github.com/PRISM-GUI/PRISM/tree/main/tools/prism-trace)): it reads a
+profiling dump, from a file or from a board's serial port, and writes Chrome trace-event JSON for
+`ui.perfetto.dev`. [Embedded boards](../project/embedded.md) shows the console it reads.
+
 ## Install it
 
 There is no PyPI release yet. Install it straight from GitHub:

@@ -147,7 +147,7 @@ meson test -C builddir
 
 ## Module layout (`include/prism/`)
 
-Seventeen namespaced modules: `core` (`Field`/`State`/`Derived`/`Shared`/`Channel`/`List`/
+Nineteen namespaced modules: `core` (`Field`/`State`/`Derived`/`Shared`/`Channel`/`List`/
 `Connection`/reflection), `render` (`DrawList`; `Image` in rgba8888 or rgb565, `image_ops`
 resizing and converting, the registered image decoders), `input` (`InputEvent`/hit testing), `ui`
 (`Widget<T>` delegates, layout, `Node`), `delegates` (built-in widget implementations), `app`
@@ -158,12 +158,15 @@ over the registered device backends, `RenderGate` for a device that outlives one
 `prism-software-backend`), `net` (HTTP, opt-in:
 `prism-net` over cpp-httplib, `-Dhttp`), `io` (byte streams: the `ByteStream` concept, TCP and
 serial in `prism-io` over Asio, `-Dio`), `text` (documents: `Document` over a `core::SumTree`,
-`View`/`Editor` behind `vb.text_view`/`text_editor`/`code_editor`, syntax highlighting, Markdown in
-`prism-markdown` over cmark-gfm, `-Dmarkdown`; doc/design/text-stack.md), `terminal` (namespace `term`: `Terminal`, a block, over `Emulator`; `prism-terminal`, static, over
+`View`/`Editor` behind `vb.text_view`/`text_editor`/`code_editor`, syntax highlighting in `prism-syntax` over
+KDE's definitions (`-Dsyntax`), Markdown in
+`prism-markdown` over cmark-gfm, `-Dmarkdown`; doc/design/text-stack.md), `crdt` (shared documents: `Doc`,
+`crdt::Field`, `Hub`, `Client`, over ycpp, `-Dcrdt`; doc/design/sync.md), `terminal` (namespace `term`: `Terminal`, a block, over `Emulator`; `prism-terminal`, static, over
 Ghostty's libghostty-vt, which Zig 0.17 builds, or its own DLL on Windows: `-Dterminal`, off without Zig; `io::Pty` runs the
 program), `nodes` (node editors:
 `Graph` of app-owned nodes and typed `In`/`Out` ports, shown by `vb.node_board` in `app/node_board`), `raster` (software rasterizer, `prism-raster`),
-`platform` (`frame_app`: the runtime for framebuffer targets, `FrameStats`), `dev` (devices:
+`platform` (`frame_app`: the runtime for framebuffer targets, `FrameStats`), `profile` (`Recorder` and the
+`PRISM_PROFILE_*` marks, read by `tools/prism-trace/`: `-Dprofiling`), `dev` (devices:
 `SpscRing` for now).
 
 Where a widget goes. A type a `Field` holds (a button, a choice): the type and its `Widget<T>` in

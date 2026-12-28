@@ -11,42 +11,45 @@
 ```cpp
 #include <prism/prism.hpp>
 
-struct Task { std::string title; bool done = false; };
-
-struct State {
-    std::vector<Task> tasks = {{"Buy milk"}, {"Write code"}};
-    std::string draft;
+struct Counter {
+    int count = 0;
 };
 
 int main() {
-    app<State>("Todo", [](auto& ui) {
-        task_input(ui);
-        for (auto&& [i, task] : ui->tasks | enumerate) {
-            task_row(ui, task, i);
-        }
+    app::app<Counter>("Counter", Counter{}, [](app::Ui<Counter>& ui) {
+        ui.column([&] {
+            ui.frame().text(std::format("count: {}", ui->count), {X{12}, Y{10}}, 14.f,
+                            Color::rgba(220, 220, 220));
+            ui.spacer();
+        });
     });
 }
 ```
 
-The view lambda receives `Ui<State>&` — read-only state access via `ui->`, component methods on `ui`, event handlers via `.on_X()` chaining. `app()` blocks until the window is closed.
+The view lambda receives `Ui<State>&`: read-only state through `ui->` and `ui.state()`, `row`,
+`column` and `spacer` for structure, and `frame()` for what a block draws itself. A reaction is a
+plain function over the state, not an `.on_X()` handler: the optional last argument is an
+`UpdateFn<State>`, `void(State&, const InputEvent&)`. `app()` blocks until the window is closed.
 
 ## app<State>()
 
 ```cpp
 template <typename State>
-void app(std::string_view title, std::function<void(Ui<State>&)> view);
+using UpdateFn = std::function<void(State&, const InputEvent&)>;
 
 template <typename State>
-void app(std::string_view title, State initial, std::function<void(Ui<State>&)> view);
+void app(std::string_view title, State initial,
+         std::function<void(Ui<State>&)> view, UpdateFn<State> update = {});
 ```
 
 Internally:
-1. Creates a `Backend` (defaults to software).
-2. Creates the `Ui<State>` context with initial state.
-3. Runs the view lambda to build the initial snapshot.
-4. Spawns the backend thread.
-5. Event loop: backend forwards InputEvents → framework resolves hits → dispatches `.on_X()` handlers (mutating state) → re-runs view lambda → submits new snapshot.
-6. On window close, joins backend thread and returns.
+1. Creates a `Backend` (defaults to software) and its window.
+2. Runs the view lambda in a `Ui<State>` context to build the first snapshot.
+3. Runs the backend on the calling thread (`SDL_Init` and the event pump must stay on it), and the
+   logic thread's `stdexec::run_loop` on a worker.
+4. Each `WindowEvent` is scheduled onto that loop: the update function, when given, sees it; the
+   view lambda then runs again and a new snapshot is submitted.
+5. On window close, finishes the loop and joins the logic thread.
 
 ## Low-Level API (app::App)
 
@@ -71,54 +74,54 @@ public:
     const State* operator->() const;  // read-only state access
     const State& state() const;
 
-    // Built-in components (return handles for .on_X())
-    auto button(std::string_view label) -> WidgetHandle;
-    auto label(std::string_view text) -> WidgetHandle;
-    auto checkbox(bool value) -> WidgetHandle;
-    auto text_field(std::string_view value) -> WidgetHandle;
-
     // Layout
-    void row(auto&& children);
-    void column(auto&& children);
+    template <typename F> void row(F&& children);
+    template <typename F> void column(F&& children);
     void spacer();
 
-    // Escape hatch
+    // Escape hatch: what a leaf block draws
     Frame& frame();
 };
 ```
 
+There are no built-in components and no handler table: a block draws through `Frame`
+(`filled_rect`, `rect_outline`, `text`, `clip_push`/`clip_pop`), and what the user does reaches the
+model through the update function.
+
 ## Event-Driven Architecture
 
-Both threads sleep at OS level when idle (zero CPU):
+Both threads sleep at OS level when idle:
 
-- **Backend thread** blocks on `SDL_WaitEvent` — woken by OS events or `SDL_EVENT_USER` from the app thread.
-- **App thread** blocks on `std::atomic::wait` (kernel futex) — woken by `input_pending_.notify_one()` from the backend.
+- **Render thread** blocks on `SDL_WaitEventTimeout` — woken by OS events or `SDL_EVENT_USER` from
+  the logic thread.
+- **Logic thread** runs a `stdexec::run_loop`, which the backend wakes by scheduling onto it.
 
 ## Event Dispatch Flow
 
 ```
 User clicks at (x, y)
     → Backend: SDL_EVENT_MOUSE_BUTTON_DOWN
-    → Backend → App: InputEvent via callback
-    → Framework: resolve hit region at (x, y) from snapshot
-    → Framework: look up .on_click() handler in event table
-    → Framework: call handler with State& (mutation happens here)
-    → Framework: re-run view lambda with new state
-    → Framework: submit new snapshot to backend
-    → Backend: renders new frame
+    → Backend → App: WindowEvent, scheduled onto the run_loop
+    → Framework: the update function sees it (a hit test of its own, if the app wants one)
+    → Framework: re-runs the view lambda over the state
+    → Framework: submits the new snapshot to the backend
+    → Backend: renders the new frame
 ```
 
-The view lambda is functionally pure — same state produces same UI. Mutation is isolated in the `.on_X()` handlers.
+The view lambda is functionally pure: the same state produces the same UI. The update function is
+where state changes.
 
 ## Resolved Questions
 
-- ~~Should `run()` accept a frame-rate hint?~~ **No.** Event-driven model renders only when state changes.
-- ~~Should `Frame` expose the input queue?~~ **No.** Events are resolved by the framework, not polled by the user.
+- ~~Should `run()` accept a frame-rate hint?~~ **No.** The view runs again after every window
+  event, and the backend presents at most one frame per refresh interval.
+- ~~Should `Frame` expose the input queue?~~ **No.** Events reach the app through the update
+  function, not polled by the user.
 - ~~Should `App` support multiple windows?~~ **Deferred.**
-- ~~Should `on_frame` receive events?~~ **No.** In MVU, events go through the framework's hit resolution, not to the view.
+- ~~Should `on_frame` receive events?~~ **No.** Events go to the update function, not to the view.
 
 ## Open Questions
 
-- Should `app<State>()` accept a `BackendConfig` for window size/title customisation?
 - Animation: how does the framework handle animation-driven repaints (no input, but state changing over time)?
-- Should there be a `app()` variant that takes an `on_update(State&, Event)` function for centralised event handling (Elm-style `update` function) as an alternative to inline `.on_X()`?
+- Should `Ui<State>` place the widgets of the `ViewBuilder` layer (a button, a text field), or stay
+  a drawing surface?

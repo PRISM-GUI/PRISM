@@ -3,7 +3,8 @@
 > **Status (2026-11-12): an early proposal, mostly not built.** What exists is `ui::Theme`
 > (`include/prism/ui/context.hpp`), a flat struct of colors each widget reads through
 > `node_theme()`, with `dark_theme()` and `light_theme()` and a switch at run time
-> (`AppContext::set_theme`, `follow_system_theme`), and `WidgetVisualState` (hovered, pressed, focused). `Context` and
+> (`AppContext::set_theme`, `follow_system_theme`), and `WidgetVisualState` (hovered, pressed,
+> focused, focus_visible, cursor). `Context` and
 > `WidgetState` below were never used and are gone. A disabled widget is not a style state:
 > the tree fades whatever it draws (`make_disableable`, `include/prism/ui/widget_node.hpp`).
 
@@ -177,7 +178,7 @@ Hot-reloading a theme from Python is just reassigning the theme reference in the
 
 ## Open Questions
 
-- ~~Should `WidgetState` be a bitmask or a struct of bools?~~ **Decided:** bitmask enum, combinable via `operator|`, queried via `has()`.
-- How does Context propagation work for deeply nested widgets — implicit via the call stack, or explicit parent → child?
+- ~~Should `WidgetState` be a bitmask or a struct of bools?~~ **Decided:** a bitmask enum, combinable via `operator|`. `WidgetState` was never used and is gone; `WidgetVisualState` holds the flags instead.
+- ~~How does Context propagation work for deeply nested widgets?~~ Moot: `Context` is gone, and a widget reads the theme through `node_theme(node)`.
 - Should themes support partial overrides (a "dark mode overlay" that only changes some fields)?
 - Animation interpolation between style states — is this a style concern or an animation concern?

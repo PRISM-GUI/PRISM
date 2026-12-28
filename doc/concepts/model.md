@@ -1,10 +1,10 @@
 # The model
 
 The model is your data: plain structs of observable values.
-This page shows the six kinds of values, how a change travels, and how to read and write them.
+This page shows the seven kinds of values, how a change travels, and how to read and write them.
 Each type has a reference page with its whole API: see [Reference](reference/index.md).
 
-## The six kinds of values
+## The seven kinds of values
 
 | Type | Holds | Shown as a widget | Which thread may change it | Use it for |
 |---|---|---|---|---|
@@ -14,9 +14,10 @@ Each type has a reference page with its whole API: see [Reference](reference/ind
 | [`List<T>`](reference/list.md) | rows | in a list, table or tabs | the logic thread | collections that grow and shrink |
 | [`Shared<T>`](reference/shared.md) | the newest value | read-only | **any thread** | what a worker measures; older values are dropped |
 | [`Channel<T>`](reference/channel.md) | every value, in order | no | **any thread** | events where none may be lost |
+| [`Latest<T>`](reference/latest.md) | the newest value, never locking or allocating | no | **any thread**, one writer | an audio callback that must not wait |
 
 The *logic thread* is the thread that runs your model while the app runs: `app::run` starts it.
-The first four types belong to it. The last two cross from other threads,
+The first four types belong to it. The last three cross from other threads,
 as [Threads](threads.md) explains.
 
 ## A field and its changes
@@ -166,7 +167,7 @@ Either side may go first. If `order` is destroyed before `summary`, the connecti
 
 - Setting a value equal to the current one notifies nobody. Two values linked both ways settle.
 - One logic thread owns every `Field`, `State`, `Derived` and `List`. They are not thread-safe.
-  A debug build asserts when another thread sets one.
+  Every build checks it: setting one from another thread stops the program.
 - Other threads talk to the model through `Shared<T>`, `Channel<T>`, or a posted function.
   See [Threads](threads.md).
 - An exception thrown by a reaction does not stop the app. It goes to the handler set with

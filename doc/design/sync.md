@@ -32,13 +32,13 @@ struct Experiment {
 
 - Users write `core::Field` today (about 540 times in `doc/` and `examples/`), so the flavor
   mirrors `core`. The docs recommend the namespace alias: the swap is then one line.
-- `crdt` re-exports every `core` name it does not replace (`Derived`, `Shared`, `Channel`,
-  `State`, ...) with one using-declaration each. It must not write `using namespace core`:
-  using-directives chain, so `Field` would become ambiguous for the user.
+- `crdt` re-exports the `core` names it does not replace: `Channel`, `Derived`, `Latest`, `Shared`
+  and `State`, one using-declaration each (`crdt/flavor.hpp`). It must not write
+  `using namespace core`: using-directives chain, so `Field` would become ambiguous for the user.
 - Writing both `using namespace prism::core` and `using namespace prism::crdt` is ambiguous. That
   compile error is the guard against mixing them by accident.
-- What syncs is decided by type: `Field`, `List`, `Document` are durable shared state.
-  `Shared`/`Channel` are fast local streams. `Derived` is recomputed on each peer.
+- What syncs is decided by type: `Field`, `List` and a bound `text::Document` are durable shared
+  state. `Shared`/`Channel` are fast local streams. `Derived` is recomputed on each peer.
 
 ## Engine: ycpp
 
@@ -81,7 +81,7 @@ crdt::Doc doc;                          // one replica
 doc.bind("gain", model.gain);           // manual tier: works without reflection
 crdt::bind(doc, model);                 // reflection tier: every crdt:: member, by its name
 
-doc.on_update([&](std::span<const std::byte> u) { send(u); });   // local edits, encoded
+doc.on_update().connect([&](std::span<const std::byte> u) { send(u); });   // local edits, encoded
 doc.apply_update(bytes);                                          // a peer's edits
 auto state = doc.state_vector();  auto missing = doc.encode_since(peer_state);   // catching up
 ```
@@ -132,12 +132,15 @@ passing updates. A value typed in one window shows in the other.
 2. **Network and an agent peer.** Designed below, in "Step 2".
 3. **On the board.** Designed below, in "Step 3": the same pieces on a microcontroller, reached
    over its own access point.
-4. **`crdt::List<T>`.** A ycpp array with stable ids inside; the index API stays.
-5. **`crdt::Document`.** Done: `bind_rich_text` carries the spans and the block kinds in the shape
+4. **`crdt::List<T>`.** Done: a ycpp array with stable ids inside, the index API unchanged
+   (`Doc::bind_list`).
+5. **Shared documents.** Done: `Doc::bind_text` and `bind_rich_text` take a `text::Document`;
+   `bind_rich_text` carries the spans and the block kinds in the shape
    a y-quill page writes (doc/integrations/crdt.md, "Shared rich text"), `{block, byte}` positions
    converted at the edge.
-6. **Undo per peer** (an undo manager with tracked origins: undo reverts *my* edits only),
-   **presence** (carets, selections: Yjs awareness, not the document), **agent forks** (done:
+6. **Undo per peer** (done: `Doc::undo` reverts *my* edits only, through ycpp's undo manager),
+   **presence** (done: `on_awareness`, `set_awareness_state`, `check_awareness`, and
+   `include/prism/crdt/presence.hpp`; Yjs awareness, not the document), **agent forks** (done:
    `Doc::fork` and `crdt::Review` show an agent's edits marked over the original and take each one
    into it, doc/integrations/crdt.md, "Reviewing an agent's edits").
 
@@ -167,11 +170,13 @@ On connect each side sends SyncStep1; a SyncStep1 is answered with SyncStep2
   Any transport (desktop, browser, ESP-IDF) is a thin shell around it.
 - **`crdt::Hub`** (desktop, over cpp-httplib's WebSocket server, already a dependency through
   `prism-net`): one HTTP port that serves a static directory (the WASM page, with the
-  COOP/COEP headers threads need) and a WebSocket route `/<room>`. It relays each client's
+  COOP/COEP headers threads need) and a WebSocket route that answers every path: one room per hub,
+  every connection sharing its `Doc`. It relays each client's
   updates to the others and holds one `Doc` of its own, so a late joiner catches up from it and
   the desktop app's own model is a peer like the others.
-- **`crdt::connect(doc, url)`**: a client session. Native: cpp-httplib's WebSocket client. Browser:
-  `emscripten/websocket.h`. Same API; the browser's is the one the WASM page uses.
+- **`crdt::Client`**: a client session, `Client(doc, "ws://host:port/room")`. Native: cpp-httplib's
+  WebSocket client. Browser: `emscripten/websocket.h`. Same API; the browser's is the one the WASM
+  page uses.
 - **Threading:** sockets run on their own threads; received bytes cross to the logic thread through
   a `Channel`, and local updates leave through one. `Doc` stays logic-thread only.
 
@@ -211,17 +216,21 @@ and edits the same model from its touchscreen. Nothing in the protocol changes, 
 
 - An invariant across two fields (`min <= max`) can break after a merge. Keep such pairs in one
   field, or repair them in an `observe` handler.
-- `crdt::Field<std::string>` is last-writer-wins on the whole string. Character-level merging is
-  `crdt::Document` (step 4).
-- `crdt::Field<Struct>` replaces the whole struct; per-member merging comes from nesting
-  `crdt::Field` members.
+- `crdt::Field<std::string>` is last-writer-wins on the whole string. Character-level merging is a
+  bound `text::Document` (`Doc::bind_text`).
+- A `crdt::Field` holds a scalar: an integer, a float, a bool, a `std::string`, a scoped enum, or a
+  widget whose `value` is one. It cannot hold a struct (`bind_under` static_asserts). Share a struct
+  as `crdt::Field` members, or as items of a `crdt::List`, whose struct items travel one field at a
+  time.
 
 ## Non-goals
 
 - Making `core` types CRDT-aware, or any cost for apps that do not use `crdt`.
-- A server: peers exchange updates; relaying them is the transport's job.
+- A server in the core types: `Doc` knows nothing of sockets. Peers exchange updates through a
+  transport, and `crdt::Hub` (a `crdt::Room` over cpp-httplib) is one.
 
 ## Left to the builder
 
-The exact ycpp revision (`subprojects/ycpp.wrap`); how the echo guard is held (a flag on the `Doc`
-or a transaction origin); Yjs number encoding details; the re-export list for `crdt`.
+None of these is open now: `subprojects/ycpp.wrap` pins the revision (`b54d89c`), the echo guard
+and the number encoding live in `src/crdt/doc.cpp`, and the re-export list is
+`include/prism/crdt/flavor.hpp`.

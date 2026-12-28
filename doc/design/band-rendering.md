@@ -72,8 +72,9 @@ The clear becomes part of each band: the CPU fills 75 KB of SRAM, which takes mi
 
 ### 2. The pixel format is a type (porting-and-devices.md, level 1)
 
-The rasterizer becomes a template on the pixel type: `argb8888`, `rgb565`. A canvas of
-`rgb565` blends in RGB565 (unpack, blend, repack); text and anti-aliased edges lose a little
+The rasterizer becomes a template on the pixel type: `raster::Argb8888`, `raster::Rgb565`
+(`include/prism/raster/pixel.hpp`). A canvas of
+`Rgb565` blends in RGB565 (unpack, blend, repack); text and anti-aliased edges lose a little
 precision, which is not visible at these densities. The ESP32 draws RGB565 into its bands, and
 the band copy is a plain copy into the panel's buffer: no ARGB frame, no conversion, no present
 task. The STM32's LTDC also reads RGB565, so it can halve its frame too; it stays on ARGB8888

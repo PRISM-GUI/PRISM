@@ -143,3 +143,5 @@ again. Ordering recomputes by depth would fix it.
 - Should the framework support async state updates (e.g., HTTP response arrives, needs to update state)?
 - Undo/redo: snapshot the entire state before each `.on_X()` handler? Or require the user to implement it?
 - Computed/derived state: should there be a `computed([](const State& s) { ... })` mechanism for expensive derivations?
+  Answered: `core::Derived<T>` reads the values its function touches and recomputes when one of
+  them changes (`core/derived.hpp`, [Derived](../concepts/reference/derived.md)).

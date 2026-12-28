@@ -2,7 +2,7 @@
 
 PRISM comes with two kinds of examples.
 The tour is five short programs, one idea each.
-The apps are eight complete programs that use those ideas at full size.
+The apps are nine complete programs that use those ideas at full size.
 Every app also runs [in your browser](https://prism-gui.github.io/PRISM/), with nothing to install.
 
 ## The tour: five short programs
@@ -50,7 +50,7 @@ The worker sets `ticks` from its own thread.
 
 ## The apps
 
-Each app's README opens with the part that is PRISM, and how many lines it takes.
+Most apps have a README that opens with the part that is PRISM, and how many lines it takes.
 The rest is ordinary C++: a DSP library, SQL, a process runner.
 
 ### Widget gallery

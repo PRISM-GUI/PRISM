@@ -1,6 +1,7 @@
 # Allocation-free frames
 
-**Status:** Proposal — for review before code.
+**Status:** Partly built. Phases 1, 2, 3 and 5 are in, and `tests/test_alloc_free.cpp` guards them;
+phase 4 and what is left of the payload allocation are open.
 
 ## Why
 
@@ -22,7 +23,7 @@ one warmed-up `build_snapshot()` and groups them by the innermost PRISM function
 | Allocations | Function | What allocates |
 |---|---|---|
 | 28 | `layout_detail::flatten_overlays` | the new snapshot's vectors (geometry, draw lists, z-order, overlay geometry), grown from empty each build |
-| 20 | `widget_detail::refresh_dirty` | re-recording dirty widgets: commands' own payloads (`PolylineCmd::points`, `TextCmd::text`), and `PlotModel::canvas`' two temporary `Field<AxisRange>` (each with a `SenderHub` state) |
+| 20 | `widget_detail::refresh_dirty` | re-recording dirty widgets: commands' own payloads (`Polyline::points`, `TextCmd::text`), and `PlotModel::canvas`' two temporary `Field<AxisRange>` (each with a `SenderHub` state) |
 | 10 | `plot::compute_ticks` | tick vectors and label strings, rebuilt each redraw |
 | 6 | `layout_detail::flatten_node_draws` | `make_shared<DrawList>` for each dirty widget's translated, clipped copy |
 | 5 | other | `build_snapshot` itself (the snapshot), `build_layout` |
@@ -101,23 +102,25 @@ Two parts:
   copies (`cached_snapshot_draws`), so a widget cannot clear one a snapshot still holds — the
   clip-sharing bug fixed in November. Each widget keeps a small ring of copies and re-records
   into one no snapshot holds any more (`use_count() == 1`).
-- **Command payloads.** `PolylineCmd::points`, `FilledPolygonCmd::points` and `TextCmd::text` own
+- **Command payloads.** `Polyline::points`, `FilledPolygon::points` and `TextCmd::text` own
   their storage, so re-recording a widget allocates per command even when the list is reused.
   The list owns one point buffer and one text buffer instead, and commands refer to ranges in
   them; `clear()` keeps both capacities. This changes the DrawList format
   ([draw-list.md](draw-list.md)): every backend (SDL, prism-stm32's rasterizer, the web build)
   and the serialisation follow.
 
-### 5. Text set at runtime (open)
+### 5. Text set at runtime (done)
 
 An app that changes a label's text builds a new string (the scope's timing line, once a
-second), and `Field::set` moves it in. Options:
+second), and `Field::set` moves it in. `ObservableValue::mutate()` changes the stored value in
+place instead, so the label's string keeps its capacity and nothing is allocated once the text
+fits:
 
-- **(a) Overwrite in place** — the label's string keeps its capacity and the app writes into it
-  (e.g. `label.assign(text)` on the field); no allocation once the capacity fits. A small API
-  addition. **Recommended.**
-- **(b) A fixed-capacity string type for labels** — never allocates, but changes the label type
-  for every app.
+```cpp
+label.mutate([&](auto& l) { l.value.assign(text); });
+```
+
+It always notifies, as there is no old value left to compare with.
 
 ## Order and measures
 

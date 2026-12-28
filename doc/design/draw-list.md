@@ -8,7 +8,8 @@ A `DrawList` is a flat array of typed draw commands recorded by a widget. It is 
 
 ```cpp
 using DrawCmd = std::variant<FilledRect, RectOutline, TextCmd, ClipPush, ClipPop,
-                             RoundedRect, Line, Polyline, Circle, FilledPolygon>;
+                             RoundedRect, GradientRect, Line, Polyline, Circle, FilledPolygon,
+                             ImageCmd>;
 ```
 
 Current commands (`include/prism/render/draw_list.hpp`):
@@ -17,14 +18,16 @@ Current commands (`include/prism/render/draw_list.hpp`):
 |---|---|---|
 | `FilledRect` | rect, color | Solid rectangle fill |
 | `RectOutline` | rect, color, thickness | Rectangle stroke |
-| `TextCmd` | text, origin, size, color, angle, anchor | Text at a position, optionally rotated / centred |
+| `TextCmd` | text, origin, size, color, angle, anchor, font | Text at a position, optionally rotated / centred, in a `FontStyle` (family, bold, italic) |
 | `ClipPush` | rect | Push a clip rectangle onto the clip stack |
 | `ClipPop` | — | Pop the clip stack |
-| `RoundedRect` | rect, color, radius, thickness | Rounded box (SDL backend currently ignores `radius`) |
+| `RoundedRect` | rect, color, radius, thickness | Rounded box; a radius of 0 draws square corners |
+| `GradientRect` | rect, from, to, axis, radius | A fill that ramps across the rect or down it, with rounded corners |
 | `Line` | from, to, color, thickness | Single segment |
 | `Polyline` | points, color, thickness | Plot series, connected segments |
 | `Circle` | center, radius, color, thickness | Markers, filled or stroked |
 | `FilledPolygon` | points (triangle-strip order), color | Plot fills, arbitrary filled shapes |
+| `ImageCmd` | image, rect, alpha, tint | An image scaled to fit its rect; `alpha` and `tint` multiply its own |
 
 ## Strong Coordinate Types
 
@@ -51,17 +54,16 @@ Raw floats are extracted via `.raw()` only at system boundaries (SDL backend).
 
 ## Design Principles
 
-- **Flat array**: contiguous in memory, cache-friendly, trivially copyable across threads.
-- **Discriminated union**: `std::variant` — no vtables, no heap allocation per command.
+- **Flat array**: contiguous in memory, cache-friendly, one vector handed to the render thread.
+- **Discriminated union**: `std::variant` — no vtables, no allocation for the command itself. A
+  text, a polyline's points and an image own their memory.
 - **Extensible**: adding a new command = add a struct + add it to the variant. No interface changes.
 - **Backend-agnostic**: commands describe geometry and color, not GPU state or API calls.
 - **Type-safe coordinates**: strong types prevent axis/role confusion at compile time with zero runtime cost.
 
 ## Future Commands
 
-- `ImageBlit` — texture handle, source rect, destination rect. Needed for icons.
 - `Path` — general vector path for complex shapes.
-- `Gradient` — linear/radial gradient fills.
 
 ## Serialisation
 
@@ -71,10 +73,10 @@ DrawList should be serialisable for:
 - Visual regression tests (compare serialised draw lists across runs).
 - Network transparency (remote rendering).
 
-Since all commands are plain data with no pointers, serialisation is straightforward.
+Every command is plain data except `ImageCmd`, which holds a `std::shared_ptr<const Image>`: a
+serialiser writes that image once and names it.
 
 ## Open Questions
 
-- Should text commands carry a font handle or a style enum? (Font resolution is a backend concern.)
 - Batching strategy — should the draw list pre-sort by command type for the backend?
 - Anti-aliasing hints — per-command or global render setting?

@@ -94,16 +94,18 @@ passes its ADC, the ESP32 its microphones.
   on RISC-V and on the desktop (prism-stm32's host build already does); on the M7 it keeps its
   DSP instructions.
 
-### Display: ARGB8888 rendered, RGB565 shown
+### Display: one frame, in either pixel format
 
-PRISM's rasterizer draws ARGB8888 only (`FrameSink::back()` is `uint32_t` pixels); the panel
-takes RGB565. *Our call:* render into one ARGB8888 frame in PSRAM (1.5 MB), and on `present()`
+PRISM's rasterizer draws `raster::Argb8888` or `raster::Rgb565`
+(`include/prism/raster/pixel.hpp`), and the frame runtime takes a `BandSink<P>` of either
+(`platform/frame_app.hpp`). *Our call:* render into one ARGB8888 frame in PSRAM (1.5 MB), and on
+`present()`
 convert it into the panel's RGB565 frame buffer (two, 750 KB each, owned by the `esp_lcd` RGB
 driver) with the **PPA** (its scale-rotate-mirror engine converts formats), waiting for it, then
 show that buffer. The CPU conversion is the fallback if the PPA misbehaves on this young chip.
 
-The upgrade, later and in PRISM: a rasterizer compiled for RGB565 (porting-and-devices.md,
-"pixel formats as a type"), which halves memory traffic and removes the conversion.
+The alternative, a build for RGB565 alone, halves memory traffic and removes the conversion
+(porting-and-devices.md, "pixel formats as a type").
 
 ### Touch, microphones, button, UART
 
@@ -161,9 +163,9 @@ ESP-IDF or knowing it exists.
 ## Risks
 
 - **Frame rate.** 800×480 is 2.9× the STM32's pixels, drawn into PSRAM. The STM32 spends
-  75 ms of a ~90 ms frame redrawing every pixel; expect a few frames a second here until PRISM
-  redraws only what changed (a PRISM change the STM32 needs too). First measure, with the
-  profiler.
+  75 ms of a ~90 ms frame redrawing every pixel; expect a few frames a second here until the
+  board's sink draws only the rows damage tracking gives it (`render/damage.hpp`;
+  `src/platform/frame_runtime.cpp` asks it what changed). First measure, with the profiler.
 - **PSRAM bandwidth.** The RGB panel reads its frame from PSRAM continuously while the CPU and
   the PPA write; on the ESP32-S3 this starves the panel (the picture shifts). ESP-IDF's
   remedies: bounce buffers in SRAM, a lower pixel clock.

@@ -50,6 +50,7 @@ size. Coordinates are typed: `core::X` and `core::Y` for positions, `core::Width
 | `filled_rect(rect, color)` | a filled rectangle |
 | `rect_outline(rect, color, thickness = 1)` | a rectangle's outline |
 | `rounded_rect(rect, color, radius, thickness = 0)` | a rounded rectangle; filled when `thickness` is 0 |
+| `gradient_rect(rect, gradient, radius = 0)` | a filled rectangle whose color runs across it or down it: `render::Gradient{.from = a, .to = b, .axis = render::Gradient::Axis::vertical}` |
 | `circle(center, radius, color, thickness = 0)` | a circle; filled when `thickness` is 0 |
 | `line(from, to, color, thickness = 1)` | a line |
 | `polyline(points, color, thickness = 1)` | connected lines |

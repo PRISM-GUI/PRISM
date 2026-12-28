@@ -33,9 +33,9 @@ So the plan is to build those four once, then each widget as a thin layer on the
 - Line breaking, bidi, caret movement and selection already exist as functions over one line
   (`ui/text_metrics.hpp`, `ui/text_bidi.hpp`, `ui/text_segmentation.hpp`, `ui/text_edit.hpp`).
   They take one font per line: they become per-run.
-- A draw command holds text in one font role (`FontRole::Ui` or `Mono`) and one color
-  (`render/draw_list.hpp`); the measurer is keyed the same way (`ui/text_metrics.hpp`). No bold,
-  no italic, no other size within a line.
+- A draw command holds its text in one `FontStyle` (family, bold, italic), at one size and one
+  color (`render/draw_list.hpp`); the measurer is keyed the same way (`ui/text_metrics.hpp`). A
+  line mixing styles is drawn as one command per run.
 
 ## The design
 
@@ -84,10 +84,19 @@ class Document;   // a vector of blocks, with insert/erase/replace and change no
 A span or a highlighter never says "red" or "bold". It says what the text **is**:
 
 ```cpp
-enum class Style : std::uint16_t {
-    plain, emphasis, strong, code, link, heading1, heading2, heading3,      // rich text
-    keyword, type, string, number, comment, preprocessor, function,          // code
-    match, current_match, error, warning,                                    // decorations
+enum class Style : std::uint8_t {
+    strong, emphasis, code, strike, link,                                     // rich text
+    keyword, type, string, number, comment, preprocessor, function,           // code
+    match, current_match, error, warning, inserted, deleted, removed_line,    // decorations
+    ansi_black, ansi_red, ansi_green, ansi_yellow, ansi_blue, ansi_magenta, ansi_cyan, ansi_white,
+    ansi_bright_black, ansi_bright_red, ansi_bright_green, ansi_bright_yellow, ansi_bright_blue,
+    ansi_bright_magenta, ansi_bright_cyan, ansi_bright_white,                 // a terminal's SGR colours
+    dim, underline,                                                           // a terminal's other looks
+    image, hint, suggested, parameter, property,
+    on_ansi_black, on_ansi_red, on_ansi_green, on_ansi_yellow, on_ansi_blue, on_ansi_magenta,
+    on_ansi_cyan, on_ansi_white, on_ansi_bright_black, on_ansi_bright_red, on_ansi_bright_green,
+    on_ansi_bright_yellow, on_ansi_bright_blue, on_ansi_bright_magenta, on_ansi_bright_cyan,
+    on_ansi_bright_white,                                                     // and their backgrounds
 };
 ```
 
@@ -167,7 +176,9 @@ With reflection, a `text::Document` member shows as a `TextEditor`.
 
 cmark-gfm (GitHub's CommonMark with tables; on WrapDB) parses the source into a tree; one function
 walks it into blocks and spans. Code blocks name their language, so they get the matching
-highlighter. Images and tables come after text, lists and code.
+highlighter. A table row is a block of its own (`BlockKind::table_row`, its cells apart by tabs),
+and an image is a `Style::image` span over its words, which show until the program gives the
+picture (`Document::set_picture`).
 
 ## Algorithms, and where they come from
 
@@ -180,7 +191,7 @@ The choices below follow what current editors do, each picked for what PRISM alr
 | Syntax colors that stay right while typing | **Per-block end state, with early stop**: highlight a block from the state the previous one ended in; after an edit, go on down only until a block ends in the same state as before | VS Code's TextMate tokenizer ([2017 write-up](https://code.visualstudio.com/blogs/2017/02/08/syntax-highlighting-optimizations)) | Usually one block per key. Blocks off screen are highlighted when idle, never on the key's path. |
 | Exact syntax trees | **Incremental parsing**: re-parse only the edited part of the tree | tree-sitter (on WrapDB) | Later, behind the same `Highlighter` interface, for languages where rules are not enough. |
 | Shaping, line breaking, bidi, graphemes | **HarfBuzz** (shaping), **UAX #14** line breaking (libunibreak), **UAX #9** bidi (SheenBidi), **UAX #29** clusters | Parley, cosmic-text and browsers do the same | All four are already PRISM dependencies; today they run per line with one font, and become per styled run. |
-| Not shaping the same text twice | A **layout cache per block**, keyed by the block's version, the width and the theme, within a memory budget (least recently used dropped first) | cosmic-text caches each line's shaping and layout; parley-based crates do the same | Typing re-shapes one block; scrolling back re-shapes nothing. |
+| Not shaping the same text twice | A **layout cache per block**, keyed by the block's version, the width and the theme, within a memory budget (a flat cap of 4096 entries, dropped whole when full) | cosmic-text caches each line's shaping and layout; parley-based crates do the same | Typing re-shapes one block; scrolling back re-shapes nothing. |
 | Formatting that behaves at its edges | **Spans with an expand rule**: typing at the end of bold continues bold, at the end of a link does not | Peritext ([paper](https://www.inkandswitch.com/peritext/)), the rich-text CRDT | The same model later supports editing by several people (a CRDT), without changing what a span is. |
 | Undo that feels right | **Inverse operations, grouped**: typing merges until a pause, a word boundary or a caret jump; the selection is restored with the text | every editor | Free from the document's edit records. |
 | Find in a large document | **Boyer-Moore-Horspool** over the blocks (`std::boyer_moore_horspool_searcher`); a regex engine later | standard | No dependency for plain search. `std::regex` is too slow for this; a regex comes with its own step. |
@@ -270,8 +281,7 @@ Each step ends with something visible, tested, and shown in the gallery and the 
     after the caret rather than pushing it along; highlighting past a table's columns sized from all its rows (they
     are equal today);
     the layout cache trimmed least-recently-used;
-  - completion: a source answers at once (a language server's slow answers need an async
-    source), no snippets with placeholders, the file's words from a window around the caret;
+  - completion: the file's words from a window around the caret;
   - stepping by character rescans the block (ui::next_grapheme), so a click or a wrap in one very
     long paragraph is quadratic in its length; per-block grapheme marks, cached with the layout,
     when a long paragraph shows it.

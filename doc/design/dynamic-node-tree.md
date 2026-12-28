@@ -18,9 +18,10 @@ C++23 path:    struct with view() method     →  ViewBuilder calls  →  Node t
 
 **Node is internal.** Users interact with `ViewBuilder` (via `view()`) or reflection. The `Node` layer is not exposed as public API. Future phases may promote it for dynamic UI construction.
 
-**Only 2 `#if __cpp_impl_reflection` locations:**
-1. `build_node_tree()` in `widget_tree.hpp` — reflection walk vs `static_assert(has_view)`
-2. Enum helpers in `delegate.hpp` — P2996 `enumerators_of` vs magic_enum
+**Reflection is not behind two switches.** `#if __cpp_impl_reflection` runs through
+`app/widget_tree.hpp`, `app/view_builder.hpp` (`widget_tree_reflect.hpp`), `ui/widget_node.hpp` and
+the enum helpers (`ui/delegate.hpp`, `ui/enum_names.hpp`): the blocks it guards are the reflection
+walk, the reflected names and the enum tables. Outside them both compilers take one path.
 
 **Pre-C++26 requirement:** All model structs must provide a `view()` method. The `has_view` concept detects this via duck typing.
 
@@ -47,40 +48,36 @@ struct Node {
 
 ## Factory Functions
 
-Defined in `widget_tree.hpp` (after `WidgetNode` definition, since lambdas need the complete type):
+Defined in `include/prism/ui/widget_node.hpp` (after the `WidgetNode` definition, since lambdas need
+the complete type). Each takes the tree's `WidgetId& next_id`, so the ids follow one counter:
 
-- **`node_leaf<T>(Field<T>&)`** — creates a leaf Node that type-erases a `Field<T>` and its `Widget<T>`. The `build_widget` lambda captures widget `record()` and `handle_input()` calls.
+- **`node_leaf<T>(Field<T>&, WidgetId&)`** — creates a leaf Node that type-erases a `Field<T>` and its `Widget<T>`. The `build_widget` lambda captures what the delegate offers: `record()`, `handle_input()`, and the optional `focus_policy`, `access`, `intrinsic_width`, `expand`, shortcut and menu hooks.
 
-- **`node_canvas<T>(T&)`** — creates a canvas Node for models with a `canvas()` method. The `build_widget` lambda wires the model's `canvas()` to the WidgetNode's draw callback.
+- **`node_canvas<T>(T&, WidgetId&)`** — creates a canvas Node for models with a `canvas(dl, rect, node)` method. The `build_widget` lambda wires the model's `canvas()` to the WidgetNode's draw callback, and `handle_canvas_input` to its input when the model has one.
 
 ## Pipeline
 
-The `WidgetTree` constructor runs four passes:
-
-```cpp
-template <typename Model>
-explicit WidgetTree(Model& model) {
-    auto node_tree = build_node_tree(model);     // 1. Model → Node tree
-    root_ = build_widget_node(node_tree);         // 2. Node → WidgetNode tree
-    connect_dirty(node_tree, root_);              // 3. Wire on_change → mark_dirty
-    build_index(root_);                           // 4. WidgetId → WidgetNode* map
-    clear_dirty();
-}
-```
+The `WidgetTree` constructor runs four passes: `build_node_tree(model)` turns the model into a Node
+tree, `build_widget_node` converts it to WidgetNodes, `connect_on_change_dirty` and
+`connect_deps_dirty` connect each node's changes to `set_dirty(id)`, and `build_index` fills the
+`WidgetId → WidgetNode*` map. The marks are then cleared, so the first publish draws everything.
 
 ### 1. `build_node_tree(Model&)`
 
-With reflection (`__cpp_impl_reflection`): walks struct members via P2996, creates `node_leaf` for `Field<T>`, skips `State<T>`, recurses into nested structs. Falls through to `view()` if the model has one.
-
-Without reflection: `static_assert(has_view<Model>)`, then calls `model.view(vb)` where `vb` is a `ViewBuilder` targeting the Node tree.
+A model with a `view()` method uses it: `model.view(vb)` fills the tree, and with reflection the
+walk records the field names as the labels. A model without one is walked by reflection
+(`__cpp_impl_reflection`): `node_leaf` for a `Field<T>`, `State<T>` skipped, nested structs
+recursed into, `[[=core::skip]]` members left out. Without reflection, `static_assert(has_view<Model>)`
+makes a model with no `view()` a compile error.
 
 ### 2. `build_widget_node(Node&)`
 
 Recursive conversion. Each Node becomes a WidgetNode. Leaf nodes get their `build_widget` lambda called. Container nodes recurse into children. Layout kind is propagated.
 
-### 3. `connect_dirty(Node&, WidgetNode&)`
+### 3. `connect_on_change_dirty(Node&, WidgetNode&)` and `connect_deps_dirty(Node&, WidgetNode&)`
 
-Walks both trees in parallel. For each leaf Node with an `on_change`, connects it to `widget_node.mark_dirty()`. For canvas nodes, connects all `dependencies` entries.
+Walk both trees in parallel. For each leaf Node with an `on_change`, the connection calls
+`WidgetTree::set_dirty(id)`; for a canvas node, each of its `dependencies` does.
 
 ### 4. `build_index(WidgetNode&)`
 
@@ -119,7 +116,7 @@ Populates the `WidgetId → WidgetNode*` lookup map for hit testing and input ro
 | `include/prism/core/traits.hpp` | `is_field_v`, `is_state_v` (SFINAE, no reflection) |
 | `include/prism/ui/widget_node.hpp` | `node_leaf`, `node_canvas` |
 | `include/prism/app/view_builder.hpp` | `ViewBuilder` (the `view()` DSL) |
-| `include/prism/app/widget_tree.hpp` | `build_node_tree`, `build_widget_node`, `connect_dirty` |
+| `include/prism/app/widget_tree.hpp` | `build_node_tree`, `build_widget_node`, `connect_on_change_dirty`, `connect_deps_dirty` |
 | `include/prism/ui/delegate.hpp` | `LayoutKind` enum, conditional enum helpers |
 | `include/prism/core/reflect.hpp` | Reflection utilities, guarded behind `#if __cpp_impl_reflection` |
 | `meson.build` | Conditional `-freflection` flag |

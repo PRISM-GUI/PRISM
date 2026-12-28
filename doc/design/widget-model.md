@@ -120,7 +120,7 @@ void custom_gauge(auto& ui, float value, Rect bounds) {
 | `clip_push()` / `clip_pop()` | Clip region stack |
 | `line()` / `polyline()` | Lines |
 | `rounded_rect()` / `circle()` / `filled_polygon()` | Shapes |
-| `image()` | Texture blit (planned) |
+| `image()` | An image, scaled to fit its rect |
 
 ## Value Semantics
 
@@ -149,3 +149,6 @@ def task_row(ui, task, index):
 - Hit region resolution: how does the framework map a mouse click to the correct `.on_click()` handler when regions overlap? Z-order from snapshot?
 - Keyboard focus: tab order, focus ring rendering, focus-related widget state.
 - Accessibility: how do components declare labels, roles, and relationships for screen readers?
+  Answered: `ui/access.hpp` holds `Role`, `AccessInfo` and `AccessPart`, a delegate declares
+  `access_role` and may define `describe(field, AccessInfo&)`, and `app/access_tree.hpp` builds the
+  tree a bridge reads ([accessibility.md](accessibility.md)).

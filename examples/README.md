@@ -1,7 +1,7 @@
 # Examples
 
-Eight complete apps, each with its own README. All of them also run in the browser, compiled to
-WebAssembly: see the [live demos](https://prism-gui.github.io/PRISM/).
+Nine complete apps. All of them also run in the browser, compiled to WebAssembly: see the
+[live demos](https://prism-gui.github.io/PRISM/).
 
 New to PRISM? Read the [tour](tour/) first: five programs of 20 to 40 lines, one idea each, in
 order. Each one ends by pointing at the app below that does the same thing at scale.
@@ -56,6 +56,12 @@ triple buffer, samples come back through a ring, and an analyzer thread publishe
 with <code>Shared&lt;T&gt;</code></td>
 </tr>
 <tr>
+<td><a href="sdr_waterfall/">sdr_waterfall</a></td>
+<td><img src="../doc/screenshots/sdr_waterfall.svg" width="180"/></td>
+<td>A software radio's spectrum over a scrolling waterfall: a producer thread computes each row,
+60 a second, and the plot keeps pace. Switch the source to your microphone and whistle</td>
+</tr>
+<tr>
 <td><a href="model_data_studio/">model_data_studio</a></td>
 <td><img src="../doc/screenshots/data_studio.svg" width="180"/></td>
 <td>A SQL client over an in-memory SQLite database of 500,000 rows. Queries run on a worker
@@ -71,11 +77,16 @@ drawn by a custom widget, a specialization of <code>Widget&lt;T&gt;</code></td>
 </tr>
 </table>
 
+`terminal/` opens a shell in a window when the build has `prism-terminal`, and the six `crdt_*`
+programs edit one shared document across several peers.
+
 `showcase/` is a separate, internal set of minimal snippets used only to auto-generate the
 small feature screenshots embedded in the top-level README — not meant to be read as usage
 examples on their own.
 
-Python counterparts live in [`../python/examples/`](../python/examples/README.md) — same ideas via `prism.Model` (`01_counter`, `02_mixer`, `03_validation_and_transaction`, `04_background_shared_channel`, `05_lists_and_derived`). Run with `PYTHONPATH=builddir/python python python/examples/01_counter.py`.
+Python counterparts live in [`../python/examples/`](../python/examples/README.md): nineteen numbered
+programs, from `01_counter` to `19_markdown_notes`, the same ideas via `prism.Model`. Run with
+`PYTHONPATH=builddir/python python python/examples/01_counter.py`.
 
 ## Running
 

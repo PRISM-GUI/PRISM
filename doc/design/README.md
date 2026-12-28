@@ -62,13 +62,17 @@ graph TB
 | [field/sender/widget](../../docs/superpowers/specs/2026-03-27-field-sender-widget-design.md) | Field<T>, SenderHub, WidgetTree, model_app() | **Implemented** |
 | [input routing](../../docs/superpowers/specs/2026-03-27-input-routing-design.md) | hit_test → dispatch → on_input SenderHub → field mutation | **Implemented** |
 | [app-facade.md](app-facade.md) | `app<State>()` + `Ui<State>` retained entry point | **Implemented** — secondary API |
-| [styling.md](styling.md) | Theme as data, context propagation, per-instance overrides | **Partial** — `Theme`/`Context` implemented (`ui/context.hpp`); per-widget style structs and overrides not yet |
+| [styling.md](styling.md) | Theme as data, context propagation, per-instance overrides | **Partial** — `Theme` as data (`ui/context.hpp`); per-widget style structs and overrides not yet |
 | [widgets-and-sentinels.md](widgets-and-sentinels.md) | Widget<T> + WidgetVisualState, all sentinels (Label/Slider/Button/Checkbox/TextField/Password/TextArea/Dropdown), overlay system | **Implemented** |
 | [stdexec integration](stdexec-integration.md) | run_loop event loops, core::then/on pipe adaptors, AppContext | **Implemented** |
 | [canvas escape hatch](../../docs/superpowers/specs/2026-03-29-canvas-escape-hatch-design.md) | `vb.canvas(model)` — custom DrawList rendering in expandable area | **Implemented** |
 | [dynamic-node-tree.md](dynamic-node-tree.md) | Node intermediate layer, vstack/hstack variadic API, pre-C++26 support | **Implemented** (public API for runtime tree mutation: future) |
-| widget-tree (`widget_tree.hpp` + `widget_tree_layout.hpp`/`widget_tree_traversal.hpp` + `view_builder.hpp`) | Persistent tree, per-field Widget<T> wiring; builder DSL, layout and traversal split out (1189 + 168 + 98 + 657 lines). No dedicated doc | **Implemented** |
+| widget-tree (`widget_tree.hpp` + `widget_tree_layout.hpp`/`widget_tree_traversal.hpp` + `view_builder.hpp`) | Persistent tree, per-field Widget<T> wiring; builder DSL, layout and traversal split out. No dedicated doc | **Implemented** |
 | [python-sdk.md](python-sdk.md) | nanobind wrapping, fully multi-threaded, GIL-free Python 3.14+, posted-mutation queue | **Implemented** (wheels in CI; see `python/`) |
+| [drag-and-docking.md](drag-and-docking.md) | Dragging inside the app (lists, trees, tabs), then docking panels with a saved layout | **Implemented** |
+| [text-stack.md](text-stack.md) | One document, styled layout and fonts under a text editor, a code editor (syntax highlighting), rich text and Markdown | **Implemented** |
+| [menus-and-dialogs.md](menus-and-dialogs.md) | In-window popup layer and modality for menus, context menus, dialogs | **Implemented** — menu bar, context menus (shortcuts, separators, check items), modal dialog, tooltips |
+| [profiling.md](profiling.md) | Post-mortem profiling for PRISM and apps, desktop and microcontroller: free-when-off marks, per-thread rings, a dump over any byte stream, Perfetto via `prism-trace` | **Implemented** — `-Dprofiling`, each thread's ring, `prism::profile::dump`, `tools/prism-trace/` |
 | [widget-model.md](widget-model.md) | Persistent widgets from Field<T> via reflection | **Superseded** by field/sender/widget spec |
 | [reactivity.md](reactivity.md) | Sender/observer pattern, Field<T> change propagation | **Superseded** by field/sender/widget spec |
 
@@ -77,12 +81,8 @@ graph TB
 | Document | Subsystem | Status |
 |---|---|---|
 | [blocks.md](blocks.md) | Blocks: reusable model + view + behaviour; a self-wiring base class explored | **Design only** |
-| [menus-and-dialogs.md](menus-and-dialogs.md) | In-window popup layer and modality for menus, context menus, dialogs | **Implemented** — menu bar, context menus (shortcuts, separators, check items), modal dialog, tooltips |
-| [drag-and-docking.md](drag-and-docking.md) | Dragging inside the app (lists, trees, tabs), then docking panels with a saved layout | **Proposal** — for review before code |
 | [accessibility.md](accessibility.md) | Widget accessibility metadata (AccessKit roles) and what a screen-reader bridge needs | **Partial** — metadata only; bridge deferred |
-| [text-stack.md](text-stack.md) | One document, styled layout and fonts under a text editor, a code editor (syntax highlighting), rich text and Markdown | **Proposal** — for review before code |
-| [allocation-free-frames.md](allocation-free-frames.md) | No heap allocation per frame once startup is done (embedded, real-time): snapshot pool, reused draw lists, an embedded guard | **Proposal** — for review before code |
-| [porting-and-devices.md](porting-and-devices.md) | Porting PRISM to a board with little code (drawing levels from framebuffer to accelerators, a shared frame runtime) and device families (byte/sample streams, buses, lines) with emulation | **Partial** — step 1 implemented (platform code in PRISM, QEMU CI); steps 2-4 planned |
+| [allocation-free-frames.md](allocation-free-frames.md) | No heap allocation per frame once startup is done (embedded, real-time): snapshot pool, reused draw lists, an embedded guard | **Partial** — the snapshot fills a reused `SceneSnapshot`, and `tests/test_alloc_free.cpp` guards it; a desktop publish still allocates |
+| [porting-and-devices.md](porting-and-devices.md) | Porting PRISM to a board with little code (drawing levels from framebuffer to accelerators, a shared frame runtime) and device families (byte/sample streams, buses, lines) with emulation | **Partial** — platform code in PRISM, band targets and damage tracking, QEMU CI; device families planned |
 | [proxy-widget.md](proxy-widget.md) | Composite foreign renderers (CEF, VTK, mpv, etc.) as regular widgets via shared surfaces | **Concept** |
-| testing-strategy | doctest, synchronous scheduler, headless rendering, golden snapshots (`tests/test_golden_snapshot.cpp`) | **Not written** |
-| [profiling.md](profiling.md) | Post-mortem profiling for PRISM and apps, desktop and microcontroller: free-when-off marks, per-thread rings, a dump over any byte stream, Perfetto via `prism-trace` | **Proposal** — for review before code |
+| testing-strategy | doctest, synchronous scheduler, headless rendering, golden snapshots (`tests/test_golden_snapshot.cpp`) | **Not written** — the golden-snapshot test exists |

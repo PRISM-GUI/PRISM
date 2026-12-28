@@ -19,7 +19,8 @@ focused text widget keeps the key (`ui/shortcut.hpp`, `text_widget_keeps`).
 Since 2026-11-13 an item with `items` opens a submenu beside it (hover, Right; Left and Escape
 close it; a pointer heading for it across other items keeps it open). `chosen_path` and an
 `on_choice` callback taking a path report nested choices.
-Not yet: popovers anchored to arbitrary widgets.
+A popover (`ui::Popup`, `vb.popup`) anchors its card to any widget: `app/popup_layout.hpp` places
+it beside the anchor and keeps it inside the window.
 
 ## Decision
 
@@ -45,17 +46,17 @@ colours) belong behind a platform service, not in the widget layer.
 - `SceneSnapshot::overlay` + `overlay_geometry`, filled from each node's `overlay_draws`
   (`ui/layout.hpp`, `flatten_overlays`); hit testing checks overlay rects first
   (`input/hit_test.hpp`).
-- `close_overlays()` on a press elsewhere (`app/event_routing.hpp`). The dropdown is the only
-  popup today, and it is entirely one widget's business (draws into `overlay_draws`, flips up
-  near the bottom edge).
+- `close_overlays()` on a press elsewhere (`app/event_routing.hpp`). Menus, context menus,
+  popovers and dialogs are all the tree's popups (`WidgetTree::popup_owner`, `close_popup`,
+  `adopt_popup`, the content card in `app/popup_layout.hpp`).
 - Right-click and click counts arrive on `MouseButton` (`mods`, `clicks`).
 
-## What is missing — two primitives
+## The two primitives
 
-1. **A tree-level popup layer that swallows the dismissal click.** Today a press outside the
-   dropdown closes it *and* activates what is underneath. A menu must consume that click. A
-   `WidgetTree` popup slot (owner id, rect) checked first in mouse and key routing: outside →
-   close and stop; Escape/Tab/arrows → the owner; no hover underneath while open.
+1. **A tree-level popup layer that swallows the dismissal click.** A press outside the open popup
+   closes it and reaches nothing underneath. The tree keeps the popup slot (owner id, content
+   node) and checks it first in mouse and key routing: outside → close and stop; Escape/Tab/arrows
+   → the owner; no hover underneath while open.
 2. **Modality.** A modal depth: while > 0, all input goes to the top modal node; hover, scroll
    and focus changes elsewhere are suppressed; a translucent scrim is drawn behind it.
 
@@ -63,10 +64,7 @@ On top of these: a menu bar is a row of buttons opening popups; context menus op
 click at the pointer, clamped and flipped at the window edges (generalizing the dropdown's
 flip); a modal dialog is a centered card over the scrim.
 
-## Tests to write first
+## Tests
 
-- A press outside an open popup closes it and does **not** reach the widget underneath.
-- Escape closes; Tab and arrows stay inside the popup.
-- While modal, clicks and keys outside the dialog reach nothing; the dialog gets focus.
-- A context menu opened near the right/bottom edge is placed inside the window.
-- Golden snapshot of an open menu.
+Each of these is a test: `tests/test_menu.cpp`, `tests/test_submenus.cpp`, `tests/test_popup.cpp`,
+`tests/test_dialog.cpp`, and the golden snapshot in `tests/test_golden_snapshot.cpp`.

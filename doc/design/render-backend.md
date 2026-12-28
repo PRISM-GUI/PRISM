@@ -15,14 +15,27 @@ public:
     virtual Window& create_window(WindowConfig cfg) = 0;
     virtual Window* request_window(WindowConfig cfg);   // thread-safe; default calls create_window
     virtual void close_window(WindowId) {}
+    virtual void raise_window(WindowId) {}
     virtual void run(std::function<void(const WindowEvent&)> event_cb) = 0;
     virtual void submit(WindowId window, std::shared_ptr<const SceneSnapshot> snap) = 0;
     virtual void wake() = 0;
     virtual void quit() = 0;
     virtual void wait_ready() {}
     virtual std::optional<PresentStats> present_stats(WindowId) const { return std::nullopt; }
+    virtual const ui::TextMeasurer* text_measurer() const { return nullptr; }
+    virtual const ui::Clipboard* clipboard() const { return nullptr; }
+    virtual const ui::UrlOpener* url_opener() const { return nullptr; }
+    virtual PlatformServices* platform_services() { return nullptr; }
+    virtual bool opens_windows() const { return true; }
+    virtual void set_zoom(float) {}
+    virtual bool set_mono_font(const std::string&) { return true; }
+    virtual std::chrono::nanoseconds frame_interval() const;
 };
 ```
+
+`text_measurer`, `clipboard` and `platform_services` come from the backend and may be null: text is
+then estimated in a fixed width, copy does nothing, and a file dialog answers with an error.
+`opens_windows` is false where the page is the only window, as in the browser.
 
 `Backend` is a move-only RAII wrapper with static factories:
 - `Backend::software(cfg)` — built-in, statically linked
@@ -30,7 +43,7 @@ public:
 
 The backend owns: window, event loop, rendering, presentation. Communication:
 - App → Backend: `submit()` + `wake()`
-- Backend → App: `event_cb` callback with `InputEvent` values
+- Backend → App: `event_cb` callback with `WindowEvent` values
 
 Planned: each backend .so would export an `extern "C"` factory returning `std::unique_ptr<BackendBase>`. C++ vtable ABI (not C ABI) — same compiler is required for a C++26 project. This matches how Qt, Mesa, and other C++ libraries handle plugins.
 
@@ -38,7 +51,9 @@ Planned: each backend .so would export an `extern "C"` factory returning `std::u
 
 A split interface (`Rasteriser` + `Presenter` with a `PixelBuffer` in between) forces GPU backends through a CPU-side pixel buffer, defeating the purpose. Instead:
 
-- The **software backend** internally splits into CPU rasteriser + SDL3 presenter — but that's its private implementation detail.
+- The **software backend** draws the draw list through `SDL_Renderer` and SDL3_ttf, tessellating
+  rounded boxes and circles into meshes (`render/shape_mesh.hpp`). A board target draws the same
+  snapshot with `prism-raster`, into a framebuffer (`raster/draw_snapshot.hpp`).
 - A **Vulkan backend** goes GPU-native end-to-end: upload draw list → shaders → swapchain present.
 - They share no intermediate types except `SceneSnapshot` and `DrawList`.
 
@@ -80,8 +95,8 @@ clipboard and pacing are the same either way; see `second-backend.md`.
 What any backend must honour, beyond the `BackendBase` signatures. The SDL backend is the
 reference; `tests/test_pixels.cpp` checks some of it on real pixels.
 
-- **Commands**: `FilledRect`, `RectOutline`, `RoundedRect`, `Circle`, `Line`, `Polyline`,
-  `FilledPolygon` (triangle-strip order), `TextCmd`, `ImageCmd`, `ClipPush`/`ClipPop`
+- **Commands**: `FilledRect`, `RectOutline`, `RoundedRect`, `GradientRect`, `Circle`, `Line`,
+  `Polyline`, `FilledPolygon` (triangle-strip order), `TextCmd`, `ImageCmd`, `ClipPush`/`ClipPop`
   (`render/draw_list.hpp`). Colors are straight RGBA8 with alpha blending. Anti-aliasing of
   shapes may come from `render/shape_mesh.hpp` (meshes with an alpha fringe) or be native.
 - **Clips arrive pre-intersected** (`resolve_clips` in `scene_snapshot.hpp`): apply each as is.
@@ -93,7 +108,8 @@ reference; `tests/test_pixels.cpp` checks some of it on real pixels.
   density. Measurement runs on the logic thread, drawing on the render thread.
 - **Snapshots** are immutable and their `DrawList`s may be shared with earlier snapshots.
 - **Cadence**: present only when a window's snapshot changed or the platform asks for a redraw;
-  input events are delivered as they arrive, never paced.
+  input events are delivered as they arrive, never paced. Consecutive mouse motions for one window
+  are coalesced: only the last queued one is delivered, before the next event of another kind.
 - **Threads**: `run()` owns the platform's main thread; `submit()`, `wake()` and
   `present_stats()` are the only calls from other threads. The GPU context lives on the render
   thread.
@@ -133,7 +149,7 @@ SceneSnapshot
 
 Tile strategy differs: CPU wants spatial tiles for parallelism, GPU wants draw-call batching for throughput.
 
-## Packaging (planned — today everything ships as one `libprism-software-backend`)
+## Packaging (planned — several libraries install today, and no headers with them)
 
 | Package | Contents |
 |---|---|
@@ -147,5 +163,6 @@ Tile strategy differs: CPU wants spatial tiles for parallelism, GPU wants draw-c
 
 - Glyph atlas vs. per-string texture cache — the first step for text performance.
 - Damage tracking: worth it on a GPU-backed renderer, or is full repaint fine?
-- Tile splitting for parallel CPU rasterisation — deferred until a CPU rasteriser is real.
+- Tile splitting for parallel CPU rasterisation — not implemented: `prism-raster` draws a frame on
+  one thread.
 - Which second backend: see `second-backend.md`.

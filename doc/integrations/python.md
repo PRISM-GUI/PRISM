@@ -26,6 +26,10 @@ PYTHONPATH=builddir/python python3 python/examples/01_counter.py
 `builddir/python` holds the module the desktop build produces; there is nothing else to install
 for the examples.
 
+On Windows, an extension does not find its DLLs beside it: `PRISM_DLL_DIRS` names the folders that
+hold them, separated by `os.pathsep`, and the package adds each one before it loads the extension
+(`python/prism/__init__.py`). A wheel carries its DLLs and needs none of this.
+
 To install your own build in a virtual environment instead:
 
 ```bash

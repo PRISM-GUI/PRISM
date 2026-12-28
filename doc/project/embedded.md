@@ -55,7 +55,7 @@ void app_main() {
 ```
 
 On the desktop, the SDL backend's sources live in `prism-software-backend`, the library
-a program links when it makes an `Output` or decodes an image, and `sdl_registered.hpp`
+a program links when it makes an `Output` or decodes an image, and `src/backends/sdl_registered.hpp`
 holds the registrar as a single object the library owns.
 [`prism-mp3-player`](https://github.com/PRISM-GUI/prism-mp3-player), an app built on the ESP32
 port, links that library for its audio, so the registration cannot be dropped.
@@ -92,8 +92,8 @@ Both are separate repositories: PRISM holds no board code.
 | ESP32-S31-Korvo-1 | [prism-esp32](https://github.com/PRISM-GUI/prism-esp32) | an ESP-IDF project whose `prism` component builds PRISM with Meson |
 | STM32H7B3I-DK | [prism-stm32](https://github.com/PRISM-GUI/prism-stm32) | a cross build of the same sources |
 
-Each repository's README has its clone, build, flash and console commands. The board a
-repository targets:
+Each repository's README has its clone, build, flash and console commands. The ESP32 port's board,
+in detail:
 
 | | ESP32-S31-Korvo-1 |
 |---|---|

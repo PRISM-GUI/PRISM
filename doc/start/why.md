@@ -116,4 +116,4 @@ It drops what does not:
 
 - [Install and build](install.md).
 - [Your first app](first-app.md): a counter, then a form, then a computed value.
-- [Examples](examples.md): five short programs, then eight full apps.
+- [Examples](examples.md): five short programs, then nine full apps.

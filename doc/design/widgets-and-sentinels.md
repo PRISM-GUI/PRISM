@@ -4,9 +4,12 @@
 
 In PRISM's **Model-View-Behavior (MVB)** architecture, widgets are the **View** layer — compile-time resolved rendering strategies selected by the field's value type. **Sentinel types** are templated wrapper types that carry both a value and its presentation semantics. **Concepts** drive widget resolution, keeping the system generic and decoupled from specific types.
 
-Two field wrapper types exist:
+The field wrapper types `prism.hpp` exports:
 - `Field<T>` — observable + rendered (widget generates the visual). Part of the **Model** layer.
 - `State<T>` — observable + invisible (no widget, used for backend state and synchronisation). Part of the **Model** layer.
+- `Derived<T>` — a value computed from the ones it reads; `List<T>` — observable rows.
+- `Shared<T>`, `Channel<T>` and `Latest<T>` — the three that cross from another thread.
+`prism::transaction` groups changes into one notification.
 
 ## Widget Visual State
 
@@ -81,12 +84,14 @@ struct TextArea {
     size_t rows = 6;        // visible rows
 };
 
-template <Numeric T = double>
+template <Numeric T = double, Orientation O = Orientation::Horizontal>
 struct Slider {
     T value{};
     T min = T{0};
     T max = T{1};
-    T step = T{0};  // 0 = continuous
+    T step = T{0};      // 0 = continuous
+    std::string label{};   // drawn above the track, with the value and `unit` at its right end
+    std::string unit{};
 };
 
 struct Button {
@@ -266,11 +271,13 @@ All widget rendering and input handling uses strong types from `types.hpp`. Widg
 Each widget declares a compile-time `FocusPolicy`:
 
 ```cpp
-enum class FocusPolicy : uint8_t { none, tab_and_click };
+// click: focused by a click only, Tab passes it by (a node board, which takes Delete).
+enum class FocusPolicy : uint8_t { none, tab_and_click, click };
 ```
 
 - `none` — non-interactive (Label, StringLike, primary catch-all)
 - `tab_and_click` — interactive (bool, Slider, Button, Checkbox, TextField, Password, TextArea, ScopedEnum, Dropdown)
+- `click` — reachable by a click, skipped by Tab
 
 Tab/Shift+Tab cycles through focusable widgets. Click on a focusable widget sets focus. Focused widgets render a blue focus ring (`RectOutline`, 2px).
 
@@ -296,4 +303,6 @@ Dropdown popups render via the overlay system:
 ## Open Questions
 
 - Should `Widget` carry layout hints (preferred size, stretch policy) in addition to rendering?
+  Answered: `WidgetNode` holds `intrinsic_width`, `gives_way` and `expand`, which a delegate fills
+  when it defines them.
 - Animated transitions between widget states (e.g., text field gaining focus) — widget concern or separate animation layer?

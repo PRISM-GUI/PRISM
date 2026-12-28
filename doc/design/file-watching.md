@@ -3,9 +3,9 @@
 ## Intent
 
 Applications need to know when files change on disk: an IDE's file tree and open documents
-(Candide), an image viewer, a tool reloading its configuration. Qt has `QFileSystemWatcher`;
-PRISM has nothing, so Candide uses the Python `watchfiles` package (a Rust library on its own
-thread). PRISM gets its own watcher, from C++ and from Python, and Candide moves to it.
+(Candide), an image viewer, a tool reloading its configuration. Qt has `QFileSystemWatcher`. PRISM
+has `io::FileWatcher` (`include/prism/io/file_watcher.hpp`) from C++ and `prism.watch` from Python;
+[Watching files](../integrations/file-watching.md) is the user page.
 
 ## Goals
 
@@ -156,8 +156,7 @@ Done after a prism-gui release with the watcher.
 
 ## Left to the builder
 
-- Exact batching (time window and a size cap), and how events of one path inside a batch merge
-  (created then removed inside one window: report nothing, or both — pick, document, test).
-- Symlinked folders: not followed (*Claude's call*, to avoid cycles); say so in the doc page.
-- The doc page: `doc/` (Read the Docs manual) gets a "Watching files" page under integrations with a
-  complete C++ and Python example.
+Nothing here is open: the batch window is 50 ms (`WatchOptions::batch`, and the `Batcher` in
+`src/io/file_watcher.cpp`), a file created and removed inside one batch is not reported, symlinked
+folders are listed and not followed, and [Watching files](../integrations/file-watching.md) is the
+page, with a C++ and a Python example.

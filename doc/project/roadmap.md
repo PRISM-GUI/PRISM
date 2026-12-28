@@ -30,8 +30,8 @@ the app. Docking: panels moved, tabbed, split, closed, reopened and floated.
 model. A browser build: every example runs in a web page.
 
 **Platforms.** Linux, Windows and macOS on the desktop, and the browser through WebAssembly.
-Three microcontroller boards: the STM32H7B3I-DK and STM32F746G-DISCO, and the ESP32-S31-Korvo-1, each in a repository of
-its own. [Embedded boards](embedded.md) has both.
+Three microcontroller boards in two repositories: the STM32H7B3I-DK and STM32F746G-DISCO in the
+STM32 port, and the ESP32-S31-Korvo-1 in the ESP32 one. [Embedded boards](embedded.md) has both.
 
 ## What comes next
 

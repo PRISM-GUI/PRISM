@@ -1,6 +1,7 @@
 # Profiling
 
-**Status:** Proposal — for review before code.
+**Status:** Built. `include/prism/profile/`, `src/profile/`, `tools/prism-trace/`, and the
+`profiling`, `profiling_events` and `profiling_threads` options.
 
 ## Why
 
@@ -63,7 +64,8 @@ PRISM_PROFILE_INSTANT("present");           // an instant event
 PRISM_PROFILE_COUNTER("heap KB", value);    // a counter sample (integer)
 PRISM_PROFILE_FRAME();                      // a frame boundary
 prism::profile::name_thread("render");      // once per thread
-prism::profile::dump(stream);               // io::ByteStream: write everything recorded so far
+prism::profile::dump(prism::profile::global(), stream);   // io::ByteStream: everything recorded so far
+prism::profile::dump_to_file("trace.bin");  // the same, into a file (hosted builds)
 ```
 
 A mark records one pointer: each macro builds a `static constexpr` call site (name, function,
@@ -109,7 +111,8 @@ enables it as any app would.
 
 ### Dump
 
-`prism::profile::dump(io::ByteStream auto& out)` writes a binary trace:
+`prism::profile::dump(const Recorder& r, io::ByteStream auto& out)` returns
+`std::expected<void, std::error_code>` and writes a binary trace:
 
 - header: magic, format version, ticks per second, pointer size, counts;
 - the thread table: id, name, lost-event count;
@@ -132,8 +135,9 @@ fixed-size output buffer, so a dump allocates nothing either.
 
 ### Host tool `prism-trace` (PRISM, `tools/`)
 
-`prism-trace <dump file | serial device> -o trace.json`: reads the binary trace (from a file, or
-from a serial port with PRISM's `io::SerialPort`), writes Chrome trace-event JSON (`"ph":"B"/"E"`,
+`prism-trace <dump file | serial device> [-o out.json] [--baud N]`: reads the binary trace (from a
+file, or from a serial port with PRISM's `io::SerialPort`, 921600 baud unless `--baud` says
+otherwise), writes Chrome trace-event JSON (`"ph":"B"/"E"`,
 `"i"`, `"C"`, thread names as metadata). The binary format is one header shared by the recorder
 and the tool, so they cannot drift.
 

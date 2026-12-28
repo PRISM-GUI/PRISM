@@ -43,7 +43,7 @@ pixels do; on the audio scope 85% do, because both plots move every frame.
 |---|---|---|
 | `FrameSink` with `buffer_age() > 0` | yes | the runtime draws into its buffer |
 | `BandSink` with `frame_age() > 0` | yes | only changed bands are drawn and copied |
-| the SDL window | no | a GPU renderer repaints cheaply, and its back buffer is not kept between frames. The damage is computed the same way, so a later change can clip its repaint. |
+| the SDL window | no | a GPU renderer repaints cheaply, and its back buffer is not kept between frames. `SdlWindow::render_snapshot()` clears and draws every entry of `z_order`, so a later change can still clip its repaint. |
 
 ## Simplifications
 

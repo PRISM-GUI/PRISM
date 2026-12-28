@@ -352,10 +352,10 @@ and relays it to the other peers, `leave` forgets one. When your transport is no
 board's `esp_https_server`, a socket library of your own — drive a `Room` yourself, on the logic
 thread.
 
-A hub serves one `Doc` on one port: a WebSocket route at `/<room>`, and, when `static_dir` is set,
-the directory the page that joins it was built into. That directory is relative to the working
-directory, so a desktop run serves `./web`: copy or symlink the browser build there (a board's hub
-ignores it and serves its embedded page).
+A hub serves one `Doc` on one port: a WebSocket route that answers every path, so every connection
+shares that `Doc`, and, when `static_dir` is set, the directory the page that joins it was built
+into. That directory is relative to the working directory, so a desktop run serves `./web`: copy or
+symlink the browser build there (a board's hub ignores it and serves its embedded page).
 
 ```cpp
 crdt::Hub hub(experiment.doc, {.port = 8000, .static_dir = "web"});

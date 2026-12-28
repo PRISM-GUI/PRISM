@@ -4,8 +4,9 @@ Design note for plan item 19 of `doc/history/review-2026-11-13.md`. Date: 2026-1
 
 ## Overview
 
-PRISM does not implement audio. It does not implement sockets, serial ports or MQTT.
-It ships thin adapters over established libraries, and the seams those adapters use are public.
+PRISM implements none of these itself. Audio output goes through SDL3 (`audio::Output`), HTTP through
+cpp-httplib (`prism-net`), TCP and serial through Asio (`prism-io`); MQTT has no adapter yet.
+Each is a thin adapter over an established library, and the seams those adapters use are public.
 Any app can plug in a different library through the same seams.
 
 Two rules follow from that.
@@ -20,9 +21,10 @@ Two rules follow from that.
 
 Facts, from this tree.
 
-- No audio, networking, serial or MQTT library is linked. `subprojects/*.wrap` holds SDL3 and its
-  satellite libs, FreeType, HarfBuzz, libunibreak, sheenbidi, Glaze, fmt, doctest, nanobind,
-  robin-map, sqlite3, stdexec, magic_enum and wgpu-native. Nothing else.
+- `prism-software-backend` carries SDL3's audio device, `prism-net` cpp-httplib, `prism-io` Asio.
+  `subprojects/*.wrap` holds, among others, SDL3 and its satellite libs, cpp-httplib, Asio,
+  FreeType, HarfBuzz, libunibreak, sheenbidi, Glaze, fmt, doctest, nanobind, robin-map, sqlite3,
+  stdexec, magic_enum, stb, pugixml, pcre2, cmark-gfm, ycpp and wgpu-native. Nothing speaks MQTT.
 - `prism_core_dep` links stdexec, fmt, magic_enum, libunibreak, sheenbidi and Glaze. No SDL.
 - `audio::Output` (`include/prism/audio/output.hpp`, SDL in `src/backends/sdl_audio.cpp`) is
   pilot 1, done 2026-11-16: a playback device calling a render function, with a timer fallback
@@ -30,12 +32,13 @@ Facts, from this tree.
 - `include/prism/core/latest.hpp` holds `core::Latest<T>` (it was the synth rack's `RtLatest<T>`), a three-slot handoff with no lock
   and no allocation, because `Shared<T>::set()` allocates a `shared_ptr` and cannot run in a
   callback.
-- `examples/model_lab_bench/` already crosses threads with no adapter: `Shared<DaqSettings>` into a
-  worker, `Shared<DaqTelemetry>` and `Channel<DaqEvent>` back out. Its link is `hardware_read()`, a
-  fake that sleeps.
+- `examples/model_lab_bench/` crosses threads with no adapter of PRISM's: `Shared<DaqSettings>` into a
+  worker, `Shared<DaqTelemetry>` and `Channel<DaqEvent>` back out. Its instrument link is
+  `scpi_link.hpp`: the simulated instrument behind a TCP port, and the client the hardware thread
+  reads it with.
 
-The crossing mechanism works. What is missing is the shape around it: the audio callback has a
-hand-rolled library wrapper, and the bench link has no interface at all.
+The crossing mechanism works. What is missing is the shape around it: the bench link speaks SCPI
+over TCP in the example (`scpi_link.hpp`), with no interface of its own yet.
 
 ## The seams
 
@@ -45,7 +48,7 @@ Four ways, and the choice is not taste — it follows from the producer.
 
 | Seam | Semantics | Allocates | Legal producer | Use for |
 |---|---|---|---|---|
-| `Field<T>` | one value, logic thread | on change | logic thread only (`set()` asserts `may_change_model()`) | model state the UI edits |
+| `Field<T>` | one value, logic thread | on change | logic thread only (`set()` aborts off it) | model state the UI edits |
 | `Shared<T>` | latest value, coalescing | yes, one `shared_ptr` per `set()` | any thread | telemetry, settings pushed to a worker |
 | `Channel<T>` | ordered, lossless, unbounded queue | yes (`simplify:` in `channel.hpp`) | any thread | events that must not be lost |
 | `Latest<T>` | latest value, no lock, no alloc | no | one RT producer → anyone | audio callback → UI |
@@ -77,9 +80,9 @@ needs, not to what a given library happens to offer.
 ```cpp
 namespace prism::io {
 template <typename S>
-concept ByteStream = requires(S s, std::span<const std::byte> out, std::span<std::byte> in) {
-    { s.write(out) } -> std::convertible_to<std::size_t>;
-    { s.read(in) } -> std::convertible_to<std::size_t>;
+concept ByteStream = requires(S& s, std::span<const std::byte> out, std::span<std::byte> in) {
+    { s.write(out) } -> std::same_as<std::expected<void, std::error_code>>;           // all of it
+    { s.read_some(in) } -> std::same_as<std::expected<std::size_t, std::error_code>>; // 0: closed
     { s.close() } -> std::same_as<void>;
 };
 
@@ -228,7 +231,8 @@ earns its place as the adapter for builds without SDL — it is one header, one 
 system change. It is not the board's audio path: miniaudio ships no ESP32 backend, so on the P4 the
 ESP-IDF I2S driver would sit behind the same `Sink` concept.
 
-**Sockets and serial: Asio standalone.** One library covers TCP, UDP and serial ports with the same
+**Sockets and serial: Asio standalone, built** (`include/prism/io/streams.hpp`, `prism-io`,
+`-Dio`). One library covers TCP, UDP and serial ports with the same
 `async_read`/`async_write` shape, which means one `ByteStream` adapter instead of three. Standalone
 keeps Boost out of the Meson build, and WrapDB already carries `asio` 1.38.2-1, so the dependency
 costs one wrap file. Writing a serial port by hand means `termios` and a platform-specific mess —
@@ -250,11 +254,11 @@ release yet, CMake only, 64-bit only. cpp-httplib's README lists MinGW as unsupp
 Windows CI lane is MinGW, so it is the first to watch. → skipped: a request pool, cancellation,
 streaming bodies, the browser (Emscripten's fetch API); add when an app needs them.
 
-**HTTP, first assessment: no default; cpp-httplib when an app asks for it, Beast when WebSocket matters.** HTTP is a
+**HTTP, first assessment (the reasoning, kept for the record): no default; cpp-httplib when an app asks for it, Beast when WebSocket matters.** HTTP is a
 protocol on top of a socket, not a separate I/O domain, so it does not get its own dependency by
 default. cpp-httplib is the cheapest way to make one request from app code and runs on its own
 thread, which the `Shared`/`Channel` crossing already supports. Its README states that 32-bit
-platforms are unsupported, so it is not a candidate on the S3.
+platforms are unsupported, so it is not a candidate on the S3. What ships is the `prism-net` library above.
 
 **MQTT: Eclipse Paho MQTT C++.** Its documented threading model — one internal network thread,
 callbacks must not block — matches PRISM's crossing rule, so the adapter's job is a `Channel` write

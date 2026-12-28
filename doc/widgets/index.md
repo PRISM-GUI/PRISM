@@ -8,7 +8,7 @@ You declare a field, and the type inside it picks the widget.
 struct Settings {
     core::Field<ui::Slider<>> volume{{.value = 0.6}};   // a slider
     core::Field<ui::Checkbox> mute{{.label = "Mute"}};  // a checkbox
-    core::Field<std::string> status{"Ready"};           // read-only text
+    core::Field<std::string> status{"Ready"};           // a text field
 };
 ```
 
@@ -101,7 +101,8 @@ Typed values dragged from one widget to another.
 | `core::Color` | color picker | [Color](controls/color.md) |
 | `std::chrono::year_month_day` | date picker | [Date and time](controls/date-and-time.md) |
 | `ui::TimeOfDay` | time of day | [Date and time](controls/date-and-time.md) |
-| `std::string`, numbers | read-only text | [Label](controls/label.md) |
+| `std::string` | one line of text, editable | [Text field](controls/text-field.md) |
+| any number | spin box | [Spin box](controls/spin-box.md) |
 | `ui::Label<>` | read-only text, a heading, wrapped text | [Label](controls/label.md) |
 | `ui::Link` | a link that opens a URL | [Link](controls/link.md) |
 | `ui::CommandLink` | a line to click, with a note and its key | [Command link](controls/command-link.md) |

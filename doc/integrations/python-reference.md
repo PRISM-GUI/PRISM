@@ -783,6 +783,14 @@ These need a running app; call them from any thread.
 | `on_file_drop(callback)` | `callback(paths, x, y)` for files dropped on the window. Set it before or during `run`. |
 | `settings_dir(org, app)` | The folder for this user's settings (no app needed). Save your own files there. |
 
+## Watching folders
+
+`prism.watch(root, on_change, *, skip=None, depth=-1, batch=0.05, poll=None)` returns a `prism.Watcher`, and needs no running app. `on_change(batch)`
+gets `[(path, kind)]` on the watcher's thread, `kind` being `"created"`, `"modified"`, `"removed"` or
+`"rescan"`. `skip` answers for each folder found, `poll` walks the tree at that interval instead of
+the system's own way, `depth` limits how far down it goes. `Watcher.stop()` ends it, from any thread.
+The C++ type is `io::FileWatcher`; [File watching](file-watching.md) has the rest.
+
 ## Pitfalls
 
 - `m.f.value += 1` from a worker can lose an update. Use `m.f.add(1)`.

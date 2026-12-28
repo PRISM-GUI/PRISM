@@ -53,6 +53,9 @@ Then run an example:
 Pass them to `meson setup`, as in `meson setup builddir -Dexamples=disabled`.
 For PRISM as a subproject, prefix the name: `-Dprism:tests=disabled`.
 
+The tables below split the options by what they do, and each one's third column says what its
+group adds, or decides, or saves. Every option defaults to `auto` unless its row says otherwise.
+
 What gets built:
 
 | Option | Default | What it adds |
@@ -99,8 +102,8 @@ pays.
 
 ## Use PRISM in your project
 
-PRISM builds from source inside your project. There is no `meson install` step and no
-pkg-config file: it is a subproject, and your build compiles it.
+PRISM builds from source inside your project. There is no pkg-config file, and `meson install`
+installs no headers: it is a subproject, and your build compiles it.
 
 ### The template writes it for you
 
@@ -141,7 +144,7 @@ url = https://github.com/PRISM-GUI/PRISM.git
 revision = main
 ```
 
-`main` is the branch. Write a release's tag instead, `v0.1.17` for one, if you want a build that does
+`main` is the branch. Write a release's tag instead, `v0.1.18` for one, if you want a build that does
 not move.
 
 `meson.build` links it:

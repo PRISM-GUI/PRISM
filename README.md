@@ -97,8 +97,8 @@ reference for every widget and type, each with an example. Its pages are Markdow
 ## Examples
 
 [`examples/tour/`](https://github.com/PRISM-GUI/PRISM/blob/main/examples/tour/) is the place to start: five programs of 20 to 40 lines, one idea
-each. [`examples/`](https://github.com/PRISM-GUI/PRISM/blob/main/examples/README.md) holds eight complete apps, from a widget gallery to a
-synthesizer and a SQL tool; all of them [run in the browser](https://prism-gui.github.io/PRISM/).
+each. [`examples/`](https://github.com/PRISM-GUI/PRISM/blob/main/examples/README.md) holds nine complete apps, from a widget gallery to a
+synthesizer and a SQL tool, and each one [runs in the browser](https://prism-gui.github.io/PRISM/).
 
 ## Python
 

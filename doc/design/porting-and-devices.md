@@ -1,6 +1,7 @@
 # Porting PRISM, and devices
 
-**Status:** Partial — step 1 implemented (platform code in PRISM, QEMU CI); steps 2–4 planned.
+**Status:** Partial — the platform runtime, the rasterizer and the three drawing levels are in
+PRISM (`platform/`, `raster/`, QEMU CI); the device families are designed and not built.
 
 ## Why
 
@@ -108,26 +109,28 @@ A target implements the lowest level its hardware allows; PRISM does the rest.
  level 0  Band target    a strip of pixels + flush      SPI displays, no full framebuffer
 ```
 
-**Level 1, `Framebuffer`** — what the STM32 port has today (`FrameSink`), as a concept:
+**Level 1, `platform::FrameSink`** — what the STM32 port has today. A virtual class, not a concept:
+a port registers one before `main` (`platform/port.hpp`).
 
 ```cpp
-template <class T>
-concept Framebuffer = requires(T& t) {
-    typename T::pixel;                       // argb8888, rgb565, l8: a type, so the rasterizer
-                                             // is compiled for the format, no per-pixel switch
-    { t.back() } -> std::same_as<PixelView<typename T::pixel>>;  // data, size, stride
-    { t.present() } -> std::same_as<void>;   // show back(); returns when back() is writable
+struct FrameSink {
+    virtual std::span<std::uint32_t> back() = 0;   // ARGB8888 pixels, stride = width
+    virtual void present() = 0;                    // show back(); returns when it is writable
+    virtual core::Size size() const = 0;           // in pixels
+    virtual bool clear(std::uint32_t argb) { return false; }         // a 2D engine may clear
+    virtual int buffer_age() const { return 0; }   // 1 or 2: redraw only what changed; 0: whole frame
 };
 ```
 
 **Level 0, band targets**, for a display behind SPI with no RAM for a whole frame (a 320×240
 RGB565 panel is 150 KB; small chips have less): the rasterizer draws the frame in strips into a
 buffer the target lends, and `flush(rect, pixels)` starts the transfer (DMA) and returns. Same
-rasterizer, a different loop around it. *Our call:* each strip replays the whole snapshot,
-skipping draw lists whose bounds miss it. A snapshot does not record which screen areas changed
-(only how many widgets did), so drawing only changed areas is a separate PRISM change, for
-later: it would help level 1 as much (the scope redraws all 480×272 pixels every frame, 75 ms
-of its ~90).
+rasterizer, a different loop around it (`platform::BandSink<P>`, in `raster::Argb8888` or
+`raster::Rgb565`). *Our call:* each strip replays the whole snapshot,
+skipping draw lists whose bounds miss it. Damage tracking is in and a level 1 target uses it
+(`render/damage.hpp`, `raster::draw_damage`, and the sink's `buffer_age()` says how far back what
+is on screen can be trusted), which the scope needs as much (it redraws all 480×272 pixels every
+frame, 75 ms of its ~90).
 
 **Level 2, accelerated operations.** The rasterizer decomposes everything into a few pixel
 operations; a target may provide any of them, and the rasterizer uses the hardware for those

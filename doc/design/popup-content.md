@@ -50,8 +50,9 @@ struct Settings {
   - Inside the card: ordinary routing (hit test, focus, keys to the focused widget) for the
     content's widgets.
   - Outside: a non-modal popup closes. For a modal one the press is swallowed (today's rule).
-  - Escape closes the popup. A widget that wants Escape inside a popup is not supported yet,
-    because delegates don't report whether they used a key.
+  - Escape closes the popup. A widget that wants Escape for itself says so: while it has the
+    focus, the key is offered to its `first_refusal` first (`WidgetNode::first_refusal`,
+    `Document::set_key_handler`).
 - **Focus.** Opening focuses the first focusable widget in the content. Tab and Shift+Tab
   cycle inside it while it is open. Closing gives focus back to what had it before.
 - **Scrolling.** The wheel scrolls scroll views inside the content.
@@ -78,13 +79,14 @@ click on its list reaches it even where the list hangs past the card.
 
 ## Not in this step
 
-- **A non-modal popup declared inside a scrolled area** is placed at its anchor's unscrolled
-  position. Modal popups are centred and unaffected.
 - **A popup sized to its anchor** (a combo box's list as wide as the box). It comes with the
   editable combo box (P1 #7).
 - **Animations** for opening and closing.
 
-## Tests to write first
+## Tests
+
+A popup's anchor is found where the layout put it, scrolled containers included
+(`anchor_place` in `app/popup_layout.hpp`). Each of these is a test in `tests/test_popup.cpp`:
 
 1. A field inside an open popup gets typed text; the field under the popup does not.
 2. Tab cycles inside a modal popup and never reaches the widgets behind it.

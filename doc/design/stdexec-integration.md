@@ -19,21 +19,23 @@ stdexec::run_loop loop;
 auto sched = loop.get_scheduler();
 
 // Backend thread schedules events on the app thread
-backend.run([&](const InputEvent& ev) {
+backend.run([&](const WindowEvent& we) {
     exec::start_detached(
         stdexec::schedule(sched)
-        | stdexec::then([&, ev] { /* process on app thread */ })
+        | stdexec::then([&, we] { /* process on app thread */ })
     );
 });
 
 loop.run();  // blocks until finish()
 ```
 
-This replaces the previous manual `atomic_wait` + `input_pending` + `mpsc_queue` drain loop. The `run_loop` handles wake/sleep natively — the app thread sleeps at OS level when no work is scheduled.
+This replaces the posting half of the previous `atomic_wait` + `input_pending` + `mpsc_queue` drain loop. The `run_loop` handles wake/sleep natively — the app thread sleeps at OS level when no work is scheduled.
 
-**What was removed:** `mpsc_queue`, `std::atomic<bool> input_pending`, `std::atomic<bool> running`, manual drain loop.
+**What was removed:** manual drain loops over the queue, `std::atomic<bool> input_pending`, `std::atomic<bool> running`.
 
 **What was added:** `stdexec::run_loop`, `exec::start_detached`, `schedule | then` composition.
+
+**What stayed:** `AppContext::post` still queues into an `mpsc_queue<std::function<void()>>` (a `PendingFlag` says whether a drain is scheduled) and drains it in one turn of the loop: a post from the logic thread runs at once, one from another thread waits for the loop (`src/app/model_app.cpp`).
 
 ## Implemented
 
@@ -76,7 +78,8 @@ app::model_app("Dashboard", dashboard, [&](app::AppContext& ctx) {
 
 ### All Event Loops Migrated
 
-`model_app`, `App::run()`, and `app<State>()` all use `run_loop`. No manual `atomic_wait` / `mpsc_queue` drain loops remain.
+`model_app`, `App::run()`, and `app<State>()` all use `run_loop`. The only queue left is the one
+`AppContext::post` pushes into, drained by the loop's own turn; nothing loops on it in place.
 
 ## Roadmap
 

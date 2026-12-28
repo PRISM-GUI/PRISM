@@ -2,12 +2,14 @@
 
 ## Overview
 
-PRISM uses a strict separation between application threads and the render thread. They never share mutable state. Communication flows through lock-free mechanisms:
+PRISM uses a strict separation between application threads and the render thread. They share no mutable state. Communication flows through two mechanisms:
 
-- **Atomic cell** — publishes a complete immutable `SceneSnapshot` (latest wins, intermediates dropped)
+- **Atomic cell** — publishes a complete immutable `SceneSnapshot` (latest wins, intermediates dropped). It is `std::atomic<std::shared_ptr<T>>` where the library has it, and a mutex-guarded stand-in on libc++ and Emscripten (`include/prism/core/atomic_cell.hpp`).
 - **stdexec `run_loop`** — the application thread's event loop and scheduler. The render thread schedules input events onto the app thread via `exec::start_detached(schedule(sched) | then(...))`.
 
-Both threads are **event-driven** — they block at OS level when idle and wake only when there is work to do.
+A framebuffer target (`platform::run`) hands its frames over another way: four snapshot slots rebuilt in place, under a mutex and a condition variable (`src/platform/frame_runtime.cpp`).
+
+On the desktop both threads are **event-driven** — they block at OS level when idle and wake only when there is work to do. A framebuffer target's runtime polls the touch panel every 16 ms, so its render thread wakes that often.
 
 > **Note:** The original `mpsc_queue` + `atomic_wait` mechanism for input forwarding was replaced by stdexec `run_loop` scheduling. See [stdexec-integration.md](stdexec-integration.md) for details.
 
@@ -25,7 +27,7 @@ Logic (app) thread                    Render thread
 ```
 
 - **Application threads**: any number, any cadence. Own all model/business logic. Never touch rendering state.
-- **Render thread**: single thread that owns the SDL window, pumps OS events, drives the frame loop. Reads the latest snapshot after handling events. Never calls into application code. Initialises SDL (`SDL_Init` must be on this thread — SDL3 requirement).
+- **Render thread**: single thread that owns the SDL window, pumps OS events, drives the frame loop. Reads the latest snapshot after handling events. Delivers each event to the app and does nothing else with it. Initialises SDL (`SDL_Init` must be on this thread — SDL3 requirement).
 - **Thread pool** (future): render thread may dispatch tile rasterisation to a pool. Tiles are independent — no shared mutable state between jobs.
 
 ## Wake Mechanisms
@@ -34,7 +36,7 @@ Logic (app) thread                    Render thread
 |-----------|-----------|------|
 | Render → App | schedule onto the app's stdexec `run_loop` | After mapping any SDL event to an `InputEvent` |
 | App → Render | `backend.wake()` (`SDL_PushEvent(SDL_EVENT_USER)`) | After publishing a new snapshot |
-| Any thread → App | `AppContext::post(fn)` (schedules onto the `run_loop`) | Worker results, Python mutations |
+| Any thread → App | `AppContext::post(fn)`: on the logic thread it runs at once, from another thread it is queued and the loop woken | Worker results, Python mutations |
 | Shutdown | Both mechanisms + `running_ = false` | On `quit()` or `WindowClose` |
 
 **Worker-thread state.** `Shared<T>::set()` and `Channel<T>::send()` call a *waker* when a value
@@ -44,7 +46,8 @@ task on the logic thread, whose drain runs `drain_shared()` and publishes — so
 for worker data and otherwise sleeps. Anything else goes through `ctx.receive(x, callback)`: it
 observes `x` and binds a waker that posts a drain of `x` alone, so no model lists it in a `drain()`.
 All cross-thread enqueues go through one gate that `model_app` closes before `run_loop::finish()`,
-so a waker or `post()` that outlives the app is a no-op.
+so a waker or `post()` that outlives the app is a no-op. Python's `PostHandle` path is the one
+exception: it does not go through the gate (`python/src/prism_ext.cpp`).
 
 One turn of the logic thread runs the posts that were queued when it began, publishes, and queues
 the next turn behind whatever else waits (the animation clock's tick, input). It never loops on the
@@ -64,7 +67,7 @@ Via `atomic_cell<SceneSnapshot>`:
 - If the application publishes faster than rendering, intermediate snapshots are silently dropped.
 - If the application hasn't published, the render thread re-uses the previous snapshot.
 
-The snapshot `atomic_cell` handoff is a single atomic `shared_ptr` swap (no condvar). `SoftwareBackend::submit()` / drain paths additionally guard the `windows_` map with `windows_mutex_` — pragmatic, not on the hot snapshot path.
+The snapshot handoff is a `shared_ptr` swap in a per-window slot; where the library has no `std::atomic<std::shared_ptr>`, a mutex makes it. `SoftwareBackend`'s `windows_` map is guarded by `windows_mutex_` — pragmatic, not on the hot snapshot path.
 
 ## Input Event Flow
 
@@ -85,11 +88,11 @@ After the app loop exits, it pushes an `SDL_EVENT_USER` to ensure the render thr
 ## Invariants
 
 - The render thread **never blocks** on application threads.
-- Application threads **never block** on the render thread (except startup handshake).
+- Application threads **never block** on the render thread, except at the startup handshake and in `request_window`, which waits up to two seconds for a new window.
 - No mutex is held across a frame boundary.
 - All data crossing the thread boundary is immutable once published.
-- The render thread never calls into application code.
-- Both threads sleep at OS level when idle — zero CPU usage.
+- The render thread calls into the app only to deliver an event (`deliver`, which routes it). It never touches the model.
+- On the desktop both threads sleep at OS level when idle. A framebuffer target's runtime polls the touch panel every 16 ms.
 
 ## Animations
 

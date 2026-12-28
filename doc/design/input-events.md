@@ -11,26 +11,37 @@ In MVB terms, input events are the bridge between the OS and the **View** layer 
 Input events are plain data — no polymorphism, no inheritance:
 
 ```cpp
-struct MouseMove   { Point position; };
-struct MouseButton { Point position; uint8_t button; bool pressed; };
-struct MouseScroll { Point position; float dx, dy; };
-struct KeyPress    { int32_t key; uint16_t mods; };
+struct MouseMove   { Point position; uint32_t buttons = 0; uint16_t mods = 0; };
+struct MouseButton { Point position; uint8_t button; bool pressed; uint16_t mods = 0; uint8_t clicks = 1; };
+struct MouseScroll { Point position; DX dx; DY dy; uint16_t mods = 0; };
+struct KeyPress    { int32_t key; uint16_t mods; char32_t character = 0; };
 struct KeyRelease  { int32_t key; uint16_t mods; };
 struct TextInput   { std::string text; };
-struct WindowResize { int width, height; };
+struct Paste       { std::string text; };                       // read by the backend on Ctrl/Cmd+V
+struct PasteImage  { std::string mime; std::vector<std::uint8_t> data; };
+struct Composition { std::string text; int32_t start = -1; int32_t length = -1; };   // an IME's preedit
+struct WindowResize { int width, height; bool maximized = false; };
+struct WindowMove   { int x, y; bool maximized = false; };
 struct WindowClose {};
+struct MouseLeave  {};
+struct FileDrop    { Point position; std::vector<std::string> paths; };
+struct TextDrop    { Point position; std::string text; };
+struct SystemTheme { bool dark = true; };
+struct MenuChoice  { std::uint64_t menu = 0; std::vector<std::size_t> path; };
 
 using InputEvent = std::variant<
     MouseMove, MouseButton, MouseScroll,
-    KeyPress, KeyRelease, TextInput,
-    WindowResize, WindowClose
+    KeyPress, KeyRelease, TextInput, Paste, Composition,
+    WindowResize, WindowMove, WindowClose, MouseLeave, FileDrop, TextDrop, SystemTheme, MenuChoice,
+    PasteImage
 >;
 ```
 
 **Implementation notes:**
 - `MouseButton` uses raw `uint8_t button` + `bool pressed`. Core headers define their own key/modifier constants (matching SDL values) to stay SDL-free.
 - `TextInput` carries UTF-8 character input from the OS (SDL_EVENT_TEXT_INPUT). Used by TextField/Password widgets for text editing.
-- `KeyPress`/`KeyRelease` use `int32_t key` + `uint16_t mods`. Key and modifier constants are defined in `prism/input/input_event.hpp` (`keys::`, `mods::`), not SDL headers.
+- `KeyPress`/`KeyRelease` use `int32_t key` + `uint16_t mods`. Key and modifier constants are defined in `prism/input/input_event.hpp` (`keys::`, `mods::`), not SDL headers. `KeyPress::character` carries the letter the user's keyboard has there when it is not ASCII, so Ctrl+C copies on a Cyrillic layout too.
+- A paste is the backend's: it reads the clipboard on Ctrl/Cmd+V and sends `Paste`, or `PasteImage` for a picture with no text. A dropped file or text arrives as `FileDrop` / `TextDrop`. `Composition` is an input method's preedit, shown at the caret and not yet text.
 
 Synthetic events can be pushed for testing.
 
@@ -50,7 +61,7 @@ Backend callback
 Application thread (run_loop scheduler)
     │
     ├→ hit_test() — overlay geometry first, then normal z-order
-    ├→ update_hover() / set_pressed() / advance_focus()
+    ├→ update_hover() / set_pressed() / focus_next() and focus_prev()
     ├→ localize_mouse(ev, widget_rect) — convert to widget-local coords
     ├→ Widget<T>::handle_input() — View mechanics (click → toggle, key → edit)
     ├→ Field<T>::set() triggers on_change() — Behavior reactions
@@ -79,92 +90,89 @@ std::optional<WidgetId> hit_test(const SceneSnapshot& snap, Point pos) {
 
 No separate GeometrySnapshot type — `SceneSnapshot::geometry` is the single source of truth. No tree traversal — just a flat scan in z-order. Fast, simple, testable.
 
-## Signals
+## Reactions: `core::SenderHub`
 
-Input dispatch uses the same signal mechanism as the rest of PRISM's reactivity. A signal supports multiple receivers — same pattern as Qt's signal/slot but without moc or QObject:
+Input dispatch uses the same mechanism as the rest of PRISM's reactivity, `core::SenderHub<Args...>`
+(`core/connection.hpp`). It supports several receivers, like Qt's signal/slot, without moc or
+`QObject`:
 
 ```cpp
 template <typename... Args>
-class signal {
-    std::vector<std::function<void(Args...)>> receivers_;
-
+class SenderHub {
 public:
-    connection connect(std::function<void(Args...)> fn) {
-        receivers_.push_back(std::move(fn));
-        return connection{ /* handle for disconnection */ };
-    }
+    [[nodiscard]] Connection connect(std::function<void(Args...)> cb);
+    void emit(Args... args) const;   // the receivers as they were when it began
+    [[nodiscard]] bool empty() const;
+};
+```
 
-    void emit(Args... args) const {
-        for (auto& fn : receivers_)
-            fn(args...);
+`emit()` freezes its receiver list for the call: a `connect` or a disconnect during an emit takes
+effect on the next one. A widget's changes reach its receivers through the field it holds, so a
+button is a `Field<ui::Button>` whose value counts its clicks:
+
+```cpp
+struct Editor {
+    core::Field<ui::Button> save{{"Save"}};
+    core::Wiring wire;
+    core::Wiring logger;
+
+    Editor() {
+        wire.on(save, [this](const ui::Button&) { write(); });
+        logger.on(save, [this](const ui::Button&) { log("saved"); });
     }
 };
 ```
 
-Multiple receivers on the same signal:
-
-```cpp
-button.on_click.connect([&] { model.submit(); });
-button.on_click.connect([&] { analytics.log("submit_clicked"); });
-button.on_click.connect([&] { status.set_text("Submitting..."); });
-```
-
-All receivers fire synchronously on the app thread, in connection order.
+Every receiver runs synchronously on the logic thread, in connection order.
 
 ## Widget-Level Ergonomics
 
-At the declarative level, `on_click` is sugar for connecting a receiver during widget tree construction:
+A widget is a value in a field, so there is no builder struct to hang a callback on: the field's
+change is what a reaction listens to.
 
 ```cpp
-Button {
-    .label    = "OK",
-    .on_click = [&] { model.submit(); },
-}
+core::Field<ui::Button> ok{{.text = "OK"}};
+core::Wiring wire;
+// ...
+wire.on(ok, [&](const ui::Button& b) { model.submit(); });   // once per click
 ```
 
-Additional connections are possible via handles:
-
-```cpp
-prism::Handle<Button> btn_handle;
-
-Button {
-    .label    = "OK",
-    .on_click = [&] { model.submit(); },
-    .handle   = &btn_handle,
-}
-
-// Later — add a second receiver
-btn_handle.on_click.connect([&] { logger.log("clicked"); });
-```
+A widget that lives in the tree keeps its connections for as long as its `Wiring`; a connection
+made by hand (`auto c = ok.on_change().connect(fn)`) ends with `c`.
 
 ## Connection Lifecycle
 
-Connections are RAII — they disconnect automatically when destroyed:
+Connections are RAII — they disconnect when destroyed:
 
 ```cpp
 {
-    auto conn = button.on_click.connect([&] { ... });
+    auto conn = ok.on_change().connect([&](const ui::Button&) { ... });
     // connected
 }
-// automatically disconnected here
+// disconnected here
 ```
 
-When a widget is removed from the tree, all connections scoped to it are cleaned up. No dangling callbacks, no manual `disconnect()` needed.
+`Connection` holds its receiver list weakly: one that outlives its hub disconnects from nothing and
+calls nobody.
 
 ## Focus Management — **Implemented**
 
 Focus is managed by the `WidgetTree` itself, not a separate `FocusManager` struct. Each `Widget<T>` declares a compile-time `FocusPolicy`:
 
 ```cpp
-enum class FocusPolicy : uint8_t { none, tab_and_click };
+// click: focused by a click only, Tab passes it by (a node board, which takes Delete).
+enum class FocusPolicy : uint8_t { none, tab_and_click, click };
 ```
 
-The WidgetTree builds a focus chain from all widgets whose delegate has `focus_policy == tab_and_click`:
+The WidgetTree builds a focus chain from all widgets whose delegate has `focus_policy ==
+tab_and_click`:
 
-- **Tab / Shift+Tab** — `advance_focus(+1)` / `advance_focus(-1)` cycles through focusable widgets (wrapping)
-- **Click** on a focusable widget sets focus via `set_focus(id)`
+- **Tab / Shift+Tab** — `focus_next()` / `focus_prev()` cycle through focusable widgets (wrapping,
+  and scrolling the one it lands on into sight)
+- **Click** on a focusable widget sets focus through `set_focused(id)`
 - **Space / Enter** on a focused widget dispatches to the delegate's `handle_input()`
-- Focused widgets render a blue focus ring (`RectOutline`, Color::rgba(80,160,240), 2px)
+- Focused widgets render a focus ring (`RectOutline`, Color::rgba(80,160,240), 2px). `show_focus()`
+  says whether it shows: Tab does, a click does not, as a browser's `:focus-visible`
 
 Keyboard events (KeyPress, TextInput) are dispatched to the focused widget's `Widget<T>`. Widgets that need text editing (TextField, Password) consume TextInput events for character insertion and KeyPress for navigation (arrows, Home/End, Backspace, Delete).
 
@@ -214,6 +222,11 @@ app::model_app("Dashboard", dashboard, [&](app::AppContext& ctx) {
 ## Open Questions
 
 - Event bubbling: should unhandled events propagate to parent widgets? If so, opt-in or opt-out?
-- Gesture recognition (drag, pinch, long press): built into the input layer or a separate composable layer?
-- Input event coalescing: should multiple mouse moves between frames be coalesced into one?
-- Touch input: separate event types or unified pointer events?
+  Scroll events answer it already (`ScrollEventPolicy::BubbleAtBounds`); the rest do not bubble.
+- Gesture recognition: drag routing (`LeafHandle::drag_source` and `drop_target`) and touch panning
+  exist; `pinch_scroll()` handles a trackpad pinch, which a browser reports as Ctrl+wheel. A wider
+  gesture layer is not designed yet.
+- Input event coalescing: consecutive mouse motions for one window are coalesced, only the last
+  delivered. Whether to coalesce more is not designed.
+- Touch input: fingers come as mouse events with a pinch and pan path of their own
+  (`platform::run`, `WidgetTree::touch_may_pan`), not as separate event types.

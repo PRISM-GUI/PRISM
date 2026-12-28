@@ -43,8 +43,7 @@ Checked against the code (file references in the opencode inventory of 2026-11-0
 - Every backend writes its own: window and event pump with input translation, the draw calls,
   text drawing **and** text measurement (kept in agreement), image upload, cursors, present.
 - Small leaks to fix with the second backend, not before: key codes and modifiers are SDL's
-  numbers (translate them, one table per backend); `FramePacer` and the bundled-font lookup live
-  in SDL-named places though they are SDL-free; `Backend::load()` (choose a backend at run time)
+  numbers (translate them, one table per backend); `Backend::load()` (choose a backend at run time)
   does not exist, so a backend is chosen at link time.
 - The wait-free snapshot handoff spec
   (`docs/superpowers/specs/2026-11-01-wait-free-snapshot-handoff-design.md`) still fits, and
@@ -80,9 +79,11 @@ Notes from the search:
 3. The pieces line up: shapes are already meshes, the contract is written, the pixel tests can
    check the new backend's text and selection the same way.
 
-Order of work: the shared snapshot mailbox and the helper moves first; then rectangles, meshes,
+Order of work: the helper moves first; then rectangles, meshes,
 clips and images; then text through a glyph atlas (FreeType, already a dependency of SDL_ttf);
-the pixel tests run against both backends. Slug text, damage tracking and tiles come after.
+the pixel tests run against both backends. The shared snapshot mailbox waits for the first backend
+that does not reuse the SDL one (see the checklist above); Slug text, damage tracking and tiles come
+after.
 
 Option D is a different question (do we stop depending on SDL for windows at all?). Nothing in
 the contract blocks it later.

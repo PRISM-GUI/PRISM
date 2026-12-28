@@ -1,6 +1,6 @@
 # Touch panels: a UI that a finger can use
 
-Status: the UI scale is built. The rest is a list of what to do next.
+Status: the UI scale, tap slop and panning are built. The rest is a list of what to do next.
 
 ## What a touch panel needs
 
@@ -27,19 +27,23 @@ do not set it yet (it needs the PRISM submodule bumped first).
 simplify: fractional scales draw shapes and text at fractional positions, so edges are not
 pixel-snapped. Upgrade: snap rect edges to pixels for the common 1.25, 1.5 and 2 scales.
 
+## Built: tap slop, panning, no hover
+
+- **Tap slop.** A finger drifting under 8 logical units is still a tap (`kPanSlop`), not the start
+  of a slider drag or a text selection.
+- **Pan to scroll.** A drag inside a scroll view or a list scrolls it as far as the finger went
+  (`scroll_by`); nothing carries on when it lifts. The wheel and the scrollbar are unchanged.
+- **No hover.** Lifting the finger sends `MouseLeave` and clears the focus a tap gave
+  (`finger_lifted`, `WidgetTree::clear_touch_focus`), so nothing stays hovered.
+
 ## Next, in the order they pay off
 
-1. **Tap slop.** A finger moves a few pixels while it presses. A press followed by a move under
-   about 8 px should still be a click, not the start of a slider drag or a text selection.
-2. **Pan to scroll.** Dragging inside a scroll view or a list should scroll it, with a little
-   momentum. Today only the wheel and the scrollbar scroll.
-3. **Bigger hit areas than the drawing.** A small control (a checkbox box, a slider thumb, a
+1. **Bigger hit areas than the drawing.** A small control (a checkbox box, a slider thumb, a
    scrollbar) gets a touch target of at least the finger size around it, without growing on
    screen.
-4. **No hover.** A touch UI has no hover: show the pressed state at once, and keep tooltips off
-   or show them on long press.
-5. **Long press as secondary click**, for context menus.
-6. **Popups and menus**: row height at least the finger size, and placement away from where the
+2. **Long press as secondary click**, for context menus.
+3. **Tooltips**: keep them off a touch panel, or show them on long press.
+4. **Popups and menus**: row height at least the finger size, and placement away from where the
    finger covers.
 
 Each of these changes what an input event does, so each needs its own test that drives events

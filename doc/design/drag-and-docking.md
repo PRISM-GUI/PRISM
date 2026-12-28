@@ -56,21 +56,22 @@ backend that cannot open more windows says so (`BackendBase::opens_windows`; the
 browser, where its second window is a canvas over the whole page), and no opener is installed.
 simplify: a card is not resized.
 
-## Problem
+## What the design started from
 
-Files and text can be dropped *on* the app from the OS (`FileDrop`, `TextDrop`). Nothing can be
-dragged *within* it: no reordering a list, no moving a row into a tree folder, no dragging a tab.
-Docking panels need exactly that, plus a layout that can change at run time and be saved.
+Files and text can be dropped *on* the app from the OS (`FileDrop`, `TextDrop`). A drag *inside* it
+needs more than that: a value the pointer carries, targets that accept it by type, and a layout
+that can change while the app runs and be saved.
 
-What exists to build on:
+What it builds on:
 
 - **Pointer capture.** A press on a widget captures the pointer (`WidgetTree::captured_id`); the
-  split handle and the scrollbar thumb already turn a press-move-release into a drag.
+  split handle and the scrollbar thumb turn a press-move-release into a drag the same way.
 - **An overlay layer.** Tooltips and popups draw on top of everything and are hit-tested first.
 - **Subtrees built on demand.** Tab pages and popup content come from a builder function when
   shown (`TabsState::tab_node_builders`, `WidgetNode::popup_builder`).
 - **Saved state.** `app::SettingsFile` saves fields as TOML; split sizes are fields already.
-- **Several windows.** `AppContext::open_window` (desktop only).
+- **Several windows, or cards.** `AppContext::open_window` on the desktop, and `LayoutKind::Layers`
+  over the page in the browser, where no window opens.
 
 ## Part 1: dragging inside the app
 
@@ -89,8 +90,8 @@ no preview to write.
 
 - **A source** says what a press-and-move on it would drag:
   `vb.widget(f).drag_source([&] { return Track{id}; })`. Lists, trees and tab
-  bars get it built in (`vb.list(items).reorderable()`, a tree's `on_move`, `vb.tabs(...)`
-  with `movable_tabs`).
+  bars get it built in (`vb.list(items).reorderable()`, a tree's `on_move`, `vb.tabs(field, builder,
+  TabActions)` with its `source`, `accepts`, `drop`, `outside` and `detach`).
 - **A target** says what it accepts and what a drop does:
   `vb.widget(f).drop_target([&](const Track& t, DropPlace at) { ... })`: the parameter's type
   is what it accepts, and `DropPlace` is where in the widget it landed. A drag of another type
@@ -106,14 +107,14 @@ no preview to write.
    no drag (the widget keeps the move, as a slider does).
 3. The tree owns the drag from here (`DragState`: the data, the pointer, the target under
    it). The source gets no more moves. Escape cancels.
-4. Each move hit-tests the snapshot. A target that accepts the kind gets `DragOver` with the
-   place, and draws its own insertion marker; others get nothing, and the cursor says "no".
+4. Each move hit-tests the snapshot. A target that accepts the kind records the place
+   (`DropArea`) and draws its own marker; others get nothing, and the cursor says "no".
 5. The source widget, faded, follows the pointer, drawn in the overlay like a tooltip; an
    accepting target under it gets an accent outline.
-6. Release over an accepting target delivers `Drop`; elsewhere, nothing happens.
+6. Release over an accepting target calls its drop function; elsewhere, nothing happens.
 
-`DragOver`, `DragLeave` and `Drop` are input events the tree makes itself, never the backend:
-the backend keeps sending only presses, moves and releases.
+The tree makes no drag events of its own: the drag lives in `DragState`, and the drop is a call,
+not an `InputEvent`. The backend keeps sending only presses, moves and releases.
 
 ### Not in part 1
 
@@ -127,11 +128,20 @@ the backend keeps sending only presses, moves and releases.
 ### The layout is a value the app owns
 
 ```cpp
-struct DockGroup { std::vector<std::string> panels; std::size_t active = 0; };   // tabs
-struct DockSplit { bool vertical; float ratio; std::size_t a, b; };              // two parts
-struct DockLayout {                       // a binary tree, flattened: node 0 is the root
-    std::vector<std::variant<DockGroup, DockSplit>> nodes;
-    std::vector<std::string> floating;    // panels in windows of their own
+struct DockNode {                         // a group, or a split of two or more parts
+    std::vector<std::string> panels;      // a group: its panels' names, in tab order (empty: a split)
+    std::size_t active = 0;               // a group: the panel shown
+    bool vertical = false;                // a split: parts above one another (else side by side)
+    std::vector<float> sizes;             // a split: the parts' sizes along its axis
+    std::vector<DockNode> parts;          // a split's parts
+};
+
+struct DockLayout {                       // a value the app owns
+    DockNode root;
+    std::vector<std::string> floating;    // panels in windows of their own (cards in the browser)
+    std::vector<std::string> closed;      // panels the user closed
+    std::vector<PanelPlace> places;       // floating panels' cards, once moved
+    std::vector<AutoHidden> auto_hidden;  // panels waiting on the side bars
 };
 core::Field<DockLayout> layout;           // in the app's settings struct: saved and restored
 ```
@@ -140,9 +150,9 @@ The app names its panels and says how to build each; the dock builds what the la
 
 ```cpp
 vb.dock(prefs.layout, {
-    {"files",  [&](auto& vb) { vb.tree(files); }},
-    {"editor", [&](auto& vb) { vb.widget(body); }},
-    {"search", [&](auto& vb) { vb.vstack(search, results); }},
+    {.name = "files",  .title = "Files",  .build = [&](auto& vb) { vb.tree(files); }},
+    {.name = "editor", .title = "Editor", .build = [&](auto& vb) { vb.widget(body); }},
+    {.name = "search", .title = "Search", .build = [&](auto& vb) { vb.vstack(search, results); }},
 });
 ```
 
@@ -156,7 +166,7 @@ Dragging a group's tab is a Part 1 drag of kind `"panel"`. Over a group, the ove
 drop zones: its centre (join this group's tabs) and its four edges (split it there). A drop
 changes the `DockLayout` value; the dock then rebuilds the parts of the view that moved, the
 way a tab page is built when selected. Splitters between groups are the existing split handles,
-bound to `DockSplit::ratio`.
+bound to the split's `sizes`.
 
 The zones are buttons, as in Visual Studio's or Qt Advanced Docking's guide: a cross of five at
 the group's centre (`ui::dock_guide`), and four more at the middle of the dock's own edges
@@ -176,10 +186,11 @@ move) and had to add "virtual" panels to stop it.
 
 ### Floating panels
 
-"Float" (a group's menu, or a drop outside the window) moves the panel's name to
-`layout.floating` and opens it with `AppContext::open_window`; closing that window puts it back
-into a group. Desktop only, as open_window is. Dragging it back in needs the cross-window drag
-above.
+"Float" (a group's menu, a double click on a tab, or a drop outside the window) moves the panel's
+name to `layout.floating`. On the desktop that opens it with `AppContext::open_window`; in the
+browser, where no window can open, it becomes a card over the dock whose place `layout.places` keeps.
+Closing that window puts it back into a group. Dragging it back in from its own window needs the
+cross-window drag above.
 
 ## Order of work, with estimates
 

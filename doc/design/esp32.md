@@ -129,8 +129,12 @@ views are easier to clamp.
 
 Today's state, from this tree:
 
-- `src/backends/software_backend.cpp` is 662 lines and includes SDL3 and SDL_ttf directly. It owns
+- `src/backends/software_backend.cpp` includes SDL3 and SDL_ttf directly. It owns
   the window, the event loop, fonts, file dialogs, message boxes, clipboard and the system theme.
+- `prism-raster` (`src/raster/`) draws a whole snapshot into an ARGB or RGB565 framebuffer with
+  stb_truetype and the embedded faces, and `prism-platform` runs a model on a framebuffer target
+  (`platform/frame_app.hpp`, `platform/frame_target.hpp`). `app::run` forwards to `platform::run`
+  in a build that defines `PRISM_FRAME_PORT`, so a board links no SDL.
 - `include/prism/render/software_renderer.hpp` is SDL-free and implements `render_frame(snapshot)`
   into a `PixelBuffer`. It is a proof of concept: `FilledRect` rasterises, and `TextCmd`,
   `ClipPush/ClipPop`, `RoundedRect`, `Line`, `Polyline`, `Circle`, `FilledPolygon` and `ImageCmd`
@@ -140,17 +144,17 @@ Today's state, from this tree:
 
 Work, in dependency order:
 
-1. Finish the rasteriser for every command in the Backend Contract. Rect outlines, lines and
-   polygons first: they are all of the chrome and all of the plot frames. Rounded rects and circles
-   next, since tessellation lives in `shape_mesh.hpp` and does not need a GPU. Text last.
+1. The rasteriser exists: `prism-raster` draws every command of the Backend Contract, text
+   included (`raster/draw_snapshot.hpp`).
 2. A presenter that calls `esp_lcd_panel_draw_bitmap()` with a window, per strip
    (https://docs.espressif.com/projects/esp-idf/en/stable/esp32p4/api-reference/peripherals/lcd/index.html).
    The driver takes a 1-D array with no stride between lines; `_2d` takes explicit source and target
    windows.
-3. A `BackendBase` implementation around those two, with `run()` as the frame loop and `submit()`
-   storing one immutable snapshot, exactly as `threading-model.md` describes. No SDL anywhere.
+3. A `platform::FrameSink` around that presenter, or a `BandSink<P>` for a board that draws one
+   band at a time: the frame runtime builds the snapshot and hands it the rows to draw. No SDL
+   anywhere.
 
-The 662-line SDL file is not a template for this. It is a desktop backend, and half of it is
+That SDL file is not a template for this. It is a desktop backend, and half of it is
 desktop-only features (dialogs, clipboard, theme) that the port should not link at all.
 
 ### Touch input
@@ -167,12 +171,13 @@ Component Registry produces the same down/move/up events. Two shape differences 
 The desktop path is FreeType plus HarfBuzz behind SDL3_ttf. HarfBuzz exists here for shaping:
 ligatures, Arabic, Devanagari.
 
-The port does not need a shaper. `include/prism/render/text_bitmap.hpp` already exists, so the
-lighter path is a baked glyph atlas, generated at build time from the same TTFs that `TextMeasurer`
-measures against. That keeps the desktop invariant — measured widths equal drawn widths — which is
-what stops text from overflowing its box on one machine and not the other.
+The port does not need a shaper. `include/prism/raster/fonts.hpp` loads the embedded TrueType faces
+from memory and rasterises glyphs on demand through a bounded glyph cache, implementing
+`ui::TextMeasurer`: the widths PRISM lays out with and the glyphs it draws come from the same faces,
+which is what stops text from overflowing its box on one machine and not the other. Bold is a second
+face; italic and the mono role fall back to the regular one (`simplify:` in that file).
 
-Cost: no complex-script shaping unless the atlas includes pre-shaped runs. For a device UI that is
+Cost: no complex-script shaping. For a device UI that is
 acceptable. For a P4 driving an instrument panel, Latin plus symbols is the whole alphabet.
 
 Whether FreeType alone (no HarfBuzz, no SDL3_ttf) is small enough to keep is still unchecked: FreeType
@@ -185,8 +190,8 @@ sizes, at a size cost this note did not measure. FreeType and HarfBuzz are both 
 Three allocations per frame matter on a device with 768 KB of SRAM.
 
 1. The snapshot. `SceneSnapshot` holds a geometry vector, a `shared_ptr<const DrawList>` per widget,
-   a z-order vector and the overlay. For a 200-widget screen this is the big one, and it is
-   allocated fresh on every publish today.
+   a z-order vector and the overlay. For a 200-widget screen this is the big one, and the desktop
+   path allocates it fresh on every publish (a framebuffer target reuses four slots).
 2. `resolve_clips()` and layout results, which produce more vectors.
 3. The draw lists themselves: each dirty widget rebuilds its own.
 
@@ -245,8 +250,9 @@ comparison — `tests/test_pixels.cpp` already works this way on the desktop.
 Success: a button in the model toggles a field, and the field's label changes. This is the first
 milestone where the port runs actual PRISM code rather than a slice of it.
 
-**Milestone 3 — a real app.** Take `examples/model_lab_bench/`'s model, which is pure logic with no
-I/O, and give it a `view()` for a small panel. Simulated link first. Success: a scope trace, a
+**Milestone 3 — a real app.** Take `examples/model_lab_bench/`'s model: its instrument is a
+simulator behind a TCP port, reached over SCPI (`scpi_link.hpp`). Give it a
+`view()` for a small panel. Simulated link first. Success: a scope trace, a
 readout and two buttons on 480×320, with the hardware thread stalling on demand without freezing
 the UI — the same test the desktop example already proves.
 

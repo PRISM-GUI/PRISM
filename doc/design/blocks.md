@@ -217,7 +217,11 @@ Three approaches were considered:
 2. **Concept-based** (detect `setup()` method via reflection) — no base class, but requires manual connection storage in every block
 3. **CRTP** (`struct Foo : Block<Foo>`) — static polymorphism, but `canvas()` and `handle_input()` need virtual dispatch anyway for the tree to call them uniformly
 
-Inheritance was chosen for simplicity and alignment with the Qt-like SDK design principles. The vtable cost is negligible: `setup()` runs once at init, `handle_input()` at event rate.
+Inheritance was the exploration's choice, for simplicity and alignment with the Qt-like SDK design
+principles. The vtable cost is negligible: `setup()` runs once at init, `handle_input()` at event
+rate. What ships is the concept: a block's `attach(app::AppContext&)` is found with a `requires`
+expression (`app/widget_tree.hpp`), and a block that draws its own canvas defines
+`canvas(draw_list, rect, node)`, with `handle_canvas_input` for input.
 
 ### Why bottom-up setup order
 
@@ -232,7 +236,6 @@ The alternative (tree owns connections, Block returns them) adds complexity for 
 | Topic | Why separate |
 |-------|-------------|
 | `BlockList<T>` (dynamic instances) | Touches list/table widgets, partial tree rebuild, virtual scrolling — entirely different design space |
-| `canvas()` / `handle_input()` implementation | Depends on canvas rendering infrastructure not yet built |
 | Layout hints (min/max size, stretch) | Layout system concern, needed for canvas blocks but independent |
 | Theming / style context | Needed for library blocks to match host app appearance |
 | Field visibility (internal vs port) | "Private" Fields hidden from parent tree — interesting but not blocking |
