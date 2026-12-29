@@ -177,22 +177,33 @@ inline std::string shortcut_text(Shortcut s, bool mac = mac_keys) {
 namespace shortcut_detail {
 // Alt held to type a character: AltGr (the right Alt alone; Windows adds a left Ctrl to it), and
 // on macOS Option without Cmd or Ctrl, which also moves by word.
-inline bool alt_types(std::uint16_t m) {
-    constexpr std::uint16_t left_alt = 0x0100;   // matches SDL_KMOD_LALT
 #ifdef __APPLE__
-    if (!(m & (input::mods::ctrl | input::mods::gui))) return true;
+inline constexpr bool on_a_mac = true;
+#else
+inline constexpr bool on_a_mac = false;
 #endif
-    return (m & left_alt) == 0;
+inline bool is_alt_gr(std::uint16_t m) { return (m & 0x0100) == 0; }   // no SDL_KMOD_LALT
+inline bool is_option(std::uint16_t m, bool mac) { return mac && !(m & (input::mods::ctrl | input::mods::gui)); }
+inline bool alt_types(std::uint16_t m, bool mac = on_a_mac) { return is_option(m, mac) || is_alt_gr(m); }
+
+// What a shortcut does not take from the text on a Mac, with the left Option: Option+Shift+F is one, and types its
+// character only where no shortcut has it. The right Option types, as AltGr does.
+inline bool option_moves_by_word(std::int32_t key) {
+    namespace k = input::keys;
+    return key == k::left || key == k::right || key == k::backspace || key == k::delete_;
 }
 } // namespace shortcut_detail
 
 // The keys a focused text widget keeps for itself, even when a menu item has the same
-// shortcut: typing (anything without Ctrl or Alt, and AltGr), and copy, cut, paste, undo, redo,
+// shortcut: typing (anything without Ctrl or Alt, and AltGr; on a Mac the right Option), and copy, cut, paste, undo, redo,
 // select all, moving or deleting by word. Function keys still reach the menus.
-inline bool text_widget_keeps(const input::KeyPress& kp) {
+inline bool text_widget_keeps(const input::KeyPress& kp, bool mac = shortcut_detail::on_a_mac) {
     namespace k = input::keys;
     if (kp.key >= k::f1 && kp.key <= k::f12) return false;
-    if (kp.mods & input::mods::alt) return shortcut_detail::alt_types(kp.mods);
+    if (kp.mods & input::mods::alt) {
+        using namespace shortcut_detail;
+        return is_alt_gr(kp.mods) || (is_option(kp.mods, mac) && option_moves_by_word(kp.key));
+    }
     if (!input::mods::shortcut(kp.mods)) return true;
     switch (kp.key) {
     case k::a: case k::c: case k::v: case k::x: case k::y: case k::z:

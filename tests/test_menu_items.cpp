@@ -190,10 +190,22 @@ TEST_CASE("a menu's Alt shortcut works while typing, and types nothing") {
     CHECK(f.menu().chosen == std::optional<std::size_t>{2});
     route_event(f.tree, f.snap.get(), TextInput{"x"});   // an arrow types nothing: this is a new input
     CHECK(f.model.editor.get().value == "x");
-#ifndef __APPLE__   // Option+O types a character there
     f.key(keys::o, left_alt | mods::shift);
     CHECK(f.menu().chosen == std::optional<std::size_t>{1});
-#endif
+}
+
+TEST_CASE("on a Mac the left Option chooses an item, and moves by word; the right one types") {
+    constexpr std::uint16_t left = 0x0100, right = 0x0200;
+    const auto kept = [](std::int32_t key, std::uint16_t mods) { return prism::ui::text_widget_keeps({key, mods}, true); };
+    CHECK_FALSE(kept(keys::f, left | mods::shift));
+    CHECK_FALSE(kept(keys::z, left));
+    CHECK_FALSE(kept(keys::up, left));
+    CHECK(kept(keys::left, left));
+    CHECK(kept(keys::right, left | mods::shift));
+    CHECK(kept(keys::backspace, left));
+    CHECK(kept(keys::o, right));
+    CHECK_FALSE(kept(keys::left, left | mods::ctrl));
+    CHECK_FALSE(prism::ui::text_widget_keeps({keys::left, left}, false));
 }
 
 TEST_CASE("AltGr types its character rather than choose a Ctrl+Alt item") {
