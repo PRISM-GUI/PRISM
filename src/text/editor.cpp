@@ -70,8 +70,8 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
     });
     about_refresh_ = doc_.on_completion_about_refresh().connect([this] { about_of_.reset(); });
     hover_refresh_ = doc_.on_hover_refresh().connect([this] {
-        if (!hover_at_) return;
-        hover_asked_.reset();
+        if (!hover_asked_) return;   // the answer is another place's: here the pointer has not rested yet
+        hover_again_ = true;
         hover_due_ = std::chrono::steady_clock::now();
     });
     folds_ = doc_.on_folds_change().connect([this] { leave_closed_section(); });
@@ -993,13 +993,20 @@ bool Editor::mouse_move(const input::MouseMove& m) {
     return hover_moved(m.position) || underline_changed;
 }
 
+bool Editor::hover_holds(Position at) const {
+    if (!hover_asked_) return false;
+    const Range word = word_at(at);
+    return word.begin != word.end && word.begin <= *hover_asked_ && *hover_asked_ <= word.end;
+}
+
 // The pointer rests on a new position: its old hover goes, and the source is asked once it stays
-// still. The same position again: nothing changes, so the rest goes on.
+// still. The same position again, or another letter of the word that was asked about: nothing
+// changes, so a hand that is not quite still does not close the hover and open it again.
 bool Editor::hover_moved(core::Point pointer) {
     const HoverPlace place = place_of(pointer);
     Position at = view.hit(pointer);
     if (place != HoverPlace::text) at.byte = 0;
-    if (hover_at_ == at && hover_place_ == place) return false;
+    if (hover_place_ == place && (hover_at_ == at || (place == HoverPlace::text && hover_holds(at)))) return false;
     hover_at_ = at;
     hover_place_ = place;
     hover_part_.reset();
@@ -1010,6 +1017,7 @@ bool Editor::hover_moved(core::Point pointer) {
 void Editor::hover_rest(core::Point pointer) {
     hover_pointer_ = pointer;
     hover_asked_.reset();
+    hover_again_ = false;
     hover_text_.clear();
     hover_card_.reset();
     hover_due_ = std::chrono::steady_clock::now() + hover_delay;
@@ -1070,9 +1078,11 @@ void Editor::hover_tick(std::chrono::steady_clock::time_point now) {
         if (hover_text_.empty() && now >= hover_due_) hover_text_ = find_tip(*hover_part_);
         return;
     }
-    if (!hover_at_ || hover_asked_ == hover_at_ || now < hover_due_) return;
+    if (!hover_waits() || now < hover_due_) return;
     hover_asked_ = hover_at_;
-    hover_text_ = ask_hover();
+    std::string said = ask_hover();
+    if (std::exchange(hover_again_, false) && said == hover_text_) return;   // a card that was scrolled stays so
+    hover_text_ = std::move(said);
     hover_card_.reset();
     const HoverFormat& format = hover_place_ == HoverPlace::gutter ? doc_.gutter_hover_format() : doc_.hover_format();
     if (format && !hover_text_.empty() && hover_place_ != HoverPlace::margin) hover_card_ = std::make_unique<HoverCard>(format, hover_text_);
@@ -1188,8 +1198,7 @@ bool Editor::hover_scrolls() const {
 
 std::optional<std::chrono::steady_clock::time_point> Editor::hover_wake() const {
     if (hover_part_) return hover_text_.empty() ? std::optional{hover_due_} : std::nullopt;
-    if (!hover_at_ || hover_asked_ == hover_at_) return std::nullopt;
-    return hover_due_;
+    return hover_waits() ? std::optional{hover_due_} : std::nullopt;
 }
 
 void Editor::hover_clear() {
@@ -1197,6 +1206,7 @@ void Editor::hover_clear() {
     hover_at_.reset();
     hover_part_.reset();
     hover_asked_.reset();
+    hover_again_ = false;
     hover_text_.clear();
     hover_card_.reset();
 }

@@ -948,6 +948,52 @@ void rest(Editor& ed) {
 }
 } // namespace
 
+TEST_CASE("a hover stays while the pointer moves within its word, and goes with the word") {
+    Document doc{"hello world"};
+    int asked = 0;
+    doc.set_hover([&](const Document&, Position) { ++asked; return std::string{"greeting"}; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    REQUIRE(ed.hover_text() == "greeting");
+    const auto at = [](float x) { return input::MouseMove{core::Point{core::X{x}, core::Y{5.f}}, 0}; };
+    for (const float x : {31.f, 41.f, 12.f}) {
+        CHECK_FALSE(ed.handle(at(x), nullptr));   // another letter of "hello": nothing to draw again
+        CHECK(ed.hover_text() == "greeting");
+        CHECK_FALSE(ed.hover_wake());
+    }
+    CHECK(asked == 1);
+    CHECK(ed.handle(at(81.f), nullptr));   // "world"
+    CHECK(ed.hover_text().empty());
+    CHECK(ed.hover_wake());
+}
+
+TEST_CASE("an answer that is late for one word does not open a hover over the next before the pointer rests there") {
+    Document doc{"hello world"};
+    doc.set_hover([&](const Document&, Position p) { return p.byte > 5 ? std::string{"earth"} : std::string{}; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    (void)ed.handle(input::MouseMove{core::Point{core::X{81.f}, core::Y{5.f}}, 0}, nullptr);
+    const auto due = ed.hover_wake();
+    REQUIRE(due);
+    doc.refresh_hover();   // the answer for "hello"
+    CHECK(ed.hover_wake() == due);   // and not at once
+    ed.hover_tick(*due);
+    CHECK(ed.hover_text() == "earth");
+}
+
+TEST_CASE("an answer that comes while the pointer moves on within the word is shown") {
+    Document doc{"hello world"};
+    std::string answer;
+    doc.set_hover([&](const Document&, Position) { return answer; });
+    Editor ed{doc, {.view = {.family = render::FontRole::Mono, .padding = 0}}};
+    rest(ed);
+    answer = "greeting";
+    doc.refresh_hover();
+    (void)ed.handle(input::MouseMove{core::Point{core::X{31.f}, core::Y{5.f}}, 0}, nullptr);
+    ed.hover_tick(std::chrono::steady_clock::now());
+    CHECK(ed.hover_text() == "greeting");
+}
+
 TEST_CASE("a pointer over the gutter asks the gutter source for the line, not the text source") {
     Document doc{"first\nsecond"};
     std::optional<std::size_t> gutter_block;

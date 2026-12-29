@@ -265,6 +265,7 @@ private:
     core::Point hover_pointer_{};            // where the pointer is, for the tooltip
     std::optional<FindPart> hover_part_;     // the bar's button the pointer rests on: its tip shows once the rest ends
     std::optional<Position> hover_asked_;    // the position last asked about
+    bool hover_again_ = false;               // its answer has come: to be asked once more
     std::string hover_text_{};               // what the source answered
     std::chrono::steady_clock::time_point hover_due_{};   // when the rest ends and the source is asked
     // The formatted hover and the view drawing it: made once per answer.
@@ -344,6 +345,8 @@ private:
     std::string ask_gutter_hover() const;
     std::string ask_hover() const;
     [[nodiscard]] HoverPlace place_of(core::Point p) const;
+    bool hover_holds(Position at) const;   // the same word as the one asked about
+    bool hover_waits() const { return hover_at_ && (hover_again_ || hover_asked_ != hover_at_); }   // to be asked
     bool hover_moved(core::Point pointer); // the pointer rests on a new position (or not)
     void hover_rest(core::Point pointer);  // a new rest starts: the old answer goes, the source is asked after the delay
     View::Marks marks();
