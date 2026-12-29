@@ -8025,10 +8025,15 @@ def test_reveal_in_a_large_tree_whose_source_tells_parents():
         def view(self, vb):
             vb.tree(self.files, detail=False)
 
-    app = App()
-    app.files.reveal(10100)
+    app, errors = App(), []
+    prism.on_error(errors.append)
+    try:
+        app.files.reveal(10100)
+    finally:
+        prism.on_error(None)
     assert app.files.selected == 10100
     assert app.files.is_expanded(0) and app.files.is_expanded(100)
+    assert errors == []  # the root says None: it has no parent
 
 
 def test_text_field_tells_its_caret_and_takes_text_with_one():

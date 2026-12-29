@@ -47,7 +47,10 @@ struct PythonTreeSource {
     template <typename... Args>
     static std::optional<prism::ui::TreeNodeId> call_id(const std::shared_ptr<nb::object>& held, const char* name, Args&&... args) {
         std::optional<prism::ui::TreeNodeId> out;
-        call_python(held, name, [&](nb::object& method) { out = from_py_id(method(std::forward<Args>(args)...)); });
+        call_python(held, name, [&](nb::object& method) {
+            nb::object id = method(std::forward<Args>(args)...);
+            if (!id.is_none()) out = from_py_id(id);
+        });
         return out;
     }
     // The same, for a method that answers nothing.
