@@ -388,7 +388,9 @@ TEST_CASE("a batch merges the changes of one path") {
     };
     fs::path a{"/a"}, b{"/b"};
     CHECK(merged({{a, K::created}, {a, K::modified}}) == std::vector<FileChange>{{a, K::created}});
-    CHECK(merged({{a, K::created}, {a, K::removed}}).empty());
+    // who listed the folder in between has it: told that it is gone
+    CHECK(merged({{a, K::created}, {a, K::removed}}) == std::vector<FileChange>{{a, K::removed}});
+    CHECK(merged({{a, K::created}, {a, K::removed}, {a, K::created}}) == std::vector<FileChange>{{a, K::created}});
     CHECK(merged({{a, K::removed}, {a, K::created}}) == std::vector<FileChange>{{a, K::modified}});
     CHECK(merged({{a, K::modified}, {a, K::modified}}) == std::vector<FileChange>{{a, K::modified}});
     CHECK(merged({{b, K::modified}, {a, K::created}, {b, K::removed}}) ==
@@ -583,32 +585,67 @@ TEST_CASE("a folder moved onto an empty one reports what it brings, and is watch
 
 #ifdef __linux__
 // What the macOS and Windows backends know of the tree, asked here without their system.
-TEST_CASE("one-handle backends: a folder moved onto a known empty one is read") {
-    namespace detail = prism::io::file_watcher_detail;
-    struct Told : detail::Backend {
+struct ToldTree {
+    struct Told : prism::io::file_watcher_detail::Backend {
         using Backend::Backend;
         std::size_t watched_folders() const override { return 1; }
         void run() override {}
     };
-    Tree tree, other;
-    fs::create_directories(tree.root / "into");
-    fs::create_directories(tree.root / "into-too");
-    other.write("from/deep/a.txt");
+    static WatchOptions at_once() {
+        WatchOptions options;
+        options.batch = 0ms;
+        return options;
+    }
+
+    Tree tree;
     std::vector<FileChange> got;
-    WatchOptions options;
-    options.batch = 0ms;
-    Told backend{{tree.root, tree.root, options, [&](std::vector<FileChange> batch) { got = std::move(batch); }}};
-    detail::TreeState state{backend};
-    state.load();
-    fs::rename(other.root / "from", tree.root / "into");
-    state.handle(tree.root / "into", false);
-    backend.deliver_due();
-    CHECK(got == std::vector<FileChange>{{tree.root / "into/deep", FileChangeKind::created},
-                                         {tree.root / "into/deep/a.txt", FileChangeKind::created}});
-    got.clear();
-    state.handle(tree.root / "into", false);
-    backend.deliver_due();
-    CHECK(got.empty());
+    Told backend{{tree.root, tree.root, at_once(), [this](std::vector<FileChange> batch) { got = std::move(batch); }}};
+    prism::io::file_watcher_detail::TreeState state{backend};
+
+    std::vector<FileChange> told(const std::vector<fs::path>& paths) {
+        got.clear();
+        for (const auto& path : paths) state.handle(path, false);
+        backend.deliver_due();
+        return got;
+    }
+};
+
+TEST_CASE("one-handle backends: a folder moved onto a known empty one is read") {
+    ToldTree told;
+    const auto& root = told.tree.root;
+    Tree other;
+    fs::create_directories(root / "into");
+    fs::create_directories(root / "into-too");
+    other.write("from/deep/a.txt");
+    told.state.load();
+    fs::rename(other.root / "from", root / "into");
+    CHECK(told.told({root / "into"}) == std::vector<FileChange>{{root / "into/deep", FileChangeKind::created},
+                                                                {root / "into/deep/a.txt", FileChangeKind::created}});
+    CHECK(told.told({root / "into"}).empty());
+}
+
+TEST_CASE("one-handle backends: what came and went before it was looked at is removed") {
+    ToldTree told;
+    const auto& root = told.tree.root;
+    told.tree.write("kept/a.txt");
+    told.state.load();
+    CHECK(told.told({root / "brief.txt", root / "kept/brief"}) ==
+          std::vector<FileChange>{{root / "brief.txt", FileChangeKind::removed},
+                                  {root / "kept/brief", FileChangeKind::removed}});
+    CHECK(told.told({root / "gone", root / "gone/deep", root / "gone/deep/a.txt"}) ==
+          std::vector<FileChange>{{root / "gone", FileChangeKind::removed}});
+}
+
+TEST_CASE("one-handle backends: a removed folder is reported alone, whatever the order of its files") {
+    ToldTree told;
+    const auto& root = told.tree.root;
+    told.tree.write("folder/a.txt");
+    told.tree.write("folder/b.txt");
+    told.state.load();
+    fs::remove_all(root / "folder");
+    const std::vector<FileChange> alone{{root / "folder", FileChangeKind::removed}};
+    CHECK(told.told({root / "folder/a.txt", root / "folder/b.txt", root / "folder"}) == alone);
+    CHECK(told.told({root / "folder/b.txt"}).empty());
 }
 #endif
 

@@ -24,8 +24,8 @@ public:
 
 private:
     std::vector<std::filesystem::path> order_;
-    std::set<std::filesystem::path> listed_;   // what order_ holds: a lookup, not a scan
-    std::map<std::filesystem::path, FileChangeKind> kinds_;   // absent: cancelled out
+    std::set<std::filesystem::path> new_;   // not there before the batch
+    std::map<std::filesystem::path, FileChangeKind> kinds_;
 };
 
 struct Setup {

@@ -85,7 +85,7 @@ callback; dropping the last reference stops it too.
 - In Python, paths are `str` decoded as `os.fsdecode` does: a name that is not valid UTF-8 comes
   back to its bytes with `os.fsencode`.
 - Changes are merged over `batch` (50 ms): a file written in a thousand small writes is one
-  `modified`; a file created and removed in the same batch is not reported.
+  `modified`; a file created and removed in the same batch is `removed`, though its creation was never reported.
 - `skip(folder)` is asked as folders are found, never for the root, and again for a folder when
   an entry appears directly in it: what makes a folder skippable (a `meson-info/`, a
   `pyvenv.cfg`) often arrives after the folder.

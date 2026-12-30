@@ -110,7 +110,7 @@ the default Python wheels have `prism.watch`.
   overflowed) or a refused read is a `rescan` of the root.
 - FSEvents and `ReadDirectoryChangesW` both name a path and fold several changes into one, so both
   keep what the tree holds (`file_watcher_tree.cpp`) and report what the path is now: there and
-  unknown is created, gone and known is removed (the topmost folder gone with it, alone), a file
+  unknown is created, gone is removed (the topmost folder gone with it, alone; known or not), a file
   the system says was written is modified. A folder that arrives is walked, its contents created.
 - **Fallback, `file_watcher_poll.cpp`**: walks the tree (honouring `skip`) every `poll_interval`
   (1 s), compares sizes and modification times. It reads one folder at a time and closes it before
@@ -157,6 +157,6 @@ Done after a prism-gui release with the watcher.
 ## Left to the builder
 
 Nothing here is open: the batch window is 50 ms (`WatchOptions::batch`, and the `Batcher` in
-`src/io/file_watcher.cpp`), a file created and removed inside one batch is not reported, symlinked
+`src/io/file_watcher.cpp`), a file created and removed inside one batch is `removed` (who listed the folder meanwhile has it), symlinked
 folders are listed and not followed, and [Watching files](../integrations/file-watching.md) is the
 page, with a C++ and a Python example.

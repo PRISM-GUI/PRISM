@@ -10,17 +10,17 @@ namespace file_watcher_detail {
 
 void Batcher::add(FileChange change) {
     using K = FileChangeKind;
-    auto it = kinds_.find(change.path);
-    if (it == kinds_.end()) {
-        if (listed_.insert(change.path).second) order_.push_back(change.path);
-        kinds_.emplace(std::move(change.path), change.kind);
+    const auto [it, first] = kinds_.try_emplace(change.path, change.kind);
+    if (first) {
+        if (change.kind == K::created) new_.insert(change.path);
+        order_.push_back(std::move(change.path));
         return;
     }
     K& kind = it->second;
     if (kind == K::rescan || change.kind == K::rescan) kind = K::rescan;
     else if (kind == K::created && change.kind == K::modified) {}           // still new
-    else if (kind == K::created && change.kind == K::removed) kinds_.erase(it);   // never seen
-    else if (kind == K::removed && change.kind == K::created) kind = K::modified;  // replaced
+    else if (kind == K::removed && change.kind == K::created)
+        kind = new_.contains(change.path) ? K::created : K::modified;   // replaced
     else kind = change.kind;
 }
 
@@ -36,13 +36,12 @@ bool under_removed(const std::filesystem::path& path, const std::map<std::filesy
 std::vector<FileChange> Batcher::take() {
     std::vector<FileChange> batch;
     for (auto& path : order_) {
-        auto it = kinds_.find(path);
-        if (it == kinds_.end()) continue;
-        if (it->second == FileChangeKind::removed && under_removed(path, kinds_)) continue;
-        batch.push_back({path, it->second});
+        const auto kind = kinds_.at(path);
+        if (kind == FileChangeKind::removed && under_removed(path, kinds_)) continue;
+        batch.push_back({path, kind});
     }
     order_.clear();
-    listed_.clear();
+    new_.clear();
     kinds_.clear();
     return batch;
 }

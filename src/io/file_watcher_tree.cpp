@@ -23,6 +23,8 @@ void TreeState::handle(const fs::path& path, bool written) {
             auto gone = removed_with(path);
             backend_.collect({gone, FileChangeKind::removed});
             forget_tree(gone);
+        } else if (present(path.parent_path())) {
+            backend_.collect({path, FileChangeKind::removed});   // who listed the folder meanwhile has it
         }
     } else if (!before) {
         backend_.collect({path, FileChangeKind::created});
