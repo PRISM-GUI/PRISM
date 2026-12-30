@@ -98,6 +98,7 @@ Block like(const Block& b, std::string text) {
     out.loose = b.loose;
     out.columns = b.columns;
     out.align = b.align;
+    out.tone = b.tone;
     return out;
 }
 
@@ -1331,7 +1332,8 @@ bool goes_on(const Block& a, const Block& b) {
 
 void space_groups(std::vector<Block>& blocks) {
     for (std::size_t i = 0; i + 1 < blocks.size(); ++i)
-        blocks[i].space_after = in_group(blocks[i]) && !goes_on(blocks[i], blocks[i + 1]);
+        blocks[i].space_after = (in_group(blocks[i]) && !goes_on(blocks[i], blocks[i + 1]))
+                             || (blocks[i].tone != ui::Tone::normal && blocks[i + 1].tone != blocks[i].tone);
 }
 
 void size_tables(std::vector<Block>& blocks) {

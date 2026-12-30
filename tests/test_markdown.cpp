@@ -405,6 +405,18 @@ TEST_CASE("the sides of a table's columns and cells, and of a paragraph") {
     CHECK(html[2].align == Align::right);
 }
 
+TEST_CASE("blocks in a div with data-tone take its tone, inner divs too, until it closes") {
+    using prism::ui::Tone;
+    const auto doc = markdown("<div data-tone=\"info\" align=\"right\">\n\nyou **asked**\n\n- a list\n\n```\ncode\n```\n\n"
+                              "<div>\n\ninner\n\n</div>\n\n</div>\n\n<div data-tone=\"loud\">\n\nafter\n\n</div>");
+    REQUIRE(doc.size() == 5);
+    for (std::size_t i = 0; i < 4; ++i) CHECK(doc[i].tone == Tone::info);
+    CHECK(doc[0].align == Align::right);
+    CHECK(doc[3].text == "inner");
+    CHECK(doc[4].text == "after");
+    CHECK(doc[4].tone == Tone::normal);   // a tone it does not know: none
+}
+
 TEST_CASE("an image written for light and for dark: one image, and its twin") {
     using Addresses = std::vector<std::string>;
     const std::string source = "<picture>\n<source media=\"(prefers-color-scheme: dark)\" srcset=\"night.png 2x, big.png\">\n"

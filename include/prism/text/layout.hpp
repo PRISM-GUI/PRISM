@@ -75,6 +75,8 @@ struct BlockLayout {
     float margin = 0.f;               // of the indent, what the list items around take: the background starts after it
     std::string marker{};             // drawn in the margin: a bullet, "3."
     std::optional<render::Color> background;   // a code block's
+    std::optional<render::Color> shade;        // a toned block's (Block::tone): under its margin too, and joined to
+                                               // the next block's when that has the same tone
     bool quote_bar = false;
     bool rule = false;                // a horizontal rule, drawn across the line
     std::vector<float> columns{};     // a table row's cells: where each starts (after the indent)

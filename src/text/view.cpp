@@ -1037,6 +1037,10 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
     const float box = l.height - l.after;
+    if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too
+        const bool joined = i + 1 < doc_.size() && doc_[i + 1].tone == b.tone;
+        dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{joined ? l.height : box}}}, *l.shade);
+    }
     if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{box}}}, *tint);

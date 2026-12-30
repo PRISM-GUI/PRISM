@@ -112,7 +112,7 @@ std::vector<Block> split(const Block& b) {
     for (const Range r : ranges)
         out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
                        .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line, .inside = b.inside,
-                       .loose = b.loose, .align = b.align});
+                       .loose = b.loose, .align = b.align, .tone = b.tone});
     for (const Span& s : b.spans)
         for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
             out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
@@ -132,6 +132,15 @@ void add_words(Block& b, std::string_view s) {
 // A size as an attribute says it, 300 or 300px; a percentage is a share of the column. 0 for another.
 float length(std::string_view s) { return s.ends_with('%') ? 0.f : std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 10000.f); }
 float share(std::string_view s) { return s.ends_with('%') ? std::clamp(static_cast<float>(std::atoi(std::string{s}.c_str())), 0.f, 100.f) / 100.f : 0.f; }
+
+// The tones a block's background may have (data-tone), by the names a tab's mark and a tree's icon take.
+std::optional<ui::Tone> tone_of(std::string_view said) {
+    using enum ui::Tone;
+    for (const auto& [name, tone] : {std::pair{"muted", muted}, {"error", error}, {"warning", warning}, {"info", info},
+                                     {"added", added}, {"modified", modified}, {"deleted", deleted}, {"normal", normal}})
+        if (said == name) return tone;
+    return std::nullopt;
+}
 
 std::optional<Align> align_of(std::string_view said) {
     if (said == "center") return Align::centre;
@@ -342,8 +351,9 @@ void Page::align(const Token& t, bool opens) {
     if (opens) {
         const Align around = aligned_.empty() ? Align::left : aligned_.back().to;
         const Align here = t.name == "center" ? Align::centre : align_of(t.align).value_or(around);
+        const ui::Tone toned = tone_of(t.tone).value_or(aligned_.empty() ? ui::Tone::normal : aligned_.back().tone);
         if (in_row_ && !line_.info.empty() && (t.name == "center" || !t.align.empty())) line_.info.back() = letter_of(here);
-        if (aligned_.size() < deepest) aligned_.push_back({t.name, here});
+        if (aligned_.size() < deepest) aligned_.push_back({t.name, here, toned});
         return;
     }
     const auto last = std::ranges::find(aligned_.rbegin(), aligned_.rend(), t.name, &Aligned::name);
@@ -441,10 +451,13 @@ void Page::paragraph(Block b) {
 void Page::add(Block b) {
     if (!in_row_) end_line();
     if (b.kind == BlockKind::paragraph || b.kind == BlockKind::heading) b.align = aligned_.empty() ? Align::left : aligned_.back().to;
+    b.tone = tone_here();
     if (b.kind == BlockKind::table_row) std::ranges::replace(b.text, '\n', ' ');
     if (!b.text.contains('\n')) return out_.push_back(std::move(b));
     std::ranges::move(split(b), std::back_inserter(out_));
 }
+
+ui::Tone Page::tone_here() const { return aligned_.empty() ? ui::Tone::normal : aligned_.back().tone; }
 
 void Page::code(std::string_view text, const std::string& language, int first_line, int inside) {
     if (!in_row_) end_line();
@@ -452,7 +465,7 @@ void Page::code(std::string_view text, const std::string& language, int first_li
     for (std::size_t from = 0, end = 0; from <= text.size(); from = end + 1) {
         end = std::min(text.find('\n', from), text.size());
         out_.push_back(Block{.text = std::string{text.substr(from, end - from)}, .kind = BlockKind::code, .info = language,
-                             .source_line = first_line++, .inside = inside});
+                             .source_line = first_line++, .inside = inside, .tone = tone_here()});
     }
 }
 

@@ -174,6 +174,30 @@ TEST_CASE("a code block gets its background") {
     CHECK(background);
 }
 
+TEST_CASE("toned blocks are one box of a pale tone, their text kept off its sides") {
+    using ui::Tone;
+    Document doc{std::vector<Block>{{.text = "you", .tone = Tone::info}, {.text = "asked", .tone = Tone::info},
+                                    {.text = "plain"}}};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    const auto info = ui::tone_color(Tone::info, theme);
+    std::vector<core::Rect> shades;
+    for (const auto& c : dl.commands)
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color.r == info.r && r->color.g == info.g && r->color.b == info.b
+                                                            && r->color.a < info.a)
+            shades.push_back(r->rect);
+    REQUIRE(shades.size() == 2);
+    CHECK(shades[0].origin.y.raw() + shades[0].extent.h.raw() == doctest::Approx(shades[1].origin.y.raw()));   // no gap
+    const auto x_of = [&](std::string_view text) {
+        for (const auto& c : dl.commands)
+            if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text) return t->origin.x.raw();
+        return -1.f;
+    };
+    CHECK(x_of("you") > x_of("plain"));
+    CHECK(x_of("plain") >= 0.f);
+}
+
 // --- In a window: vb.text_view(doc) ---------------------------------------------------------
 
 #include <prism/app/event_routing.hpp>

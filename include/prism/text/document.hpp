@@ -129,11 +129,12 @@ struct Block {
     bool loose = false;          // an item of a list written with blank lines between: shown with space
     Align align = Align::left;   // a paragraph or a heading written with align="center" or "right"
     bool space_after = false;    // the last of a table, a code block, a list or a quote: space before what follows
+    ui::Tone tone = ui::Tone::normal;   // written in <div data-tone="info">: on a pale background of that tone
     std::shared_ptr<const std::vector<Column>> columns{};   // a table row's, shared by the table's rows (size_tables)
     std::uint64_t version = 0;   // new at each change: what a layout cache keys on
 };
 
-// Marks the block each table, code block, list and quote in `blocks` ends on (space_after).
+// Marks the block each table, code block, list, quote and run of toned blocks in `blocks` ends on (space_after).
 void space_groups(std::vector<Block>& blocks);
 
 // Gives the rows of each table in `blocks` (table_row blocks in a row, a header starting one) their `columns`.

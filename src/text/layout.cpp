@@ -449,6 +449,17 @@ std::vector<float> column_widths(const Block& b, std::size_t n, float avail, con
 // Between a paragraph and the next, and after a table or a list.
 float space_between(const LayoutStyle& st) { return paragraph_gap * st.size; }
 
+// A toned block's pale background, and the room its text keeps from the background's sides.
+float toned(BlockLayout& out, const Block& b, const LayoutStyle& st) {
+    if (b.tone == ui::Tone::normal) return 0.f;
+    constexpr std::uint8_t pale = 40;   // of 255: the text stays readable over any tone
+    const auto c = ui::tone_color(b.tone, theme_of(st));
+    out.shade = render::Color::rgba(c.r, c.g, c.b, pale);
+    const float inset = 0.6f * st.size;
+    out.indent += inset;
+    return inset;
+}
+
 // A table row: each cell wrapped in its column, the tabs between them in no run.
 void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st, float above) {
     const auto cells = cells_of(b.text);
@@ -490,6 +501,8 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     BlockLayout out;
     float above = 0.f, below = 0.f;
     frame(out, block, st, above, below);
+    const float inset = toned(out, block, st);
+    if (inset > 0.f) above += 0.25f * st.size;   // the text off the top of its background, as off its sides
     if ((block.space_after && !block.loose) || has_rule(block, st)) out.after = space_between(st);
     auto pieces = pieces_of(block, computed, st);
     if (block.kind == BlockKind::table_row) {
@@ -498,7 +511,7 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
         return out;
     }
     float y = above;
-    const float avail = st.width - out.indent;
+    const float avail = st.width - out.indent - inset;
     pieces = fitted(std::move(pieces), avail, st);
     for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), avail, st)) {
         Line line = place(block, pieces, from, to, st, left_of(block.align, block, pieces, from, to, avail, st));

@@ -47,7 +47,26 @@ when the table is wider than the view, the long cells wrap in their column.
 
 GitHub's alerts (`> [!NOTE]`) and footnotes are read, and the HTML a README uses: headings, lists, tables,
 `<details>` (closed until a press on its summary, or `<details open>`), links, `<br>`, `<kbd>` and the like, and
-`align="center"` or `"right"`, of a table's cell too. An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
+`align="center"` or `"right"`, of a table's cell too, and `data-tone` (below). An unknown tag stays as text, so `std::vector<int>` written without backticks keeps its `<int>`.
+
+### Blocks on a tone
+
+A `<div data-tone="...">` puts the blocks inside it on a pale background of a theme's tone, one box over the
+whole run; its text keeps off the box's sides. The tones are those of a tab's mark and a tree's icon: `info`,
+`warning`, `error`, `added`, `modified`, `deleted`, `muted`. With `align="right"` too, a chat's own messages
+stand apart from the answers while the transcript stays one document, selected and searched across messages:
+
+```python
+transcript.set_text(
+    '<div data-tone="info" align="right">\n\nWhy does the build fail?\n\n</div>\n\n'
+    "The linker finds `fmt` from Homebrew.\n\n"
+    '<div data-tone="muted">\n\n*Thinking:* the ABI differs.\n\n</div>\n',
+    markdown=True)
+```
+
+Leave a blank line after the opening tag and before the closing one, so that the Markdown between is read as
+Markdown. An inner `<div>` keeps the tone around it; a tone the page does not know is none. `align` moves
+paragraphs and headings; lists, quotes and code stay on the left.
 
 Code blocks are coloured by the language after their fence.
 

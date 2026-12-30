@@ -87,6 +87,7 @@ private:
     struct Aligned {
         std::string name;
         Align to = Align::left;
+        ui::Tone tone = ui::Tone::normal;   // data-tone, or the one around
     };
     struct Details {
         std::size_t first = 0;               // its first block
@@ -96,6 +97,7 @@ private:
     void details_tag(const Token& t, bool opens);
     void end_details();
     void align(const Token& t, bool opens);
+    [[nodiscard]] ui::Tone tone_here() const;   // of the innermost element that says one
     void block_tag(const Token& t, bool opens);
     void list_tag(const Token& t, bool opens);
     void table_tag(const Token& t, bool opens);
