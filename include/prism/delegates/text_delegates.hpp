@@ -257,6 +257,10 @@ SharedTextOutcome shared_text_event(FieldOf& field, const InputEvent& ev, Widget
         if (allow_copy) image_pasted(&field, *image);   // not into a secret field
         return {SharedText::Done, std::nullopt};
     }
+    if (auto* drop = std::get_if<FileDrop>(&ev)) {
+        if (allow_copy) files_dropped(&field, drop->paths);   // not a secret field's
+        return {SharedText::Done, std::nullopt};
+    }
     if (std::holds_alternative<TextInput>(ev) || std::holds_alternative<Paste>(ev)) es.preedit.clear();
 
     std::optional<TextEdit> after;

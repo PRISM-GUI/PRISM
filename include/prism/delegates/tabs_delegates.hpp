@@ -19,7 +19,11 @@ constexpr Height tab_accent_h{2.f};
 
 // Defined in src/delegates/tabs_delegates.cpp.
 void tabs_record(DrawList& dl, WidgetNode& node,
-                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news = {});
+                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news = {},
+                 const std::vector<std::pair<std::string, Tone>>& marks = {});
+
+// The tone of the dot before a tab titled `title`: normal, none.
+[[nodiscard]] Tone mark_of(const std::vector<std::pair<std::string, Tone>>& marks, std::string_view title);
 
 // The tab under x (in the bar's coordinates), as last drawn.
 std::optional<size_t> tab_at(const WidgetNode& bar, X x);

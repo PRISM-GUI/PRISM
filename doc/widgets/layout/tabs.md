@@ -30,9 +30,32 @@ struct TabsShowcase {
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `selected` | `std::size_t` | `0` | the shown page |
+| `news` | `std::vector<std::size_t>` | empty | tabs with a dot after their title: something there not seen yet |
+| `marks` | `std::vector<std::pair<std::string, ui::Tone>>` | empty | by title, a dot of that tone before it: what is going on there |
 
 Set it to switch pages from code: `tabs = {.selected = 1};`.
 Keep it in the settings to reopen on the same page.
+
+## A tab's status
+
+`marks` puts a dot before a tab's title, apart from the title itself, in the colour of a
+[tone](../data/tree.md): what is going on on that page, at a glance from the others. A chat per tab,
+say: `info` while its agent works, `warning` while it waits for an answer, `added` once it is done,
+`error` when it failed, `muted` idle. `Tone::normal` is no dot. The marks are by title, not by place,
+so in tabs over a list a mark stays on its item as tabs are moved or closed.
+
+```cpp
+tabs.set({.selected = tabs.get().selected, .marks = {{"Refactor", ui::Tone::info}, {"Tests", ui::Tone::added}}});
+```
+
+In Python, `handle.marks` is a dict of tone names by title, and `handle.mark(title, tone)` sets one
+(`None` takes it off), for `vb.tabs` and `vb.document_tabs` alike:
+
+```python
+chats.mark("Refactor", "info")      # working
+chats.mark("Tests", "warning")      # waiting for the user
+chats.mark("Refactor", None)        # no dot
+```
 
 ## The calls
 

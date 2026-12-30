@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace prism::ui {
 
@@ -57,6 +58,12 @@ core::Connection on_text_focus(const void* field, FocusCallback cb);
 // happens, when no hook is registered.
 core::Connection on_paste_image(const void* field, std::function<void(const input::PasteImage&)> cb);
 bool image_pasted(const void* field, const input::PasteImage& image);
+
+// Files dropped on the field from outside the app (a file manager): the app says what to do with them, attach
+// them, say. False, and nothing happens, when no hook is registered. The window's own drop callback
+// (AppContext::on_file_drop) hears every drop as before.
+core::Connection on_files_dropped(const void* field, std::function<void(const std::vector<std::string>&)> cb);
+bool files_dropped(const void* field, const std::vector<std::string>& paths);
 
 // The name a key hook receives: "Up", "Down", "PageUp", "PageDown"; empty for any other key.
 std::string_view text_key_name(const input::KeyPress& kp);

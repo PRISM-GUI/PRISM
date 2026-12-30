@@ -17,6 +17,7 @@ using KeyCallback = std::function<bool(const input::KeyPress&)>;
 using CaretCallback = std::function<void(std::string_view, std::size_t)>;
 
 using ImageCallback = std::function<void(const input::PasteImage&)>;
+using DropCallback = std::function<void(const std::vector<std::string>&)>;
 
 // Callbacks sit behind shared_ptr so emitting copies no std::function: a copy of one wrapping a
 // Python object would change its reference count, maybe without the GIL.
@@ -34,6 +35,7 @@ struct KeyEntry {
 };
 using CaretEntry = Hook<CaretCallback>;
 using ImageEntry = Hook<ImageCallback>;
+using DropEntry = Hook<DropCallback>;
 using FocusEntry = Hook<FocusCallback>;
 
 struct PlacedCaret {
@@ -48,6 +50,7 @@ struct Registry {
     std::unordered_map<const void*, std::vector<KeyEntry>> keys;
     std::unordered_map<const void*, std::vector<CaretEntry>> carets;
     std::unordered_map<const void*, std::vector<ImageEntry>> images;
+    std::unordered_map<const void*, std::vector<DropEntry>> drops;
     std::unordered_map<const void*, std::vector<FocusEntry>> focuses;
     std::unordered_map<const void*, FocusAsk> focus_waits;   // asked while no widget showed the field
     std::unordered_map<const void*, PlacedCaret> placed;
@@ -190,6 +193,17 @@ bool image_pasted(const void* field, const input::PasteImage& image) {
     const auto hooks = hooks_for(registry().images, field);
     if (hooks.empty()) return false;
     for (const auto& e : hooks) (*e.cb)(image);
+    return true;
+}
+
+core::Connection on_files_dropped(const void* field, DropCallback cb) {
+    return registered(field, registry().drops, std::move(cb));
+}
+
+bool files_dropped(const void* field, const std::vector<std::string>& paths) {
+    const auto hooks = hooks_for(registry().drops, field);
+    if (hooks.empty()) return false;
+    for (const auto& e : hooks) (*e.cb)(paths);
     return true;
 }
 

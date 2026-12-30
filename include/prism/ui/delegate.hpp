@@ -383,6 +383,9 @@ struct TabBar {
     size_t selected = 0;
     std::vector<size_t> news{};   // tabs with a dot after their title: something there is not seen yet
     std::vector<std::string> says{};   // by tab, instead of its tooltip; shorter or empty: the tooltip
+    // By title, a dot of that tone before it: what is going on there (working, waiting, done). By title, not
+    // by place, so a mark stays on its tab as tabs are moved or closed. normal: no dot.
+    std::vector<std::pair<std::string, Tone>> marks{};
     bool operator==(const TabBar&) const = default;
 };
 

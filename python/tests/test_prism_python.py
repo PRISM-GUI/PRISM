@@ -4377,6 +4377,29 @@ def test_on_file_drop_gets_the_paths_and_the_point():
     assert drops == [(["/tmp/a.txt", "/tmp/b.md"], 12.0, 34.0)]
 
 
+def test_files_dropped_on_a_text_area_go_to_its_hook_and_leave_the_text():
+    """handle.on_files_dropped(cb): the paths of files dropped on that field (a chat's attachments); its text
+    stays. The window's on_file_drop still hears every drop."""
+
+    class Chat(Model):
+        prompt = prism.text_area("say", rows=3)
+
+    m = Chat()
+    got, everywhere = [], []
+    m.prompt.on_files_dropped(got.append)
+    prism.on_file_drop(lambda paths, x, y: everywhere.append(paths))
+    try:
+        with prism.headless(m) as app:
+            prism._simulate_file_drop(["/tmp/a.png", "/tmp/notes.md"], 40.0, 20.0)
+            app.wait_until(lambda: got and everywhere, timeout=5)
+            prism._simulate_file_drop(["/tmp/elsewhere.txt"], 5000.0, 5000.0)  # on no widget
+            app.wait_until(lambda: len(everywhere) == 2, timeout=5)
+    finally:
+        prism.on_file_drop(None)
+    assert got == [["/tmp/a.png", "/tmp/notes.md"]]
+    assert m.prompt.value == "say"
+
+
 # --- disabled widgets -------------------------------------------------------------------
 
 
@@ -6675,6 +6698,31 @@ def test_document_set_language_changes_colors():
         app.wait_until(lambda: m.doc.language == "cpp")
         assert not [s for s in m.doc.highlighted(1) if s[2] == "keyword"]
         assert (0, 7, "comment") in m.doc.highlighted(2)  # "// done"
+
+
+def test_a_tab_has_a_status_dot_by_its_title():
+    """handle.marks: a dot before a tab's title, of a tree icon's tones, kept by title, so it stays on its
+    tab as vb.document_tabs moves or closes tabs. mark(title, None) takes one off."""
+
+    class Chats(Model):
+        files = prism.list_field(["one", "two"])
+        shown = prism.tabs()
+
+        def view(self, vb):
+            vb.document_tabs(self.files, self.shown, lambda vb, name: vb.label(name))
+
+    m = Chats()
+    with prism.headless(m) as app:
+        m.shown.mark("two", "info")
+        m.shown.mark("one", "warning")
+        app.wait_until(lambda: m.shown.marks == {"one": "warning", "two": "info"})
+        m.shown.mark("one", None)
+        m.shown.mark("two", "added")
+        app.wait_until(lambda: m.shown.marks == {"two": "added"})
+        m.shown.marks = {"one": "error", "two": "normal"}  # normal: no dot
+        app.wait_until(lambda: m.shown.marks == {"one": "error"})
+        with pytest.raises(ValueError):
+            m.shown.mark("one", "busy")
 
 
 def test_document_tabs_add_select_close_reorder():

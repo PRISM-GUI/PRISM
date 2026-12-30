@@ -803,7 +803,11 @@ void bind_app(nb::module_& m) {
         wait_for_context("_simulate_file_drop");
         // Posted outside g_handle_mutex: posting takes it too.
         prism::input::FileDrop drop{Point{X{x}, Y{y}}, std::move(paths)};
-        try_post_any_thread([drop] { call_file_drop(drop); });
+        // Into the event loop, as a window delivers one: the widget under (x, y) gets it, then on_file_drop's callback.
+        post_to_app([drop](AppContext& ctx) {
+            if (ctx.can_inject_input()) ctx.inject_input(drop);
+            else call_file_drop(drop);
+        });
     }, nb::arg("paths"), nb::arg("x") = 0.f, nb::arg("y") = 0.f, "Test-only: a file drop, as the window would deliver it.");
     m.def("_run_headless", [](PyModel& model, int delay_ms){
         claim_run(true);

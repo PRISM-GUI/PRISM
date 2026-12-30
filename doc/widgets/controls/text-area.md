@@ -51,11 +51,16 @@ auto sent = ui::on_text_submit(&message, [](std::string_view text) { send(text);
 auto pasted = ui::on_paste_image(&message, [](const input::PasteImage& image) {
     attach(image.mime, image.data);   // "image/png" and the file's bytes
 });
+auto dropped = ui::on_files_dropped(&message, [](const std::vector<std::string>& paths) {
+    for (const auto& path : paths) attach_file(path);
+});
 ```
 
 - With `on_text_submit`, Enter calls it and Shift+Enter starts a new line.
 - `on_paste_image` gets a picture copied from another app (a screenshot, say). The area holds only
   text, so without this hook pasting a picture does nothing. A clipboard with text pastes its text.
+- `on_files_dropped` gets the paths of files dropped on the area from a file manager; the text is left
+  as it is. The window's own drop callback still hears every drop. A password field has neither hook.
 - `on_text_key` sees Up, Down, Page Up and Page Down first: it can drive a list of suggestions.
 
 ## Text area or document?

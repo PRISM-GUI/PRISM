@@ -2,6 +2,7 @@
 #include <doctest.h>
 
 #include <prism/ui/delegate.hpp>
+#include <prism/delegates/tabs_delegates.hpp>
 #include <prism/core/field.hpp>
 #include <prism/input/hit_test.hpp>
 #include <prism/app/widget_tree.hpp>
@@ -102,6 +103,37 @@ TEST_CASE("Widget<TabBar> records header text") {
     auto* es = std::any_cast<prism::TabBarEditState>(&node.edit_state);
     REQUIRE(es);
     CHECK(es->header_x_ranges.size() == 2);
+}
+
+namespace {
+std::vector<prism::Circle> circles_of(const prism::DrawList& dl) {
+    std::vector<prism::Circle> out;
+    for (const auto& cmd : dl.commands)
+        if (const auto* c = std::get_if<prism::Circle>(&cmd)) out.push_back(*c);
+    return out;
+}
+} // namespace
+
+TEST_CASE("a marked tab has a dot of its tone before its title, by title wherever the tab is") {
+    prism::Field<prism::TabBar<>> field{{.selected = 0, .marks = {{"Beta", prism::Tone::warning}, {"Gone", prism::Tone::error}}}};
+    auto node = make_node();
+    node.tab_names = std::make_shared<std::vector<std::string>>(std::vector<std::string>{"Alpha", "Beta"});
+    prism::DrawList dl;
+    prism::Widget<prism::TabBar<>>::record(dl, field, node);
+
+    const auto dots = circles_of(dl);
+    REQUIRE(dots.size() == 1);   // none for Alpha, none for a title no tab has
+    const auto& es = node.peek<prism::TabBarEditState>();
+    const auto [beta_x0, beta_x1] = es.header_x_ranges[1];
+    CHECK(dots[0].color == node.theme->warning);
+    CHECK(dots[0].center.x.raw() > beta_x0.raw());
+    CHECK(dots[0].center.x.raw() < beta_x0.raw() + prism::tabs_detail::tab_padding.raw());   // before the title, in the padding
+
+    *node.tab_names = {"Beta", "Alpha"};   // moved: the dot goes with it
+    prism::DrawList moved;
+    prism::Widget<prism::TabBar<>>::record(moved, field, node);
+    REQUIRE(circles_of(moved).size() == 1);
+    CHECK(circles_of(moved)[0].center.x.raw() < node.peek<prism::TabBarEditState>().header_x_ranges[0].second.raw());
 }
 
 TEST_CASE("tabs_handle_input: Left/Right switches tabs") {

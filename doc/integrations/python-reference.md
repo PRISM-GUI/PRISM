@@ -140,6 +140,7 @@ Extra members:
 | choice, combobox | `options` | The list; assignable. A choice no longer listed becomes `None`. |
 | text_field, text_area | `on_submit(cb)` | `cb(text)` when Enter is pressed in the field; in a text area, Shift+Enter then starts a new line. |
 | text_field, text_area | `on_paste_image(cb)` | `cb(mime, data)` when a picture is pasted: `data` is the bytes of an image file, `mime` its kind (`"image/png"`). |
+| text_field, text_area | `on_files_dropped(cb)` | `cb(paths)` when files are dropped on the field from outside the app: its text is left alone, the app attaches them, say. `prism.on_file_drop` still hears every drop on the window. |
 | text_field, text_area | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | text_field, text_area, password | `focus()` | Puts the keyboard in the field, a one-line field's text selected; when its panel is not shown yet, as soon as it is. |
 | text_field | `keep_history(entries=[])` | Up and Down walk the lines entered before, and Enter adds the line; `entries` are lines from before, oldest first. Returns a `Connection`, which ends the arrows and Enter alike. |
@@ -180,7 +181,7 @@ class Status(prism.Model):
 
 | Function | Placed with | `.value` |
 |---|---|---|
-| `tabs(selected=0)` | `vb.tabs(h, [(title, fn), ...])` | the selected page's index |
+| `tabs(selected=0)` | `vb.tabs(h, [(title, fn), ...])` | the selected page's index. `.marks` is a dict, by tab title, of the tone of a dot before it (`"info"`, `"warning"`, `"added"`, `"error"`, `"muted"`, the tones of a tree's icons); `.mark(title, tone)` sets one, `None` takes it off; for `vb.document_tabs` too |
 | `floating_bar(shown=True)` | `Field<FloatingBar>` | whether it shows | Tools over a content, for `vb.with_bar(handle, fn, over)`; the user drags them by their grip. `.place` is `(across, down)`, 0 to 1 each. |
 | `expander(title, open=False)` | `vb.section(h, fn)` | `True` while open |
 | `popup(modal=True, width=320)` | `vb.popup(h, fn)` | whether it is open (also `.open`). A `label(..., wrap=True)` in it wraps at `width` |

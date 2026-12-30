@@ -3,6 +3,10 @@
 
 #include <prism/ui/text_history.hpp>
 
+#include <nanobind/stl/map.h>
+
+#include <map>
+
 // Whether `callback`, which the handle holds, took the key.
 bool took_key(const WeakValue& callback, const prism::input::KeyPress& kp) {
     if (!Py_IsInitialized()) return false;
@@ -78,6 +82,22 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
     }, nb::arg("callback"),
        "cb(mime, data) when a picture is pasted in the field, which only holds text: `data` is the "
        "bytes of an image file, `mime` its kind (\"image/png\"). Returns a Connection.");
+    cls.def("on_files_dropped", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_files_dropped(): handle is not bound to a Model");
+        auto conn = prism::ui::on_files_dropped(h.field, [wc = WeakCallback(cb)](const std::vector<std::string>& paths) {
+            if (!Py_IsInitialized()) return;
+            nb::gil_scoped_acquire acq;
+            nb::list given;
+            for (const auto& path : paths) given.append(nb::str(path.c_str()));
+            wc(given);
+        });
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(paths) on the logic thread when files are dropped on the field from outside the app (a file manager): "
+       "the field's text is left as it is, the app attaches them, say. Not for a password field. prism.on_file_drop "
+       "still hears every drop on the window. Returns a Connection.");
 }
 
 // What only a right-click menu offers: on_open answers what its items should be just before each
@@ -282,7 +302,30 @@ void bind_handles(nb::module_& m) {
     bind_text_field_hooks(password_cls);
     bind_widget_value<BoundTabs, std::int64_t>(m, "BoundTabs",
         "Bound handle for a Model's tab bar (place it with vb.tabs(handle, pages)): .value is the "
-        "selected tab's index.");
+        "selected tab's index.")
+        .def_prop_rw("marks", [](const BoundTabs& h) {
+                         std::map<std::string, std::string> out;
+                         for (const auto& [title, tone] : h.state().marks) out[title] = std::string{prism_py::name_of_tone(tone)};
+                         return out;
+                     },
+                     [](BoundTabs& h, const std::map<std::string, std::string>& marks) {
+                         std::vector<std::pair<std::string, prism::ui::Tone>> made;
+                         for (const auto& [title, tone] : marks)
+                             if (const auto t = prism_py::tone_from_name(tone); t != prism::ui::Tone::normal) made.emplace_back(title, t);
+                         h.modify([made = std::move(made)](TabBar<>& bar) { bar.marks = made; });
+                     },
+                     "By tab title, a dot of that tone before it, apart from the title: \"info\" working, \"warning\" "
+                     "waiting for the user, \"added\" done, \"error\", \"muted\" idle (the tones of a tree's "
+                     "icons). By title, so a mark stays on its tab in vb.document_tabs as tabs move or close. Any "
+                     "thread; writes are posted.")
+        .def("mark", [](BoundTabs& h, std::string title, std::optional<std::string> tone) {
+                 const auto t = tone ? prism_py::tone_from_name(*tone) : prism::ui::Tone::normal;
+                 h.modify([title = std::move(title), t](TabBar<>& bar) {
+                     std::erase_if(bar.marks, [&](const auto& mark) { return mark.first == title; });
+                     if (t != prism::ui::Tone::normal) bar.marks.emplace_back(title, t);
+                 });
+             }, nb::arg("title"), nb::arg("tone").none() = nb::none(),
+             "Sets the dot before one tab (see .marks); None or \"normal\" takes it off. Any thread; posted.");
     bind_widget_value<BoundDialog, bool>(m, "BoundDialog",
         "Bound handle for a Model's modal dialog (place it with vb.dialog(handle)): .open shows it; "
         "on_choice(cb) runs cb(button) when the user picks a button.")
