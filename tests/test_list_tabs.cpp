@@ -194,21 +194,57 @@ struct LogTabs {
 };
 } // namespace list_tabs_test
 
-TEST_CASE("a find bar left open on a log survives the tabs being rebuilt") {
+TEST_CASE("a find bar left open on a log survives the list changing") {
     list_tabs_test::LogTabs model;
     WidgetTree tree{model};
     auto snap = tree.build_snapshot(600, 400, 1);
-    auto editor = model.editors.at("a.log").lock();
+    const std::weak_ptr<text::Editor> shown = model.editors.at("a.log");
+    auto editor = shown.lock();
     REQUIRE(editor);
     editor->open_find("alpha");
     editor.reset();
-    model.open.push_back("c.log");   // any change to the list builds every tab's page again
+    model.open.push_back("c.log");   // the strip is rebuilt; the shown page is kept, its editor too
     snap = tree.build_snapshot(600, 400, 2);
-    editor = model.editors.at("a.log").lock();
+    editor = shown.lock();
     REQUIRE(editor);
     REQUIRE(editor->find_bar().has_value());
     CHECK(editor->find_bar()->query.text == "alpha");
     CHECK(editor->find_bar()->matches.size() == 2);
+}
+
+namespace list_tabs_test {
+struct Chats {
+    List<std::string> open;
+    Field<TabBar<>> current;
+    std::map<std::string, text::Document> chats;
+    std::map<std::string, std::weak_ptr<text::Editor>> editors;
+    Chats() {
+        for (auto name : {"s1", "s2", "s3"}) chats.try_emplace(name, "hello");
+        open.push_back("s1");
+        open.push_back("s2");
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.tabs(current, open, [](const std::string& f) { return "chat " + f; },
+                [this](WidgetTree::ViewBuilder& p, const std::string& f) { editors[f] = p.log_view(chats.at(f)).editor; });
+    }
+};
+} // namespace list_tabs_test
+
+TEST_CASE("the shown page keeps its widgets while the list changes around its item") {
+    list_tabs_test::Chats model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(600, 400, 1);
+    const std::weak_ptr<text::Editor> shown = model.editors.at("s1");
+    REQUIRE(!shown.expired());
+
+    model.open.push_back("s3");   // another tab opened
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK(!shown.expired());      // the same editor: the page was not built again
+    model.open.set(1, "s2");      // another tab retitled, its item the same
+    model.open.move(2, 0);        // and moved before it
+    snap = tree.build_snapshot(600, 400, 3);
+    CHECK(model.open[model.current.get().selected] == "s1");
+    CHECK(!shown.expired());
 }
 
 namespace {

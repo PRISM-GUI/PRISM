@@ -1469,12 +1469,20 @@ public:
         Node& c = add_container(LayoutKind::Column);
         c.dependencies = view_builder_detail::list_changes(items);
         c.content_stale = [version, built] { return *version != *built; };
-        c.build_content = [&tree = tree_, &selected, &items, title, page, options, version, built, follow](Node& target) {
+        c.build_content = [&tree = tree_, &selected, &items, title, page, options, version, built, follow,
+                           owner = std::to_string(c.id)](Node& target) {
             *built = *version;
             ViewBuilder vb{tree, target};
             vb.tabs(selected, [&] {
                 for (std::size_t i = 0; i < items.size(); ++i)
-                    vb.tab(title(items[i]), [&items, i, page](ViewBuilder& p) { page(p, items[i]); });
+                    vb.tab(title(items[i]), [&items, i, page, owner](ViewBuilder& p) {
+                        // The shown page is kept by its item across a change of the list (a tab opened, closed,
+                        // moved or retitled): its widgets keep their state, a transcript its scroll and selection.
+                        if constexpr (std::convertible_to<const T&, std::string_view>)
+                            p.keep_as("tabs " + owner + " " + std::string{std::string_view{items[i]}}, [&] { page(p, items[i]); });
+                        else
+                            page(p, items[i]);   // simplify: an item that is not a string has no key; its page is built again
+                    });
             }, list_tab_actions(items, selected, *options));
         };
         return {options};

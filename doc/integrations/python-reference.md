@@ -663,13 +663,18 @@ m.docs["util.h"] = m.new_document("")   # a file opened later...
 m.files.push("util.h")                  # ...shows its tab
 ```
 
-`vb.document_tabs(files, shown, build, closable=True, reorderable=True)`: one tab per item of
-`files` (a `list_field` of file names, which is also the tab's title), the shown tab's page placed
+`vb.document_tabs(files, shown, build, closable=True, reorderable=True, title=None)`: one tab per item of
+`files` (a `list_field` of file names, also the tab's title unless `title=` gives one), the shown tab's page placed
 by `build(vb, name)`; `shown.value` is the shown item's index. Each tab has a close button (and a
 middle click) that erases its item from the list, and `reorderable` lets a dragged tab move its
 item (`files.move(from, to)`); the selection stays on its file, moving to the next one when the
 shown file closes. Closing a tab does not destroy its document: it stays alive as long as the
 model holds the handle, and `files.observe_remove(cb)` tells the app that the tab is gone.
+
+`title=` gives a tab a text apart from its item: `title(name) -> str`. The items are then keys that
+never change (a session's id), and a new title shows after `files.set(i, files.get(i))`. The shown
+page is kept, widgets and state, while the list changes around its item. Marks (`shown.mark`) are
+by the title shown.
 
 ### Fuzzy ranking
 
@@ -729,7 +734,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `log_view(h, rows=0, fuzzy=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
 | `canvas(h)` | A plot. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
-| `document_tabs(files, shown, build, closable=True, reorderable=True)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page. See *Documents*. |
+| `document_tabs(files, shown, build, closable=True, reorderable=True, title=None)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page, `title(name)` its text. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False, grows=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space; `grows=True` makes it as tall as its text, for several in a `scroll`, which follows the caret. |
 | `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False, grows=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
 | `scroll(fn)` | What `fn` places, as tall as it needs to be, in an area that scrolls. |

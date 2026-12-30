@@ -251,8 +251,6 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
     else throw nb::type_error("ViewBuilder.list: unsupported handle type");
 }
 
-// An editor area as a strip of tabs, one per open file: the list's items are the tab titles,
-// `build(vb, name)` places the shown tab's page.
 // A dock panel from a Python (name, title, fn) or (name, title, fn, icon) tuple: fn(vb) places its widgets.
 inline ViewBuilder::DockPanel py_dock_panel(nb::handle item) {
     auto t = nb::cast<nb::tuple>(item);
@@ -337,8 +335,10 @@ inline ViewBuilder::DockTabMenu py_dock_tab_menu(nb::object items, nb::object pi
     return menu;
 }
 
+// An editor area as a strip of tabs, one per item of the list: the item is the tab's key, shown as
+// title(item) or as itself; `build(vb, name)` places the shown tab's page.
 inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
-                                      bool closable, bool reorderable) {
+                                      bool closable, bool reorderable, nb::object title = nb::none()) {
     if (!nb::isinstance<BoundList<std::string>>(files))
         throw nb::type_error("ViewBuilder.document_tabs: needs a list_field() handle of file names (str)");
     if (!nb::isinstance<BoundTabs>(shown))
@@ -346,9 +346,18 @@ inline void py_document_tabs_dispatch(ViewBuilder& vb, nb::object files, nb::obj
     if (!nb::isinstance<nb::callable>(build))
         throw nb::type_error("ViewBuilder.document_tabs: build must be callable as build(vb, name)");
     auto& names = *nb::cast<BoundList<std::string>&>(files).list;
+    if (!title.is_none() && !nb::isinstance<nb::callable>(title))
+        throw nb::type_error("ViewBuilder.document_tabs: title must be callable as title(name) -> str, or None");
     auto holder = std::make_shared<PyHolder>(std::move(build));
+    auto titled = title.is_none() ? nullptr : std::make_shared<PyHolder>(std::move(title));
     auto handle = vb.tabs(*nb::cast<BoundTabs&>(shown).field, names,
-                          [](const std::string& name) { return name; },
+                          // Built on the logic thread with the strip: take the GIL there. A failing title is the name.
+                          [titled](const std::string& name) -> std::string {
+                              if (!titled) return name;
+                              nb::gil_scoped_acquire gil;
+                              try { return nb::cast<std::string>(titled->obj(nb::cast(name))); }
+                              catch (...) { report_python_callback_error(); return name; }
+                          },
                           // Built on the logic thread when that tab is shown: take the GIL there.
                           [holder](ViewBuilder& inner, const std::string& name) {
                               nb::gil_scoped_acquire gil;

@@ -107,6 +107,13 @@ struct OpenFiles {
 
 Pushing an item adds a tab, erasing one removes it. The selection stays on the same item.
 
+The shown page is kept while the list changes around its item: a tab opened, closed, moved or
+retitled elsewhere leaves its widgets and their state (a scroll, a selection, an open find bar)
+as they are. A page is kept by its item when the items are strings: an item stands for its tab,
+and `title(item)` may say something else, so a chat whose title changes keeps its key, its
+page and its place. `list.set(i, list[i])` shows a new title. A handle `page` places while the
+page is kept (`editor` of a `text_view`, say) is a new one that is not shown: keep the first.
+
 ## Tabs from a struct
 
 With reflection, a `ui::TabBar<S>` makes one tab per member of the struct `S`,

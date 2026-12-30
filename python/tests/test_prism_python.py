@@ -6725,6 +6725,30 @@ def test_a_tab_has_a_status_dot_by_its_title():
             m.shown.mark("one", "busy")
 
 
+def test_document_tabs_title_apart_from_the_item():
+    """vb.document_tabs(title=...): the items are keys that never change (a session's id), the tab shows
+    title(item). A title that fails to give a str shows the item."""
+
+    names = {"s1": "Fix the build", "s2": "Review"}
+
+    class Chats(Model):
+        files = prism.list_field(["s1", "s2"])
+        shown = prism.tabs()
+
+        def view(self, vb):
+            vb.document_tabs(self.files, self.shown, lambda vb, key: vb.spacer(),
+                             title=lambda key: names[key])
+
+    m = Chats()
+    texts = set(prism._texts(m))
+    assert {"Fix the build", "Review"} <= texts
+    assert "s1" not in texts
+    names["s1"] = "Fix the build: done"
+    del names["s2"]  # its title fails: the item is shown
+    texts = set(prism._texts(m))
+    assert {"Fix the build: done", "s2"} <= texts
+
+
 def test_document_tabs_add_select_close_reorder():
     """vb.document_tabs: one tab and one page per open file. The list is the strip: pushing a
     name opens a tab, .value selects, .move reorders (the selection stays on its file), erase

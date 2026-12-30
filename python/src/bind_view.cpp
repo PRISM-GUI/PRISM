@@ -174,15 +174,19 @@ void bind_view(nb::module_& m) {
              "the last row shows scroll to the new last row, as in a terminal; scrolling up "
              "stops that until the user scrolls back down.")
         .def("document_tabs", [](ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
-                                 bool closable, bool reorderable) {
-                py_document_tabs_dispatch(vb, files, shown, build, closable, reorderable);
+                                 bool closable, bool reorderable, nb::object title) {
+                py_document_tabs_dispatch(vb, files, shown, build, closable, reorderable, std::move(title));
             }, nb::arg("files"), nb::arg("shown"), nb::arg("build"),
-             nb::arg("closable") = true, nb::arg("reorderable") = true,
+             nb::arg("closable") = true, nb::arg("reorderable") = true, nb::arg("title") = nb::none(),
              "An editor area as a tab strip: one tab per item of `files` (a list_field() of file "
              "names), the shown tab's page placed by build(vb, name). The shown handle's .value is "
              "the shown item. closable: each tab has a close button (and a middle click) that "
              "removes its item from the list; reorderable: a tab dragged along the bar moves its "
-             "item there. Items added or removed show or hide a tab; the selection stays on its item.")
+             "item there. Items added or removed show or hide a tab; the selection stays on its item. The shown page "
+             "is kept, its widgets and their state (a transcript's scroll and selection), while the list changes around "
+             "its item. title(name) -> str: the tab's text, the name if None; with it the items can be keys that never "
+             "change (a session's id) while the title does: after a title changes, files.set(i, files.get(i)) shows it, "
+             "and the page stays.")
         .def("text_editor", [](ViewBuilder& vb, nb::object h, bool rich, bool read_only, int rows, bool fuzzy, bool grows) {
                 auto handle = vb.text_editor(as_document(h, "ViewBuilder.text_editor").bound(),
                                              {.read_only = read_only, .rich = rich});
