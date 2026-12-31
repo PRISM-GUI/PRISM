@@ -52,7 +52,7 @@ Text may hold `'\n'`: it splits blocks.
 | `style(range, style, target = "")` | adds a style to a range; `target` is a link's address |
 | `unstyle(range, style)` | takes a style off a range |
 | `set_kind(block, kind, level = 0, info = "")` | makes a block a heading, a list item, a quote... |
-| `assign(other)` | everything replaced by `other`'s blocks, as one undoable edit |
+| `assign(other)` | everything replaced by `other`'s blocks, as one undoable edit. Only the blocks between those both start and end with change: a reply streamed by setting its whole text again lays out its last part only, and a selection or a view above it stays |
 | `reset(other)` | the same with no undo back: for a file just opened |
 | `undo()`, `redo()` | step back and forth; false when there is nothing to undo or redo |
 | `can_undo()`, `can_redo()` | whether there is |

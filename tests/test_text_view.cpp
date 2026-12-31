@@ -98,6 +98,44 @@ TEST_CASE("an edit shows at the next draw; only the changed block is laid out ag
     CHECK(view.content_h.raw() == doctest::Approx(51 * 21.f));
 }
 
+TEST_CASE("a text set again replaces only the blocks that differ: those it starts and ends with are not laid out again") {
+    Document doc{numbered_lines(5)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<Change> changes;
+    const auto told = doc.on_change().connect([&](const Change& c) { changes.push_back(c); });
+    const auto before = view.layouts_made();
+    doc.reset(Document{numbered_lines(5) + " and more\nline 5"});   // a reply streamed further: its last line grows
+    dl.clear();
+    view.draw(dl, window, theme);
+    CHECK(changes == std::vector<Change>{{4, 1, 2}});
+    CHECK(view.layouts_made() - before == 2);
+    CHECK(doc.text() == numbered_lines(5) + " and more\nline 5");
+    doc.reset(Document{doc.text()});   // the same text: nothing changes
+    CHECK(changes.size() == 1);
+    doc.reset(Document{"line 0\nline X\nline 2\nline 3\nline 4 and more\nline 5"});   // one in the middle
+    CHECK(changes.back() == Change{1, 1, 1});
+}
+
+TEST_CASE("a log scrolled up stays where its reader is when its text is set again, longer at its end") {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0, .follow_tail = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    view.scroll = core::DY{600.f};   // up from the end, which follows
+    dl.clear();
+    view.draw(dl, window, theme);
+    doc.reset(Document{numbered_lines(100) + " and more"});
+    dl.clear();
+    view.draw(dl, window, theme);
+    CHECK(view.scroll.raw() == doctest::Approx(600.f));
+    doc.reset(Document{"just this"});   // all of it replaced, the text in sight too
+    dl.clear();
+    view.draw(dl, window, theme);
+    CHECK(view.scroll.raw() == doctest::Approx(0.f));
+}
+
 TEST_CASE("a narrower window wraps again") {
     Document doc{"aaaa bbbb cccc dddd"};
     View view{doc, {.padding = 0}};
@@ -1643,3 +1681,4 @@ TEST_CASE("the minimap colours the start of each line, no more than it shows") {
     view.draw(second, window, theme);
     CHECK(colours.letters - before < 60 * 400);
 }
+

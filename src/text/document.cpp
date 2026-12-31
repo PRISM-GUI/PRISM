@@ -13,6 +13,14 @@ namespace prism::text {
 
 namespace {
 
+// The same block but for its version: what an assign keeps, so its layout is not done again.
+bool same_block(const Block& a, const Block& b) {
+    const auto same_columns = a.columns == b.columns || (a.columns && b.columns && *a.columns == *b.columns);
+    return a.text == b.text && a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info
+        && a.source_line == b.source_line && a.inside == b.inside && a.loose == b.loose && a.align == b.align
+        && a.space_after == b.space_after && a.tone == b.tone && same_columns;
+}
+
 std::vector<std::string_view> split_lines(std::string_view text) {
     std::vector<std::string_view> lines;
     std::size_t start = 0;
@@ -614,12 +622,20 @@ void Document::reset(Document other) {
     redo_.clear();
 }
 
+// Only the blocks between those the two texts start and end with are replaced: a reply streamed into a
+// transcript lays out its last paragraph again, not the whole of it, and a selection or a view above stays.
 void Document::assign(Document other) {
     break_undo_group();
     carets({0, 0}, {0, 0});
     const auto before = closed_by_text();
     dark_images_ = std::move(other.dark_images_);
-    splice(0, size(), other.take(0, other.size()));
+    const std::size_t shorter = std::min(size(), other.size());
+    std::size_t head = 0;
+    while (head < shorter && same_block(blocks_[head], other.blocks_[head])) ++head;
+    std::size_t tail = 0;
+    while (tail < shorter - head && same_block(blocks_[size() - 1 - tail], other.blocks_[other.size() - 1 - tail])) ++tail;
+    if (head < size() - tail || head < other.size() - tail)
+        splice(head, size() - tail - head, other.take(head, other.size() - tail - head));
     sections_changed(closed_as_text(sections_by_indent_ ? sections_ : other.sections_, before, *this));
     break_undo_group();
 }

@@ -250,11 +250,12 @@ void View::reset_heights() {
 
 // Where a log's scroll goes after a change: down with the end when it was at the end; for blocks
 // removed above its top, up by what they took (and down by what replaced them) so the same text
-// stays in sight, or to where they began when the text in sight was among them.
+// stays in sight. When the text in sight was among them, where it is still, in what replaced them
+// (a paragraph streamed again, a little longer), else where they began.
 float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
     if (at_end) return total_height();
     if (r.count == 0 || r.top >= scroll.raw()) return scroll.raw();
-    if (r.bottom > scroll.raw()) return r.top;
+    if (r.bottom > scroll.raw()) return std::min(scroll.raw(), r.top + inserted_h);
     return std::max(0.f, scroll.raw() - (r.bottom - r.top) + inserted_h);
 }
 
