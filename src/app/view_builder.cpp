@@ -375,6 +375,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
         container.vlist_item_count = ctrl.rows.size();
         container.vlist_fit_rows = ctrl.fit_rows;
         container.in_code = code_name(&ctrl, CodeNames::Kind::Part);
+        container.shows = &ctrl;
         container.when_empty = [&ctrl] { return ctrl.filter.get().value.empty() ? std::string{} : "Nothing matches"; };
 
         container.build_widget = [&ctrl, container_id = container.id, &tree = tree_](WidgetNode& wn) {

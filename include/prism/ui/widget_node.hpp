@@ -98,6 +98,7 @@ struct WidgetNode {
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
     const std::string* in_code = nullptr;   // see Node::in_code
+    const void* shows = nullptr;            // see Node::shows
     std::string cut_text;                 // its whole text while it is drawn cut: the tooltip of one without
     // A tooltip that varies by where the pointer is in the widget (a tab bar: the tab under it);
     // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.

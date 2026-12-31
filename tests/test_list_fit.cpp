@@ -1,5 +1,6 @@
 // vb.list(items).fit_rows(max) and TreeController::fit_rows: a list or tree as tall as its rows, up to a
 // maximum, then it scrolls; with no rows it takes no room. Without it, it takes the room there is.
+// WidgetTree::rect_of, where a widget was laid out, which a test reads that with.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
@@ -114,4 +115,25 @@ TEST_CASE("a tree without a detail pane, fitted to its rows, follows its row cou
     CHECK(below_tree(9) == doctest::Approx(below_tree(4)));   // its maximum, then it scrolls
     CHECK(below_tree(0) <= one - row);
     CHECK(one < 100.f);
+}
+
+TEST_CASE("rect_of says where the widget showing a field or a list was laid out, once rects are kept") {
+    Welcome m;
+    m.fit = 5;
+    for (auto r : {"row 0", "row 1"}) m.recent.push_back(r);
+    WidgetTree tree{m};
+    CHECK_FALSE(tree.rect_of(&m.recent));   // not asked for: not kept
+    tree.keep_rects(true);
+    (void)tree.build_snapshot(400, 600, 1);
+    (void)tree.build_snapshot(400, 600, 2);
+    const auto list = tree.rect_of(&m.recent), below = tree.rect_of(&m.below);
+    REQUIRE(list);
+    REQUIRE(below);
+    CHECK(list->extent.h.raw() == doctest::Approx(2 * row_height()));
+    CHECK(below->origin.y.raw() >= list->origin.y.raw() + list->extent.h.raw());
+    const float text_top = *top_of(*tree.build_snapshot(400, 600, 3), "BELOW");   // its text, inside it
+    CHECK(text_top >= below->origin.y.raw());
+    CHECK(text_top < below->origin.y.raw() + below->extent.h.raw());
+    int elsewhere = 0;
+    CHECK_FALSE(tree.rect_of(&elsewhere));
 }

@@ -399,3 +399,13 @@ inline std::function<std::vector<prism::ui::KeyAction>()> python_key_actions(nb:
         return {};
     };
 }
+
+// What a test asks where it is laid out (prism._rect, app.rect): a field's widget, a list or a tree.
+inline const void* py_shown_by(nb::object h) {
+    if (nb::isinstance<BoundList<int>>(h)) return nb::cast<BoundList<int>&>(h).list;
+    if (nb::isinstance<BoundList<double>>(h)) return nb::cast<BoundList<double>&>(h).list;
+    if (nb::isinstance<BoundList<std::string>>(h)) return nb::cast<BoundList<std::string>&>(h).list;
+    if (nb::isinstance<BoundList<prism::ui::TonedText>>(h)) return nb::cast<BoundList<prism::ui::TonedText>&>(h).list;
+    if (nb::isinstance<BoundTree>(h)) return nb::cast<BoundTree&>(h).ctrl;
+    return py_field_of(h);   // a field's widget, or a TypeError
+}

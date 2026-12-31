@@ -322,6 +322,7 @@ class ViewBuilder {
     void apply_field_name([[maybe_unused]] Node& leaf, [[maybe_unused]] T& observable) {
         if (auto tip = declared_tooltip(&observable); !tip.empty()) leaf.tooltip = std::move(tip);
         leaf.in_code = code_name(static_cast<const void*>(&observable), CodeNames::Kind::Field);
+        leaf.shows = static_cast<const void*>(&observable);
 #if __cpp_impl_reflection
         auto it = tree_.field_names_.find(static_cast<const void*>(&observable));
         if (it == tree_.field_names_.end()) return;
@@ -1296,6 +1297,7 @@ public:
     ListHandle<T> list(List<T>& items, std::function<void(size_t, const T&)> on_row_click = nullptr) {
         Node& container = add_container(LayoutKind::VirtualList);
         container.in_code = code_name(static_cast<const void*>(&items), CodeNames::Kind::Part);
+        container.shows = static_cast<const void*>(&items);
         container.vlist_item_count = items.size();
 
         auto shifted_at = std::make_shared<std::uint64_t>(0);

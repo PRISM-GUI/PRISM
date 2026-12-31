@@ -7050,6 +7050,29 @@ def test_a_list_and_a_tree_can_take_the_height_of_their_rows():
     assert caught and isinstance(caught[0], ValueError)
 
 
+def test_a_test_reads_where_a_widget_is_laid_out():
+    """prism._rect(model, handle) / app.rect(handle): (x, y, width, height). A list fitted to its rows follows them."""
+
+    class Welcome(Model):
+        recent = prism.list_field(["a.py", "b.py"])
+        title = prism.label("Welcome")
+
+        def view(self, vb):
+            vb.widget(self.title)
+            vb.list(self.recent, rows="fit", max_rows=5)
+
+    m = Welcome()
+    x, y, w, h = prism._rect(m, m.recent, 400, 600)
+    _, title_y, _, title_h = prism._rect(m, m.title, 400, 600)
+    assert y >= title_y + title_h and w > 0
+    assert 0 < h < 200  # two rows, not the rest of the window
+    with prism.headless(m) as app:
+        two = app.rect(m.recent)
+        m.recent.push("c.py")
+        app.wait_until(lambda: app.rect(m.recent)[3] > two[3], 5)
+        assert app.rect(m.recent)[3] == pytest.approx(two[3] * 3 / 2)
+
+
 def test_document_markdown_in_and_out():
     if not prism.has_markdown:
         pytest.skip("built without prism-markdown")

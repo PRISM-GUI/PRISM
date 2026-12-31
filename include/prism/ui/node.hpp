@@ -119,6 +119,7 @@ struct Node {
     bool is_leaf = false;
     std::string name;   // accessible name (reflected member name); copied to WidgetNode::name
     std::string tooltip;   // shown when the pointer rests on the widget; copied to WidgetNode
+    const void* shows = nullptr;            // the field, list or tree it shows: where a test finds it (WidgetTree::rect_of)
     const std::string* in_code = nullptr;   // what the code calls what it shows ("Lab::rate"), when that is asked for (app/code_names.hpp); copied too
     std::optional<Framing> frame;   // a Row/Column's look around its content; copied to WidgetNode
     // What the app's fields say of that look (a part's note, whether it is chosen): read at every layout. Copied too.

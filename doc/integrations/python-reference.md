@@ -760,6 +760,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |
 | `App.press_keys(keys)`, `App.type_text(text)` | Sends one key or a list of them (`"Tab"`, `"Ctrl+S"`, ...) or typed text to the running app's focused widget, and waits for it to be handled. |
+| `App.rect(handle, timeout=5)`, `prism._rect(model, handle, width=400, height=300)` | Where the widget showing `handle` (a field, a list, a tree) is laid out in the window, as `(x, y, width, height)`, for a test: "this list is as tall as its rows". `App.rect` asks the running app (`None` when it is not shown), `_rect` lays the model out in a window of that size without running it. A widget in a scroll area: where it lies before the scroll. |
 | `shortcut_text(keys)` | Keys as a menu shows them on this system: `"Ctrl+S"`, `"Cmd+S"` on a Mac. |
 | `raise_window()` | Any thread. Brings the main window to the front, un-minimised. Some systems (Wayland) only let it ask for attention. |
 | `App.quit()`, `App.is_running` | Ends the app; whether it runs. |

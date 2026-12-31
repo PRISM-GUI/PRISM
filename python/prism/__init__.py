@@ -131,6 +131,7 @@ from ._prism_ext import (
     _hover_tooltip,
     _hover_at,
     _texts,
+    _rect,
     _text_colors,
     _table_set_cell,
     _table_cell_check,
@@ -2365,6 +2366,21 @@ class App:
     def quit(self):
         """Any thread. Requests the app close. Idempotent."""
         _request_quit()
+
+    def rect(self, handle, timeout=5):
+        """Where the widget showing *handle* (a field, a list, a tree) is laid out in the window, as
+        (x, y, width, height): a test asserts a layout ("this list is as tall as its rows"). None: not shown."""
+        found = []
+        def known():
+            r = _prism_ext._rect_running(handle)
+            if r is not None:
+                found.append(r)
+            return r is not None
+        try:
+            self.wait_until(known, timeout)
+        except TimeoutError:
+            return None
+        return found[-1]
 
     def press_keys(self, keys):
         """Any thread except the logic thread. Presses *keys* (one, or a list) in the running app.

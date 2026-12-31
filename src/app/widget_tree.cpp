@@ -888,6 +888,10 @@ void WidgetTree::build_snapshot(SceneSnapshot& out, float w, float h, uint64_t v
         }
     }
     adopt_popup(root_);
+    if (keep_rects_) {
+        rects_.clear();
+        widget_detail::keep_rects_into(layout, rects_);
+    }
 
     out.clear();
     SceneSnapshot* snap = &out;
@@ -1012,6 +1016,13 @@ void WidgetTree::show(Node& described, Edges edges) {
     clear_dirty();
 }
 
+std::optional<Rect> WidgetTree::rect_of(const void* shown) const {
+    for (const auto& [id, wn] : index_)
+        if (wn->shows == shown)
+            if (auto r = rects_.find(id); r != rects_.end()) return r->second;
+    return std::nullopt;
+}
+
 void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     if (auto kept = parked_.find(node.keep_key); !node.keep_key.empty() && kept != parked_.end()) {
         wn = std::move(kept->second);   // the widgets built before, state and all
@@ -1027,6 +1038,7 @@ void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     wn.name = node.name;
     wn.tooltip = node.tooltip;
     wn.in_code = node.in_code;
+    wn.shows = node.shows;
     wn.frame = node.frame;
     wn.frame_now = node.frame_now;
     wn.flush = node.flush;

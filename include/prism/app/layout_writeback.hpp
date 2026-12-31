@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <any>
 #include <cmath>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -228,6 +229,12 @@ inline bool update_canvas_bounds(LayoutNode& layout_node, Size viewport, DY scro
         changed |= update_canvas_bounds(layout_node.children[i], viewport, scrolled + layout_node.scroll_offset,
                                         child_view(layout_node, i, scrolled, view));
     return changed;
+}
+
+// Each laid-out widget's place, by its id (WidgetTree::rect_of).
+inline void keep_rects_into(const LayoutNode& node, std::unordered_map<WidgetId, Rect>& out) {
+    if (node.id != 0) out.insert_or_assign(node.id, node.allocated);
+    for (const auto& c : node.children) keep_rects_into(c, out);
 }
 
 } // namespace prism::app::widget_detail

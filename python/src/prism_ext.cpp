@@ -454,6 +454,32 @@ void bind_app(nb::module_& m) {
         route_event(tree, snap.get(), MouseButton{at, button, true, 0, count});
         route_event(tree, snap.get(), MouseButton{at, button, false, 0, count});
     }, nb::arg("model"), nb::arg("text"), nb::arg("clicks") = 1, nb::arg("right") = false);
+    // Test helper: where the widget showing `handle` is laid out, as (x, y, width, height), in a window of that size.
+    m.def("_rect", [](PyModel& model, nb::object handle, float width, float height) -> std::optional<std::tuple<float, float, float, float>> {
+        refuse_while_running("_rect");
+        const void* shown = py_shown_by(handle);
+        WidgetTree tree{model};
+        tree.keep_rects(true);
+        (void)first_frames(tree, width, height);
+        const auto r = tree.rect_of(shown);
+        if (!r) return std::nullopt;
+        return std::tuple{r->origin.x.raw(), r->origin.y.raw(), r->extent.w.raw(), r->extent.h.raw()};
+    }, nb::arg("model"), nb::arg("handle"), nb::arg("width") = 400.f, nb::arg("height") = 300.f);
+    // The same in the running app; None until a frame has been laid out since the first ask.
+    m.def("_rect_running", [](nb::object handle) -> std::optional<std::tuple<float, float, float, float>> {
+        const void* shown = py_shown_by(handle);
+        using Rect4 = std::optional<std::tuple<float, float, float, float>>;
+        nb::gil_scoped_release rel;
+        return read_from_app<Rect4>([shown](AppContext& ctx) -> Rect4 {
+            Rect4 found;
+            ctx.registry().for_each([&](auto, auto& entry) {
+                entry.tree->keep_rects(true);
+                if (const auto r = entry.tree->rect_of(shown); r && !found)
+                    found = std::tuple{r->origin.x.raw(), r->origin.y.raw(), r->extent.w.raw(), r->extent.h.raw()};
+            });
+            return found;
+        }, std::nullopt);
+    }, nb::arg("handle"));
     // Test helper: a click on the middle of the index-th wire the first frame draws.
     m.def("_click_wire", [](PyModel& model, std::size_t index) {
         refuse_while_running("_click_wire");

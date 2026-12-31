@@ -137,6 +137,14 @@ public:
 
     void scroll_row_into_view(WidgetId container_id, size_t row_index, Height row_h);
 
+    // Where the widget showing `shown` (a field, a list, a tree's controller) was laid out at the last frame, in the
+    // window. Only once keep_rects(true) has been asked, a frame before: tests ask, a window does not pay for it.
+    // simplify: a widget in a scrolled area is placed as laid out, before the scroll; the first of several showing it.
+    [[nodiscard]] std::optional<Rect> rect_of(const void* shown) const;
+    void keep_rects(bool on) {
+        if (on && !keep_rects_ && !index_.empty()) set_dirty(index_.begin()->first);   // a frame, to fill them in
+        keep_rects_ = on;
+    }
     [[nodiscard]] std::vector<WidgetId> leaf_ids() const {
         std::vector<WidgetId> ids;
         collect_leaf_ids(root_, ids);
@@ -668,6 +676,8 @@ private:
     std::optional<DragState> drag_;
     std::vector<DropArea> drop_areas_;   // containers that take drops, outermost first
     std::unordered_map<std::string, WidgetNode> parked_;   // kept subtrees, by keep_key (park_kept)
+    bool keep_rects_ = false;
+    std::unordered_map<WidgetId, Rect> rects_;   // each widget's place at the last frame, while keep_rects_
     WindowOpener window_opener_;
     std::function<void(WindowId)> window_closer_;
     std::optional<WidgetId> highlight_id_;
