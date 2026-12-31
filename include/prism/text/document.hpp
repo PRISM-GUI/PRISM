@@ -563,6 +563,15 @@ public:
     // is near it already, and lights it for a moment. Waits for a view as set_caret does.
     void jump_to(Range target);
     core::SenderHub<const Position&>& on_caret() { return caret_moved_; }
+    // What the view last used selects, as the user drags, clicks or presses a key, also on a page to read: none when
+    // nothing is selected any more. Fired only when it is another.
+    core::SenderHub<const std::optional<Range>&>& on_selection() { return selection_changed_; }
+    // What on_selection told last: the selection of the view last used, a page's too.
+    [[nodiscard]] const std::optional<Range>& selected() const { return selected_; }
+    void report_selection(std::optional<Range> r) {   // a view's: what it selects now
+        selected_ = r;
+        selection_changed_.emit(selected_);
+    }
     // Fires when the keyboard comes to an editor or a page of this document, whether a click, Tab or focus() brought it.
     core::SenderHub<>& on_focus() { return focused_; }
 
@@ -810,6 +819,8 @@ private:
     [[nodiscard]] static std::vector<Range> all_of(const WaitingCaret& waiting);
     std::optional<WaitingCaret> waiting_caret_;   // a selection too: go-to-definition selects the name
     core::SenderHub<const Position&> caret_moved_;
+    core::SenderHub<const std::optional<Range>&> selection_changed_;
+    std::optional<Range> selected_;
     core::SenderHub<> focused_;
     core::SenderHub<const CaretHost*> focus_requested_;
     void ask_focus(const CaretHost* host);

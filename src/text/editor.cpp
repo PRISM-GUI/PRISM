@@ -63,6 +63,7 @@ Editor::Editor(Document& doc, EditorOptions options) : view(doc, options.view), 
         completion_wanted_.reset();
         if (find_) refresh_keep(*find_, doc_, c);
         if (!at_each_) view.marks = marks();
+        tell_selection();   // the text it held may have gone
     });
     completion_refresh_ = doc_.on_completion_refresh().connect([this] {
         if (completing_) follow_source();
@@ -176,7 +177,15 @@ void Editor::show() {
     tell_caret();
 }
 
+void Editor::tell_selection() {
+    const auto selected = anchor_ == caret_ ? std::optional<Range>{} : std::optional{Range::spanning(anchor_, caret_)};
+    if (selected == reported_selection_) return;
+    reported_selection_ = selected;
+    doc_.report_selection(selected);
+}
+
 void Editor::tell_caret() {
+    tell_selection();
     if (options_.page) return;
     if (caret_field_) caret_field_->set(Range{anchor_, caret_});
     if (reported_caret_ != caret_ || reported_others_ != others_.size()) {

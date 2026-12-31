@@ -241,6 +241,7 @@ private:
     void leave_closed_section();
     std::optional<Position> revealed_caret_;
     std::optional<Position> reported_caret_;   // the last caret on_caret fired with
+    std::optional<Range> reported_selection_;  // the last selection on_selection fired with; none: nothing selected
     std::size_t reported_others_ = 0;          // ... and how many others there were
     std::optional<Completing> completing_;
     // Where a source that answers later (a language server) was last asked, and whether by Ctrl+Space:
@@ -341,6 +342,7 @@ private:
     void move(Position to, bool extend);   // a caret jump: the next typing starts a new undo step
     void show();
     void tell_caret();                           // the view's marks follow the caret, and it scrolls to it
+    void tell_selection();                       // on_selection, when what is selected is another
     std::string ask_text_hover() const;
     std::string ask_gutter_hover() const;
     std::string ask_hover() const;

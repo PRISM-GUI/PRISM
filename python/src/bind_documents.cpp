@@ -244,6 +244,14 @@ void bind_plot(nb::module_& m) {
              "Give the keyboard to the editor showing this document that was last used, so that typing "
              "goes to the text: for a file just opened. Before an editor shows it, the first one takes it. "
              "Any thread: posted to the logic thread.")
+        .def_prop_ro("has_selection", &BoundDocument::has_selection,
+                     "Whether text is selected in the view last used, a page to read (vb.text_view, a transcript) too.")
+        .def_prop_ro("selected_text", &BoundDocument::selected_text, "The text selected there; empty when none.")
+        .def("observe_selection", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_selection(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback(((block, byte), (block, byte))) whenever what is selected changes, in document order; "
+             "callback(None) when nothing is selected any more. A page to read tells it too.")
         .def("observe_caret", [](nb::object self, nb::callable cb) {
             return keep_connection(self, nb::cast<BoundDocument&>(self).observe_caret(cb), cb);
         }, nb::arg("callback"),

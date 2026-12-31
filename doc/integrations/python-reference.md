@@ -592,6 +592,8 @@ class Notes(prism.Model):
 | `focus()` | Gives the keyboard to the editor showing the document, so that typing goes to the text: for a file just opened. Works before an editor shows it too. Any thread: posted. |
 | `jump_to(block, byte, end=None)` | Goes to a place the user asked for (a definition, a search hit, an error): every editor showing the document brings its line to the middle, unless it is near it already, and lights it for about a second. `end`, a `(block, byte)`: the text up to there is selected. Works before an editor shows the document too. Posted to the logic thread. |
 | `observe_caret(cb)` | `cb((block, byte))` after the caret moves. |
+| `observe_selection(cb)` | `cb(((block, byte), (block, byte)))` when what is selected changes, in document order; `cb(None)` when nothing is selected any more. A page to read (`text_view`, a transcript) tells it too. |
+| `has_selection`, `selected_text` | Whether text is selected in the view last used, a page's too, and that text (empty: none). A read. |
 | `observe_focus(cb)` | `cb()` when the keyboard comes to an editor or a page showing it: a click, Tab, `focus()`. |
 | `set_marks(marks)` | Replaces the document's diagnostics, each `(block, begin, end, kind, message)` with kind `"error"`, `"warning"` or `"info"`: an underline in the kind's colour plus a gutter dot in every view. Marks follow edits before them; an edit that touches a mark clears it. Posted. |
 | `set_line_changes(changes)`, `line_changes` | Lines changed since a reference, each `(first_block, count, kind)` with kind `"added"`, `"modified"` or `"deleted"` (count 0, before `first_block`): bars in a code editor's gutter. `tint=True` shades the changed lines across the text too; `line_changes_tinted` reads it back. Posted. |

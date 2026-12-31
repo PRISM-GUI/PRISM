@@ -738,6 +738,22 @@ struct BoundDocument {
         auto* d = &bound();
         list_op_dispatch(owner, [d] { d->close_find(); });
     }
+    bool has_selection() const {
+        auto* d = &bound();
+        return dispatch_sync_read<bool>([d] { return d->selected().has_value(); });
+    }
+    std::string selected_text() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::string>([d] { return d->selected() ? d->text(*d->selected()) : std::string{}; });
+    }
+    Connection observe_selection(nb::callable cb) {
+        auto conn = bound().on_selection().connect([w = WeakCallback(cb)](const std::optional<prism::text::Range>& r) {
+            using Pair = std::pair<std::pair<std::size_t, std::size_t>, std::pair<std::size_t, std::size_t>>;
+            w(r ? std::optional<Pair>{Pair{{r->begin.block, r->begin.byte}, {r->end.block, r->end.byte}}} : std::nullopt);
+        });
+        if (owner) conn.keep_alive(owner);
+        return conn;
+    }
     Connection observe_caret(nb::callable cb) {
         auto conn = bound().on_caret().connect(
             [w = WeakCallback(cb)](const prism::text::Position& p) { w(std::make_pair(p.block, p.byte)); });

@@ -1682,3 +1682,19 @@ TEST_CASE("the minimap colours the start of each line, no more than it shows") {
     CHECK(colours.letters - before < 60 * 400);
 }
 
+TEST_CASE("a selection in what a text set again keeps stays; on_selection tells of each, on a page to read too") {
+    Document doc{numbered_lines(5)};
+    Editor page{doc, {.read_only = true, .page = true}};
+    std::vector<std::optional<Range>> told;
+    const auto selected = doc.on_selection().connect([&](const std::optional<Range>& r) { told.push_back(r); });
+    page.set_caret({1, 0});
+    page.set_caret({1, 4}, true);
+    REQUIRE(told.size() == 1);
+    CHECK(told.back() == Range{{1, 0}, {1, 4}});
+    doc.reset(Document{numbered_lines(5) + " and more"});
+    CHECK(page.anchor() == Position{1, 0});
+    CHECK(page.caret() == Position{1, 4});
+    CHECK(told.size() == 1);   // the same selection: nothing to tell
+    page.set_caret({2, 0});
+    CHECK(told.back() == std::nullopt);
+}

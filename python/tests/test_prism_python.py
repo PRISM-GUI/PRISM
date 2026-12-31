@@ -6918,6 +6918,35 @@ def test_details_with_an_id_report_their_state_and_keep_it_through_set_text():
         app.wait_until(lambda: m.doc.section_ids == {"t0": True, "t1": True, "t2": False})
 
 
+def test_a_streamed_reply_keeps_the_selection_and_tells_of_selection_changes():
+    """set_text() replaces only what changed, so a selection above stays; observe_selection / has_selection."""
+    if not prism.has_markdown:
+        pytest.skip("built without prism-markdown")
+
+    class Chat(Model):
+        doc = prism.document("", markdown=True)
+
+        def view(self, vb):
+            vb.text_editor(self.doc)
+
+    m, told = Chat(), []
+    reply = "# Answer\n\nFirst paragraph.\n\nSecond"
+    with prism.headless(m) as app:
+        m.doc.set_text(reply, markdown=True)
+        app.wait_until(lambda: m.doc.text.endswith("Second"))
+        m.doc.observe_selection(told.append)
+        m.doc.set_selections([((1, 0), (1, 5))])
+        app.wait_until(lambda: m.doc.has_selection)
+        assert m.doc.selected_text == "First"
+        assert told[-1] == ((1, 0), (1, 5))
+        m.doc.set_text(reply + " paragraph, streamed further.", markdown=True)
+        app.wait_until(lambda: m.doc.text.endswith("further."))
+        assert m.doc.selections == [((1, 0), (1, 5))]
+        m.doc.set_selections([((0, 0), (0, 0))])
+        app.wait_until(lambda: not m.doc.has_selection)
+        assert told[-1] is None
+
+
 def test_document_tabs_build_no_page_when_the_list_changes_around_the_shown_one():
     """Candide's tabs_rebuild.py: a list change keeping the shown item builds no page; one not shown is never built."""
     built = []
