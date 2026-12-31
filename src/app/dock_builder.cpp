@@ -233,8 +233,19 @@ std::vector<std::string> said_by(const DockLayout& layout, const std::vector<std
            }) | std::ranges::to<std::vector>();
 }
 
+// Of each of `names`, what `by_panel` holds for it; `none` where it holds nothing.
+template <typename T>
+std::vector<T> by_tab(const std::map<std::string, T>& by_panel, const std::vector<std::string>& names, T none = {}) {
+    return names | std::views::transform([&](const std::string& name) {
+               const auto it = by_panel.find(name);
+               return it == by_panel.end() ? none : it->second;
+           }) | std::ranges::to<std::vector>();
+}
+
+// simplify: a group's tabs only; a floating card's, a window's and a side bar's keep the panel's own title and no icon.
 TabBar<> group_tabs(const DockLayout& fit, std::size_t active, const std::vector<std::string>& names) {
-    return {.selected = active, .news = news_among(fit, names), .says = said_by(fit, names)};
+    return {.selected = active, .news = news_among(fit, names), .says = said_by(fit, names),
+            .titles = by_tab(fit.titles, names), .icons = by_tab(fit.icons, names), .tones = by_tab(fit.tones, names)};
 }
 
 // A group: its panels as tabs, every group a lone panel too, since a tab is what the user drags

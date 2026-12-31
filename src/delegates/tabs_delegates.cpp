@@ -10,6 +10,7 @@ namespace tabs_detail {
 
 namespace {
 constexpr float close_w = 16.f, close_gap = 4.f;   // a close button, and the space before it
+constexpr float icon_gap = 6.f;                    // between a tab's icon and its title
 
 bool has_close(const TabBarEditState& es, size_t i) { return es.close && es.closable && es.closable(i); }
 
@@ -94,22 +95,36 @@ void draw_underline(DrawList& dl, X x0, Width label_w, const Theme& t) {
 }
 } // namespace
 
+std::vector<std::string> shown_titles(const std::vector<std::string>& built, const std::vector<std::string>& titles) {
+    std::vector<std::string> out = built;
+    for (size_t i = 0; i < out.size() && i < titles.size(); ++i)
+        if (!titles[i].empty()) out[i] = titles[i];
+    return out;
+}
+
 Tone mark_of(const std::vector<std::pair<std::string, Tone>>& marks, std::string_view title) {
     const auto it = std::ranges::find(marks, title, &std::pair<std::string, Tone>::first);
     return it == marks.end() ? Tone::normal : it->second;
 }
 
-void tabs_record(DrawList& dl, WidgetNode& node,
-                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news,
-                 const std::vector<std::pair<std::string, Tone>>& marks) {
+void tabs_record(DrawList& dl, WidgetNode& node, const std::vector<std::string>& built, const TabBar<>& tab_bar) {
     auto& vs = node_vs(node);
     auto& es = node.get_or_create<TabBarEditState>();
     auto& t = *node.theme;
+    const size_t selected = tab_bar.selected;
+    const auto& news = tab_bar.news;
+    const auto& marks = tab_bar.marks;
+    const auto names = shown_titles(built, tab_bar.titles);
+    const auto of = [](const auto& by_tab, size_t i, auto none) { return i < by_tab.size() ? by_tab[i] : none; };
 
     std::vector<Width> widths;
-    for (size_t i = 0; i < names.size(); ++i)
-        widths.push_back(tab_padding * 2.f + Width{text_width(t.measurer, names[i], tab_font_size)}
+    std::vector<float> icon_ws;
+    for (size_t i = 0; i < names.size(); ++i) {
+        const std::string icon = of(tab_bar.icons, i, std::string{});
+        icon_ws.push_back(icon.empty() ? 0.f : text_width(t.measurer, icon, tab_font_size) + icon_gap);
+        widths.push_back(tab_padding * 2.f + Width{icon_ws[i] + text_width(t.measurer, names[i], tab_font_size)}
                          + Width{has_close(es, i) ? close_w + close_gap - tab_padding.raw() / 2.f : 0.f});
+    }
     Width total_w{0};
     for (auto w : widths)
         total_w += w;
@@ -144,13 +159,18 @@ void tabs_record(DrawList& dl, WidgetNode& node,
         else dl.filled_rect(face, is_selected ? t.tab_active_bg : is_hovered ? t.surface_hover : t.tab_bar_bg);
 
         auto text_color = is_selected ? t.tab_text_active : t.tab_text;
-        dl.text(names[i], delegate_detail::make_point(x + DX{tab_padding.raw()}, Y{8}), tab_font_size, text_color);
+        const Tone tone = of(tab_bar.tones, i, Tone::normal);
+        const auto toned = tone == Tone::normal ? text_color : tone_color(tone, t);
+        const X words = x + DX{tab_padding.raw() + icon_ws[i]};
+        if (icon_ws[i] > 0.f)
+            dl.text(tab_bar.icons[i], delegate_detail::make_point(x + DX{tab_padding.raw()}, Y{8}), tab_font_size, toned);
+        dl.text(names[i], delegate_detail::make_point(words, Y{8}), tab_font_size, icon_ws[i] > 0.f ? text_color : toned);
 
         if (const Tone mark = mark_of(marks, names[i]); mark != Tone::normal)   // in the padding: the tab keeps its width
             dl.circle(Point{X{x.raw() + tab_padding.raw() / 2.f}, Y{tab_h.raw() / 2.f}}, 3.f, tone_color(mark, t));
 
         if (std::ranges::contains(news, i)) {   // in the padding: the tab keeps its width
-            const float end = x.raw() + tab_padding.raw() + text_width(t.measurer, names[i], tab_font_size);
+            const float end = words.raw() + text_width(t.measurer, names[i], tab_font_size);
             dl.circle(Point{X{end + 5.f}, Y{11.f}}, 3.f, t.tab_accent);
         }
 
@@ -161,7 +181,7 @@ void tabs_record(DrawList& dl, WidgetNode& node,
         }
 
         if (is_selected && underline)
-            draw_underline(dl, x + DX{tab_padding.raw()}, Width{text_width(t.measurer, names[i], tab_font_size)}, t);
+            draw_underline(dl, x + DX{tab_padding.raw()}, Width{icon_ws[i] + text_width(t.measurer, names[i], tab_font_size)}, t);
         else if (is_selected)
             dl.filled_rect(delegate_detail::make_rect(x, Y{(tab_h - tab_accent_h).raw()}, w, tab_accent_h),
                            t.tab_accent);
@@ -317,7 +337,7 @@ float Widget<TabBar<>>::intrinsic_width(const Field<TabBar<>>&, const WidgetNode
 void Widget<TabBar<>>::record(DrawList& dl, const Field<TabBar<>>& field,
                                        WidgetNode& node) {
     if (node.tab_names && !node.tab_names->empty())
-        tabs_detail::tabs_record(dl, node, field.get().selected, *node.tab_names, field.get().news, field.get().marks);
+        tabs_detail::tabs_record(dl, node, *node.tab_names, field.get());
 }
 
 void Widget<TabBar<>>::handle_input(Field<TabBar<>>& field, const InputEvent& ev,

@@ -99,6 +99,13 @@ struct PythonTreeSource {
                 auto name = call<std::optional<std::string>>(held, "tone", std::nullopt, to_py_id(id));
                 return name ? prism_py::tone_from_name(*name) : prism::ui::Tone::normal;
             };
+        if (has(held, "label_tone"))
+            src.label_tone = [held](prism::ui::TreeNodeId id) {
+                auto name = call<std::optional<std::string>>(held, "label_tone", std::nullopt, to_py_id(id));
+                return name ? prism_py::tone_from_name(*name) : prism::ui::Tone::normal;
+            };
+        if (has(held, "bold"))
+            src.bold = [held](prism::ui::TreeNodeId id) { return call<bool>(held, "bold", false, to_py_id(id)); };
         // optional icon
         src.icon = [held](prism::ui::TreeNodeId id) {
             return call<std::optional<std::string>>(held, "icon", std::nullopt, to_py_id(id));

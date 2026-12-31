@@ -136,6 +136,30 @@ TEST_CASE("a marked tab has a dot of its tone before its title, by title whereve
     CHECK(circles_of(moved)[0].center.x.raw() < node.peek<prism::TabBarEditState>().header_x_ranges[0].second.raw());
 }
 
+TEST_CASE("a tab shows its bar's title instead of the one built, an icon before it, both in its tone") {
+    prism::Field<prism::TabBar<>> field{{.selected = 0, .titles = {"", "Beta: done"}, .icons = {"", "*"},
+                                         .tones = {prism::Tone::error, prism::Tone::added}}};
+    auto node = make_node();
+    node.tab_names = std::make_shared<std::vector<std::string>>(std::vector<std::string>{"Alpha", "Beta"});
+    prism::DrawList dl;
+    prism::Widget<prism::TabBar<>>::record(dl, field, node);
+    const auto text = [&](std::string_view s) -> const prism::TextCmd* {
+        for (const auto& cmd : dl.commands)
+            if (const auto* t = std::get_if<prism::TextCmd>(&cmd); t && t->text == s) return t;
+        return nullptr;
+    };
+    REQUIRE(text("Alpha"));
+    CHECK(text("Alpha")->color == node.theme->error);   // no icon: the title takes the tone
+    CHECK_FALSE(text("Beta"));
+    REQUIRE(text("Beta: done"));
+    REQUIRE(text("*"));
+    CHECK(text("*")->color == node.theme->line_added);
+    CHECK(text("Beta: done")->color != node.theme->line_added);
+    CHECK(text("*")->origin.x.raw() < text("Beta: done")->origin.x.raw());
+    const auto& es = node.peek<prism::TabBarEditState>();
+    CHECK(text("Beta: done")->origin.x.raw() < es.header_x_ranges[1].second.raw());   // the tab is as wide as it shows
+}
+
 TEST_CASE("tabs_handle_input: Left/Right switches tabs") {
     prism::Field<prism::TabBar<>> field{{.selected = 0}};
     auto node = make_node({.focused = true});

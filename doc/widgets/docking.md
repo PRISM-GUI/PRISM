@@ -96,6 +96,7 @@ vb.dock(layout, {{"files", "Files", files_panel}},
 | `news` | `std::vector<std::string>` | panels with something the user has not seen: a dot on their tab or side bar icon, until the panel is shown |
 | `news_says` | `std::map<std::string, std::string>` | by panel: what the pointer resting on its tab reads while it has the dot, instead of the panel's tooltip |
 | `tooltips` | `std::map<std::string, std::string>` | by panel: what the pointer resting on its tab or side bar icon reads, instead of the tooltip the dock was built with. Set it to change the text while the app runs (the branch a Git panel shows, say) |
+| `titles`, `icons`, `tones` | `std::map<std::string, std::string>`, the same, `std::map<std::string, ui::Tone>` | by panel: its tab's title instead of the panel's, a glyph before it, and the icon's colour (the title's without an icon). An agent's state, say: only the tab is drawn again, the panel is not built again. A group's tabs only: a floating card, a window and a side bar keep the panel's title. In Python, `layout.set_tab(name, title="", icon="", tone="normal")`, read back in `layout.tabs` |
 
 A `ui::DockNode` is a group of panels shown as tabs, or a split of parts:
 

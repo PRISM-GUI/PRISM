@@ -18,9 +18,11 @@ constexpr float tab_font_size = 14.f;
 constexpr Height tab_accent_h{2.f};
 
 // Defined in src/delegates/tabs_delegates.cpp.
-void tabs_record(DrawList& dl, WidgetNode& node,
-                 size_t selected, const std::vector<std::string>& names, const std::vector<size_t>& news = {},
-                 const std::vector<std::pair<std::string, Tone>>& marks = {});
+// `names`: the titles the tabs were built with; `bar` says which is selected and what each shows besides.
+void tabs_record(DrawList& dl, WidgetNode& node, const std::vector<std::string>& names, const TabBar<>& bar);
+
+// The titles the tabs show: those built, each replaced by its TabBar::titles one when that is not empty.
+[[nodiscard]] std::vector<std::string> shown_titles(const std::vector<std::string>& built, const std::vector<std::string>& titles);
 
 // The tone of the dot before a tab titled `title`: normal, none.
 [[nodiscard]] Tone mark_of(const std::vector<std::pair<std::string, Tone>>& marks, std::string_view title);

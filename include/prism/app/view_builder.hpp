@@ -1668,7 +1668,7 @@ public:
             wn.record = [&field, names_ptr](WidgetNode& node) {
                 node.draws.clear();
                 node.overlay_draws.clear();
-                prism::ui::tabs_detail::tabs_record(node.draws, node, field.get().selected, *names_ptr);
+                prism::ui::tabs_detail::tabs_record(node.draws, node, *names_ptr, TabBar<>{.selected = field.get().selected});
             };
             wn.record(wn);
             wn.wire = [&field, names_ptr](WidgetNode& node) {

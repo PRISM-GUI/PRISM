@@ -2089,3 +2089,45 @@ TEST_CASE("the buttons at the end of a row of tabs say what they do") {
     CHECK(tabs_detail::button_says(node, X{110}, "out", "aside") == "aside");
     CHECK(tabs_detail::button_says(node, X{50}, "out", "aside").empty());
 }
+
+namespace dock_test {
+struct Agents {
+    Field<TextField<>> chat{{.value = "hello"}};
+    Field<Label<>> list{{"AGENTS"}};
+    Field<DockLayout> layout{{dock_split(false, {dock_group({"list"}), dock_group({"chat"})})}};
+    int built = 0;
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.dock(layout, {
+            {"list", "Agents", [&](WidgetTree::ViewBuilder& p) { p.widget(list); }},
+            {"chat", "Chat", [&](WidgetTree::ViewBuilder& p) { ++built; p.widget(chat); }},
+        });
+    }
+};
+}  // namespace dock_test
+
+TEST_CASE("a panel's tab takes the layout's title, icon and tone without the panel being built again") {
+    Agents model;
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    REQUIRE(text_at(*snap, "Chat"));
+    const int built = model.built;
+    auto l = model.layout.get();
+    l.titles["chat"] = "Chat: waiting";
+    l.icons["chat"] = "*";
+    l.tones["chat"] = Tone::warning;
+    model.layout.set(l);
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK_FALSE(text_at(*snap, "Chat"));
+    const auto title = text_at(*snap, "Chat: waiting");
+    const auto icon = text_at(*snap, "*");
+    REQUIRE(title);
+    REQUIRE(icon);
+    CHECK(icon->x.raw() < title->x.raw());
+    CHECK(model.built == built);   // the tab alone was drawn again
+    l.titles.erase("chat");
+    model.layout.set(l);
+    snap = tree.build_snapshot(600, 400, 3);
+    CHECK(text_at(*snap, "Chat"));
+    CHECK(model.built == built);
+}

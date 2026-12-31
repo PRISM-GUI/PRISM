@@ -386,6 +386,10 @@ struct TabBar {
     // By title, a dot of that tone before it: what is going on there (working, waiting, done). By title, not
     // by place, so a mark stays on its tab as tabs are moved or closed. normal: no dot.
     std::vector<std::pair<std::string, Tone>> marks{};
+    // By tab, what an app changes often without building the tabs again (a dock sets them from its layout):
+    std::vector<std::string> titles{};   // instead of the title the tab was built with; empty: that one
+    std::vector<std::string> icons{};    // a glyph before the title (the icon font's, as a tree row's); empty: none
+    std::vector<Tone> tones{};           // the icon's colour, or the title's when it has none; normal: the usual
     bool operator==(const TabBar&) const = default;
 };
 

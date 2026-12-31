@@ -1,6 +1,7 @@
 #pragma once
 
 #include <prism/ui/node.hpp>
+#include <prism/ui/tone.hpp>
 
 #include <algorithm>
 #include <array>
@@ -62,6 +63,10 @@ struct DockLayout {
     std::map<std::string, std::string> news_says{};   // by panel: what the pointer resting on its tab reads while it has the dot
     std::map<std::string, std::string> tooltips{};    // by panel: what it reads otherwise; without one, the panel's own tooltip
     std::vector<std::string> marked{};     // panels with a dot on their tab until the app takes it off: a file not saved
+    // By panel, its tab as the app changes it often (an agent's state): only the tab is drawn again, not the panel.
+    std::map<std::string, std::string> titles{};   // instead of the panel's title
+    std::map<std::string, std::string> icons{};    // a glyph before the title
+    std::map<std::string, Tone> tones{};           // the icon's colour, or the title's without one
     bool operator==(const DockLayout&) const = default;
 };
 

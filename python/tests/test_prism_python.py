@@ -5689,6 +5689,44 @@ def test_an_app_hears_which_panels_are_in_sight():
     assert seen == [["editor", "files"], ["editor"], ["log"]]
 
 
+def test_a_panel_s_tab_takes_a_title_an_icon_and_a_tone_from_the_layout():
+    """layout.set_tab(name, title, icon, tone): the tab shows them; only the tab is drawn again."""
+    ide = _ide()
+    ide.layout.set_tab("editor", title="Agent: working", icon="*", tone="info")
+    assert ide.layout.tabs == {"editor": ("Agent: working", "*", "info")}
+    texts = prism._texts(ide)
+    assert {"Agent: working", "*"} <= set(texts)
+    assert "Editor" not in texts
+    colors = dict(prism._text_colors(ide))
+    assert colors["*"] != colors["Agent: working"]
+    ide.layout.set_tab("editor")  # back to the panel's own
+    assert ide.layout.tabs == {}
+    assert "Editor" in prism._texts(ide)
+    with pytest.raises(ValueError):
+        ide.layout.set_tab("editor", tone="busy")
+
+
+def test_a_tree_row_s_label_has_its_own_tone_and_can_be_bold():
+    class Agents:
+        def root_count(self): return 2
+        def root_at(self, i): return i + 1
+        def child_count(self, nid): return 0
+        def child_at(self, nid, i): return 0
+        def label(self, nid): return "manager" if nid == 1 else "worker"
+        def has_children(self, nid): return False
+        def label_tone(self, nid): return "info" if nid == 1 else None
+        def bold(self, nid): return nid == 1
+
+    class M(Model):
+        t = prism.tree_field(Agents())
+
+        def view(self, vb):
+            vb.tree(self.t, detail=False)
+
+    colors = dict(prism._text_colors(M()))
+    assert colors["manager"] != colors["worker"]
+
+
 def test_the_app_changes_what_a_panel_s_tab_reads():
     ide = _ide()
     ide.layout.set_tooltip("log", "12 lines")

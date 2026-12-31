@@ -39,6 +39,8 @@ struct TreeSource {
     // More about the node, dimmed after its label (a file's folder); the filter reads it too.
     std::function<std::string(TreeNodeId)> note{};
     std::function<Tone(TreeNodeId)> tone{};   // the icon's colour (ui/tone.hpp)
+    std::function<Tone(TreeNodeId)> label_tone{};   // the label's colour; normal: the text's
+    std::function<bool(TreeNodeId)> bold{};          // the label in bold: the one that stands out
     std::function<std::optional<std::string>(TreeNodeId)> icon{};   // a glyph from the icon font
     // An image icon (render::load_image reads one from a file); it wins over the glyph. Images
     // draw the same everywhere, while the web build ships only a few of the font's glyphs.
@@ -85,6 +87,12 @@ TreeSource wrap_tree_storage(T& data) {
     }
     if constexpr (requires(const T& t, TreeNodeId id) { { t.tone(id) } -> std::same_as<Tone>; }) {
         src.tone = [&data](TreeNodeId id) { return data.tone(id); };
+    }
+    if constexpr (requires(const T& t, TreeNodeId id) { { t.label_tone(id) } -> std::same_as<Tone>; }) {
+        src.label_tone = [&data](TreeNodeId id) { return data.label_tone(id); };
+    }
+    if constexpr (requires(const T& t, TreeNodeId id) { { t.bold(id) } -> std::convertible_to<bool>; }) {
+        src.bold = [&data](TreeNodeId id) { return static_cast<bool>(data.bold(id)); };
     }
     if constexpr (requires(const T& t, TreeNodeId id) { t.icon(id); }) {
         src.icon = [&data](TreeNodeId id) { return data.icon(id); };
@@ -138,6 +146,8 @@ struct TreeRow {
     std::optional<TreeRename> rename{};     // the editor over the label, while renaming
     std::vector<std::string> actions{};     // one-character buttons, left to right
     Tone tone = Tone::normal;               // the icon's colour
+    Tone label_tone = Tone::normal;         // the label's colour; normal: the text's
+    bool bold = false;                      // the label in bold
     std::string note{};                     // dimmed, after the label
     bool partly_checked = false;            // not ticked, but something under it is: a dash in the box
 
@@ -223,9 +233,11 @@ struct Widget<TreeRow> {
     // The label, then the note in what is left of the row; either ends in an ellipsis when cut.
     static void draw_words(DrawList& dl, const TreeRow& row, X x, Width w, const Theme& t) {
         const float room = w.raw() - right_pad - x.raw();
-        std::string label = fit_text(t.measurer, row.label, room, font);
-        const float used = text_width(t.measurer, label, font) + note_gap;
-        dl.text(std::move(label), delegate_detail::make_point(x, Y{4.f}), font, t.text);
+        const render::FontStyle look{render::FontRole::Ui, row.bold};
+        std::string label = fit_text(t.measurer, row.label, room, font, look);
+        const float used = text_width(t.measurer, label, font, look) + note_gap;
+        dl.text(std::move(label), delegate_detail::make_point(x, Y{4.f}), font,
+                row.label_tone == Tone::normal ? t.text : tone_color(row.label_tone, t), 0.f, render::TextAnchor::TopLeft, look);
         if (std::string note = fit_text(t.measurer, row.note, room - used, font); !note.empty())
             dl.text(std::move(note), delegate_detail::make_point(x + DX{used}, Y{4.f}), font, t.text_muted);
     }
@@ -330,6 +342,8 @@ inline TreeRow make_row(const TreeSource& source, TreeNodeId id, int depth,
     row.label = source.label(id);
     if (source.note) row.note = source.note(id);
     if (source.tone) row.tone = source.tone(id);
+    if (source.label_tone) row.label_tone = source.label_tone(id);
+    row.bold = source.bold && source.bold(id);
     row.icon = source.icon ? source.icon(id) : std::nullopt;
     row.image = source.image ? source.image(id) : nullptr;
     row.depth = depth;

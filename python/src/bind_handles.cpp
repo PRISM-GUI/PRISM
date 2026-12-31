@@ -458,6 +458,38 @@ void bind_handles(nb::module_& m) {
              }, nb::arg("name"), nb::arg("text"),
              "What the pointer resting on a panel's tab, or on its icon on a side bar, reads, instead of the "
              "tooltip the dock was built with; \"\" gives that one back. Any thread; posted.")
+        .def("set_tab", [](BoundDockLayout& h, std::string name, std::string title, std::string icon, std::string tone) {
+                 const auto t = prism_py::tone_from_name(tone);   // ValueError for a name it does not know
+                 h.modify([name = std::move(name), title = std::move(title), icon = std::move(icon), t](DockLayout& l) {
+                     const auto put = [&](auto& by_panel, auto value, auto none) {
+                         if (value == none) by_panel.erase(name);
+                         else by_panel[name] = value;
+                     };
+                     put(l.titles, title, std::string{});
+                     put(l.icons, icon, std::string{});
+                     put(l.tones, t, prism::ui::Tone::normal);
+                 });
+             }, nb::arg("name"), nb::arg("title") = "", nb::arg("icon") = "", nb::arg("tone") = "normal",
+             "A panel's tab as the app changes it often (an agent working, waiting, done): `title` instead of the "
+             "panel's (\"\": the panel's), `icon` a glyph before it (prism.icons, as a tree row's), `tone` the icon's "
+             "colour, or the title's without one (\"info\", \"warning\", \"added\", \"error\", \"muted\"...; "
+             "\"normal\": the usual). Only the tab is drawn again: the panel keeps its widgets and is not built "
+             "again. Each call sets all three. Any thread; posted.")
+        .def_prop_ro("tabs", [](const BoundDockLayout& h) {
+                         const auto l = h.get();
+                         std::map<std::string, std::tuple<std::string, std::string, std::string>> out;
+                         const auto at = [&](const auto& by_panel, const std::string& name, auto none) {
+                             const auto it = by_panel.find(name);
+                             return it == by_panel.end() ? none : it->second;
+                         };
+                         for (const auto* by_panel : {&l.titles, &l.icons})
+                             for (const auto& [name, unused] : *by_panel) out[name] = {};
+                         for (const auto& [name, unused] : l.tones) out[name] = {};
+                         for (auto& [name, tab] : out)
+                             tab = {at(l.titles, name, std::string{}), at(l.icons, name, std::string{}),
+                                    std::string{prism_py::name_of_tone(at(l.tones, name, prism::ui::Tone::normal))}};
+                         return out;
+                     }, "By panel, what set_tab() gave: (title, icon, tone).")
         .def("add_news", [](BoundDockLayout& h, std::string name, std::string says) {
                  h.modify([name = std::move(name), says = std::move(says)](DockLayout& l) {
                      if (!std::ranges::contains(l.news, name)) l.news.push_back(name);

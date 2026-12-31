@@ -30,6 +30,7 @@ struct TabsShowcase {
 | Member | Type | Default | Meaning |
 |---|---|---|---|
 | `selected` | `std::size_t` | `0` | the shown page |
+| `titles`, `icons`, `tones` | `std::vector<std::string>`, the same, `std::vector<Tone>` | empty | by tab: a title instead of the one built, a glyph before it, the icon's colour (the title's without an icon). Changed without building the tabs again; a dock sets them from its layout |
 | `news` | `std::vector<std::size_t>` | empty | tabs with a dot after their title: something there not seen yet |
 | `marks` | `std::vector<std::pair<std::string, ui::Tone>>` | empty | by title, a dot of that tone before it: what is going on there |
 

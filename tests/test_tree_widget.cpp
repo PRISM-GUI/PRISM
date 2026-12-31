@@ -188,3 +188,25 @@ TEST_CASE("only a row that cuts its words has them for a tooltip") {
     CHECK(Rows::cut_words(row, prism::Width{600.f}, test_theme).empty());
     CHECK(Rows::cut_words(row, prism::Width{140.f}, test_theme) == "a_rather_long_name.py\nsrc");
 }
+
+TEST_CASE("a row's label in its own tone and in bold, from the source") {
+    struct Agents {
+        std::size_t root_count() const { return 2; }
+        prism::TreeNodeId root_at(std::size_t i) const { return i + 1; }
+        std::size_t child_count(prism::TreeNodeId) const { return 0; }
+        prism::TreeNodeId child_at(prism::TreeNodeId, std::size_t) const { return 0; }
+        std::string label(prism::TreeNodeId id) const { return id == 1 ? "manager" : "worker"; }
+        bool has_children(prism::TreeNodeId) const { return false; }
+        prism::Tone label_tone(prism::TreeNodeId id) const { return id == 1 ? prism::Tone::info : prism::Tone::normal; }
+        bool bold(prism::TreeNodeId id) const { return id == 1; }
+    } agents;
+    prism::TreeController ctrl{prism::wrap_tree_storage(agents)};
+    REQUIRE(ctrl.rows.size() == 2);
+    const auto manager = texts_of_row(ctrl.rows[0], 400.f);
+    REQUIRE(manager.size() == 1);
+    CHECK(manager[0].color == test_theme.info);
+    CHECK(manager[0].font.bold);
+    const auto worker = texts_of_row(ctrl.rows[1], 400.f);
+    CHECK(worker[0].color == test_theme.text);
+    CHECK_FALSE(worker[0].font.bold);
+}
