@@ -4816,6 +4816,37 @@ def test_click_and_drag_reach_into_a_docked_panel():
     assert got == ["payload"]
 
 
+def test_rect_finds_a_widget_in_a_docked_panel():
+    tree = {"r": {"label": "root", "children": ["a"]}, "a": {"label": "a.py", "children": []}}
+
+    class Ide(prism.Model):
+        files = prism.tree_field(tree)
+        files_menu = prism.context_menu(["Open"])
+        run = prism.button("Run")
+        status = prism.label("ready")
+        bar = prism.floating_bar(False)
+        layout = prism.dock_layout(prism.dock_split(prism.dock_group("files"), prism.dock_group("tools"), sizes=[0.3, 0.7]))
+
+        def files_panel(self, p):
+            p.shortcuts(lambda: {}, lambda: p.vstack(lambda: (p.tree(self.files, detail=False, filter=True),
+                                                              p.context_menu(self.files_menu))))
+
+        def view(self, vb):
+            vb.with_bar(self.bar, lambda: vb.dock(self.layout, [("files", "Files", self.files_panel),
+                                                               ("tools", "Tools", lambda p: p.widget(self.run))]),
+                        lambda: None)
+            vb.status_bar(lambda: vb.widget(self.status))
+
+    m = Ide()
+    files, run, status = (prism._rect(m, h, 1200, 800) for h in (m.files, m.run, m.status))
+    assert files and run and status
+    assert files[0] + files[2] <= run[0] and files[1] + files[3] <= status[1]
+    with prism.headless(m, timeout=20) as app:
+        assert app.rect(m.files) and app.rect(m.run)
+        m.layout.value = prism.dock_split(prism.dock_group("tools"), prism.dock_group("files"))
+        app.wait_until(lambda: (app.rect(m.files) or (0,))[0] > app.rect(m.run)[0], 5)
+
+
 def test_chip_close_presses_its_x():
     class Message(prism.Model):
         report = prism.chip("report.pdf")
@@ -4862,6 +4893,25 @@ def test_a_flow_wraps_its_chips_onto_new_lines_and_grows_with_them():
     _, top, _, _ = prism._rect(capped, capped.a, 250, 600)
     assert prism._rect(capped, capped.below, 250, 600)[1] < prism._rect(m, m.below, 250, 600)[1]
     assert prism._rect(capped, capped.below, 250, 600)[1] >= top + 30
+
+
+def test_the_parts_of_each_in_a_flow_flow_too():
+    class Message(prism.Model):
+        keys = prism.list_field([])
+
+        def chip(self, k):
+            return self.new_field(prism.chip(f"attachment_{k}.pdf"), f"chip_{k}")
+
+        def view(self, vb):
+            vb.flow(lambda: vb.each(self.keys, lambda part, k: part.widget(self.chip(k))))
+
+    m = Message()
+    m.keys.replace_all([str(i) for i in range(4)])
+    wide = [prism._rect(m, m.chip(str(i)), 2000, 600) for i in range(4)]
+    assert len({r[1] for r in wide}) == 1   # one line, not one above another
+    assert [r[0] for r in wide] == sorted(r[0] for r in wide)
+    narrow = [prism._rect(m, m.chip(str(i)), 250, 600) for i in range(4)]
+    assert len({r[1] for r in narrow}) > 1 and all(x + w <= 250 for x, _, w, _ in narrow)
 
 
 def test_a_link_shows_its_text_and_keeps_its_url():

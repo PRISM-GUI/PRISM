@@ -94,3 +94,50 @@ TEST_CASE("a flow with a maximum height grows up to it, then scrolls") {
     roomy.frames(200);
     CHECK(roomy.below().origin.y.raw() == doctest::Approx(free.below().origin.y.raw()));
 }
+
+namespace {
+// The chips as vb.each's parts, one for each key: they flow as if placed in the flow itself.
+struct EachChips {
+    std::array<Field<Chip>, 8> chips{};
+    List<std::string> keys;
+    EachChips() {
+        for (std::size_t i = 0; i < chips.size(); ++i) chips[i].set(Chip{.text = "file_" + std::to_string(i) + ".py"});
+        for (std::size_t i = 0; i < 6; ++i) keys.push_back(std::to_string(i));
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.flow([&] {
+            vb.widget(chips[7]);
+            vb.each(keys, [this](WidgetTree::ViewBuilder& part, const std::string& k) { part.widget(chips[std::stoul(k)]); });
+        });
+    }
+};
+} // namespace
+
+TEST_CASE("the parts of vb.each in a flow flow like its other widgets, and so do parts added later") {
+    EachChips m;
+    WidgetTree tree{m};
+    tree.keep_rects(true);
+    auto frames = [&](float w) {
+        static uint64_t v = 0;
+        (void)tree.build_snapshot(w, 600, ++v);
+        (void)tree.build_snapshot(w, 600, ++v);
+    };
+    frames(2000);
+    const auto at = [&](std::size_t i) { return *tree.rect_of(&m.chips[i]); };
+    for (std::size_t i = 0; i < 6; ++i) CHECK(at(i).origin.y == at(7).origin.y);
+    CHECK(at(0).origin.x > at(7).origin.x);
+    CHECK(at(1).origin.x > at(0).origin.x);
+
+    m.keys.push_back("6");
+    frames(2000);
+    CHECK(at(6).origin.y == at(7).origin.y);
+    CHECK(at(6).origin.x > at(5).origin.x);
+
+    frames(250);   // narrow: they wrap
+    float lowest = 0;
+    for (std::size_t i = 0; i < 8; ++i) lowest = std::max(lowest, at(i).origin.y.raw());
+    CHECK(lowest > at(7).origin.y.raw());
+    std::size_t at_left = 0;   // a new line starts at the left
+    for (std::size_t i = 0; i < 7; ++i) at_left += at(i).origin.x == at(7).origin.x;
+    CHECK(at_left > 0);
+}

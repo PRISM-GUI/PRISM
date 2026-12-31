@@ -1048,6 +1048,7 @@ void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     wn.tooltip_live = node.tooltip_live;
     wn.in_code = node.in_code;
     wn.shows = node.shows;
+    wn.flows_through = node.flows_through;
     wn.frame = node.frame;
     wn.frame_now = node.frame_now;
     wn.flush = node.flush;

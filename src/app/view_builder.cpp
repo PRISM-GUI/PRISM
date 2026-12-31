@@ -200,7 +200,9 @@ void ViewBuilder::each(List<std::string>& keys, std::function<void(ViewBuilder&,
     const auto now = [&keys] { return std::vector<std::string>(keys.begin(), keys.end()); };
     for (const auto& key : keys) probe_placed([&](ViewBuilder& p) { build(p, key); });
     auto built = std::make_shared<std::vector<std::string>>();
+    const bool in_flow = current_parent().layout_kind == LayoutKind::Flow;
     Node& c = add_container(LayoutKind::Column);
+    c.flows_through = in_flow;   // its parts side by side, wrapping, as if placed in the flow itself
     c.dependencies = view_builder_detail::list_changes(keys);
     c.content_stale = [now, built] { return *built != now(); };
     c.of_controls = true;

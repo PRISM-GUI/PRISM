@@ -122,6 +122,8 @@ struct Node {
     // Instead of `tooltip`, read each time the pointer comes to rest: a row's button saying which row. Copied too.
     std::function<std::string()> tooltip_live{};
     const void* shows = nullptr;            // the field, list or tree it shows: where a test finds it (WidgetTree::rect_of)
+    // In a flow, its children are laid out as the flow's own (vb.each's parts, one chip each); copied to WidgetNode.
+    bool flows_through = false;
     const std::string* in_code = nullptr;   // what the code calls what it shows ("Lab::rate"), when that is asked for (app/code_names.hpp); copied too
     std::optional<Framing> frame;   // a Row/Column's look around its content; copied to WidgetNode
     // What the app's fields say of that look (a part's note, whether it is chosen): read at every layout. Copied too.

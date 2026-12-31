@@ -84,10 +84,10 @@ inline bool keeps_state(const WidgetNode& n) {
     return n.layout_kind == LK::Scroll || n.layout_kind == LK::VirtualList || n.layout_kind == LK::Table
         || n.layout_kind == LK::Tabs || n.layout_kind == LK::Layers || n.layout_kind == LK::Board;
 }
-// A container that hands its children to its parent's layout node (no node of its own).
+// A container that hands its children to its parent's layout node (no node of its own): vb.each's in a flow too.
 inline bool passes_through(const WidgetNode& n) {
     using LK = LayoutKind;
-    return n.is_container && !keeps_state(n) && n.layout_kind != LK::Row && n.layout_kind != LK::Column;
+    return n.is_container && (n.flows_through || (!keeps_state(n) && n.layout_kind != LK::Row && n.layout_kind != LK::Column));
 }
 // A splitter rewrites its panes' size hints while measuring, so they are measured afresh.
 inline bool splits(const WidgetNode& n) {
@@ -359,6 +359,8 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         LayoutNode container = laid_out(LayoutNode::Kind::Tabs);
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
+    } else if (node.flows_through) {   // its parts, the flow's own items
+        build_children(node, parent, keep);
     } else if (node.layout_kind == LK::Row || node.layout_kind == LK::Column) {
         LayoutNode container = laid_out((node.layout_kind == LK::Row)
             ? LayoutNode::Kind::Row : LayoutNode::Kind::Column);

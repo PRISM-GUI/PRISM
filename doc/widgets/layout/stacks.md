@@ -86,6 +86,9 @@ In a column, a flow's height follows the width it is given: narrow the window an
 lines. In a row, it is one line and takes the room left. In Python:
 `vb.flow(lambda: [vb.widget(c) for c in chips], max_height=80)`.
 
+The parts of a `vb.each` placed in a flow flow too, as if each were placed in the flow itself: a row of chips
+that follows a list, `vb.flow(lambda: vb.each(keys, lambda part, k: part.widget(chip(k))))`.
+
 ## Forms
 
 A form is a column of rows, each a label and a field beside it.

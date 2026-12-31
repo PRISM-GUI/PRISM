@@ -101,6 +101,7 @@ struct WidgetNode {
     std::function<std::string()> tooltip_live{};   // see Node::tooltip_live: when set, `tooltip` is only its first text
     const std::string* in_code = nullptr;   // see Node::in_code
     const void* shows = nullptr;            // see Node::shows
+    bool flows_through = false;             // see Node::flows_through
     std::string cut_text;                 // its whole text while it is drawn cut: the tooltip of one without
     // A tooltip that varies by where the pointer is in the widget (a tab bar: the tab under it);
     // local point in -> text, empty: none there. Checked before `tooltip`, walking up the tree.
