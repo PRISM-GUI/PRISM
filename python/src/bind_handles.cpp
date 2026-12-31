@@ -82,6 +82,32 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
     }, nb::arg("callback"),
        "cb(mime, data) when a picture is pasted in the field, which only holds text: `data` is the "
        "bytes of an image file, `mime` its kind (\"image/png\"). Returns a Connection.");
+    cls.def("simulate_drop", [](nb::object self, std::vector<std::string> paths) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("simulate_drop(): handle is not bound to a Model");
+        wait_for_context("simulate_drop");
+        post_to_app([field = static_cast<const void*>(h.field), paths = std::move(paths)](AppContext&) {
+            prism::ui::drop_files_on(field, paths);
+        });
+    }, nb::arg("paths"),
+       "For a test: files dropped on this field's widget in the running app, as a file manager's drop on it is "
+       "delivered (on_files_dropped hears it). Posted; nothing when no widget shows the field.");
+    cls.def("on_paste_files", [](nb::object self, nb::callable cb) {
+        auto& h = nb::cast<H&>(self);
+        if (!h.field) throw nb::value_error("on_paste_files(): handle is not bound to a Model");
+        auto conn = prism::ui::on_paste_files(h.field, [wc = WeakCallback(cb)](const std::vector<std::string>& paths) {
+            if (!Py_IsInitialized()) return;
+            nb::gil_scoped_acquire acq;
+            nb::list given;
+            for (const auto& path : paths) given.append(nb::str(path.c_str()));
+            wc(given);
+        });
+        conn.keep_alive(h.owner);
+        return keep_connection(self, std::move(conn), cb);
+    }, nb::arg("callback"),
+       "cb(paths) on the logic thread when Cmd+V or Ctrl+V pastes files copied in a file manager (Finder, "
+       "Explorer, a Linux one): their paths, and the field's text is left as it is. Without it the clipboard's "
+       "text is pasted, as before (Finder's: the files' names). Not for a password field. Returns a Connection.");
     cls.def("on_files_dropped", [](nb::object self, nb::callable cb) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("on_files_dropped(): handle is not bound to a Model");

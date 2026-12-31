@@ -65,6 +65,16 @@ bool image_pasted(const void* field, const input::PasteImage& image);
 core::Connection on_files_dropped(const void* field, std::function<void(const std::vector<std::string>&)> cb);
 bool files_dropped(const void* field, const std::vector<std::string>& paths);
 
+// A test's file drop on the field's widget: the tree that shows it delivers it there, as a window's drop on it would
+// (the widget's own handling, its on_files_dropped hook). False when no widget shows the field.
+core::Connection on_drop_asked(const void* field, std::function<void(const std::vector<std::string>&)> cb);
+bool drop_files_on(const void* field, const std::vector<std::string>& paths);
+
+// Files pasted into the field (copied in a file manager): the app says what to do with them. Without a hook their
+// paths are pasted as text. False when no hook is registered.
+core::Connection on_paste_files(const void* field, std::function<void(const std::vector<std::string>&)> cb);
+bool files_pasted(const void* field, const std::vector<std::string>& paths);
+
 // The name a key hook receives: "Up", "Down", "PageUp", "PageDown"; empty for any other key.
 std::string_view text_key_name(const input::KeyPress& kp);
 

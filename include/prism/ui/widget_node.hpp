@@ -532,8 +532,12 @@ Node node_leaf(Field<T>& field, WidgetId& next_id) {
 
     widget_node_detail::wire_on_change<T>(n, field);
 
-    if constexpr (widget_node_detail::types_text<T>())
+    if constexpr (widget_node_detail::types_text<T>()) {
         n.on_focus_request = [&field](FocusCallback cb) { return on_text_focus(&field, std::move(cb)); };
+        n.on_drop_request = [&field](std::function<void(const std::vector<std::string>&)> cb) {
+            return on_drop_asked(&field, std::move(cb));
+        };
+    }
 
     return n;
 }

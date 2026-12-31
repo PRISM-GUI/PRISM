@@ -261,6 +261,9 @@ SharedTextOutcome shared_text_event(FieldOf& field, const InputEvent& ev, Widget
         if (allow_copy) files_dropped(&field, drop->paths);   // not a secret field's
         return {SharedText::Done, std::nullopt};
     }
+    if (auto* files = std::get_if<Paste>(&ev); files && !files->paths.empty() && allow_copy
+                                                && files_pasted(&field, files->paths))
+        return {SharedText::Done, std::nullopt};   // the app takes the files; without a hook, their text is pasted
     if (std::holds_alternative<TextInput>(ev) || std::holds_alternative<Paste>(ev)) es.preedit.clear();
 
     std::optional<TextEdit> after;

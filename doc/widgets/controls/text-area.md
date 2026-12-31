@@ -54,6 +54,9 @@ auto pasted = ui::on_paste_image(&message, [](const input::PasteImage& image) {
 auto dropped = ui::on_files_dropped(&message, [](const std::vector<std::string>& paths) {
     for (const auto& path : paths) attach_file(path);
 });
+auto copied = ui::on_paste_files(&message, [](const std::vector<std::string>& paths) {
+    for (const auto& path : paths) attach_file(path);
+});
 ```
 
 - With `on_text_submit`, Enter calls it and Shift+Enter starts a new line.
@@ -61,6 +64,12 @@ auto dropped = ui::on_files_dropped(&message, [](const std::vector<std::string>&
   text, so without this hook pasting a picture does nothing. A clipboard with text pastes its text.
 - `on_files_dropped` gets the paths of files dropped on the area from a file manager; the text is left
   as it is. The window's own drop callback still hears every drop. A password field has neither hook.
+- `on_paste_files` gets the paths of files copied in a file manager and pasted with Cmd/Ctrl+V; the
+  text is left as it is. Without this hook, the clipboard's text is pasted (the file names, mostly).
+  The SDL backend reads `text/uri-list` (Linux, X11 and Wayland), the file URLs of the macOS
+  pasteboard and `CF_HDROP` on Windows.
+- `ui::drop_files_on(&message, paths)` drops files on the area's widget as if from a file manager:
+  a test of the drop hook needs no window.
 - `on_text_key` sees Up, Down, Page Up and Page Down first: it can drive a list of suggestions.
 
 ## Text area or document?

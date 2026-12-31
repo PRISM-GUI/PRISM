@@ -183,6 +183,9 @@ struct Node {
     // Type-erased subscription to the model asking for this leaf's keyboard focus (leaf nodes only):
     // the tree focuses the widget when it fires.
     std::function<Connection(FocusCallback)> on_focus_request;
+    // Type-erased subscription to a test dropping files on this leaf (ui::drop_files_on): the tree delivers the
+    // drop to the widget as a window would.
+    std::function<Connection(std::function<void(const std::vector<std::string>&)>)> on_drop_request;
 
     // Multiple dependencies for canvas nodes with depends_on()
     std::vector<std::function<Connection(std::function<void()>)>> dependencies;

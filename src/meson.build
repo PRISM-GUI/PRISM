@@ -381,7 +381,7 @@ if host_machine.system() == 'darwin'
   appkit = dependency('appleframeworks', modules : ['AppKit'])
   sdl_menu_bar_src = 'backends/sdl_menu_bar_mac.cpp'
   sdl_menu_bar_deps += appkit
-  sdl_menu_bar_parts += static_library('prism_mac_menu', 'backends/mac_menu.m',
+  sdl_menu_bar_parts += static_library('prism_mac_menu', 'backends/mac_menu.m', 'backends/mac_clipboard.m',
     objc_args : ['-fobjc-arc'], dependencies : appkit, pic : true)
 endif
 
@@ -410,7 +410,9 @@ prism_software_backend_lib = build_target('prism-software-backend',
   link_whole : sdl_menu_bar_parts,
   # dl: dladdr() lives in libdl before glibc 2.34; empty dependency elsewhere.
   dependencies : [prism_core_dep, sdl3_dep, sdl3_ttf_dep, sdl3_image_dep, prism_webgpu_dep, sdl_menu_bar_deps,
-                  meson.get_compiler('cpp').find_library('dl', required : false)],
+                  meson.get_compiler('cpp').find_library('dl', required : false),
+                  # shell32: the files copied in Explorer (sdl_clipboard.cpp, DragQueryFileW)
+                  host_machine.system() == 'windows' ? meson.get_compiler('cpp').find_library('shell32') : []],
   cpp_args : ['-DPRISM_SDL_BACKENDS',
               '-DPRISM_UI_FONT_PATH="' + ui_font_path + '"',
               '-DPRISM_UI_FONT_INSTALL_PATH="' + fonts_install_dir / 'NotoSans-Regular.ttf' + '"',

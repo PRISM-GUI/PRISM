@@ -142,6 +142,7 @@ from ._prism_ext import (
     _clipboard_text,
     _set_clipboard_text,
     _set_clipboard_image,
+    _set_clipboard_files,
     _is_running,
     _request_quit,
     quit,

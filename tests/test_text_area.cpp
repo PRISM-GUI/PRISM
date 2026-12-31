@@ -1261,6 +1261,21 @@ TEST_CASE("a pasted picture goes to the app and leaves the text alone") {
     CHECK(field.get().value == "text");
 }
 
+TEST_CASE("files pasted go to the area's hook and leave its text; without one, the clipboard's text is pasted") {
+    prism::Field<prism::TextArea<>> field{{.value = ""}};
+    auto node = make_node({.focused = true});
+    const prism::Paste copied{"a.png", {"/tmp/a.png"}};   // as Finder gives it: names as text, and the files
+    Area::handle_input(field, copied, node);
+    CHECK(field.get().value == "a.png");
+    std::vector<std::string> got;
+    auto conn = prism::ui::on_paste_files(&field, [&](const std::vector<std::string>& paths) { got = paths; });
+    Area::handle_input(field, copied, node);
+    CHECK(got == std::vector<std::string>{"/tmp/a.png"});
+    CHECK(field.get().value == "a.png");   // not pasted twice
+    Area::handle_input(field, prism::Paste{"plain"}, node);   // text alone still goes in
+    CHECK(field.get().value == "a.pngplain");
+}
+
 TEST_CASE("an area with max_rows grows with its text, then scrolls to the caret") {
     prism::Field<prism::TextArea<>> field{{.value = "", .rows = 1, .max_rows = 3}};
     auto node = make_node({.focused = true});

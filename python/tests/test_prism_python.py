@@ -8329,6 +8329,53 @@ def test_a_text_area_submits_takes_new_lines_and_pictures():
         assert m.message.value == "one\ntwo"
 
 
+def test_files_copied_in_a_file_manager_paste_into_a_text_area_s_hook():
+    """on_paste_files(cb): Cmd/Ctrl+V with files on the clipboard gives their paths and leaves the text; a field
+    without the hook pastes the clipboard's text, as before."""
+
+    class Chat(prism.Model):
+        prompt = prism.text_area("", rows=3)
+        other = prism.text_field("")
+
+        def view(self, vb):
+            vb.vstack(self.prompt, self.other)
+
+    m = Chat()
+    got = []
+    m.prompt.on_paste_files(got.append)
+    with prism.headless(m, timeout=10) as app:
+        app.press_keys(["Tab"])
+        prism._set_clipboard_files(["/tmp/a.png", "/tmp/b c.md"], "a.png\nb c.md")
+        prism.paste()
+        app.wait_until(lambda: got, 5)
+        assert got == [["/tmp/a.png", "/tmp/b c.md"]]
+        assert m.prompt.value == ""
+        app.press_keys(["Tab"])
+        prism.paste()
+        app.wait_until(lambda: m.other.value != "", 5)
+        assert m.other.value.startswith("a.png")
+
+
+def test_simulate_drop_drops_files_on_that_field_s_widget():
+    class Chat(prism.Model):
+        prompt = prism.text_area("say", rows=3)
+        other = prism.text_area("", rows=3)
+
+        def view(self, vb):
+            vb.vstack(self.prompt, self.other)
+
+    m = Chat()
+    got, elsewhere = [], []
+    m.prompt.on_files_dropped(got.append)
+    m.other.on_files_dropped(elsewhere.append)
+    with prism.headless(m, timeout=10) as app:
+        m.prompt.simulate_drop(["/tmp/a.png"])
+        app.wait_until(lambda: got, 5)
+    assert got == [["/tmp/a.png"]]
+    assert elsewhere == []
+    assert m.prompt.value == "say"
+
+
 def test_a_tooltip_on_every_text_kind_and_on_a_menu():
     class Form(prism.Model):
         title = prism.label("Title", tooltip="t-label")

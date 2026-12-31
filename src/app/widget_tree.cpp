@@ -1305,6 +1305,10 @@ void WidgetTree::connect_dirty(Node& node, WidgetNode& wn) {
         for (auto& dep : node.dependencies) connect_set_dirty(wn, dep);
         if (node.on_focus_request)
             wn.connections.push_back(node.on_focus_request([this, id = wn.id](FocusAsk ask) { focus_asked(id, ask); }));
+        if (node.on_drop_request)
+            wn.connections.push_back(node.on_drop_request([this, id = wn.id](const std::vector<std::string>& paths) {
+                if (index_.contains(id)) dispatch(id, FileDrop{Point{X{0}, Y{0}}, paths});
+            }));
     } else {
         // Scroll containers with Field<ScrollArea> have their own on_change
         connect_set_dirty(wn, node.on_change);

@@ -686,6 +686,11 @@ void bind_app(nb::module_& m) {
         prism::input::PasteImage image{std::move(mime), {bytes, bytes + data.size()}};
         with_headless_clipboard([&image](const HeadlessClipboard& cb) { cb.set_image(std::move(image)); });
     }, nb::arg("mime"), nb::arg("data"), "Test-only: puts a picture on the headless clipboard of the running app.");
+    m.def("_set_clipboard_files", [](std::vector<std::string> paths, std::string text) {
+        with_headless_clipboard([&](const HeadlessClipboard& cb) { cb.set_files(std::move(paths), std::move(text)); });
+    }, nb::arg("paths"), nb::arg("text") = "",
+       "Test-only: files copied in a file manager, on the headless clipboard of the running app; `text` is what the "
+       "clipboard says of them as text (their names, in Finder's case).");
     m.def("set_theme", [](std::string name, std::optional<bool> compact) {
         if (name != "light" && name != "dark" && name != "system" && name != "classic_dark"
             && name != "classic_light")

@@ -7,6 +7,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace prism::app {
 
@@ -24,11 +25,14 @@ public:
     [[nodiscard]] std::string text() const;
     // A picture instead of the text: what a paste then sends (until the next set_text).
     void set_image(input::PasteImage image) const;
+    // Files copied in a file manager: a paste sends their paths, and `text`, what the clipboard says of them.
+    void set_files(std::vector<std::string> paths, std::string text = {}) const;
 
 private:
     mutable std::mutex mutex_;
     mutable std::string text_;
     mutable std::optional<input::PasteImage> image_;
+    mutable std::vector<std::string> files_;
     std::function<void(const WindowEvent&)> deliver_;
 };
 

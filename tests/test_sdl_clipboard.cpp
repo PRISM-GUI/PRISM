@@ -97,3 +97,28 @@ TEST_CASE("a small bitmap that says it is huge is not pasted") {
     CHECK_FALSE(backends::read_sdl_clipboard());
     SDL_ClearClipboardData();
 }
+
+TEST_CASE("a text/uri-list gives the paths of its local files") {
+    CHECK(backends::paths_of_uri_list("file:///tmp/a%20b.png\r\n# a comment\r\nfile://localhost/home/x.md\r\n"
+                                      "https://example.org/y\r\nfile://other/z\r\nfile:///C:/w.txt\r\n")
+          == std::vector<std::string>{"/tmp/a b.png", "/home/x.md", "C:/w.txt"});
+    CHECK(backends::paths_of_uri_list("").empty());
+    CHECK(backends::paths_of_uri_list("file:///bad%00").empty());   // a NUL in a path: left out
+}
+
+TEST_CASE("files copied in a file manager are pasted with their paths, and the clipboard's text") {
+    Video video;
+    const char* mimes[] = {"text/uri-list", "text/plain;charset=utf-8"};
+    struct Copied { std::string list = "file:///tmp/a.png\r\n", text = "a.png"; } copied;
+    REQUIRE(SDL_SetClipboardData([](void* data, const char* mime, std::size_t* size) -> const void* {
+        const auto& c = *static_cast<Copied*>(data);
+        const std::string& s = std::string_view{mime} == "text/uri-list" ? c.list : c.text;
+        *size = s.size();
+        return s.data();
+    }, nullptr, &copied, mimes, 2));
+    const auto pasted = backends::read_sdl_clipboard();
+    REQUIRE(pasted);
+    const auto& paste = std::get<input::Paste>(*pasted);
+    CHECK(paste.paths == std::vector<std::string>{"/tmp/a.png"});
+    CHECK(paste.text == "a.png");
+}

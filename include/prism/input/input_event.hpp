@@ -23,7 +23,9 @@ struct MouseScroll { Point position; DX dx; DY dy; uint16_t mods = 0; };
 struct KeyPress    { int32_t key; uint16_t mods; char32_t character = 0; };
 struct KeyRelease  { int32_t key; uint16_t mods; };
 struct TextInput   { std::string text; };
-struct Paste       { std::string text; };   // clipboard contents, read by the backend on Ctrl/Cmd+V
+// Clipboard contents, read by the backend on Ctrl/Cmd+V. `paths`: files copied in a file manager, as a drop gives
+// them; `text` is then what the clipboard says of them as text (their names), for the widgets that take no files.
+struct Paste       { std::string text; std::vector<std::string> paths{}; };
 // A picture on the clipboard (with no text beside it), pasted: the bytes of an image file.
 struct PasteImage  { std::string mime; std::vector<std::uint8_t> data; };   // mime: "image/png"...
 // Input-method preedit (e.g. pinyin before it becomes 你): shown at the caret, not yet text.

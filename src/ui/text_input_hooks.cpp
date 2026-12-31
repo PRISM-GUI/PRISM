@@ -51,6 +51,8 @@ struct Registry {
     std::unordered_map<const void*, std::vector<CaretEntry>> carets;
     std::unordered_map<const void*, std::vector<ImageEntry>> images;
     std::unordered_map<const void*, std::vector<DropEntry>> drops;
+    std::unordered_map<const void*, std::vector<DropEntry>> pasted_files;
+    std::unordered_map<const void*, std::vector<DropEntry>> drop_asks;   // trees showing the field (drop_files_on)
     std::unordered_map<const void*, std::vector<FocusEntry>> focuses;
     std::unordered_map<const void*, FocusAsk> focus_waits;   // asked while no widget showed the field
     std::unordered_map<const void*, PlacedCaret> placed;
@@ -202,6 +204,28 @@ core::Connection on_files_dropped(const void* field, DropCallback cb) {
 
 bool files_dropped(const void* field, const std::vector<std::string>& paths) {
     const auto hooks = hooks_for(registry().drops, field);
+    if (hooks.empty()) return false;
+    for (const auto& e : hooks) (*e.cb)(paths);
+    return true;
+}
+
+core::Connection on_drop_asked(const void* field, DropCallback cb) {
+    return registered(field, registry().drop_asks, std::move(cb));
+}
+
+bool drop_files_on(const void* field, const std::vector<std::string>& paths) {
+    const auto hooks = hooks_for(registry().drop_asks, field);
+    if (hooks.empty()) return false;
+    for (const auto& e : hooks) (*e.cb)(paths);
+    return true;
+}
+
+core::Connection on_paste_files(const void* field, DropCallback cb) {
+    return registered(field, registry().pasted_files, std::move(cb));
+}
+
+bool files_pasted(const void* field, const std::vector<std::string>& paths) {
+    const auto hooks = hooks_for(registry().pasted_files, field);
     if (hooks.empty()) return false;
     for (const auto& e : hooks) (*e.cb)(paths);
     return true;
