@@ -220,6 +220,24 @@ TEST_CASE("details: the summary, then what it holds, Markdown included") {
     CHECK(doc.sections() == std::vector<Section>{{0, 2, true}});
 }
 
+TEST_CASE("details with an id keep their state by it through a new text; those without, by summary and order") {
+    const auto thought = [](std::string id, std::string text) {
+        return "<details" + (id.empty() ? std::string{} : " id=\"" + id + "\"") + "><summary>Thinking</summary>\n\n" + text + "\n\n</details>\n\n";
+    };
+    Document doc{markdown(thought("t1", "one") + thought("t2", "two"))};
+    CHECK(doc.sections()[0].key == "t1");
+    doc.toggle_section(doc.sections()[1].head);   // the user opens the second
+    doc.reset(markdown(thought("t0", "zero") + thought("t1", "one") + thought("t2", "two")));   // a thought before them
+    REQUIRE(doc.sections().size() == 3);
+    CHECK(doc.sections()[0].closed);   // new: as written
+    CHECK(doc.sections()[1].closed);
+    CHECK_FALSE(doc.sections()[2].closed);   // t2, still open
+    Document plain{markdown(thought("", "one") + thought("", "two"))};
+    plain.toggle_section(plain.sections()[1].head);
+    plain.reset(markdown(thought("", "one") + thought("", "two")));
+    CHECK_FALSE(plain.sections()[1].closed);   // the same text: the same state
+}
+
 TEST_CASE("details: open ones, one in the other, without a summary, without an end, in a table") {
     CHECK(markdown("<details open><summary>S</summary>x</details>").sections() == std::vector<Section>{{0, 1}});
     auto nested = markdown("top\n\n<details>\n<summary>A</summary>\n\none\n\n<details>\n\ntwo\n\n</details>\n\n</details>\n\nafter");
@@ -403,6 +421,17 @@ TEST_CASE("the sides of a table's columns and cells, and of a paragraph") {
     CHECK(html[0].info == "rcl");
     CHECK(html[1].info.empty());
     CHECK(html[2].align == Align::right);
+}
+
+TEST_CASE("fences one after the other are blocks of their own, with space after each") {
+    const auto doc = markdown("```bash\nls\npwd\n```\n```console\nout\n```\n```console\nmore\n```\n\n- item\n\n  ```sh\n  a\n  ```\n  ```sh\n  b\n  ```");
+    REQUIRE(doc.size() == 7);
+    CHECK_FALSE(doc[0].space_after);   // ls, then pwd: one fence
+    CHECK(doc[1].space_after);         // bash, then console
+    CHECK(doc[2].space_after);         // two fences of one language
+    CHECK(doc[3].text == "more");
+    CHECK(doc[5].text == "a");
+    CHECK(doc[5].space_after);         // in a list item too
 }
 
 TEST_CASE("blocks in a div with data-tone take its tone, inner divs too, until it closes") {

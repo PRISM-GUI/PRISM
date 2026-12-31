@@ -54,6 +54,8 @@ void apply(Look& l, Style s, const ui::Theme& t) {
     case Style::function: l.color = t.syntax_function; break;
     case Style::parameter: l.font.italic = true; break;   // no colour more: arguments are everywhere
     case Style::property: l.color = t.syntax_property; break;
+    case Style::variable: l.color = t.syntax_variable; break;
+    case Style::operator_: l.color = t.syntax_operator; break;
     case Style::match: l.background = t.text_match; break;
     case Style::current_match: l.background = t.text_selection; break;
     case Style::error: case Style::warning: l.underline = true; break;
@@ -455,6 +457,7 @@ float toned(BlockLayout& out, const Block& b, const LayoutStyle& st) {
     constexpr std::uint8_t pale = 40;   // of 255: the text stays readable over any tone
     const auto c = ui::tone_color(b.tone, theme_of(st));
     out.shade = render::Color::rgba(c.r, c.g, c.b, pale);
+    if (b.kind == BlockKind::code) return 0.f;   // its own background tinted: it keeps its margin
     const float inset = 0.6f * st.size;
     out.indent += inset;
     return inset;

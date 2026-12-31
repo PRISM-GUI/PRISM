@@ -130,3 +130,30 @@ TEST_CASE("a lookup's highlighter wins over the built-in one") {
     CHECK(highlighter("python") == &language("python"));
     set_highlighter_lookup(nullptr);
 }
+
+TEST_CASE("shell: options, variables, pipes, joints and redirections") {
+    const auto& sh = language("bash");
+    const std::string line = "ls -la --color=auto $HOME ${X:-1} $? | grep a-b && echo ok >> out 2>&1 || cat <in # done";
+    const auto r = run(sh, line);
+    const auto style_of = [&](std::string_view word, std::size_t from = 0) { return at(r, line.find(word, from)); };
+    CHECK(style_of("ls") == std::nullopt);
+    CHECK(style_of("-la") == Style::preprocessor);
+    CHECK(style_of("--color") == Style::preprocessor);
+    CHECK(style_of("auto") == std::nullopt);                     // the option's value
+    CHECK(style_of("$HOME") == Style::variable);
+    CHECK(style_of("${X") == Style::variable);
+    CHECK(at(r, line.find("1}")) == Style::variable);            // inside ${...}
+    CHECK(style_of("$?") == Style::variable);
+    CHECK(style_of("| grep") == Style::operator_);
+    CHECK(style_of("-b") == std::nullopt);                        // inside a word: not an option
+    CHECK(style_of("&&") == Style::operator_);
+    CHECK(style_of("echo") == Style::keyword);
+    CHECK(style_of(">>") == Style::operator_);
+    CHECK(style_of("2>&1") == Style::operator_);
+    CHECK(at(r, line.find("2>&1") + 3) == Style::operator_);     // the 1
+    CHECK(style_of("||") == Style::operator_);
+    CHECK(style_of("<in") == Style::operator_);
+    CHECK(style_of("# done") == Style::comment);
+    CHECK(at(run(sh, "echo $#"), 5) == Style::variable);         // not a comment
+    CHECK(at(run(sh, "x=a2>b"), 3) == std::nullopt);              // a digit in a word is no descriptor
+}

@@ -73,6 +73,8 @@ std::optional<render::Color> minimap_color(Style s, const ui::Theme& t) {
     case Style::preprocessor: return t.syntax_preprocessor;
     case Style::function: return t.syntax_function;
     case Style::property: return t.syntax_property;
+    case Style::variable: return t.syntax_variable;
+    case Style::operator_: return t.syntax_operator;
     case Style::link: return t.link;
     default:
         if (const auto i = terminal_index(s)) return t.terminal[static_cast<std::size_t>(*i)];
@@ -1037,11 +1039,12 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
     const float box = l.height - l.after;
-    if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too
-        const bool joined = i + 1 < doc_.size() && doc_[i + 1].tone == b.tone;
+    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
+    if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too; over a code
+                     // block's background, a tint of it
+        const bool joined = i + 1 < doc_.size() && doc_[i + 1].tone == b.tone && !(b.kind == BlockKind::code && b.space_after);
         dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{joined ? l.height : box}}}, *l.shade);
     }
-    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{box}}}, *tint);
     draw_changed_words(dl, i, l, top, theme, dx);

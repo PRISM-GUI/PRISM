@@ -44,6 +44,7 @@ struct Language final : Highlighter {
     bool keys = false;                      // JSON: a string followed by : is a key (a type's color)
     bool sections = false;                  // TOML/INI: [a section]; a key before =
     bool diff_lines = false;                // a diff: each line coloured whole, by how it starts
+    bool shell = false;                     // $variables, -options, | && > 2>&1 operators
 
     State highlight(std::string_view line, State before, std::vector<Span>& out) const override;
     [[nodiscard]] CommentMarks comment_marks() const override {

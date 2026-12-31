@@ -234,11 +234,14 @@ std::vector<Section> closed_as(std::vector<Section> sections, const std::vector<
     return sections;
 }
 
-// A whole new text, of a page shown again: a section is as the one whose first line read the same.
+// What a section is known by from one text to the next: its key, or else its first line.
+std::string carried_as(const Section& s, const Document& doc) { return s.key.empty() ? doc[s.head].text : "\x1f" + s.key; }
+
+// A whole new text, of a page shown again: a section is as the one of the same key, or whose first line read the same.
 std::vector<Section> closed_as_text(std::vector<Section> sections, std::vector<std::pair<std::string, bool>> before,
                                     const Document& doc) {
     for (Section& s : sections) {
-        const auto same = std::ranges::find(before, doc[s.head].text, &std::pair<std::string, bool>::first);
+        const auto same = std::ranges::find(before, carried_as(s, doc), &std::pair<std::string, bool>::first);
         if (same == before.end()) continue;
         s.closed = same->second;
         before.erase(same);
@@ -1188,7 +1191,7 @@ const Section* Document::section_at(std::size_t head) const {
 
 std::vector<std::pair<std::string, bool>> Document::closed_by_text() const {
     std::vector<std::pair<std::string, bool>> out;
-    for (const Section& s : sections_) out.emplace_back(blocks_[s.head].text, s.closed);
+    for (const Section& s : sections_) out.emplace_back(carried_as(s, *this), s.closed);
     return out;
 }
 
@@ -1322,8 +1325,14 @@ void widen(std::vector<Column>& columns, std::vector<std::size_t>& most, const B
 namespace {
 bool in_group(const Block& b) { return b.kind != BlockKind::paragraph && b.kind != BlockKind::heading && b.kind != BlockKind::rule; }
 
+// Two code lines of one fence: the same language, on lines one after the other when they say where they came from.
+bool same_fence(const Block& a, const Block& b) {
+    return a.info == b.info && (a.source_line < 0 || b.source_line < 0 || a.source_line + 1 == b.source_line);
+}
+
 // Whether `b` goes on with what `a` is part of: the same table or code block, or anything inside the same item.
 bool goes_on(const Block& a, const Block& b) {
+    if (a.kind == BlockKind::code && b.kind == BlockKind::code && !same_fence(a, b)) return false;
     const auto item = [](const Block& x) { return x.kind == BlockKind::bullet || x.kind == BlockKind::ordered; };
     if (item(b) || b.inside > 0) return item(a) || a.inside > 0;
     return a.inside == 0 && a.kind == b.kind;

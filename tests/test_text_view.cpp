@@ -174,6 +174,27 @@ TEST_CASE("a code block gets its background") {
     CHECK(background);
 }
 
+TEST_CASE("two fences one after the other have a gap between their backgrounds; a toned one is tinted") {
+    std::vector<Block> blocks{{.text = "ls", .kind = BlockKind::code, .info = "bash", .source_line = 1},
+                              {.text = "out", .kind = BlockKind::code, .info = "console", .source_line = 4, .tone = ui::Tone::muted}};
+    space_groups(blocks);
+    Document doc{std::move(blocks)};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::vector<core::Rect> grounds;
+    bool tinted = false;
+    const auto muted = ui::tone_color(ui::Tone::muted, theme);
+    for (const auto& c : dl.commands)
+        if (auto* r = std::get_if<render::FilledRect>(&c)) {
+            if (r->color == theme.code_bg) grounds.push_back(r->rect);
+            else if (r->color.r == muted.r && r->color.g == muted.g && r->color.b == muted.b && r->color.a < 255) tinted = true;
+        }
+    REQUIRE(grounds.size() == 2);
+    CHECK(grounds[0].origin.y.raw() + grounds[0].extent.h.raw() < grounds[1].origin.y.raw());
+    CHECK(tinted);
+}
+
 TEST_CASE("toned blocks are one box of a pale tone, their text kept off its sides") {
     using ui::Tone;
     Document doc{std::vector<Block>{{.text = "you", .tone = Tone::info}, {.text = "asked", .tone = Tone::info},

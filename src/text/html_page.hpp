@@ -93,6 +93,7 @@ private:
         std::size_t first = 0;               // its first block
         std::optional<std::size_t> head{};   // its summary's last, once written
         bool is_open = false;
+        std::string id{};
     };
     void details_tag(const Token& t, bool opens);
     void end_details();

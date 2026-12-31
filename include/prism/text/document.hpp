@@ -57,6 +57,7 @@ enum class Style : std::uint8_t {
     hint,   // small and muted: an InlayHint
     suggested,   // greyed: what is proposed and not written (Document::suggest)
     parameter, property,   // code, as a language server tells it: an argument of a function, a member of an object
+    variable, operator_,   // code: a shell's $HOME, an operator (a shell's | && > 2>&1)
 };
 
 // The SGR colour number of an ansi_* style (0-7 normal, 8-15 bright), which indexes Theme::terminal.
@@ -269,6 +270,8 @@ struct Fold {
 struct Section {
     std::size_t head = 0, count = 0;
     bool closed = false;
+    std::string key{};   // a <details id="...">'s id: a new text's section of the same id is closed as this one was
+
     bool operator==(const Section&) const = default;
 };
 

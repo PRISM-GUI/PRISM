@@ -315,7 +315,7 @@ void Page::block_tag(const Token& t, bool opens) {
 void Page::details_tag(const Token& t, bool opens) {
     if (t.name == "details") {
         if (!opens) end_details();
-        else if (details_.size() < deepest) details_.push_back({.first = out_.size(), .is_open = t.is_open});
+        else if (details_.size() < deepest) details_.push_back({.first = out_.size(), .is_open = t.is_open, .id = t.id});
     } else if (!opens && !details_.empty() && !details_.back().head && out_.size() > details_.back().first) {
         details_.back().head = out_.size() - 1;
     }
@@ -332,7 +332,7 @@ void Page::end_details() {
     }
     const Details d = details_.back();
     details_.pop_back();
-    sections_.push_back({.head = *d.head, .count = out_.size() - *d.head - 1, .closed = !d.is_open});
+    sections_.push_back({.head = *d.head, .count = out_.size() - *d.head - 1, .closed = !d.is_open, .key = d.id});
 }
 
 void Page::insert(std::size_t at, Block b) {

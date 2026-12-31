@@ -640,6 +640,12 @@ A closed section opens as a fold does: a jump, a search hit or an edit that goes
 first line leaves it closed. Without line numbers, as in `text_view`, the triangle comes after the
 line and a press anywhere on the line does it: a Markdown page's `<details>` is a section.
 
+A new text (`set_text`, `Document::reset`) keeps the state of each section that was there: a
+`<details id="t1">` by its id, wherever it moves, and one without an id by its summary, in order. A
+transcript that puts a new fold before older ones with the same summary gives each an `id`.
+`doc.section_ids` and `doc.observe_section_ids(callback)` give the state by id, `{id: closed}`
+(`Section::key` in C++).
+
 ### The function one reads
 
 In a long function its first line soon scrolls away. `set_kept_heads(4)` keeps it at the top, with that of its class and of the

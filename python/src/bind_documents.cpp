@@ -1,6 +1,8 @@
 // Documents, plots, tables, trees and diagrams.
 #include "bindings.hpp"
 
+#include <nanobind/stl/map.h>
+
 void bind_plot(nb::module_& m) {
     nb::class_<prism::text::AnsiDecoder>(m, "AnsiDecoder",
                                          "Terminal output as text and spans: SGR colours and looks, OSC 8 links; "
@@ -138,6 +140,14 @@ void bind_plot(nb::module_& m) {
         }, nb::arg("callback"),
              "Call callback(sections) when sections are opened or closed, by the user or the app, with .sections as it "
              "is then: to keep which are closed.")
+        .def_prop_ro("section_ids", &BoundDocument::section_ids,
+                     "Of a Markdown text's <details id=\"...\"> folds, by id, whether each is closed. A read.")
+        .def("observe_section_ids", [](nb::object self, nb::callable cb) {
+            return keep_connection(self, nb::cast<BoundDocument&>(self).observe_section_ids(cb), cb);
+        }, nb::arg("callback"),
+             "Call callback({id: closed}) when a <details id=\"...\"> fold is opened or closed, by the user or the app. "
+             "A fold keeps its state by its id through set_text(), wherever it moves; one with no id, by its summary "
+             "and its order.")
         .def("close_sections", &BoundDocument::close_sections, "Closes every section. Any thread: posted.")
         .def("open_sections", &BoundDocument::open_sections, "Opens every section. Any thread: posted.")
         .def("set_changed_words", &BoundDocument::set_changed_words, nb::arg("words"),

@@ -39,6 +39,50 @@ std::size_t number_end(std::string_view line, std::size_t i) {
     return i;
 }
 
+// A shell's $NAME, ${...}, $1, $?: where the variable opened at `i` ends; `i` for a lone $.
+std::size_t variable_end(std::string_view line, std::size_t i) {
+    if (i + 1 >= line.size()) return i;
+    const char n = line[i + 1];
+    if (n == '{') {
+        const std::size_t z = line.find('}', i + 2);
+        return z == std::string_view::npos ? line.size() : z + 1;
+    }
+    if (word_start(n)) {
+        std::size_t z = i + 1;
+        while (z < line.size() && word_char(line[z])) ++z;
+        return z;
+    }
+    return std::isdigit(static_cast<unsigned char>(n)) || std::string_view{"?#@*!$-"}.contains(n) ? i + 2 : i;
+}
+
+// A shell's redirection (>, >>, <, <<, <<<, 2>, 2>&1, &>, >&-) or joint (|, ||, |&, &&, &, ;): where the one
+// at `i` ends; `i` for none.
+std::size_t shell_operator_end(std::string_view line, std::size_t i) {
+    std::size_t z = i;
+    while (z < line.size() && std::isdigit(static_cast<unsigned char>(line[z]))) ++z;   // a file descriptor
+    if (z < line.size() && (line[z] == '>' || line[z] == '<') && (z == i || i == 0 || !word_char(line[i - 1]))) {
+        const char way = line[z];
+        while (z < line.size() && line[z] == way && z - i < 3) ++z;
+        if (z < line.size() && line[z] == '&') {
+            ++z;
+            while (z < line.size() && (std::isdigit(static_cast<unsigned char>(line[z])) || line[z] == '-')) ++z;
+        }
+        return z;
+    }
+    for (std::string_view op : {"&>>", "&>", "&&", "||", "|&", "|", "&", ";"})
+        if (at(line, i, op)) return i + op.size();
+    return i;
+}
+
+// A shell's option, -x or --name, as a word of its own: where it ends; `i` for none.
+std::size_t flag_end(std::string_view line, std::size_t i) {
+    if (line[i] != '-' || (i > 0 && line[i - 1] != ' ' && line[i - 1] != '\t')) return i;
+    if (i + 1 >= line.size() || !(word_start(line[i + 1]) || line[i + 1] == '-')) return i;
+    std::size_t z = i + 1;
+    while (z < line.size() && !std::string_view{" \t=;|&<>()"}.contains(line[z])) ++z;
+    return z;
+}
+
 struct Scan {
     const Language& lang;
     std::string_view line;
@@ -73,6 +117,22 @@ struct Scan {
         return std::nullopt;   // a plain word
     }
 
+    // At `i`, what only a shell has: a variable, an operator, an option. Where it ends; `i` for none.
+    std::size_t shell_word(std::size_t i) const {
+        if (line[i] == '$') {
+            const std::size_t z = variable_end(line, i);
+            add(i, z, Style::variable);
+            return z;
+        }
+        if (std::size_t z = shell_operator_end(line, i); z > i) {
+            add(i, z, Style::operator_);
+            return z;
+        }
+        const std::size_t z = flag_end(line, i);
+        add(i, z, Style::preprocessor);   // as KDE's definition: an option is an attribute
+        return z;
+    }
+
     Highlighter::State rest(std::size_t i) const {
         const std::size_t first = skip_spaces(line, 0);
         if (lang.preprocessor && i <= first && first < line.size() && line[first] == '#') {
@@ -86,6 +146,13 @@ struct Scan {
         }
         bool line_start = true;
         while (i < line.size()) {
+            if (lang.shell) {
+                if (const std::size_t z = shell_word(i); z > i) {
+                    if (line[i] != ' ' && line[i] != '\t') line_start = false;
+                    i = z;
+                    continue;
+                }
+            }
             if (at(line, i, lang.line_comment)) { add(i, line.size(), Style::comment); return normal; }
             if (at(line, i, lang.block_open)) {
                 const std::size_t z = line.find(lang.block_close, i + lang.block_open.size());
@@ -215,6 +282,7 @@ Language shell() {
     l.line_comment = "#";
     l.quotes = "\"'";
     l.calls = false;
+    l.shell = true;
     return l;
 }
 

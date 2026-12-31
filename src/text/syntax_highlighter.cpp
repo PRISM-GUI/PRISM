@@ -82,9 +82,9 @@ constexpr std::array<std::optional<Style>, 31> style_table = {
     std::nullopt,           // normal
     Style::keyword,         // keyword
     Style::function,        // function
-    std::nullopt,           // variable
+    Style::variable,        // variable
     Style::keyword,         // control_flow
-    std::nullopt,           // operator_
+    Style::operator_,       // operator_
     Style::function,        // built_in
     Style::preprocessor,    // extension
     Style::preprocessor,    // preprocessor

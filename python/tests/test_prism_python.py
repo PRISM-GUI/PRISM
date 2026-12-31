@@ -6791,6 +6791,33 @@ def test_document_tabs_add_select_close_reorder():
         app.wait_until(lambda: built[-1] == "a.py")
 
 
+def test_details_with_an_id_report_their_state_and_keep_it_through_set_text():
+    """doc.observe_section_ids: a <details id> fold opened or closed tells the app; set_text() keeps its state by
+    its id, even with a fold of the same summary put before it."""
+    if not prism.has_markdown:
+        pytest.skip("built without prism-markdown")
+
+    def thought(key, text):
+        return f'<details id="{key}"><summary>Thinking</summary>\n\n{text}\n\n</details>\n\n'
+
+    class Chat(Model):
+        doc = prism.document("", markdown=True)
+
+        def view(self, vb):
+            vb.text_view(self.doc)
+
+    m = Chat()
+    seen = []
+    with prism.headless(m) as app:
+        m.doc.set_text(thought("t1", "one") + thought("t2", "two"), markdown=True)
+        app.wait_until(lambda: m.doc.section_ids == {"t1": True, "t2": True})
+        m.doc.observe_section_ids(seen.append)
+        m.doc.open_section(m.doc.sections[1][0])
+        app.wait_until(lambda: seen and seen[-1] == {"t1": True, "t2": False})
+        m.doc.set_text(thought("t0", "zero") + thought("t1", "one") + thought("t2", "two"), markdown=True)
+        app.wait_until(lambda: m.doc.section_ids == {"t0": True, "t1": True, "t2": False})
+
+
 def test_document_markdown_in_and_out():
     if not prism.has_markdown:
         pytest.skip("built without prism-markdown")

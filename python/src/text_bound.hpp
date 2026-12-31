@@ -7,6 +7,7 @@
 #include "bound_handles.hpp"
 
 #include <map>
+#include <nanobind/stl/map.h>
 #include <prism/core/enum_names.hpp>
 #include <prism/text/ansi.hpp>
 #include <prism/text/document.hpp>
@@ -838,6 +839,22 @@ struct BoundDocument {
     Connection observe_sections(nb::callable cb) {
         auto* d = &bound();
         auto conn = d->on_folds_change().connect([d, call = WeakCallback(cb)] { call(sections_of(*d)); });
+        if (owner) conn.keep_alive(owner);
+        return conn;
+    }
+    static std::map<std::string, bool> ids_of(const prism::text::Document& d) {
+        std::map<std::string, bool> out;
+        for (const auto& s : d.sections())
+            if (!s.key.empty()) out[s.key] = s.closed;
+        return out;
+    }
+    std::map<std::string, bool> section_ids() const {
+        auto* d = &bound();
+        return dispatch_sync_read<std::map<std::string, bool>>([d] { return ids_of(*d); });
+    }
+    Connection observe_section_ids(nb::callable cb) {
+        auto* d = &bound();
+        auto conn = d->on_folds_change().connect([d, call = WeakCallback(cb)] { call(ids_of(*d)); });
         if (owner) conn.keep_alive(owner);
         return conn;
     }

@@ -68,7 +68,11 @@ Leave a blank line after the opening tag and before the closing one, so that the
 Markdown. An inner `<div>` keeps the tone around it; a tone the page does not know is none. `align` moves
 paragraphs and headings; lists, quotes and code stay on the left.
 
-Code blocks are coloured by the language after their fence.
+Code blocks are coloured by the language after their fence. Each fence is a box of its own, even with the next
+one right below it. A shell's fence (`bash`, `sh`, `zsh`, `shell`) colours options (`-x`, `--name`),
+variables (`$HOME`, `${X:-1}`), joints (`|`, `&&`, `||`) and redirections (`>`, `>>`, `2>&1`); with KDE's
+definitions loaded (`syntax_folder`), their Bash definition does it. In a `<div data-tone="muted">`, a fence's
+background takes the tone: a command's output set apart from the command.
 
 ### Images
 
