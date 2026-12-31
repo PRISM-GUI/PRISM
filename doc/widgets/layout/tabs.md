@@ -112,8 +112,9 @@ The shown page is kept while the list changes around its item: a tab opened, clo
 retitled elsewhere leaves its widgets and their state (a scroll, a selection, an open find bar)
 as they are. A page is kept by its item when the items are strings: an item stands for its tab,
 and `title(item)` may say something else, so a chat whose title changes keeps its key, its
-page and its place. `list.set(i, list[i])` shows a new title. A handle `page` places while the
-page is kept (`editor` of a `text_view`, say) is a new one that is not shown: keep the first.
+page and its place. `list.set(i, list[i])` shows a new title. `page` is not called for a kept
+page, nor for one not shown: a change to the list builds no page while the shown one stays, and
+the handles its first build placed (`editor` of a `text_view`, say) are the ones shown.
 
 ## Tabs from a struct
 

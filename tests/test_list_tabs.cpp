@@ -248,6 +248,46 @@ TEST_CASE("the shown page keeps its widgets while the list changes around its it
 }
 
 namespace {
+// /tmp/ptest/tabs_rebuild.py of Candide's: a page builder that counts its calls.
+struct Counted {
+    List<std::string> open;
+    Field<TabBar<>> current;
+    Field<Label<>> body{Label<>{"BODY"}};
+    std::vector<std::string> built;
+    Counted() {
+        for (auto name : {"1", "2"}) open.push_back(name);
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.tabs(current, open, [](const std::string& f) { return "T" + f; },
+                [this](WidgetTree::ViewBuilder& p, const std::string& f) {
+                    built.push_back(f);
+                    p.widget(body);
+                });
+    }
+};
+} // namespace
+
+TEST_CASE("a change to the list that keeps the shown item builds no page, and a page not shown is never built") {
+    Counted model;
+    WidgetTree tree{model};
+    uint64_t v = 0;
+    auto snap = tree.build_snapshot(600, 400, ++v);
+    const auto after = [&](auto change) {
+        model.built.clear();
+        change();
+        snap = tree.build_snapshot(600, 400, ++v);
+        return model.built;
+    };
+    using Built = std::vector<std::string>;
+    CHECK(after([&] { model.open.set(0, model.open[0]); }) == Built{});
+    CHECK(after([&] { model.current.set({.selected = 0, .marks = {{"T1", Tone::info}}}); }) == Built{});
+    CHECK(after([&] { model.open.erase(1); }) == Built{});
+    CHECK(after([&] { model.open.push_back("3"); }) == Built{});
+    CHECK(after([&] { model.open.replace_all(std::vector<std::string>{"1", "3"}); }) == Built{});
+    CHECK(after([&] { model.current.set({.selected = 1}); }) == Built{"3"});   // shown: built
+}
+
+namespace {
 struct KeptList {
     List<std::string> open;
     Field<TabBar<>> current;

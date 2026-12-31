@@ -6882,9 +6882,13 @@ def test_document_tabs_add_select_close_reorder():
         app.wait_until(lambda: m.shown.value == 0)  # still b.py, now first
         app.wait_until(lambda: built[-1] == "b.py")
 
+        before = len(built)
         m.files.erase(0)  # its close button
         app.wait_until(lambda: m.files.to_list() == ["a.py"])
-        app.wait_until(lambda: built[-1] == "a.py")
+        app.wait_until(lambda: m.shown.value == 0)
+        m.shown.marks = {"a.py": "info"}  # one more frame
+        app.wait_until(lambda: m.shown.marks == {"a.py": "info"})
+        assert built[before:] == []  # a.py's page was kept from when it was shown: not built again
 
 
 def test_details_with_an_id_report_their_state_and_keep_it_through_set_text():
@@ -6912,6 +6916,32 @@ def test_details_with_an_id_report_their_state_and_keep_it_through_set_text():
         app.wait_until(lambda: seen and seen[-1] == {"t1": True, "t2": False})
         m.doc.set_text(thought("t0", "zero") + thought("t1", "one") + thought("t2", "two"), markdown=True)
         app.wait_until(lambda: m.doc.section_ids == {"t0": True, "t1": True, "t2": False})
+
+
+def test_document_tabs_build_no_page_when_the_list_changes_around_the_shown_one():
+    """Candide's tabs_rebuild.py: a list change keeping the shown item builds no page; one not shown is never built."""
+    built = []
+
+    class Chats(Model):
+        files = prism.list_field(["1", "2"])
+        shown = prism.tabs()
+
+        def view(self, vb):
+            vb.document_tabs(self.files, self.shown, lambda vb, item: (built.append(item), vb.spacer()),
+                             title=lambda item: "T" + item)
+
+    m = Chats()
+    with prism.headless(m) as app:
+        app.wait_until(lambda: built)
+        built.clear()
+        m.files.set(0, m.files.get(0))
+        m.shown.marks = {"T1": "info"}
+        m.files.erase(1)
+        m.files.push("3")
+        m.files.replace_all(["1", "3"])
+        m.shown.value = 1
+        app.wait_until(lambda: "3" in built)
+        assert built == ["3"]
 
 
 def test_document_markdown_in_and_out():

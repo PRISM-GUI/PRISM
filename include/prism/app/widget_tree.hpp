@@ -414,6 +414,8 @@ public:
     void focus_asked(WidgetId id, FocusAsk ask);
     // The widgets kept under `key` (ViewBuilder::keep_as) are not shown again.
     void drop_kept(const std::string& key) { parked_.erase(key); }
+    // Whether widgets are kept under `key`, to come back whole where it is placed again.
+    [[nodiscard]] bool kept(const std::string& key) const { return parked_.contains(key); }
 
     // --- windows of the app's own, asked for by widgets (a dock's floating panels) ---
     // AppContext installs the opener; without one (tests, the browser) nothing opens.

@@ -302,6 +302,9 @@ class ViewBuilder {
     std::set<const void*> placed_;
     std::shared_ptr<EditorScroll> previewed_;   // set while a previewed_editor's preview builds
     TabsState* current_tabs_state_ = nullptr;
+    // tab() builds each page once to learn what it places (probe_placed). Only the view's own build reads that:
+    // a strip built again (vb.tabs over a list) skips it, so a page not shown is not built.
+    bool probe_pages_ = true;
     NodeBoardParts* board_ = nullptr;   // set while a node_board builds its cards: vb.port records there
 
     Node& current_parent() {
@@ -672,8 +675,11 @@ public:
 
     // What `fn` places, in a column, is kept when rebuilt elsewhere, under `key` (Node::keep_key). The column is what
     // moves then: what a widget wired says where the widget is, and those in the column stay there.
+    // While widgets are kept under `key`, `fn` is not called: they come back whole
+    // (WidgetTree::build_widget_node), whatever it would build.
     void keep_as(const std::string& key, std::invocable auto&& fn) {
-        vstack(fn);
+        if (tree_.kept(key)) vstack([] {});
+        else vstack(fn);
         current_parent().children.back().keep_key = key;
     }
 
@@ -1474,6 +1480,7 @@ public:
                            owner = std::to_string(c.id)](Node& target) {
             *built = *version;
             ViewBuilder vb{tree, target};
+            vb.probe_pages_ = false;   // tabs() probed every item when the view was built
             vb.tabs(selected, [&] {
                 for (std::size_t i = 0; i < items.size(); ++i)
                     vb.tab(title(items[i]), [&items, i, page, owner](ViewBuilder& p) {
@@ -1601,7 +1608,7 @@ private:
         requires std::invocable<F, ViewBuilder&>
     void tab_push(std::string_view name, std::string tooltip, F&& content_builder) {
         if (!current_tabs_state_) return;
-        probe_placed(content_builder);   // pages are built when shown: learn what they place now
+        if (probe_pages_) probe_placed(content_builder);   // pages are built when shown: learn what they place now
         if (!current_tabs_state_->tab_names)
             current_tabs_state_->tab_names = std::make_shared<std::vector<std::string>>();
         if (!current_tabs_state_->tab_tooltips)
