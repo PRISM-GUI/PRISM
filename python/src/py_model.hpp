@@ -4,12 +4,6 @@
 #include "common.hpp"
 #include <iostream>
 
-// A dragged Python object. Held through a shared_ptr so that copies of the drag value (std::any,
-// on the logic thread) never touch Python reference counts; the holder releases it GIL-safely.
-struct PyDragValue {
-    std::shared_ptr<PyHolder> obj;
-};
-
 // The drag role of `vb.widget(h, drag=..., drop=..., accepts=...)`: drag() gives the value (None:
 // nothing to drag), drop(value, x, y) takes one whose type is `accepts` (any Python object if None).
 inline DragRole py_drag_role(nb::object drag, nb::object drop, nb::object accepts) {

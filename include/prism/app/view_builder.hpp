@@ -201,7 +201,8 @@ struct TreeRowDrag {
 };
 
 // Row i of a tree whose controller has on_move: drags itself, takes another row of the same
-// tree where TreeController::can_move allows.
+// tree where TreeController::can_move allows. A source with `drag`: the row carries its value to
+// other targets too.
 DragRole tree_row_drag(TreeController& ctrl, std::size_t i);
 
 template <typename T> struct is_optional : std::false_type {};

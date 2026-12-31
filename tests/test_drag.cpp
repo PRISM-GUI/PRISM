@@ -417,6 +417,45 @@ TEST_CASE("a tree node is never dropped on itself or inside its own subtree") {
     CHECK(model.moves.empty());
 }
 
+namespace drag_test {
+struct FileTree : SmallTree {
+    std::string drag(TreeNodeId id) const { return "/src/n" + std::to_string(id); }
+};
+struct Prompt {
+    FileTree data;
+    TreeController files{wrap_tree_storage(data)};
+    Field<Label<>> prompt{{"Prompt"}};
+    std::vector<std::string> dropped;
+    std::vector<TreeNodeId> moved;
+    explicit Prompt(bool movable) {
+        if (movable) files.on_move = [this](TreeNodeId n, TreeNodeId, TreeDrop) { moved.push_back(n); };
+        files.expand(files.rows[0].id);
+    }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.tree(files, false);
+            vb.widget(prompt).drop_target([this](const std::string& path, DropPlace) { dropped.push_back(path); });
+        });
+    }
+};
+}
+
+TEST_CASE("a tree row with a drag value carries it to another target, and still moves inside its tree") {
+    for (bool movable : {false, true}) {
+        CAPTURE(movable);
+        Prompt model{movable};
+        WidgetTree tree{model};
+        auto snap = tree.build_snapshot(400, 300, 1);
+        drag_between(tree, snap, "n3", "Prompt", 0.5f);
+        CHECK(model.dropped == std::vector<std::string>{"/src/n3"});
+        if (movable) {
+            drag_between(tree, snap, "n3", "n2", 0.5f);
+            CHECK(model.moved == std::vector<TreeNodeId>{3});
+            CHECK(model.dropped.size() == 1);
+        }
+    }
+}
+
 TEST_CASE("a tree without on_move cannot be dragged") {
     SmallTree data;
     struct Plain {

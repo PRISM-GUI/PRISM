@@ -75,10 +75,20 @@ void unbind_vlist_row(WidgetNode& wn) {
     wn.dirty = false;
 }
 
+[[nodiscard]] std::any tree_row_value(TreeController& ctrl, std::size_t i) {
+    if (ctrl.renaming()) return {};
+    std::any out = ctrl.dragged(i);
+    if (!ctrl.on_move) return out;
+    std::any own = TreeRowDrag{&ctrl, i};
+    return out.has_value() ? std::any(CarryingDrag{std::move(own), std::move(out)}) : own;
+}
+
 DragRole tree_row_drag(TreeController& ctrl, std::size_t i) {
-    if (!ctrl.on_move || i >= ctrl.rows.size()) return {};
+    if (i >= ctrl.rows.size() || (!ctrl.on_move && !ctrl.drags_out())) return {};
+    if (!ctrl.on_move)
+        return {.source = [&ctrl, i](const WidgetNode&, Point) { return tree_row_value(ctrl, i); }};
     return {
-        .source = [&ctrl, i](const WidgetNode&, Point) { return ctrl.renaming() ? std::any{} : std::any(TreeRowDrag{&ctrl, i}); },
+        .source = [&ctrl, i](const WidgetNode&, Point) { return tree_row_value(ctrl, i); },
         .accepts = [&ctrl, i](const std::any& v) {
             auto* r = std::any_cast<TreeRowDrag>(&v);
             return r && r->tree == &ctrl && ctrl.can_move(r->row, i);

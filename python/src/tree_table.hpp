@@ -104,6 +104,15 @@ struct PythonTreeSource {
                 auto name = call<std::optional<std::string>>(held, "label_tone", std::nullopt, to_py_id(id));
                 return name ? prism_py::tone_from_name(*name) : prism::ui::Tone::normal;
             };
+        if (has(held, "drag"))
+            src.drag = [held](prism::ui::TreeNodeId id) -> std::any {
+                std::any out;
+                call_python(held, "drag", [&](nb::object& method) {
+                    nb::object v = method(to_py_id(id));
+                    if (!v.is_none()) out = PyDragValue{std::make_shared<PyHolder>(std::move(v))};
+                });
+                return out;
+            };
         if (has(held, "bold"))
             src.bold = [held](prism::ui::TreeNodeId id) { return call<bool>(held, "bold", false, to_py_id(id)); };
         // optional icon

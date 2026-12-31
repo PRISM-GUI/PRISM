@@ -681,10 +681,21 @@ bool WidgetTree::start_drag_at(Point p) {
     return true;
 }
 
-[[nodiscard]] bool WidgetTree::takes(WidgetId id, const std::any& value) const {
+namespace {
+// What a target is offered of a dragged value: of a CarryingDrag, its own part when it takes it,
+// else what it carries.
+[[nodiscard]] const std::any& offered(const WidgetNode& n, const std::any& value) {
+    auto* both = std::any_cast<CarryingDrag>(&value);
+    if (!both) return value;
+    return n.drag.accepts && n.drag.accepts(both->own) ? both->own : both->carried;
+}
+}
+
+[[nodiscard]] bool WidgetTree::takes(WidgetId id, const std::any& dragged) const {
     auto it = index_.find(id);
     if (it == index_.end() || !is_enabled(*it->second)) return false;
     const auto& n = *it->second;
+    const std::any& value = offered(n, dragged);
     if (n.drag.accepts) return n.drag.accepts(value);
     return value.type() == typeid(std::string) && edits_text(n);
 }
@@ -693,7 +704,7 @@ bool WidgetTree::start_drag_at(Point p) {
     auto it = index_.find(id);
     if (it == index_.end() || !it->second->drag.takes_at) return true;
     const DropArea* a = drop_area(id);
-    return !a || it->second->drag.takes_at(value, drop_place_in(a->place(), p));
+    return !a || it->second->drag.takes_at(offered(*it->second, value), drop_place_in(a->place(), p));
 }
 
 [[nodiscard]] WidgetId WidgetTree::claiming_drop_area(Point p, const std::any& value) const {
@@ -733,9 +744,10 @@ void WidgetTree::end_drag(std::optional<DropPlace> place) {
     auto it = index_.find(d.target);
     if (it == index_.end()) return;
     if (it->second->drag.slot) place->slot = it->second->drag.slot(*it->second, place->at);
-    if (it->second->drag.drop) it->second->drag.drop(d.value, *place);
-    else if (d.value.type() == typeid(std::string))   // a text widget: typed in, as a drop from the OS
-        drop_text(d.target, {place->at, std::any_cast<const std::string&>(d.value)});
+    const std::any& value = offered(*it->second, d.value);
+    if (it->second->drag.drop) it->second->drag.drop(value, *place);
+    else if (value.type() == typeid(std::string))   // a text widget: typed in, as a drop from the OS
+        drop_text(d.target, {place->at, std::any_cast<const std::string&>(value)});
 }
 
 void WidgetTree::drop_text(WidgetId id, const TextDrop& drop) {

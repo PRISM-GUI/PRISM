@@ -82,6 +82,7 @@ Add any of these methods for more:
 | `bool partly_checked(id)` | a dash in the box of a node that is not ticked, when some of what is under it is |
 | `bool rename(id, std::string_view name)` | renaming in place; return false to refuse the name |
 | `std::vector<std::string> actions(id)` and `void run_action(id, std::size_t)` | small action buttons at the row's right edge |
+| `drag(id)`, returning any value | what the row carries when dragged out of the tree: a file's path for a prompt's `drop_target`, say; an empty `std::any` drags nothing |
 | `std::optional<TreeNodeId> parent(id)` | the node above, none for a root: `reveal` and `expand` then find a node in a tree of any size (without it they give up after 4096 nodes) |
 
 ## Row actions
@@ -168,6 +169,9 @@ after 4096 nodes (then `expand` does nothing). Pass ids that are in the tree.
 - A click on an action button runs it (the source's `run_action`) and does not select the node.
 - With `on_move` set, drag a node: on the middle of a folder it goes inside, near an edge
   before or after. A node never goes into its own subtree.
+- With a source's `drag`, a row dragged onto another widget drops the value it gives there
+  (`drop_target` of its type). With `on_move` too, the same drag still moves it inside the tree
+  (`ui::CarryingDrag`: the tree gets the row, any other target what it carries).
 
 ## See also
 

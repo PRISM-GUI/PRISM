@@ -341,6 +341,7 @@ Ids are any integers the source chooses:
 | `icon(id)` | A glyph, or `None`. Optional. |
 | `tone(id)` | The icon's colour: `"info"`, `"warning"`, `"error"`, `"added"`, `"modified"`, `"deleted"`, `"muted"`, or `None`. Optional. |
 | `label_tone(id)`, `bold(id)` | The label's colour (the same names; `None`: the text's), and `True` for a bold label. Optional. |
+| `drag(id)` | What the row carries when dragged out of the tree, any Python object (`None`: nothing): `vb.widget(h, drop=..., accepts=type)` takes it. A row of a selection drags only itself; return the selection's paths to carry them all. Optional. |
 | `checked(id)`, `set_checked(id, on)` | A checkbox per node (`None`: none). Optional. |
 | `partly_checked(id)` | `True` puts a dash in the box of a node that is not ticked: some of what is under it is. Optional. |
 | `rename(id, name)` | F2 renames; return `False` to refuse. Optional. |

@@ -5727,6 +5727,33 @@ def test_a_tree_row_s_label_has_its_own_tone_and_can_be_bold():
     assert colors["manager"] != colors["worker"]
 
 
+def test_a_tree_row_drags_the_object_its_source_gives_onto_a_widget():
+    """drag(nid): what a row carries when dragged out of the tree (a file's path here)."""
+    got = []
+
+    class Files:
+        def root_count(self): return 2
+        def root_at(self, i): return i + 1
+        def child_count(self, nid): return 0
+        def child_at(self, nid, i): return 0
+        def label(self, nid): return "a.py" if nid == 1 else "notes"
+        def has_children(self, nid): return False
+        def drag(self, nid): return _Track(nid) if nid == 1 else None
+
+    class M(Model):
+        t = prism.tree_field(Files())
+        prompt = prism.button("Prompt")
+
+        def view(self, vb):
+            vb.tree(self.t, detail=False)
+            vb.widget(self.prompt, drop=lambda v, x, y: got.append(v.n), accepts=_Track)
+
+    m = M()
+    prism._drag_text(m, "a.py", "Prompt")
+    prism._drag_text(m, "notes", "Prompt")   # drag() said None: nothing is dragged
+    assert got == [1]
+
+
 def test_the_app_changes_what_a_panel_s_tab_reads():
     ide = _ide()
     ide.layout.set_tooltip("log", "12 lines")

@@ -438,6 +438,12 @@ struct PyHolder {
     ~PyHolder() { release_py_object_guarded(obj); }
 };
 
+// A dragged Python object. Held through a shared_ptr so that copies of the drag value (std::any,
+// on the logic thread) never touch Python reference counts; the holder releases it GIL-safely.
+struct PyDragValue {
+    std::shared_ptr<PyHolder> obj;
+};
+
 // Waits through a run's startup (it began, but its setup has not stored the context yet), giving
 // up the GIL meanwhile since startup may need it to build the view. False outside a run. Call
 // without g_handle_mutex; then check g_ctx again under it (the run may end in between).

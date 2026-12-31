@@ -58,6 +58,14 @@ struct DropArea {
 
 // What a widget does in a drag inside the app (doc/design/drag-and-docking.md). The value is
 // typed; std::any carries it between source and target, and the target checks its type.
+// A drag that means one thing to the widget it came from and another elsewhere: a tree row is a
+// move inside its tree, and the file it shows on a prompt. A target that accepts `own` gets it;
+// any other is offered `carried`.
+struct CarryingDrag {
+    std::any own;
+    std::any carried;
+};
+
 struct DragRole {
     // What a press at `at` (in the widget's coordinates) drags; an empty any: nothing.
     std::function<std::any(const WidgetNode& self, Point at)> source{};

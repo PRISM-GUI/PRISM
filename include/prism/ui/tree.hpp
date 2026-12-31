@@ -9,6 +9,7 @@
 #include <prism/ui/delegate.hpp>
 #include <prism/ui/filter_words.hpp>
 
+#include <any>
 #include <cstdint>
 #include <fmt/format.h>
 #include <functional>
@@ -60,6 +61,9 @@ struct TreeSource {
     // The node above `id`; nullopt for a root, and for an id the tree does not hold. With it,
     // expand() and reveal() go straight up from the node; without, they search down from the roots
     // and give up on a large tree.
+    // What a row carries when dragged out of the tree (a file's path, an app's object); an empty
+    // any: nothing. With on_move too, the row still moves inside the tree (ui::CarryingDrag).
+    std::function<std::any(TreeNodeId)> drag{};
     std::function<std::optional<TreeNodeId>(TreeNodeId)> parent{};
 };
 
@@ -93,6 +97,9 @@ TreeSource wrap_tree_storage(T& data) {
     }
     if constexpr (requires(const T& t, TreeNodeId id) { { t.bold(id) } -> std::convertible_to<bool>; }) {
         src.bold = [&data](TreeNodeId id) { return static_cast<bool>(data.bold(id)); };
+    }
+    if constexpr (requires(const T& t, TreeNodeId id) { t.drag(id); }) {
+        src.drag = [&data](TreeNodeId id) -> std::any { return data.drag(id); };
     }
     if constexpr (requires(const T& t, TreeNodeId id) { t.icon(id); }) {
         src.icon = [&data](TreeNodeId id) { return data.icon(id); };
@@ -572,6 +579,10 @@ public:
     [[nodiscard]] bool is_expanded(TreeNodeId id) const { return expanded_.contains(id); }
 
     [[nodiscard]] bool renaming() const { return rename_.has_value(); }
+    [[nodiscard]] bool drags_out() const { return static_cast<bool>(source_.drag); }
+    [[nodiscard]] std::any dragged(std::size_t row) const {
+        return source_.drag && row < rows.size() ? source_.drag(rows[row].id) : std::any{};
+    }
 
     // A click on row `index` at `mb` (row-local), in a row `row_w` wide: on one of the row's
     // actions it runs it, without selecting or activating; on the checkbox it toggles it; on
