@@ -1879,3 +1879,89 @@ TEST_CASE("a bubble ending in a fence has its time under the fence, drawn over t
     CHECK(*time_at > *ground_at);
     CHECK(time_y >= ground.origin.y.raw() + ground.extent.h.raw() - 0.5f);   // under it: its own line
 }
+
+namespace {
+struct CodeBubble {
+    std::vector<render::RoundedRect> boxes;
+    std::vector<core::Rect> grounds;   // the code's grey bands
+    std::vector<render::TextCmd> texts;
+};
+
+CodeBubble code_bubble(std::vector<Block> blocks) {
+    space_groups(blocks);
+    Document doc{std::move(blocks)};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    CodeBubble out;
+    for (const auto& c : dl.commands) {
+        if (auto* r = std::get_if<render::RoundedRect>(&c)) out.boxes.push_back(*r);
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color == theme.code_bg) out.grounds.push_back(r->rect);
+        if (auto* x = std::get_if<render::TextCmd>(&c)) out.texts.push_back(*x);
+    }
+    return out;
+}
+
+bool within(const core::Rect& inner, const core::Rect& outer) {
+    return inner.origin.x.raw() >= outer.origin.x.raw() - 0.5f
+        && inner.origin.x.raw() + inner.extent.w.raw() <= outer.origin.x.raw() + outer.extent.w.raw() + 0.5f
+        && inner.origin.y.raw() >= outer.origin.y.raw() - 0.5f
+        && inner.origin.y.raw() + inner.extent.h.raw() <= outer.origin.y.raw() + outer.extent.h.raw() + 0.5f;
+}
+
+core::Rect hull(const std::vector<render::RoundedRect>& boxes) {
+    float l = 1e9f, t = 1e9f, r = -1e9f, b = -1e9f;
+    for (const auto& x : boxes) {
+        l = std::min(l, x.rect.origin.x.raw());
+        t = std::min(t, x.rect.origin.y.raw());
+        r = std::max(r, x.rect.origin.x.raw() + x.rect.extent.w.raw());
+        b = std::max(b, x.rect.origin.y.raw() + x.rect.extent.h.raw());
+    }
+    return {core::Point{core::X{l}, core::Y{t}}, core::Size{core::Width{r - l}, core::Height{b - t}}};
+}
+} // namespace
+
+TEST_CASE("a bubble of a fence only holds the fence's band, as wide as its code, on its side") {
+    const auto d = code_bubble({{.text = "make", .kind = BlockKind::code, .tone = ui::Tone::info,
+                                 .bubble = {.side = BubbleSide::right, .starts = true, .ends = true}}});
+    REQUIRE(!d.boxes.empty());
+    REQUIRE(d.grounds.size() == 1);
+    const auto box = hull(d.boxes);
+    CHECK(within(d.grounds[0], box));
+    CHECK(d.grounds[0].origin.x.raw() > box.origin.x.raw());   // within its padding
+    CHECK(box.origin.x.raw() + box.extent.w.raw() == doctest::Approx(window.w.raw()));
+    CHECK(box.extent.w.raw() < 0.5f * window.w.raw());         // shrunk to "make"
+}
+
+TEST_CASE("a bubble of text then a fence: one box, its width the wider's, the band inside it") {
+    const std::string line = "make all of it again";
+    const auto d = code_bubble({{.text = "run:", .tone = ui::Tone::info, .bubble = {.side = BubbleSide::right, .starts = true}},
+                                {.text = line, .kind = BlockKind::code, .tone = ui::Tone::info,
+                                 .bubble = {.side = BubbleSide::right, .ends = true}}});
+    REQUIRE(d.grounds.size() == 1);
+    const auto box = hull(d.boxes);
+    CHECK(within(d.grounds[0], box));
+    const render::TextCmd* code = nullptr;
+    for (const auto& t : d.texts)
+        if (t.text == line) code = &t;
+    REQUIRE(code);
+    CHECK(code->origin.x.raw() + fixed.width(line, code->size, {}) <= box.origin.x.raw() + box.extent.w.raw());
+    CHECK(box.extent.w.raw() <= 0.75f * window.w.raw() + 0.5f);
+}
+
+TEST_CASE("a bubble ending in a fence has its time on a line of its own under the band, in the box") {
+    const auto d = code_bubble({{.text = "make", .kind = BlockKind::code, .tone = ui::Tone::info,
+                                 .bubble = {.side = BubbleSide::right, .starts = true, .ends = true, .time = "14:06"}}});
+    REQUIRE(d.grounds.size() == 1);
+    const render::TextCmd *time = nullptr, *code = nullptr;
+    for (const auto& t : d.texts) {
+        if (t.text == "14:06") time = &t;
+        if (t.text == "make") code = &t;
+    }
+    REQUIRE((time && code));
+    const auto box = hull(d.boxes);
+    CHECK(time->origin.y.raw() >= d.grounds[0].origin.y.raw() + d.grounds[0].extent.h.raw() - 0.5f);
+    CHECK(time->origin.x.raw() + fixed.width("14:06", time->size, {}) <= box.origin.x.raw() + box.extent.w.raw() + 0.5f);
+    CHECK(time->origin.y.raw() + time->size <= box.origin.y.raw() + box.extent.h.raw() + 0.5f);
+    CHECK(within(d.grounds[0], box));
+}

@@ -487,3 +487,16 @@ TEST_CASE("a div with data-bubble is a bubble: its side, its width, its time on 
     CHECK(doc[3].bubble.time.empty());
     CHECK(doc[4].bubble.side == BubbleSide::none);
 }
+
+TEST_CASE("a bubble of a fence alone is one block, the whole bubble, with its time; data-meta is data-time's other name") {
+    const auto doc = markdown("<div data-bubble=\"right\" data-tone=\"info\" data-meta=\"14:06\">\n\n```\nmake\n```\n\n</div>\n\nafter");
+    REQUIRE(doc.size() == 2);
+    using prism::text::BubbleSide;
+    CHECK(doc[0].kind == BlockKind::code);
+    CHECK(doc[0].text == "make");
+    CHECK(doc[0].bubble.side == BubbleSide::right);
+    CHECK(doc[0].bubble.starts);
+    CHECK(doc[0].bubble.ends);
+    CHECK(doc[0].bubble.time == "14:06");
+    CHECK(doc[1].bubble.side == BubbleSide::none);
+}

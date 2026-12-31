@@ -89,7 +89,7 @@ transcript.set_text(
 |---|---|---|
 | `data-bubble` | `right` or `left`: the side it stands on | none: not a bubble |
 | `data-max-width` | the widest it grows, a share of the column (`75%`) or in pixels (`420`) | `75%` |
-| `data-time` | the small text in its bottom right corner | none |
+| `data-time` (or `data-meta`) | the small text in its bottom right corner | none |
 | `data-tone` | its colour, as above; without it, the theme's surface | |
 
 Sizes follow the text's: corners rounded by 0.6em, the text 0.6em off the box's sides and 0.4em off its top

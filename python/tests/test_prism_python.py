@@ -8895,3 +8895,10 @@ def test_a_markdown_documents_images_are_listed_and_given():
         with pytest.raises(ValueError, match="scale"):
             page.page.set_image("a.png", None, scale=0)
         assert page.page.to_markdown().strip() == "![one](a.png) ![two](b.svg) ![one](a.png)"
+
+
+def test_the_build_says_what_it_does():
+    assert isinstance(prism.features, frozenset)
+    assert {"live_tooltips", "folding_rows", "rect"} <= prism.features
+    assert prism.has_bubbles == ("bubbles" in prism.features) == prism.has_markdown
+    assert ("terminal" in prism.features) == prism.has_terminal

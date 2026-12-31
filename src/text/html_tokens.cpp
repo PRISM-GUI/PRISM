@@ -87,7 +87,7 @@ struct Reader {
                                           {"width", &Token::width}, {"height", &Token::height}, {"align", &Token::align},
                                           {"srcset", &Token::srcset}, {"media", &Token::media}, {"data-tone", &Token::tone}, {"id", &Token::id},
                                           {"data-bubble", &Token::bubble}, {"data-max-width", &Token::max_width},
-                                          {"data-time", &Token::time}})
+                                          {"data-time", &Token::time}, {"data-meta", &Token::time}})   // data-meta: the first name
             if (name == known) t.*kept = v;
         return true;
     }

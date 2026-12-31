@@ -632,7 +632,10 @@ class Notes(prism.Model):
 | `set_language(name)` / `language` | The language the code editors showing it highlight by (`"cpp"`, `"python"`, ...); every one of them follows, whatever it was built with. Posted to the logic thread. |
 | `highlighted(block)` | One block's spans, as `(start, end, style)` tuples (`"keyword"`, `"comment"`, ...). A read. |
 
-`prism.has_markdown` is `True` when PRISM was built with Markdown support.
+`prism.has_markdown` is `True` when PRISM was built with Markdown support. `prism.has_bubbles` is `True` when it draws chat bubbles (`<div data-bubble>`, with Markdown support).
+`prism.features` is the set of what this build does, by name, for an app to ask instead of guessing:
+`"bubbles"`, `"live_tooltips"`, `"graph_tones"`, `"graph_pulse"`, `"folding_rows"`, `"each_in_flow"`, `"rect"`,
+and `"markdown"`, `"syntax"`, `"terminal"` as built. Names are only ever added.
 
 KDE syntax definitions, when `prism.has_syntax` is `True` (see [Code and syntax colors](../widgets/text/code.md)):
 `prism.syntax_folder(path)` adds a folder of them, `prism.syntax_for(file_name)` gives the name

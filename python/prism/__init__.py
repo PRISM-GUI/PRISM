@@ -235,6 +235,18 @@ class TableSource(Protocol):
     def cell_text(self, row: int, col: int) -> str: ...
 
 
+# What this build of PRISM can do, by name, so that an app asks instead of guessing from other APIs. Names are only
+# ever added: "bubbles" (chat bubbles in Markdown, <div data-bubble>), "live_tooltips" (tooltip= a str field or a
+# callable), "graph_tones" and "graph_pulse" (cell_graph's "tone" and "pulse"), "folding_rows" (a TableSource's
+# row_depth), "each_in_flow", "rect" (App.rect, prism._rect), and "markdown", "syntax", "terminal" as built.
+has_bubbles = bool(has_markdown)
+features = frozenset(
+    {"live_tooltips", "graph_tones", "graph_pulse", "folding_rows", "each_in_flow", "rect"}
+    | ({"markdown", "bubbles"} if has_markdown else set())
+    | ({"syntax"} if has_syntax else set())
+    | ({"terminal"} if has_terminal else set())
+)
+
 __all__ = [
     "Model",
     "AnsiDecoder",
@@ -280,6 +292,8 @@ __all__ = [
     "has_markdown",
     "has_syntax",
     "has_terminal",
+    "has_bubbles",
+    "features",
     "syntax_folder",
     "remove_syntax_folder",
     "syntax_for",
