@@ -85,10 +85,21 @@ struct PyModel {
     struct Tooltips {
         std::mutex mutex;
         std::unordered_map<const void*, std::string> of;
+        // A tooltip read when the pointer comes to rest (a str field, a callable), instead of `of`'s; `held` is the
+        // Python object it reads, which the model's GC traversal visits (a callable may hold the model).
+        struct Live {
+            std::function<std::string()> read;
+            std::shared_ptr<PyHolder> held;
+        };
+        std::unordered_map<const void*, std::shared_ptr<const Live>> live;
         std::string find(const void* field) {
-            std::lock_guard lk(mutex);
-            const auto it = of.find(field);
-            return it == of.end() ? std::string{} : it->second;
+            std::shared_ptr<const Live> says;
+            {
+                std::lock_guard lk(mutex);
+                if (const auto it = live.find(field); it != live.end()) says = it->second;
+                else if (const auto at = of.find(field); at != of.end()) return at->second;
+            }
+            return says ? says->read() : std::string{};   // not under the lock: it may call Python
         }
     };
     std::shared_ptr<Tooltips> tooltips = std::make_shared<Tooltips>();
@@ -96,7 +107,32 @@ struct PyModel {
     void set_tooltip(nb::object handle, std::string text) {
         const void* field = py_field_of(std::move(handle));
         std::lock_guard lk(tooltips->mutex);
-        if (field) tooltips->of.insert_or_assign(field, std::move(text));
+        if (!field) return;
+        tooltips->live.erase(field);
+        tooltips->of.insert_or_assign(field, std::move(text));
+    }
+    // A tooltip read each time the pointer rests on the widget: a str field's text, or what a callable returns.
+    void set_tooltip_live(nb::object handle, nb::object says) {
+        const void* field = py_field_of(std::move(handle));
+        std::function<std::string()> read;
+        auto held = std::make_shared<PyHolder>(says);
+        if (nb::isinstance<BoundField<std::string>>(says)) {
+            auto* text = nb::cast<BoundField<std::string>&>(says).field;
+            read = [text] { return text->get(); };
+        } else if (PyCallable_Check(says.ptr())) {
+            read = [call = held.get()]() -> std::string {   // `held` outlives it: both are in one Live
+                nb::gil_scoped_acquire gil;
+                try {
+                    auto said = call->obj();
+                    return said.is_none() ? std::string{} : nb::cast<std::string>(nb::str(said));
+                } catch (...) { report_python_callback_error(); }
+                return {};
+            };
+        } else {
+            throw nb::type_error("tooltip: a str, a str field, or a callable returning one");
+        }
+        std::lock_guard lk(tooltips->mutex);
+        if (field) tooltips->live.insert_or_assign(field, std::make_shared<const Tooltips::Live>(std::move(read), std::move(held)));
     }
 
     std::string class_name;   // of the Python class, for the list beside a window's picture
@@ -282,6 +318,12 @@ struct PyModel {
     // is reported as leaked even though nothing is actually held past exit.
     void release_py_refs() {
         py_view_cb = nb::none();
+        decltype(tooltips->live) live;   // released after the lock: a callable's last reference may run Python
+        {
+            std::lock_guard lk(tooltips->mutex);
+            live.swap(tooltips->live);
+        }
+        live.clear();
         std::vector<std::shared_ptr<SlotBase>> slots_copy;
         {
             std::lock_guard<std::mutex> lk(slots_mutex);
@@ -305,6 +347,11 @@ inline int pymodel_tp_traverse(PyObject* self, visitproc visit, void* arg) {
     if (PyObject* o = m->py_view_cb.ptr()) {
         int vret = visit(o, arg);
         if (vret) return vret;
+    }
+    {
+        std::lock_guard lk(m->tooltips->mutex);
+        for (auto& [field, live] : m->tooltips->live)
+            if (PyObject* o = live->held->obj.ptr()) Py_VISIT(o);
     }
     std::lock_guard<std::mutex> lk(m->slots_mutex);
     for (auto& s : m->slots) s->traverse(visit, arg);

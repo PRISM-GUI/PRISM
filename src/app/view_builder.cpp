@@ -345,11 +345,12 @@ void ViewBuilder::tooltips_from(const void* owner, std::function<std::string(con
     tree_.tooltip_sources_.insert_or_assign(owner, std::move(find));
 }
 
-std::string ViewBuilder::declared_tooltip(const void* field) const {
-    if (const auto tip = tree_.field_tooltips_.find(field); tip != tree_.field_tooltips_.end()) return tip->second;
-    for (const auto& [owner, find] : tree_.tooltip_sources_)
-        if (auto tip = find(field); !tip.empty()) return tip;
-    return {};
+std::string ViewBuilder::declared_tooltip(const void* field) const { return tree_.declared_tooltip(field); }
+
+void ViewBuilder::live_declared_tooltip(Node& leaf, const void* field) const {
+    leaf.tooltip = declared_tooltip(field);
+    if (tree_.tooltip_sources_.empty()) return;   // only tooltip_for's, which do not change
+    leaf.tooltip_live = [this_tree = &tree_, field] { return this_tree->declared_tooltip(field); };
 }
 
 void ViewBuilder::when_empty(std::string words) {

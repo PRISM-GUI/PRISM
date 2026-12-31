@@ -270,9 +270,10 @@ public:
 
     // Tooltips (ui/tooltip.hpp): routing reports hover and dismissal, the app calls
     // tick_tooltip() at tooltip_wake(), and build_snapshot() draws a shown one.
-    [[nodiscard]] std::string_view tooltip_of(WidgetId id) const {
+    [[nodiscard]] std::string tooltip_of(WidgetId id) const {
         auto it = index_.find(id);
-        return it == index_.end() ? std::string_view{} : std::string_view{it->second->tooltip};
+        if (it == index_.end()) return {};
+        return it->second->tooltip_live ? it->second->tooltip_live() : it->second->tooltip;
     }
     // The tooltip under `from` at window point `window_point`: the nearest node up the tree whose
     // point-dependent `tooltip_at` (a tab bar: the tab under it) or whole `tooltip` names one.
@@ -281,6 +282,8 @@ public:
         std::string text;
     };
     [[nodiscard]] std::optional<TooltipHit> tooltip_resolve(WidgetId from, Point window_point) const;
+    // A field's tooltip as the app declared it (ViewBuilder::tooltip_for, tooltips_from), now; empty: none.
+    [[nodiscard]] std::string declared_tooltip(const void* field) const;
     // One widget can hold many tooltips (a tab bar): another text under the pointer is another
     // target, so the delay starts over.
     void hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now) {

@@ -382,6 +382,13 @@ void WidgetTree::tell_canvas_pointer_left(WidgetId id) {
         dispatch(id, input::MouseLeave{});
 }
 
+std::string WidgetTree::declared_tooltip(const void* field) const {
+    if (const auto tip = field_tooltips_.find(field); tip != field_tooltips_.end()) return tip->second;
+    for (const auto& [owner, find] : tooltip_sources_)
+        if (auto tip = find(field); !tip.empty()) return tip;
+    return {};
+}
+
 std::optional<WidgetTree::TooltipHit> WidgetTree::tooltip_resolve(WidgetId from, Point window_point) const {
     WidgetId id = from;
     while (id != 0) {
@@ -393,7 +400,7 @@ std::optional<WidgetTree::TooltipHit> WidgetTree::tooltip_resolve(WidgetId from,
             auto text = n.tooltip_at(n, local);
             if (!text.empty()) return TooltipHit{id, std::move(text)};
         }
-        if (!n.tooltip.empty()) return TooltipHit{id, n.tooltip};
+        if (auto text = n.tooltip_live ? n.tooltip_live() : n.tooltip; !text.empty()) return TooltipHit{id, std::move(text)};
         if (!n.cut_text.empty()) return TooltipHit{id, n.cut_text};
         id = parent_of(id).value_or(0);
     }
@@ -1038,6 +1045,7 @@ void WidgetTree::build_widget_node(Node& node, WidgetNode& wn) {
     wn.theme = &theme_;
     wn.name = node.name;
     wn.tooltip = node.tooltip;
+    wn.tooltip_live = node.tooltip_live;
     wn.in_code = node.in_code;
     wn.shows = node.shows;
     wn.frame = node.frame;

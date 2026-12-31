@@ -312,6 +312,8 @@ class ViewBuilder {
     }
 
     [[nodiscard]] std::string declared_tooltip(const void* field) const;   // tooltip_for, tooltips_from
+    // The leaf's tooltip as declared, read again at each rest of the pointer: tooltips_from's may change.
+    void live_declared_tooltip(Node& leaf, const void* field) const;
 
     // Names a leaf after its enclosing field member (tree_.field_names_, populated by
     // build_node_tree()'s reflection walk) instead of node_leaf<T>'s generic value-type
@@ -320,7 +322,7 @@ class ViewBuilder {
     // entries recursively) or when this build lacks reflection support.
     template <typename T>
     void apply_field_name([[maybe_unused]] Node& leaf, [[maybe_unused]] T& observable) {
-        if (auto tip = declared_tooltip(&observable); !tip.empty()) leaf.tooltip = std::move(tip);
+        live_declared_tooltip(leaf, &observable);
         leaf.in_code = code_name(static_cast<const void*>(&observable), CodeNames::Kind::Field);
         leaf.shows = static_cast<const void*>(&observable);
 #if __cpp_impl_reflection
@@ -514,7 +516,16 @@ public:
             node_ref.canvas_text_height = [view = view](const Theme&) { return view->ask_whole_height(); };
             return std::move(*this);
         }
-        TextHandle&& tooltip(std::string text) && { node_ref.tooltip = std::move(text); return std::move(*this); }
+        TextHandle&& tooltip(std::string text) && {
+            node_ref.tooltip = std::move(text);
+            node_ref.tooltip_live = nullptr;
+            return std::move(*this);
+        }
+        TextHandle&& tooltip(std::function<std::string()> says) && {
+            node_ref.tooltip = says();
+            node_ref.tooltip_live = std::move(says);
+            return std::move(*this);
+        }
         // Ranges the app highlights (a SQL error's token, search matches), redrawn as they change.
         TextHandle&& highlights(Field<std::vector<text::Range>>& ranges) && {
             placed_ref.insert(&ranges);
@@ -568,7 +579,21 @@ public:
         Node& node_ref;
         std::set<const void*>& placed_ref;   // a flag field counts as used by the view
         // &&: only on the temporary widget() returns, so a stored handle cannot dangle.
-        LeafHandle&& tooltip(std::string text) && { node_ref.tooltip = std::move(text); return std::move(*this); }
+        LeafHandle&& tooltip(std::string text) && {
+            node_ref.tooltip = std::move(text);
+            node_ref.tooltip_live = nullptr;
+            return std::move(*this);
+        }
+        // Read each time the pointer comes to rest on it, not once: a button that each row of a list builds
+        // the same way, saying which row it stops.
+        LeafHandle&& tooltip(std::function<std::string()> says) && {
+            node_ref.tooltip = says();
+            node_ref.tooltip_live = std::move(says);
+            return std::move(*this);
+        }
+        LeafHandle&& tooltip(Field<std::string>& says) && {
+            return std::move(*this).tooltip([&says] { return says.get(); });
+        }
         // Inside a popup: this widget, not the first one, has the focus when the popup opens
         // (a dialog's default button, a form's most useful field).
         LeafHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }

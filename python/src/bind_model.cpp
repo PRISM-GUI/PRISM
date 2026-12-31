@@ -27,6 +27,7 @@ void bind_model(nb::module_& m) {
         .def(nb::init<>())
         .def("_set_view_callback", &PyModel::set_view_callback, nb::arg("callback"))
         .def("_set_tooltip_internal", &PyModel::set_tooltip, nb::arg("handle"), nb::arg("text"))
+        .def("_set_tooltip_live", &PyModel::set_tooltip_live, nb::arg("handle"), nb::arg("says"))
         .def("_name_in_code", [](PyModel&, nb::object handle, std::string text) { py_name_in_code(std::move(handle), std::move(text)); })
         .def_rw("_class_name", &PyModel::class_name)
         // Single internal allocator set — deduped (public add_* was duplicate dead code)

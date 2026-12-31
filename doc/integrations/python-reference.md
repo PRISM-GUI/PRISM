@@ -93,7 +93,14 @@ List handle:
 
 ## Input widgets
 
-Each takes `tooltip="..."` as a keyword. `model.set_tooltip(handle, text)` gives another one, read when the widget is built.
+Each takes `tooltip="..."` as a keyword. `model.set_tooltip(handle, text)` gives another one. Either may also be a str
+field, or a callable returning a str (or `None` for none): it is read each time the pointer comes to rest on the
+widget, so a button each row of `vb.each` builds can say which row it acts on:
+
+```python
+def stop(self, name):
+    return self.new_field(prism.button("Stop", tooltip=lambda: f"Stop {name}'s agent"), f"stop_{name}")
+```
 
 | Function | C++ | `.value` |
 |---|---|---|

@@ -98,6 +98,7 @@ struct WidgetNode {
     float flow_width = 0.f;   // LayoutKind::Flow: the width it was last given (LayoutNode::flow_width)
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
+    std::function<std::string()> tooltip_live{};   // see Node::tooltip_live: when set, `tooltip` is only its first text
     const std::string* in_code = nullptr;   // see Node::in_code
     const void* shows = nullptr;            // see Node::shows
     std::string cut_text;                 // its whole text while it is drawn cut: the tooltip of one without

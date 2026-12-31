@@ -542,3 +542,41 @@ TEST_CASE("tooltip: sliding from one document tab to the next, without leaving t
     f.wait_for_tooltip();
     CHECK(overlay_has(*f.snap, "TIP b.py"));
 }
+
+namespace {
+// Two rows built alike: each one's Stop button says which row it stops, read when the pointer rests.
+struct Agents {
+    Field<Button> stop_a{{"Stop"}}, stop_b{{"Stop"}};
+    Field<std::string> name_a{"PRSIM"}, name_b{"Candide"};
+    std::string late = "first";
+    Field<Button> other{{"Other"}};
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.widget(stop_a).tooltip(name_a);
+            vb.widget(stop_b).tooltip([this] { return "Stop " + name_b.get() + "'s agent"; });
+            vb.widget(other).tooltip([this] { return late; });
+        });
+    }
+};
+} // namespace
+
+TEST_CASE("tooltip in a tree: a field's or a function's tooltip is read again when the pointer rests") {
+    TreeFixture<Agents> f;
+    auto tips_now = [&] {
+        std::vector<std::string> tips;
+        for (auto& [id, r] : f.snap->geometry) tips.push_back(f.tree.tooltip_of(id));
+        return tips;
+    };
+    CHECK(std::ranges::count(tips_now(), std::string{"PRSIM"}) == 1);
+    f.model.name_a.set("PRSIM's agent");
+    f.model.name_b.set("Lab");
+    f.model.late = "";
+    const auto tips = tips_now();
+    CHECK(std::ranges::count(tips, std::string{"PRSIM's agent"}) == 1);
+    CHECK(std::ranges::count(tips, std::string{"Stop Lab's agent"}) == 1);
+    CHECK(std::ranges::count(tips, std::string{"first"}) == 0);   // empty now: no tooltip, not the first text
+
+    f.move(f.centre_of_widget_with("Stop Lab's agent"));
+    f.wait_for_tooltip();
+    CHECK(overlay_has(*f.snap, "Stop Lab's agent"));
+}

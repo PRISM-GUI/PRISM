@@ -2005,13 +2005,18 @@ class Model(_ModelBase):
         return handle
 
     def set_tooltip(self, handle, text):
-        """Another tooltip for the widget of ``handle``, a field of this model: a key the user changed. Read when the widget is
-        built, so what shows already keeps the one it has until it is shown again. Any thread."""
-        self._set_tooltip_internal(handle, str(text))  # type: ignore[attr-defined]
+        """Another tooltip for the widget of ``handle``, a field of this model: a key the user changed. ``text`` is a str,
+        a str field, or a callable returning a str (or None for none); each is read again whenever the pointer comes to
+        rest on the widget, so a button each row of ``vb.each`` builds can say which row it acts on. Any thread; a
+        callable is called on the logic thread."""
+        if isinstance(text, str):
+            self._set_tooltip_internal(handle, text)  # type: ignore[attr-defined]
+        else:
+            self._set_tooltip_live(handle, text)  # type: ignore[attr-defined]
 
     def _describe_handle(self, handle, field):
         if field.tooltip:
-            self._set_tooltip_internal(handle, field.tooltip)  # type: ignore[attr-defined]
+            self.set_tooltip(handle, field.tooltip)
         if _LISTS_WIDGETS:
             made_by = next((cls for cls in type(self).__mro__ if field.name in cls.__dict__), type(self))
             self._name_in_code(handle, f"{made_by.__name__}.{field.name}")  # type: ignore[attr-defined]

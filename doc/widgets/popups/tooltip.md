@@ -27,6 +27,19 @@ struct Mixer {
 };
 ```
 
+## A tooltip that follows the data
+
+`.tooltip` also takes a `Field<std::string>` or a function: read again each time the pointer comes to rest, not once
+when the widget is built. Buttons each row of a list builds the same way can then say which row they act on, and say
+it still once the row has changed.
+
+```cpp
+vb.widget(row.stop).tooltip([&row] { return "Stop " + row.name.get() + "'s agent"; });
+vb.widget(save).tooltip(save_hint);   // a Field<std::string>
+```
+
+An empty text is no tooltip. A tooltip set by `tooltips_from` (a binding's) is read again too.
+
 A widget with no text of its own, an icon-only button say, should have a tooltip:
 assistive technology reads it as the widget's name.
 
