@@ -24,6 +24,7 @@ They need no scroll area.
 | `vb.scroll(fn)` | scrolls what `fn` places; a scrollbar when needed |
 | `vb.scroll(policy, fn)` | the same, with a scrollbar policy |
 | `vb.scroll(area, fn)` | the same, with the position in a `Field<ui::ScrollArea>` |
+| `vb.scroll(Height{max}, fn)` | as tall as what `fn` places, up to `max`, then it scrolls (in a column) |
 
 `ui::ScrollBarPolicy` says where the scrollbar goes:
 

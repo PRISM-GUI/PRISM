@@ -110,7 +110,7 @@ struct LayoutNode {
     DrawList overlay_draws;
     DrawList popup_draws;   // Kind::Table: the list of a choice cell, in the table's coordinates
     std::vector<LayoutNode> children;
-    enum class Kind { Leaf, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board } kind = Kind::Leaf;
+    enum class Kind { Leaf, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board, Flow } kind = Kind::Leaf;
     std::vector<Rect> layer_rects;   // Kind::Layers: where children after the first lie, in its coordinates
     LayersAt layers_at = LayersAt::places;   // Kind::Layers: what those say, or where they lie without them
     std::vector<Point> board_points;   // Kind::Board: where children after the first lie, in its coordinates
@@ -119,6 +119,10 @@ struct LayoutNode {
     float board_scale = 1.f;   // Kind::Board: its cards drawn and hit at this zoom, about its origin
     DY scroll_offset{0};        // only for Kind::Scroll and VirtualList
     ScrollBarPolicy scrollbar = ScrollBarPolicy::Auto;   // only for Kind::Scroll
+    std::optional<float> max_height;   // Kind::Scroll: as tall as what it holds, up to this
+    // Kind::Flow: the width it was given last time, which its lines, so its height, follow. 0: none
+    // yet, one line.
+    Width flow_width{0};
     Height scroll_content_h{0}; // total content height, for scrollbar rendering
     size_t vlist_visible_start = 0;  // first materialized item index (VirtualList only)
     Height vlist_item_height{0};     // uniform item height (VirtualList only)
@@ -362,6 +366,52 @@ inline void measure_scrollable(LayoutNode& node, LayoutAxis parent_axis) {
         node.hint.preferred = std::min(node.scroll_content_h.raw(), most);
         node.hint.expand = false;
     }
+    if (node.max_height && parent_axis == LayoutAxis::Vertical) {   // what it holds, up to its most
+        float content = 0;
+        for (const auto& child : node.children) content += child.hint.preferred;
+        node.hint.preferred = std::min(content, *node.max_height);
+        node.hint.expand = false;
+    }
+}
+
+// A flow's children side by side, onto a new line when the next one does not fit in `width`: calls
+// place(child, x, y, w, h) for each, from its top left corner, and says how tall the lines are.
+// simplify: a line's children keep their own heights, top-aligned; chips are all as tall. Centre
+// them in their line when a flow holds widgets of different heights.
+inline float flow_walk(auto& node, float width, auto&& place) {
+    float x = 0, y = 0, line_h = 0;
+    const float gap = node.spacing;
+    for (auto& child : node.children) {
+        const float w = std::min(child.hint.preferred, width), h = child.hint.cross;
+        if (x > 0 && x + w > width) {
+            x = 0;
+            y += line_h + gap;
+            line_h = 0;
+        }
+        place(child, x, y, w, h);
+        x += w + gap;
+        line_h = std::max(line_h, h);
+    }
+    return node.children.empty() ? 0.f : y + line_h;
+}
+
+// In a row, a flow is one line and takes the room left; in a column, as tall as its lines at the
+// width it was last given, as wide as its widest child at least.
+inline void measure_flow(LayoutNode& node, LayoutAxis parent_axis) {
+    float one_line = 0, widest = 0, tallest = 0;
+    for (auto& child : node.children) {
+        layout_measure(child, LayoutAxis::Horizontal);
+        one_line += child.hint.preferred;
+        widest = std::max(widest, child.hint.preferred);
+        tallest = std::max(tallest, child.hint.cross);
+    }
+    if (!node.children.empty()) one_line += node.spacing * static_cast<float>(node.children.size() - 1);
+    if (parent_axis == LayoutAxis::Horizontal) {
+        node.hint = {.preferred = one_line, .cross = tallest, .expand = true};
+        return;
+    }
+    const float width = node.flow_width.raw() > 0 ? node.flow_width.raw() : std::numeric_limits<float>::max();
+    node.hint = {.preferred = flow_walk(node, width, [](auto&&...) {}), .cross = widest, .expand = false};
 }
 
 // Shared body of layout_arrange's Table/VirtualList branches: every child gets the
@@ -493,6 +543,9 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
             layout_measure(node.children[i], i == 0 ? parent_axis : LayoutAxis::Vertical);
         node.hint = layout_detail::said_size(node, parent_axis);
         return;
+    case LayoutNode::Kind::Flow:
+        layout_detail::measure_flow(node, parent_axis);
+        return;
     case LayoutNode::Kind::Tabs: {
         if (node.children.size() >= 1)
             layout_measure(node.children[0], LayoutAxis::Horizontal);
@@ -566,6 +619,13 @@ inline void arrange_board(LayoutNode& node, Rect available) {
         layout_arrange(node.children[i], i == 0 ? available : card_rect(node, i - 1, available));
 }
 
+// A flow: its children in lines, as wide as each asks (no wider than the flow).
+inline void arrange_flow(LayoutNode& node, Rect available) {
+    flow_walk(node, available.extent.w.raw(), [&](LayoutNode& child, float x, float y, float w, float h) {
+        layout_arrange(child, {Point{available.origin.x + DX{x}, available.origin.y + DY{y}}, Size{Width{w}, Height{h}}});
+    });
+}
+
 // Tabs: the bar across the top, the page under it.
 inline void arrange_tabs(LayoutNode& node, Rect available) {
     Height bar_h{node.children.size() >= 1 ? node.children[0].hint.cross : 0.f};
@@ -607,6 +667,9 @@ inline void layout_arrange(LayoutNode& node, Rect available) {
         return;
     case LayoutNode::Kind::Tabs:
         layout_detail::arrange_tabs(node, available);
+        return;
+    case LayoutNode::Kind::Flow:
+        layout_detail::arrange_flow(node, available);
         return;
     default:
         break;

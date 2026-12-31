@@ -1164,6 +1164,23 @@ public:
         node.scroll_event_policy = ScrollEventPolicy::BubbleAtBounds;
     }
 
+    // As tall as what fn() places, up to max_height, and scrolled past it.
+    void scroll(Height max_height, std::invocable auto&& fn) { scroll(max_height, ScrollBarPolicy::Auto, fn); }
+    void scroll(Height max_height, ScrollBarPolicy policy, std::invocable auto&& fn) {
+        auto& node = push_container(LayoutKind::Scroll, fn);
+        node.scroll_bar_policy = policy;
+        node.scroll_event_policy = ScrollEventPolicy::BubbleAtBounds;
+        node.scroll_max_height = max_height.raw();
+    }
+
+    // What fn() places side by side, onto a new line when the next one does not fit: a row of
+    // chips, of tags. As tall as its lines.
+    WidgetId flow(std::invocable auto&& fn) { return push_container(LayoutKind::Flow, fn).id; }
+    // The same, up to max_height, and scrolled past it.
+    void flow(Height max_height, std::invocable auto&& fn) {
+        scroll(max_height, [&] { flow(fn); });
+    }
+
     void scroll(Field<ScrollArea>& field, std::invocable auto&& fn) {
         placed_.insert(&field);
         auto& scroll_node = push_container(LayoutKind::Scroll, fn);

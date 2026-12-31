@@ -247,17 +247,25 @@ void bind_view(nb::module_& m) {
              "fuzzy=True starts its fuzzy toggle on (ValueError with a preview). minimap: the whole text "
              "small on the right (False with a preview: ValueError). tinted: on the theme's background for code, set "
              "apart from a page of texts it is among.")
-        .def("scroll", [](ViewBuilder& vb, nb::callable fn, const std::string& scrollbar) {
+        .def("scroll", [](ViewBuilder& vb, nb::callable fn, const std::string& scrollbar, std::optional<float> max_height) {
                  using prism::ui::ScrollBarPolicy;
                  const auto policy = scrollbar == "auto" ? ScrollBarPolicy::Auto
                                    : scrollbar == "always" ? ScrollBarPolicy::Always
                                    : scrollbar == "never" ? ScrollBarPolicy::Never
                                    : throw nb::value_error("scroll(): scrollbar is \"auto\", \"always\" or \"never\"");
-                 vb.scroll(policy, [&] { fn(); });
-             }, nb::arg("fn"), nb::arg("scrollbar") = "auto",
+                 if (max_height) vb.scroll(prism::core::Height{*max_height}, policy, [&] { fn(); });
+                 else vb.scroll(policy, [&] { fn(); });
+             }, nb::arg("fn"), nb::arg("scrollbar") = "auto", nb::arg("max_height") = nb::none(),
              "What fn() places, as tall as it needs to be, in an area that scrolls: a long form, or a page of "
              "editors with grows=True. scrollbar: \"auto\" over the content when it overflows, \"always\" in a strip "
-             "of its own beside it, \"never\" for none.")
+             "of its own beside it, \"never\" for none. max_height: as tall as what fn() places up to that, "
+             "scrolled past it, instead of the room there is.")
+        .def("flow", [](ViewBuilder& vb, nb::callable fn, std::optional<float> max_height) {
+                 if (max_height) vb.flow(prism::core::Height{*max_height}, [&] { fn(); });
+                 else vb.flow([&] { fn(); });
+             }, nb::arg("fn"), nb::arg("max_height") = nb::none(),
+             "What fn() places side by side, onto a new line when the next one does not fit: a row of chips. "
+             "As tall as its lines; with max_height, up to that, and scrolled past it.")
         .def("each", [](ViewBuilder& vb, nb::object keys, nb::callable build) {
                  if (!nb::isinstance<BoundList<std::string>>(keys))
                      throw nb::type_error("ViewBuilder.each: needs a list_field() handle of names (str)");

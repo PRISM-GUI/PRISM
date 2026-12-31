@@ -167,6 +167,16 @@ inline bool update_split_state(LayoutNode& layout_node) {
 // `scrolled`: how far the scroll views around this node are scrolled; layout positions are in
 // their content, the absolute ones are in the window. `view`: the zoom of the board card it is
 // in, if any (absolute positions are zoomed, extents are not).
+// A flow's height follows its width, which it learns only once placed: keeps the width, and says
+// to lay out again when it moved.
+inline bool flow_width_changed(LayoutNode& layout_node) {
+    if (layout_node.kind != LayoutNode::Kind::Flow || !layout_node.source) return false;
+    const float w = layout_node.allocated.extent.w.raw();
+    if (std::exchange(layout_node.source->flow_width, w) == w) return false;
+    mark_relayout(*layout_node.source);
+    return true;
+}
+
 inline bool update_canvas_bounds(LayoutNode& layout_node, Size viewport, DY scrolled = DY{0},
                                  const ViewTransform& view = {}) {
     // Propagate absolute position and the window size to all indexed widget nodes
@@ -224,7 +234,7 @@ inline bool update_canvas_bounds(LayoutNode& layout_node, Size viewport, DY scro
         }
         return false;
     }
-    bool changed = false;
+    bool changed = flow_width_changed(layout_node);
     for (std::size_t i = 0; i < layout_node.children.size(); ++i)
         changed |= update_canvas_bounds(layout_node.children[i], viewport, scrolled + layout_node.scroll_offset,
                                         child_view(layout_node, i, scrolled, view));

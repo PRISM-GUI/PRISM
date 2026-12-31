@@ -204,6 +204,7 @@ struct Node {
     // Scroll container metadata (only meaningful when layout_kind == Scroll)
     ScrollBarPolicy scroll_bar_policy = ScrollBarPolicy::Auto;
     ScrollEventPolicy scroll_event_policy = ScrollEventPolicy::BubbleAtBounds;
+    std::optional<float> scroll_max_height;   // vb.scroll(max_height, ...): as tall as what it holds, up to this
 
     // Virtual list metadata (only meaningful when layout_kind == VirtualList)
     std::function<void(WidgetNode&, size_t index)> vlist_bind_row;

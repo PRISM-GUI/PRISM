@@ -4834,6 +4834,36 @@ def test_chip_close_presses_its_x():
         assert m.pinned.closes == 0
 
 
+def test_a_flow_wraps_its_chips_onto_new_lines_and_grows_with_them():
+    """vb.flow(fn, max_height=None): side by side, a new line when the next does not fit."""
+
+    def message(most=None):
+        class Message(prism.Model):
+            a = prism.chip("first_attachment.pdf")
+            b = prism.chip("second_attachment.png")
+            c = prism.chip("third_attachment.txt")
+            d = prism.chip("fourth_attachment.md")
+            below = prism.label("BELOW")
+
+            def view(self, vb):
+                vb.flow(lambda: [vb.widget(h) for h in (self.a, self.b, self.c, self.d)], max_height=most)
+                vb.widget(self.below)
+
+        return Message()
+
+    m = message()
+    chips = (m.a, m.b, m.c, m.d)
+    assert len({prism._rect(m, h, 2000, 600)[1] for h in chips}) == 1   # one line
+    narrow = [prism._rect(m, h, 250, 600) for h in chips]
+    assert len({r[1] for r in narrow}) > 1
+    assert all(x + w <= 250 for x, _, w, _ in narrow)
+    assert prism._rect(m, m.below, 250, 600)[1] > prism._rect(m, m.below, 2000, 600)[1]
+    capped = message(most=30)
+    _, top, _, _ = prism._rect(capped, capped.a, 250, 600)
+    assert prism._rect(capped, capped.below, 250, 600)[1] < prism._rect(m, m.below, 250, 600)[1]
+    assert prism._rect(capped, capped.below, 250, 600)[1] >= top + 30
+
+
 def test_a_link_shows_its_text_and_keeps_its_url():
     class About(prism.Model):
         docs = prism.link("Read the docs", url="https://example.org/docs")

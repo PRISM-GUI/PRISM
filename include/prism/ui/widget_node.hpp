@@ -95,6 +95,7 @@ struct WidgetNode {
     bool relayout = false;
     LayoutNode* cached_layout = nullptr;
     std::size_t kept_nodes = 0;   // layout nodes this subtree kept the last time it was walked
+    float flow_width = 0.f;   // LayoutKind::Flow: the width it was last given (LayoutNode::flow_width)
     std::string name;                     // accessible name: the field's member name, if known
     std::string tooltip;                  // empty: none (see ui/tooltip.hpp)
     const std::string* in_code = nullptr;   // see Node::in_code

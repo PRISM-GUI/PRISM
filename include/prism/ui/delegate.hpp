@@ -81,7 +81,7 @@ enum class LayersAt : uint8_t { places, corner, share };
 // Layers: the first child fills it, the others lie over it where layer_places says (a dock's
 // floating cards). Board: the first child fills it, the others lie at their natural size where
 // board_places says, unclamped and clipped to it (a node editor's cards).
-enum class LayoutKind : uint8_t { Default, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board };
+enum class LayoutKind : uint8_t { Default, Row, Column, Spacer, Canvas, Scroll, VirtualList, Table, Tabs, Handle, Layers, Board, Flow };
 
 // Auto: over the content, when it overflows. Always: its strip is kept free beside the content, which so
 // never lies under it nor changes width when it comes. Never: none is drawn; the wheel and the keys scroll.
@@ -203,6 +203,7 @@ struct PRISM_SHARED_TYPE ScrollState {
     ScrollBarPolicy scrollbar = ScrollBarPolicy::Auto;
     ScrollEventPolicy event_policy = ScrollEventPolicy::BubbleAtBounds;
     uint8_t show_ticks = 0;
+    std::optional<float> max_height;   // as tall as what it holds, up to this; unset: what it is given
 };
 
 // Ephemeral split-pane state (stored in WidgetNode::edit_state on a Row/Column container)

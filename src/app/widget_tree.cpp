@@ -36,6 +36,7 @@ bool is_of_page(const Node& n) {
     case LayoutKind::Spacer: return true;
     case LayoutKind::Row:
     case LayoutKind::Column:
+    case LayoutKind::Flow:
     case LayoutKind::Scroll: return std::ranges::all_of(n.children, is_of_page);
     case LayoutKind::Canvas: return n.canvas_min_height || n.canvas_text_height;   // as tall as it says, among controls
     case LayoutKind::VirtualList:
@@ -1112,6 +1113,7 @@ void WidgetTree::build_widget_kind(Node& node, WidgetNode& wn) {
             ScrollState ss;
             ss.scrollbar = node.scroll_bar_policy;
             ss.event_policy = node.scroll_event_policy;
+            ss.max_height = node.scroll_max_height;
             wn.set_state(ss);
             if (node.build_widget)
                 node.build_widget(wn);  // Field<ScrollArea> overrides

@@ -727,6 +727,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 |---|---|
 | `widget(h, enabled=None, drag=None, drop=None, accepts=None, visible=None, focus_on_open=False)` | Places a handle's widget. `focus_on_open`: in a popup, it has the keyboard when the popup opens, not the first widget: a form's main button, so that Enter presses it. `enabled`: a bool field or checkbox that greys it out while false. `visible`: the same kinds; while false the widget takes no space and no input. `drag`: a function giving the object a drag carries. `drop`: `fn(value, x, y)` for objects of type `accepts` dropped here. |
 | `hstack(h1, h2, ...)` or `hstack(fn)` | Side by side. |
+| `flow(fn, max_height=None)` | What `fn` places side by side, onto a new line when the next one does not fit: a row of chips. As tall as its lines; with `max_height`, up to that, then it scrolls. |
 | `vstack(h1, h2, ...)` or `vstack(fn)` | Stacked. |
 | `form(fn)` | A form: a column of `form_row` rows — every label as wide as the widest, so the fields start at the same x. |
 | `form_row(label, h)` | A form row: the label, then `h`'s widget beside it. |
@@ -747,7 +748,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `document_tabs(files, shown, build, closable=True, reorderable=True, title=None)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page, `title(name)` its text. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False, grows=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space; `grows=True` makes it as tall as its text, for several in a `scroll`, which follows the caret. |
 | `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False, grows=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
-| `scroll(fn)` | What `fn` places, as tall as it needs to be, in an area that scrolls. |
+| `scroll(fn, scrollbar="auto", max_height=None)` | What `fn` places, as tall as it needs to be, in an area that scrolls. With `max_height`, the area is as tall as what it holds, up to that. |
 | `each(keys, build)` | A part for each name of `keys` (a `list_field()`), one above another: `build(vb, name)` places it. As the list changes, a part whose name stays keeps its widgets, their state and the keyboard: a notebook's cells. |
 | `text_view(h, rows=0, follow_editor=False, follow_tail=False, grows=False)` | Shows a document to read: the user selects, copies, finds in it (Ctrl+F) and follows its links (`set_link_click`, else web addresses in the browser); `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
 

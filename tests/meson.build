@@ -173,6 +173,7 @@ headless_tests = {
   'table_edit' : files('test_table_edit.cpp'),
   'list_selection' : files('test_list_selection.cpp'),
   'list_fit' : files('test_list_fit.cpp'),
+  'flow' : files('test_flow.cpp'),
   'list_follow' : files('test_list_follow.cpp'),
   'knob' : files('test_knob.cpp'),
   'placed' : files('test_placed.cpp'),

@@ -37,6 +37,8 @@ struct Dashboard {
 | `vb.hstack(a, b, c)` | the fields in a row |
 | `vb.vstack([&] { ... })` | a column of whatever the function places |
 | `vb.hstack([&] { ... })` | a row of whatever the function places |
+| `vb.flow([&] { ... })` | side by side, onto a new line when the next does not fit; as tall as its lines |
+| `vb.flow(Height{max}, [&] { ... })` | the same, up to `max` tall, then it scrolls |
 | `vb.spacer()` | an empty space that takes what is left, pushing the rest to the end |
 | `vb.gap(points)` | a fixed empty space, `points` long, along the row or column, in place of the theme's spacing there |
 | `vb.handle()` | a bar the user drags to resize the parts on either side |
@@ -60,6 +62,29 @@ vb.hstack([&] {
     vb.spacer();   // the buttons stay left; without it they share the row
 });
 ```
+
+## Rows that wrap
+
+`vb.flow` places its widgets side by side like a row, but starts a new line when the next one does
+not fit, and grows as tall as its lines: attachments, tags, recipients.
+
+```cpp
+struct Message {
+    std::vector<core::Field<ui::Chip>> attachments;
+    core::Field<std::string> text;
+
+    void view(app::ViewBuilder& vb) {
+        vb.flow(core::Height{80}, [&] {   // up to 80 tall, then it scrolls
+            for (auto& a : attachments) vb.widget(a);
+        });
+        vb.widget(text);
+    }
+};
+```
+
+In a column, a flow's height follows the width it is given: narrow the window and it takes more
+lines. In a row, it is one line and takes the room left. In Python:
+`vb.flow(lambda: [vb.widget(c) for c in chips], max_height=80)`.
 
 ## Forms
 

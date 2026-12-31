@@ -303,6 +303,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         if (auto* ss = node.find_state<ScrollState>()) {
             container.scroll_offset = ss->offset_y;
             container.scrollbar = ss->scrollbar;
+            container.max_height = ss->max_height;
         }
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
@@ -346,6 +347,12 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
         container.canvas_min_height = node.canvas_min_height;
         container.board_over = node.board_over;
         if (node.board_scale) container.board_scale = node.board_scale();
+        build_children(node, container, keep);
+        parent.children.push_back(std::move(container));
+    } else if (node.layout_kind == LK::Flow) {
+        LayoutNode container = laid_out(LayoutNode::Kind::Flow);
+        container.spacing = stack_spacing(node, node.theme);
+        container.flow_width = Width{node.flow_width};
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
     } else if (node.layout_kind == LK::Tabs) {
