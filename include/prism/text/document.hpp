@@ -110,16 +110,17 @@ struct AnsiLine {
 
 enum class Align : std::uint8_t { left, centre, right };
 
-// Written in <div data-bubble="right" data-max-width="75%" data-meta="14:02">, a chat's message: its blocks in a
-// box as wide as the widest of them, up to max_width, on that side, rounded; meta small and dim in its bottom
-// right corner. The blocks of one <div> are one box: the last says so (ends).
+// Written in <div data-bubble="right" data-max-width="75%" data-time="14:02">, a chat's message: its blocks in a
+// box as wide as the widest of them, up to max_width, on that side, rounded; its time small and dim in its bottom
+// right corner. The blocks of one <div> are one box: the first and the last say so (starts, ends).
 enum class BubbleSide : std::uint8_t { none, left, right };
 struct Bubble {
     BubbleSide side = BubbleSide::none;
     float max_width = 0.75f;   // of the view's width when at most 1, else in units of the view
+    bool starts = false;       // the first block of its <div>
     bool ends = false;         // the last block of its <div>
     bool closer = false;       // and the next is a bubble on the same side: less space between them
-    std::string meta{};        // the last block's: drawn in the box's corner
+    std::string time{};        // the last block's: drawn in the box's corner, not part of the text
     bool operator==(const Bubble&) const = default;
 };
 

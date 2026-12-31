@@ -549,7 +549,7 @@ class Notes(prism.Model):
 | Member | What it does |
 |---|---|
 | `text` | The whole text. |
-| `set_text(text, markdown=False)` | Loads new text (no undo back). Only what differs from the text there is replaced: a chat reply streamed by setting its whole Markdown again lays out its changed end only, and keeps a selection and a scroll above it. Markdown's `<div data-bubble="right" data-meta="14:02">` draws a chat's bubble ([Documents](../widgets/documents.md#chat-bubbles)). |
+| `set_text(text, markdown=False)` | Loads new text (no undo back). Only what differs from the text there is replaced: a chat reply streamed by setting its whole Markdown again lays out its changed end only, and keeps a selection and a scroll above it. Markdown's `<div data-bubble="right" data-time="14:02">` draws a chat's bubble ([Documents](../widgets/documents.md#chat-bubbles)). |
 | `to_markdown()` | The document as Markdown. |
 | `images()` | The addresses of a Markdown document's images, each once, as written; both of one written for light and for dark themes. PRISM loads none of them: read those you trust. |
 | `set_image(address, data=None, scale=1, depth=None)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `depth`: in a line of text, how far it goes below the line the letters stand on, as a formula does; without it, its bottom is the text's. Of an animation, its first picture, with a note saying so. `ValueError` for a file that cannot be read. |

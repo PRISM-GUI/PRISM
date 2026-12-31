@@ -85,12 +85,15 @@ struct BlockLayout {
     // widens it to the widest of its bubble's blocks and moves it to its side (View::place_bubble).
     float bubble_natural = 0.f;       // what this block's text needs, the box's sides in
     float bubble_x = 0.f, bubble_w = 0.f;
-    float meta_w = 0.f;               // the last block's meta, in the box's bottom right corner
+    float time_w = 0.f;               // the last block's time, in the box's bottom right corner
+    float inset = 0.f;                // of a toned block or a bubble: its text's room from the box's sides
+    float ground = 0.f;               // of a code block in a box: where its background ends, above the box's bottom room
     std::shared_ptr<const Block> shown{};   // the block laid out, when it is another than the document's: with hints in it
 };
 
-// A bubble's text off its box's top and bottom, and its meta's size: of the text's size.
-inline constexpr float bubble_pad = 0.4f, bubble_meta_scale = 0.75f;
+// Of the text's size: a box's text off its sides (a toned block's, a bubble's), a bubble's off its top and bottom,
+// a box's corners, a bubble's time.
+inline constexpr float box_inset = 0.6f, bubble_pad = 0.4f, box_radius = 0.6f, bubble_time_scale = 0.8f;
 
 [[nodiscard]] BlockLayout layout_block(const Block& block, std::span<const Span> computed, const LayoutStyle& style);
 

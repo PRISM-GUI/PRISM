@@ -1057,29 +1057,52 @@ std::shared_ptr<const render::Image> View::play(render::MovingPicture& picture) 
     return image;
 }
 
-// A bubble's part in block i: rounded at the top on its first block, at the bottom on its last, square between them,
-// so that its blocks are one box. Of the tone over the view's background, opaque: the parts meet without a seam.
-// Its meta in the last one's bottom right corner.
-void View::draw_bubble(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left,
-                       const ui::Theme& theme) const {
+namespace {
+// Whether block a and the block b after it are drawn in one box: of one bubble, or of one tone outside bubbles.
+bool same_box(const Block& a, const Block& b) {
+    if (a.bubble.side != b.bubble.side) return false;
+    if (a.bubble.side != BubbleSide::none) return !a.bubble.ends;
+    return a.tone == b.tone && a.tone != ui::Tone::normal;
+}
+} // namespace
+
+// Where block i's part of its box lies across: its bubble's, or the column from its margin.
+std::pair<float, float> View::box_across(std::size_t i, const BlockLayout& l, float width) const {
+    if (doc_[i].bubble.side != BubbleSide::none) return {l.bubble_x, l.bubble_w};
+    return {l.margin, width - l.margin};
+}
+
+// Block i's part of its box (a bubble, a toned run): rounded at the top on its first block, at the bottom on its last,
+// square between them, so that its blocks are one box. Of the tone over the view's background, opaque: the parts meet
+// without a seam.
+void View::draw_box(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,
+                    const ui::Theme& theme) const {
     const Block& b = doc_[i];
-    const bool first = i == 0 || doc_[i - 1].bubble.side != b.bubble.side || doc_[i - 1].bubble.ends;
-    const bool last = b.bubble.ends || i + 1 == doc_.size() || doc_[i + 1].bubble.side != b.bubble.side;
+    const bool first = i == 0 || !same_box(doc_[i - 1], b);
+    const bool last = i + 1 == doc_.size() || !same_box(b, doc_[i + 1]);
     const float h = last ? l.height - l.after : l.height;
     const auto back = options_.tinted ? theme.code_bg : theme.canvas_bg;
-    constexpr float pale = 40.f / 255.f;   // as a toned block's: the text stays readable over any tone
+    constexpr float pale = 40.f / 255.f;   // the text stays readable over any tone
     const auto fill = b.tone == ui::Tone::normal ? theme.surface : ui::mix(back, ui::tone_color(b.tone, theme), pale);
-    const Rect box{Point{X{left + l.bubble_x}, Y{top}}, Size{Width{l.bubble_w}, Height{h}}};
-    const float radius = std::min(1.5f * theme.corner_radius, 0.5f * std::min(l.bubble_w, h));
+    const auto [x, w] = box_across(i, l, width);
+    const Rect box{Point{X{left + x}, Y{top}}, Size{Width{w}, Height{h}}};
+    const float radius = std::min(box_radius * style_.size, 0.5f * std::min(w, h));
     dl.rounded_rect(box, fill, radius);
     const float square = std::min(radius, h);
     if (!first) dl.filled_rect(Rect{box.origin, Size{box.extent.w, Height{square}}}, fill);
     if (!last) dl.filled_rect(Rect{Point{box.origin.x, Y{top + h - square}}, Size{box.extent.w, Height{square}}}, fill);
-    if (!last || l.meta_w <= 0.f) return;
-    const float size = bubble_meta_scale * style_.size;
-    const float inset = 0.6f * style_.size;   // as layout_block's (toned)
-    const float meta_h = ui::line_height(style_.measurer, size, style_.family);
-    dl.text(b.bubble.meta, Point{X{left + l.bubble_x + l.bubble_w - inset - l.meta_w}, Y{top + h - bubble_pad * style_.size - meta_h}},
+}
+
+// A bubble's time, in its last block's bottom right corner.
+void View::draw_time(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,
+                     const ui::Theme& theme) const {
+    if (l.time_w <= 0.f) return;
+    const Block& b = doc_[i];
+    const float h = l.height - l.after;
+    const auto [x, w] = box_across(i, l, width);
+    const float size = bubble_time_scale * style_.size;
+    const float time_h = ui::line_height(style_.measurer, size, style_.family);
+    dl.text(b.bubble.time, Point{X{left + x + w - l.inset - l.time_w}, Y{top + h - bubble_pad * style_.size - time_h}},
             size, theme.text_muted, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
 }
 
@@ -1089,6 +1112,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     const float left = options_.padding + gutter_ + dx;
     const float text_x = text_left(l) + dx;
     const bool caret_here = marks && marks->caret.block == i;
+    if (l.shade) draw_box(dl, i, l, top, left, width, theme);   // first: opaque, under the lines' highlights
     if (options_.current_line && caret_here)
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{l.height}}}, theme.current_line);
     if (std::ranges::binary_search(doc_.lit_lines(), i))
@@ -1102,13 +1126,14 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
                        render::Color::rgba(k.r, k.g, k.b, static_cast<std::uint8_t>(strongest * glow_->strength)));
     }
     const float box = l.height - l.after;
-    if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
-    if (b.bubble.side != BubbleSide::none) draw_bubble(dl, i, l, top, left, theme);
-    else if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too; over a code
-                     // block's background, a tint of it
-        const bool joined = i + 1 < doc_.size() && doc_[i + 1].tone == b.tone && !(b.kind == BlockKind::code && b.space_after);
-        dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{joined ? l.height : box}}}, *l.shade);
+    if (l.background) {   // a code block's, in its box when it has one, tinted by the box's tone
+        const auto [x, w] = box_across(i, l, width);
+        const float down = l.inset > 0.f && doc_[i].bubble.ends ? l.ground : box;   // not over the bubble's bottom room
+        const Rect ground{Point{X{left + x + l.inset}, Y{top}}, Size{Width{std::max(0.f, w - 2.f * l.inset)}, Height{down}}};
+        dl.filled_rect(ground, *l.background);
+        if (l.shade && l.shade->a > 0) dl.filled_rect(ground, *l.shade);
     }
+    if (l.shade) draw_time(dl, i, l, top, left, width, theme);
     if (const auto tint = change_tint(i, theme))
         dl.filled_rect(Rect{Point{X{left}, Y{top}}, Size{Width{width}, Height{box}}}, *tint);
     draw_changed_words(dl, i, l, top, theme, dx);

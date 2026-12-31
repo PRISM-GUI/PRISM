@@ -51,7 +51,7 @@ GitHub's alerts (`> [!NOTE]`) and footnotes are read, and the HTML a README uses
 
 ### Blocks on a tone
 
-A `<div data-tone="...">` puts the blocks inside it on a pale background of a theme's tone, one box over the
+A `<div data-tone="...">` puts the blocks inside it on a pale background of a theme's tone, one rounded box over the
 whole run; its text keeps off the box's sides. The tones are those of a tab's mark and a tree's icon: `info`,
 `warning`, `error`, `added`, `modified`, `deleted`, `muted`. With `align="right"` too, a chat's own messages
 stand apart from the answers while the transcript stays one document, selected and searched across messages:
@@ -70,31 +70,34 @@ paragraphs and headings; lists, quotes and code stay on the left.
 
 ### Chat bubbles
 
-`data-bubble="right"` (or `"left"`) makes the `<div>` a chat's bubble: a rounded box only as wide as its text, up
-to a maximum, standing on that side. The blocks of one `<div>` are one box, as wide as the widest of them.
-`data-meta` writes a small, dim text (the time it was sent) in the box's bottom right corner, beside the last line
-when there is room, else under it. Two bubbles on one side are closer than two on different sides.
+`data-bubble="right"` (or `"left"`) makes the `<div>` a chat's bubble: a rounded box only as wide as its widest
+line, up to a maximum, standing on that side, its text on the left inside it. The blocks of one `<div>` are one box,
+a fence included. `data-time` writes a small, dim time in the box's bottom right corner, beside the last line when
+there is room, else under it; a copy of the text leaves it out. Two bubbles one after the other stay two boxes, a
+little apart; further apart when the side changes.
 
 ```python
 transcript.set_text(
-    '<div data-bubble="right" data-tone="info" data-meta="14:02">\n\nWhy does the build fail on Windows?\n\n</div>\n\n'
-    '<div data-bubble="left" data-meta="14:03">\n\nThe linker cannot find `SDL3.lib`.\n\n</div>\n',
+    '<div data-bubble="right" data-tone="info" data-time="14:02">\n\nWhy does the build fail on Windows?\n\n</div>\n\n'
+    '<div data-bubble="left" data-time="14:03">\n\nThe linker cannot find `SDL3.lib`.\n\n</div>\n',
     markdown=True)
 ```
 
-<img src="../screenshots/chat.svg" alt="A chat: two questions in blue bubbles on the right, an answer in a grey bubble on the left, each with its time in its corner" width="440"/>
+<img src="../screenshots/chat.svg" alt="A chat: questions in blue bubbles on the right, one holding a code block, a tool's output on a grey card, an answer in a grey bubble on the left, each bubble with its time in its corner" width="440"/>
 
 | Attribute | Says | Default |
 |---|---|---|
 | `data-bubble` | `right` or `left`: the side it stands on | none: not a bubble |
-| `data-max-width` | the widest it grows, a share of the view (`75%`) or in pixels (`420`) | `75%` |
-| `data-meta` | the small text in its bottom right corner | none |
+| `data-max-width` | the widest it grows, a share of the column (`75%`) or in pixels (`420`) | `75%` |
+| `data-time` | the small text in its bottom right corner | none |
 | `data-tone` | its colour, as above; without it, the theme's surface | |
 
-The box's corners are rounded by the theme's `corner_radius` (one and a half times it); a theme of square boxes
-draws square bubbles. Text in a bubble starts at its left, `align` or not. A transcript set again with one more
-message lays out only the blocks that changed, so a view following its tail (`follow_tail=True`) stays smooth over
-thousands of messages.
+Sizes follow the text's: corners rounded by 0.6em, the text 0.6em off the box's sides and 0.4em off its top
+and bottom, the time at 0.8 of the text's size. A transcript set again with one more message lays out only the
+blocks that changed, so a view following its tail (`follow_tail=True`) stays smooth over thousands of messages.
+
+A toned `<div>` without `data-bubble` is a card across the column, rounded the same way: a tool's output, a shell
+session. A fence in a toned `<div>` or a bubble stays in its box, inside its sides, and does not end it.
 
 Code blocks are coloured by the language after their fence. Each fence is a box of its own, even with the next
 one right below it. A shell's fence (`bash`, `sh`, `zsh`, `shell`) colours options (`-x`, `--name`),

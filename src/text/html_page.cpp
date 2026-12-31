@@ -148,11 +148,11 @@ std::optional<Align> align_of(std::string_view said) {
     return said == "left" ? std::optional{Align::left} : std::nullopt;
 }
 
-// A <div data-bubble="right" data-max-width="75%" data-meta="14:02">'s bubble; none without data-bubble.
+// A <div data-bubble="right" data-max-width="75%" data-time="14:02">'s bubble; none without data-bubble.
 // The width: a share of the view's ("75%"), or in its units ("420", "420px").
 Bubble bubble_of(const Token& t) {
     if (t.bubble != "left" && t.bubble != "right") return {};
-    Bubble b{.side = t.bubble == "left" ? BubbleSide::left : BubbleSide::right, .meta = without_entities(t.meta)};
+    Bubble b{.side = t.bubble == "left" ? BubbleSide::left : BubbleSide::right, .time = without_entities(t.time)};
     if (const float s = share(t.max_width); s > 0.f) b.max_width = s;
     else if (const float l = length(t.max_width); l > 0.f) b.max_width = l;
     return b;
@@ -376,11 +376,12 @@ void Page::align(const Token& t, bool opens) {
     aligned_.erase(std::next(last).base(), aligned_.end());
 }
 
-// The last block written is the last of a bubble: it ends its box and holds its meta.
+// The bubble's blocks are written: its first starts its box, its last ends it and holds its time.
 void Page::end_bubble(const Aligned& opened) {
+    out_[opened.first].bubble.starts = true;
     Bubble& last = out_.back().bubble;
     last.ends = true;
-    last.meta = opened.bubble.meta;
+    last.time = opened.bubble.time;
 }
 
 void Page::list_tag(const Token& t, bool opens) {

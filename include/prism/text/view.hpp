@@ -328,8 +328,11 @@ private:
     // The blocks of block i's bubble, first and last; i's widest of them, and where it is placed by it.
     [[nodiscard]] std::pair<std::size_t, std::size_t> bubble_of(std::size_t i) const;
     void place_bubble(std::size_t i, BlockLayout& l);
-    void draw_bubble(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left,
-                     const ui::Theme& theme) const;
+    [[nodiscard]] std::pair<float, float> box_across(std::size_t i, const BlockLayout& l, float width) const;
+    void draw_box(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,
+                  const ui::Theme& theme) const;
+    void draw_time(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,
+                   const ui::Theme& theme) const;
     Highlighter::State state_before(std::size_t i);
     void follow_states(const Change& c);
     // A page's code (BlockKind::code, its language in `info`), coloured without a highlighter for the whole

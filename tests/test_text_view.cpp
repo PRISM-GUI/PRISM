@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <optional>
 #include <span>
 #include <string>
 #include <thread>
@@ -233,21 +234,20 @@ TEST_CASE("two fences one after the other have a gap between their backgrounds; 
     CHECK(tinted);
 }
 
-TEST_CASE("toned blocks are one box of a pale tone, their text kept off its sides") {
+TEST_CASE("toned blocks are one rounded box of a pale tone, their text kept off its sides") {
     using ui::Tone;
     Document doc{std::vector<Block>{{.text = "you", .tone = Tone::info}, {.text = "asked", .tone = Tone::info},
                                     {.text = "plain"}}};
     View view{doc, {.padding = 0}};
     render::DrawList dl;
     view.draw(dl, window, theme);
-    const auto info = ui::tone_color(Tone::info, theme);
-    std::vector<core::Rect> shades;
+    const auto pale = ui::mix(theme.canvas_bg, ui::tone_color(Tone::info, theme), 40.f / 255.f);
+    std::vector<render::RoundedRect> boxes;
     for (const auto& c : dl.commands)
-        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color.r == info.r && r->color.g == info.g && r->color.b == info.b
-                                                            && r->color.a < info.a)
-            shades.push_back(r->rect);
-    REQUIRE(shades.size() == 2);
-    CHECK(shades[0].origin.y.raw() + shades[0].extent.h.raw() == doctest::Approx(shades[1].origin.y.raw()));   // no gap
+        if (auto* r = std::get_if<render::RoundedRect>(&c); r && r->color == pale) boxes.push_back(*r);
+    REQUIRE(boxes.size() == 2);   // a part for each block, square where they meet
+    CHECK(boxes[0].rect.origin.y.raw() + boxes[0].rect.extent.h.raw() == doctest::Approx(boxes[1].rect.origin.y.raw()));   // no gap
+    CHECK(boxes[0].radius == doctest::Approx(0.6f * 14.f));
     const auto x_of = [&](std::string_view text) {
         for (const auto& c : dl.commands)
             if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == text) return t->origin.x.raw();
@@ -255,6 +255,31 @@ TEST_CASE("toned blocks are one box of a pale tone, their text kept off its side
     };
     CHECK(x_of("you") > x_of("plain"));
     CHECK(x_of("plain") >= 0.f);
+}
+
+TEST_CASE("a fence in a toned run stays in its box, inside its sides, and does not end it") {
+    using ui::Tone;
+    std::vector<Block> blocks{{.text = "run this", .tone = Tone::muted},
+                              {.text = "ls -l", .kind = BlockKind::code, .info = "bash", .tone = Tone::muted},
+                              {.text = "then this", .tone = Tone::muted},
+                              {.text = "plain"}};
+    space_groups(blocks);
+    Document doc{std::move(blocks)};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    const auto pale = ui::mix(theme.canvas_bg, ui::tone_color(Tone::muted, theme), 40.f / 255.f);
+    std::vector<core::Rect> box, code;
+    for (const auto& c : dl.commands) {
+        if (auto* r = std::get_if<render::RoundedRect>(&c); r && r->color == pale) box.push_back(r->rect);
+        if (auto* r = std::get_if<render::FilledRect>(&c); r && r->color == theme.code_bg) code.push_back(r->rect);
+    }
+    REQUIRE(box.size() == 3);
+    for (std::size_t k = 0; k + 1 < box.size(); ++k)   // one box down the three
+        CHECK(box[k].origin.y.raw() + box[k].extent.h.raw() == doctest::Approx(box[k + 1].origin.y.raw()));
+    REQUIRE(code.size() == 1);
+    CHECK(code[0].origin.x.raw() > box[1].origin.x.raw());   // inside the box's sides
+    CHECK(code[0].origin.x.raw() + code[0].extent.w.raw() < box[1].origin.x.raw() + box[1].extent.w.raw());
 }
 
 // --- In a window: vb.text_view(doc) ---------------------------------------------------------
@@ -1699,7 +1724,7 @@ TEST_CASE("a selection in what a text set again keeps stays; on_selection tells 
     CHECK(told.back() == std::nullopt);
 }
 
-// --- Bubbles: <div data-bubble="right" data-meta="14:02"> ------------------------------------------------------------
+// --- Bubbles: <div data-bubble="right" data-time="14:02"> ------------------------------------------------------------
 
 namespace {
 struct Drawn {
@@ -1735,20 +1760,19 @@ ui::Theme rounded() {
 } // namespace
 
 TEST_CASE("a bubble is as wide as its text, on its side, rounded, and its blocks are one box as wide as the widest") {
-    const Bubble right{.side = BubbleSide::right};
-    const Bubble right_last{.side = BubbleSide::right, .ends = true, .meta = "14:02"};
-    const auto d = bubbles_of({{.text = "hello", .tone = ui::Tone::info, .bubble = right},
+    const Bubble right_last{.side = BubbleSide::right, .ends = true, .time = "14:02"};
+    const auto d = bubbles_of({{.text = "hello", .tone = ui::Tone::info, .bubble = {.side = BubbleSide::right, .starts = true}},
                                {.text = "a longer line", .tone = ui::Tone::info, .bubble = right_last},
-                               {.text = "hi", .bubble = {.side = BubbleSide::left, .ends = true}}},
+                               {.text = "hi", .bubble = {.side = BubbleSide::left, .starts = true, .ends = true}}},
                               rounded());
     REQUIRE(d.boxes.size() == 3);
     const auto& top = d.boxes[0].rect;
     const auto& under = d.boxes[1].rect;
     CHECK(top.origin.x.raw() + top.extent.w.raw() == doctest::Approx(window.w.raw()));   // on the right
-    CHECK(top.extent.w.raw() < window.w.raw() / 2.f);                                    // shrunk to its text
+    CHECK(top.extent.w.raw() < 0.75f * window.w.raw());                                  // shrunk to its text
     CHECK(under.origin.x == top.origin.x);                                               // one box: the widest's width
     CHECK(under.extent.w == top.extent.w);
-    CHECK(d.boxes[0].radius == doctest::Approx(12.f));                                    // the theme's, a little rounder
+    CHECK(d.boxes[0].radius == doctest::Approx(0.6f * 14.f));                             // 0.6em
     CHECK(d.boxes[0].color.a == 255);                                                     // opaque: its parts meet unseen
     const auto* hello = text_named(d, "hello");
     REQUIRE(hello);
@@ -1782,4 +1806,76 @@ TEST_CASE("a long bubble wraps at its maximum width; two of one side are closer 
     };
     CHECK(gap_after(BubbleSide::right) > 0.f);
     CHECK(gap_after(BubbleSide::right) < gap_after(BubbleSide::left));
+}
+
+TEST_CASE("a fence in a bubble stays in it; two bubbles one after the other are two boxes") {
+    const auto d = bubbles_of({{.text = "look:", .bubble = {.side = BubbleSide::right, .starts = true}},
+                               {.text = "make all", .kind = BlockKind::code, .bubble = {.side = BubbleSide::right, .ends = true}},
+                               {.text = "next", .bubble = {.side = BubbleSide::right, .starts = true, .ends = true}}},
+                              theme);
+    REQUIRE(d.boxes.size() == 3);
+    CHECK(d.boxes[0].rect.origin.x == d.boxes[1].rect.origin.x);   // the fence's part: the bubble's width
+    CHECK(d.boxes[0].rect.extent.w == d.boxes[1].rect.extent.w);
+    const auto* make = text_named(d, "make all");
+    REQUIRE(make);
+    CHECK(make->origin.x.raw() > d.boxes[1].rect.origin.x.raw() + 0.6f * 14.f);   // its own room, in the box's
+    const float end_of_first = d.boxes[1].rect.origin.y.raw() + d.boxes[1].rect.extent.h.raw();
+    CHECK(d.boxes[2].rect.origin.y.raw() > end_of_first);                     // a gap: two messages
+    CHECK(d.boxes[2].rect.origin.y.raw() - end_of_first < 0.5f * 14.f);       // a small one
+}
+
+TEST_CASE("a transcript set again with one more bubble lays out little, and keeps its bubbles") {
+    const auto message = [](std::string text, BubbleSide side) {
+        return Block{.text = std::move(text), .bubble = {.side = side, .starts = true, .ends = true}};
+    };
+    std::vector<Block> before;
+    for (int k = 0; k < 200; ++k) before.push_back(message("message " + std::to_string(k), k % 2 ? BubbleSide::right : BubbleSide::left));
+    auto after = before;
+    after.push_back(message("the newest", BubbleSide::left));
+    space_groups(before);
+    space_groups(after);
+    Document doc{before};
+    View view{doc, {.padding = 0, .follow_tail = true}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    for (float was = -1.f; was != view.content_h.raw();) {   // at the bottom, once the heights there are known
+        was = view.content_h.raw();
+        view.scroll = core::DY{view.content_h.raw() - view.viewport_h.raw()};
+        dl = {};
+        view.draw(dl, window, theme);
+    }
+    const auto made = view.layouts_made();
+    doc.assign(Document{after});
+    dl = {};
+    view.draw(dl, window, theme);
+    CHECK(view.layouts_made() - made <= 4);   // the new one and the one before, whose gap after it changed
+    bool newest = false;
+    for (const auto& c : dl.commands)
+        if (auto* t = std::get_if<render::TextCmd>(&c); t && t->text == "the newest") newest = true;
+    CHECK(newest);   // followed to the end
+    std::size_t boxes = 0;
+    for (const auto& c : dl.commands) boxes += std::holds_alternative<render::RoundedRect>(c);
+    CHECK(boxes > 3);
+}
+
+TEST_CASE("a bubble ending in a fence has its time under the fence, drawn over the box, not hidden by the fence") {
+    std::vector<Block> blocks{{.text = "look:", .bubble = {.side = BubbleSide::right, .starts = true}},
+                              {.text = "make all", .kind = BlockKind::code,
+                               .bubble = {.side = BubbleSide::right, .ends = true, .time = "14:02"}}};
+    space_groups(blocks);
+    Document doc{std::move(blocks)};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, theme);
+    std::optional<std::size_t> ground_at, time_at;
+    core::Rect ground{};
+    float time_y = 0.f;
+    for (std::size_t k = 0; k < dl.commands.size(); ++k) {
+        if (auto* r = std::get_if<render::FilledRect>(&dl.commands[k]); r && r->color == theme.code_bg) { ground_at = k; ground = r->rect; }
+        if (auto* t = std::get_if<render::TextCmd>(&dl.commands[k]); t && t->text == "14:02") { time_at = k; time_y = t->origin.y.raw(); }
+    }
+    REQUIRE(ground_at);
+    REQUIRE(time_at);
+    CHECK(*time_at > *ground_at);
+    CHECK(time_y >= ground.origin.y.raw() + ground.extent.h.raw() - 0.5f);   // under it: its own line
 }

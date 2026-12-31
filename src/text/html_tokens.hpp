@@ -15,7 +15,7 @@ struct Token {
     std::string text;             // of a text, entities still in; a tag as it was written
     std::string name{};           // of a tag, in lower case
     std::string href{}, alt{}, src{}, width{}, height{}, align{}, srcset{}, media{}, tone{}, id{};   // of an opening tag; tone: data-tone
-    std::string bubble{}, max_width{}, meta{};   // data-bubble, data-max-width, data-meta
+    std::string bubble{}, max_width{}, time{};   // data-bubble, data-max-width, data-time
     bool is_open = false;         // <details open>
     std::size_t at = 0;           // where it starts in the source
 };

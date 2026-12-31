@@ -1,29 +1,37 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 300">
-<rect width="440" height="300" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="440" height="268"/></clipPath>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 400">
+<rect width="440" height="400" fill="rgba(24,28,47,1)"/>
+<clipPath id="clip-0"><rect x="0" y="0" width="440" height="368"/></clipPath>
 <g clip-path="url(#clip-0)">
-<clipPath id="clip-1"><rect x="0" y="0" width="440" height="268"/></clipPath>
+<clipPath id="clip-1"><rect x="0" y="0" width="440" height="368"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="136.2" y="8" width="295.8" height="36.8" rx="12" fill="rgba(34,49,76,1)"/>
-<text xml:space="preserve" x="397.6" y="24.2" font-family="Noto Sans, sans-serif" font-size="10.5" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:02</text>
-<text xml:space="preserve" x="144.6" y="13.6" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Why does the build fail on Windows?</text>
-<rect x="156.2" y="49" width="275.8" height="36.8" rx="12" fill="rgba(34,49,76,1)"/>
-<text xml:space="preserve" x="397.6" y="65.2" font-family="Noto Sans, sans-serif" font-size="10.5" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:02</text>
-<text xml:space="preserve" x="164.6" y="54.6" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">The log is in </text>
-<rect x="246.6" y="54.6" width="134" height="20" fill="rgba(30,34,56,1)"/>
-<text xml:space="preserve" x="246.6" y="55.6" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">build/meson-logs</text>
-<text xml:space="preserve" x="380.6" y="54.6" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">.</text>
-<rect x="8" y="91.4" width="302.8" height="76.8" rx="12" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="276.4" y="147.6" font-family="Noto Sans, sans-serif" font-size="10.5" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:03</text>
-<text xml:space="preserve" x="16.4" y="97" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">The linker cannot find </text>
-<rect x="163.4" y="97" width="67" height="20" fill="rgba(30,34,56,1)"/>
-<text xml:space="preserve" x="163.4" y="98" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">SDL3.lib</text>
-<text xml:space="preserve" x="230.4" y="97" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">: the wrap </text>
-<text xml:space="preserve" x="16.4" y="117" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">was built for another architecture. Wipe the </text>
-<text xml:space="preserve" x="16.4" y="137" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">build folder and configure it again.</text>
-<rect x="249.2" y="173.8" width="182.8" height="36.8" rx="12" fill="rgba(34,49,76,1)"/>
-<text xml:space="preserve" x="397.6" y="190" font-family="Noto Sans, sans-serif" font-size="10.5" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:05</text>
-<text xml:space="preserve" x="257.6" y="179.4" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">That was it, thanks!</text>
+<rect x="134.2" y="8" width="297.8" height="31.2" rx="8.4" fill="rgba(34,49,76,1)"/>
+<text xml:space="preserve" x="395.6" y="17.6" font-family="Noto Sans, sans-serif" font-size="11.2" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:02</text>
+<text xml:space="preserve" x="142.6" y="13.6" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Why does the build fail on Windows?</text>
+<rect x="180.4" y="43.4" width="251.6" height="31.2" rx="8.4" fill="rgba(34,49,76,1)"/>
+<rect x="180.4" y="66.2" width="251.6" height="8.4" fill="rgba(34,49,76,1)"/>
+<text xml:space="preserve" x="188.8" y="49" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">The log says:</text>
+<rect x="180.4" y="74.6" width="251.6" height="40.6" rx="8.4" fill="rgba(34,49,76,1)"/>
+<rect x="180.4" y="74.6" width="251.6" height="8.4" fill="rgba(34,49,76,1)"/>
+<rect x="188.8" y="74.6" width="234.8" height="19" fill="rgba(30,34,56,1)"/>
+<rect x="188.8" y="74.6" width="234.8" height="19" fill="rgba(90,160,235,0.156863)"/>
+<text xml:space="preserve" x="395.6" y="93.6" font-family="Noto Sans, sans-serif" font-size="11.2" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:02</text>
+<text xml:space="preserve" x="197.2" y="74.6" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">LINK : fatal error LNK1181</text>
+<rect x="8" y="120.8" width="424" height="29.1" rx="8.4" fill="rgba(44,49,70,1)"/>
+<text xml:space="preserve" x="16.4" y="124.3" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" font-style="italic" dominant-baseline="hanging">Read</text>
+<text xml:space="preserve" x="47.4" y="124.3" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging"> </text>
+<rect x="50.4" y="124.3" width="252" height="20" fill="rgba(30,34,56,1)"/>
+<text xml:space="preserve" x="50.4" y="125.3" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">build/meson-logs/meson-log.txt</text>
+<rect x="8" y="155.5" width="302.8" height="71.2" rx="8.4" fill="rgba(36,41,66,1)"/>
+<text xml:space="preserve" x="274.4" y="205.1" font-family="Noto Sans, sans-serif" font-size="11.2" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:03</text>
+<text xml:space="preserve" x="16.4" y="161.1" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">The linker cannot find </text>
+<rect x="163.4" y="161.1" width="67" height="20" fill="rgba(30,34,56,1)"/>
+<text xml:space="preserve" x="163.4" y="162.1" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">SDL3.lib</text>
+<text xml:space="preserve" x="230.4" y="161.1" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">: the wrap </text>
+<text xml:space="preserve" x="16.4" y="181.1" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">was built for another architecture. Wipe the </text>
+<text xml:space="preserve" x="16.4" y="201.1" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">build folder and configure it again.</text>
+<rect x="247.2" y="232.3" width="184.8" height="31.2" rx="8.4" fill="rgba(34,49,76,1)"/>
+<text xml:space="preserve" x="395.6" y="241.9" font-family="Noto Sans, sans-serif" font-size="11.2" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14:05</text>
+<text xml:space="preserve" x="255.6" y="237.9" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">That was it, thanks!</text>
 </g>
 </g>
 </svg>
