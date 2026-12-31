@@ -166,6 +166,7 @@ headless_tests = {
   'choice' : files('test_choice.cpp'),
   'label_wrap' : files('test_label_wrap.cpp'),
   'picture' : files('test_picture.cpp'),
+  'chip' : files('test_chip.cpp'),
   'command_link' : files('test_command_link.cpp'),
   'link' : files('test_link.cpp'),
   'section' : files('test_section.cpp'),

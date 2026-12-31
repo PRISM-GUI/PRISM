@@ -107,6 +107,7 @@ Each takes `tooltip="..."` as a keyword. `model.set_tooltip(handle, text)` gives
 | `text_area(default="", rows=6, read_only=False, placeholder="", *, max_rows=0, mono=None)` | `Field<TextArea<>>` | the text; with `max_rows` it grows with it |
 | `button(text, icon=None, *, shortcut="", checked=None, primary=True)` | `Field<Button>` | the click count |
 | `link(text, url="")` | `Field<Link>` | the click count |
+| `chip(text, thumbnail=None, closable=True)` | `Field<Chip>` | the click count; `on_close(cb)` hears its x (`cb(n)`, n the presses so far), `.closes` counts them; `.text` and `.closable` may be set, `set_thumbnail()` takes a path, bytes or None. |
 | `command_link(text, note="", icon=None, keys="")` | `Field<CommandLink>` | the click count; `.text`, `.note` and `.keys` may be set, the icon with `set_icon(icon)` |
 | `color(value="#000000")` | `Field<Color>` | `"#RRGGBB"` |
 | `date(value)` | `Field<year_month_day>` | `"YYYY-MM-DD"` |

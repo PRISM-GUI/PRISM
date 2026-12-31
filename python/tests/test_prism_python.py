@@ -4763,6 +4763,37 @@ def test_a_command_link_counts_its_clicks_and_takes_other_words():
         Wrong()
 
 
+def test_a_chip_counts_its_clicks_and_tells_of_its_close():
+    """prism.chip: an attachment; its x (or Backspace with the focus) calls on_close."""
+    icon = os.path.join(os.path.dirname(__file__), "..", "..", "examples", "widget_gallery", "icons", "info.svg")
+
+    class Message(prism.Model):
+        report = prism.chip("report.pdf")
+        shot = prism.chip("shot.png", thumbnail=icon)
+
+        def view(self, vb):
+            vb.hstack(self.report, self.shot)
+
+    m, clicks, closes = Message(), [], []
+    m.report.observe(clicks.append)
+    m.report.on_close(closes.append)
+    assert "report.pdf" in prism._texts(m)
+    assert m.shot.has_thumbnail
+    with prism.headless(m) as app:
+        app.press_keys(["Tab", "Enter"])
+        app.wait_until(lambda: clicks == [1], 5)
+        app.press_keys(["Backspace"])
+        app.wait_until(lambda: closes == [1], 5)
+        assert m.report.closes == 1
+        m.report.text = "report-2.pdf"
+        app.wait_until(lambda: m.report.text == "report-2.pdf", 5)
+    with pytest.raises(ValueError):
+        class Wrong(prism.Model):
+            one = prism.chip("x", thumbnail=b"not a picture")
+
+        Wrong()
+
+
 def test_a_link_shows_its_text_and_keeps_its_url():
     class About(prism.Model):
         docs = prism.link("Read the docs", url="https://example.org/docs")

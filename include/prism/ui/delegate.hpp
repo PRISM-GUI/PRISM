@@ -903,6 +903,45 @@ struct Widget<CommandLink> {
     static void handle_input(Field<CommandLink>& field, const InputEvent& ev, WidgetNode& node);
 };
 
+// A small rounded label with a close button, one of a row of them: an attached file, a filter, a
+// recipient. An optional thumbnail goes before the text (an attached picture). A click on it
+// counts in click_count (open the file); its x, or Delete and Backspace with the focus, in
+// close_count: the app then takes it away.
+struct Chip {
+    std::string text;
+    std::shared_ptr<const Image> thumbnail{};
+    bool closable = true;
+    std::uint64_t click_count = 0;
+    std::uint64_t close_count = 0;
+    bool operator==(const Chip&) const = default;
+};
+
+struct PRISM_SHARED_TYPE ChipEditState {
+    PRISM_SHARED_TYPE_TAG
+    bool close_hovered = false;
+};
+
+template <>
+struct Widget<Chip> {
+    static constexpr FocusPolicy focus_policy = FocusPolicy::tab_and_click;
+    static constexpr float font_size = 13.f;
+    static constexpr Height height{26};
+    static constexpr float thumb_size = 20.f;   // the thumbnail, inside the chip's rounded end
+    static constexpr float close_size = 16.f;   // the x's hover shade
+    static constexpr float pad = 10.f, gap = 6.f;
+    static constexpr float widest = 220.f;      // a long name is cut, not a chip across the row
+    static constexpr Role access_role = Role::Button;
+    static float intrinsic_width(const Field<Chip>& f, const WidgetNode& n);
+    static GivesWay gives_way(const Field<Chip>&) { return GivesWay::Cut; }
+    static void describe(const Field<Chip>& f, AccessInfo& a) { a.name = f.get().text; }
+    // Where its x is, in its own coordinates: from its right edge.
+    static bool on_close(const Chip& c, Width w, X x) {
+        return c.closable && x.raw() >= w.raw() - pad / 2.f - close_size && x.raw() < w.raw();
+    }
+    static void record(DrawList& dl, const Field<Chip>& field, WidgetNode& node);
+    static void handle_input(Field<Chip>& field, const InputEvent& ev, WidgetNode& node);
+};
+
 // The header of a section the user folds and unfolds (vb.section): an arrow and the title;
 // a click, Enter or Space flips `open`. The section's content exists only while it is open.
 struct Expander {

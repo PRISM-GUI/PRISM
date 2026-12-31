@@ -274,6 +274,7 @@ using BoundRadio = BoundWidgetValue<RadioGroup, std::string>;
 using BoundChoice = BoundWidgetValue<Choice, std::optional<std::string>>;   // .value: the option, or None
 using BoundPicture = BoundWidgetValue<Picture, std::int64_t>;               // .value: unused (0)
 using BoundCommandLink = BoundWidgetValue<CommandLink, std::int64_t>;       // .value: clicks so far
+using BoundChip = BoundWidgetValue<prism::ui::Chip, std::int64_t>;          // .value: clicks so far
 using BoundLink = BoundWidgetValue<Link, std::int64_t>;                     // .value: clicks so far
 using BoundColor = BoundWidgetValue<Color, std::string>;                    // .value: "#RRGGBB"
 using BoundDate = BoundWidgetValue<std::chrono::year_month_day, std::string>; // .value: "YYYY-MM-DD"
@@ -568,6 +569,32 @@ inline void set_icon(CommandLink& link, const std::optional<std::string>& icon) 
     const bool glyph = icon && prism::core::utf8::count(*icon) == 1;
     link.glyph = glyph ? *icon : std::string{};
     link.icon = glyph ? nullptr : icon_of("command_link", icon);
+}
+
+// A chip's thumbnail: the path of a picture, or an image file's bytes (a pasted screenshot); None: none.
+// Decoded at twice the chip's size, for a 2x screen.
+inline std::shared_ptr<const prism::render::Image> thumbnail_of(nb::handle source) {
+    if (source.is_none()) return nullptr;
+    const Size box{Width{2 * prism::ui::Widget<prism::ui::Chip>::thumb_size}, Height{2 * prism::ui::Widget<prism::ui::Chip>::thumb_size}};
+    std::expected<std::shared_ptr<const prism::render::Image>, std::string> img;
+    if (nb::isinstance<nb::bytes>(source)) {
+        auto b = nb::borrow<nb::bytes>(source);
+        img = prism::render::decode_image(std::span{reinterpret_cast<const std::byte*>(b.c_str()), b.size()}, std::optional<Size>{box});
+    } else {
+        img = prism::render::load_image(nb::cast<std::string>(source), std::optional<Size>{box});
+    }
+    if (!img) throw nb::value_error(("chip thumbnail: " + img.error()).c_str());
+    return *img;
+}
+
+inline BoundChip make_bound_chip(std::shared_ptr<SlotBase> owner, Field<prism::ui::Chip>* f) {
+    BoundChip h;
+    h.owner = std::move(owner);
+    h.field = f;
+    h.read = [](const prism::ui::Chip& c) { return static_cast<std::int64_t>(c.click_count); };
+    h.counts_clicks = true;
+    h.write = [](prism::ui::Chip& c, const std::int64_t& v) { c.click_count = static_cast<std::uint64_t>(std::max<std::int64_t>(0, v)); };
+    return h;
 }
 
 inline BoundCommandLink make_bound_command_link(std::shared_ptr<SlotBase> owner, Field<CommandLink>* f) {

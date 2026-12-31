@@ -78,6 +78,11 @@ void bind_model(nb::module_& m) {
                 auto [owner, p] = self.add_widget_slot(std::move(link));
                 return make_bound_command_link(std::move(owner), p);
             }, nb::arg("text"), nb::arg("note"), nb::arg("keys"), nb::arg("icon") = nb::none())
+        .def("_add_chip_internal", [](PyModel& self, std::string text, nb::object thumbnail, bool closable){
+                prism::ui::Chip chip{.text = std::move(text), .thumbnail = thumbnail_of(thumbnail), .closable = closable};
+                auto [owner, p] = self.add_widget_slot(std::move(chip));
+                return make_bound_chip(std::move(owner), p);
+            }, nb::arg("text"), nb::arg("thumbnail").none(), nb::arg("closable"))
         .def("_add_color_internal", [](PyModel& self, std::string hex){
                 auto c = prism::ui::color_detail::parse_hex(hex);
                 if (!c) throw nb::value_error("color: expected \"#RRGGBB\"");

@@ -77,6 +77,9 @@ struct Samples {
                                                              "and grows as tall as they are.", .wrap = true}};
     prism::core::Field<prism::ui::Choice> port{{.options = {"/dev/ttyUSB0", "/dev/ttyUSB1", "COM3"},
                                                 .placeholder = "Pick a port"}};
+    prism::core::Field<prism::ui::Chip> chip_file{{.text = "report.pdf"}};
+    prism::core::Field<prism::ui::Chip> chip_picture{{.text = "screenshot.png", .thumbnail = picture_of("info.svg", 40)}};
+    prism::core::Field<prism::ui::Chip> chip_pinned{{.text = "context", .closable = false}};
     prism::core::Field<prism::ui::CommandLink> open_file{{.text = "Open a File", .note = "text, pictures, notebooks", .keys = "Ctrl+O"}};
     prism::core::Field<prism::ui::CommandLink> find_in_files{{.text = "Find in Files", .keys = "Ctrl+Shift+F"}};
     prism::core::Field<prism::ui::Link> link{{.text = "PRISM on GitHub", .url = "https://github.com/PRISM-GUI/PRISM"}};

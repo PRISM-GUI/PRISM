@@ -213,6 +213,26 @@ void bind_handles(nb::module_& m) {
         .def_prop_rw("url", [](const BoundLink& h) { return h.state().url; },
                      [](BoundLink& h, std::string u) { h.modify([u = std::move(u)](Link& l) { l.url = u; }); },
                      "What a click opens. Any thread; posted.");
+    bind_widget_value<BoundChip, std::int64_t>(m, "BoundChip",
+        "Bound handle for a Model's chip(): .value counts the clicks; on_close(cb) hears its x. Any thread; posted.")
+        .def_prop_rw("text", [](const BoundChip& h) { return h.state().text; },
+                     [](BoundChip& h, std::string v) { h.modify([v = std::move(v)](prism::ui::Chip& c) { c.text = v; }); })
+        .def_prop_rw("closable", [](const BoundChip& h) { return h.state().closable; },
+                     [](BoundChip& h, bool v) { h.modify([v](prism::ui::Chip& c) { c.closable = v; }); })
+        .def_prop_ro("closes", [](const BoundChip& h) { return static_cast<std::int64_t>(h.state().close_count); },
+                     "Presses of its x (and Delete or Backspace with the focus) so far.")
+        .def_prop_ro("has_thumbnail", [](const BoundChip& h) { return h.state().thumbnail != nullptr; })
+        .def("set_thumbnail", [](BoundChip& h, nb::object source) {
+                 auto img = thumbnail_of(source);
+                 h.modify([img = std::move(img)](prism::ui::Chip& c) { c.thumbnail = img; });
+             }, nb::arg("source").none(), "A picture's path, an image file's bytes, or None. Any thread; posted.")
+        .def("on_close", [](nb::object self, nb::callable cb) {
+                 BoundChip closes = nb::cast<BoundChip&>(self);
+                 closes.read = [](const prism::ui::Chip& c) { return static_cast<std::int64_t>(c.close_count); };
+                 return keep_connection(self, closes.observe(cb), cb);
+             }, nb::arg("cb"),
+             "cb(n) each time its x is pressed (or Delete, Backspace with the focus), n the presses so far: the app "
+             "takes the chip away. Returns a Connection.");
     bind_widget_value<BoundCommandLink, std::int64_t>(m, "BoundCommandLink",
         "Bound handle for a Model's command_link(): .value counts the clicks; observe() fires on each. Its texts may be "
         "set from any thread (posted).")

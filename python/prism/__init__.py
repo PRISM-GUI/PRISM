@@ -242,6 +242,7 @@ __all__ = [
     "picture",
     "link",
     "command_link",
+    "chip",
     "color",
     "date",
     "time_of_day",
@@ -641,6 +642,9 @@ class _FieldDescriptor(_Descriptor):
         elif self.kind == "command_link":
             m = self.meta
             h = instance._add_command_link_internal(m["text"], m["note"], m["keys"], m["icon"])
+        elif self.kind == "chip":
+            m = self.meta
+            h = instance._add_chip_internal(m["text"], m["thumbnail"], m["closable"])
         elif self.kind == "color":
             h = instance._add_color_internal(self.default)
         elif self.kind == "date":
@@ -878,6 +882,16 @@ def command_link(text, note="", *, icon=None, keys="", tooltip=None):
     ``.text``, ``.note`` and ``.keys`` may be set, and ``set_icon()`` changes the icon."""
     meta = {"text": str(text), "note": str(note), "keys": str(keys), "icon": None if icon is None else str(icon)}
     return _tooltipped(_FieldDescriptor(0, kind="command_link", meta=meta), tooltip)
+
+
+def chip(text, *, thumbnail=None, closable=True, tooltip=None):
+    """A small rounded label with a close button (C++ ``Chip``), one of a row of attachments, filters or
+    recipients. ``thumbnail`` is a picture before the text: an image file's path or its bytes (a pasted
+    screenshot). ``.value`` counts the clicks on it (open the file); ``on_close(cb)`` hears its x, and
+    Delete or Backspace with the focus: the app then takes it away. ``.text``, ``.closable`` and
+    ``set_thumbnail()`` change it."""
+    meta = {"text": str(text), "thumbnail": thumbnail, "closable": bool(closable)}
+    return _tooltipped(_FieldDescriptor(0, kind="chip", meta=meta), tooltip)
 
 
 def color(value="#000000", *, tooltip=None):

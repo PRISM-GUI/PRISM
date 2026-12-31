@@ -105,6 +105,7 @@ Typed values dragged from one widget to another.
 | any number | spin box | [Spin box](controls/spin-box.md) |
 | `ui::Label<>` | read-only text, a heading, wrapped text | [Label](controls/label.md) |
 | `ui::Link` | a link that opens a URL | [Link](controls/link.md) |
+| `ui::Chip` | a small rounded label with a close button: an attachment | [Chip](controls/chip.md) |
 | `ui::CommandLink` | a line to click, with a note and its key | [Command link](controls/command-link.md) |
 | `ui::ProgressBar` | progress | [Progress bar](controls/progress-bar.md) |
 | `ui::Picture` | an image | [Picture](controls/picture.md) |

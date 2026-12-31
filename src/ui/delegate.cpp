@@ -175,6 +175,72 @@ void Widget<CommandLink>::handle_input(Field<CommandLink>& field, const InputEve
     field.set(l);
 }
 
+float Widget<Chip>::intrinsic_width(const Field<Chip>& f, const WidgetNode& n) {
+    const auto& c = f.get();
+    const float start = c.thumbnail ? (height.raw() - thumb_size) / 2.f + thumb_size + gap : pad;
+    const float end = c.closable ? gap / 2.f + close_size + pad / 2.f : pad;
+    return std::min(widest, start + text_width(node_theme(n).measurer, c.text, font_size) + end);
+}
+
+void Widget<Chip>::record(DrawList& dl, const Field<Chip>& field, WidgetNode& node) {
+    const auto& vs = node_vs(node);
+    const auto& t = node_theme(node);
+    const auto& c = field.get();
+    const bool close_hovered = vs.hovered && node.get_or_create<ChipEditState>().close_hovered;
+    const Width w = delegate_detail::widget_w(node);
+    const float h = height.raw(), round = h / 2.f;
+    const Rect box = delegate_detail::make_rect(X{0}, Y{0}, w, height);
+    dl.rounded_rect(box, vs.pressed && !close_hovered ? t.button_active : vs.hovered && !close_hovered ? t.button_hover : t.button, round);
+    delegate_detail::outline_box(dl, delegate_detail::make_rect(X{0.5f}, Y{0.5f}, w - Width{1.f}, height - Height{1.f}),
+                                 t.border, 1.f, round);
+    set_node_cursor(node, CursorShape::Pointer);
+    float x = pad;
+    if (c.thumbnail) {
+        const float inset = (h - thumb_size) / 2.f;
+        dl.image(c.thumbnail, Rect{Point{X{inset}, Y{inset}}, Size{Width{thumb_size}, Height{thumb_size}}});
+        x = inset + thumb_size + gap;
+    }
+    const float end = c.closable ? w.raw() - pad / 2.f - close_size - gap / 2.f : w.raw() - pad;
+    if (std::string text = fit_text(t.measurer, c.text, end - x, font_size); !text.empty())
+        dl.text(std::move(text), Point{X{x}, Y{control_text_top(h) + 0.5f}}, font_size, t.text);
+    if (c.closable) {
+        const float x0 = w.raw() - pad / 2.f - close_size, cy = h / 2.f, cx = x0 + close_size / 2.f, arm = 3.5f;
+        if (close_hovered)
+            dl.rounded_rect(Rect{Point{X{x0}, Y{cy - close_size / 2.f}}, Size{Width{close_size}, Height{close_size}}},
+                            t.surface_active, close_size / 2.f);
+        const Color ink = close_hovered ? t.text : t.text_muted;
+        dl.line(Point{X{cx - arm}, Y{cy - arm}}, Point{X{cx + arm}, Y{cy + arm}}, ink, 1.5f);
+        dl.line(Point{X{cx - arm}, Y{cy + arm}}, Point{X{cx + arm}, Y{cy - arm}}, ink, 1.5f);
+    }
+    if (vs.focus_visible) delegate_detail::draw_focus_ring(dl, w, height, t);
+}
+
+void Widget<Chip>::handle_input(Field<Chip>& field, const InputEvent& ev, WidgetNode& node) {
+    auto& es = node.get_or_create<ChipEditState>();
+    const Width w = delegate_detail::widget_w(node);
+    if (auto* mm = std::get_if<MouseMove>(&ev)) {
+        const bool on = on_close(field.get(), w, mm->position.x);
+        if (on != es.close_hovered) {
+            es.close_hovered = on;
+            node.dirty = true;
+        }
+        return;
+    }
+    auto c = field.get();
+    const auto* kp = std::get_if<KeyPress>(&ev);
+    const bool close_key = kp && c.closable && (kp->key == keys::delete_ || kp->key == keys::backspace);
+    if (close_key) {
+        ++c.close_count;
+    } else if (delegate_detail::is_activation_event(ev, node)) {
+        const auto* mb = std::get_if<MouseButton>(&ev);
+        if (mb && on_close(c, w, mb->position.x)) ++c.close_count;
+        else ++c.click_count;
+    } else {
+        return;
+    }
+    field.set(c);
+}
+
 void Widget<Expander>::describe(const Field<Expander>& f, AccessInfo& a) {
     a.name = f.get().title;
     a.expanded = f.get().open;

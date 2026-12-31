@@ -89,6 +89,7 @@ void derived_attach_dep(std::shared_ptr<SlotDerived<T>> slot, nb::object dep) {
     if (connect_field((BoundPicture*)nullptr)) return;
     if (connect_field((BoundLink*)nullptr)) return;
     if (connect_field((BoundCommandLink*)nullptr)) return;
+    if (connect_field((BoundChip*)nullptr)) return;
     if (connect_field((BoundColor*)nullptr)) return;
     if (connect_field((BoundDate*)nullptr)) return;
     if (connect_field((BoundTime*)nullptr)) return;
@@ -167,6 +168,7 @@ inline void py_widget_dispatch(ViewBuilder& vb, nb::object h) {
     else if (nb::isinstance<BoundPicture>(h)) vb.widget(*nb::cast<BoundPicture&>(h).field);
     else if (nb::isinstance<BoundLink>(h)) vb.widget(*nb::cast<BoundLink&>(h).field);
     else if (nb::isinstance<BoundCommandLink>(h)) vb.widget(*nb::cast<BoundCommandLink&>(h).field);
+    else if (nb::isinstance<BoundChip>(h)) vb.widget(*nb::cast<BoundChip&>(h).field);
     else if (nb::isinstance<BoundColor>(h)) vb.widget(*nb::cast<BoundColor&>(h).field);
     else if (nb::isinstance<BoundDate>(h)) vb.widget(*nb::cast<BoundDate&>(h).field);
     else if (nb::isinstance<BoundTime>(h)) vb.widget(*nb::cast<BoundTime&>(h).field);
@@ -212,6 +214,7 @@ inline const void* py_field_of(nb::object h) {
     if (nb::isinstance<BoundPicture>(h)) return static_cast<const void*>(nb::cast<BoundPicture&>(h).field);
     if (nb::isinstance<BoundLink>(h)) return static_cast<const void*>(nb::cast<BoundLink&>(h).field);
     if (nb::isinstance<BoundCommandLink>(h)) return static_cast<const void*>(nb::cast<BoundCommandLink&>(h).field);
+    if (nb::isinstance<BoundChip>(h)) return static_cast<const void*>(nb::cast<BoundChip&>(h).field);
     if (nb::isinstance<BoundColor>(h)) return static_cast<const void*>(nb::cast<BoundColor&>(h).field);
     if (nb::isinstance<BoundDate>(h)) return static_cast<const void*>(nb::cast<BoundDate&>(h).field);
     if (nb::isinstance<BoundTime>(h)) return static_cast<const void*>(nb::cast<BoundTime&>(h).field);
