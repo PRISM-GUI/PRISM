@@ -367,10 +367,13 @@ void ViewBuilder::when_empty(std::function<std::string()> words) {
     };
 }
 
+// Without a detail pane the rows go straight into the parent: a column then gives them the height of their rows
+// (TreeController::fit_rows).
 void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
-    hstack([&] {
+    const auto rows = [&] {
         Node& container = add_container(LayoutKind::VirtualList);
         container.vlist_item_count = ctrl.rows.size();
+        container.vlist_fit_rows = ctrl.fit_rows;
         container.in_code = code_name(&ctrl, CodeNames::Kind::Part);
         container.when_empty = [&ctrl] { return ctrl.filter.get().value.empty() ? std::string{} : "Nothing matches"; };
 
@@ -441,8 +444,10 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
         container.vlist_unbind_row = &view_builder_detail::unbind_vlist_row;
         view_builder_detail::wire_list_signals(container, ctrl.rows);
         container.row_drag = [&ctrl](std::size_t i) { return view_builder_detail::tree_row_drag(ctrl, i); };
-
-        if (!detail) return;
+    };
+    if (!detail) return rows();
+    hstack([&] {
+        rows();
         handle();
         widget(ctrl.detail);
     });

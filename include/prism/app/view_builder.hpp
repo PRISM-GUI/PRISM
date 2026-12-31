@@ -1249,6 +1249,12 @@ public:
             node_ref.vlist_follow_tail = true;
             return std::move(*this);
         }
+        // As tall as its rows, up to `max_rows` of them, then it scrolls; no room at all without rows. Without it, a list
+        // takes the room there is.
+        ListHandle&& fit_rows(std::size_t max_rows = std::numeric_limits<std::size_t>::max()) && {
+            node_ref.vlist_fit_rows = max_rows;
+            return std::move(*this);
+        }
         // The user can drag rows to put them in another order (List::move).
         ListHandle&& reorderable() && {
             node_ref.row_drag = [&items = items](std::size_t i) { return view_builder_detail::list_row_drag(items, i); };

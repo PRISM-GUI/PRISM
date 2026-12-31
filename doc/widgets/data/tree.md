@@ -108,6 +108,7 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `selected` | `Field<std::optional<TreeNodeId>>` | the current node; set it to select one node |
 | `selection` | `Field<std::vector<TreeNodeId>>` | every selected node, in the rows' order |
 | `on_move` | `std::function<void(node, target, ui::TreeDrop)>` | set: the user drags nodes; you move them in your data |
+| `fit_rows` | `std::optional<std::size_t>` | none | with `vb.tree(ctrl, false)`: as tall as its rows, up to this many, then it scrolls; no room without rows. None: the room there is. In Python, `vb.tree(h, detail=False, rows="fit", max_rows=5)` |
 | `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
 | `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
 | `refresh()` | | reads the source again, after you changed it; open nodes whose id still exists stay open |

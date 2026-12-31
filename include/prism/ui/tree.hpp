@@ -488,6 +488,9 @@ public:
     // Set it to let the user drag nodes (doc/design/drag-and-docking.md): called with the node,
     // the node it was dropped on and where; the app moves it in its data, then the rows refresh.
     std::function<void(TreeNodeId node, TreeNodeId target, TreeDrop where)> on_move;
+    // vb.tree without a detail pane: as tall as its rows, up to this many, then it scrolls; no room at all without
+    // rows. None: it takes the room there is. Read when the view is built.
+    std::optional<std::size_t> fit_rows{};
 
     // A drop on the middle half of a node that can hold children goes inside it; nearer an
     // edge, before or after it.

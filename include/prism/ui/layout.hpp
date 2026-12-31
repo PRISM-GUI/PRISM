@@ -122,6 +122,7 @@ struct LayoutNode {
     Height scroll_content_h{0}; // total content height, for scrollbar rendering
     size_t vlist_visible_start = 0;  // first materialized item index (VirtualList only)
     Height vlist_item_height{0};     // uniform item height (VirtualList only)
+    std::optional<size_t> fit_rows;  // VirtualList: as tall as its rows, up to this many, in a column
     DX table_scroll_x{0};
     size_t table_column_count = 0;
     Height table_header_h{0};
@@ -347,7 +348,7 @@ inline Rect apply_frame(LayoutNode& node, Rect available) {
                      Height{std::max(0.f, available.extent.h.raw() - in.top - in.bottom)}}};
 }
 
-inline void measure_scrollable(LayoutNode& node) {
+inline void measure_scrollable(LayoutNode& node, LayoutAxis parent_axis) {
     float max_cross = 0;
     for (auto& child : node.children) {
         layout_measure(child, LayoutAxis::Vertical);
@@ -356,6 +357,11 @@ inline void measure_scrollable(LayoutNode& node) {
     node.hint.expand = true;
     node.hint.preferred = 0;
     node.hint.cross = max_cross;
+    if (node.fit_rows && parent_axis == LayoutAxis::Vertical) {   // its rows' height, none when it has none
+        const float most = static_cast<float>(*node.fit_rows) * node.vlist_item_height.raw();
+        node.hint.preferred = std::min(node.scroll_content_h.raw(), most);
+        node.hint.expand = false;
+    }
 }
 
 // Shared body of layout_arrange's Table/VirtualList branches: every child gets the
@@ -475,7 +481,7 @@ inline void layout_detail::measure_node(LayoutNode& node, LayoutAxis parent_axis
     case LayoutNode::Kind::Scroll:
     case LayoutNode::Kind::VirtualList:
     case LayoutNode::Kind::Table:
-        layout_detail::measure_scrollable(node);
+        layout_detail::measure_scrollable(node, parent_axis);
         return;
     case LayoutNode::Kind::Layers:   // as big as what it lies over; the cards take what they say
         for (std::size_t i = 0; i < node.children.size(); ++i)

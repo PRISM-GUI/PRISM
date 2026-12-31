@@ -63,6 +63,7 @@ and may be left out. The handle's methods:
 | `.selection(field)` | a `Field<std::optional<std::size_t>>` holds the selected row; a click selects, the row is highlighted |
 | `.reorderable()` | the user drags rows to reorder them; an insertion line shows where |
 | `.follow_tail()` | rows appended while the last row shows scroll the list down, as a terminal does |
+| `.fit_rows(max_rows)` | as tall as its rows, up to `max_rows` of them, then it scrolls; no room at all without rows. Without it a list takes the room there is: a list of two recent files does not take half a window. In Python, `vb.list(h, rows="fit", max_rows=5)` |
 
 The selection follows the items: removing a row above it moves it up one, and removing the
 selected item clears it.

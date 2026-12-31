@@ -52,10 +52,20 @@ inline void py_canvas_dispatch(ViewBuilder& vb, nb::object h) {
         vb.canvas(*nb::cast<BoundPageView&>(h).view);
     } else throw nb::type_error("ViewBuilder.canvas: unsupported handle type (expected a plot, an image view or a page view)");
 }
-inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true, bool filter = false, bool fuzzy = false) {
+// rows="fit" (or a max_rows alone): as tall as its rows, up to max_rows; rows=None: the room there is.
+inline std::optional<std::size_t> py_fit_rows(const nb::object& rows, std::optional<std::size_t> max_rows, const char* what) {
+    if (rows.is_none()) return max_rows;
+    if (!nb::isinstance<nb::str>(rows) || nb::cast<std::string>(rows) != "fit")
+        throw nb::value_error((std::string{what} + ": rows is \"fit\" or None").c_str());
+    return max_rows.value_or(std::numeric_limits<std::size_t>::max());
+}
+
+inline void py_tree_dispatch(ViewBuilder& vb, nb::object h, bool detail = true, bool filter = false, bool fuzzy = false,
+                             std::optional<std::size_t> fit_rows = std::nullopt) {
     if (nb::isinstance<BoundTree>(h)) {
         auto& b = nb::cast<BoundTree&>(h);
         if (b.ctrl && fuzzy && !std::exchange(b.fuzzy_seeded, true)) b.ctrl->filter_fuzzy.set(true);
+        if (b.ctrl) b.ctrl->fit_rows = fit_rows;
         if (b.ctrl) vb.tree(*b.ctrl, detail, filter);
     } else throw nb::type_error("ViewBuilder.tree: unsupported handle type (expected BoundTree)");
 }

@@ -163,16 +163,18 @@ void bind_view(nb::module_& m) {
              "What the list, table, tree, text or log placed just before says, muted, while it has nothing in it: "
              "what will be there, and what brings it. A label or a field of text instead: what it says at that time. "
              "One whose filter hides every row says 'Nothing matches' by itself.")
-        .def("list", [](ViewBuilder& vb, nb::object h, bool reorderable, bool selectable, bool follow_tail){
-                py_list_dispatch(vb, h, reorderable, selectable, follow_tail);
+        .def("list", [](ViewBuilder& vb, nb::object h, bool reorderable, bool selectable, bool follow_tail,
+                        nb::object rows, std::optional<std::size_t> max_rows){
+                py_list_dispatch(vb, h, reorderable, selectable, follow_tail, py_fit_rows(rows, max_rows, "ViewBuilder.list"));
              },
              nb::arg("handle"), nb::arg("reorderable") = false, nb::arg("selectable") = false,
-             nb::arg("follow_tail") = false,
+             nb::arg("follow_tail") = false, nb::arg("rows") = nb::none(), nb::arg("max_rows") = nb::none(),
              "Add a list widget for a bound list handle (list_field()). reorderable: the user "
              "can drag rows to another place. selectable: a click or the arrow keys select a row, "
              "read and set through handle.selected (None: no row). follow_tail: rows appended while "
              "the last row shows scroll to the new last row, as in a terminal; scrolling up "
-             "stops that until the user scrolls back down.")
+             "stops that until the user scrolls back down. rows=\"fit\": as tall as its rows, up to max_rows of "
+             "them, then it scrolls; no room at all without rows (in a column). Without it, the room there is.")
         .def("document_tabs", [](ViewBuilder& vb, nb::object files, nb::object shown, nb::object build,
                                  bool closable, bool reorderable, nb::object title) {
                 py_document_tabs_dispatch(vb, files, shown, build, closable, reorderable, std::move(title));
@@ -318,13 +320,18 @@ void bind_view(nb::module_& m) {
              "by its open().")
         .def("canvas", [](ViewBuilder& vb, nb::object h){ py_canvas_dispatch(vb, h); }, nb::arg("handle"),
              "Add a canvas widget for a bound plot (plot_field()), image view (image_view()) or page view (page_view()).")
-        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy){ py_tree_dispatch(vb, h, detail, filter, fuzzy); },
+        .def("tree", [](ViewBuilder& vb, nb::object h, bool detail, bool filter, bool fuzzy, nb::object rows,
+                        std::optional<std::size_t> max_rows){
+                py_tree_dispatch(vb, h, detail, filter, fuzzy, py_fit_rows(rows, max_rows, "ViewBuilder.tree"));
+             },
              nb::arg("handle"), nb::arg("detail") = true, nb::arg("filter") = false, nb::arg("fuzzy") = false,
+             nb::arg("rows") = nb::none(), nb::arg("max_rows") = nb::none(),
              "Add a tree widget for a bound tree handle (tree_field()). ``detail=False`` shows the rows "
              "only, without the panel describing the selected row. ``filter=True``: a box above the "
              "rows; they show the nodes whose label holds every word typed there, and the nodes "
              "holding them (the handle's filter holds the text). ``fuzzy=True``: the Fuzzy button starts on "
-             "(letters in order instead of substrings).")
+             "(letters in order instead of substrings). rows=\"fit\" (with detail=False): as tall as its rows, "
+             "up to max_rows of them, then it scrolls; no room at all without rows.")
         .def("hstack", [](ViewBuilder& vb, nb::args args){
             // hstack(handle1, handle2, ...) -> Row container with those widgets
             // single callable arg -> container with callable body (for lambda capturing vb)

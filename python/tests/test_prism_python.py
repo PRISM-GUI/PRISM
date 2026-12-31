@@ -6973,6 +6973,43 @@ def test_document_tabs_build_no_page_when_the_list_changes_around_the_shown_one(
         assert built == ["3"]
 
 
+def test_a_list_and_a_tree_can_take_the_height_of_their_rows():
+    """vb.list / vb.tree rows="fit", max_rows: as tall as their rows (tests/test_list_fit.cpp measures it)."""
+
+    class Agents:
+        def root_count(self): return 1
+        def root_at(self, i): return 1
+        def child_count(self, nid): return 0
+        def child_at(self, nid, i): return 0
+        def label(self, nid): return "manager"
+        def has_children(self, nid): return False
+
+    class Welcome(Model):
+        recent = prism.list_field(["a.py", "b.py"])
+        agents = prism.tree_field(Agents())
+
+        def view(self, vb):
+            vb.list(self.recent, rows="fit", max_rows=5)
+            vb.tree(self.agents, detail=False, rows="fit")
+
+    texts = prism._texts(Welcome())
+    assert "a.py" in texts and "manager" in texts
+
+    class Wrong(Model):
+        recent = prism.list_field(["a.py"])
+
+        def view(self, vb):
+            vb.list(self.recent, rows="all")
+
+    caught = []
+    prism.on_error(caught.append)
+    try:
+        prism._texts(Wrong())
+    finally:
+        prism.on_error(None)
+    assert caught and isinstance(caught[0], ValueError)
+
+
 def test_document_markdown_in_and_out():
     if not prism.has_markdown:
         pytest.skip("built without prism-markdown")

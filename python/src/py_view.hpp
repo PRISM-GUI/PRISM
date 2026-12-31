@@ -237,7 +237,7 @@ inline const void* py_field_of(nb::object h) {
 }
 
 inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = false, bool selectable = false,
-                             bool follow_tail = false) {
+                             bool follow_tail = false, std::optional<std::size_t> fit_rows = std::nullopt) {
     auto place = [&]<typename T>(BoundList<T>& bound) {
         const std::function<void(std::size_t, const T&)> click = [clicked = bound.clicked](std::size_t row, const T&) {
             if (clicked) clicked->emit(row);
@@ -246,6 +246,7 @@ inline void py_list_dispatch(ViewBuilder& vb, nb::object h, bool reorderable = f
         if (reorderable) std::move(handle).reorderable();
         if (selectable) std::move(handle).selection(*bound.selected);
         if (follow_tail) std::move(handle).follow_tail();
+        if (fit_rows) std::move(handle).fit_rows(*fit_rows);
     };
     if (nb::isinstance<BoundList<int>>(h)) place(nb::cast<BoundList<int>&>(h));
     else if (nb::isinstance<BoundList<double>>(h)) place(nb::cast<BoundList<double>&>(h));

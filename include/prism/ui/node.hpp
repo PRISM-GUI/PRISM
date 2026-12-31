@@ -212,6 +212,7 @@ struct Node {
     std::function<Connection(size_t, std::function<void()>)> vlist_on_update;
     size_t vlist_item_count = 0;
     bool vlist_follow_tail = false;   // vb.list(...).follow_tail()
+    std::optional<std::size_t> vlist_fit_rows;   // vb.list(...).fit_rows(max): as tall as its rows, up to max
 
     // Table metadata (only meaningful when layout_kind == Table)
     std::shared_ptr<TableState> table_state;

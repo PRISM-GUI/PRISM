@@ -313,6 +313,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
             container.scroll_content_h = content_height(*vls);
             container.vlist_visible_start = vls->visible_start.raw();
             container.vlist_item_height = vls->item_height;
+            container.fit_rows = vls->fit_rows;
         }
         build_children(node, container, keep);
         parent.children.push_back(std::move(container));
