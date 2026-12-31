@@ -4816,6 +4816,24 @@ def test_click_and_drag_reach_into_a_docked_panel():
     assert got == ["payload"]
 
 
+def test_chip_close_presses_its_x():
+    class Message(prism.Model):
+        report = prism.chip("report.pdf")
+        pinned = prism.chip("context", closable=False)
+
+        def view(self, vb):
+            vb.hstack(self.report, self.pinned)
+
+    m, closes = Message(), []
+    m.report.on_close(closes.append)
+    with prism.headless(m) as app:
+        m.report.close()
+        app.wait_until(lambda: closes == [1], 5)
+        m.pinned.close()
+        app.wait_until(lambda: m.report.closes == 1, 5)
+        assert m.pinned.closes == 0
+
+
 def test_a_link_shows_its_text_and_keeps_its_url():
     class About(prism.Model):
         docs = prism.link("Read the docs", url="https://example.org/docs")

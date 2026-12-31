@@ -226,6 +226,8 @@ void bind_handles(nb::module_& m) {
                  auto img = thumbnail_of(source);
                  h.modify([img = std::move(img)](prism::ui::Chip& c) { c.thumbnail = img; });
              }, nb::arg("source").none(), "A picture's path, an image file's bytes, or None. Any thread; posted.")
+        .def("close", [](BoundChip& h) { h.modify([](prism::ui::Chip& c) { if (c.closable) ++c.close_count; }); },
+             "Presses its x, as the user does (a test): on_close hears it. A chip without its x: nothing. Any thread; posted.")
         .def("on_close", [](nb::object self, nb::callable cb) {
                  BoundChip closes = nb::cast<BoundChip&>(self);
                  closes.read = [](const prism::ui::Chip& c) { return static_cast<std::int64_t>(c.close_count); };

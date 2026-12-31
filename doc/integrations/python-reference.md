@@ -144,6 +144,7 @@ Extra members:
 | text_field, text_area | `on_files_dropped(cb)` | `cb(paths)` when files are dropped on the field from outside the app: its text is left alone, the app attaches them, say. `prism.on_file_drop` still hears every drop on the window. |
 | text_field, text_area | `on_paste_files(cb)` | `cb(paths)` when files copied in a file manager are pasted with Cmd/Ctrl+V: the text is left alone. Without it, the clipboard's text is pasted. |
 | text_field, text_area | `simulate_drop(paths)` | Drops files on the field's widget as if from a file manager, for a test: `on_files_dropped` hears it. `prism._set_clipboard_files(paths, text="")` puts copied files on the test clipboard. |
+| chip | `close()` | Presses its x, for a test: `on_close` hears it. Does nothing to a chip that is not `closable`. |
 | text_field, text_area | `on_key(cb)` | `cb("Up" / "Down" / "PageUp" / "PageDown") -> bool`: `True` means the field leaves the key alone, so a list can drive it. |
 | text_field, text_area, password | `focus()` | Puts the keyboard in the field, a one-line field's text selected; when its panel is not shown yet, as soon as it is. |
 | text_field | `keep_history(entries=[])` | Up and Down walk the lines entered before, and Enter adds the line; `entries` are lines from before, oldest first. Returns a `Connection`, which ends the arrows and Enter alike. |
