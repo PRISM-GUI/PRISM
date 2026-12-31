@@ -4794,6 +4794,28 @@ def test_a_chip_counts_its_clicks_and_tells_of_its_close():
         Wrong()
 
 
+def test_click_and_drag_reach_into_a_docked_panel():
+    """_click and _drag_text lay the view out over two frames, as _texts does, and reach into a docked panel."""
+    got = []
+
+    class Ide(prism.Model):
+        run = prism.button("Run")
+        target = prism.button("Target")
+        layout = prism.dock_layout(prism.dock_split(prism.dock_group("tools"), prism.dock_group("drop")))
+
+        def view(self, vb):
+            vb.dock(self.layout, [
+                ("tools", "Tools", lambda p: p.widget(self.run, drag=lambda: "payload")),
+                ("drop", "Drop", lambda p: p.widget(self.target, drop=lambda v, x, y: got.append(v))),
+            ])
+
+    m = Ide()
+    prism._click(m, "Run")
+    assert m.run.value == 1
+    prism._drag_text(m, "Run", "Target")
+    assert got == ["payload"]
+
+
 def test_a_link_shows_its_text_and_keeps_its_url():
     class About(prism.Model):
         docs = prism.link("Read the docs", url="https://example.org/docs")

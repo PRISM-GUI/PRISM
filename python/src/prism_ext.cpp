@@ -108,6 +108,13 @@ struct DelayHeadlessBackend final : BackendBase {
     const prism::ui::Clipboard* clipboard() const override { return &clipboard_; }
 };
 
+// The test helpers' view, laid out over two frames as a window's first two are: what a frame places
+// only once the one before laid it out is there, as _texts sees it.
+std::unique_ptr<SceneSnapshot> first_frames(WidgetTree& tree, float w, float h) {
+    (void)tree.build_snapshot(w, h, 1);
+    return tree.build_snapshot(w, h, 2);
+}
+
 // Test-only: runs `fn` on the headless clipboard of the running app, under the handle lock so the
 // app cannot end meanwhile. Throws when no app runs or it does not use the headless backend.
 template <typename Fn>
@@ -271,7 +278,7 @@ void bind_app(nb::module_& m) {
     m.def("_tooltips", [](PyModel& model) {
         refuse_while_running("_tooltips");
         WidgetTree tree{model};
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         std::vector<std::string> out;
         for (auto& [id, r] : snap->geometry)
             if (auto t = tree.tooltip_of(id); !t.empty()) out.emplace_back(t);
@@ -283,7 +290,7 @@ void bind_app(nb::module_& m) {
     m.def("_enabled", [](PyModel& model) {
         refuse_while_running("_enabled");
         WidgetTree tree{model};
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         std::vector<bool> out;
         for (WidgetId id : tree.leaf_ids()) out.push_back(tree.enabled(id));
         return out;
@@ -292,7 +299,7 @@ void bind_app(nb::module_& m) {
     m.def("_laid_out", [](PyModel& model) {
         refuse_while_running("_laid_out");
         WidgetTree tree{model};
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         std::vector<bool> out;
         for (WidgetId id : tree.leaf_ids()) out.push_back(prism::input::find_widget_rect(*snap, id).has_value());
         return out;
@@ -392,7 +399,7 @@ void bind_app(nb::module_& m) {
         refuse_while_running("_drag_text");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         auto rect_of = [&](const std::string& text) -> Rect {
             for (std::size_t i = 0; i < snap->draw_lists.size(); ++i)
                 for (auto& c : snap->draw_lists[i]->commands)
@@ -412,7 +419,7 @@ void bind_app(nb::module_& m) {
     m.def("_press_keys", [](PyModel& model, std::vector<std::string> keys) {
         refuse_while_running("_press_keys");
         WidgetTree tree{model};
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         for (auto& k : keys) {
             auto s = prism::ui::parse_shortcut(k);
             if (!s) throw nb::value_error(("unknown key: " + k).c_str());
@@ -425,7 +432,7 @@ void bind_app(nb::module_& m) {
         refuse_while_running("_click");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         Point at{};
         bool found = false;
         for (std::size_t i = 0; i < snap->draw_lists.size() && !found; ++i)
@@ -452,7 +459,7 @@ void bind_app(nb::module_& m) {
         refuse_while_running("_click_wire");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         std::vector<const prism::render::Polyline*> wires;
         for (auto& dl : snap->draw_lists)
             for (auto& c : dl->commands)
@@ -468,7 +475,7 @@ void bind_app(nb::module_& m) {
     m.def("_click_at", [](PyModel& model, float x, float y) {
         refuse_while_running("_click_at");
         WidgetTree tree{model};
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         const Point at{X{x}, Y{y}};
         using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseButton{at, prism::input::buttons::left, true, 0, 1});
@@ -479,10 +486,10 @@ void bind_app(nb::module_& m) {
         refuse_while_running("_hover_at");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseMove{Point{X{x}, Y{y}}});
-        snap = tree.build_snapshot(400, 300, 2);
+        snap = tree.build_snapshot(400, 300, 3);
         std::vector<std::string> texts;
         for (auto& dl : snap->draw_lists)
             for (auto& c : dl->commands)
@@ -496,7 +503,7 @@ void bind_app(nb::module_& m) {
         refuse_while_running("_hover_tooltip");
         WidgetTree tree{model};
         tree.draw_out_of_sight(true);
-        auto snap = tree.build_snapshot(400, 300, 1);
+        auto snap = first_frames(tree, 400, 300);
         Point at{};
         bool found = false;
         for (std::size_t i = 0; i < snap->draw_lists.size() && !found; ++i)
@@ -510,7 +517,7 @@ void bind_app(nb::module_& m) {
         using prism::app::widget_detail::route_event;
         route_event(tree, snap.get(), MouseMove{at});
         if (auto due = tree.tooltip_wake()) tree.tick_tooltip(*due);
-        snap = tree.build_snapshot(400, 300, 2);
+        snap = tree.build_snapshot(400, 300, 3);
         for (auto& c : snap->overlay.commands)
             if (auto* t = std::get_if<prism::render::TextCmd>(&c); t && t->text == tip) return true;
         return false;
