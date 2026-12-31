@@ -227,3 +227,15 @@ TEST_CASE("a pulsing dot draws a halo that grows and fades with the clock, and t
     snap = still_tree.build_snapshot(400, 300, 1);
     CHECK(!still_tree.next_wake().has_value());
 }
+
+TEST_CASE("shown flat, the first column has no room for the arrows it does not show") {
+    Fixture f;
+    const auto* folded = f.text("edit");
+    REQUIRE(folded);
+    const float before = folded->origin.x.raw();
+    f.ts().sort.set(SortSpec{0, false});
+    f.frame();
+    const auto* flat = f.text("edit");
+    REQUIRE(flat);
+    CHECK(flat->origin.x.raw() == before - fold_arrow_w);
+}

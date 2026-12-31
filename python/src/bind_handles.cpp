@@ -86,7 +86,7 @@ void bind_text_field_hooks(nb::class_<H>& cls) {
         auto& h = nb::cast<H&>(self);
         if (!h.field) throw nb::value_error("simulate_drop(): handle is not bound to a Model");
         wait_for_context("simulate_drop");
-        post_to_app([field = static_cast<const void*>(h.field), paths = std::move(paths)](AppContext&) {
+        post_to_app([field = static_cast<const void*>(h.field), owner = h.owner, paths = std::move(paths)](AppContext&) {
             prism::ui::drop_files_on(field, paths);
         });
     }, nb::arg("paths"),

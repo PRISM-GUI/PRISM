@@ -336,7 +336,7 @@ void Page::end_details() {
     if (details_.empty()) return;
     if (!details_.back().head) {
         const std::size_t first = details_.back().first;
-        insert(first, Block{.text = "Details", .spans = {{0, 7, Style::strong}}});
+        insert(first, Block{.text = "Details", .spans = {{0, 7, Style::strong}}, .tone = tone_here(), .bubble = bubble_here()});
         details_.back().first = first;
         details_.back().head = first;
     }
@@ -353,6 +353,8 @@ void Page::insert(std::size_t at, Block b) {
         d.first = moved(d.first);
         if (d.head) d.head = moved(*d.head);
     }
+    for (Aligned& e : aligned_)
+        if (e.first > at) ++e.first;   // one that begins at `at` begins with the new block
 }
 
 // Each open element that may say where its text goes; one that does not is as the one around it.

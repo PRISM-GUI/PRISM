@@ -1965,3 +1965,39 @@ TEST_CASE("a bubble ending in a fence has its time on a line of its own under th
     CHECK(time->origin.y.raw() + time->size <= box.origin.y.raw() + box.extent.h.raw() + 0.5f);
     CHECK(within(d.grounds[0], box));
 }
+
+TEST_CASE("a document's selection is that of the view last used: a click in another view leaves none") {
+    Document doc{numbered_lines(5)};
+    Editor one{doc, {}}, other{doc, {}};
+    std::vector<std::optional<Range>> told;
+    const auto selected = doc.on_selection().connect([&](const std::optional<Range>& r) { told.push_back(r); });
+    one.set_caret({1, 0});
+    one.set_caret({1, 4}, true);
+    REQUIRE(doc.selected() == Range{{1, 0}, {1, 4}});
+    other.set_caret({3, 0});
+    CHECK(doc.selected() == std::nullopt);
+    REQUIRE(told.size() == 2);
+    CHECK(told.back() == std::nullopt);
+    doc.insert({0, 0}, "x\n");   // the first view's selection moves; it is still not the one in use
+    CHECK(doc.selected() == std::nullopt);
+}
+
+TEST_CASE("a bubble of very many blocks is cut into boxes, each as wide as all its blocks") {
+    constexpr int blocks_in_all = 192, wide = 100;
+    std::vector<Block> blocks;
+    for (int i = 0; i < blocks_in_all; ++i)
+        blocks.push_back({.text = i == wide ? "a line much wider than the others" : "short",
+                          .bubble = {.side = BubbleSide::right, .starts = i == 0, .ends = i + 1 == blocks_in_all}});
+    Document doc{std::move(blocks)};
+    View view{doc, {}};
+    render::DrawList draws;
+    view.draw(draws, core::Size{window.w, core::Height{20000}}, theme);
+    std::vector<float> widths;   // of the part of each block
+    for (const auto& cmd : draws.commands)
+        if (const auto* box = std::get_if<render::RoundedRect>(&cmd)) widths.push_back(box->rect.extent.w.raw());
+    REQUIRE(widths.size() == blocks_in_all);
+    for (int i = 0; i < blocks_in_all; ++i) {
+        CAPTURE(i);
+        CHECK((widths[i] > widths[0]) == (i >= 64 && i < 128));
+    }
+}

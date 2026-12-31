@@ -34,9 +34,10 @@ CellGraph cell_graph(const TableState& ts, size_t row, size_t c) {
 }
 
 // An outline's first column: the arrow that folds a row, before the rest; its text further in for a deeper row.
+// None while a sort or a filter shows the rows flat.
 float fold_room(const TableState& ts, size_t c) {
     const auto shown = shown_columns(ts);
-    return folds(ts) && !shown.empty() && c == shown.front() ? fold_arrow_w : 0.f;
+    return ts.folded && !shown.empty() && c == shown.front() ? fold_arrow_w : 0.f;
 }
 float depth_indent(const TableState& ts, size_t row, size_t c) {
     constexpr float per_level = 12.f;

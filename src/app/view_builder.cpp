@@ -323,6 +323,18 @@ void ViewBuilder::tree(TreeController& ctrl, bool detail, bool filter) {
 
 namespace view_builder_detail {
 
+void show_tab(Field<TabBar<>>& bar, std::size_t tab) {
+    auto now = bar.get();
+    now.selected = tab;
+    bar.set(std::move(now));
+}
+
+void drop_gone_pages(WidgetTree& tree, std::vector<std::string>& known, std::vector<std::string> now) {
+    for (const auto& key : known)
+        if (!std::ranges::contains(now, key)) tree.drop_kept(key);
+    known = std::move(now);
+}
+
 std::function<std::string()> nothing_matches(const std::shared_ptr<TableState>& table) {
     return [table = std::weak_ptr{table}] {
         const auto ts = table.lock();

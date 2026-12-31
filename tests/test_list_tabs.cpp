@@ -332,3 +332,54 @@ TEST_CASE("a list kept while another tab is shown knows the rows that came and w
         CHECK(rows_shown(tree, 3) == 6);
     }
 }
+
+namespace {
+struct Shells {
+    List<std::string> open;
+    Field<TabBar<>> current;
+    Field<Label<>> first{Label<>{"FIRST"}}, second{Label<>{"SECOND"}};
+    bool again = false;   // the shell of that name now is another
+    Shells() { for (auto name : {"sh", "other"}) open.push_back(name); }
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.tabs(current, open, [](const std::string& f) { return f; },
+                [this](WidgetTree::ViewBuilder& p, const std::string&) { p.widget(again ? second : first); });
+    }
+};
+} // namespace
+
+TEST_CASE("an item closed and opened again under the same name gets a page of its own, not the closed one's") {
+    Shells model;
+    WidgetTree tree{model};
+    auto snap = tree.build_snapshot(600, 400, 1);
+    REQUIRE(text_at(*snap, "FIRST"));
+    SUBCASE("closed while shown") { model.open.erase(0); }
+    SUBCASE("closed while another tab is shown") {
+        model.current.set({.selected = 1});
+        (void)tree.build_snapshot(600, 400, 2);
+        model.open.erase(0);
+    }
+    (void)tree.build_snapshot(600, 400, 3);
+    model.again = true;
+    model.open.push_back("sh");
+    model.current.set({.selected = 1});
+    snap = tree.build_snapshot(600, 400, 4);
+    CHECK(text_at(*snap, "SECOND"));
+    CHECK_FALSE(text_at(*snap, "FIRST"));
+}
+
+TEST_CASE("the dots of the tabs stay as tabs come, go and move") {
+    Files model;
+    WidgetTree tree{model};
+    (void)tree.build_snapshot(600, 400, 1);
+    const std::vector<std::pair<std::string, Tone>> marks{{"c.cpp", Tone::info}};
+    model.current.set({.selected = 2, .marks = marks});
+    model.open.insert(0, "new.cpp");
+    CHECK(model.current.get().selected == 3);
+    CHECK(model.current.get().marks == marks);
+    model.open.erase(0);
+    CHECK(model.current.get().selected == 2);
+    CHECK(model.current.get().marks == marks);
+    model.open.move(2, 0);
+    CHECK(model.current.get().selected == 0);
+    CHECK(model.current.get().marks == marks);
+}

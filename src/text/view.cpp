@@ -472,8 +472,9 @@ constexpr std::size_t longest_bubble = 64;
 std::pair<std::size_t, std::size_t> View::bubble_of(std::size_t i) const {
     const BubbleSide side = doc_[i].bubble.side;
     std::size_t first = i, last = i;
-    while (first > 0 && i - first < longest_bubble && doc_[first - 1].bubble.side == side && !doc_[first - 1].bubble.ends) --first;
-    while (last + 1 < doc_.size() && last - i < longest_bubble && !doc_[last].bubble.ends && doc_[last + 1].bubble.side == side) ++last;
+    while (first > 0 && doc_[first - 1].bubble.side == side && !doc_[first - 1].bubble.ends) --first;
+    first += (i - first) / longest_bubble * longest_bubble;
+    while (last + 1 < doc_.size() && last + 1 - first < longest_bubble && !doc_[last].bubble.ends && doc_[last + 1].bubble.side == side) ++last;
     return {first, last};
 }
 

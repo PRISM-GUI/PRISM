@@ -500,3 +500,13 @@ TEST_CASE("a bubble of a fence alone is one block, the whole bubble, with its ti
     CHECK(doc[0].bubble.time == "14:06");
     CHECK(doc[1].bubble.side == BubbleSide::none);
 }
+
+TEST_CASE("a fold with no summary in a bubble has its line in the bubble too") {
+    const auto doc = markdown("<div data-bubble=\"left\" data-tone=\"info\">\n\n<details>\n\nhidden\n\n</details>\n\n</div>");
+    REQUIRE(doc.size() == 2);
+    CHECK(doc[0].text == "Details");
+    CHECK(doc[0].bubble.side == prism::text::BubbleSide::left);
+    CHECK(doc[0].bubble.starts);
+    CHECK(doc[0].tone == prism::ui::Tone::info);
+    CHECK(doc[1].bubble.ends);
+}

@@ -242,6 +242,13 @@ struct ListTabDrag {
     std::size_t index;
 };
 
+// Another tab, the bar's dots and titles as they are.
+void show_tab(Field<TabBar<>>& bar, std::size_t tab);
+
+// Of the pages kept under `known`, lets go of those no more in `now` (which `known` becomes): an item closed, then
+// another opened by the same name, is shown anew.
+void drop_gone_pages(WidgetTree& tree, std::vector<std::string>& known, std::vector<std::string> now);
+
 // List-backed tabs follow their list: any change rebuilds them (`version` counts changes), and
 // the selected tab stays on its item -- the one after a closed selected tab, the one before when
 // that was the last.
@@ -251,17 +258,17 @@ auto follow_list_tabs(List<T>& items, Field<TabBar<>>& selected, std::shared_ptr
         items.on_insert().connect([version, &items, &selected](std::size_t at, const T&) {
             ++*version;
             const std::size_t s = selected.get().selected;
-            if (items.size() > 1 && at <= s) selected.set({.selected = s + 1});
+            if (items.size() > 1 && at <= s) show_tab(selected, s + 1);
         }),
         items.on_remove().connect([version, &items, &selected](std::size_t gone) {
             ++*version;
             const std::size_t s = selected.get().selected;
-            if (s > 0 && (s > gone || s >= items.size())) selected.set({.selected = s - 1});
+            if (s > 0 && (s > gone || s >= items.size())) show_tab(selected, s - 1);
         }),
         items.on_update().connect([version](std::size_t, const T&) { ++*version; }),
         items.on_move().connect([version, &selected](std::size_t from, std::size_t to) {
             ++*version;
-            selected.set({.selected = index_after_move(selected.get().selected, from, to)});
+            show_tab(selected, index_after_move(selected.get().selected, from, to));
         })});
 }
 
@@ -1522,13 +1529,18 @@ public:
         auto options = std::make_shared<ListTabsOptions>();
         auto version = std::make_shared<std::uint64_t>(0);
         auto built = std::make_shared<std::uint64_t>(0);
+        auto pages = std::make_shared<std::vector<std::string>>();   // the keys their pages are kept by
         auto follow = view_builder_detail::follow_list_tabs(items, selected, version);
         Node& c = add_container(LayoutKind::Column);
         c.dependencies = view_builder_detail::list_changes(items);
         c.content_stale = [version, built] { return *version != *built; };
-        c.build_content = [&tree = tree_, &selected, &items, title, page, options, version, built, follow,
+        c.build_content = [&tree = tree_, &selected, &items, title, page, options, version, built, follow, pages,
                            owner = std::to_string(c.id)](Node& target) {
             *built = *version;
+            if constexpr (std::convertible_to<const T&, std::string_view>)
+                view_builder_detail::drop_gone_pages(tree, *pages, items | std::views::transform([&](const T& item) {
+                    return list_page_key(owner, item);
+                }) | std::ranges::to<std::vector>());
             ViewBuilder vb{tree, target};
             vb.probe_pages_ = false;   // tabs() probed every item when the view was built
             vb.tabs(selected, [&] {
@@ -1537,7 +1549,7 @@ public:
                         // The shown page is kept by its item across a change of the list (a tab opened, closed,
                         // moved or retitled): its widgets keep their state, a transcript its scroll and selection.
                         if constexpr (std::convertible_to<const T&, std::string_view>)
-                            p.keep_as("tabs " + owner + " " + std::string{std::string_view{items[i]}}, [&] { page(p, items[i]); });
+                            p.keep_as(list_page_key(owner, items[i]), [&] { page(p, items[i]); });
                         else
                             page(p, items[i]);   // simplify: an item that is not a string has no key; its page is built again
                     });
@@ -1547,6 +1559,11 @@ public:
     }
 
 private:
+    // Items are told apart by their text: two equal ones have one page between them.
+    static std::string list_page_key(const std::string& owner, std::string_view item) {
+        return "tabs " + owner + " " + std::string{item};
+    }
+
     template <typename T>
     static TabActions list_tab_actions(List<T>& items, Field<TabBar<>>& selected, const ListTabsOptions& options) {
         TabActions a;
@@ -1560,7 +1577,7 @@ private:
                 const std::size_t from = std::any_cast<const view_builder_detail::ListTabDrag&>(v).index;
                 const std::size_t to = std::min(before > from ? before - 1 : before, items.size() - 1);
                 items.move(from, to);
-                selected.set({.selected = to});
+                view_builder_detail::show_tab(selected, to);
             };
         }
         if (options.closable) {

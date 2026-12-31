@@ -94,7 +94,7 @@ inline std::optional<size_t> check_box_at(const TableState& ts, size_t row, Poin
     auto pos = column_at(edges, x);
     if (!pos) return std::nullopt;
     size_t c = shown_columns(ts)[*pos];
-    float in = x - edges[*pos] - (folds(ts) && *pos == 0 ? fold_arrow_w : 0.f);
+    float in = x - edges[*pos] - (ts.folded && *pos == 0 ? fold_arrow_w : 0.f);
     return is_check_cell(ts, row, c) && in >= 4.f && in < 20.f ? std::optional<size_t>{c} : std::nullopt;
 }
 
