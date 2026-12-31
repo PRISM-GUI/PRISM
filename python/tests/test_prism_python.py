@@ -6961,7 +6961,7 @@ def test_document_tabs_build_no_page_when_the_list_changes_around_the_shown_one(
 
     m = Chats()
     with prism.headless(m) as app:
-        app.wait_until(lambda: built)
+        app.wait_until(lambda: built.count("1") == 2)  # probed when the view was built, then shown
         built.clear()
         m.files.set(0, m.files.get(0))
         m.shown.marks = {"T1": "info"}
