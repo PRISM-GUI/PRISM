@@ -68,6 +68,13 @@ struct TableSource {
     // Every row in the order of a column's values, for a source that sorts faster than the table can read its texts,
     // or by something else than them (dates, sizes); nullopt: the table sorts by the texts. A filtered table does too.
     std::function<std::optional<std::vector<size_t>>(size_t col, bool descending)> sorted_rows{};
+    // Rows that fold, an outline: a row's depth (0: the top), the deeper rows right after it are its children,
+    // shown while it is open. An arrow in the first column opens and closes it, Right and Left too, through
+    // set_row_open: the source keeps what is open (unset row_open: everything). Unset row_depth: a flat table.
+    // simplify: a filtered or sorted table shows its rows flat; fold them in a filter's matches if it is asked.
+    std::function<int(size_t row)> row_depth{};
+    std::function<bool(size_t row)> row_open{};
+    std::function<void(size_t row, bool open)> set_row_open{};
 };
 
 template <typename T>
@@ -157,6 +164,35 @@ std::function<CellGraph(size_t, size_t)> column_cell_graph(T& data) {
         return {};
 }
 
+// The source's outline (TableSource::row_depth): row_depth(row), and row_open(row) and set_row_open(row, open) if it
+// has them. A source that says folds() false, though it has the methods (a binding's), is flat.
+template <ColumnStorage T>
+std::function<int(size_t)> column_row_depth(T& data) {
+    if constexpr (requires(size_t r) { { data.row_depth(r) } -> std::convertible_to<int>; }) {
+        if constexpr (requires { { data.folds() } -> std::convertible_to<bool>; })
+            if (!data.folds()) return {};
+        return [d = &data](size_t r) -> int { return d->row_depth(r); };
+    } else {
+        return {};
+    }
+}
+
+template <ColumnStorage T>
+std::function<bool(size_t)> column_row_open(T& data) {
+    if constexpr (requires(size_t r) { { data.row_open(r) } -> std::convertible_to<bool>; })
+        return [d = &data](size_t r) -> bool { return d->row_open(r); };
+    else
+        return {};
+}
+
+template <ColumnStorage T>
+std::function<void(size_t, bool)> column_set_row_open(T& data) {
+    if constexpr (requires(size_t r) { data.set_row_open(r, true); })
+        return [d = &data](size_t r, bool open) { d->set_row_open(r, open); };
+    else
+        return {};
+}
+
 template <ColumnStorage T>
 std::function<std::optional<Color>(size_t, size_t)> column_cell_fill(T& data) {
     if constexpr (requires(size_t r) { { data.cell_fill(r, r) } -> std::convertible_to<std::optional<Color>>; })
@@ -204,6 +240,9 @@ TableSource wrap_column_storage(T& data) {
         .column_width = column_width_of(data),
         .column_texts = column_slice_texts(data),
         .sorted_rows = column_sorted_rows(data),
+        .row_depth = column_row_depth(data),
+        .row_open = column_row_open(data),
+        .set_row_open = column_set_row_open(data),
     };
 }
 
@@ -574,6 +613,12 @@ struct PRISM_SHARED_TYPE TableState {
     std::vector<size_t> rank;
     std::optional<SortSpec> order_spec;  // the spec `order` was built with
     bool order_stale = true;             // set when the data changes in a way rows cannot tell
+    // `order` holds the rows an outline shows (TableSource::row_depth), those under a closed row out; `fold_stale`:
+    // a row opened or closed since.
+    bool folded = false, fold_stale = true;
+    // A clock's seconds when the rows are painted, which a pulsing graph dot follows; `pulsing`: one was painted.
+    double painted_at = 0.0;
+    bool pulsing = false;
     // Re-sorting only what changed (ui::refresh_order): every row's sort key, kept, and the rows
     // updated or appended since. A table over a List<T> reports them (rows_tracked).
     std::vector<SortKey> keys;
@@ -665,7 +710,7 @@ inline Height filter_band_height(const TableState& ts) { return ts.filter_shown 
 inline Height header_height(const TableState& ts) { return filter_band_height(ts) + ts.row_height; }
 
 // The rows on screen: the matching rows when filtered (ui::refresh_order), else every row.
-inline size_t view_count(const TableState& ts) { return ts.filtered ? ts.order.size() : ts.row_count(); }
+inline size_t view_count(const TableState& ts) { return ts.filtered || ts.folded ? ts.order.size() : ts.row_count(); }
 
 inline Height content_height(const TableState& ts) {
     return Height{static_cast<float>(view_count(ts)) * ts.row_height.raw()};

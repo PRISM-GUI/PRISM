@@ -8734,6 +8734,85 @@ def test_a_table_cell_draws_a_history_before_its_text():
     assert errors and "sideways" not in texts(None)
 
 
+def test_a_graph_dot_line_or_label_takes_a_tone_and_a_dot_pulses():
+    class Steps(prism.TableSource):
+        def __init__(self, graph):
+            self.graph = graph
+
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return 1
+
+        def cell_text(self, row, col):
+            return "run tests"
+
+        def cell_graph(self, row, col):
+            return self.graph
+
+    def shown(graph):
+        class Page(prism.Model):
+            steps = prism.table_field(Steps(graph))
+
+            def view(self, vb):
+                vb.table(self.steps)
+
+        errors = []
+        prism.on_error(errors.append)
+        try:
+            return prism._texts(Page()), errors
+        finally:
+            prism.on_error(None)
+
+    texts, errors = shown({"dot": 0, "tone": "error", "pulse": True, "lines": [(0, 0, "through", 0, "added")],
+                           "labels": [("failed", 0, "error")]})
+    assert "failed" in texts and "run tests" in texts and not errors
+    texts, errors = shown({"dot": 0, "tone": "scarlet"})
+    assert "run tests" in texts and errors
+
+
+def test_a_table_folds_child_rows_under_their_parent():
+    class Steps(prism.TableSource):
+        names = ["plan", "read a.cpp", "read b.cpp", "edit"]
+
+        def __init__(self, open_rows):
+            self.open_rows = set(open_rows)
+            self.asked = []
+
+        def column_count(self):
+            return 1
+
+        def row_count(self):
+            return len(self.names)
+
+        def cell_text(self, row, col):
+            return self.names[row]
+
+        def row_depth(self, row):
+            return 1 if row in (1, 2) else 0
+
+        def row_open(self, row):
+            return row in self.open_rows
+
+        def set_row_open(self, row, open):
+            self.asked.append((row, open))
+
+    def texts(open_rows):
+        class Page(prism.Model):
+            steps = prism.table_field(Steps(open_rows))
+
+            def view(self, vb):
+                vb.table(self.steps)
+
+        return prism._texts(Page())
+
+    closed = texts([])
+    assert "plan" in closed and "edit" in closed and "read a.cpp" not in closed and "\u25b8" in closed
+    opened = texts([0])
+    assert "read a.cpp" in opened and "read b.cpp" in opened and "\u25be" in opened
+
+
 @pytest.mark.parametrize("fill, refused", [("#ff0000", False), ("#ff000040", False), (None, False), ("red", True), ("#ff00004", True)])
 def test_a_table_cell_has_a_colour_behind_its_text(fill, refused):
     asked = []

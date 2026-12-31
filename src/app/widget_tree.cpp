@@ -1652,6 +1652,8 @@ void WidgetTree::materialize_table(WidgetNode& node) {
     recycle_table_rows(node, *ts);
 
     node.children.reserve(new_end.raw() - new_start.raw());
+    ts->painted_at = std::chrono::duration<double>(now().time_since_epoch()).count();
+    ts->pulsing = false;
     for (size_t i = new_start.raw(); i < new_end.raw(); ++i) {
         // id=0 is shared by every row (hit-test transparent, see paint_table_row);
         // registering it in index_/parent_map_ would alias to whichever
@@ -1662,6 +1664,11 @@ void WidgetTree::materialize_table(WidgetNode& node) {
 
     ts->visible_start = new_start;
     ts->visible_end = new_end;
+    // simplify: PRISM knows no reduced-motion setting yet; a pulsing dot animates whatever the system says.
+    if (ts->pulsing) {   // its halo grows: the next frame in a thirtieth of a second
+        const auto next = now() + std::chrono::milliseconds(33);
+        node.redraw_at = node.redraw_at ? std::min(*node.redraw_at, next) : next;
+    }
 
     ts->fuzzy_button_w = Width{fuzzy_button_width(theme_.measurer)};
     ts->measurer = theme_.measurer;

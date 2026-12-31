@@ -64,6 +64,7 @@ The table asks only for the rows on screen. Add any of these methods for more:
 | `std::optional<bool> cell_check(row, col)` | a checkbox in the cell; a click hands `set_cell` `"true"` or `"false"` |
 | `std::shared_ptr<const render::Image> cell_image(row, col)` | an icon before the cell's text |
 | `ui::CellGraph cell_graph(row, col)` | a history before the cell's text: lanes, a dot and labels, see [below](#a-history-in-a-column) |
+| `int row_depth(row)`, `bool row_open(row)`, `void set_row_open(row, bool)` | an outline: child rows fold under their parent, see [below](#rows-that-fold) |
 | `std::optional<Color> cell_fill(row, col)` | a colour behind the cell's text; with a low alpha it reads on a light and on a dark look |
 | `std::string cell_tooltip(row, col)` | what the pointer resting on the cell says; empty: its text when it is cut |
 | `std::vector<std::string> cell_choices(row, col)` | the values an editable cell takes; empty: free text |
@@ -92,6 +93,37 @@ ui::CellGraph cell_graph(std::size_t row, std::size_t col) const {
 
 `above` ends at the dot, `below` starts there, `through` crosses the row. A colour is any number: the theme's wire
 colours in turn.
+
+A `tone` (`ui::Tone::error`, `warning`, `added`...) gives the dot, a line or a label the theme's colour of a state
+instead of a wire colour: a failed step stands out. `.pulse = true` makes a halo grow from the dot and fade, again and
+again, for the step going on now; the table draws itself again about thirty times a second while one is on screen.
+
+```cpp
+return {.dot = 0, .tone = failed ? std::optional{ui::Tone::error} : std::nullopt, .pulse = row == running,
+        .lines = {{0, 0, through, 0}}};
+```
+
+PRISM knows no reduced-motion setting yet: a pulsing dot moves whatever the system says.
+
+### Rows that fold
+
+With `row_depth`, the rows are an outline: a row deeper than the one above it is its child. The first column shows
+an arrow on a row with children; a click on it, or Right and Left on the current row, call `set_row_open`, and the
+rows under a closed one are left out in place. The source keeps what is open (`row_open`; without it, everything
+is), and the rows are always all of them, in order: an agent's steps with their tool calls under each.
+
+```cpp
+struct Steps {
+    std::vector<Step> steps;   // a step, then its tool calls at depth 1
+    int row_depth(std::size_t r) const { return steps[r].depth; }
+    bool row_open(std::size_t r) const { return steps[r].open; }
+    void set_row_open(std::size_t r, bool open) { steps[r].open = open; }
+    // column_count, row_count, cell_text, cell_graph...
+};
+```
+
+A child's text is indented, its graph is not: the lanes run on through the child rows at the same place, so a source
+draws them as for any other row. Filtered or sorted, the rows show flat, every one of them.
 
 A cell with choices shows a small arrow. Editing it (double-click or F2, as for text) opens a list of its
 values under the cell, the current one highlighted, instead of the text editor. The arrows move,

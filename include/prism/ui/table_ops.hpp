@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -355,6 +356,42 @@ inline void sort_all(TableState& ts, SortSpec spec, size_t count) {
 }
 } // namespace table_detail
 
+// An outline's rows (TableSource::row_depth): whether a row has children, and whether they show.
+inline bool folds(const TableState& ts) { return static_cast<bool>(ts.source.row_depth); }
+inline constexpr float fold_arrow_w = 16.f;   // the arrow's room at the left of an outline's first column
+inline bool has_child_rows(const TableState& ts, size_t row) {
+    return folds(ts) && row + 1 < ts.row_count() && ts.source.row_depth(row + 1) > ts.source.row_depth(row);
+}
+inline bool row_is_open(const TableState& ts, size_t row) { return !ts.source.row_open || ts.source.row_open(row); }
+
+// Opens or closes a row with children, through the source; false when there is nothing to do.
+inline bool set_row_open(TableState& ts, size_t row, bool open) {
+    if (!ts.source.set_row_open || !has_child_rows(ts, row) || row_is_open(ts, row) == open) return false;
+    ts.source.set_row_open(row, open);
+    ts.fold_stale = true;
+    return true;
+}
+
+namespace table_detail {
+// The rows an outline shows: every row but those under a closed one.
+inline void fold_order(TableState& ts, size_t count) {
+    ts.order.clear();
+    int closed_at = std::numeric_limits<int>::max();   // the depth of the closed row whose children are skipped
+    for (size_t r = 0; r < count; ++r) {
+        const int depth = ts.source.row_depth(r);
+        if (depth > closed_at) continue;
+        closed_at = std::numeric_limits<int>::max();
+        ts.order.push_back(r);
+        if (!row_is_open(ts, r) && has_child_rows(ts, r)) closed_at = depth;
+    }
+    rank_order(ts, hidden_row, count);
+    ts.folded = true;
+    ts.fold_stale = ts.order_stale = false;
+    ts.changed_rows.clear();
+    keep_current_shown(ts);
+}
+} // namespace table_detail
+
 // Of a slow source being filtered, some rows are read (ts.reading: the next call goes on); `whole` reads them all.
 inline void refresh_order(TableState& ts, bool whole = false) {
     prune_selection(ts);
@@ -363,6 +400,7 @@ inline void refresh_order(TableState& ts, bool whole = false) {
     auto spec = ts.sort.get();
     if (spec && spec->column >= ts.columns()) spec.reset();
     if (!table_detail::filter_words(filter_text(ts)).empty()) {
+        if (std::exchange(ts.folded, false)) ts.order_stale = true;
         if (table_detail::same_question(ts, spec) && !ts.order_stale && !ts.reading && ts.changed_rows.empty()
             && ts.rank.size() == count)
             return;
@@ -382,6 +420,18 @@ inline void refresh_order(TableState& ts, bool whole = false) {
         ts.order.clear();
         table_detail::search_again(ts);
         ts.kept_texts.clear();
+        ts.order_stale = true;
+    }
+    if (!spec && folds(ts)) {
+        const bool kept = ts.folded && !ts.fold_stale && !ts.order_stale && ts.changed_rows.empty() && ts.rank.size() == count;
+        if (!kept) table_detail::fold_order(ts, count);
+        ts.order_spec.reset();
+        ts.keys.clear();
+        return;
+    }
+    if (std::exchange(ts.folded, false)) {   // sorted now: every row
+        ts.order.clear();
+        ts.rank.clear();
         ts.order_stale = true;
     }
     if (!spec) {

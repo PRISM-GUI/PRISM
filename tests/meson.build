@@ -188,6 +188,7 @@ headless_tests = {
   'tree_selection' : files('test_tree_selection.cpp'),
   'tree_edit' : files('test_tree_edit.cpp'),
   'table_cells' : files('test_table_cells.cpp'),
+  'table_fold' : files('test_table_fold.cpp'),
   'table_choices' : files('test_table_choices.cpp'),
   'table_columns' : files('test_table_columns.cpp'),
   'submenus' : files('test_submenus.cpp'),

@@ -33,10 +33,20 @@ CellGraph cell_graph(const TableState& ts, size_t row, size_t c) {
     return ts.source.cell_graph ? ts.source.cell_graph(row, c) : CellGraph{};
 }
 
-// After a 16 px icon and its gap, then the graph.
+// An outline's first column: the arrow that folds a row, before the rest; its text further in for a deeper row.
+float fold_room(const TableState& ts, size_t c) {
+    const auto shown = shown_columns(ts);
+    return folds(ts) && !shown.empty() && c == shown.front() ? fold_arrow_w : 0.f;
+}
+float depth_indent(const TableState& ts, size_t row, size_t c) {
+    constexpr float per_level = 12.f;
+    return ts.folded && fold_room(ts, c) > 0.f ? per_level * static_cast<float>(std::max(0, ts.source.row_depth(row))) : 0.f;
+}
+
+// After the fold arrow, a 16 px icon and its gap, then the graph; an outline's deeper rows further in.
 X cell_text_left(const TableState& ts, size_t row, size_t c, const CellGraph& graph, const Theme& theme) {
     const bool image = ts.source.cell_image && ts.source.cell_image(row, c);
-    return X{(image ? 24.f : 4.f) + cell_graph_width(graph, theme)};
+    return X{fold_room(ts, c) + (image ? 24.f : 4.f) + cell_graph_width(graph, theme) + depth_indent(ts, row, c)};
 }
 
 // What the pointer says at `local` (the table's coordinates): what the source has to say of the cell, else its
@@ -58,16 +68,21 @@ std::string cell_tip(const TableState& ts, Point local, const Theme& theme) {
 
 // A cell's content (clip-relative, `cw` wide): its box, or its icon and text, and the arrow of a
 // choice cell at its right end.
-void paint_cell(DrawList& dl, const TableState& ts, size_t row, size_t c, Width cw, const Theme& theme) {
+void paint_cell(DrawList& dl, TableState& ts, size_t row, size_t c, Width cw, const Theme& theme) {
     constexpr float box = 16.f;
     Y mid{(ts.row_height.raw() - box) / 2};
+    const float fold = fold_room(ts, c);
+    if (fold > 0.f && ts.folded && has_child_rows(ts, row))   // ▾ open, ▸ closed; none while shown flat
+        dl.text(row_is_open(ts, row) ? "\xe2\x96\xbe" : "\xe2\x96\xb8", Point{X{4.f}, Y{4.f}}, table_font, theme.text_muted);
     if (auto on = ts.source.cell_check ? ts.source.cell_check(row, c) : std::nullopt)
-        return draw_check_box(dl, X{4.f}, mid, *on, WidgetVisualState{}, theme);
+        return draw_check_box(dl, X{fold + 4.f}, mid, *on, WidgetVisualState{}, theme);
     const auto graph = cell_graph(ts, row, c);
     const X x = cell_text_left(ts, row, c, graph, theme);
-    draw_cell_graph(dl, graph, X{x.raw() - cell_graph_width(graph, theme)}, ts.row_height, theme);
+    draw_cell_graph(dl, graph, X{x.raw() - depth_indent(ts, row, c) - cell_graph_width(graph, theme)}, ts.row_height, theme,
+                    ts.painted_at);
+    ts.pulsing = ts.pulsing || (graph.pulse && graph.dot >= 0);
     if (auto img = ts.source.cell_image ? ts.source.cell_image(row, c) : nullptr) {
-        dl.image(img, Rect{Point{X{4.f}, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
+        dl.image(img, Rect{Point{X{fold + 4.f}, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));
     }
     const float room = cell_text_room(ts, row, c, cw, x);
     auto text = fit_text(theme.measurer, ts.source.cell_text(row, c), room, table_font);

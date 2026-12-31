@@ -4,6 +4,7 @@
 #include <prism/ui/context.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -22,24 +23,32 @@ struct LaneLine {
     int from = 0, to = 0;   // lanes, counted from the left: where it is at its upper end, and at its lower one
     LaneSpan span = LaneSpan::through;
     int color = 0;          // any number: the theme's wire colours in turn
+    std::optional<Tone> tone{};   // instead of `color`: the theme's colour of a state (a failed step, error)
 };
 
 struct CellLabel {
     std::string text;
     int color = 0;
+    std::optional<Tone> tone{};
 };
 
 struct CellGraph {
     int dot = -1;           // the lane it stands on; -1: none
     int color = 0;          // the dot's
+    std::optional<Tone> tone{};   // the dot's, instead of `color`
     bool hollow = false;
+    bool pulse = false;     // a halo grows from the dot and fades, again and again: the step going on now
     std::vector<LaneLine> lines{};
     std::vector<CellLabel> labels{};
 };
 
+// The halo's round, in seconds.
+inline constexpr double pulse_period = 1.6;
+
 // The room the graph takes from the cell's left, nothing for an empty one.
 float cell_graph_width(const CellGraph& graph, const Theme& theme);
-// Drawn from `left` in a cell of `row_height`.
-void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, core::X left, core::Height row_height, const Theme& theme);
+// Drawn from `left` in a cell of `row_height`. `seconds`: a clock's, which a pulsing dot's halo follows.
+void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, core::X left, core::Height row_height, const Theme& theme,
+                     double seconds = 0.0);
 
 } // namespace prism::ui

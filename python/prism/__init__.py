@@ -220,6 +220,10 @@ class TableSource(Protocol):
             def cell_choices(self, row: int, col: int) -> list[str] | None: ...  # a drop-down cell
             def cell_image(self, row: int, col: int) -> str | None: ...   # an icon's file path
             def cell_graph(self, row: int, col: int) -> dict | None: ...  # a history's lanes, before the text
+            # optional, an outline: a row deeper than the one above is its child; closed rows hide theirs
+            def row_depth(self, row: int) -> int: ...
+            def row_open(self, row: int) -> bool: ...
+            def set_row_open(self, row: int, open: bool) -> None: ...  # a click on the arrow, Right, Left
             def cell_fill(self, row: int, col: int) -> str | None: ...  # behind the text: "#RRGGBB" or "#RRGGBBAA"
             def cell_tooltip(self, row: int, col: int) -> str | None: ...
             # optional: every row number in the order of a column, instead of the table reading and sorting its texts

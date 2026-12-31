@@ -314,7 +314,9 @@ class App(prism.Model):
 | `editable(col)` | Limits editing to some columns. |
 | `cell_check(row, col)` | A checkbox in that cell: `True`, `False`, or `None` for none. |
 | `cell_image(row, col)` | An icon's file path, or `None`. |
-| `cell_graph(row, col)` | A history before the text, or `None`: `{"dot": 0, "color": 0, "hollow": False, "lines": [(0, 1, "below", 1)], "labels": [("main", 0)]}`. A line goes from a lane to a lane; its span is `"through"`, `"above"` (to the dot) or `"below"` (from it). |
+| `cell_graph(row, col)` | A history before the text, or `None`: `{"dot": 0, "color": 0, "hollow": False, "lines": [(0, 1, "below", 1)], "labels": [("main", 0)]}`. A line goes from a lane to a lane; its span is `"through"`, `"above"` (to the dot) or `"below"` (from it). A `"tone"` (`"error"`, `"warning"`, `"info"`, `"added"`, `"modified"`, `"deleted"`, `"muted"`) colours the dot instead of `"color"`, and a line `(from, to, span, color, tone)` or a label `(text, color, tone)`; `"pulse": True` makes a halo grow from the dot and fade, again and again (the step going on now). |
+| `row_depth(row)` | The rows are an outline: a row deeper than the one above it is its child. The first column shows an arrow on a row with children, and closed rows leave theirs out, in place; a graph's lanes stay where they are, only the text is indented. |
+| `row_open(row)`, `set_row_open(row, open)` | Whether a row's children show (without `row_open`: all are), and what a click on its arrow, Right or Left calls; the source keeps it. Filtered or sorted, the rows show flat. |
 | `cell_fill(row, col)` | A colour behind the text, `"#RRGGBB"` or `"#RRGGBBAA"`, or `None`. |
 | `cell_tooltip(row, col)` | What the pointer resting on the cell says; `None` or `""`: its text when it is cut. |
 | `sorted_rows(col, descending)` | Every row number, in the order of the column, when the source sorts faster than the table can read its texts, or by something else (a date); `None`: the table sorts by the texts, as it always does while filtered. |

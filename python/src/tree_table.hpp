@@ -347,8 +347,45 @@ struct PyTableData {
             return {};
         }
     }
-    // cell_graph(row, col): None, or a dict of dot, color, hollow, lines [(from, to, span, color)] and
-    // labels [(text, color)]. An exception is reported and the cell has only its text.
+    // An outline: row_depth(row) -> int (0: the top; the deeper rows after a row are its children), row_open(row) ->
+    // bool (none: all open) and set_row_open(row, open), which the arrow and Left/Right call. Without row_depth: flat.
+    bool folds() const {
+        nb::gil_scoped_acquire g;
+        return nb::hasattr(*held, "row_depth") && !held->attr("row_depth").is_none();
+    }
+    int row_depth(size_t r) const {
+        nb::gil_scoped_acquire g;
+        try {
+            return nb::cast<int>(held->attr("row_depth")(r));
+        } catch (...) {
+            report_python_callback_error();
+            return 0;
+        }
+    }
+    bool row_open(size_t r) const {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "row_open")) return true;
+        try {
+            return nb::cast<bool>(o.attr("row_open")(r));
+        } catch (...) {
+            report_python_callback_error();
+            return true;
+        }
+    }
+    void set_row_open(size_t r, bool open) {
+        nb::gil_scoped_acquire g;
+        auto o = *held;
+        if (!nb::hasattr(o, "set_row_open")) return;
+        try {
+            o.attr("set_row_open")(r, open);
+        } catch (...) {
+            report_python_callback_error();
+        }
+    }
+    // cell_graph(row, col): None, or a dict of dot, color, tone, hollow, pulse, lines [(from, to, span, color[, tone])]
+    // and labels [(text, color[, tone])]: a tone's name ("error", "info"...) instead of the colour number. An exception
+    // is reported and the cell has only its text.
     prism::ui::CellGraph cell_graph(size_t r, size_t c) const {
         nb::gil_scoped_acquire g;
         auto o = *held;
@@ -361,23 +398,34 @@ struct PyTableData {
             return {};
         }
     }
+    static std::optional<prism::ui::Tone> tone_in(nb::object name) {
+        if (name.is_none()) return std::nullopt;
+        return prism_py::tone_from_name(nb::cast<std::string>(name));
+    }
     static prism::ui::CellGraph graph_from(const nb::dict& d) {
         using prism::ui::LaneSpan;
         prism::ui::CellGraph out;
         if (d.contains("dot")) out.dot = nb::cast<int>(d["dot"]);
         if (d.contains("color")) out.color = nb::cast<int>(d["color"]);
         if (d.contains("hollow")) out.hollow = nb::cast<bool>(d["hollow"]);
+        if (d.contains("pulse")) out.pulse = nb::cast<bool>(d["pulse"]);
+        out.tone = tone_in(d.contains("tone") ? nb::object(d["tone"]) : nb::none());
         if (d.contains("lines"))
             for (auto item : nb::iter(d["lines"])) {
-                const auto [from, to, span, color] = nb::cast<std::tuple<int, int, std::string, int>>(item);
+                const auto t = nb::cast<nb::tuple>(item);
+                if (t.size() != 4 && t.size() != 5) throw nb::value_error("cell_graph: a line is (from, to, span, color[, tone])");
+                const auto span = nb::cast<std::string>(t[2]);
                 if (span != "through" && span != "above" && span != "below")
                     throw nb::value_error("cell_graph: a line's span is \"through\", \"above\" or \"below\"");
-                out.lines.push_back({from, to, span == "above" ? LaneSpan::above : span == "below" ? LaneSpan::below : LaneSpan::through, color});
+                out.lines.push_back({nb::cast<int>(t[0]), nb::cast<int>(t[1]),
+                                     span == "above" ? LaneSpan::above : span == "below" ? LaneSpan::below : LaneSpan::through,
+                                     nb::cast<int>(t[3]), tone_in(t.size() == 5 ? nb::object(t[4]) : nb::none())});
             }
         if (d.contains("labels"))
             for (auto item : nb::iter(d["labels"])) {
-                auto [text, color] = nb::cast<std::pair<std::string, int>>(item);
-                out.labels.push_back({std::move(text), color});
+                const auto t = nb::cast<nb::tuple>(item);
+                if (t.size() != 2 && t.size() != 3) throw nb::value_error("cell_graph: a label is (text, color[, tone])");
+                out.labels.push_back({nb::cast<std::string>(t[0]), nb::cast<int>(t[1]), tone_in(t.size() == 3 ? nb::object(t[2]) : nb::none())});
             }
         return out;
     }

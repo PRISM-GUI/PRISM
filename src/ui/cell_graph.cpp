@@ -3,6 +3,7 @@
 #include <prism/ui/text_metrics.hpp>
 
 #include <algorithm>
+#include <cmath>
 
 namespace prism::ui {
 namespace {
@@ -24,9 +25,17 @@ int lanes_of(const CellGraph& g) {
     return std::min(last + 1, lanes_shown);
 }
 
-Color lane_color(const Theme& t, int color) {
+Color lane_color(const Theme& t, int color, std::optional<Tone> tone = std::nullopt) {
+    if (tone) return tone_color(*tone, t);
     const auto slots = static_cast<int>(t.node_wires.size());
     return t.node_wires[static_cast<std::size_t>(((color % slots) + slots) % slots)];
+}
+
+// The halo of a pulsing dot: from the dot's edge outwards, fading as it grows.
+void draw_pulse(render::DrawList& dl, Point at, Color c, double seconds) {
+    constexpr float reach = 6.f, strongest = 120.f;   // px past the dot; of 255
+    const float f = static_cast<float>(std::fmod(seconds, pulse_period) / pulse_period);
+    dl.circle(at, dot_radius + reach * f, Color::rgba(c.r, c.g, c.b, static_cast<std::uint8_t>(strongest * (1.f - f))));
 }
 
 float lane_x(X left, int lane) { return left.raw() + (static_cast<float>(lane) + 0.5f) * lane_width; }
@@ -46,8 +55,9 @@ void draw_line(render::DrawList& dl, const LaneLine& line, X left, float height,
     const float middle = height / 2.f;
     const Point a{X{lane_x(left, line.from)}, Y{line.span == LaneSpan::below ? middle : 0.f}};
     const Point b{X{lane_x(left, line.to)}, Y{line.span == LaneSpan::above ? middle : height}};
-    if (line.from == line.to) return dl.line(a, b, lane_color(t, line.color), line_width);
-    dl.polyline(bend(a, b), lane_color(t, line.color), line_width);
+    const Color c = lane_color(t, line.color, line.tone);
+    if (line.from == line.to) return dl.line(a, b, c, line_width);
+    dl.polyline(bend(a, b), c, line_width);
 }
 
 std::string label_text(const CellLabel& label, const Theme& t) {
@@ -60,7 +70,7 @@ float label_width(const CellLabel& label, const Theme& t) {
 
 void draw_label(render::DrawList& dl, const CellLabel& label, float x, float width, float height, const Theme& t) {
     const float tall = std::min(line_height(t.measurer, label_size) + 2.f, height - 4.f), y = (height - tall) / 2.f;
-    const Color c = lane_color(t, label.color);
+    const Color c = lane_color(t, label.color, label.tone);
     const Rect pill{Point{X{x}, Y{y}}, Size{core::Width{width}, core::Height{tall}}};
     dl.rounded_rect(pill, Color::rgba(c.r, c.g, c.b, 56), tall / 2.f);
     dl.rounded_rect(pill, Color::rgba(c.r, c.g, c.b, 160), tall / 2.f, 1.f);
@@ -75,14 +85,17 @@ float cell_graph_width(const CellGraph& graph, const Theme& theme) {
     return width > 0.f ? width + label_gap : 0.f;
 }
 
-void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, X left, core::Height row_height, const Theme& theme) {
+void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, X left, core::Height row_height, const Theme& theme,
+                     double seconds) {
     const float height = row_height.raw(), lanes = static_cast<float>(lanes_of(graph)) * lane_width;
     if (lanes > 0.f) {
         dl.clip_push(Point{X{0.f}, Y{0.f}}, Size{core::Width{left.raw() + lanes}, row_height});
         for (const auto& line : graph.lines) draw_line(dl, line, left, height, theme);
         if (graph.dot >= 0) {
             const Point at{X{lane_x(left, graph.dot)}, Y{height / 2.f}};
-            dl.circle(at, dot_radius, lane_color(theme, graph.color));
+            const Color c = lane_color(theme, graph.color, graph.tone);
+            if (graph.pulse) draw_pulse(dl, at, c, seconds);
+            dl.circle(at, dot_radius, c);
             if (graph.hollow) dl.circle(at, dot_radius - line_width, theme.table_row_even);
         }
         dl.clip_pop();

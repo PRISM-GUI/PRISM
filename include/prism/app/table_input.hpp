@@ -94,8 +94,31 @@ inline std::optional<size_t> check_box_at(const TableState& ts, size_t row, Poin
     auto pos = column_at(edges, x);
     if (!pos) return std::nullopt;
     size_t c = shown_columns(ts)[*pos];
-    float in = x - edges[*pos];
+    float in = x - edges[*pos] - (folds(ts) && *pos == 0 ? fold_arrow_w : 0.f);
     return is_check_cell(ts, row, c) && in >= 4.f && in < 20.f ? std::optional<size_t>{c} : std::nullopt;
+}
+
+// Whether `local` is on the arrow of source row `row` that opens and closes it (an outline's first column).
+inline bool on_fold_arrow(const TableState& ts, size_t row, Point local) {
+    const auto edges = column_edges(ts);
+    const float in = content_x(ts, local) - edges.front();
+    return ts.folded && has_child_rows(ts, row) && in >= 0.f && in < fold_arrow_w + 4.f;
+}
+
+// Right opens the current row, or goes to its first child; Left closes it, or goes to its parent.
+inline bool fold_key(TableState& ts, const KeyPress& kp, size_t row) {
+    if (!ts.folded || (kp.key != keys::right && kp.key != keys::left) || kp.mods) return false;
+    const bool right = kp.key == keys::right;
+    if (has_child_rows(ts, row) && row_is_open(ts, row) != right) return set_row_open(ts, row, right);
+    const int depth = ts.source.row_depth(row);
+    std::optional<size_t> to;
+    if (right && has_child_rows(ts, row)) to = row + 1;
+    for (size_t r = row; !right && !to && r-- > 0;)
+        if (ts.source.row_depth(r) < depth) to = r;
+    if (!to) return false;
+    select_single(ts, *to);
+    reveal_current(ts);
+    return true;
 }
 
 // ---- The filter box --------------------------------------------------------
@@ -228,6 +251,10 @@ inline TableInputResult body_press(TableState& ts, Point local, uint16_t m, uint
     auto pos = view_row_at(ts, local);
     if (!pos) return {true, CursorShape::Default};
     size_t row = source_row(ts, *pos);
+    if (on_fold_arrow(ts, row, local)) {
+        set_row_open(ts, row, !row_is_open(ts, row));
+        return {true, CursorShape::Default};
+    }
     if (auto c = check_box_at(ts, row, local)) {   // every click on a box flips it
         toggle_check(ts, row, *c);
         return {true, CursorShape::Default};
@@ -379,6 +406,7 @@ inline TableInputResult on_key(TableState& ts, const KeyPress& kp) {
         return {flipped, std::nullopt};
     }
     if (kp.key == keys::enter && pos && *pos != hidden_row) return {false, std::nullopt, *current};
+    if (current && pos && *pos != hidden_row && fold_key(ts, kp, *current)) return {true, std::nullopt};
 
     if (kp.key == keys::a && mods::shortcut(kp.mods)) {
         select_all(ts);
