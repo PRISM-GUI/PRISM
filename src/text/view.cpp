@@ -449,6 +449,43 @@ const BlockLayout& View::layout(std::size_t i) {
         if (heights_[i] != c->layout.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = c->layout.height; });
         return c->layout;
     }
+    if (doc_[i].bubble.side == BubbleSide::none) {
+        const BlockLayout& l = laid_out_alone(i);
+        if (heights_[i] != l.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = l.height; });
+        return l;
+    }
+    float widest = 0.f;   // the others' first: making one may empty the cache, and a reference to i's with it
+    const auto [first, last] = bubble_of(i);
+    for (std::size_t j = first; j <= last; ++j)
+        if (j != i) widest = std::max(widest, laid_out_alone(j).bubble_natural);
+    BlockLayout& l = laid_out_alone(i);
+    l.bubble_w = std::max(widest, l.bubble_natural);
+    place_bubble(i, l);
+    if (heights_[i] != l.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = l.height; });
+    return l;
+}
+
+// simplify: a bubble of more blocks than this is cut into boxes of as many; a chat's message is a few paragraphs.
+// Keep each bubble's width in the view if long ones come.
+constexpr std::size_t longest_bubble = 64;
+
+std::pair<std::size_t, std::size_t> View::bubble_of(std::size_t i) const {
+    const BubbleSide side = doc_[i].bubble.side;
+    std::size_t first = i, last = i;
+    while (first > 0 && i - first < longest_bubble && doc_[first - 1].bubble.side == side && !doc_[first - 1].bubble.ends) --first;
+    while (last + 1 < doc_.size() && last - i < longest_bubble && !doc_[last].bubble.ends && doc_[last + 1].bubble.side == side) ++last;
+    return {first, last};
+}
+
+// On its side: the text moves with the box. Its width is the bubble's (bubble_w).
+void View::place_bubble(std::size_t i, BlockLayout& l) {
+    const float room = style_.width > 0.f ? style_.width - l.margin : l.bubble_w;
+    const float x = l.margin + (doc_[i].bubble.side == BubbleSide::right ? std::max(0.f, room - l.bubble_w) : 0.f);
+    l.indent += x - l.bubble_x;
+    l.bubble_x = x;
+}
+
+BlockLayout& View::laid_out_alone(std::size_t i) {
     const Block& b = doc_[i];
     const auto [language, before] = coloured_by(i);
     const Key key{b.version, before, doc_.overlay_version(i)};
@@ -462,7 +499,6 @@ const BlockLayout& View::layout(std::size_t i) {
                 if (!line.runs.empty())
                     widest_ = std::max(widest_, it->second.indent + line.runs.back().x + line.runs.back().width);
     }
-    if (heights_[i] != it->second.height && !doc_.fold_at(i)) heights_.modify(i, [&](float& h) { h = it->second.height; });
     return it->second;
 }
 
@@ -1021,6 +1057,32 @@ std::shared_ptr<const render::Image> View::play(render::MovingPicture& picture) 
     return image;
 }
 
+// A bubble's part in block i: rounded at the top on its first block, at the bottom on its last, square between them,
+// so that its blocks are one box. Of the tone over the view's background, opaque: the parts meet without a seam.
+// Its meta in the last one's bottom right corner.
+void View::draw_bubble(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left,
+                       const ui::Theme& theme) const {
+    const Block& b = doc_[i];
+    const bool first = i == 0 || doc_[i - 1].bubble.side != b.bubble.side || doc_[i - 1].bubble.ends;
+    const bool last = b.bubble.ends || i + 1 == doc_.size() || doc_[i + 1].bubble.side != b.bubble.side;
+    const float h = last ? l.height - l.after : l.height;
+    const auto back = options_.tinted ? theme.code_bg : theme.canvas_bg;
+    constexpr float pale = 40.f / 255.f;   // as a toned block's: the text stays readable over any tone
+    const auto fill = b.tone == ui::Tone::normal ? theme.surface : ui::mix(back, ui::tone_color(b.tone, theme), pale);
+    const Rect box{Point{X{left + l.bubble_x}, Y{top}}, Size{Width{l.bubble_w}, Height{h}}};
+    const float radius = std::min(1.5f * theme.corner_radius, 0.5f * std::min(l.bubble_w, h));
+    dl.rounded_rect(box, fill, radius);
+    const float square = std::min(radius, h);
+    if (!first) dl.filled_rect(Rect{box.origin, Size{box.extent.w, Height{square}}}, fill);
+    if (!last) dl.filled_rect(Rect{Point{box.origin.x, Y{top + h - square}}, Size{box.extent.w, Height{square}}}, fill);
+    if (!last || l.meta_w <= 0.f) return;
+    const float size = bubble_meta_scale * style_.size;
+    const float inset = 0.6f * style_.size;   // as layout_block's (toned)
+    const float meta_h = ui::line_height(style_.measurer, size, style_.family);
+    dl.text(b.bubble.meta, Point{X{left + l.bubble_x + l.bubble_w - inset - l.meta_w}, Y{top + h - bubble_pad * style_.size - meta_h}},
+            size, theme.text_muted, 0.f, render::TextAnchor::TopLeft, render::FontStyle{style_.family});
+}
+
 void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float width,
                       const ui::Theme& theme, float dx) const {
     const Block& b = shown_block(i, l);
@@ -1041,7 +1103,8 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     }
     const float box = l.height - l.after;
     if (l.background) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{box}}}, *l.background);
-    if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too; over a code
+    if (b.bubble.side != BubbleSide::none) draw_bubble(dl, i, l, top, left, theme);
+    else if (l.shade) {   // a toned run of blocks is one box: the space between two of them is shaded too; over a code
                      // block's background, a tint of it
         const bool joined = i + 1 < doc_.size() && doc_[i + 1].tone == b.tone && !(b.kind == BlockKind::code && b.space_after);
         dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{width - l.margin}, Height{joined ? l.height : box}}}, *l.shade);

@@ -88,6 +88,9 @@ private:
         std::string name;
         Align to = Align::left;
         ui::Tone tone = ui::Tone::normal;   // data-tone, or the one around
+        Bubble bubble{};                    // data-bubble, or the one around (its meta only where it opens)
+        bool opens_bubble = false;
+        std::size_t first = 0;              // the blocks written when it opened: its own come after
     };
     struct Details {
         std::size_t first = 0;               // its first block
@@ -99,6 +102,8 @@ private:
     void end_details();
     void align(const Token& t, bool opens);
     [[nodiscard]] ui::Tone tone_here() const;   // of the innermost element that says one
+    [[nodiscard]] Bubble bubble_here() const;   // the same, without its meta
+    void end_bubble(const Aligned& opened);
     void block_tag(const Token& t, bool opens);
     void list_tag(const Token& t, bool opens);
     void table_tag(const Token& t, bool opens);

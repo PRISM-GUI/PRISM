@@ -7103,6 +7103,24 @@ def test_a_test_reads_where_a_widget_is_laid_out():
         assert app.rect(m.recent)[3] == pytest.approx(two[3] * 3 / 2)
 
 
+def test_a_transcript_in_bubbles_shows_each_message_and_its_time():
+    """Markdown's <div data-bubble="right" data-meta="14:02">: a chat's bubble, its time in its corner."""
+
+    class Chat(Model):
+        transcript = prism.document("")
+
+        def view(self, vb):
+            vb.text_view(self.transcript, follow_tail=True)
+
+    m = Chat()
+    m.transcript.set_text('<div data-bubble="right" data-tone="info" data-meta="14:02">\n\nWhy?\n\n</div>\n\n'
+                          '<div data-bubble="left" data-meta="14:03">\n\nBecause.\n\n</div>\n', markdown=True)
+    texts = prism._texts(m)
+    assert texts.index("Why?") < texts.index("Because.")
+    assert {"14:02", "14:03"} <= set(texts)
+    assert "14:02" not in m.transcript.text   # drawn, not text: a copy of the transcript leaves it out
+
+
 def test_document_markdown_in_and_out():
     if not prism.has_markdown:
         pytest.skip("built without prism-markdown")

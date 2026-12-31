@@ -461,3 +461,27 @@ TEST_CASE("an image written for light and for dark: one image, and its twin") {
     kept.assign(markdown(source));
     CHECK(kept.dark_images().size() == 1);
 }
+
+TEST_CASE("a div with data-bubble is a bubble: its side, its width, its meta on its last block, and less space to the next on its side") {
+    const auto doc = markdown("<div data-bubble=\"right\" data-tone=\"info\" data-max-width=\"60%\" data-meta=\"14:02\">\n\nhello\n\n"
+                              "second\n\n</div>\n\n<div data-bubble=\"right\" data-meta=\"14:03\">\n\nagain\n\n</div>\n\n"
+                              "<div data-bubble=\"left\" data-max-width=\"420px\">\n\nreply\n\n</div>\n\nplain");
+    REQUIRE(doc.size() == 5);
+    using prism::text::BubbleSide;
+    CHECK(doc[0].bubble.side == BubbleSide::right);
+    CHECK(doc[0].bubble.max_width == doctest::Approx(0.6f));
+    CHECK(doc[0].tone == prism::ui::Tone::info);
+    CHECK_FALSE(doc[0].bubble.ends);
+    CHECK(doc[0].bubble.meta.empty());
+    CHECK(doc[1].bubble.ends);
+    CHECK(doc[1].bubble.meta == "14:02");
+    CHECK(doc[1].bubble.closer);            // "again" is on the right too
+    CHECK(doc[1].space_after);
+    CHECK(doc[2].bubble.max_width == doctest::Approx(0.75f));   // said nothing: three quarters
+    CHECK(doc[2].bubble.ends);
+    CHECK_FALSE(doc[2].bubble.closer);      // "reply" is on the left
+    CHECK(doc[3].bubble.side == BubbleSide::left);
+    CHECK(doc[3].bubble.max_width == doctest::Approx(420.f));
+    CHECK(doc[3].bubble.meta.empty());
+    CHECK(doc[4].bubble.side == BubbleSide::none);
+}

@@ -1698,3 +1698,88 @@ TEST_CASE("a selection in what a text set again keeps stays; on_selection tells 
     page.set_caret({2, 0});
     CHECK(told.back() == std::nullopt);
 }
+
+// --- Bubbles: <div data-bubble="right" data-meta="14:02"> ------------------------------------------------------------
+
+namespace {
+struct Drawn {
+    std::vector<render::RoundedRect> boxes;
+    std::vector<render::TextCmd> texts;
+};
+
+Drawn bubbles_of(std::vector<Block> blocks, const ui::Theme& t) {
+    space_groups(blocks);
+    Document doc{std::move(blocks)};
+    View view{doc, {.padding = 0}};
+    render::DrawList dl;
+    view.draw(dl, window, t);
+    Drawn out;
+    for (const auto& c : dl.commands) {
+        if (auto* r = std::get_if<render::RoundedRect>(&c)) out.boxes.push_back(*r);
+        if (auto* x = std::get_if<render::TextCmd>(&c)) out.texts.push_back(*x);
+    }
+    return out;
+}
+
+const render::TextCmd* text_named(const Drawn& d, std::string_view s) {
+    for (const auto& t : d.texts)
+        if (t.text == s) return &t;
+    return nullptr;
+}
+
+ui::Theme rounded() {
+    ui::Theme t = theme;
+    t.corner_radius = 8.f;
+    return t;
+}
+} // namespace
+
+TEST_CASE("a bubble is as wide as its text, on its side, rounded, and its blocks are one box as wide as the widest") {
+    const Bubble right{.side = BubbleSide::right};
+    const Bubble right_last{.side = BubbleSide::right, .ends = true, .meta = "14:02"};
+    const auto d = bubbles_of({{.text = "hello", .tone = ui::Tone::info, .bubble = right},
+                               {.text = "a longer line", .tone = ui::Tone::info, .bubble = right_last},
+                               {.text = "hi", .bubble = {.side = BubbleSide::left, .ends = true}}},
+                              rounded());
+    REQUIRE(d.boxes.size() == 3);
+    const auto& top = d.boxes[0].rect;
+    const auto& under = d.boxes[1].rect;
+    CHECK(top.origin.x.raw() + top.extent.w.raw() == doctest::Approx(window.w.raw()));   // on the right
+    CHECK(top.extent.w.raw() < window.w.raw() / 2.f);                                    // shrunk to its text
+    CHECK(under.origin.x == top.origin.x);                                               // one box: the widest's width
+    CHECK(under.extent.w == top.extent.w);
+    CHECK(d.boxes[0].radius == doctest::Approx(12.f));                                    // the theme's, a little rounder
+    CHECK(d.boxes[0].color.a == 255);                                                     // opaque: its parts meet unseen
+    const auto* hello = text_named(d, "hello");
+    REQUIRE(hello);
+    CHECK(hello->origin.x.raw() > top.origin.x.raw());                                   // the text inside the box
+    const auto* meta = text_named(d, "14:02");
+    REQUIRE(meta);
+    CHECK(meta->size < hello->size);
+    CHECK(meta->color == theme.text_muted);
+    const float meta_right = meta->origin.x.raw() + fixed.width("14:02", meta->size, {});
+    CHECK(meta_right <= under.origin.x.raw() + under.extent.w.raw());
+    CHECK(meta_right > under.origin.x.raw() + under.extent.w.raw() - 20.f);              // in its right corner
+    CHECK(meta->origin.y.raw() > text_named(d, "a longer line")->origin.y.raw() - 1.f);
+    const auto& left = d.boxes[2].rect;
+    CHECK(left.origin.x.raw() == doctest::Approx(0.f));                                  // the other side
+    CHECK(left.origin.y.raw() > under.origin.y.raw() + under.extent.h.raw());
+}
+
+TEST_CASE("a long bubble wraps at its maximum width; two of one side are closer than two of different sides") {
+    const std::string words = "many words that do not fit on one line of the bubble at all";
+    const auto wide = bubbles_of({{.text = words, .bubble = {.side = BubbleSide::right, .max_width = 0.5f, .ends = true}}}, theme);
+    REQUIRE(wide.boxes.size() == 1);
+    CHECK(wide.boxes[0].rect.extent.w.raw() <= 0.5f * window.w.raw() + 0.5f);
+    CHECK(wide.boxes[0].rect.extent.w.raw() > 0.4f * window.w.raw());
+    CHECK(wide.boxes[0].rect.extent.h.raw() > 40.f);   // wrapped
+
+    const auto gap_after = [](BubbleSide second) {
+        const auto d = bubbles_of({{.text = "one", .bubble = {.side = BubbleSide::right, .ends = true}},
+                                   {.text = "two", .bubble = {.side = second, .ends = true}}}, theme);
+        REQUIRE(d.boxes.size() == 2);
+        return d.boxes[1].rect.origin.y.raw() - (d.boxes[0].rect.origin.y.raw() + d.boxes[0].rect.extent.h.raw());
+    };
+    CHECK(gap_after(BubbleSide::right) > 0.f);
+    CHECK(gap_after(BubbleSide::right) < gap_after(BubbleSide::left));
+}

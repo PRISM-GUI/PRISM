@@ -324,6 +324,12 @@ private:
     Tail tail_before(const Change& c) const;   // what follow_tail needs, read before the heights change
     float tail_scroll(const Removed& r, float inserted_h, bool at_end) const;
     const BlockLayout& layout(std::size_t i);
+    BlockLayout& laid_out_alone(std::size_t i);   // block i's layout as made, in the cache, not placed in its bubble
+    // The blocks of block i's bubble, first and last; i's widest of them, and where it is placed by it.
+    [[nodiscard]] std::pair<std::size_t, std::size_t> bubble_of(std::size_t i) const;
+    void place_bubble(std::size_t i, BlockLayout& l);
+    void draw_bubble(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left,
+                     const ui::Theme& theme) const;
     Highlighter::State state_before(std::size_t i);
     void follow_states(const Change& c);
     // A page's code (BlockKind::code, its language in `info`), coloured without a highlighter for the whole

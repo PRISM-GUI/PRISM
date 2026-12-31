@@ -68,6 +68,34 @@ Leave a blank line after the opening tag and before the closing one, so that the
 Markdown. An inner `<div>` keeps the tone around it; a tone the page does not know is none. `align` moves
 paragraphs and headings; lists, quotes and code stay on the left.
 
+### Chat bubbles
+
+`data-bubble="right"` (or `"left"`) makes the `<div>` a chat's bubble: a rounded box only as wide as its text, up
+to a maximum, standing on that side. The blocks of one `<div>` are one box, as wide as the widest of them.
+`data-meta` writes a small, dim text (the time it was sent) in the box's bottom right corner, beside the last line
+when there is room, else under it. Two bubbles on one side are closer than two on different sides.
+
+```python
+transcript.set_text(
+    '<div data-bubble="right" data-tone="info" data-meta="14:02">\n\nWhy does the build fail on Windows?\n\n</div>\n\n'
+    '<div data-bubble="left" data-meta="14:03">\n\nThe linker cannot find `SDL3.lib`.\n\n</div>\n',
+    markdown=True)
+```
+
+<img src="../screenshots/chat.svg" alt="A chat: two questions in blue bubbles on the right, an answer in a grey bubble on the left, each with its time in its corner" width="440"/>
+
+| Attribute | Says | Default |
+|---|---|---|
+| `data-bubble` | `right` or `left`: the side it stands on | none: not a bubble |
+| `data-max-width` | the widest it grows, a share of the view (`75%`) or in pixels (`420`) | `75%` |
+| `data-meta` | the small text in its bottom right corner | none |
+| `data-tone` | its colour, as above; without it, the theme's surface | |
+
+The box's corners are rounded by the theme's `corner_radius` (one and a half times it); a theme of square boxes
+draws square bubbles. Text in a bubble starts at its left, `align` or not. A transcript set again with one more
+message lays out only the blocks that changed, so a view following its tail (`follow_tail=True`) stays smooth over
+thousands of messages.
+
 Code blocks are coloured by the language after their fence. Each fence is a box of its own, even with the next
 one right below it. A shell's fence (`bash`, `sh`, `zsh`, `shell`) colours options (`-x`, `--name`),
 variables (`$HOME`, `${X:-1}`), joints (`|`, `&&`, `||`) and redirections (`>`, `>>`, `2>&1`); with KDE's

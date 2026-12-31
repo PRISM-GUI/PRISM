@@ -85,7 +85,9 @@ struct Reader {
         const std::string_view v = value();
         for (const auto& [known, kept] : {std::pair{"href", &Token::href}, {"alt", &Token::alt}, {"src", &Token::src},
                                           {"width", &Token::width}, {"height", &Token::height}, {"align", &Token::align},
-                                          {"srcset", &Token::srcset}, {"media", &Token::media}, {"data-tone", &Token::tone}, {"id", &Token::id}})
+                                          {"srcset", &Token::srcset}, {"media", &Token::media}, {"data-tone", &Token::tone}, {"id", &Token::id},
+                                          {"data-bubble", &Token::bubble}, {"data-max-width", &Token::max_width},
+                                          {"data-meta", &Token::meta}})
             if (name == known) t.*kept = v;
         return true;
     }

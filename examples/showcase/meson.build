@@ -67,6 +67,17 @@ custom_target('svg_struct_to_ui',
   build_by_default : true,
 )
 
+# A chat's bubbles, from Markdown.
+if prism_markdown_dep.found()
+  chat_exe = executable('showcase_chat', 'showcase_chat.cpp', dependencies : [prism_dep, prism_markdown_dep])
+  custom_target('svg_chat',
+    output : 'chat.svg',
+    command : [chat_exe, '@OUTPUT@'],
+    depends : [chat_exe] + showcase_libs,
+    build_by_default : true,
+  )
+endif
+
 # The modern look (spike): one program, both palettes.
 modern_exe = executable('showcase_modern', 'showcase_modern.cpp', dependencies : [prism_dep])
 foreach variant : ['dark', 'light']

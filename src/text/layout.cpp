@@ -453,7 +453,7 @@ float space_between(const LayoutStyle& st) { return paragraph_gap * st.size; }
 
 // A toned block's pale background, and the room its text keeps from the background's sides.
 float toned(BlockLayout& out, const Block& b, const LayoutStyle& st) {
-    if (b.tone == ui::Tone::normal) return 0.f;
+    if (b.tone == ui::Tone::normal && b.bubble.side == BubbleSide::none) return 0.f;
     constexpr std::uint8_t pale = 40;   // of 255: the text stays readable over any tone
     const auto c = ui::tone_color(b.tone, theme_of(st));
     out.shade = render::Color::rgba(c.r, c.g, c.b, pale);
@@ -461,6 +461,35 @@ float toned(BlockLayout& out, const Block& b, const LayoutStyle& st) {
     const float inset = 0.6f * st.size;
     out.indent += inset;
     return inset;
+}
+
+// The widest a bubble's text goes: its share of the column, or its width.
+float bubble_room(const Block& b, float avail, float inset, const LayoutStyle& st) {
+    if (st.width <= 0.f) return avail;
+    const float most = b.bubble.max_width <= 1.f ? b.bubble.max_width * st.width : b.bubble.max_width;
+    return std::max(std::min(avail, most - 2.f * inset), st.size);
+}
+
+// What a bubble's block needs across, and its meta: beside the last line when there is room, else under it.
+void size_bubble(BlockLayout& out, const Block& b, float avail, float inset, const LayoutStyle& st) {
+    const auto end_of = [&](const Line& line) {   // its last character's, not the space a wrapped line keeps
+        return line.runs.empty() ? 0.f : x_of(b, line, trim_spaces(b.text, line.begin, line.end), st);
+    };
+    float widest = 0.f;
+    for (const Line& line : out.lines) widest = std::max(widest, end_of(line));
+    if (b.bubble.ends && !b.bubble.meta.empty()) {
+        const float size = bubble_meta_scale * st.size;
+        out.meta_w = ui::text_width(st.measurer, b.bubble.meta, size, st.family);
+        const float end = end_of(out.lines.back());
+        if (end + st.size + out.meta_w <= avail) widest = std::max(widest, end + st.size + out.meta_w);
+        else {
+            widest = std::max(widest, out.meta_w);
+            out.height += ui::line_height(st.measurer, size, st.family);
+        }
+    }
+    out.bubble_natural = widest + 2.f * inset;
+    out.bubble_x = out.margin;
+    out.bubble_w = out.bubble_natural;
 }
 
 // A table row: each cell wrapped in its column, the tabs between them in no run.
@@ -505,7 +534,8 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
     float above = 0.f, below = 0.f;
     frame(out, block, st, above, below);
     const float inset = toned(out, block, st);
-    if (inset > 0.f) above += 0.25f * st.size;   // the text off the top of its background, as off its sides
+    if (inset > 0.f)   // the text off the top of its background, as off its sides
+        above += (block.bubble.side != BubbleSide::none ? bubble_pad : 0.25f) * st.size;
     if ((block.space_after && !block.loose) || has_rule(block, st)) out.after = space_between(st);
     auto pieces = pieces_of(block, computed, st);
     if (block.kind == BlockKind::table_row) {
@@ -514,15 +544,21 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
         return out;
     }
     float y = above;
-    const float avail = st.width - out.indent - inset;
+    const bool bubble = block.bubble.side != BubbleSide::none;
+    if (bubble && block.bubble.closer) out.after = 0.3f * st.size;   // the next message of the same side: close by
+    if (bubble && block.bubble.ends) below += bubble_pad * st.size;   // the text off the bottom of its box, as off its top
+    float avail = st.width - out.indent - inset;
+    if (bubble) avail = bubble_room(block, avail, inset, st);
     pieces = fitted(std::move(pieces), avail, st);
+    const Align align = bubble ? Align::left : block.align;   // shrunk to its text: no room to move it in
     for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), avail, st)) {
-        Line line = place(block, pieces, from, to, st, left_of(block.align, block, pieces, from, to, avail, st));
+        Line line = place(block, pieces, from, to, st, left_of(align, block, pieces, from, to, avail, st));
         line.y = y;
         y += line.height;
         out.lines.push_back(std::move(line));
     }
     out.height = y + below + out.after;
+    if (bubble) size_bubble(out, block, avail, inset, st);
     return out;
 }
 

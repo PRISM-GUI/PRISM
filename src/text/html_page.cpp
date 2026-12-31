@@ -148,6 +148,16 @@ std::optional<Align> align_of(std::string_view said) {
     return said == "left" ? std::optional{Align::left} : std::nullopt;
 }
 
+// A <div data-bubble="right" data-max-width="75%" data-meta="14:02">'s bubble; none without data-bubble.
+// The width: a share of the view's ("75%"), or in its units ("420", "420px").
+Bubble bubble_of(const Token& t) {
+    if (t.bubble != "left" && t.bubble != "right") return {};
+    Bubble b{.side = t.bubble == "left" ? BubbleSide::left : BubbleSide::right, .meta = without_entities(t.meta)};
+    if (const float s = share(t.max_width); s > 0.f) b.max_width = s;
+    else if (const float l = length(t.max_width); l > 0.f) b.max_width = l;
+    return b;
+}
+
 char letter_of(Align a) { return a == Align::centre ? 'c' : a == Align::right ? 'r' : 'l'; }
 
 // The tags that stand within a line. False for another.
@@ -353,11 +363,24 @@ void Page::align(const Token& t, bool opens) {
         const Align here = t.name == "center" ? Align::centre : align_of(t.align).value_or(around);
         const ui::Tone toned = tone_of(t.tone).value_or(aligned_.empty() ? ui::Tone::normal : aligned_.back().tone);
         if (in_row_ && !line_.info.empty() && (t.name == "center" || !t.align.empty())) line_.info.back() = letter_of(here);
-        if (aligned_.size() < deepest) aligned_.push_back({t.name, here, toned});
+        Bubble bubble = bubble_of(t);
+        const bool opens_bubble = bubble.side != BubbleSide::none;
+        if (!opens_bubble && !aligned_.empty()) bubble = aligned_.back().bubble;
+        if (aligned_.size() < deepest) aligned_.push_back({t.name, here, toned, opens_bubble ? std::move(bubble) : Bubble{.side = bubble.side, .max_width = bubble.max_width}, opens_bubble, out_.size()});
         return;
     }
     const auto last = std::ranges::find(aligned_.rbegin(), aligned_.rend(), t.name, &Aligned::name);
-    if (last != aligned_.rend()) aligned_.erase(std::next(last).base(), aligned_.end());
+    if (last == aligned_.rend()) return;
+    for (auto closed = std::next(last).base(); closed != aligned_.end(); ++closed)
+        if (closed->opens_bubble && out_.size() > closed->first) end_bubble(*closed);
+    aligned_.erase(std::next(last).base(), aligned_.end());
+}
+
+// The last block written is the last of a bubble: it ends its box and holds its meta.
+void Page::end_bubble(const Aligned& opened) {
+    Bubble& last = out_.back().bubble;
+    last.ends = true;
+    last.meta = opened.bubble.meta;
 }
 
 void Page::list_tag(const Token& t, bool opens) {
@@ -452,6 +475,7 @@ void Page::add(Block b) {
     if (!in_row_) end_line();
     if (b.kind == BlockKind::paragraph || b.kind == BlockKind::heading) b.align = aligned_.empty() ? Align::left : aligned_.back().to;
     b.tone = tone_here();
+    b.bubble = bubble_here();
     if (b.kind == BlockKind::table_row) std::ranges::replace(b.text, '\n', ' ');
     if (!b.text.contains('\n')) return out_.push_back(std::move(b));
     std::ranges::move(split(b), std::back_inserter(out_));
@@ -459,13 +483,19 @@ void Page::add(Block b) {
 
 ui::Tone Page::tone_here() const { return aligned_.empty() ? ui::Tone::normal : aligned_.back().tone; }
 
+Bubble Page::bubble_here() const {
+    if (aligned_.empty()) return {};
+    const Bubble& b = aligned_.back().bubble;
+    return {.side = b.side, .max_width = b.max_width};
+}
+
 void Page::code(std::string_view text, const std::string& language, int first_line, int inside) {
     if (!in_row_) end_line();
     if (text.ends_with('\n')) text.remove_suffix(1);
     for (std::size_t from = 0, end = 0; from <= text.size(); from = end + 1) {
         end = std::min(text.find('\n', from), text.size());
         out_.push_back(Block{.text = std::string{text.substr(from, end - from)}, .kind = BlockKind::code, .info = language,
-                             .source_line = first_line++, .inside = inside, .tone = tone_here()});
+                             .source_line = first_line++, .inside = inside, .tone = tone_here(), .bubble = bubble_here()});
     }
 }
 

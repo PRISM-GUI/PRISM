@@ -18,7 +18,7 @@ bool same_block(const Block& a, const Block& b) {
     const auto same_columns = a.columns == b.columns || (a.columns && b.columns && *a.columns == *b.columns);
     return a.text == b.text && a.spans == b.spans && a.kind == b.kind && a.level == b.level && a.info == b.info
         && a.source_line == b.source_line && a.inside == b.inside && a.loose == b.loose && a.align == b.align
-        && a.space_after == b.space_after && a.tone == b.tone && same_columns;
+        && a.space_after == b.space_after && a.tone == b.tone && a.bubble == b.bubble && same_columns;
 }
 
 std::vector<std::string_view> split_lines(std::string_view text) {
@@ -1356,9 +1356,13 @@ bool goes_on(const Block& a, const Block& b) {
 }
 
 void space_groups(std::vector<Block>& blocks) {
-    for (std::size_t i = 0; i + 1 < blocks.size(); ++i)
+    for (std::size_t i = 0; i + 1 < blocks.size(); ++i) {
+        Bubble& bubble = blocks[i].bubble;
+        bubble.closer = bubble.ends && blocks[i + 1].bubble.side == bubble.side;
         blocks[i].space_after = (in_group(blocks[i]) && !goes_on(blocks[i], blocks[i + 1]))
-                             || (blocks[i].tone != ui::Tone::normal && blocks[i + 1].tone != blocks[i].tone);
+                             || (blocks[i].tone != ui::Tone::normal && blocks[i + 1].tone != blocks[i].tone)
+                             || bubble.ends || (bubble.side != BubbleSide::none && blocks[i + 1].bubble.side != bubble.side);
+    }
 }
 
 void size_tables(std::vector<Block>& blocks) {
