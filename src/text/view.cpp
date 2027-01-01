@@ -547,10 +547,12 @@ void View::draw(render::DrawList& dl, Size size, const ui::Theme& theme) {
     }
     compose();
     text_w_ = width;
-    viewport_h = Height{std::max(0.f, size.h.raw() - 2.f * pad)};
+    const Height was_h = std::exchange(viewport_h, Height{std::max(0.f, size.h.raw() - 2.f * pad)});
     // A window that opens is laid out at a height or two before its own: brought into sight again
     // at the next one, unless the user scrolled meanwhile.
     if (!reveal_at_draw_ && revealed_ && revealed_h_ != viewport_h && scroll.raw() == drawn_scroll_) reveal_at_draw_ = revealed_;
+    // A panel opened under it: what the user looked at stays in sight.
+    if (!reveal_at_draw_ && viewport_h < was_h && scroll.raw() == drawn_scroll_) reveal_at_draw_ = lost_below(was_h);
     if (viewport_h.raw() > 0.f) {   // without a height nothing is in sight: it waits
         revealed_ = std::exchange(reveal_at_draw_, std::nullopt);
         revealed_h_ = viewport_h;
@@ -1079,10 +1081,10 @@ bool same_box(const Block& a, const Block& b) {
 }
 } // namespace
 
-// The line under a row, the header's stronger, and those between its cells. A bubble's last row has none under it.
+// The line under a row, the header's stronger, and those between its cells. A bubble's last row has none under it, unless it is the header.
 void View::draw_table_lines(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width, float text_x,
                             const ui::Theme& theme) const {
-    const bool last = doc_[i].bubble.ends && !l.columns.empty();
+    const bool last = doc_[i].bubble.ends && !l.columns.empty() && !l.header_rule;
     const float down = last ? l.ground : l.height - l.after;
     const auto [x, w] = box_across(i, l, width);
     const auto d = theme.divider;
@@ -1593,6 +1595,19 @@ void View::reveal(Position p) {
     const float room = room_of_heads(p.block);
     if (top < scroll.raw() + room) scroll = DY{std::max(0.f, (first_line ? block_top(p.block) : top) - room)};
     else if (top + line.height > scroll.raw() + viewport_h.raw()) scroll = DY{top + line.height - viewport_h.raw()};
+}
+
+// What the user looks at, the line where a program is paused, else the caret's, when a view `was` tall showed it and
+// its new height does not.
+std::optional<View::Pending> View::lost_below(Height was) {
+    const auto paused = doc_.paused_line();
+    if (options_.follow_tail || (!paused && !marks)) return std::nullopt;
+    const Position at = paused ? Position{*paused, 0} : marks->caret;
+    if (at.block >= doc_.size() || doc_.fold_at(at.block)) return std::nullopt;
+    const BlockLayout& l = layout(at.block);
+    const Line& line = l.lines[line_of(l, shown_byte(at))];
+    const float top = text_top(at.block) + line.y - scroll.raw(), bottom = top + line.height;
+    return top >= 0.f && bottom <= was.raw() && bottom > viewport_h.raw() ? std::optional{Pending{at}} : std::nullopt;
 }
 
 void View::centre(Position p) {

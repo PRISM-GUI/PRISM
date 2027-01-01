@@ -1824,6 +1824,33 @@ TEST_CASE("a tab behind another has the dot, the one shown has none; showing it 
     CHECK(l.news == std::vector<std::string>{"b"});
 }
 
+TEST_CASE("the dot of a closable tab stands where its close button shows under the pointer") {
+    ClosableIde model;
+    auto l = model.layout.get();
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(600, 400, 1);
+    const auto at = close_button(*snap, "Search");
+    REQUIRE(at);
+    l = model.layout.get();
+    l.news = {"search"};
+    model.layout.set(l);
+    snap = tree.build_snapshot(600, 400, 2);
+    CHECK(dots(*snap) == 1);
+    CHECK_FALSE(close_button(*snap, "Search"));
+    route_event(tree, snap.get(), MouseButton{*at, buttons::left, true});   // a finger: no move before
+    route_event(tree, snap.get(), MouseButton{*at, buttons::left, false});
+    CHECK(model.layout.get().closed.empty());
+    l = model.layout.get();
+    l.news = {"search"};
+    model.layout.set(l);
+    snap = tree.build_snapshot(600, 400, 2);
+    route_event(tree, snap.get(), MouseMove{*at});
+    snap = tree.build_snapshot(600, 400, 3);
+    CHECK(dots(*snap) == 0);
+    CHECK(close_button(*snap, "Search"));
+}
+
 TEST_CASE("the tab of a panel with news says what is new, until it is shown") {
     DockLayout l{dock_group({"a", "b"})};
     l.news = {"b"};

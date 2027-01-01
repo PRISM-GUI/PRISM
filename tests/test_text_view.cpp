@@ -808,6 +808,32 @@ TEST_CASE("a line brought into the middle stays there when the first height was 
     CHECK(view.caret_rect({40, 0}).origin.y.raw() == doctest::Approx(105.f - 10.5f));
 }
 
+TEST_CASE("a view made shorter keeps in sight the caret's line, or that where a program is paused") {
+    Document doc{numbered_lines(100)};
+    View view{doc, {.family = render::FontRole::Mono, .padding = 0}};
+    const auto draw = [&](float height) {
+        render::DrawList dl;
+        view.draw(dl, core::Size{core::Width{400}, core::Height{height}}, theme);
+    };
+    const auto shows = [&](std::size_t line, float height) {
+        const auto r = view.caret_rect({line, 0});
+        return r.origin.y.raw() >= 0.f && r.origin.y.raw() + r.extent.h.raw() <= height + 0.5f;
+    };
+    view.marks = View::Marks{.caret = {15, 0}, .anchor = {15, 0}};
+    draw(420.f);
+    draw(210.f);
+    CHECK(shows(15, 210.f));
+    view.scroll = core::DY{0};   // the user looks elsewhere
+    draw(210.f);
+    draw(105.f);
+    CHECK(view.scroll.raw() == 0.f);
+    doc.set_paused_line(18);
+    view.scroll = core::DY{0};   // setting it brought it into sight
+    draw(420.f);
+    draw(210.f);
+    CHECK(shows(18, 210.f));
+}
+
 TEST_CASE("in a table whose cells wrap, a click lands in the cell under it, and up and down stay in the column") {
     std::vector<Block> rows{{.text = "aaaa bbbb cccc\tone two six", .kind = BlockKind::table_row},
                             {.text = "x\tyy", .kind = BlockKind::table_row}};

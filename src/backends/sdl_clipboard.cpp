@@ -136,12 +136,12 @@ std::string percent_decoded(std::string_view s) {
     return out;
 }
 
-} // namespace
-
 // /C:/x, as Windows writes C:/x in an address; /a:b is a file of another system.
-static bool is_drive(std::string_view path) {
-    return path.size() > 2 && std::isalpha(static_cast<unsigned char>(path[1])) && path[2] == ':' && (path.size() == 3 || path[3] == '/');
+bool is_drive(std::string_view path) {
+    return path.size() > 3 && std::isalpha(static_cast<unsigned char>(path[1])) && path.substr(2, 2) == ":/";
 }
+
+} // namespace
 
 std::vector<std::string> paths_of_uri_list(std::string_view list) {
     std::vector<std::string> out;

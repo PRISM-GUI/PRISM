@@ -87,7 +87,7 @@ struct BlockLayout {
     float bubble_x = 0.f, bubble_w = 0.f;
     float time_w = 0.f;               // the last block's time, in the box's bottom right corner
     float inset = 0.f;                // of a toned block or a bubble: its text's room from the box's sides
-    float ground = 0.f;               // of a code block in a box: where its background ends, above the box's bottom room
+    float ground = 0.f;               // of a code block or a table's row in a box: where its background or its lines end, above the box's bottom room
     std::shared_ptr<const Block> shown{};   // the block laid out, when it is another than the document's: with hints in it
 };
 

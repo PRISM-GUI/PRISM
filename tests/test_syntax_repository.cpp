@@ -363,7 +363,7 @@ TEST_CASE("a diff keeps PRISM's red and green whatever a folder defines") {
     folder.write("diff.xml", toy_xml("Diff", "*.diff;*.patch", 1, 0, "<item>kw</item>"));
     install_repository_lookup();
     repository().add_folder(folder.dir);
-    for (const std::string_view name : {"diff", "Diff", "patch"}) {
+    for (const std::string_view name : {"diff", "Diff", "patch", "Patch"}) {
         std::vector<Span> spans;
         highlighter(name)->highlight("-gone", 0, spans);
         REQUIRE(spans.size() == 1);

@@ -66,7 +66,7 @@ void set_highlighter_lookup(HighlighterLookup lookup);
 [[nodiscard]] core::SenderHub<>& highlighters_changed();
 
 // The highlighter a code view uses for `name`: the lookup's when it has one, else the built-in
-// language's (a rule-less one for a name it does not know).
+// language's (a rule-less one for a name it does not know). A diff's is always the built-in one.
 [[nodiscard]] const Highlighter* highlighter(std::string_view name);
 
 // The spans a document's language gives one block, highlighted from the document's first block.

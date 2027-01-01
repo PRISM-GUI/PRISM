@@ -72,27 +72,28 @@ reference for every widget and type, each with an example. Its pages are Markdow
 
 ## What is in the box
 
-<table>
-  <tr>
-    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/lab_bench.svg" alt="Lab bench: an oscilloscope, a power supply and a waveform generator in docked panels"/></td>
-    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/data_studio.svg" alt="Data studio: a SQL editor, saved queries and a table of results"/></td>
-  </tr>
-  <tr>
-    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/node_board.svg" alt="Node board: a sine source wired to a gain and a display"/></td>
-    <td><img width="400" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/terminal.svg" alt="A terminal with colours and box drawing"/></td>
-  </tr>
-</table>
+**[Controls](https://prism-gui.readthedocs.io/en/latest/widgets/controls.html).** Buttons, sliders, text fields, colour, date and time pickers, menus, dialogs and
+[docked panels](https://prism-gui.readthedocs.io/en/latest/widgets/docking.html), in a light and a dark theme.
 
-- **[Controls](https://prism-gui.readthedocs.io/en/latest/widgets/controls.html):** buttons, sliders, text fields, colour, date and time pickers, menus, dialogs,
-  [docked panels](https://prism-gui.readthedocs.io/en/latest/widgets/docking.html).
-- **[Tables, trees and lists](https://prism-gui.readthedocs.io/en/latest/widgets/data.html)**, with editing, filters and 100,000 rows.
-- **[Plots](https://prism-gui.readthedocs.io/en/latest/widgets/graphics/plot.html):** curves of a million points, bars, spectrograms, timelines, flame graphs.
-- **[Diagrams](https://prism-gui.readthedocs.io/en/latest/widgets/data/diagram.html)** that lay themselves out, and
-  [node boards](https://prism-gui.readthedocs.io/en/latest/widgets/data/node-board.html) you wire by hand.
-- **[Text](https://prism-gui.readthedocs.io/en/latest/widgets/text.html):** a code editor with syntax colours and folding, Markdown pages, and a real
-  [terminal](https://prism-gui.readthedocs.io/en/latest/widgets/text/terminal.html).
-- **[Shared documents](https://prism-gui.readthedocs.io/en/latest/integrations/crdt.html):** several people or programs edit the same fields or text, through
-  [ycpp](https://github.com/PRISM-GUI/ycpp).
+<p align="center"><img width="360" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/modern_light.svg" alt="Tabs, a search field, a slider, a progress bar, check boxes and three buttons, in the light theme"/> <img width="360" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/modern_dark.svg" alt="The same window in the dark theme"/></p>
+
+**[Plots](https://prism-gui.readthedocs.io/en/latest/widgets/graphics/plot.html).** Curves of a million points, bars, spectrograms, timelines and flame graphs.
+
+<p align="center"><img width="420" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/spectrogram.svg" alt="A spectrogram with its colour scale, above a curve over the same time"/> <img width="420" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/timeline.svg" alt="A timeline: what each thread did in a frame of ten milliseconds"/></p>
+
+**[Text and code](https://prism-gui.readthedocs.io/en/latest/widgets/text.html).** A code editor with syntax colours and folding, Markdown pages, and a real
+[terminal](https://prism-gui.readthedocs.io/en/latest/widgets/text/terminal.html).
+
+<p align="center"><img width="420" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/code.svg" alt="A code editor with a small C++ program and its map on the right"/> <img width="420" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/terminal.svg" alt="A terminal with coloured git output and a table drawn with lines"/></p>
+
+**[Diagrams](https://prism-gui.readthedocs.io/en/latest/widgets/data/diagram.html)** that lay themselves out, and [node boards](https://prism-gui.readthedocs.io/en/latest/widgets/data/node-board.html) you wire by hand.
+
+<p align="center"><img width="560" src="https://raw.githubusercontent.com/PRISM-GUI/PRISM/main/doc/screenshots/diagram_dark.svg" alt="A diagram of the classes of an editor, in groups, with the arrows between them"/></p>
+
+**[Tables, trees and lists](https://prism-gui.readthedocs.io/en/latest/widgets/data.html)**, with editing, filters and 100,000 rows.
+
+**[Shared documents](https://prism-gui.readthedocs.io/en/latest/integrations/crdt.html).** Several people or programs edit the same fields or text, through
+[ycpp](https://github.com/PRISM-GUI/ycpp).
 
 ## Examples
 
@@ -120,6 +121,9 @@ The same model as in C++: a class of fields is a window, and any thread may chan
 (Apple Silicon) and Windows, for Python 3.12 and later. [The Python guide](https://prism-gui.readthedocs.io/en/latest/integrations/python.html) has the rest.
 
 ## Built with PRISM
+
+<p align="center"><a href="https://github.com/PRISM-GUI/candide"><img width="860" src="https://raw.githubusercontent.com/PRISM-GUI/candide/main/docs/pictures/overview.png" alt="Candide, a code editor made with PRISM: a tree of files, an editor, a list of tests and a chat with an agent, in docked panels"/></a><br/>
+Candide, a code editor written in Python on PRISM</p>
 
 | Project | What it is |
 |---|---|
