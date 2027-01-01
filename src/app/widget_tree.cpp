@@ -54,6 +54,9 @@ bool page_of_controls(const Node& root) {
     return !root.children.empty() && !root.frame && !root.build_content && std::ranges::all_of(root.children, is_of_page);
 }
 
+WidgetTree::WidgetTree() = default;
+WidgetTree::~WidgetTree() = default;
+
 void WidgetTree::set_text_measurer(const TextMeasurer* m) {
     if (theme_.measurer == m) return;
     theme_.measurer = m;

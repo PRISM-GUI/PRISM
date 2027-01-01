@@ -68,12 +68,13 @@ public:
     friend class app::ViewBuilder;
 
     template <typename Model>
-    explicit WidgetTree(Model& model, Edges edges = Edges::bare) {
+    explicit WidgetTree(Model& model, Edges edges = Edges::bare) : WidgetTree() {
         const auto described = std::make_unique<Node>();   // 1 KB on a 32-bit chip: not on the stack
         build_node_tree(model, *described);
         show(*described, edges);
     }
 
+    ~WidgetTree();
     WidgetTree(const WidgetTree&) = delete;
     WidgetTree& operator=(const WidgetTree&) = delete;
 
@@ -497,6 +498,8 @@ public:
     void build_snapshot(SceneSnapshot& out, float w, float h, uint64_t version);
 
 private:
+    WidgetTree();   // the members, set up once in libprism and not again for every model type
+
     void tell_canvas_pointer_left(WidgetId id);
 
     WidgetNode root_;
