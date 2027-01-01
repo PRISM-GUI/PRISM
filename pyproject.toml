@@ -5,13 +5,33 @@ requires = ['meson-python>=0.14.0', 'nanobind>=2.0']
 [project]
 # The import name stays `prism`; "prism" on PyPI belongs to another project.
 name = "prism-gui"
-description = "PRISM - Persistent Rendering & Interactive Scene Model"
+description = "PRISM, a GUI framework for Python and C++26: the interface of an app from its data, fast, on desktop, web and boards"
+keywords = ["gui", "gui framework", "ui", "widgets", "c++26", "reflection", "desktop", "plotting", "embedded"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: MacOS",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: C++",
+  "Programming Language :: Python :: 3",
+  "Topic :: Software Development :: User Interfaces",
+  "Topic :: Software Development :: Widget Sets",
+]
 authors = [{name="PRISM Contributors"}]
 license = {text="MIT"}
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = []
 dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/PRISM-GUI/PRISM"
+Repository = "https://github.com/PRISM-GUI/PRISM"
+Documentation = "https://prism-gui.readthedocs.io"
+Demo = "https://prism-gui.github.io/PRISM/"
+Issues = "https://github.com/PRISM-GUI/PRISM/issues"
+Candide = "https://github.com/PRISM-GUI/candide"
 
 [tool.pytest.ini_options]
 pythonpath = ["builddir/python"]
