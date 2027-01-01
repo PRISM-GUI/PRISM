@@ -111,11 +111,12 @@ void Widget<ProgressBar>::record(DrawList& dl, const Field<ProgressBar>& f, Widg
     const auto& t = node_theme(node);
     const auto& p = f.get();
     float w = delegate_detail::widget_w(node).raw();
-    float top = p.label.empty() ? 0.f : label_h;
+    const float top = p.label.empty() ? 0.f : label_h;
+    const float row_h = p.label.empty() ? t.field_h : bar_row_h;   // alone, as tall as what a row holds beside it
     // Reserves the whole row (layout sizes a leaf by what it draws): the bar is thinner.
-    dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{w}, Height{top + bar_row_h}}}, Color::rgba(0, 0, 0, 0));
+    dl.filled_rect(Rect{Point{X{0}, Y{0}}, Size{Width{w}, Height{top + row_h}}}, Color::rgba(0, 0, 0, 0));
     if (!p.label.empty()) dl.text(p.label, Point{X{0}, Y{1}}, label_size, t.text);
-    Rect track{Point{X{0}, Y{top + (bar_row_h - track_h) / 2}}, Size{Width{w}, Height{track_h}}};
+    Rect track{Point{X{0}, Y{top + (row_h - track_h) / 2}}, Size{Width{w}, Height{track_h}}};
     dl.rounded_rect(track, t.track, track_h / 2);
     node.redraw_at.reset();
     // simplify: a busy bar scrolled out of view keeps asking for frames (one cheap redraw

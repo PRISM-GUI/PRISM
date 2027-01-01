@@ -153,6 +153,19 @@ TEST_CASE("progress: display only, and describes its value") {
     CHECK(info.max_value == 1.0);
 }
 
+TEST_CASE("progress: without a label it is as tall as a field, its bar in the middle, beside what a row holds") {
+    WidgetNode n;
+    n.theme = &test_theme;
+    n.canvas_bounds = Rect{Point{X{0}, Y{0}}, Size{Width{200}, Height{30}}};
+    DrawList dl;
+    Field<ProgressBar> f{{.value = 0.0}};
+    Widget<ProgressBar>::record(dl, f, n);
+    CHECK(dl.bounding_box().extent.h.raw() == doctest::Approx(test_theme.field_h));
+    for (auto& cmd : dl.commands)
+        if (auto* r = std::get_if<RoundedRect>(&cmd))
+            CHECK(r->rect.origin.y.raw() + r->rect.extent.h.raw() / 2 == doctest::Approx(test_theme.field_h / 2));
+}
+
 // ---- Spin box ----
 
 TEST_CASE("spin box: arrows add the step to the value, clamped to the range") {
