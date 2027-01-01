@@ -488,6 +488,19 @@ TEST_CASE("a div with data-bubble is a bubble: its side, its width, its time on 
     CHECK(doc[4].bubble.side == BubbleSide::none);
 }
 
+TEST_CASE("the lines of a paragraph in a bubble stay in it, and the last has its time") {
+    const auto doc = markdown("<div data-bubble=\"right\" data-max-width=\"60%\" data-time=\"14:02\">\n\nfirst  \nsecond  \nthird\n\n</div>\n\nplain");
+    REQUIRE(doc.size() == 4);
+    for (std::size_t i = 0; i < 3; ++i) {
+        CHECK(doc[i].bubble.side == prism::text::BubbleSide::right);
+        CHECK(doc[i].bubble.max_width == doctest::Approx(0.6f));
+        CHECK(doc[i].bubble.starts == (i == 0));
+        CHECK(doc[i].bubble.ends == (i == 2));
+    }
+    CHECK(doc[2].bubble.time == "14:02");
+    CHECK(doc[3].bubble.side == prism::text::BubbleSide::none);
+}
+
 TEST_CASE("a bubble of a fence alone is one block, the whole bubble, with its time; data-meta is data-time's other name") {
     const auto doc = markdown("<div data-bubble=\"right\" data-tone=\"info\" data-meta=\"14:06\">\n\n```\nmake\n```\n\n</div>\n\nafter");
     REQUIRE(doc.size() == 2);

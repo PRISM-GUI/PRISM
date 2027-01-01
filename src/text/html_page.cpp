@@ -112,7 +112,7 @@ std::vector<Block> split(const Block& b) {
     for (const Range r : ranges)
         out.push_back({.text = b.text.substr(r.from, r.to - r.from), .kind = b.kind, .level = b.level,
                        .info = out.empty() ? b.info : std::string{}, .source_line = b.source_line, .inside = b.inside,
-                       .loose = b.loose, .align = b.align, .tone = b.tone});
+                       .loose = b.loose, .align = b.align, .tone = b.tone, .bubble = b.bubble});
     for (const Span& s : b.spans)
         for (auto r = std::ranges::upper_bound(ranges, s.begin, {}, &Range::to); r != ranges.end() && r->from < s.end; ++r)
             out[static_cast<std::size_t>(r - ranges.begin())].spans.push_back(
