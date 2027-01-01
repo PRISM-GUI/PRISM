@@ -1990,14 +1990,23 @@ TEST_CASE("a bubble of very many blocks is cut into boxes, each as wide as all i
                           .bubble = {.side = BubbleSide::right, .starts = i == 0, .ends = i + 1 == blocks_in_all}});
     Document doc{std::move(blocks)};
     View view{doc, {}};
-    render::DrawList draws;
-    view.draw(draws, core::Size{window.w, core::Height{20000}}, theme);
-    std::vector<float> widths;   // of the part of each block
-    for (const auto& cmd : draws.commands)
-        if (const auto* box = std::get_if<render::RoundedRect>(&cmd)) widths.push_back(box->rect.extent.w.raw());
+    const auto widths_of_parts = [](View& shown) {   // a part of the box for each block
+        render::DrawList draws;
+        shown.draw(draws, core::Size{window.w, core::Height{20000}}, theme);
+        std::vector<float> widths;
+        for (const auto& cmd : draws.commands)
+            if (const auto* box = std::get_if<render::RoundedRect>(&cmd)) widths.push_back(box->rect.extent.w.raw());
+        return widths;
+    };
+    const auto widths = widths_of_parts(view);
     REQUIRE(widths.size() == blocks_in_all);
     for (int i = 0; i < blocks_in_all; ++i) {
         CAPTURE(i);
         CHECK((widths[i] > widths[0]) == (i >= 64 && i < 128));
     }
+
+    doc.erase({{0, 0}, {50, 0}});   // it begins further down: the boxes are counted from there
+    View fresh{doc, {}};
+    CHECK(widths_of_parts(view) == widths_of_parts(fresh));
+    CHECK(widths_of_parts(view) != widths);
 }

@@ -326,7 +326,10 @@ private:
     const BlockLayout& layout(std::size_t i);
     BlockLayout& laid_out_alone(std::size_t i);   // block i's layout as made, in the cache, not placed in its bubble
     // The blocks of block i's bubble, first and last; i's widest of them, and where it is placed by it.
-    [[nodiscard]] std::pair<std::size_t, std::size_t> bubble_of(std::size_t i) const;
+    [[nodiscard]] std::pair<std::size_t, std::size_t> bubble_of(std::size_t i);
+    std::size_t bubble_start(std::size_t i);
+    // Of the bubble last looked at: its first block, and the last one known to be of it. Until the document changes.
+    std::optional<std::pair<std::size_t, std::size_t>> bubble_known_;
     void place_bubble(std::size_t i, BlockLayout& l);
     [[nodiscard]] std::pair<float, float> box_across(std::size_t i, const BlockLayout& l, float width) const;
     void draw_box(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,

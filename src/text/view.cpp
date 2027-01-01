@@ -262,6 +262,7 @@ float View::tail_scroll(const Removed& r, float inserted_h, bool at_end) const {
 void View::follow(const Change& c) {
     glow_.reset();   // its line may be another now
     code_.reset();
+    bubble_known_.reset();
     const Tail tail = options_.follow_tail ? tail_before(c) : Tail{};
     const std::size_t top = block_at(scroll.raw());
     const bool above = !options_.follow_tail && c.first < top && c.first + c.removed <= top;   // what is in sight stays there
@@ -469,13 +470,24 @@ const BlockLayout& View::layout(std::size_t i) {
 // Keep each bubble's width in the view if long ones come.
 constexpr std::size_t longest_bubble = 64;
 
-std::pair<std::size_t, std::size_t> View::bubble_of(std::size_t i) const {
+std::pair<std::size_t, std::size_t> View::bubble_of(std::size_t i) {
     const BubbleSide side = doc_[i].bubble.side;
-    std::size_t first = i, last = i;
-    while (first > 0 && doc_[first - 1].bubble.side == side && !doc_[first - 1].bubble.ends) --first;
-    first += (i - first) / longest_bubble * longest_bubble;
+    const std::size_t start = bubble_start(i);
+    const std::size_t first = start + (i - start) / longest_bubble * longest_bubble;
+    std::size_t last = i;
     while (last + 1 < doc_.size() && last + 1 - first < longest_bubble && !doc_[last].bubble.ends && doc_[last + 1].bubble.side == side) ++last;
     return {first, last};
+}
+
+std::size_t View::bubble_start(std::size_t i) {
+    const auto known = [&](std::size_t block) { return bubble_known_ && bubble_known_->first <= block && block <= bubble_known_->second; };
+    if (known(i)) return bubble_known_->first;
+    const BubbleSide side = doc_[i].bubble.side;
+    std::size_t start = i;
+    while (start > 0 && doc_[start - 1].bubble.side == side && !doc_[start - 1].bubble.ends)
+        if (known(--start)) start = bubble_known_->first;
+    bubble_known_ = {start, i};
+    return start;
 }
 
 // On its side: the text moves with the box. Its width is the bubble's (bubble_w).

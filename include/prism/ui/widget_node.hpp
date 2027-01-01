@@ -340,9 +340,9 @@ struct PRISM_SHARED_TYPE VirtualListState {
 
     // A log or console: rows appended while the list shows its bottom scroll it to the new bottom.
     bool follow_tail = false;
-    DY tail_offset{0};
+    DY tail_offset{0};   // the bottom as of the last layout; at it, the list is following
     // As tall as its rows, up to this many, then it scrolls; none: it takes the room there is.
-    std::optional<size_t> fit_rows;   // the bottom as of the last layout; at it, the list is following
+    std::optional<size_t> fit_rows;
 
     std::optional<size_t> row_wanted;   // asked into view before the list had a height
 
