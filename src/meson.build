@@ -238,6 +238,9 @@ optional_lib_type = is_own_project ? prism_lib_type : 'static_library'
 
 prism_lib = build_target('prism',
   prism_lib_sources,
+  # Without it GCC may not inline an exported function into its callers in the same file: another library could replace it.
+  # Clang inlines it anyway, and warns that the flag is unused.
+  cpp_args : cpp.get_id() == 'gcc' ? ['-fno-semantic-interposition'] : [],
   dependencies : [prism_headers_dep, stb_dep] + prism_lib_platform_deps,
   link_whole : prism_lib_parts,
   target_type : prism_lib_type,
