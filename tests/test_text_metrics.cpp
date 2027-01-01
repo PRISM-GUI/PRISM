@@ -72,3 +72,17 @@ TEST_CASE("line height: estimate without a measurer, the measurer's own value wi
     } m;
     CHECK(prism::ui::line_height(&m, 10.f, prism::render::FontRole::Mono) == doctest::Approx(30.f));
 }
+
+TEST_CASE("text whose bytes start no character is wrapped too: each line goes on") {
+    for (std::string_view stray : {"\x80", "\x80\xBF\x80"}) {
+        REQUIRE(prism::ui::fit_bytes(nullptr, stray, 10.f, 100.f) == stray.size());   // 0 would wrap for ever
+        const auto lines = prism::ui::wrap_lines(stray, prism::core::Width{100.f}, nullptr, 10.f, prism::render::FontRole::Ui);
+        REQUIRE(lines.size() == 1);
+        CHECK(lines[0].length == stray.size());
+    }
+    const auto among = prism::ui::wrap_lines("a\n\x80\nb", prism::core::Width{100.f}, nullptr, 10.f, prism::render::FontRole::Ui);
+    REQUIRE(among.size() == 3);
+    CHECK(among[1].start == 2);
+    CHECK(among[1].length == 1);
+    CHECK(prism::ui::fit_bytes(nullptr, "", 10.f, 100.f) == 0);
+}

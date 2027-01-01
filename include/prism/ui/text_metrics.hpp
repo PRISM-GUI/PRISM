@@ -169,7 +169,7 @@ inline std::optional<std::size_t> visual_step(const TextMeasurer* m, std::string
 inline std::size_t fit_bytes(const TextMeasurer* m, std::string_view utf8, float size, float max_width,
                              FontStyle role = FontRole::Ui) {
     std::size_t lo = 1, hi = core::utf8::count(utf8);   // answer in [1, n] characters
-    if (hi == 0) return 0;
+    if (hi == 0) return utf8.size();   // empty, or stray bytes that start no character
     while (lo < hi) {   // last count whose prefix fits
         std::size_t mid = (lo + hi + 1) / 2;
         if (prefix_width(m, utf8, core::utf8::offset(utf8, mid), size, role) <= max_width) lo = mid;
