@@ -224,6 +224,14 @@ std::vector<std::size_t> news_among(const DockLayout& layout, const std::vector<
     return out;
 }
 
+// The places in `names` of the panels where something is at work.
+std::vector<std::size_t> busy_among(const DockLayout& layout, const std::vector<std::string>& names) {
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < names.size(); ++i)
+        if (std::ranges::contains(layout.busy, names[i])) out.push_back(i);
+    return out;
+}
+
 // What the layout says of each of `names`: of its news, or the app's text for it.
 std::vector<std::string> said_by(const DockLayout& layout, const std::vector<std::string>& names) {
     return names | std::views::transform([&](const std::string& name) {
@@ -244,7 +252,7 @@ std::vector<T> by_tab(const std::map<std::string, T>& by_panel, const std::vecto
 
 // simplify: a group's tabs only; a floating card's, a window's and a side bar's keep the panel's own title and no icon.
 TabBar<> group_tabs(const DockLayout& fit, std::size_t active, const std::vector<std::string>& names) {
-    return {.selected = active, .news = news_among(fit, names), .says = said_by(fit, names),
+    return {.selected = active, .news = news_among(fit, names), .busy = busy_among(fit, names), .says = said_by(fit, names),
             .titles = by_tab(fit.titles, names), .icons = by_tab(fit.icons, names), .tones = by_tab(fit.tones, names)};
 }
 
@@ -531,7 +539,7 @@ void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, std::vec
         return out;
     };
     const auto now = fitted(layout.get(), state.names);
-    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get()), .news = news_among(now, names), .says = says(now)});
+    auto& bar = state.side_bars.emplace_back(SideBar{.titles = std::move(titles), .icons = std::move(icons), .side = side, .open = open_of(layout.get()), .news = news_among(now, names), .busy = busy_among(now, names), .says = says(now)});
     auto open = [&state, &layout](std::string name) {
         auto l = fitted(layout.get(), state.names);
         if (l.auto_open == name) return;
@@ -548,6 +556,7 @@ void place_side_bar(ViewBuilder& vb, const Place& where, DockSide side, std::vec
         auto b = bar.get();
         b.open = open_of(l);
         b.news = news_among(fit, names);
+        b.busy = busy_among(fit, names);
         b.says = says(fit);
         if (bar.get() == b) return;
         bar.set(std::move(b));

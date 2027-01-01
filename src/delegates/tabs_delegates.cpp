@@ -1,5 +1,6 @@
 #include <prism/delegates/tabs_delegates.hpp>
 
+#include <prism/delegates/busy_ring.hpp>
 #include <prism/ui/widget_node.hpp>
 
 #include <algorithm>
@@ -169,17 +170,20 @@ void tabs_record(DrawList& dl, WidgetNode& node, const std::vector<std::string>&
         if (const Tone mark = mark_of(marks, names[i]); mark != Tone::normal)   // in the padding: the tab keeps its width
             dl.circle(Point{X{x.raw() + tab_padding.raw() / 2.f}, Y{tab_h.raw() / 2.f}}, 3.f, tone_color(mark, t));
 
-        // News: a dot in the padding, or where the close button shows once the pointer is on the tab; the tab keeps its width.
-        const bool has_news = std::ranges::contains(news, i), closable = has_close(es, i);
-        if (has_news && !closable) {
-            const float end = words.raw() + text_width(t.measurer, names[i], tab_font_size);
-            dl.circle(Point{X{end + 5.f}, Y{tab_h.raw() / 2.f}}, 3.f, t.tab_accent);
-        }
+        // News: a dot, or a ring while something is at work; in the padding, or where the close button shows once the pointer is on the tab; the tab keeps its width.
+        const bool busy = std::ranges::contains(tab_bar.busy, i), closable = has_close(es, i);
+        const bool told = busy || std::ranges::contains(news, i);
+        const auto tell = [&](X center) {
+            const Point at{center, Y{tab_h.raw() / 2.f}};
+            if (busy) busy_ring::draw(dl, at, t.tab_accent, node);
+            else dl.circle(at, 3.f, t.tab_accent);
+        };
+        if (told && !closable) tell(words + DX{text_width(t.measurer, names[i], tab_font_size) + 5.f});
 
         if (closable) {
             const X cx0 = x + DX{w.raw() - tab_padding.raw() / 2.f - close_w};
-            if (has_news && !is_hovered) {   // no close button to press, as a finger would
-                dl.circle(Point{cx0 + DX{close_w / 2.f}, Y{tab_h.raw() / 2.f}}, 3.f, t.tab_accent);
+            if (told && !is_hovered) {   // no close button to press, as a finger would
+                tell(cx0 + DX{close_w / 2.f});
             } else {
                 es.close_x_ranges[i] = {cx0, cx0 + DX{close_w}};
                 draw_close(dl, cx0, es.close_hovered && is_hovered, text_color, t);

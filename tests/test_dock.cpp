@@ -1,3 +1,4 @@
+#include <thread>
 // Docking (doc/design/drag-and-docking.md, part 2): a layout value the app owns, built into
 // splits and tab groups.
 #define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
@@ -1849,6 +1850,49 @@ TEST_CASE("the dot of a closable tab stands where its close button shows under t
     snap = tree.build_snapshot(600, 400, 3);
     CHECK(dots(*snap) == 0);
     CHECK(close_button(*snap, "Search"));
+}
+
+namespace {
+std::vector<Polyline> rings(const SceneSnapshot& snap) {
+    std::vector<Polyline> out;
+    for (auto& dl : snap.draw_lists)
+        for (auto& cmd : dl->commands)
+            if (auto* p = std::get_if<Polyline>(&cmd); p && p->points.size() == 13) out.push_back(*p);
+    return out;
+}
+} // namespace
+
+TEST_CASE("a ring turns on the tab or the side bar icon of a busy panel, shown or not, until the app takes it off") {
+    Edges model;   // files on a side bar, search and editor docked
+    WidgetTree tree{model};
+    tree.set_theme(classic_dark_theme());
+    auto snap = tree.build_snapshot(900, 400, 1);
+    CHECK(rings(*snap).empty());
+    CHECK_FALSE(tree.next_wake());
+    auto l = model.layout.get();
+    l.busy = {"files", "search"};
+    l.news = {"files"};
+    model.layout.set(l);
+    snap = tree.build_snapshot(900, 400, 2);
+    const auto before = rings(*snap);
+    CHECK(before.size() == 2);
+    CHECK(dots(*snap) == 0);   // the ring is in its place
+    const auto wake = tree.next_wake();
+    REQUIRE(wake);
+    std::this_thread::sleep_until(*wake);
+    tree.tick(*wake + std::chrono::milliseconds(50));
+    snap = tree.build_snapshot(900, 400, 3);
+    CHECK(rings(*snap).size() == 2);
+    CHECK(rings(*snap) != before);   // it turned
+    l = model.layout.get();
+    l.busy.clear();
+    model.layout.set(l);
+    snap = tree.build_snapshot(900, 400, 4);
+    CHECK(rings(*snap).empty());
+    CHECK(dots(*snap) == 1);
+    tree.tick(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+    snap = tree.build_snapshot(900, 400, 5);
+    CHECK_FALSE(tree.next_wake());   // nothing is drawn again for nothing
 }
 
 TEST_CASE("the tab of a panel with news says what is new, until it is shown") {

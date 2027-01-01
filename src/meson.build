@@ -94,6 +94,7 @@ prism_lib_sources = [
   'delegates/date_delegates.cpp',
   'delegates/dialog_delegates.cpp',
   'delegates/dropdown_delegates.cpp',
+  'delegates/busy_ring.cpp',
   'delegates/form_delegates.cpp',
   'delegates/menu_delegates.cpp',
   'delegates/tabs_delegates.cpp',

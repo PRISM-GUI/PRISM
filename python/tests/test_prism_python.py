@@ -5744,6 +5744,16 @@ def test_news_of_a_panel_stay_until_it_is_shown():
     assert prism.in_front() is False  # no app runs
 
 
+def test_a_busy_panel_keeps_its_ring_while_it_is_shown():
+    ide = _ide()
+    ide.layout.value = prism.dock_group("editor", "log")
+    ide.layout.busy = ["editor", "log"]
+    ide.layout.value = prism.dock_group("editor", "log", active=1)
+    assert ide.layout.busy == ["editor", "log"]
+    ide.layout.busy = []
+    assert ide.layout.busy == []
+
+
 def test_a_marked_panel_keeps_its_dot_while_it_is_shown():
     ide = _ide()
     ide.layout.value = prism.dock_group("editor", "log")

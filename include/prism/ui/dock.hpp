@@ -62,6 +62,7 @@ struct DockLayout {
     std::vector<std::string> news{};       // panels with something the user has not seen: a dot on their tab
     std::map<std::string, std::string> news_says{};   // by panel: what the pointer resting on its tab reads while it has the dot
     std::map<std::string, std::string> tooltips{};    // by panel: what it reads otherwise; without one, the panel's own tooltip
+    std::vector<std::string> busy{};       // panels where something is at work, as a build: a ring turns on their tab until the app takes it off
     std::vector<std::string> marked{};     // panels with a dot on their tab until the app takes it off: a file not saved
     // By panel, its tab as the app changes it often (an agent's state): only the tab is drawn again, not the panel.
     std::map<std::string, std::string> titles{};   // instead of the panel's title

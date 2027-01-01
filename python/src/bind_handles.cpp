@@ -498,6 +498,12 @@ void bind_handles(nb::module_& m) {
                      },
                      "The panels with a dot on their tab until the app takes it off, shown or not: files not saved. "
                      "Any thread; writes are posted.")
+        .def_prop_rw("busy", [](const BoundDockLayout& h) { return h.get().busy; },
+                     [](BoundDockLayout& h, std::vector<std::string> v) {
+                         h.modify([v = std::move(v)](DockLayout& l) { l.busy = v; });
+                     },
+                     "The panels where something is at work, as a build: a ring turns on their tab or side bar icon, shown "
+                     "or not, until the app takes it off. Any thread; writes are posted.")
         .def("set_tooltip", [](BoundDockLayout& h, std::string name, std::string text) {
                  h.modify([name = std::move(name), text = std::move(text)](DockLayout& l) {
                      if (text.empty()) l.tooltips.erase(name);
