@@ -178,7 +178,7 @@ void tabs_record(DrawList& dl, WidgetNode& node, const std::vector<std::string>&
             if (busy) busy_ring::draw(dl, at, t.tab_accent, node);
             else dl.circle(at, 3.f, t.tab_accent);
         };
-        if (told && !closable) tell(words + DX{text_width(t.measurer, names[i], tab_font_size) + 5.f});
+        if (told && !closable) tell(words + DX{text_width(t.measurer, names[i], tab_font_size) + (busy ? 7.f : 5.f)});
 
         if (closable) {
             const X cx0 = x + DX{w.raw() - tab_padding.raw() / 2.f - close_w};
