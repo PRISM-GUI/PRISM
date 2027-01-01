@@ -152,8 +152,8 @@ inline void set_histogram(const PlotOps& h, nb::object samples, std::optional<st
     });
 }
 
-inline void set_waves(const PlotOps& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height) {
-    h.post([data = waves_of(waves, end), style = wave_style_of(tick), rows = row_height_of(row_height)](PyPlot& p) {
+inline void set_waves(const PlotOps& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height, double gap) {
+    h.post([data = waves_of(waves, end), style = wave_style_of(tick, gap), rows = row_height_of(row_height)](PyPlot& p) {
         p.show(PyPlot::Graph::Waves, true, [&](PyPlot& plot) {
             plot.lane_height = rows;
             plot.show_waves(data, style);
@@ -422,9 +422,9 @@ void bind_graphs(nb::class_<H>& c) {
          "from the smallest to the largest, in a number of bins that suits them. NaN and samples "
          "outside are left out. unit is the samples'. Replaces the graph shown before. A click gives a "
          "BarHit, whose start and end are the interval.")
-        .def("set_waves", [](const H& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height) {
-             set_waves(h, waves, end, tick, row_height);
-         }, nb::arg("waves"), nb::kw_only(), nb::arg("end") = nb::none(), nb::arg("tick") = nb::none(), nb::arg("row_height") = 20.0,
+        .def("set_waves", [](const H& h, nb::object waves, std::optional<double> end, std::optional<double> tick, double row_height, double gap) {
+             set_waves(h, waves, end, tick, row_height, gap);
+         }, nb::arg("waves"), nb::kw_only(), nb::arg("end") = nb::none(), nb::arg("tick") = nb::none(), nb::arg("row_height") = 20.0, nb::arg("gap") = 2.0,
          "Show digital signals, one a row: waves is a list of (name, times, values), where the signal became "
          "values[i] at times[i]. values is one text for a bit, a letter a change ('01x1'; z floats, any other letter "
          "than 0, 1, l and h is unknown), or a list of texts for a bus, written as they are (an x among the digits is "
@@ -433,7 +433,8 @@ void bind_graphs(nb::class_<H>& c) {
          "A signal is also a dict of name, times, values and, as needed: radix (how the bits a bus's values are given in "
          "are written: 'hex', 'decimal', 'signed', 'binary', 'octal', 'ascii'; 'text' as given) and width, its bits; color; "
          "curve=True, a line as high as the value, over rows rows; marks, (start, end) pairs shaded in red; heading=True, only "
-         "a name, above the rows that follow. "
+         "a name, above the rows that follow. gap is the pixels between a signal and the next, taken from the rows: make them "
+         "taller by as much to keep the height of the signals. "
          "The values at the first cursor are beside the names. Replaces the graph shown before. A click gives a WaveHit.")
         .def("clear_graph", [](const H& h) { clear_graph(h); },
              "Remove what the last set_...() showed; the series stay.")

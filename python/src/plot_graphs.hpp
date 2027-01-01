@@ -329,9 +329,10 @@ inline prism::plot::WaveData waves_of(nb::handle h, std::optional<double> end) {
     return prism::plot::WaveData{std::move(waves), end};
 }
 
-inline prism::plot::WaveStyle wave_style_of(std::optional<double> tick) {
+inline prism::plot::WaveStyle wave_style_of(std::optional<double> tick, double gap) {
     if (tick && !(std::isfinite(*tick) && *tick > 0.0)) raise_value("tick must be more than 0 seconds, or None");
-    return {.tick = tick.value_or(0.0)};
+    if (!(std::isfinite(gap) && gap >= 0.0)) raise_value("gap must be 0 pixels or more");
+    return {.tick = tick.value_or(0.0), .gap = static_cast<float>(gap)};
 }
 
 // A time, a pair of times (None for one not wanted) or None for no cursor.

@@ -120,6 +120,8 @@ struct WaveStyle {
     // Seconds a unit of time lasts, when the times count something (a simulator's ticks: 1e-12); clicks then fall
     // on whole times. 0: the times are seconds, any of them.
     double tick = 0.0;
+    // Pixels between a signal and the next, 2 at least: they are taken from the rows, at most half of one.
+    float gap = 2.f;
 };
 
 // `time` with the unit that suits it: "12.5 ns". `tick` as in WaveStyle.

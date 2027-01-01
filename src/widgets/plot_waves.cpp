@@ -11,6 +11,7 @@ namespace {
 
 constexpr double narrowest = 2.0;      // pixels: changes closer than that are drawn as one block
 constexpr float line_px = 1.5f;
+constexpr float least_gap = 2.f;       // what lane_rows leaves
 constexpr float grab = 5.f;            // pixels between a click and the change it means
 constexpr float text_pad = 4.f;
 
@@ -384,7 +385,9 @@ void WaveKind::draw(DrawList& dl, const PlotMapping& map, const Theme& t, Cache&
 LaneRows WaveKind::rows_of(const PlotMapping& map, std::size_t i) const
 {
     const std::size_t next = i + 1 < data->size() ? data->first_row(i + 1) : data->row_count();
-    return LaneRows{lane_rows(map, static_cast<int>(data->first_row(i))).top, lane_rows(map, static_cast<int>(next) - 1).bottom};
+    const LaneRows first = lane_rows(map, static_cast<int>(data->first_row(i))), last = lane_rows(map, static_cast<int>(next) - 1);
+    const DY apart{std::clamp((style.gap - least_gap) / 2.f, 0.f, first.height().raw() / 4.f)};   // half above, half below: the name stays beside it
+    return LaneRows{first.top + apart, last.bottom - apart};
 }
 
 double WaveKind::time_at(const PlotMapping& map, Point p) const

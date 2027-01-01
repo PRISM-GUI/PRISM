@@ -391,6 +391,21 @@ TEST_CASE("waves: a curve with more values than pixels keeps its shape")
     for (const Rect& r : columns) CHECK(r.extent.h < Height{12.f});   // a line that rises, no block
 }
 
+TEST_CASE("waves: the gap between two signals is the app's choice, and a signal keeps half of its row")
+{
+    PlotRig rig;
+    const auto rows = [&](float gap, std::size_t i) {
+        PlotModel plot;
+        plot.add_waves(dressed_waves(), {.gap = gap});
+        rig.draw(plot);
+        return WaveKind{std::make_shared<WaveData>(dressed_waves()), {.gap = gap}}.rows_of(plot.mapping(rig.bounds), i);
+    };
+    CHECK((rows(2.f, 3).top - rows(2.f, 2).bottom).raw() == doctest::Approx(2.f));
+    CHECK((rows(8.f, 3).top - rows(8.f, 2).bottom).raw() == doctest::Approx(8.f));
+    CHECK((rows(0.f, 3).top - rows(0.f, 2).bottom).raw() == doctest::Approx(2.f));
+    CHECK(rows(1000.f, 3).height().raw() == doctest::Approx(9.f));   // of 18
+}
+
 TEST_CASE("waves: a signal's own colour, and what is marked in red")
 {
     PlotRig rig;
