@@ -112,7 +112,8 @@ struct WaveRun {
     std::size_t changes = 1;
 };
 // Appends the runs of row `i` between two times, where `pixel` is the time one pixel lasts. The cost goes with the
-// pixels, not with the changes: those of one pixel are stepped over by a binary search.
+// pixels, not with the changes: those of one pixel are stepped over by a binary search. Columns of such changes side by
+// side are one run, a block; of a curve each is its own, as their heights differ.
 void wave_runs(const WaveData& data, std::size_t i, double from, double to, double pixel, std::vector<WaveRun>& out);
 
 struct WaveStyle {

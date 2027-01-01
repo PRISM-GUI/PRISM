@@ -317,6 +317,7 @@ void wave_runs(const WaveData& data, std::size_t i, double from, double to, doub
     if (times.empty() || !(pixel > 0.0) || !std::isfinite(pixel)) return;
     const double column = narrowest * pixel;
     const double stop = std::min(to, data.end());
+    const bool joined = !data.wave(i).curve || data.is_bit(i);
     std::size_t change = data.change_at(i, from).value_or(0);
     // On a grid of columns, so that a block of changes does not flicker while the view moves.
     double at = std::max(times[change], std::floor(from / column) * column);
@@ -332,7 +333,7 @@ void wave_runs(const WaveData& data, std::size_t i, double from, double to, doub
             continue;
         }
         change += next;
-        if (!out.empty() && out.back().changes > 1 && out.back().to >= at) {
+        if (joined && !out.empty() && out.back().changes > 1 && out.back().to >= at) {
             out.back().to = at + column;
             out.back().changes += next;
             out.back().change = change;

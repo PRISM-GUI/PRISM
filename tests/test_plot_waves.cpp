@@ -376,6 +376,21 @@ TEST_CASE("waves: a curve goes from its least value to its greatest, over its ro
     CHECK(bottom - top == doctest::Approx(58.f).epsilon(0.05));   // three rows of 20 pixels, but for the gap
 }
 
+TEST_CASE("waves: a curve with more values than pixels keeps its shape")
+{
+    std::vector<double> times;
+    std::vector<std::string> values;
+    for (int i = 0; i < 10'000; ++i) times.push_back(i), values.push_back(std::to_string(i));   // a counter: one slope
+    PlotRig rig;
+    PlotModel plot;
+    plot.add_waves(WaveData{{{.name = "timer", .changes = {std::move(times), std::move(values)}, .curve = true, .rows = 3}}, 10'000.0});
+    const auto columns = rects_of(rig.draw(plot), rig.theme.accent);
+    REQUIRE(columns.size() > 100);
+    const Rect &first = columns.front(), &last = columns.back();
+    CHECK(first.origin.y - last.origin.y > DY{50.f});   // over its three rows, from the bottom on the left to the top on the right
+    for (const Rect& r : columns) CHECK(r.extent.h < Height{12.f});   // a line that rises, no block
+}
+
 TEST_CASE("waves: a signal's own colour, and what is marked in red")
 {
     PlotRig rig;
