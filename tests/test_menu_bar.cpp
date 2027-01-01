@@ -1,5 +1,4 @@
 // vb.menu_bar: menus in the window, or in the system's menu bar where there is one (macOS).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

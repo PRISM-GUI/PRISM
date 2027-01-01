@@ -1,5 +1,4 @@
 // text::syntax: KDE syntax definition XML read into the definition model.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/syntax.hpp>

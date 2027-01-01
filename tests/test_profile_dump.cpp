@@ -10,7 +10,6 @@
 // its thread chunk; marks made during a dump (the recorder's in-flight protocol: left out of
 // the view, never read half-written, and the recorder resumes after); a failed dump still
 // resuming; io::FileStream's write/read round trip; dump_to_file under PRISM_PROFILING.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/io/byte_stream.hpp>

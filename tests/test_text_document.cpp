@@ -1,6 +1,5 @@
 // text::Document (doc/design/text-stack.md): blocks of text with styled spans, edited in place,
 // observed, and undone. Checked against a plain std::string doing the same edits.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/document.hpp>

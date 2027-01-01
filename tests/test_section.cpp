@@ -1,6 +1,5 @@
 // A section the user folds and unfolds (vb.section with a Field<Expander>): its content exists
 // only while it is open, so nothing hidden takes the focus or a click.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

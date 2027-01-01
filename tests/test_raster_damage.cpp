@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 // GCC 14 with -fsanitize misreads a DrawList command vector's growth (emplace_back of a ClipPop

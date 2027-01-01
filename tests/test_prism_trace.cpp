@@ -15,7 +15,6 @@
 // an unknown chunk type with a valid CRC; a header with version 2 (a warning and no threads);
 // a thread name cut mid-UTF-8 (the JSON still valid UTF-8 and parseable); and the step-B CLI
 // predicates pinned here: prism_trace::is_serial_path and Trace::found.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism-trace/chrome_json.hpp>

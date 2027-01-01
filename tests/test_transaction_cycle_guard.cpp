@@ -3,7 +3,6 @@
 // in meson.build), where assert() compiles away. This is the only way to
 // exercise release-build semantics deterministically inside a debug test
 // binary; see the bug this guards against below.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #ifndef NDEBUG

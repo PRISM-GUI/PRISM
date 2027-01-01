@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 // Debug-tools test: meson.build defines PRISM_DEBUG_TOOLS_ENABLED exactly when the build has

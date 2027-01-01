@@ -1,5 +1,4 @@
 // What uses what: the order that cuts circles at their lightest links, and the links that only repeat others.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/nodes/dependency_order.hpp>

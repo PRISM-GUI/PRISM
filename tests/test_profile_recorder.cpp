@@ -5,7 +5,6 @@
 // call site (Site), recorded by pointer: the tests build theirs with make_site where a
 // constexpr site is possible, and as a plain std::array where a test needs many distinct ones
 // (Recorder takes const Site&; only the PRISM_PROFILE_* macros require constexpr).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/profile/profile.hpp>

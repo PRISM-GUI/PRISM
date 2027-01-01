@@ -1,6 +1,5 @@
 // A Derived given no source list follows what its compute reads, and reads again at every
 // recompute: nothing to forget, and a branch not taken is not watched. Release builds too.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/derived.hpp>

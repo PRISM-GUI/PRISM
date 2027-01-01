@@ -1,6 +1,5 @@
 // The gallery's Orbit game: its physics is plain functions over plain values, tested here with
 // no window.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/widget_gallery/orbit.hpp"

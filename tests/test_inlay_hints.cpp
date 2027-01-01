@@ -1,5 +1,4 @@
 // Inlay hints (Document::set_inlay_hints): texts shown within the lines that nothing but the layout knows of.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/editor.hpp>

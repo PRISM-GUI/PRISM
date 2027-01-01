@@ -1,11 +1,15 @@
 // The per-user settings folder, through SDL_GetPrefPath.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/backends/settings_dir.hpp>
 
 #include <cstdlib>
 #include <filesystem>
+#include <string>
+
+#if defined(__linux__)
+#include <unistd.h>   // getpid
+#endif
 
 namespace fs = std::filesystem;
 

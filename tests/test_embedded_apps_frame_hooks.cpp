@@ -1,7 +1,6 @@
 // The board apps as apps: examples/embedded's Scope through platform::run with a test port (the
 // same route an app's main() takes), and the two apps' freedom from FrameContext hooks -- the
 // timing line is the port's, the scope feeds itself from its own source.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

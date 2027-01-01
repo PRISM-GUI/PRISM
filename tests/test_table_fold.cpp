@@ -1,6 +1,5 @@
 // An outline in a table (TableSource::row_depth): a row's children fold under it in place, its arrow and
 // Left/Right open and close it, and a graph column keeps its lanes. Also the graph's tones and a pulsing dot.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

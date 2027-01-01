@@ -1,6 +1,5 @@
 // A table's filter: the rows on screen are the rows matching its text, in sort order; selection,
 // ranges and keys work on those rows only.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/table_ops.hpp>

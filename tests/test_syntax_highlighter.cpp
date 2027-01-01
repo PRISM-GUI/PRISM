@@ -1,5 +1,4 @@
 // text::syntax::KdeHighlighter: a KDE definition run over lines, its context stack as the state.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/syntax.hpp>

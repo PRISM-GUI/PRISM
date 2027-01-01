@@ -3,7 +3,6 @@
 // Table), not just plain Scroll. Kept in its own file since it needs a
 // deliberately unusual nesting (a VirtualList inside an outer Scroll) that
 // none of test_scroll.cpp / test_virtual_list.cpp / test_table.cpp cover.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

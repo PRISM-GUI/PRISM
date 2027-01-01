@@ -198,7 +198,7 @@ function returning a reference to it there, since a Windows DLL cannot export a 
   order). Reach for the one whose semantics you actually need, not whichever is more familiar.
 - Core headers (`include/prism/core/`) stay SDL-free; SDL types never leak past the backend
   layer.
-- Tests use doctest. Headless tests (no live SDL window) are registered in `tests/meson.build`'s
+- Tests use doctest: a test is a `.cpp` of `TEST_CASE`s, whose `main()` comes with `doctest_dep` (`tests/doctest_main.cpp`). Headless tests (no live SDL window) are registered in `tests/meson.build`'s
   `headless_tests` map; `tests/test_*.cpp` mirrors `include/prism/**` roughly 1:1. Example code
   under `examples/` gets its own tests too where it has non-trivial logic worth pinning down
   (e.g. `tests/test_proc_metrics.cpp` for `examples/model_system_monitor/`).

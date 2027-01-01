@@ -1,5 +1,4 @@
 // A Field<std::chrono::year_month_day> shows the date; a click opens a month calendar.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

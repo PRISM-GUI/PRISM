@@ -1,5 +1,4 @@
 // src/io/windows_command.hpp: what Windows is told to start a program, checked on every system.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../src/io/windows_command.hpp"

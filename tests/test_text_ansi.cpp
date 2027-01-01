@@ -1,5 +1,4 @@
 // AnsiDecoder (text/ansi.hpp): terminal output as plain text plus styled spans.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/ansi.hpp>

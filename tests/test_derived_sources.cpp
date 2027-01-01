@@ -2,7 +2,6 @@
 // value goes stale (the synth stayed silent once because the power button was not in the list).
 // A debug build watches the first compute and reports every value read that the list does not
 // cover.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/derived.hpp>

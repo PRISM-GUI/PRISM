@@ -1,5 +1,4 @@
 // Bidirectional text (UAX #9): visual runs, the caret and hit testing in mixed-direction lines.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/text_bidi.hpp>

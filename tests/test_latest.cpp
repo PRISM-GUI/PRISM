@@ -1,6 +1,5 @@
 // core::Latest<T>: a real-time thread hands its newest value to another thread, with no lock
 // and no allocation (Shared<T> allocates on set, so it cannot run in an audio callback).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/latest.hpp>

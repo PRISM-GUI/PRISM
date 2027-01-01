@@ -1,5 +1,4 @@
 // Hidden widgets: no space in the layout, no paint, no input, out of the focus chain.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/access_tree.hpp>

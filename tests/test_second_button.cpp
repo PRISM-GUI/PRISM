@@ -1,6 +1,5 @@
 // A second mouse button during a drag (a right click while the left button holds a widget): the
 // drag goes on and nothing stays stuck; a lost release of a right press freezes nothing.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

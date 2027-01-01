@@ -1,5 +1,4 @@
 // The WebGPU renderer, offscreen: real GPU work (or Mesa's software Vulkan in CI), pixels read back.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/backends/wgpu_renderer.hpp>

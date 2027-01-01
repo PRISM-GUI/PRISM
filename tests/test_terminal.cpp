@@ -1,6 +1,5 @@
 // term::Terminal in a window: what it draws, sends, scrolls and copies. The fake measurer makes
 // every cell 10 x 20 px; the window shows 20 columns and 5 rows.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

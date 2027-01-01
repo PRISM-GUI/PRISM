@@ -1,5 +1,4 @@
 // Several app windows: AppContext::open_window gives a second model its own window.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/headless_window.hpp>

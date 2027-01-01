@@ -32,10 +32,15 @@ if host_machine.system() == 'darwin' and sdl_enabled
                                    link_with : sdl_menu_bar_parts, dependencies : appkit))
 endif
 
-doctest_dep = declare_dependency(
+doctest_headers_dep = declare_dependency(
   dependencies : dependency('doctest', fallback : ['doctest', 'doctest_dep']),
   compile_args : cpp.get_supported_arguments(doctest_clang_args),
   link_args : test_node_link_args,
+)
+# A test is a .cpp of TEST_CASEs: its main() comes from here.
+doctest_dep = declare_dependency(
+  link_with : static_library('doctest_main', 'doctest_main.cpp', dependencies : doctest_headers_dep),
+  dependencies : doctest_headers_dep,
 )
 
 # Headless tests — no SDL, no backend

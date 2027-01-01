@@ -1,5 +1,4 @@
 // Settings: a struct of fields to and from a TOML file, saved after each change.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/settings.hpp>
@@ -10,6 +9,12 @@
 #include <fstream>
 #include <sstream>
 #include <thread>
+
+#if __has_include(<unistd.h>)
+#include <unistd.h>    // getpid
+#else
+#include <process.h>   // MSVC's getpid
+#endif
 
 using namespace prism;
 using namespace prism::core;

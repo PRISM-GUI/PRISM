@@ -1,5 +1,4 @@
 // An image shown on its own (ui::Picture): at its own size, or fitted into a box.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

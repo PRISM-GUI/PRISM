@@ -1,5 +1,4 @@
 // raster::draw_diagram: a diagram as a picture, without a window.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/raster/diagram_picture.hpp>

@@ -1,5 +1,4 @@
 // ViewBuilder::when_empty: what a list, a table, a tree or a text says while it has nothing in it.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/access_tree.hpp>

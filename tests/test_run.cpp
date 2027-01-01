@@ -1,6 +1,5 @@
 // app::run's settings: the struct the app names in `.settings` is saved on every change and
 // loaded at start, with the window size when the struct has one.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/code_names.hpp>

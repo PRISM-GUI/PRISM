@@ -1,6 +1,5 @@
 // crdt::Presence: each peer's caret, name and selection through Yjs awareness, in the shape the
 // Yjs editor bindings write (doc/design/sync.md, step 6; tasks 3 and 4 of the presence plan).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

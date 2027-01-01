@@ -1,5 +1,4 @@
 // Submenus: a menu item holding items of its own opens them beside it (ui::MenuItem::items).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

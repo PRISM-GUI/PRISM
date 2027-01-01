@@ -1,6 +1,5 @@
 // The lab bench over TCP (examples/model_lab_bench/scpi_link.hpp): the simulated instrument served
 // on localhost, read by the client the hardware thread uses. Same numbers as the local simulator.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/model_lab_bench/scpi_link.hpp"

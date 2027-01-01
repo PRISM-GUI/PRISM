@@ -1,5 +1,4 @@
 // Menu items beyond a label: keyboard shortcuts, disabled items, separators and check items.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

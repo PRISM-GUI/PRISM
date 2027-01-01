@@ -1,6 +1,5 @@
 // The gallery's Orbit game rules that need no window: stars, the aim preview, and how persistence
 // fades and trims what stays drawn.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/widget_gallery/orbit_game.hpp"

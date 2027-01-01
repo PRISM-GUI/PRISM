@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 // Only the umbrella header: doc/concepts/model.md and doc/concepts/threads.md show

@@ -11,7 +11,6 @@
 // global() is process-wide and one binary has one recorder, so events are selected by thread
 // name and site name, never by position: each case here stays independent of any other case
 // that might mark into the same recorder.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

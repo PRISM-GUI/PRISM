@@ -1,5 +1,4 @@
 // Sequence diagrams (nodes::Diagram::set_sequence): where heads and rows go, and what the board draws.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

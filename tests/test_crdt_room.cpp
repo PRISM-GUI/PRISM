@@ -1,7 +1,6 @@
 // crdt::Room: the hub's relay without sockets (doc/design/sync.md, "Step 3"; the plan's Task 1).
 // A peer is a Doc, a SyncSession and the two directions of an in-memory link; the test carries
 // every message across by hand, so no socket and no thread is involved.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

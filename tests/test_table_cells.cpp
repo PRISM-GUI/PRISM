@@ -1,6 +1,5 @@
 // Table cells that hold a checkbox (TableSource::cell_check; a click toggles it through
 // set_cell) or an icon before their text (TableSource::cell_image).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

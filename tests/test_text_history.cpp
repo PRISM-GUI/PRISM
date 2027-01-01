@@ -1,5 +1,4 @@
 // ui::TextHistory and ui::keep_history: a one-line field that remembers what was entered.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

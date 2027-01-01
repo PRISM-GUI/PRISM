@@ -1,6 +1,5 @@
 // Input is hit-tested against the frame the user saw when they clicked, not a newer one the
 // logic thread published but the screen had not shown yet.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/headless_window.hpp>

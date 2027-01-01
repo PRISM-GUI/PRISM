@@ -1,5 +1,4 @@
 // widgets::Chooser: a popup to choose one thing by typing a part of its name.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

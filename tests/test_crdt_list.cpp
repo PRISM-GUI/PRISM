@@ -1,7 +1,6 @@
 // crdt::List: a core::List whose items travel between replicas (doc/design/sync.md, step 4). Each
 // test stands up two Docs and asks what a peer sees: a Link for the operations that only need to
 // arrive, unwired peers and an exchange of updates for the ones that must merge.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/bind.hpp>

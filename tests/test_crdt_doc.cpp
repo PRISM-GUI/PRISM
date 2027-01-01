@@ -1,6 +1,5 @@
 // crdt::Doc: model fields travel between replicas through ycpp (doc/design/sync.md). Each test
 // stands up two Docs and asks what a peer sees; the values are the plan's (Task 2, Step 1).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

@@ -1,7 +1,6 @@
 // Light dismiss (a container told when a press or the focus lands outside it, or Escape inside)
 // and resting hover (a container told when the pointer has rested on it a moment): what the
 // dock's auto-hidden panels open and close with.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

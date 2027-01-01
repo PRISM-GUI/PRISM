@@ -1,6 +1,5 @@
 // A list's selected row (vb.list(items).selection(field)): a click selects, the row shows it,
 // and removals keep it on the same item.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -1,5 +1,4 @@
 // vb.node_board: a graph shown as cards on a board, its wires drawn from card edge to card edge.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

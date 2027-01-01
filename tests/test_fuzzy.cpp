@@ -1,5 +1,4 @@
 // The fuzzy matcher: the best alignment of the typed letters in a label, with where they landed.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/fuzzy.hpp>

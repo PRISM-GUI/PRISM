@@ -1,7 +1,6 @@
 // A form (vb.form) is a column of rows, each a label and a field. The layout widens every label
 // cell to the widest label, so the fields start at the same x; a field taller than its label
 // pushes only its row down. A plain vstack of hstacks keeps each label its own width.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

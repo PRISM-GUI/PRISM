@@ -1,7 +1,6 @@
 // vb.previewed_editor: a code editor with a preview of its text beside it, a button in the
 // editor's corner showing or hiding it, and a text_view in the preview that .follow_editor()
 // scrolls to the editor's top source line.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

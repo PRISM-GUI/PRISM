@@ -1,5 +1,4 @@
 // Popups that hold widgets (doc/design/popup-content.md).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

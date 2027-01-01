@@ -1,5 +1,4 @@
 // The rows the macOS menu bar is built from (backends/menu_rows.hpp).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/backends/menu_rows.hpp>

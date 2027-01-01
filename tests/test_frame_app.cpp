@@ -1,6 +1,5 @@
 // frame_app: a model runs on a framebuffer target (here a vector of pixels and a scripted
 // touch) through the frame runtime, and returns once the app quits.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

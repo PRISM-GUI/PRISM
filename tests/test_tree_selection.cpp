@@ -1,6 +1,5 @@
 // Several selected nodes in a tree (TreeController::selection): Ctrl-click toggles, Shift-click
 // and Shift+arrows select a range in the order the rows show; `selected` stays the current one.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/tree.hpp>

@@ -2,7 +2,6 @@
 // before main(); platform::run then runs the model on the frame runtime with a real
 // app::AppContext, the same one model_app gives a desktop app. Here the Port is a test one: a
 // memory sink, no touch, and a quit once the case's predicate says so.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

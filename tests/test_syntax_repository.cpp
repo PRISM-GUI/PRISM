@@ -1,5 +1,4 @@
 // text::syntax::Repository: KDE definition folders, found by name and by file name.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/syntax.hpp>

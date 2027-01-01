@@ -2,7 +2,6 @@
 // timer path when no driver opens, and no allocation around the render function. SDL reads the
 // environment once, so tests/meson.build runs this twice, one SDL_AUDIO_DRIVER per run, each
 // with the test cases for that driver (doctest -tc).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/audio/backend.hpp>

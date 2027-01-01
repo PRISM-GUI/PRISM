@@ -1,6 +1,5 @@
 // vb.flow(fn): its widgets side by side, onto a new line when the next does not fit, as tall as its
 // lines at the width it is given; vb.flow(max_height, fn), up to that, then it scrolls.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

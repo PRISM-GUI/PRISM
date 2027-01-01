@@ -1,6 +1,5 @@
 // text::layout_block: a block's text and spans into lines of styled runs (doc/design/text-stack.md).
 // A fake measurer makes widths exact: 10 per byte, 11 when bold; line height 1.5 x size.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/layout.hpp>

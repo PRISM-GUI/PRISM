@@ -1,5 +1,4 @@
 // A label that wraps to its width (Label::wrap): as tall as its lines, from the first frame on.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

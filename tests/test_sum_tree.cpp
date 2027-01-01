@@ -1,6 +1,5 @@
 // core::SumTree: a B+ tree of items whose nodes keep totals. Checked against a plain vector doing
 // the same edits: same items, same prefix totals, same seek answers, after thousands of random edits.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/sum_tree.hpp>

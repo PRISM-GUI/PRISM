@@ -1,6 +1,5 @@
 // model_app publishes once for a burst of queued input events, not once per event
 // (doc/history/review-2026-11-13.md, P0 #1).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/backend.hpp>

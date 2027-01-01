@@ -1,5 +1,4 @@
 // prism::value(x): what a field, derived or shared value holds, unwrapped from its widget.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/derived.hpp>

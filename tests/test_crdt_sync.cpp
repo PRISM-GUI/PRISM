@@ -1,7 +1,6 @@
 // crdt::SyncSession and the y-protocols sync codec (doc/design/sync.md, "Step 2"; the plan's
 // Task 2). The byte strings are what y-protocols/sync.js writes: a var-uint message type, a
 // var-uint sub-type, then a var-uint length and the payload.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

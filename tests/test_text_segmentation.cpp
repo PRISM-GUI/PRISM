@@ -1,5 +1,4 @@
 // Unicode text boundaries (ui/text_segmentation.hpp): graphemes (UAX #29) and line breaks (UAX #14).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/text_segmentation.hpp>

@@ -1,6 +1,5 @@
 // Rich text editing: style commands, Markdown shortcuts as you type, lists that continue, and a
 // document written back as Markdown.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/editor.hpp>

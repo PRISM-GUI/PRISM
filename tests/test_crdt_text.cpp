@@ -1,6 +1,5 @@
 // crdt::Doc::bind_text: one text::Document follows one shared Yjs text, both ways. Two peers, each
 // with a bound Document, are the whole rig (doc/design/sync.md step 5).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

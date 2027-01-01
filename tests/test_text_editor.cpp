@@ -1,6 +1,5 @@
 // text::Editor: a caret and a selection on a Document, moved and edited by keys, text, pastes and
 // the mouse. The fake measurer makes positions exact: 10 px a byte, lines 21 px tall, no padding.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/editor.hpp>

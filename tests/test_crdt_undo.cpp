@@ -1,7 +1,6 @@
 // Undo per peer: Ctrl+Z takes back this replica's own edit, and a peer's edits neither go away nor
 // clear the history. A bound text keeps its steps in the shared text, reached through its Document;
 // the fields and lists of a Doc through the Doc itself (doc/design/sync.md step 6).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/field.hpp>

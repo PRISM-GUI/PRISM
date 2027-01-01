@@ -1,7 +1,6 @@
 // audio::Input over a fake CaptureBackend (include/prism/audio/input.hpp): the blocks a capture
 // device pushes come back out of read(), s16 converted to float, on_samples once per arrival, and
 // a device nothing lists means ok() false and read() nothing.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/audio/backend.hpp>

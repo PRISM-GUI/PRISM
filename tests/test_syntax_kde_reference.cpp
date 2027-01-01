@@ -1,6 +1,5 @@
 // KdeHighlighter against KDE's own reference highlighting (autotests/reference of KSyntaxHighlighting,
 // fetched by scripts/fetch_kde_syntax_tests.py into tests/data/kde), one file per language.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/syntax.hpp>

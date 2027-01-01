@@ -1,6 +1,5 @@
 // With block outlines on, each block placed with vb.block() is outlined around everything it
 // laid out, and labelled with its type's name where reflection gives one.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

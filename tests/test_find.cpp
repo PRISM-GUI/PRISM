@@ -1,5 +1,4 @@
 // text::find_all, find_next and replace_all over a Document.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/find.hpp>

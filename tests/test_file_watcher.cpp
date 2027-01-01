@@ -1,6 +1,5 @@
 // io::FileWatcher (doc/design/file-watching.md): a tree watched in batches, skipped folders
 // never watched. Each case runs on every backend this system has.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/io/file_watcher.hpp>
