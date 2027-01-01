@@ -165,7 +165,7 @@ inline std::optional<std::size_t> visual_step(const TextMeasurer* m, std::string
 }
 
 // Bytes of the longest prefix that fits in max_width -- at least one character, so line
-// wrapping always makes progress.
+// wrapping always makes progress; all of them when none starts a character.
 inline std::size_t fit_bytes(const TextMeasurer* m, std::string_view utf8, float size, float max_width,
                              FontStyle role = FontRole::Ui) {
     std::size_t lo = 1, hi = core::utf8::count(utf8);   // answer in [1, n] characters

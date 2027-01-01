@@ -64,7 +64,7 @@ TEST_CASE("a click on the arrow of an open row closes it again") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
     ctrl.expand(1);
-    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{10}, prism::Y{5}}, 1, true, 0, 1}, prism::Width{300});
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{10}, prism::Y{5}}, 1, true, 0, 1}, prism::Width{300}, nullptr, true);
     REQUIRE(ctrl.rows.size() == 1);
     CHECK(ctrl.rows[0].expanded == false);
 }
@@ -210,11 +210,11 @@ TEST_CASE("a double click activates a row, a single click only selects it") {
     std::vector<prism::TreeNodeId> opened;
     auto conn = ctrl.activated.connect([&](prism::TreeNodeId id) { opened.push_back(id); });
 
-    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 1}, prism::Width{300});
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 1}, prism::Width{300}, nullptr, true);
     CHECK(opened.empty());
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
 
-    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 2}, prism::Width{300});
+    ctrl.on_row_click(0, prism::MouseButton{prism::Point{prism::X{50}, prism::Y{5}}, 1, true, 0, 2}, prism::Width{300}, nullptr, true);
     CHECK(opened == std::vector<prism::TreeNodeId>{1});
 }
 
@@ -325,7 +325,7 @@ constexpr prism::Width row_w{300};
 TEST_CASE("a plain click selects a row with children and does not open it") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_label), row_w);
+    ctrl.on_row_click(0, click_at(on_label), row_w, nullptr, true);
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
     CHECK(ctrl.rows.size() == 1);
     REQUIRE(ctrl.detail.get().has_value());
@@ -334,18 +334,18 @@ TEST_CASE("a plain click selects a row with children and does not open it") {
 TEST_CASE("a click on the arrow opens the row and selects it") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_arrow), row_w);
+    ctrl.on_row_click(0, click_at(on_arrow), row_w, nullptr, true);
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{1});
     CHECK(ctrl.rows.size() == 3);
-    ctrl.on_row_click(0, click_at(on_arrow), row_w);
+    ctrl.on_row_click(0, click_at(on_arrow), row_w, nullptr, true);
     CHECK(ctrl.rows.size() == 1);
 }
 
 TEST_CASE("the second click of a double click on the arrow does not toggle again") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_arrow, 1), row_w);
-    ctrl.on_row_click(0, click_at(on_arrow, 2), row_w);
+    ctrl.on_row_click(0, click_at(on_arrow, 1), row_w, nullptr, true);
+    ctrl.on_row_click(0, click_at(on_arrow, 2), row_w, nullptr, true);
     CHECK(ctrl.rows.size() == 3);
 }
 
@@ -354,7 +354,7 @@ TEST_CASE("the arrow slot of a row without children is a plain click") {
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
     ctrl.expand(1);
     const float leaf_arrow = 8.f + 16.f + 2.f;
-    ctrl.on_row_click(2, click_at(leaf_arrow), row_w);
+    ctrl.on_row_click(2, click_at(leaf_arrow), row_w, nullptr, true);
     CHECK(ctrl.selected.get() == std::optional<prism::TreeNodeId>{3});
     CHECK(ctrl.rows.size() == 3);
 }
@@ -362,8 +362,8 @@ TEST_CASE("the arrow slot of a row without children is a plain click") {
 TEST_CASE("a double click opens a row with children") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_label, 1), row_w);
-    ctrl.on_row_click(0, click_at(on_label, 2), row_w);
+    ctrl.on_row_click(0, click_at(on_label, 1), row_w, nullptr, true);
+    ctrl.on_row_click(0, click_at(on_label, 2), row_w, nullptr, true);
     CHECK(ctrl.rows.size() == 3);
 }
 
@@ -373,8 +373,8 @@ TEST_CASE("a double click opens the row and activates it when double_click_activ
     ctrl.double_click_activates = true;
     std::vector<prism::TreeNodeId> opened;
     auto conn = ctrl.activated.connect([&](prism::TreeNodeId id) { opened.push_back(id); });
-    ctrl.on_row_click(0, click_at(on_label, 1), row_w);
-    ctrl.on_row_click(0, click_at(on_label, 2), row_w);
+    ctrl.on_row_click(0, click_at(on_label, 1), row_w, nullptr, true);
+    ctrl.on_row_click(0, click_at(on_label, 2), row_w, nullptr, true);
     CHECK(ctrl.rows.size() == 3);
     CHECK(opened == std::vector<prism::TreeNodeId>{1});
 }
@@ -384,8 +384,8 @@ TEST_CASE("a double click on a renamable source renames and does not open") {
     auto src = prism::wrap_tree_storage(data);
     src.rename = [](prism::TreeNodeId, std::string_view) { return true; };
     prism::TreeController ctrl(src);
-    ctrl.on_row_click(0, click_at(on_label, 1), row_w);
-    ctrl.on_row_click(0, click_at(on_label, 2), row_w);
+    ctrl.on_row_click(0, click_at(on_label, 1), row_w, nullptr, true);
+    ctrl.on_row_click(0, click_at(on_label, 2), row_w, nullptr, true);
     CHECK(ctrl.renaming());
     CHECK(ctrl.rows.size() == 1);
 }
@@ -393,7 +393,7 @@ TEST_CASE("a double click on a renamable source renames and does not open") {
 TEST_CASE("Enter and Space still open and close the current row") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_label), row_w);
+    ctrl.on_row_click(0, click_at(on_label), row_w, nullptr, true);
     ctrl.on_key(prism::KeyPress{prism::keys::enter, 0});
     CHECK(ctrl.rows.size() == 3);
     ctrl.on_key(prism::KeyPress{prism::keys::space, 0});
@@ -403,7 +403,7 @@ TEST_CASE("Enter and Space still open and close the current row") {
 TEST_CASE("an expand from code right after a plain click stays open") {
     FixtureTree data;
     prism::TreeController ctrl(prism::wrap_tree_storage(data));
-    ctrl.on_row_click(0, click_at(on_label), row_w);
+    ctrl.on_row_click(0, click_at(on_label), row_w, nullptr, true);
     ctrl.expand(1);
     CHECK(ctrl.rows.size() == 3);
 }

@@ -446,7 +446,7 @@ void ViewBuilder::tree_rows(TreeController& ctrl, bool detail) {
                         if (delegate_detail::is_activation_event(ev, node) && std::holds_alternative<MouseButton>(ev)
                             && index < ctrl.rows.size()) {
                             tree.set_focused(container_id);
-                            ctrl.on_row_click(index, std::get<MouseButton>(ev), delegate_detail::widget_w(node));
+                            ctrl.on_row_click(index, std::get<MouseButton>(ev), delegate_detail::widget_w(node), node_theme(node).measurer, node.visual_state.hovered);
                         } else if (auto* mb = std::get_if<MouseButton>(&ev);
                                    mb && mb->pressed && mb->button == buttons::right) {
                             tree.set_focused(container_id);

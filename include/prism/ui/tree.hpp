@@ -55,7 +55,7 @@ struct TreeSource {
     // Renames the node in place (F2, double-click); false refuses the name and keeps the editor.
     std::function<bool(TreeNodeId, std::string_view)> rename{};
     // One-character buttons for the row, left to right; a click on the i-th one calls
-    // run_action(id, i). Shown at the row's right edge while it is hovered (or selected).
+    // run_action(id, i). Shown after the row's words while it is hovered (or selected).
     std::function<std::vector<std::string>(TreeNodeId)> actions{};
     std::function<void(TreeNodeId, std::size_t)> run_action{};
     // The node above `id`; nullopt for a root, and for an id the tree does not hold. With it,
@@ -184,7 +184,8 @@ struct Widget<TreeRow> {
     static constexpr Height row_h{22.f};
     static constexpr float font = 13.f, marker_slot = 14.f, check_slot = 20.f, box = 16.f;
     static constexpr float icon_slot = 1.6f * font, right_pad = 4.f, note_gap = 8.f;
-    static constexpr float action_w = 22.f, action_margin = 4.f;   // one action's square slot
+    static constexpr float action_w = 22.f;   // one action's square slot
+    static constexpr float action_gap = 12.f, action_margin = 12.f;   // from the words; from the row's end, where a scroll bar lies
 
     // Where a row's checkbox starts, and whether a click at `x` (row-local) lands on it.
     static float marker_x(const TreeRow& row) { return 8.f + static_cast<float>(row.depth) * 16.f; }
@@ -196,14 +197,20 @@ struct Widget<TreeRow> {
         return row.checked && x >= check_x(row) && x < check_x(row) + box;
     }
 
-    // Which action a row-local x lands on: the slots sit at the row's right edge, last action
-    // rightmost, action_margin from it; none if x is left of them or the row has no actions.
-    static std::optional<std::size_t> action_at(const TreeRow& row, float x, float row_w) {
-        const std::size_t n = row.actions.size();
-        if (n == 0) return std::nullopt;
-        const float left = row_w - action_margin - static_cast<float>(n) * action_w;
-        if (x < left || x >= row_w - action_margin) return std::nullopt;
-        return static_cast<std::size_t>((x - left) / action_w);
+    // Where the actions start: after the words, so the pointer has no way to go; at the row's end,
+    // over the words, when they leave no room; never over the arrow or the check box.
+    static float actions_x(const TreeRow& row, float row_w, const TextMeasurer* m) {
+        const float words = text_width(m, row.label, font, render::FontStyle{render::FontRole::Ui, row.bold})
+                          + (row.note.empty() ? 0.f : note_gap + text_width(m, row.note, font));
+        const float at_end = row_w - action_margin - static_cast<float>(row.actions.size()) * action_w;
+        return std::max(words_x(row).raw(), std::min(words_x(row).raw() + words + action_gap, at_end));
+    }
+
+    // Which action a row-local x lands on; none beside them or when the row has none.
+    static std::optional<std::size_t> action_at(const TreeRow& row, float x, float row_w, const TextMeasurer* m) {
+        const float slot = (x - actions_x(row, row_w, m)) / action_w;
+        if (slot < 0.f || slot >= static_cast<float>(row.actions.size())) return std::nullopt;
+        return static_cast<std::size_t>(slot);
     }
 
     static void draw_chevron(DrawList& dl, Point c, bool open, Color color) {
@@ -287,12 +294,12 @@ struct Widget<TreeRow> {
         else
             draw_words(dl, row, x, w, t);
 
-        // The row's actions, at the right edge over the label: each glyph centred in its slot,
-        // on a background in the row's colour, so a long label never shows through. Shown
-        // while the row is hovered, or selected (a touch screen has no hover).
-        if (highlight && !row.actions.empty()) {
-            const float left = w.raw() - action_margin - static_cast<float>(row.actions.size()) * action_w;
-            dl.filled_rect(delegate_detail::make_rect(X{left}, Y{0}, Width{static_cast<float>(row.actions.size()) * action_w}, row_h), bg);
+        // The row's actions: each glyph centred in its slot, on a background in the row's colour
+        // up to the row's end, so a long label never shows through. Shown while the row is hovered, or selected (a
+        // touch screen has no hover).
+        if (highlight && !row.actions.empty() && !row.rename) {
+            const float left = actions_x(row, w.raw(), t.measurer);
+            dl.filled_rect(delegate_detail::make_rect(X{left}, Y{0}, Width{w.raw() - left}, row_h), bg);
             for (std::size_t i = 0; i < row.actions.size(); ++i)
                 dl.text(row.actions[i],
                         delegate_detail::make_point(X{left + (static_cast<float>(i) + 0.5f) * action_w}, Y{row_h.raw() / 2}),
@@ -620,13 +627,14 @@ public:
         return true;
     }
 
-    void on_row_click(size_t index, const MouseButton& mb, Width row_w) {
+    void on_row_click(size_t index, const MouseButton& mb, Width row_w, const TextMeasurer* m, bool hovered) {
         if (index >= rows.size()) return;
         auto row = rows[index];
         if (rename_ && rename_->first == row.id) return;
         if (rename_ && !commit_rename()) cancel_rename();
-        if (auto action = Widget<TreeRow>::action_at(row, mb.position.x.raw(), row_w.raw());
-            action && source_.run_action) {
+        const bool buttons_shown = hovered || row.selected;   // a finger hovers nothing: its first tap selects
+        if (auto action = Widget<TreeRow>::action_at(row, mb.position.x.raw(), row_w.raw(), m);
+            action && buttons_shown && source_.run_action) {
             source_.run_action(row.id, *action);
             refresh();
             return;

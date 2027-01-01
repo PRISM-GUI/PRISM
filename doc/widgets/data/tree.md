@@ -81,16 +81,16 @@ Add any of these methods for more:
 | `std::optional<bool> checked(id)` and `void set_checked(id, bool)` | a checkbox on the node |
 | `bool partly_checked(id)` | a dash in the box of a node that is not ticked, when some of what is under it is |
 | `bool rename(id, std::string_view name)` | renaming in place; return false to refuse the name |
-| `std::vector<std::string> actions(id)` and `void run_action(id, std::size_t)` | small action buttons at the row's right edge |
+| `std::vector<std::string> actions(id)` and `void run_action(id, std::size_t)` | small action buttons after the row's words |
 | `drag(id)`, returning any value | what the row carries when dragged out of the tree: a file's path for a prompt's `drop_target`, say; an empty `std::any` drags nothing |
 | `std::optional<TreeNodeId> parent(id)` | the node above, none for a root: `reveal` and `expand` then find a node in a tree of any size (without it they give up after 4096 nodes) |
 
 ## Row actions
 
 `actions(id)` gives a row one-character buttons, left to right; a click on the i-th one calls
-`run_action(id, i)`. The buttons sit at the row's right edge and show while the row is hovered
-(or selected, for touch screens); a click on one runs it and does not select the node. A long
-label is not shortened: it runs under the buttons.
+`run_action(id, i)`. The buttons come right after the row's words (at its right edge when there is no room) and show while the row is hovered
+(or selected, for touch screens); a click on one runs it and does not select the node. When a
+long label leaves no room, they cover its end.
 
 ```cpp
 std::vector<std::string> actions(ui::TreeNodeId id) const { return {"+", "x"}; }

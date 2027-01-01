@@ -356,7 +356,7 @@ Ids are any integers the source chooses:
 | `checked(id)`, `set_checked(id, on)` | A checkbox per node (`None`: none). Optional. |
 | `partly_checked(id)` | `True` puts a dash in the box of a node that is not ticked: some of what is under it is. Optional. |
 | `rename(id, name)` | F2 renames; return `False` to refuse. Optional. |
-| `actions(id)` | Small buttons at the row's right edge, shown while hovered (`None`: none). Optional. |
+| `actions(id)` | Small buttons after the row's words, shown while hovered (`None`: none). Optional. |
 | `run_action(id, index)` | What a click on the row's i-th button does. Optional. |
 
 Handle: `refresh()`, `selected` (an id or `None`; assignable), `selection` (every selected id),

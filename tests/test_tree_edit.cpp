@@ -62,7 +62,13 @@ struct Fixture {
     uint64_t v = 1;
     void frame() { snap = tree.build_snapshot(300, 200, ++v); }
     static float row_y(std::size_t i) { return Widget<TreeRow>::row_h.raw() * (static_cast<float>(i) + 0.5f); }
+    // A mouse: it is over the row before it presses.
     void click(float x, float y, uint8_t clicks = 1) {
+        route_event(tree, snap.get(), MouseMove{Point{X{x}, Y{y}}, 0});
+        tap(x, y, clicks);
+    }
+    // A finger: nothing is hovered first.
+    void tap(float x, float y, uint8_t clicks = 1) {
         route_event(tree, snap.get(), MouseButton{Point{X{x}, Y{y}}, buttons::left, true, 0, clicks});
         route_event(tree, snap.get(), MouseButton{Point{X{x}, Y{y}}, buttons::left, false, 0, clicks});
         frame();
@@ -118,17 +124,25 @@ TEST_CASE("rows carry their source's actions; a node without any has none") {
     CHECK(p.ctrl.rows[2].actions.empty());
 }
 
-TEST_CASE("action_at maps a row-local x onto the slots at the right edge") {
-    TreeRow row;
-    row.actions = {"+", "x"};
+TEST_CASE("the action buttons follow the row's words, and stay clear of the scroll bar when those are long") {
+    using Row = Widget<TreeRow>;
     const float w = 300.f;
-    const float right = w - 4.f;
-    CHECK(Widget<TreeRow>::action_at(row, right - 22.f / 2, w) == std::optional<std::size_t>{1});
-    CHECK(Widget<TreeRow>::action_at(row, right - 3 * 22.f / 2, w) == std::optional<std::size_t>{0});
-    CHECK_FALSE(Widget<TreeRow>::action_at(row, right - 3 * 22.f, w).has_value());   // left of the slots
-    CHECK_FALSE(Widget<TreeRow>::action_at(row, right + 2.f, w).has_value());        // past the margin
+    TreeRow row{.label = "run", .actions = {"+", "x"}, .note = "a program"};
+    const float words = Row::words_x(row).raw() + prism::ui::text_width(nullptr, "run", Row::font) + Row::note_gap
+                      + prism::ui::text_width(nullptr, "a program", Row::font);
+    const float left = Row::actions_x(row, w, nullptr);
+    CHECK(left == doctest::Approx(words + Row::action_gap));
+    CHECK(Row::action_at(row, left + 11.f, w, nullptr) == std::optional<std::size_t>{0});
+    CHECK(Row::action_at(row, left + 33.f, w, nullptr) == std::optional<std::size_t>{1});
+    CHECK_FALSE(Row::action_at(row, left - 2.f, w, nullptr).has_value());    // on the words
+    CHECK_FALSE(Row::action_at(row, left + 46.f, w, nullptr).has_value());   // past them
+    row.label = std::string(80, 'm');
+    CHECK(Row::actions_x(row, w, nullptr) + 2 * Row::action_w == doctest::Approx(w - Row::action_margin));
+    CHECK(Row::action_margin > prism::ui::scrollbar::track_width.raw() + 2.f);
+    row.has_children = true;
+    CHECK_FALSE(Row::action_at(row, Row::marker_x(row) + 2.f, 30.f, nullptr).has_value());   // a sliver of a panel: the arrow still opens it
     TreeRow bare;
-    CHECK_FALSE(Widget<TreeRow>::action_at(bare, right, w).has_value());
+    CHECK_FALSE(Row::action_at(bare, 100.f, w, nullptr).has_value());
 }
 
 TEST_CASE("a click on the box toggles it, without selecting the node") {
@@ -146,15 +160,25 @@ TEST_CASE("a click on an action runs it, without selecting the node") {
     Fixture f;
     const float w = f.row_width("wash");
     REQUIRE(w > 3 * Widget<TreeRow>::action_w);
-    const float left = w - 4.f - 2.f * Widget<TreeRow>::action_w;   // the row's two slots
+    const float left = Widget<TreeRow>::actions_x(f.p.ctrl.rows[0], w, nullptr);
     f.click(left + Widget<TreeRow>::action_w + Widget<TreeRow>::action_w / 2, Fixture::row_y(0));   // "x"
     CHECK(f.p.tasks.ran == std::vector<std::pair<TreeNodeId, std::size_t>>{{1, 1}});
     CHECK(f.p.ctrl.selection.get().empty());
     f.click(left + Widget<TreeRow>::action_w / 2, Fixture::row_y(0));   // "+"
     CHECK(f.p.tasks.ran == std::vector<std::pair<TreeNodeId, std::size_t>>{{1, 1}, {1, 0}});
-    f.click(200, Fixture::row_y(0));   // on the label: selects, runs nothing
+    f.click(200, Fixture::row_y(0));   // beside them: selects, runs nothing
     CHECK(f.p.tasks.ran.size() == 2);
     CHECK(f.p.ctrl.selection.get() == std::vector<TreeNodeId>{1});
+}
+
+TEST_CASE("a tap where a row's buttons are not shown yet selects the row; the next one runs the button") {
+    Fixture f;
+    const float plus = Widget<TreeRow>::actions_x(f.p.ctrl.rows[0], f.row_width("wash"), nullptr) + Widget<TreeRow>::action_w / 2;
+    f.tap(plus, Fixture::row_y(0));
+    CHECK(f.p.tasks.ran.empty());
+    CHECK(f.p.ctrl.selection.get() == std::vector<TreeNodeId>{1});
+    f.tap(plus, Fixture::row_y(0));
+    CHECK(f.p.tasks.ran == std::vector<std::pair<TreeNodeId, std::size_t>>{{1, 0}});
 }
 
 TEST_CASE("Space toggles the current node's box") {
@@ -215,7 +239,7 @@ TEST_CASE("a tree without rename opens no editor") {
 
 TEST_CASE("the mouse in the rename editor places the caret, selects, and drags no row") {
     Fixture f;
-    f.click(100.f, Fixture::row_y(0));
+    f.click(50.f, Fixture::row_y(0));
     f.key(keys::f2);
     REQUIRE(f.p.ctrl.renaming());
     const auto row = [&] { return f.p.ctrl.rows[0]; };
@@ -236,7 +260,7 @@ TEST_CASE("the mouse in the rename editor places the caret, selects, and drags n
 
 TEST_CASE("text dropped on the name being renamed goes where it is dropped") {
     Fixture f;
-    f.click(100.f, Fixture::row_y(0));
+    f.click(50.f, Fixture::row_y(0));
     f.key(keys::f2);
     const float left = Widget<TreeRow>::rename_box(f.p.ctrl.rows[0], Width{300}).origin.x.raw() + line_editor_pad;
     const float x = left + text_width(nullptr, "wa", Widget<TreeRow>::font);
@@ -250,7 +274,7 @@ TEST_CASE("text dropped on the name being renamed goes where it is dropped") {
 
 TEST_CASE("text being composed shows in the rename editor until it is typed") {
     Fixture f;
-    f.click(100.f, Fixture::row_y(0));
+    f.click(50.f, Fixture::row_y(0));
     f.key(keys::f2);
     route_event(f.tree, f.snap.get(), Composition{"ni", 2, 0});
     CHECK(f.p.ctrl.rows[0].rename->view.preedit == "ni");
