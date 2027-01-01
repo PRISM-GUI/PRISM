@@ -165,11 +165,6 @@ struct Placed {
     [[nodiscard]] Rect to_window(Rect local) const { return {to_window(local.origin), local.extent * scale}; }
 };
 
-inline InputEvent localize_mouse(const InputEvent& ev, const Placed& at) {
-    return std::visit([&](auto e) -> InputEvent {
-        if constexpr (requires { e.position; }) e.position = at.to_local(e.position);
-        return e;
-    }, ev);
-}
+InputEvent localize_mouse(const InputEvent& ev, const Placed& at);
 
 } // namespace prism::input

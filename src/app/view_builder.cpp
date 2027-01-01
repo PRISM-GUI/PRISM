@@ -834,3 +834,249 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
     };
 }
 } // namespace prism::app
+
+namespace prism::app::view_builder_detail {
+
+void add_enabler(Node& node, const Enabler& e) {
+    node.enablers.push_back(e);
+    for (auto& c : node.children) add_enabler(c, e);
+}
+
+Node bar_with_menu(Node bar, Field<ContextMenu>& menu, WidgetId& next_id) {
+    Node column;
+    column.id = next_id++;
+    column.is_leaf = false;
+    column.layout_kind = LayoutKind::Column;
+    column.children.push_back(std::move(bar));
+    column.children.push_back(node_leaf(menu, next_id));
+    return column;
+}
+
+} // namespace prism::app::view_builder_detail
+
+namespace prism::app {
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::headers(std::vector<std::string> hdrs) {
+    if (node_ref.table_state)
+        node_ref.table_state->header_overrides = std::move(hdrs);
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::columns(Field<std::vector<size_t>>& shown) {
+    placed_ref.insert(&shown);
+    if (node_ref.table_state) node_ref.table_state->app_columns = &shown;
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::selection(Field<std::vector<size_t>>& rows) {
+    placed_ref.insert(&rows);
+    node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(rows));
+    if (auto ts = node_ref.table_state) {
+        ts->app_selection = &rows;
+        ts->app_selection_watch = rows.on_change().connect([raw = ts.get()](const std::vector<size_t>& r) {
+            if (raw->selected_row.get() && !std::ranges::binary_search(r, *raw->selected_row.get()))
+                raw->selected_row.set(r.empty() ? std::nullopt : std::optional{r.front()});
+            if (raw->anchor_row && !std::ranges::binary_search(r, *raw->anchor_row)) raw->anchor_row.reset();
+        });
+        if (ts->follow_rows) ts->row_shift_watch = ts->follow_rows(rows);
+    }
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::filter(bool fuzzy) {
+    if (auto ts = node_ref.table_state) {
+        ts->filter_shown = true;
+        ts->filter_fuzzy.set(fuzzy);
+    }
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::filter(Field<std::string>& text, bool fuzzy) {
+    placed_ref.insert(&text);
+    node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(text));
+    if (auto ts = node_ref.table_state) {
+        ts->filter_shown = true;
+        ts->app_filter = &text;
+        ts->filter_fuzzy.set(fuzzy);
+    }
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::fuzzy(Field<bool>& on) {
+    placed_ref.insert(&on);
+    node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(on));
+    if (auto ts = node_ref.table_state) ts->app_fuzzy = &on;
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::sort(size_t column, bool descending) {
+    if (node_ref.table_state)
+        node_ref.table_state->sort.set(SortSpec{column, descending});
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::sort(Field<std::optional<SortSpec>>& spec) {
+    placed_ref.insert(&spec);
+    node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(spec));
+    if (auto ts = node_ref.table_state) {
+        ts->sort.set(spec.get());
+        ts->app_sort_watch = spec.on_change().connect([raw = ts.get()](const auto& s) { raw->sort.set(s); });
+        ts->app_sort_report = ts->sort.on_change().connect([&spec](const auto& s) { spec.set(s); });
+    }
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::on_activate(std::function<void(size_t)> open) {
+    if (node_ref.table_state) node_ref.table_state->on_activate = std::move(open);
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::on_cell_click(std::function<void(CellPlace)> clicked) {
+    if (node_ref.table_state) node_ref.table_state->on_cell_click = std::move(clicked);
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::reveal(Field<std::optional<size_t>>& row) {
+    placed_ref.insert(&row);
+    node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(row));
+    if (node_ref.table_state) node_ref.table_state->app_reveal = &row;
+    return *this;
+}
+
+ViewBuilder::TableBuilder& ViewBuilder::TableBuilder::stretch(size_t column) {
+    if (node_ref.table_state) node_ref.table_state->stretch_column = column;
+    return *this;
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::minimap(bool on) && {   // code_editor has one
+    view->show_minimap(on);
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::line_numbers(bool on) && {   // code_editor has them; without, no gutter either
+    view->number_lines(on);
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::tinted() && {
+    view->tint(true);
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::rows(int n) && {
+    node_ref.canvas_text_height = [view = view, n](const Theme& t) { return view->height_of_rows(n, t); };
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::grows() && {
+    view->show_minimap(false);
+    node_ref.canvas_text_height = [view = view](const Theme&) { return view->ask_whole_height(); };
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::tooltip(std::string text) && {
+    node_ref.tooltip = std::move(text);
+    node_ref.tooltip_live = nullptr;
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::tooltip(std::function<std::string()> says) && {
+    node_ref.tooltip = says();
+    node_ref.tooltip_live = std::move(says);
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::highlights(Field<std::vector<text::Range>>& ranges) && {
+    placed_ref.insert(&ranges);
+    node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(ranges));
+    view->decorations = &ranges;
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::caret(Field<text::Range>& selection) && {
+    assert(editor && ".caret() is for an editor, not a text_view");
+    if (editor) editor->publish_caret(selection);
+    placed_ref.insert(&selection);
+    node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(selection));
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::peers(Field<std::vector<text::PeerMark>>& marks) && {
+    placed_ref.insert(&marks);
+    node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(marks));
+    view->peers = &marks;
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::find(text::FindOptions options) && {
+    assert(editor && ".find() is for an editor, not a text_view");
+    if (editor) editor->set_find_options(options);
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::complete(text::Completer source) && {
+    assert(editor && ".complete() is for an editor, not a text_view");
+    if (editor) editor->set_completer(std::move(source));
+    return std::move(*this);
+}
+
+ViewBuilder::TextHandle&& ViewBuilder::TextHandle::complete(std::vector<std::string> words) && {
+    return std::move(*this).complete(text::from_list(std::move(words)));
+}
+
+ViewBuilder::LeafHandle&& ViewBuilder::LeafHandle::tooltip(std::string text) && {
+    node_ref.tooltip = std::move(text);
+    node_ref.tooltip_live = nullptr;
+    return std::move(*this);
+}
+
+ViewBuilder::LeafHandle&& ViewBuilder::LeafHandle::tooltip(std::function<std::string()> says) && {
+    node_ref.tooltip = says();
+    node_ref.tooltip_live = std::move(says);
+    return std::move(*this);
+}
+
+ViewBuilder::LeafHandle&& ViewBuilder::LeafHandle::tooltip(Field<std::string>& says) && {
+    return std::move(*this).tooltip([&says] { return says.get(); });
+}
+
+ViewBuilder::LeafHandle&& ViewBuilder::LeafHandle::focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
+
+Node ViewBuilder::form_label(const std::string& label) {
+    auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
+    auto leaf = node_leaf(*label_field, tree_.next_id_);
+    leaf.build_widget = [label_field, build = std::move(leaf.build_widget)](WidgetNode& wn) mutable {
+        wn.edit_state = std::shared_ptr<void>(label_field);
+        build(wn);
+    };
+    return leaf;
+}
+
+ViewBuilder::PartHandle&& ViewBuilder::PartHandle::on_press(std::function<void(int clicks)> told) && {
+    node_ref.on_press = std::move(told);
+    return std::move(*this);
+}
+
+void ViewBuilder::previewed_editor(text::Document& doc, std::string_view language, bool shown,
+                                   std::function<void(ViewBuilder&)> preview, std::string_view button) {
+    auto own = std::make_shared<Field<bool>>(shown);
+    previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); }, button);
+}
+
+ViewBuilder::ListTabsHandle&& ViewBuilder::ListTabsHandle::closable(std::function<bool(std::size_t)> can_close) && {
+    options->closable = can_close ? std::move(can_close) : [](std::size_t) { return true; };
+    return std::move(*this);
+}
+
+ViewBuilder::ListTabsHandle&& ViewBuilder::ListTabsHandle::reorderable() && {
+    options->reorderable = true;
+    return std::move(*this);
+}
+
+void ViewBuilder::context_menu(Field<ContextMenu>& menu) { widget(menu); }
+
+void ViewBuilder::dialog(Field<Dialog>& d) { dialog(d, [](ViewBuilder&) {}); }
+
+} // namespace prism::app

@@ -87,32 +87,17 @@ public:
     // What the last publish drew is clean; a field changed while it was being built (a board's
     // fit, set in its layout) is not drawn yet, so its widgets stay dirty for the next one.
     // Returns those widgets.
-    std::vector<WidgetId> clear_dirty() {
-        tooltip_dirty_ = false;
-        clear_dirty_impl(root_);
-        auto changed = std::exchange(changed_while_building_, {});
-        for (WidgetId id : changed) set_dirty(id);
-        return changed;
-    }
+    std::vector<WidgetId> clear_dirty();
 
     // Runs each block's attach(ctx) once, the first time it is called after the block was
     // built: a block built later (a window opened, a page shown) is attached on the next call.
-    void attach_blocks(AppContext& ctx) {
-        auto due = std::exchange(unattached_, {});   // an attach() may build more blocks
-        for (auto& [key, attach] : due) attach(ctx);
-    }
+    void attach_blocks(AppContext& ctx);
 
-    void drain_shared() {
-        for (auto& fn : drain_callbacks_)
-            fn();
-    }
+    void drain_shared();
 
     // Hands `waker` to every Shared<T>/Channel<T> this tree drains, so a set()/send() from any
     // thread wakes the logic thread instead of waiting for the next input or tick.
-    void bind_waker(const std::function<void()>& waker) {
-        for (auto& bind : waker_binders_)
-            bind(waker);
-    }
+    void bind_waker(const std::function<void()>& waker);
 
     const Theme& theme() const { return theme_; }
 
@@ -141,15 +126,8 @@ public:
     // window. Only once keep_rects(true) has been asked, a frame before: tests ask, a window does not pay for it.
     // simplify: a widget in a scrolled area is placed as laid out, before the scroll; the first of several showing it.
     [[nodiscard]] std::optional<Rect> rect_of(const void* shown) const;
-    void keep_rects(bool on) {
-        if (on && !keep_rects_ && !index_.empty()) set_dirty(index_.begin()->first);   // a frame, to fill them in
-        keep_rects_ = on;
-    }
-    [[nodiscard]] std::vector<WidgetId> leaf_ids() const {
-        std::vector<WidgetId> ids;
-        collect_leaf_ids(root_, ids);
-        return ids;
-    }
+    void keep_rects(bool on);
+    [[nodiscard]] std::vector<WidgetId> leaf_ids() const;
 
     void dispatch(WidgetId id, const InputEvent& ev);
 
@@ -166,19 +144,13 @@ public:
     // The widget whose popup is on top (0 = none): it gets the input. Popups stack: one opened
     // inside another (a menu in a dialog) goes on top, and closing it returns to the one below.
     [[nodiscard]] WidgetId popup_owner() const { return popup_stack_.empty() ? 0 : popup_stack_.back(); }
-    [[nodiscard]] const WidgetNode* popup_node() const {
-        auto it = index_.find(popup_owner());
-        return it != index_.end() ? it->second : nullptr;
-    }
+    [[nodiscard]] const WidgetNode* popup_node() const;
     void close_popup();
 
     // The menu next to `from` in its menu bar (its sibling menus), dir = +1 or -1.
     [[nodiscard]] std::optional<WidgetId> menu_neighbour(WidgetId from, int dir) const;
 
-    [[nodiscard]] bool opens_menu(WidgetId id) const {
-        auto it = index_.find(id);
-        return it != index_.end() && it->second->opens_menu;
-    }
+    [[nodiscard]] bool opens_menu(WidgetId id) const;
 
     // The innermost container under `p` (containers have no hit geometry of their own).
     [[nodiscard]] const WidgetNode& container_at(const WidgetNode& n, Point p) const;
@@ -196,12 +168,7 @@ public:
     void release_closed_popup();
 
     // Moves the open popup (owner coordinates), e.g. to keep it inside the window.
-    void move_popup(Rect area) {
-        if (auto it = index_.find(popup_owner()); it != index_.end() && it->second->popup_area) {
-            it->second->popup_area = area;
-            it->second->dirty = true;
-        }
-    }
+    void move_popup(Rect area);
 
     // The menu whose title's mnemonic is on the key pressed (Alt+key opens it), if any.
     // Two menus with the same letter: the first in layout order, as in Qt.
@@ -222,21 +189,14 @@ public:
     [[nodiscard]] bool swallows_paste() const { return swallow_paste_; }
 
     // Closes the open menu and opens `to` (menus open on Down), focused.
-    void switch_menu(WidgetId to) {
-        close_popup();
-        set_focused(to);
-        dispatch(to, KeyPress{keys::down, 0});
-    }
+    void switch_menu(WidgetId to);
 
     // A popup can also open or close without input, e.g. a dialog the app opens by setting
     // its field. Picks the first open one when none is tracked; drops one that closed.
     // simplify: walks the tree each frame while no popup is open; keep a list of popup
     // anchors if trees grow large enough for this to show in profiles.
     // A modal popup takes over from a plain one (a dialog opening over an open menu).
-    void adopt_popup(WidgetNode& node) {
-        drop_closed_popups();
-        adopt_popup_in(node);
-    }
+    void adopt_popup(WidgetNode& node);
 
     // Popups that closed since the last frame leave the top of the stack.
     void drop_closed_popups();
@@ -247,18 +207,13 @@ public:
 
     // Whether an open popup the tree does not track yet goes on top: the first one, one opened
     // inside the top popup (a menu in a dialog), or a modal one over a plain popup.
-    [[nodiscard]] bool adopts(const WidgetNode& node) const {
-        const WidgetNode* top = popup_node();
-        return !top || nested_in_top(node.id) || (node.popup_modal && !top->popup_modal);
-    }
+    [[nodiscard]] bool adopts(const WidgetNode& node) const;
 
     [[nodiscard]] bool nested_in_top(WidgetId id) const {
         return !popup_stack_.empty() && id != popup_stack_.back() && within(id, popup_stack_.back());
     }
 
-    [[nodiscard]] bool in_popup_stack(WidgetId id) const {
-        return std::ranges::find(popup_stack_, id) != popup_stack_.end();
-    }
+    [[nodiscard]] bool in_popup_stack(WidgetId id) const;
 
     // After a widget handled an event: a popup it opened goes on top (above the popups it is
     // inside of, replacing any others); one it closed leaves. id == 0 is a no-op.
@@ -270,11 +225,7 @@ public:
 
     // Tooltips (ui/tooltip.hpp): routing reports hover and dismissal, the app calls
     // tick_tooltip() at tooltip_wake(), and build_snapshot() draws a shown one.
-    [[nodiscard]] std::string tooltip_of(WidgetId id) const {
-        auto it = index_.find(id);
-        if (it == index_.end()) return {};
-        return it->second->tooltip_live ? it->second->tooltip_live() : it->second->tooltip;
-    }
+    [[nodiscard]] std::string tooltip_of(WidgetId id) const;
     // The tooltip under `from` at window point `window_point`: the nearest node up the tree whose
     // point-dependent `tooltip_at` (a tab bar: the tab under it) or whole `tooltip` names one.
     struct TooltipHit {
@@ -286,12 +237,7 @@ public:
     [[nodiscard]] std::string declared_tooltip(const void* field) const;
     // One widget can hold many tooltips (a tab bar): another text under the pointer is another
     // target, so the delay starts over.
-    void hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now) {
-        auto hit = tooltip_resolve(id, at);
-        if (hit && hit->node == tooltip_.target && hit->text != tooltip_text_) set_tooltip({});
-        set_tooltip(tooltip_hovered(tooltip_, hit ? hit->node : 0, hit.has_value(), at, now));
-        tooltip_text_ = hit ? std::move(hit->text) : std::string{};
-    }
+    void hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now);
     void dismiss_tooltip() { set_tooltip(tooltip_dismissed(tooltip_)); }
     void tick_tooltip(TooltipState::clock::time_point now) { set_tooltip(tooltip_ticked(tooltip_, now)); }
     [[nodiscard]] std::optional<TooltipState::clock::time_point> tooltip_wake() const {
@@ -325,19 +271,10 @@ public:
 
     // Asks for a frame at `at` with no input (see next_wake) from the widget `id`; an earlier
     // time already asked for stays.
-    void redraw_at(WidgetId id, TooltipState::clock::time_point at) {
-        const auto it = index_.find(id);
-        if (it == index_.end()) return;
-        auto& due = it->second->redraw_at;
-        due = due ? std::min(*due, at) : at;
-    }
+    void redraw_at(WidgetId id, TooltipState::clock::time_point at);
 
     // `button`: the one pressing it, which alone lets go of the capture (see captured_button).
-    void set_pressed(WidgetId id, bool pressed, std::uint8_t button = input::buttons::left) {
-        flip_visual_flag(id, &WidgetVisualState::pressed, pressed);
-        captured_id_ = pressed && enabled(id) ? id : 0;
-        captured_button_ = button;
-    }
+    void set_pressed(WidgetId id, bool pressed, std::uint8_t button = input::buttons::left);
 
     [[nodiscard]] WidgetId captured_id() const { return captured_id_; }
     [[nodiscard]] std::uint8_t captured_button() const { return captured_button_; }
@@ -365,11 +302,7 @@ public:
 
     [[nodiscard]] bool in_split_drag() const { return split_drag_.container_id != 0; }
 
-    [[nodiscard]] Connection connect_input(WidgetId id, std::function<void(const InputEvent&)> cb) {
-        if (auto it = index_.find(id); it != index_.end())
-            return it->second->on_input.connect(std::move(cb));
-        return {};
-    }
+    [[nodiscard]] Connection connect_input(WidgetId id, std::function<void(const InputEvent&)> cb);
 
     [[nodiscard]] WidgetId hovered_id() const { return hovered_id_; }
 
@@ -395,11 +328,7 @@ public:
         if (!focused_edits_text()) clear_focus();
     }
 
-    void clear_focus() {
-        flip_visual_flag(focused_id_, &WidgetVisualState::focused, false);
-        flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, false);
-        focused_id_ = 0;
-    }
+    void clear_focus();
 
     // What Tab cycles through: the open popup's content if a popup holds widgets (it keeps the
     // focus inside), else every focusable widget.
@@ -408,10 +337,7 @@ public:
     // the focus.
     [[nodiscard]] bool shown(WidgetId id) const;
 
-    [[nodiscard]] bool enabled(WidgetId id) const {
-        auto it = index_.find(id);
-        return it == index_.end() || is_enabled(*it->second);
-    }
+    [[nodiscard]] bool enabled(WidgetId id) const;
 
     void focus_next() { step_focus(+1); }
     void focus_prev() { step_focus(-1); }
@@ -437,16 +363,10 @@ public:
         std::function<void()> on_closed;           // the user closed it
     };
     using WindowOpener = std::function<void(WindowRequest)>;
-    void set_window_opener(WindowOpener open, std::function<void(WindowId)> close) {
-        window_opener_ = std::move(open);
-        window_closer_ = std::move(close);
-    }
+    void set_window_opener(WindowOpener open, std::function<void(WindowId)> close);
     [[nodiscard]] bool can_open_windows() const { return static_cast<bool>(window_opener_); }
     // The window opens later, outside the current frame; on_opened says how it went.
-    void request_window(WindowRequest r) {
-        if (window_opener_) window_opener_(std::move(r));
-        else if (r.on_opened) r.on_opened(0);
-    }
+    void request_window(WindowRequest r);
     void close_window(WindowId id) {
         if (window_closer_) window_closer_(id);
     }
@@ -465,12 +385,7 @@ public:
     };
 
     // `source`: where the source is drawn, and at what zoom (a zoomed board's card).
-    void arm_drag(WidgetId id, Point at, const input::Placed& source) {
-        auto it = index_.find(id);
-        if (it == index_.end() || !it->second->drag.source || !is_enabled(*it->second)) return;
-        drag_ = DragState{.source = id, .press = at, .grab = source.to_local(at) - Point{},
-                          .value = {}, .pointer = at, .target = 0};
-    }
+    void arm_drag(WidgetId id, Point at, const input::Placed& source);
     [[nodiscard]] bool dragging() const { return drag_ && drag_->value.has_value(); }
     [[nodiscard]] const DragState* drag() const { return drag_ ? &*drag_ : nullptr; }
 
@@ -483,31 +398,16 @@ public:
     [[nodiscard]] bool takes(WidgetId id, const std::any& value) const;
 
     // The innermost container taking drops whose area holds `p` and that takes `value`.
-    [[nodiscard]] WidgetId drop_area_at(Point p, const std::any& value) const {
-        for (auto it = drop_areas_.rbegin(); it != drop_areas_.rend(); ++it)
-            if (it->visible.contains(p) && takes(it->id, value) && takes_at(it->id, value, p)) return it->id;
-        return 0;
-    }
+    [[nodiscard]] WidgetId drop_area_at(Point p, const std::any& value) const;
     // Whether target `id` takes `value` at `p` (DragRole::takes_at), when it says where.
     [[nodiscard]] bool takes_at(WidgetId id, const std::any& value, Point p) const;
     // The container that claims `p` by a rule of its own -- a dock's edge buttons, which lie over
     // its groups -- before whatever lies under it takes the drop.
     [[nodiscard]] WidgetId claiming_drop_area(Point p, const std::any& value) const;
-    [[nodiscard]] std::optional<Rect> drop_area_rect(WidgetId id) const {
-        const DropArea* a = drop_area(id);
-        return a ? std::optional{a->rect} : std::nullopt;
-    }
-    [[nodiscard]] const DropArea* drop_area(WidgetId id) const {
-        for (auto& a : drop_areas_)
-            if (a.id == id) return &a;
-        return nullptr;
-    }
+    [[nodiscard]] std::optional<Rect> drop_area_rect(WidgetId id) const;
+    [[nodiscard]] const DropArea* drop_area(WidgetId id) const;
 
-    void move_drag(Point p, WidgetId target) {
-        drag_->pointer = p;
-        drag_->target = target;
-        tooltip_dirty_ = true;   // the ghost and the outline are redrawn
-    }
+    void move_drag(Point p, WidgetId target);
 
     // The drag was let go outside the window: its source decides (a dock tab floats its panel).
     void drop_outside();
@@ -526,16 +426,10 @@ public:
     // simplify: every menu in the tree matches, also one in a tab that is not shown; scope
     // shortcuts to visible widgets when two tabs give the same shortcut different meanings.
     // Whether the focused widget takes this key before routing does anything with it.
-    [[nodiscard]] bool focused_keeps(const KeyPress& kp) const {
-        auto it = index_.find(focused_id_);
-        return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
-    }
+    [[nodiscard]] bool focused_keeps(const KeyPress& kp) const;
 
     // Whether the focused widget took this key, text or paste before anybody else saw it.
-    [[nodiscard]] bool taken_first(const InputEvent& ev) const {
-        auto it = index_.find(focused_id_);
-        return popup_owner() == 0 && it != index_.end() && it->second->first_refusal && it->second->first_refusal(ev);
-    }
+    [[nodiscard]] bool taken_first(const InputEvent& ev) const;
 
     // Whether this key, with Alt, types a character in the focused text: AltGr+E, or Option+F on a Mac.
     [[nodiscard]] bool focused_types_with_alt(const KeyPress& kp) const {
@@ -543,66 +437,36 @@ public:
     }
 
     // Whether widget `id` keeps this wheel turn to itself: nothing around it scrolls.
-    [[nodiscard]] bool keeps_wheel(WidgetId id, const input::MouseScroll& ms) const {
-        auto it = index_.find(id);
-        return it != index_.end() && it->second->keeps_wheel && it->second->keeps_wheel(ms);
-    }
+    [[nodiscard]] bool keeps_wheel(WidgetId id, const input::MouseScroll& ms) const;
 
     // Whether the focused widget runs this key as a command, so the text it also types is not typed.
-    [[nodiscard]] bool focused_runs_command(const KeyPress& kp) const {
-        auto it = index_.find(focused_id_);
-        return it != index_.end() && it->second->key_is_command && it->second->key_is_command(kp);
-    }
+    [[nodiscard]] bool focused_runs_command(const KeyPress& kp) const;
 
     // In an open popup holding widgets, only the shortcuts of its own parts (ViewBuilder::shortcuts) act, those of one
     // key: a second key would come after the popup closed.
-    bool trigger_shortcut(const KeyPress& kp) {
-        if (focused_edits_text() && text_widget_keeps(kp)) return false;
-        const Shortcut pressed{kp.key, kp.mods};
-        if (popup_owner() != 0) return trigger_shortcut_around_focus(pressed) == ShortcutMatch::Whole;
-        const auto found = trigger_shortcut_of(pressed);
-        if (found == ShortcutMatch::Started) set_shortcut_start(pressed);
-        return found != ShortcutMatch::None;
-    }
+    bool trigger_shortcut(const KeyPress& kp);
 
     // The first key of a two-key shortcut was pressed: the next key is its second, whoever has the
     // focus, and does nothing else, even when no shortcut has it. The window says it waits.
     [[nodiscard]] bool shortcut_started() const { return shortcut_start_.key != 0; }
-    void finish_shortcut(const KeyPress& kp) {
-        const auto start = shortcut_start_;
-        cancel_shortcut();
-        trigger_shortcut_of({start.key, start.mods, kp.key, kp.mods});
-    }
+    void finish_shortcut(const KeyPress& kp);
     void cancel_shortcut() { set_shortcut_start({}); }
 
     // Whether the widget shows its own overlay (an open dropdown list): it takes Escape first.
-    [[nodiscard]] bool has_open_overlay(WidgetId id) const {
-        auto it = index_.find(id);
-        return it != index_.end() && widget_detail::has_open_overlay(*it->second);
-    }
+    [[nodiscard]] bool has_open_overlay(WidgetId id) const;
 
     // The widget claiming `ev` that hit `hit`: the first of hit's containers, nearest first,
     // whose WidgetNode::claims names one; none if nothing claims it.
     [[nodiscard]] std::optional<WidgetId> claimed(WidgetId hit, const input::InputEvent& ev) const;
 
-    [[nodiscard]] std::optional<WidgetId> parent_of(WidgetId id) const {
-        auto it = parent_map_.find(id);
-        return it != parent_map_.end() ? std::optional{it->second} : std::nullopt;
-    }
+    [[nodiscard]] std::optional<WidgetId> parent_of(WidgetId id) const;
 
     // Where the last layout drew widget `id`, in window coordinates (a zoomed card's widgets at
     // their zoomed size); none for an unknown id.
-    [[nodiscard]] std::optional<Rect> laid_out_at(WidgetId id) const {
-        auto it = index_.find(id);
-        if (it == index_.end()) return std::nullopt;
-        return laid_out_rect(*it->second);
-    }
+    [[nodiscard]] std::optional<Rect> laid_out_at(WidgetId id) const;
     // The size the last layout gave widget `id`, at zoom 1 (a zoomed card's widgets are drawn at
     // a multiple of it); none for an unknown id.
-    [[nodiscard]] std::optional<Size> arranged_extent(WidgetId id) const {
-        auto it = index_.find(id);
-        return it == index_.end() ? std::nullopt : std::optional{it->second->arranged_extent};
-    }
+    [[nodiscard]] std::optional<Size> arranged_extent(WidgetId id) const;
 
     // Whether `id` is `ancestor` or below it.
     [[nodiscard]] bool within(WidgetId id, WidgetId ancestor) const;
@@ -624,10 +488,7 @@ public:
     // is in the snapshot, with no draws.
     void draw_out_of_sight(bool on) { draws_unseen_ = on; }
 
-    void set_debug_highlight(std::optional<WidgetId> id) {
-        highlight_id_ = id;
-        mark_dirty_by_id(root_.id);
-    }
+    void set_debug_highlight(std::optional<WidgetId> id);
 
     [[nodiscard]] std::unique_ptr<SceneSnapshot> build_snapshot(float w, float h, uint64_t version);
     // Builds into an existing snapshot, which is cleared first and keeps its capacities: a
@@ -707,14 +568,8 @@ private:
     std::uint64_t last_built_version_ = 0;
     std::uint64_t input_frame_ = UINT64_MAX;   // none known: as new as it gets   // shown or hidden since the last publish
 
-    void set_shortcut_start(Shortcut s) {
-        if (s != shortcut_start_) tooltip_dirty_ = true;   // the hint is drawn as a tooltip
-        shortcut_start_ = s;
-    }
-    void set_tooltip(TooltipState s) {
-        if (s.shown != tooltip_.shown) tooltip_dirty_ = true;
-        tooltip_ = s;
-    }
+    void set_shortcut_start(Shortcut s);
+    void set_tooltip(TooltipState s);
     std::unordered_map<WidgetId, WidgetId> parent_map_;
     std::vector<std::function<void()>> drain_callbacks_;
     std::unordered_set<const void*> attached_keys_;
@@ -768,10 +623,7 @@ private:
     ShortcutMatch trigger_shortcut_of(Shortcut pressed);
     Shortcut shortcut_start_{};
 
-    [[nodiscard]] bool focused_edits_text() const {
-        auto it = index_.find(focused_id_);
-        return it != index_.end() && edits_text(*it->second);
-    }
+    [[nodiscard]] bool focused_edits_text() const;
 
     [[nodiscard]] static bool edits_text(const WidgetNode& n);
 
@@ -942,11 +794,7 @@ private:
 
     void build_index(WidgetNode& node);
 
-    void propagate_theme(WidgetNode& node) {
-        node.theme = &theme_;
-        for (auto& child : node.children)
-            propagate_theme(child);
-    }
+    void propagate_theme(WidgetNode& node);
 
     void set_dirty(WidgetId id) {
         if (auto it = index_.find(id); it != index_.end())
@@ -960,10 +808,7 @@ private:
     // Takes the subtrees to keep (WidgetNode::keep_key) out of `node`, which is about to be
     // dropped: out of the index, but still wired and subscribed, ready to be put back.
     void park_kept(WidgetNode& node);
-    void unindex_ids(WidgetNode& node) {
-        unindex_node(node.id);
-        for (auto& c : node.children) unindex_ids(c);
-    }
+    void unindex_ids(WidgetNode& node);
 
     void unindex_subtree(WidgetNode& node);
 
@@ -986,10 +831,7 @@ private:
 
     // A press on the body hit-tested against a frame from before the rows moved: it would act
     // on whichever row has since taken that place.
-    bool stale_body_press(const TableState& ts, const InputEvent& ev) const {
-        auto* mb = std::get_if<MouseButton>(&ev);
-        return mb && mb->pressed && table_input_detail::in_body(ts, mb->position) && input_frame() < ts.shifted_at;
-    }
+    bool stale_body_press(const TableState& ts, const InputEvent& ev) const;
 
     // Wires the input handler for selection, sorting, resizing and scrolling (once per node).
     void wire_table_input(WidgetNode& node, TableState* ts);

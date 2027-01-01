@@ -42,33 +42,18 @@ public:
 
     void remove(WindowId id) { entries_.erase(id); }
 
-    void set_clipboard(const Clipboard* c) {
-        clipboard_ = c;
-        for (auto& [id, entry] : entries_) entry.tree->set_clipboard(c);
-    }
+    void set_clipboard(const Clipboard* c);
 
-    void set_url_opener(const UrlOpener* o) {
-        url_opener_ = o;
-        for (auto& [id, entry] : entries_) entry.tree->set_url_opener(o);
-    }
+    void set_url_opener(const UrlOpener* o);
 
-    void set_text_measurer(const TextMeasurer* m) {
-        measurer_ = m;
-        for (auto& [id, entry] : entries_) entry.tree->set_text_measurer(m);
-    }
+    void set_text_measurer(const TextMeasurer* m);
 
     // Binds `waker` into every tree, present and future (see WidgetTree::bind_waker).
-    void set_waker(std::function<void()> waker) {
-        waker_ = std::move(waker);
-        for (auto& [id, entry] : entries_) entry.tree->bind_waker(waker_);
-    }
+    void set_waker(std::function<void()> waker);
 
     // unordered_map guarantees pointer/reference stability across insertion --
     // the dispatch loop relies on this to hold an Entry* across a re-entrant add().
-    [[nodiscard]] Entry* find(WindowId id) {
-        auto it = entries_.find(id);
-        return it != entries_.end() ? &it->second : nullptr;
-    }
+    [[nodiscard]] Entry* find(WindowId id);
 
     template <typename Fn>
     void for_each(Fn&& fn) {
@@ -82,12 +67,7 @@ public:
     }
 
 private:
-    void configure(WidgetTree& tree) const {
-        if (waker_) tree.bind_waker(waker_);
-        tree.set_text_measurer(measurer_);
-        tree.set_clipboard(clipboard_);
-        tree.set_url_opener(url_opener_);
-    }
+    void configure(WidgetTree& tree) const;
 
     std::unordered_map<WindowId, Entry> entries_;
     std::function<void()> waker_;
