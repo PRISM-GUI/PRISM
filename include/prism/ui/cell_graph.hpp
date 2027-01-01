@@ -47,8 +47,9 @@ inline constexpr double pulse_period = 1.6;
 
 // The room the graph takes from the cell's left, nothing for an empty one.
 float cell_graph_width(const CellGraph& graph, const Theme& theme);
-// Drawn from `left` in a cell of `row_height`. `seconds`: a clock's, which a pulsing dot's halo follows.
+// Drawn from `left` in a cell of `row_height`. `seconds`: a clock's, which a pulsing dot's halo follows. `label_indent`:
+// how much further in the names stand, with the text of an outline's deeper row; the lanes stay in line.
 void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, core::X left, core::Height row_height, const Theme& theme,
-                     double seconds = 0.0);
+                     double seconds = 0.0, float label_indent = 0.f);
 
 } // namespace prism::ui

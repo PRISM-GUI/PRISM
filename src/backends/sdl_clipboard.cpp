@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdlib>
 #include <ranges>
 #include <string_view>
@@ -137,6 +138,11 @@ std::string percent_decoded(std::string_view s) {
 
 } // namespace
 
+// /C:/x, as Windows writes C:/x in an address; /a:b is a file of another system.
+static bool is_drive(std::string_view path) {
+    return path.size() > 2 && std::isalpha(static_cast<unsigned char>(path[1])) && path[2] == ':' && (path.size() == 3 || path[3] == '/');
+}
+
 std::vector<std::string> paths_of_uri_list(std::string_view list) {
     std::vector<std::string> out;
     for (auto line : list | std::views::split('\n')) {
@@ -147,7 +153,7 @@ std::vector<std::string> paths_of_uri_list(std::string_view list) {
         if (uri.starts_with("localhost/")) uri.remove_prefix(9);
         if (!uri.starts_with('/')) continue;   // a file on another host
         std::string path = percent_decoded(uri);
-        if (path.size() > 2 && path[2] == ':') path.erase(0, 1);   // file:///C:/x on Windows
+        if (is_drive(path)) path.erase(0, 1);
         if (std::ranges::find(path, '\0') == path.end()) out.push_back(std::move(path));
     }
     return out;

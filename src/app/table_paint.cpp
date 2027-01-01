@@ -79,8 +79,8 @@ void paint_cell(DrawList& dl, TableState& ts, size_t row, size_t c, Width cw, co
         return draw_check_box(dl, X{fold + 4.f}, mid, *on, WidgetVisualState{}, theme);
     const auto graph = cell_graph(ts, row, c);
     const X x = cell_text_left(ts, row, c, graph, theme);
-    draw_cell_graph(dl, graph, X{x.raw() - depth_indent(ts, row, c) - cell_graph_width(graph, theme)}, ts.row_height, theme,
-                    ts.painted_at);
+    const float indent = depth_indent(ts, row, c);
+    draw_cell_graph(dl, graph, X{x.raw() - indent - cell_graph_width(graph, theme)}, ts.row_height, theme, ts.painted_at, indent);
     ts.pulsing = ts.pulsing || (graph.pulse && graph.dot >= 0);
     if (auto img = ts.source.cell_image ? ts.source.cell_image(row, c) : nullptr) {
         dl.image(img, Rect{Point{X{fold + 4.f}, mid}, Size{Width{box}, Height{box}}}, icon_tint(img, theme.text));

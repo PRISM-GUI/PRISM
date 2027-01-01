@@ -32,7 +32,10 @@ struct Steps {
     void set_row_open(size_t r, bool o) { open[r] = o; }
     CellGraph cell_graph(size_t r, size_t) const {
         using enum LaneSpan;
-        return {.dot = 0, .lines = {{0, 0, r == 0 ? below : through, 0}}};
+        std::vector<CellLabel> labels;
+        if (r == 1) labels.push_back({"failed", 0});
+        if (r == 3) labels.push_back({"now", 0});
+        return {.dot = 0, .lines = {{0, 0, r == 0 ? below : through, 0}}, .labels = labels};
     }
 };
 
@@ -238,4 +241,14 @@ TEST_CASE("shown flat, the first column has no room for the arrows it does not s
     const auto* flat = f.text("edit");
     REQUIRE(flat);
     CHECK(flat->origin.x.raw() == before - fold_arrow_w);
+}
+
+TEST_CASE("a deeper row's labels stand with its text") {
+    Fixture f;
+    f.p.steps.open[0] = true;
+    f.ts().fold_stale = true;
+    f.frame();
+    REQUIRE(f.text("failed"));
+    CHECK(f.text("failed")->origin.x > f.text("now")->origin.x);
+    CHECK(f.text("read a.cpp")->origin.x > f.text("failed")->origin.x);
 }

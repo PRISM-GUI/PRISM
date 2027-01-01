@@ -86,7 +86,7 @@ float cell_graph_width(const CellGraph& graph, const Theme& theme) {
 }
 
 void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, X left, core::Height row_height, const Theme& theme,
-                     double seconds) {
+                     double seconds, float label_indent) {
     const float height = row_height.raw(), lanes = static_cast<float>(lanes_of(graph)) * lane_width;
     if (lanes > 0.f) {
         dl.clip_push(Point{X{0.f}, Y{0.f}}, Size{core::Width{left.raw() + lanes}, row_height});
@@ -100,7 +100,7 @@ void draw_cell_graph(render::DrawList& dl, const CellGraph& graph, X left, core:
         }
         dl.clip_pop();
     }
-    float x = left.raw() + lanes + (lanes > 0.f ? label_gap : 0.f);
+    float x = left.raw() + lanes + (lanes > 0.f ? label_gap : 0.f) + label_indent;
     for (const auto& label : graph.labels) {
         const float width = label_width(label, theme);
         draw_label(dl, label, x, width, height, theme);

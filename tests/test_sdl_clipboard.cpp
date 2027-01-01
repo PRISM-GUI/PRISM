@@ -102,6 +102,7 @@ TEST_CASE("a text/uri-list gives the paths of its local files") {
     CHECK(backends::paths_of_uri_list("file:///tmp/a%20b.png\r\n# a comment\r\nfile://localhost/home/x.md\r\n"
                                       "https://example.org/y\r\nfile://other/z\r\nfile:///C:/w.txt\r\n")
           == std::vector<std::string>{"/tmp/a b.png", "/home/x.md", "C:/w.txt"});
+    CHECK(backends::paths_of_uri_list("file:///a:b") == std::vector<std::string>{"/a:b"});
     CHECK(backends::paths_of_uri_list("").empty());
     CHECK(backends::paths_of_uri_list("file:///bad%00").empty());   // a NUL in a path: left out
 }
