@@ -332,6 +332,8 @@ private:
     std::optional<std::pair<std::size_t, std::size_t>> bubble_known_;
     void place_bubble(std::size_t i, BlockLayout& l);
     [[nodiscard]] std::pair<float, float> box_across(std::size_t i, const BlockLayout& l, float width) const;
+    void draw_table_lines(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width, float text_x,
+                          const ui::Theme& theme) const;
     void draw_box(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,
                   const ui::Theme& theme) const;
     void draw_time(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width,

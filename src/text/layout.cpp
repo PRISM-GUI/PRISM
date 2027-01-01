@@ -487,7 +487,7 @@ void size_bubble(BlockLayout& out, const Block& b, float avail, const LayoutStyl
         const float size = bubble_time_scale * st.size;
         out.time_w = ui::text_width(st.measurer, b.bubble.time, size, st.family);
         const float end = end_of(out.lines.back());
-        const bool beside = b.kind != BlockKind::code && end + st.size + out.time_w <= avail;   // not over a fence
+        const bool beside = b.kind != BlockKind::code && b.kind != BlockKind::table_row && end + st.size + out.time_w <= avail;   // not over a fence
         if (beside) widest = std::max(widest, end + st.size + out.time_w);
         else {
             widest = std::max(widest, out.time_w);
@@ -500,9 +500,10 @@ void size_bubble(BlockLayout& out, const Block& b, float avail, const LayoutStyl
 }
 
 // A table row: each cell wrapped in its column, the tabs between them in no run.
-void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st, float above) {
+// Returns the width of all its columns.
+float layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& pieces, const LayoutStyle& st, float above, float avail) {
     const auto cells = cells_of(b.text);
-    const auto widths = column_widths(b, cells.size(), st.width - out.indent, st);
+    const auto widths = column_widths(b, cells.size(), avail, st);
     float x = 0.f;
     for (std::size_t c = 0; c < cells.size(); ++c) {
         const float gap = c + 1 < cells.size() ? st.size : 0.f;
@@ -520,6 +521,7 @@ void layout_row(BlockLayout& out, const Block& b, const std::vector<Piece>& piec
         out.height = std::max(out.height, y);
         x += widths[c];
     }
+    return x;
 }
 
 } // namespace
@@ -547,19 +549,19 @@ BlockLayout layout_block(const Block& block, std::span<const Span> computed, con
         above += (bubble ? bubble_pad : 0.25f) * st.size;
     if ((block.space_after && !block.loose) || has_rule(block, st)) out.after = space_between(st);
     auto pieces = pieces_of(block, computed, st);
-    if (block.kind == BlockKind::table_row) {
-        layout_row(out, block, pieces, st, above);
-        out.height += below + out.after;
-        // simplify: a table in a bubble makes it as wide as the column. Shrink it to its columns if chats send tables.
-        if (block.bubble.side != BubbleSide::none) out.bubble_natural = out.bubble_w = std::max(0.f, st.width - out.margin);
-        out.bubble_x = out.margin;
-        return out;
-    }
-    float y = above;
     if (bubble && block.bubble.closer) out.after = 0.3f * st.size;   // the next message of the same side: close by
     if (bubble && block.bubble.ends) below = bubble_pad * st.size;    // the text off the bottom of its box, as off its top
     float avail = st.width - out.indent - inset;
     if (bubble) avail = bubble_room(out, block, avail, st);
+    if (block.kind == BlockKind::table_row) {
+        const float across = layout_row(out, block, pieces, st, above, avail);
+        out.ground = out.height;
+        out.height += below + out.after;
+        if (bubble) size_bubble(out, block, avail, st);
+        if (bubble) out.bubble_natural = out.bubble_w = std::max(out.bubble_natural, across + bubble_sides(out, block));
+        return out;
+    }
+    float y = above;
     pieces = fitted(std::move(pieces), avail, st);
     const Align align = bubble ? Align::left : block.align;   // shrunk to its text: no room to move it in
     for (auto [from, to] : wrap(block, pieces, 0, block.text.size(), avail, st)) {

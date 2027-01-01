@@ -1730,6 +1730,7 @@ namespace {
 struct Drawn {
     std::vector<render::RoundedRect> boxes;
     std::vector<render::TextCmd> texts;
+    std::vector<prism::core::Rect> lines;
 };
 
 Drawn bubbles_of(std::vector<Block> blocks, const ui::Theme& t) {
@@ -1742,6 +1743,7 @@ Drawn bubbles_of(std::vector<Block> blocks, const ui::Theme& t) {
     for (const auto& c : dl.commands) {
         if (auto* r = std::get_if<render::RoundedRect>(&c)) out.boxes.push_back(*r);
         if (auto* x = std::get_if<render::TextCmd>(&c)) out.texts.push_back(*x);
+        if (auto* f = std::get_if<render::FilledRect>(&c); f && std::min(f->rect.extent.w.raw(), f->rect.extent.h.raw()) <= 1.f) out.lines.push_back(f->rect);
     }
     return out;
 }
@@ -1822,6 +1824,25 @@ TEST_CASE("a fence in a bubble stays in it; two bubbles one after the other are 
     const float end_of_first = d.boxes[1].rect.origin.y.raw() + d.boxes[1].rect.extent.h.raw();
     CHECK(d.boxes[2].rect.origin.y.raw() > end_of_first);                     // a gap: two messages
     CHECK(d.boxes[2].rect.origin.y.raw() - end_of_first < 0.5f * 14.f);       // a small one
+}
+
+TEST_CASE("a bubble that ends with a table is as wide as its columns, with its time under it") {
+    const auto columns = std::make_shared<const std::vector<Column>>(std::vector<Column>{{.widest = "name"}, {.widest = "size"}});
+    const auto row = [&](std::string text, int level, Bubble bubble) {
+        return Block{.text = std::move(text), .kind = BlockKind::table_row, .level = level, .bubble = std::move(bubble), .columns = columns};
+    };
+    const auto d = bubbles_of({row("name\tsize", 1, {.side = BubbleSide::right, .starts = true}),
+                               row("a.cpp\t12", 0, {.side = BubbleSide::right, .ends = true, .time = "14:02"})}, theme);
+    REQUIRE(d.boxes.size() == 2);
+    const auto& box = d.boxes[1].rect;
+    for (const auto& line : d.lines) CHECK(line.origin.x.raw() >= box.origin.x.raw());   // the table's lines stay in it
+    CHECK(d.lines.size() == 3);   // under the header, and between the cells of each row
+    CHECK(box.extent.w.raw() < 0.5f * window.w.raw());
+    CHECK(d.boxes[0].rect.extent.w == box.extent.w);
+    CHECK(box.origin.x.raw() + box.extent.w.raw() == doctest::Approx(window.w.raw()));
+    REQUIRE(text_named(d, "14:02"));
+    CHECK(text_named(d, "14:02")->origin.y.raw() > text_named(d, "12")->origin.y.raw() + 10.f);
+    CHECK(text_named(d, "14:02")->origin.y.raw() < box.origin.y.raw() + box.extent.h.raw());
 }
 
 TEST_CASE("a transcript set again with one more bubble lays out little, and keeps its bubbles") {

@@ -1079,6 +1079,19 @@ bool same_box(const Block& a, const Block& b) {
 }
 } // namespace
 
+// The line under a row, the header's stronger, and those between its cells. A bubble's last row has none under it.
+void View::draw_table_lines(render::DrawList& dl, std::size_t i, const BlockLayout& l, float top, float left, float width, float text_x,
+                            const ui::Theme& theme) const {
+    const bool last = doc_[i].bubble.ends && !l.columns.empty();
+    const float down = last ? l.ground : l.height - l.after;
+    const auto [x, w] = box_across(i, l, width);
+    const auto d = theme.divider;
+    const auto under = l.header_rule ? d : render::Color::rgba(d.r, d.g, d.b, static_cast<std::uint8_t>(d.a / 2));
+    if (!last) dl.filled_rect(Rect{Point{X{left + x}, Y{top + down - 1.f}}, Size{Width{w}, Height{1.f}}}, under);
+    for (std::size_t c = 1; c < l.columns.size(); ++c)
+        dl.filled_rect(Rect{Point{X{text_x + l.columns[c] - 0.5f * style_.size}, Y{top}}, Size{Width{1.f}, Height{down}}}, d);
+}
+
 // Where block i's part of its box lies across: its bubble's, or the column from its margin.
 std::pair<float, float> View::box_across(std::size_t i, const BlockLayout& l, float width) const {
     if (doc_[i].bubble.side != BubbleSide::none) return {l.bubble_x, l.bubble_w};
@@ -1152,12 +1165,7 @@ void View::draw_block(render::DrawList& dl, std::size_t i, const BlockLayout& l,
     draw_changed_words(dl, i, l, top, theme, dx);
     if (l.quote_bar) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top}}, Size{Width{3.f}, Height{box}}}, theme.divider);
     if (l.rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box / 2.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
-    if (l.header_rule) dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}}, theme.divider);
-    if (!l.columns.empty() && !l.header_rule)   // fainter than the header's: where a row of wrapped cells ends
-        dl.filled_rect(Rect{Point{X{left + l.margin}, Y{top + box - 1.f}}, Size{Width{width - l.margin}, Height{1.f}}},
-                       render::Color::rgba(theme.divider.r, theme.divider.g, theme.divider.b, static_cast<std::uint8_t>(theme.divider.a / 2)));
-    for (std::size_t c = 1; c < l.columns.size(); ++c)   // between a table's cells
-        dl.filled_rect(Rect{Point{X{text_x + l.columns[c] - 0.5f * style_.size}, Y{top}}, Size{Width{1.f}, Height{box}}}, theme.divider);
+    if (l.header_rule || !l.columns.empty()) draw_table_lines(dl, i, l, top, left, width, text_x, theme);
     if (!l.marker.empty()) {
         const float w = ui::text_width(style_.measurer, l.marker, style_.size, style_.family);
         dl.text(l.marker, Point{X{text_x - w - 0.4f * style_.size}, Y{top + l.lines.front().y}}, style_.size,
