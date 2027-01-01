@@ -345,7 +345,11 @@ core::SenderHub<>& highlighters_changed() { return highlight_detail::changed_hub
 
 void set_highlighter_lookup(HighlighterLookup lookup) { highlight_detail::highlighter_lookup = lookup; }
 
+// KDE's definition of a diff calls its removed lines strings, which are green: ours says what was removed.
+static bool is_diff(std::string_view name) { return name == "diff" || name == "Diff" || name == "patch"; }
+
 const Highlighter* highlighter(std::string_view name) {
+    if (is_diff(name)) return &language("diff");
     if (highlight_detail::highlighter_lookup)
         if (const Highlighter* found = highlight_detail::highlighter_lookup(name)) return found;
     return &language(name);
