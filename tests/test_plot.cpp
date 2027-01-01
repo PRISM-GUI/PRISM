@@ -51,6 +51,15 @@ TEST_CASE("nice_ticks handles tiny range")
     CHECK(ticks.size() >= 2);
 }
 
+TEST_CASE("a plot lower than two lines has one label on its y axis, not two over each other")
+{
+    const prism::plot::AxisRange commits{0.0, 1.1};
+    const auto low = prism::plot::y_ticks_for(commits, prism::ui::Height{12.f}, nullptr);
+    REQUIRE(low.size() == 1);
+    CHECK(low[0] == doctest::Approx(1.0));
+    CHECK(prism::plot::y_ticks_for(commits, prism::ui::Height{60.f}, nullptr).size() >= 2);
+}
+
 TEST_CASE("nice_ticks handles degenerate range")
 {
     auto ticks = prism::plot::nice_ticks(5.0, 5.0, 5);

@@ -65,9 +65,9 @@ TickList y_ticks_for(const AxisRange& y, Height plot_height, const TextMeasurer*
         if (fewer.empty()) break;   // no round number in so short a range: those before
         ticks = fewer;
         const double apart = ticks.size() < 2 ? y.max - y.min : ticks[1] - ticks[0];
-        if (apart / (y.max - y.min) * plot_height.raw() >= line_height(m, tick_font_size)) break;
+        if (apart / (y.max - y.min) * plot_height.raw() >= line_height(m, tick_font_size)) return ticks;
     }
-    return ticks;
+    return ticks.size() < 2 ? ticks : TickList{ticks.back()};
 }
 
 TickList lane_ticks(const AxisRange& y, Height plot_height, const TextMeasurer* m, LaneOrder order)
