@@ -1853,11 +1853,11 @@ TEST_CASE("the dot of a closable tab stands where its close button shows under t
 }
 
 namespace {
-std::vector<Polyline> rings(const SceneSnapshot& snap) {
-    std::vector<Polyline> out;
+std::vector<prism::render::Polyline> rings(const SceneSnapshot& snap) {
+    std::vector<prism::render::Polyline> out;
     for (auto& dl : snap.draw_lists)
         for (auto& cmd : dl->commands)
-            if (auto* p = std::get_if<Polyline>(&cmd); p && p->points.size() == 13) out.push_back(*p);
+            if (auto* p = std::get_if<prism::render::Polyline>(&cmd); p && p->points.size() == 13) out.push_back(*p);
     return out;
 }
 } // namespace
