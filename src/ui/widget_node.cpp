@@ -2,6 +2,10 @@
 
 namespace prism::ui::widget_node_detail {
 
+void wire_on_change(Node& n, core::hub_detail::ReceiverList& changed) {
+    n.on_change = [&changed](std::function<void()> cb) { return changed.connect_any(std::move(cb)); };
+}
+
 void record_fallback_box(WidgetNode& node) {
     node.draws.clear();
     node.overlay_draws.clear();

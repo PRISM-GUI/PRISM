@@ -69,20 +69,11 @@ inline bool is_bar(const Node& n) {
 
 // Shared by list(), tree() and table(List<T>&): adapt a List<T>'s three signals
 // into the Node's vlist_on_* connector slots (identical shape at every call site).
+void wire_list_signals(Node& container, core::hub_detail::ReceiverList& inserted,
+                       core::hub_detail::ReceiverList& removed, core::hub_detail::ReceiverList& updated);
 template <typename T>
 void wire_list_signals(Node& container, List<T>& items) {
-    container.vlist_on_insert = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_insert().connect(
-            [cb = std::move(cb)](size_t, const auto&) { cb(); });
-    };
-    container.vlist_on_remove = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_remove().connect(
-            [cb = std::move(cb)](size_t) { cb(); });
-    };
-    container.vlist_on_update = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_update().connect(
-            [cb = std::move(cb)](size_t, const auto&) { cb(); });
-    };
+    wire_list_signals(container, items.on_insert(), items.on_remove(), items.on_update());
 }
 
 // A table's selected rows are source indices, so a list that inserts, removes or moves a row
@@ -141,11 +132,10 @@ void unbind_vlist_row(WidgetNode& wn);
 
 // Adapts an observable's on_change(SenderHub) into the Node's connector shape,
 // used by both the on_change slot and depends_on dependency entries.
+std::function<Connection(std::function<void()>)> connector_of(core::hub_detail::ReceiverList& changed);
 template <typename Observable>
 auto adapt_on_change(Observable& obs) {
-    return [&obs](std::function<void()> cb) -> Connection {
-        return obs.on_change().connect([cb = std::move(cb)](const auto&) { cb(); });
-    };
+    return connector_of(obs.on_change());
 }
 
 // A widget is enabled while `flag` holds true: a Field<bool>, a Derived<bool>, or a checkbox
@@ -272,10 +262,10 @@ auto follow_list_tabs(List<T>& items, Field<TabBar<>>& selected, std::shared_ptr
 // A change to the list marks the tabs' container for a rebuild.
 template <typename T>
 std::vector<std::function<Connection(std::function<void()>)>> list_changes(List<T>& items) {
-    return {[&items](std::function<void()> cb) { return items.on_insert().connect([cb](std::size_t, const T&) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_remove().connect([cb](std::size_t) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_update().connect([cb](std::size_t, const T&) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_move().connect([cb](std::size_t, std::size_t) { cb(); }); }};
+    return {[&items](std::function<void()> cb) { return items.on_insert().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_remove().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_update().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_move().connect_any(cb); }};
 }
 
 // A tab bar with a context menu beside it, in a column of its own: a container's menu opens for

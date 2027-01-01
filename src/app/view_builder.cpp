@@ -837,6 +837,20 @@ void ViewBuilder::previewed_editor(text::Document& doc, std::string_view languag
 
 namespace prism::app::view_builder_detail {
 
+void wire_list_signals(Node& container, core::hub_detail::ReceiverList& inserted,
+                       core::hub_detail::ReceiverList& removed, core::hub_detail::ReceiverList& updated) {
+    const auto follow = [](core::hub_detail::ReceiverList& changed) {
+        return [&changed](size_t, std::function<void()> cb) { return changed.connect_any(std::move(cb)); };
+    };
+    container.vlist_on_insert = follow(inserted);
+    container.vlist_on_remove = follow(removed);
+    container.vlist_on_update = follow(updated);
+}
+
+std::function<Connection(std::function<void()>)> connector_of(core::hub_detail::ReceiverList& changed) {
+    return [&changed](std::function<void()> cb) { return changed.connect_any(std::move(cb)); };
+}
+
 void add_enabler(Node& node, const Enabler& e) {
     node.enablers.push_back(e);
     for (auto& c : node.children) add_enabler(c, e);

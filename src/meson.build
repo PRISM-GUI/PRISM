@@ -78,6 +78,8 @@ prism_lib_sources = [
   'app/window_registry.cpp',
   'audio/convert.cpp',
   'core/case_fold.cpp',
+  'core/connection.cpp',
+  'core/read_log.cpp',
   'core/shared_state.cpp',
   'input/input_event.cpp',
   'render/damage.cpp',
