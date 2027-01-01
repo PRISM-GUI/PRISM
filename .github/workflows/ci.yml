@@ -37,7 +37,9 @@ jobs:
       - name: Setup builddir
         run: meson setup builddir -Dmagic_enum:test=false -Dsdl3:werror=false -Dsdl3:warning_level=0 -Dwebgpu=enabled
       - name: Build
-        run: ninja -C builddir
+        # Ninja alone starts six on these four processors: 21 GB for the files of the Python module, of a
+        # runner's 16, which then "lost communication". The same in the jobs tsan and free-threaded.
+        run: ninja -C builddir -j 4
       - name: Run tests (C++ + Python via meson test)
         run: xvfb-run -a meson test -C builddir --print-errorlogs
       # The Python app template (copier.yml, templates/python_app) is installed and runs against the bindings just built
@@ -253,7 +255,7 @@ jobs:
       - name: Setup TSan builddir
         run: meson setup builddir-tsan -Dmagic_enum:test=false -Dsdl3:werror=false -Dsdl3:warning_level=0 -Db_sanitize=thread -Dbuildtype=debugoptimized
       - name: Build TSan
-        run: ninja -C builddir-tsan
+        run: ninja -C builddir-tsan -j 4
       - name: Run TSan tests (C++ + Python via meson test, SDL flaky suites excluded)
         env:
           TSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/tsan.supp
@@ -320,7 +322,7 @@ jobs:
       - name: Setup builddir
         run: meson setup builddir-ft -Dmagic_enum:test=false -Dsdl3:werror=false -Dsdl3:warning_level=0
       - name: Build
-        run: ninja -C builddir-ft
+        run: ninja -C builddir-ft -j 4
       - name: Run tests (C++ + Python via meson test, free-threaded)
         run: xvfb-run -a meson test -C builddir-ft --print-errorlogs
       - if: failure()
