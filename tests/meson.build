@@ -28,6 +28,8 @@ endif
 if host_machine.system() == 'darwin' and sdl_enabled
   test('mac_menu', executable('test_mac_menu', 'test_mac_menu.m', objc_args : ['-fobjc-arc'],
                               link_with : sdl_menu_bar_parts, dependencies : appkit))
+  test('mac_clipboard', executable('test_mac_clipboard', 'test_mac_clipboard.m', objc_args : ['-fobjc-arc'],
+                                   link_with : sdl_menu_bar_parts, dependencies : appkit))
 endif
 
 doctest_dep = declare_dependency(
