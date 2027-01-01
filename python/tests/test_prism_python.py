@@ -8952,3 +8952,36 @@ def test_the_build_says_what_it_does():
     assert {"live_tooltips", "folding_rows", "rect"} <= prism.features
     assert prism.has_bubbles == ("bubbles" in prism.features) == prism.has_markdown
     assert ("terminal" in prism.features) == prism.has_terminal
+
+
+@pytest.mark.parametrize("work", ["w.text.clear()", "w.text.text", "w.count.set(2)", "w.rows.expand(0)", "w.change()"])
+def test_a_worker_and_a_source_in_python_do_not_wait_for_each_other_before_the_window_runs(work):
+    """In another process: what hangs holds the GIL, which no time limit here would end."""
+    code = f"""if True:
+        import threading, time
+        import prism
+        asked = threading.Event()
+        class Source:
+            def root_count(self): return 1
+            def root_at(self, i): return 0
+            def child_count(self, node): return 0 if node else 2
+            def child_at(self, node, i):
+                asked.set()
+                time.sleep(0.1)
+                return i + 1
+            def label(self, node): return str(node)
+            def has_children(self, node): return not node
+        class Window(prism.Model):
+            rows = prism.tree_field(Source())
+            text = prism.document("one")
+            count = prism.field(1)
+            def change(self):
+                with prism.transaction():
+                    self.count.set(3)
+        w = Window()
+        worker = threading.Thread(target=lambda: (asked.wait(), {work}))
+        worker.start()
+        w.rows.expand(0)
+        worker.join()
+        """
+    subprocess.run([sys.executable, "-c", code], check=True, timeout=30)

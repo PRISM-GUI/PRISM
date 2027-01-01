@@ -226,8 +226,23 @@ inline void ensure_idle_wake() {
 // mutations concurrently here (e.g. a worker pool storming plot ops before the
 // app starts — the 3.14t segfault in test_worker_pool_plot_example). Recursive:
 // a direct mutation can fire on_change into Python code that re-enters another
-// direct dispatch on the same thread.
+// direct dispatch on the same thread. Taken through DirectDispatch only.
 inline std::recursive_mutex g_direct_dispatch_mutex;
+
+// Waits for its turn without the GIL: the thread that has it may be in Python code it calls (a tree source asked for
+// its rows), which needs the GIL to end.
+class DirectDispatch {
+public:
+    DirectDispatch() {
+        if (lock_.try_lock()) return;
+        std::optional<nb::gil_scoped_release> release;
+        if (Py_IsInitialized() && holds_gil()) release.emplace();
+        lock_.lock();
+    }
+
+private:
+    std::unique_lock<std::recursive_mutex> lock_{g_direct_dispatch_mutex, std::defer_lock};
+};
 
 // The window closed and its logic thread is at its last turn: lets that end, so that what this thread does with the
 // model comes after it. Half a second at most: the logic thread may be waiting for this one (a worker it joins).
@@ -243,7 +258,7 @@ inline void let_it_end() {
 // diagram), whose changes are let through.
 template <typename T>
 T read_here(const std::function<T()>& reader) {
-    std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+    DirectDispatch alone;
     struct Lent {
         bool before = std::exchange(prism::core::model_lent(), true);
         ~Lent() { prism::core::model_lent() = before; }
@@ -358,7 +373,7 @@ inline void txn_flush_batch() {
         for (auto& fn : *shared) fn();
     };
     if (try_post_via_handle_impl(apply, false) != PostResult::NoApp) return;
-    std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+    DirectDispatch alone;
     apply();
 }
 
@@ -391,7 +406,7 @@ void field_set_dispatch(std::shared_ptr<void> keep, Field<T>* field, T v) {
         nb::gil_scoped_acquire gil;
         field->set(std::move(v));
     } else {
-        std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+        DirectDispatch alone;
         field->set(std::move(v));
     }
 }
@@ -564,7 +579,7 @@ void field_add_dispatch(nb::object self, std::shared_ptr<void> keep, Field<T>* f
     if (res == PostResult::Posted) return;
     if (res == PostResult::Closed) return; // post-close: no-op per spec (no direct fallback)
     {   // NoApp: pre-run, serialized with the other direct fallbacks
-        std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+        DirectDispatch alone;
         do_add();
     }
 }

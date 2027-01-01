@@ -67,7 +67,7 @@ inline void list_op_dispatch(std::shared_ptr<void> keep, std::function<void()> f
     if (prism::app::detail_is_logic_thread() && Py_IsInitialized()) {
         nb::gil_scoped_acquire g; fn();
     } else {
-        std::lock_guard<std::recursive_mutex> direct_lk(g_direct_dispatch_mutex);
+        DirectDispatch alone;
         fn();
     }
 }
