@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace prism::core {
@@ -59,19 +60,35 @@ private:
 // One Connection for a group of them: disconnecting it disconnects each of `links`.
 Connection connected_all(std::vector<Connection> links);
 
+template <typename... Args>
+class SenderHub;
+
 namespace hub_detail {
 
-// The callback sits behind a pointer so copying the list never copies a callback: a copy
+// A SenderHub's callback without its type, so that one list serves every hub. Only a SenderHub
+// can make one or read one: nothing else can cast it to a type it does not have.
+class ErasedCallback {
+    template <typename... Args>
+    friend class core::SenderHub;
+
+    explicit ErasedCallback(std::shared_ptr<const void> pointer) : pointer_(std::move(pointer)) {}
+    std::shared_ptr<const void> pointer_;
+};
+
+// Wants to know that something was sent, not what.
+using ToldCallback = std::shared_ptr<const std::function<void()>>;
+
+// A callback sits behind a pointer so copying the list never copies a callback: a copy
 // of one wrapping a Python object would change its reference count, maybe without the GIL.
 struct Receiver {
     uint64_t id;
-    std::shared_ptr<const void> callback;
-    bool takes_args;   // a SenderHub's Callback, or a std::function<void()>
+    std::variant<ToldCallback, ErasedCallback> callback;
 };
 using Receivers = std::vector<Receiver>;
 
 // The part of a SenderHub that does not depend on what it sends: who is connected. Every value
 // type of a model has a hub, so this is compiled once, in libprism (src/core/connection.cpp).
+// Only a whole hub is copied or moved, never this part: a list would end in a hub of another type.
 class ReceiverList {
 public:
     ReceiverList();
@@ -83,7 +100,11 @@ public:
     [[nodiscard]] Connection connect_any(std::function<void()> callback);
 
 protected:
-    [[nodiscard]] Connection add(std::shared_ptr<const void> callback, bool takes_args = true);
+    ReceiverList(ReceiverList&&) noexcept = default;
+    ReceiverList& operator=(ReceiverList&&) noexcept = default;
+    ~ReceiverList() = default;
+
+    [[nodiscard]] Connection add(ErasedCallback callback);
 
     // Frozen on every change: taking it copies one pointer and allocates nothing. Null when the
     // hub was moved from.
@@ -91,6 +112,7 @@ protected:
 
 private:
     struct State;
+    [[nodiscard]] Connection add(Receiver receiver);
     std::shared_ptr<State> state_;
 };
 
@@ -112,7 +134,7 @@ public:
     SenderHub& operator=(SenderHub&&) noexcept = default;   // ours die: their Connections go inert
 
     [[nodiscard]] Connection connect(Callback cb) {
-        return add(std::make_shared<const Callback>(std::move(cb)));
+        return add(erased(std::make_shared<const Callback>(std::move(cb))));
     }
 
     // The callbacks run from a frozen list: a disconnect or connect during emit cannot touch the
@@ -121,14 +143,22 @@ public:
         const auto snapshot = receivers();
         if (!snapshot) return;
         for (const auto& receiver : *snapshot) {
-            if (receiver.takes_args) {
-                const auto& callback = *static_cast<const Callback*>(receiver.callback.get());
-                if (callback) callback(args...);
+            if (const auto* told = std::get_if<hub_detail::ToldCallback>(&receiver.callback)) {
+                if (**told) (**told)();
             } else {
-                const auto& callback = *static_cast<const std::function<void()>*>(receiver.callback.get());
-                if (callback) callback();
+                const Callback& callback = restored(*std::get_if<hub_detail::ErasedCallback>(&receiver.callback));
+                if (callback) callback(args...);
             }
         }
+    }
+
+private:
+    // The only two places where a callback loses its type and gets it back.
+    static hub_detail::ErasedCallback erased(std::shared_ptr<const Callback> callback) {
+        return hub_detail::ErasedCallback{std::move(callback)};
+    }
+    static const Callback& restored(const hub_detail::ErasedCallback& callback) {
+        return *static_cast<const Callback*>(callback.pointer_.get());
     }
 };
 

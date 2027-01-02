@@ -7,6 +7,8 @@
 #include <cstdlib>
 #include <memory>
 #include <new>
+#include <string>
+#include <type_traits>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
 namespace prism {
@@ -51,6 +53,29 @@ void operator delete[](void* p, std::size_t) noexcept { std::free(p); }
 void operator delete(void* p, const std::nothrow_t&) noexcept { std::free(p); }
 void operator delete[](void* p, const std::nothrow_t&) noexcept { std::free(p); }
 
+
+namespace {
+// What a hub's list forgets, the type of its callbacks, only that hub may put in or take out:
+// each of these would end in a call through the wrong type.
+using prism::core::SenderHub;
+using prism::core::hub_detail::ErasedCallback;
+using prism::core::hub_detail::ReceiverList;
+
+template <typename T>
+concept readable_from_outside = requires(const T& callback) { callback.pointer_; };
+template <typename T>
+concept gives_its_receivers = requires(const T& list) { list.receivers(); };
+
+static_assert(!std::is_copy_constructible_v<ReceiverList> && !std::is_move_constructible_v<ReceiverList>);
+static_assert(!std::is_copy_assignable_v<ReceiverList> && !std::is_move_assignable_v<ReceiverList>);
+static_assert(!std::is_constructible_v<ReceiverList, SenderHub<int>>);
+static_assert(!std::is_constructible_v<SenderHub<int>, SenderHub<std::string>>);
+static_assert(!std::is_assignable_v<SenderHub<int>&, SenderHub<std::string>>);
+static_assert(!std::is_constructible_v<ErasedCallback, std::shared_ptr<const void>> && !std::is_default_constructible_v<ErasedCallback>);
+static_assert(!readable_from_outside<ErasedCallback>);
+static_assert(!gives_its_receivers<ReceiverList> && !gives_its_receivers<SenderHub<int>>);
+static_assert(std::is_nothrow_move_constructible_v<SenderHub<int>> && std::is_nothrow_move_assignable_v<SenderHub<int>>);
+} // namespace
 
 TEST_CASE("SenderHub notifies connected receiver") {
     prism::SenderHub<int> hub;
@@ -191,4 +216,16 @@ TEST_CASE("SenderHub::emit performs zero heap allocations (1000 emits, 3 receive
     }
     CHECK(calls == 3000);   // the emits really happened and reached every receiver
     CHECK(g_allocations.load(std::memory_order_relaxed) == 0);
+}
+
+TEST_CASE("an empty callback is passed over, and the ones after it still run") {
+    prism::core::SenderHub<int> hub;
+    int typed = 0, told = 0;
+    auto empty = hub.connect({});
+    auto empty_told = hub.connect_any({});
+    auto after = hub.connect([&](int v) { typed = v; });
+    auto after_told = hub.connect_any([&] { ++told; });
+    hub.emit(42);
+    CHECK(typed == 42);
+    CHECK(told == 1);
 }
