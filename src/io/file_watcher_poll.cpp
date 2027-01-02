@@ -105,6 +105,14 @@ bool list_folder(const fs::path& folder, std::vector<Listed>& out) {
 }
 #endif
 
+// A folder with nothing in it is listed twice: one that moves away between its opening and its first
+// read looks empty, without an error, where it is read by its path (Emscripten on node, whose C
+// library takes ENOENT for the end of the folder).
+bool list_whole(const fs::path& folder, std::vector<Listed>& out) {
+    if (!list_folder(folder, out)) return false;
+    return !out.empty() || (list_folder(folder, out) && out.empty());
+}
+
 // One folder at a time, read in full and closed before its subfolders are: on Windows an open
 // folder cannot be renamed. A folder that went away while listed tears the walk (part before
 // the move, part after); what it did not reach would look removed, so it stops there.
@@ -118,7 +126,7 @@ Snapshot walk(const Setup& setup) {
         auto folder = std::move(folders.back());
         folders.pop_back();
         contents.clear();
-        snap.torn = !list_folder(folder.empty() ? setup.real_root : setup.real_root / folder, contents);
+        snap.torn = !list_whole(folder.empty() ? setup.real_root : setup.real_root / folder, contents);
         for (auto& [name, entry] : contents) {
             auto inner = folder / name;
             auto path = setup.root / inner;
