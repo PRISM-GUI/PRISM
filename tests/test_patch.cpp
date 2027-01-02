@@ -1,6 +1,5 @@
 // The gallery's Nodes tab: its signal blocks are plain functions over sample vectors, tested
 // here with no window.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/widget_gallery/patch.hpp"

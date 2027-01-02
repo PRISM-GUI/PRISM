@@ -1,6 +1,5 @@
 // io::TcpStream, io::TcpListener and io::SerialPort (include/prism/io/streams.hpp): loopback TCP,
 // timeouts that free a blocked thread, and a serial port on a Linux pseudo-terminal.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/io/streams.hpp>

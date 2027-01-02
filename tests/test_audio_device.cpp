@@ -1,7 +1,6 @@
 // audio::Output over a device backend (include/prism/audio/backend.hpp), driven by
 // audio::ManualDevice: what a render function writes, conversions between sample types, chunking
 // of a pull larger than kMaxBlockFrames, loss, device volume, and no allocation while pulling.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/audio/manual_device.hpp>

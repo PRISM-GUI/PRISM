@@ -2,7 +2,6 @@
 // on its own, without libprism: libprism compiles the Unicode variant of the same inline
 // functions, and one program must not hold both.
 #define PRISM_SIMPLE_SEGMENTATION
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/text_segmentation.hpp>

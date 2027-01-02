@@ -1,5 +1,4 @@
 // text::markdown: GitHub-flavoured Markdown into a text::Document, parsed by cmark-gfm.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/markdown.hpp>

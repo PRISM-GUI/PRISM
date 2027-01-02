@@ -1,6 +1,5 @@
 // vb.list(items).follow_tail(): a log or console list stays on its newest row while rows are
 // appended, stops when the user scrolls up, and follows again once back at the bottom.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

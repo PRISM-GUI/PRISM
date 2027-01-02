@@ -61,6 +61,9 @@ bool page_of_controls(const Node& root) {
     return !root.children.empty() && !root.frame && !root.build_content && std::ranges::all_of(root.children, is_of_page);
 }
 
+WidgetTree::WidgetTree() = default;
+WidgetTree::~WidgetTree() = default;
+
 void WidgetTree::set_text_measurer(const TextMeasurer* m) {
     if (theme_.measurer == m) return;
     theme_.measurer = m;
@@ -1722,6 +1725,256 @@ void WidgetTree::materialize_all_virtual_lists(WidgetNode& node) {
         materialize_tabs(node);
     for (auto& c : node.children)
         materialize_all_virtual_lists(c);
+}
+
+} // namespace prism::app
+
+namespace prism::app {
+
+std::vector<WidgetId> WidgetTree::clear_dirty() {
+    tooltip_dirty_ = false;
+    clear_dirty_impl(root_);
+    auto changed = std::exchange(changed_while_building_, {});
+    for (WidgetId id : changed) set_dirty(id);
+    return changed;
+}
+
+void WidgetTree::attach_blocks(AppContext& ctx) {
+    auto due = std::exchange(unattached_, {});   // an attach() may build more blocks
+    for (auto& [key, attach] : due) attach(ctx);
+}
+
+void WidgetTree::drain_shared() {
+    for (auto& fn : drain_callbacks_)
+        fn();
+}
+
+void WidgetTree::bind_waker(const std::function<void()>& waker) {
+    for (auto& bind : waker_binders_)
+        bind(waker);
+}
+
+void WidgetTree::keep_rects(bool on) {
+    if (on && !keep_rects_ && !index_.empty()) set_dirty(index_.begin()->first);   // a frame, to fill them in
+    keep_rects_ = on;
+}
+
+std::vector<WidgetId> WidgetTree::leaf_ids() const {
+    std::vector<WidgetId> ids;
+    collect_leaf_ids(root_, ids);
+    return ids;
+}
+
+const WidgetNode* WidgetTree::popup_node() const {
+    auto it = index_.find(popup_owner());
+    return it != index_.end() ? it->second : nullptr;
+}
+
+bool WidgetTree::opens_menu(WidgetId id) const {
+    auto it = index_.find(id);
+    return it != index_.end() && it->second->opens_menu;
+}
+
+void WidgetTree::move_popup(Rect area) {
+    if (auto it = index_.find(popup_owner()); it != index_.end() && it->second->popup_area) {
+        it->second->popup_area = area;
+        it->second->dirty = true;
+    }
+}
+
+void WidgetTree::switch_menu(WidgetId to) {
+    close_popup();
+    set_focused(to);
+    dispatch(to, KeyPress{keys::down, 0});
+}
+
+void WidgetTree::adopt_popup(WidgetNode& node) {
+    drop_closed_popups();
+    adopt_popup_in(node);
+}
+
+bool WidgetTree::adopts(const WidgetNode& node) const {
+    const WidgetNode* top = popup_node();
+    return !top || nested_in_top(node.id) || (node.popup_modal && !top->popup_modal);
+}
+
+bool WidgetTree::in_popup_stack(WidgetId id) const {
+    return std::ranges::find(popup_stack_, id) != popup_stack_.end();
+}
+
+std::string WidgetTree::tooltip_of(WidgetId id) const {
+    auto it = index_.find(id);
+    if (it == index_.end()) return {};
+    return it->second->tooltip_live ? it->second->tooltip_live() : it->second->tooltip;
+}
+
+void WidgetTree::hover_tooltip(WidgetId id, Point at, TooltipState::clock::time_point now) {
+    auto hit = tooltip_resolve(id, at);
+    if (hit && hit->node == tooltip_.target && hit->text != tooltip_text_) set_tooltip({});
+    set_tooltip(tooltip_hovered(tooltip_, hit ? hit->node : 0, hit.has_value(), at, now));
+    tooltip_text_ = hit ? std::move(hit->text) : std::string{};
+}
+
+void WidgetTree::redraw_at(WidgetId id, TooltipState::clock::time_point at) {
+    const auto it = index_.find(id);
+    if (it == index_.end()) return;
+    auto& due = it->second->redraw_at;
+    due = due ? std::min(*due, at) : at;
+}
+
+void WidgetTree::set_pressed(WidgetId id, bool pressed, std::uint8_t button) {
+    flip_visual_flag(id, &WidgetVisualState::pressed, pressed);
+    captured_id_ = pressed && enabled(id) ? id : 0;
+    captured_button_ = button;
+}
+
+Connection WidgetTree::connect_input(WidgetId id, std::function<void(const InputEvent&)> cb) {
+    if (auto it = index_.find(id); it != index_.end())
+        return it->second->on_input.connect(std::move(cb));
+    return {};
+}
+
+void WidgetTree::clear_focus() {
+    flip_visual_flag(focused_id_, &WidgetVisualState::focused, false);
+    flip_visual_flag(focused_id_, &WidgetVisualState::focus_visible, false);
+    focused_id_ = 0;
+}
+
+bool WidgetTree::enabled(WidgetId id) const {
+    auto it = index_.find(id);
+    return it == index_.end() || is_enabled(*it->second);
+}
+
+void WidgetTree::set_window_opener(WindowOpener open, std::function<void(WindowId)> close) {
+    window_opener_ = std::move(open);
+    window_closer_ = std::move(close);
+}
+
+void WidgetTree::request_window(WindowRequest r) {
+    if (window_opener_) window_opener_(std::move(r));
+    else if (r.on_opened) r.on_opened(0);
+}
+
+void WidgetTree::arm_drag(WidgetId id, Point at, const input::Placed& source) {
+    auto it = index_.find(id);
+    if (it == index_.end() || !it->second->drag.source || !is_enabled(*it->second)) return;
+    drag_ = DragState{.source = id, .press = at, .grab = source.to_local(at) - Point{},
+                      .value = {}, .pointer = at, .target = 0};
+}
+
+WidgetId WidgetTree::drop_area_at(Point p, const std::any& value) const {
+    for (auto it = drop_areas_.rbegin(); it != drop_areas_.rend(); ++it)
+        if (it->visible.contains(p) && takes(it->id, value) && takes_at(it->id, value, p)) return it->id;
+    return 0;
+}
+
+std::optional<Rect> WidgetTree::drop_area_rect(WidgetId id) const {
+    const DropArea* a = drop_area(id);
+    return a ? std::optional{a->rect} : std::nullopt;
+}
+
+const DropArea* WidgetTree::drop_area(WidgetId id) const {
+    for (auto& a : drop_areas_)
+        if (a.id == id) return &a;
+    return nullptr;
+}
+
+void WidgetTree::move_drag(Point p, WidgetId target) {
+    drag_->pointer = p;
+    drag_->target = target;
+    tooltip_dirty_ = true;   // the ghost and the outline are redrawn
+}
+
+bool WidgetTree::focused_keeps(const KeyPress& kp) const {
+    auto it = index_.find(focused_id_);
+    return it != index_.end() && it->second->keeps_keys && it->second->keeps_keys(kp);
+}
+
+bool WidgetTree::taken_first(const InputEvent& ev) const {
+    auto it = index_.find(focused_id_);
+    return popup_owner() == 0 && it != index_.end() && it->second->first_refusal && it->second->first_refusal(ev);
+}
+
+bool WidgetTree::keeps_wheel(WidgetId id, const input::MouseScroll& ms) const {
+    auto it = index_.find(id);
+    return it != index_.end() && it->second->keeps_wheel && it->second->keeps_wheel(ms);
+}
+
+bool WidgetTree::focused_runs_command(const KeyPress& kp) const {
+    auto it = index_.find(focused_id_);
+    return it != index_.end() && it->second->key_is_command && it->second->key_is_command(kp);
+}
+
+bool WidgetTree::trigger_shortcut(const KeyPress& kp) {
+    if (focused_edits_text() && text_widget_keeps(kp)) return false;
+    const Shortcut pressed{kp.key, kp.mods};
+    if (popup_owner() != 0) return trigger_shortcut_around_focus(pressed) == ShortcutMatch::Whole;
+    const auto found = trigger_shortcut_of(pressed);
+    if (found == ShortcutMatch::Started) set_shortcut_start(pressed);
+    return found != ShortcutMatch::None;
+}
+
+void WidgetTree::finish_shortcut(const KeyPress& kp) {
+    const auto start = shortcut_start_;
+    cancel_shortcut();
+    trigger_shortcut_of({start.key, start.mods, kp.key, kp.mods});
+}
+
+bool WidgetTree::has_open_overlay(WidgetId id) const {
+    auto it = index_.find(id);
+    return it != index_.end() && widget_detail::has_open_overlay(*it->second);
+}
+
+std::optional<WidgetId> WidgetTree::parent_of(WidgetId id) const {
+    auto it = parent_map_.find(id);
+    return it != parent_map_.end() ? std::optional{it->second} : std::nullopt;
+}
+
+std::optional<Rect> WidgetTree::laid_out_at(WidgetId id) const {
+    auto it = index_.find(id);
+    if (it == index_.end()) return std::nullopt;
+    return laid_out_rect(*it->second);
+}
+
+std::optional<Size> WidgetTree::arranged_extent(WidgetId id) const {
+    auto it = index_.find(id);
+    return it == index_.end() ? std::nullopt : std::optional{it->second->arranged_extent};
+}
+
+void WidgetTree::set_debug_highlight(std::optional<WidgetId> id) {
+    highlight_id_ = id;
+    mark_dirty_by_id(root_.id);
+}
+
+void WidgetTree::set_shortcut_start(Shortcut s) {
+    if (s != shortcut_start_) tooltip_dirty_ = true;   // the hint is drawn as a tooltip
+    shortcut_start_ = s;
+}
+
+void WidgetTree::set_tooltip(TooltipState s) {
+    if (s.shown != tooltip_.shown) tooltip_dirty_ = true;
+    tooltip_ = s;
+}
+
+bool WidgetTree::focused_edits_text() const {
+    auto it = index_.find(focused_id_);
+    return it != index_.end() && edits_text(*it->second);
+}
+
+void WidgetTree::propagate_theme(WidgetNode& node) {
+    node.theme = &theme_;
+    for (auto& child : node.children)
+        propagate_theme(child);
+}
+
+void WidgetTree::unindex_ids(WidgetNode& node) {
+    unindex_node(node.id);
+    for (auto& c : node.children) unindex_ids(c);
+}
+
+bool WidgetTree::stale_body_press(const TableState& ts, const InputEvent& ev) const {
+    auto* mb = std::get_if<MouseButton>(&ev);
+    return mb && mb->pressed && table_input_detail::in_body(ts, mb->position) && input_frame() < ts.shifted_at;
 }
 
 } // namespace prism::app

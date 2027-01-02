@@ -1,5 +1,4 @@
 // Disabled widgets: greyed out, deaf to input, skipped by focus; following a bool field.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

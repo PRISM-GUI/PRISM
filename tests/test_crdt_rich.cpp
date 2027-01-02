@@ -1,7 +1,6 @@
 // crdt::Doc::bind_rich_text: one text::Document follows one shared Yjs text in the shape a y-quill
 // page writes, so spans, block kinds and levels travel and merge with the characters
 // (doc/design/sync.md step 5).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

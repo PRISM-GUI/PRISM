@@ -1,6 +1,5 @@
 // A table's columns: which ones show, in what order (TableState::columns, or the app's own field
 // through vb.table(...).columns(field)); dragging a header moves its column.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

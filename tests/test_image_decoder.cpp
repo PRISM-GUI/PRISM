@@ -1,5 +1,4 @@
 // Image files decoded into Image (render/image_decoder.hpp), by the SDL3_image implementation.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/render/image_decoder.hpp>

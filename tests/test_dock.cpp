@@ -1,7 +1,6 @@
 #include <thread>
 // Docking (doc/design/drag-and-docking.md, part 2): a layout value the app owns, built into
 // splits and tab groups.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/dock_builder.hpp>

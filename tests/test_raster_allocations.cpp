@@ -1,6 +1,5 @@
 // Drawing must not allocate once warmed up: a canvas reused across frames (retarget()) draws
 // the same content a second time with no heap allocation. Counted with tests/alloc_counter.hpp.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

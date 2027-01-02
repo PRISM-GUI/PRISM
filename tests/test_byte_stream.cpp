@@ -1,12 +1,12 @@
 // io::ByteStream and io::LineStream (include/prism/io/byte_stream.hpp) over an in-memory stream:
 // line framing across chunk boundaries, CRLF, a peer that closes, a timeout.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/io/byte_stream.hpp>
 
 #include <algorithm>
 #include <deque>
+#include <ostream>
 #include <string>
 
 using namespace prism;

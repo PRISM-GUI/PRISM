@@ -69,20 +69,11 @@ inline bool is_bar(const Node& n) {
 
 // Shared by list(), tree() and table(List<T>&): adapt a List<T>'s three signals
 // into the Node's vlist_on_* connector slots (identical shape at every call site).
+void wire_list_signals(Node& container, core::hub_detail::ReceiverList& inserted,
+                       core::hub_detail::ReceiverList& removed, core::hub_detail::ReceiverList& updated);
 template <typename T>
 void wire_list_signals(Node& container, List<T>& items) {
-    container.vlist_on_insert = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_insert().connect(
-            [cb = std::move(cb)](size_t, const auto&) { cb(); });
-    };
-    container.vlist_on_remove = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_remove().connect(
-            [cb = std::move(cb)](size_t) { cb(); });
-    };
-    container.vlist_on_update = [&items](size_t, std::function<void()> cb) -> Connection {
-        return items.on_update().connect(
-            [cb = std::move(cb)](size_t, const auto&) { cb(); });
-    };
+    wire_list_signals(container, items.on_insert(), items.on_remove(), items.on_update());
 }
 
 // A table's selected rows are source indices, so a list that inserts, removes or moves a row
@@ -141,11 +132,10 @@ void unbind_vlist_row(WidgetNode& wn);
 
 // Adapts an observable's on_change(SenderHub) into the Node's connector shape,
 // used by both the on_change slot and depends_on dependency entries.
+std::function<Connection(std::function<void()>)> connector_of(core::hub_detail::ReceiverList& changed);
 template <typename Observable>
 auto adapt_on_change(Observable& obs) {
-    return [&obs](std::function<void()> cb) -> Connection {
-        return obs.on_change().connect([cb = std::move(cb)](const auto&) { cb(); });
-    };
+    return connector_of(obs.on_change());
 }
 
 // A widget is enabled while `flag` holds true: a Field<bool>, a Derived<bool>, or a checkbox
@@ -208,10 +198,7 @@ DragRole tree_row_drag(TreeController& ctrl, std::size_t i);
 template <typename T> struct is_optional : std::false_type {};
 template <typename T> struct is_optional<std::optional<T>> : std::true_type {};
 
-inline void add_enabler(Node& node, const Enabler& e) {
-    node.enablers.push_back(e);
-    for (auto& c : node.children) add_enabler(c, e);
-}
+void add_enabler(Node& node, const Enabler& e);
 
 // The widgets a dialog is made of (see ViewBuilder::dialog). Created once and changed in place:
 // an open dialog's widgets point at them, and the content builder also runs while the view is
@@ -275,23 +262,15 @@ auto follow_list_tabs(List<T>& items, Field<TabBar<>>& selected, std::shared_ptr
 // A change to the list marks the tabs' container for a rebuild.
 template <typename T>
 std::vector<std::function<Connection(std::function<void()>)>> list_changes(List<T>& items) {
-    return {[&items](std::function<void()> cb) { return items.on_insert().connect([cb](std::size_t, const T&) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_remove().connect([cb](std::size_t) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_update().connect([cb](std::size_t, const T&) { cb(); }); },
-            [&items](std::function<void()> cb) { return items.on_move().connect([cb](std::size_t, std::size_t) { cb(); }); }};
+    return {[&items](std::function<void()> cb) { return items.on_insert().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_remove().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_update().connect_any(cb); },
+            [&items](std::function<void()> cb) { return items.on_move().connect_any(cb); }};
 }
 
 // A tab bar with a context menu beside it, in a column of its own: a container's menu opens for
 // every widget under it, so the tabs' content would open the bar's menu too.
-inline Node bar_with_menu(Node bar, Field<ContextMenu>& menu, WidgetId& next_id) {
-    Node column;
-    column.id = next_id++;
-    column.is_leaf = false;
-    column.layout_kind = LayoutKind::Column;
-    column.children.push_back(std::move(bar));
-    column.children.push_back(node_leaf(menu, next_id));
-    return column;
-}
+Node bar_with_menu(Node bar, Field<ContextMenu>& menu, WidgetId& next_id);
 
 } // namespace view_builder_detail
 
@@ -362,108 +341,40 @@ public:
     };
 
     struct TableBuilder : DependsOnMixin<TableBuilder> {
-        TableBuilder& headers(std::vector<std::string> hdrs) {
-            if (node_ref.table_state)
-                node_ref.table_state->header_overrides = std::move(hdrs);
-            return *this;
-        }
+        TableBuilder& headers(std::vector<std::string> hdrs);
         // The columns shown, by source index, in screen order (empty: all). The app keeps `shown`
         // (to save it, or to hide columns from a menu); a header drag rewrites it.
         // simplify: no built-in menu to hide columns; the app offers one (see the gallery).
-        TableBuilder& columns(Field<std::vector<size_t>>& shown) {
-            placed_ref.insert(&shown);
-            if (node_ref.table_state) node_ref.table_state->app_columns = &shown;
-            return *this;
-        }
+        TableBuilder& columns(Field<std::vector<size_t>>& shown);
         // The selected rows, as source row indices, ascending: the user's clicks land in `rows`,
         // and setting `rows` selects them. The table redraws when the app sets it. A table over a
         // List<T> keeps them on the same items as rows come and go (the list's own selection rules).
-        TableBuilder& selection(Field<std::vector<size_t>>& rows) {
-            placed_ref.insert(&rows);
-            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(rows));
-            if (auto ts = node_ref.table_state) {
-                ts->app_selection = &rows;
-                ts->app_selection_watch = rows.on_change().connect([raw = ts.get()](const std::vector<size_t>& r) {
-                    if (raw->selected_row.get() && !std::ranges::binary_search(r, *raw->selected_row.get()))
-                        raw->selected_row.set(r.empty() ? std::nullopt : std::optional{r.front()});
-                    if (raw->anchor_row && !std::ranges::binary_search(r, *raw->anchor_row)) raw->anchor_row.reset();
-                });
-                if (ts->follow_rows) ts->row_shift_watch = ts->follow_rows(rows);
-            }
-            return *this;
-        }
+        TableBuilder& selection(Field<std::vector<size_t>>& rows);
         // A filter box above the header: the rows shown are those holding every word typed, in
         // some shown column (case-insensitive). Ctrl+F in the table goes to it.
         // `fuzzy`: the Fuzzy button starts on (words match as letters in order, "gw": get_widget).
-        TableBuilder& filter(bool fuzzy = false) {
-            if (auto ts = node_ref.table_state) {
-                ts->filter_shown = true;
-                ts->filter_fuzzy.set(fuzzy);
-            }
-            return *this;
-        }
+        TableBuilder& filter(bool fuzzy = false);
         // The same box, its text kept in the app's `text`: setting `text` filters the rows.
         // `fuzzy` seeds the table's own flag; a field given to .fuzzy() replaces it, whichever
         // call comes first.
-        TableBuilder& filter(Field<std::string>& text, bool fuzzy = false) {
-            placed_ref.insert(&text);
-            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(text));
-            if (auto ts = node_ref.table_state) {
-                ts->filter_shown = true;
-                ts->app_filter = &text;
-                ts->filter_fuzzy.set(fuzzy);
-            }
-            return *this;
-        }
+        TableBuilder& filter(Field<std::string>& text, bool fuzzy = false);
         // The Fuzzy button's state kept in the app's `on`: setting it switches the filter.
-        TableBuilder& fuzzy(Field<bool>& on) {
-            placed_ref.insert(&on);
-            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(on));
-            if (auto ts = node_ref.table_state) ts->app_fuzzy = &on;
-            return *this;
-        }
+        TableBuilder& fuzzy(Field<bool>& on);
         // Initial sort; the user changes it by clicking a header.
-        TableBuilder& sort(size_t column, bool descending = false) {
-            if (node_ref.table_state)
-                node_ref.table_state->sort.set(SortSpec{column, descending});
-            return *this;
-        }
+        TableBuilder& sort(size_t column, bool descending = false);
         // The sort kept in the app's `spec` (empty: the source's order): the user's clicks on the
         // headers land in it, and setting it sorts.
-        TableBuilder& sort(Field<std::optional<SortSpec>>& spec) {
-            placed_ref.insert(&spec);
-            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(spec));
-            if (auto ts = node_ref.table_state) {
-                ts->sort.set(spec.get());
-                ts->app_sort_watch = spec.on_change().connect([raw = ts.get()](const auto& s) { raw->sort.set(s); });
-                ts->app_sort_report = ts->sort.on_change().connect([&spec](const auto& s) { spec.set(s); });
-            }
-            return *this;
-        }
+        TableBuilder& sort(Field<std::optional<SortSpec>>& spec);
         // Called with the source row of a row opened: double-clicked (on a cell that is not
         // editable: that edits it), or Enter on the current row.
-        TableBuilder& on_activate(std::function<void(size_t)> open) {
-            if (node_ref.table_state) node_ref.table_state->on_activate = std::move(open);
-            return *this;
-        }
+        TableBuilder& on_activate(std::function<void(size_t)> open);
         // Called with the cell of a plain click (no Shift, no Ctrl), which also selects its row; a box is flipped instead.
-        TableBuilder& on_cell_click(std::function<void(CellPlace)> clicked) {
-            if (node_ref.table_state) node_ref.table_state->on_cell_click = std::move(clicked);
-            return *this;
-        }
+        TableBuilder& on_cell_click(std::function<void(CellPlace)> clicked);
         // Setting `row` to a source row selects it alone and scrolls to it, clearing a filter that hides it. The table
         // then empties the field: one set before the table shows waits for it.
-        TableBuilder& reveal(Field<std::optional<size_t>>& row) {
-            placed_ref.insert(&row);
-            node_ref.view_dependencies.push_back(view_builder_detail::adapt_on_change(row));
-            if (node_ref.table_state) node_ref.table_state->app_reveal = &row;
-            return *this;
-        }
+        TableBuilder& reveal(Field<std::optional<size_t>>& row);
         // This source column takes the width the others leave, instead of all sharing it equally.
-        TableBuilder& stretch(size_t column) {
-            if (node_ref.table_state) node_ref.table_state->stretch_column = column;
-            return *this;
-        }
+        TableBuilder& stretch(size_t column);
     };
 
     struct CanvasHandle : DependsOnMixin<CanvasHandle> {
@@ -500,69 +411,25 @@ public:
         std::shared_ptr<text::View> view;
         std::shared_ptr<text::Editor> editor{};   // null for a text_view
         std::shared_ptr<EditorScroll> previewed{};   // inside a previewed_editor's preview: its editor
-        TextHandle&& minimap(bool on) && {   // code_editor has one
-            view->show_minimap(on);
-            return std::move(*this);
-        }
-        TextHandle&& line_numbers(bool on) && {   // code_editor has them; without, no gutter either
-            view->number_lines(on);
-            return std::move(*this);
-        }
+        TextHandle&& minimap(bool on) &&;   // code_editor has one
+        TextHandle&& line_numbers(bool on) &&;   // code_editor has them; without, no gutter either
         // On the theme's background for code: set apart from a page of texts it is among.
-        TextHandle&& tinted() && {
-            view->tint(true);
-            return std::move(*this);
-        }
-        TextHandle&& rows(int n) && {
-            node_ref.canvas_text_height = [view = view, n](const Theme& t) { return view->height_of_rows(n, t); };
-            return std::move(*this);
-        }
+        TextHandle&& tinted() &&;
+        TextHandle&& rows(int n) &&;
         // As tall as its text, whatever is typed: one of several in a scroll area, which follows the caret.
-        TextHandle&& grows() && {
-            view->show_minimap(false);
-            node_ref.canvas_text_height = [view = view](const Theme&) { return view->ask_whole_height(); };
-            return std::move(*this);
-        }
-        TextHandle&& tooltip(std::string text) && {
-            node_ref.tooltip = std::move(text);
-            node_ref.tooltip_live = nullptr;
-            return std::move(*this);
-        }
-        TextHandle&& tooltip(std::function<std::string()> says) && {
-            node_ref.tooltip = says();
-            node_ref.tooltip_live = std::move(says);
-            return std::move(*this);
-        }
+        TextHandle&& grows() &&;
+        TextHandle&& tooltip(std::string text) &&;
+        TextHandle&& tooltip(std::function<std::string()> says) &&;
         // Ranges the app highlights (a SQL error's token, search matches), redrawn as they change.
-        TextHandle&& highlights(Field<std::vector<text::Range>>& ranges) && {
-            placed_ref.insert(&ranges);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(ranges));
-            view->decorations = &ranges;
-            return std::move(*this);
-        }
+        TextHandle&& highlights(Field<std::vector<text::Range>>& ranges) &&;
         // The peer presence this editor publishes: {anchor, caret} as either moves, in the order
         // they are (a backwards selection has its anchor last), so a peer's mark can follow it.
-        TextHandle&& caret(Field<text::Range>& selection) && {
-            assert(editor && ".caret() is for an editor, not a text_view");
-            if (editor) editor->publish_caret(selection);
-            placed_ref.insert(&selection);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(selection));
-            return std::move(*this);
-        }
+        TextHandle&& caret(Field<text::Range>& selection) &&;
         // The other peers' carets and selections, drawn over the text and redrawn as they change.
-        TextHandle&& peers(Field<std::vector<text::PeerMark>>& marks) && {
-            placed_ref.insert(&marks);
-            node_ref.dependencies.push_back(view_builder_detail::adapt_on_change(marks));
-            view->peers = &marks;
-            return std::move(*this);
-        }
+        TextHandle&& peers(Field<std::vector<text::PeerMark>>& marks) &&;
         // The find bar's toggles as it opens (an editor's only): fuzzy on, say, for a list of names.
-        TextHandle&& find(text::FindOptions options) && {
-            assert(editor && ".find() is for an editor, not a text_view");
-            if (editor) editor->set_find_options(options);
-            return std::move(*this);
-        }
-        TextHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
+        TextHandle&& find(text::FindOptions options) &&;
+        TextHandle&& focus_on_open() &&;
         // In a previewed_editor's preview: scrolls to the block made from the editor's top line
         // (text::preview_line, by the blocks' source_line) as the editor scrolls. Scrolled by the
         // user, it stays until the editor scrolls again.
@@ -570,14 +437,8 @@ public:
         // Completion (text/complete.hpp): a list under the caret as a word is typed, or on
         // Ctrl+Space, ranked against it. `source` lists what could go at the caret; or always
         // these words. An editor's only: a text_view is not typed in.
-        TextHandle&& complete(text::Completer source) && {
-            assert(editor && ".complete() is for an editor, not a text_view");
-            if (editor) editor->set_completer(std::move(source));
-            return std::move(*this);
-        }
-        TextHandle&& complete(std::vector<std::string> words) && {
-            return std::move(*this).complete(text::from_list(std::move(words)));
-        }
+        TextHandle&& complete(text::Completer source) &&;
+        TextHandle&& complete(std::vector<std::string> words) &&;
     };
 
     // Returned by widget(): settings for the leaf just placed. Use it in the same statement --
@@ -586,24 +447,14 @@ public:
         Node& node_ref;
         std::set<const void*>& placed_ref;   // a flag field counts as used by the view
         // &&: only on the temporary widget() returns, so a stored handle cannot dangle.
-        LeafHandle&& tooltip(std::string text) && {
-            node_ref.tooltip = std::move(text);
-            node_ref.tooltip_live = nullptr;
-            return std::move(*this);
-        }
+        LeafHandle&& tooltip(std::string text) &&;
         // Read each time the pointer comes to rest on it, not once: a button that each row of a list builds
         // the same way, saying which row it stops.
-        LeafHandle&& tooltip(std::function<std::string()> says) && {
-            node_ref.tooltip = says();
-            node_ref.tooltip_live = std::move(says);
-            return std::move(*this);
-        }
-        LeafHandle&& tooltip(Field<std::string>& says) && {
-            return std::move(*this).tooltip([&says] { return says.get(); });
-        }
+        LeafHandle&& tooltip(std::function<std::string()> says) &&;
+        LeafHandle&& tooltip(Field<std::string>& says) &&;
         // Inside a popup: this widget, not the first one, has the focus when the popup opens
         // (a dialog's default button, a form's most useful field).
-        LeafHandle&& focus_on_open() && { node_ref.focus_on_open = true; return std::move(*this); }
+        LeafHandle&& focus_on_open() &&;
         // A drag source (doc/design/drag-and-docking.md): pressing it and moving drags the value
         // `make` returns (any type; a std::optional that is empty: nothing to drag this time).
         template <typename F>
@@ -799,7 +650,7 @@ public:
 
 public:
     // A right click anywhere in the current container opens this menu at the pointer.
-    void context_menu(Field<ContextMenu>& menu) { widget(menu); }
+    void context_menu(Field<ContextMenu>& menu);
 
     // What the list, table, tree or text placed just before says, muted, while it has nothing in it: what will be there,
     // and what brings it. One whose filter hides every row says "Nothing matches" by itself.
@@ -809,7 +660,7 @@ public:
     // A modal dialog, shown when the app sets its `open` (see ui::Dialog): its title, its message
     // (selectable, scrolling when long), the widgets `content` places (a form; none by default)
     // and a row of its buttons. The first button has the focus, so Enter picks it.
-    void dialog(Field<Dialog>& d) { dialog(d, [](ViewBuilder&) {}); }
+    void dialog(Field<Dialog>& d);
 
     template <typename F>
     void dialog(Field<Dialog>& d, F&& content) {
@@ -910,15 +761,7 @@ public:
     WidgetId form(std::invocable auto&& fn) { auto& n = push_container(LayoutKind::Column, fn); n.form = true; return n.id; }
     // A form row's label, owning its field: the record and wire lambdas point into it, so the
     // widget node keeps it alive (edit_state as a keep-alive, not a state).
-    Node form_label(const std::string& label) {
-        auto label_field = std::make_shared<Field<Label<std::string>>>(Label<std::string>{.value = label});
-        auto leaf = node_leaf(*label_field, tree_.next_id_);
-        leaf.build_widget = [label_field, build = std::move(leaf.build_widget)](WidgetNode& wn) mutable {
-            wn.edit_state = std::shared_ptr<void>(label_field);
-            build(wn);
-        };
-        return leaf;
-    }
+    Node form_label(const std::string& label);
     // A form row: the label, then the field beside it. Returns the field's handle, so a focus or
     // a tooltip can be set on it.
     template <typename T>
@@ -1052,10 +895,7 @@ public:
             return std::move(*this);
         }
         // Run after each press in it, whatever it landed on, which has had it first; `clicks`: 2 for a double click.
-        PartHandle&& on_press(std::function<void(int clicks)> told) && {
-            node_ref.on_press = std::move(told);
-            return std::move(*this);
-        }
+        PartHandle&& on_press(std::function<void(int clicks)> told) &&;
         // Each change of `asked` (a count, say) scrolls the page to it, and to what it grows to
         // just after: to its top when it is taller than the page.
         template <typename T>
@@ -1257,10 +1097,7 @@ public:
                           std::function<void(ViewBuilder&)> preview, std::string_view button = "Preview");
     // The same, the shown flag its own, starting at `shown` (an editor made at run time).
     void previewed_editor(text::Document& doc, std::string_view language, bool shown,
-                          std::function<void(ViewBuilder&)> preview, std::string_view button = "Preview") {
-        auto own = std::make_shared<Field<bool>>(shown);
-        previewed_editor(doc, language, *own, [own, preview = std::move(preview)](ViewBuilder& vb) { preview(vb); }, button);
-    }
+                          std::function<void(ViewBuilder&)> preview, std::string_view button = "Preview");
 
     // A model with watched_fields() (a std::tie of its Fields) is repainted on each of them
     // without a depends_on chain; depends_on stays for any further field.
@@ -1505,15 +1342,9 @@ public:
         std::shared_ptr<ListTabsOptions> options;
         // A close button on each tab (or on those `can_close(i)` allows), and a middle click: the
         // item leaves the list.
-        ListTabsHandle&& closable(std::function<bool(std::size_t)> can_close = {}) && {
-            options->closable = can_close ? std::move(can_close) : [](std::size_t) { return true; };
-            return std::move(*this);
-        }
+        ListTabsHandle&& closable(std::function<bool(std::size_t)> can_close = {}) &&;
         // A tab dragged along the bar moves its item there (List::move), and is shown.
-        ListTabsHandle&& reorderable() && {
-            options->reorderable = true;
-            return std::move(*this);
-        }
+        ListTabsHandle&& reorderable() &&;
     };
     template <typename T>
     ListTabsHandle tabs(Field<TabBar<>>& selected, List<T>& items,

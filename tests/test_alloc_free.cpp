@@ -1,6 +1,5 @@
 // Steady-state frames must not allocate (doc/design/allocation-free-frames.md): each test warms
 // a path up once, then counts the heap allocations of doing it again.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "alloc_counter.hpp"

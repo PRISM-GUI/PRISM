@@ -1,6 +1,5 @@
 // paint_image (raster/paint_image.hpp): a canvas painted by a callback, frozen as an Image in the
 // canvas' own format.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/raster/paint_image.hpp>

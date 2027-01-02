@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 #include <prism/render/pixel_buffer.hpp>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}

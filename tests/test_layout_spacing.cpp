@@ -1,6 +1,5 @@
 // A stack spaces its children by the theme's `spacing`; an explicit `vb.gap()` between two of them
 // takes its place there.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

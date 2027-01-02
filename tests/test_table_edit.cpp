@@ -1,6 +1,5 @@
 // Editing a table's cells in place: TableSource::set_cell, double-click or F2 to start, Enter
 // to commit, Escape to cancel, Tab to the next cell.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

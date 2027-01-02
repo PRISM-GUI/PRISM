@@ -1,5 +1,4 @@
 // text::syntax match_detail: one KDE rule matched at one column of a line.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/syntax_match.hpp>

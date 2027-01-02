@@ -1,7 +1,6 @@
 // vb.list(items).fit_rows(max) and TreeController::fit_rows: a list or tree as tall as its rows, up to a
 // maximum, then it scrolls; with no rows it takes no room. Without it, it takes the room there is.
 // WidgetTree::rect_of, where a widget was laid out, which a test reads that with.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

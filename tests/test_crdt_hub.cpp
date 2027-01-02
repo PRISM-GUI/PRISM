@@ -1,7 +1,6 @@
 // crdt::Hub and crdt::Client over a real socket (doc/design/sync.md, "Step 2"; the plan's Task 3).
 // Every test pumps the logic threads itself: drain() the hub and each client in a loop until the
 // expected state shows, with a deadline so a lost message fails instead of hanging.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/crdt/doc.hpp>

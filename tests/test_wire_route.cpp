@@ -1,5 +1,4 @@
 // nodes::routed_wire: a link's path that goes round the cards in its way.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/nodes/wire_route.hpp>

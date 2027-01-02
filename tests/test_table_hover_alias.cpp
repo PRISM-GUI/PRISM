@@ -5,7 +5,6 @@
 // inserted last. update_hover(nullopt) — fired whenever the mouse moves off
 // every real widget — looks up index_[hovered_id_=0] with no id!=0 guard,
 // which spuriously marks that aliased row hovered+dirty.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/ui/table.hpp>

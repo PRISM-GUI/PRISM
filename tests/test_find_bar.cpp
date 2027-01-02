@@ -1,5 +1,4 @@
 // The find bar's state and logic (text/find_bar.hpp), with no widget.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/find_bar.hpp>

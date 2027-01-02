@@ -1,6 +1,5 @@
 // A tree's filter keeps the rows whose label holds every typed word (ignoring case) and the
 // folders holding them, opened; a matching folder shows closed and opens as usual.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

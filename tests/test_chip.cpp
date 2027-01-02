@@ -1,5 +1,4 @@
 // A small rounded label with a close button: an attached file (ui::Chip).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -1,6 +1,5 @@
 // Dragging inside the app (doc/design/drag-and-docking.md, part 1): a source gives a typed value,
 // a target accepts it by type.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

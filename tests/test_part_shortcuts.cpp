@@ -1,5 +1,4 @@
 // Shortcuts of one part of the window (ViewBuilder::shortcuts): they act while the focus is in it.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

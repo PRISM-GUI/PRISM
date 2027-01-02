@@ -1,6 +1,5 @@
 // A view with a highlighter, line numbers and the current line; an editor matching brackets; and
 // vb.code_editor(doc, "cpp") putting them together.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

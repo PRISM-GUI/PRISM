@@ -1,5 +1,4 @@
 // A link (ui::Link): text that opens its URL when clicked, through the backend's opener.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -2,7 +2,6 @@
 #include <memory>
 // text::View: a document drawn into a rectangle, laying out only the blocks in sight, with a height
 // map so it can scroll a document far taller than the window (doc/design/text-stack.md).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 #include <prism/render/moving_picture.hpp>
 

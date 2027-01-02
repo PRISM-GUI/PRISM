@@ -1,7 +1,6 @@
 // Completion: candidates ranked against the word being typed, a list under the caret in the
 // editor, and the one taken put in place of the word, one undo step. The fake measurer makes
 // positions exact: 10 px a byte, lines 21 px tall, no padding.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

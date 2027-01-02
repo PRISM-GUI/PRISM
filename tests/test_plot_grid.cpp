@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 #include <prism/widgets/plot_colormap.hpp>
 #include <prism/widgets/plot_grid.hpp>

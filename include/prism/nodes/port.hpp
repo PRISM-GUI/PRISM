@@ -110,7 +110,7 @@ public:
     void set_value(const std::any& v) override { field.set(std::any_cast<T>(v)); }
     void reset() override { field.set(fallback_); }
     core::Connection on_change(std::function<void()> cb) override {
-        return field.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
+        return field.on_change().connect_any(std::move(cb));
     }
 
     core::Field<T> field;
@@ -132,7 +132,7 @@ public:
     void set_value(const std::any&) override { assert(false && "an output is computed, not set"); }
     void reset() override { assert(false && "an output is computed, not reset"); }
     core::Connection on_change(std::function<void()> cb) override {
-        return derived_.on_change().connect([cb = std::move(cb)](const T&) { cb(); });
+        return derived_.on_change().connect_any(std::move(cb));
     }
 
 private:

@@ -1,5 +1,4 @@
 // Document::set_semantic_spans: a language server's colours over the language's.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/editor.hpp>

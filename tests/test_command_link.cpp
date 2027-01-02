@@ -1,5 +1,4 @@
 // A line to click: an icon, what it does, a note and its key (ui::CommandLink).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

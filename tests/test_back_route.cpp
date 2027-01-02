@@ -1,5 +1,4 @@
 // The lanes of a diagram's backward links and self links (nodes::back_routes).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/nodes/back_route.hpp>

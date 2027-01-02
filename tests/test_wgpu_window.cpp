@@ -1,6 +1,5 @@
 // An SDL window drawn with WebGPU. Needs a display with native surfaces (X11 or Wayland: CI runs
 // it under Xvfb on Mesa's lavapipe); on SDL's offscreen driver it checks the fallback instead.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/backends/sdl_font_set.hpp>

@@ -1,4 +1,3 @@
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 
 #include <prism/audio/backend.hpp>
 #include <prism/audio/render_gate.hpp>

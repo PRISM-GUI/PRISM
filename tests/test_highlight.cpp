@@ -1,6 +1,5 @@
 // text::Highlighter and the built-in languages: a line's spans from the state the line before
 // ended in (a comment or a string still open), as VS Code's tokenizer does.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/highlight.hpp>

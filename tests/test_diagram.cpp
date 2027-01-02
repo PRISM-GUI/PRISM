@@ -1,5 +1,4 @@
 // nodes::Diagram / vb.diagram: a read-only board of cards and links drawn by the node board's code.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -1,5 +1,4 @@
 // Snippets (text/snippet.hpp): their syntax, their stops as the text around them changes, and Tab in an editor.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/text/editor.hpp>

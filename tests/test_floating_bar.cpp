@@ -1,5 +1,4 @@
 // ViewBuilder::with_bar: tools over a content, in the middle at the top until the user drags them by their grip.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

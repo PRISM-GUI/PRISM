@@ -1,6 +1,5 @@
 // Table cells edited with a drop-down of choices (TableSource::cell_choices): starting an edit
 // opens the list instead of the text editor; picking hands the choice to set_cell.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

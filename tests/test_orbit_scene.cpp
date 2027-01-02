@@ -1,6 +1,5 @@
 // The gallery's Orbit game: the solver that proves a scene winnable and the seeded generator that
 // only offers such scenes, tested here with no window.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/widget_gallery/orbit_levels.hpp"

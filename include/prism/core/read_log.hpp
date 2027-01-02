@@ -32,25 +32,12 @@ struct Log {
 // function, not an extern thread_local: a Windows DLL cannot export a thread_local.
 Log*& watching();
 
-inline Read* find_read(std::vector<Read>& reads, const void* address) {
-    for (auto& read : reads)
-        if (read.address == address) return &read;
-    return nullptr;
-}
+// Notes a read of the value at `address`, which says it changed on `changed`.
+void note_read_of(const void* address, hub_detail::ReceiverList& changed);
 
 template <typename Source>
 void note_read(const Source* source) {
-    Log* log = watching();
-    if (log == nullptr || find_read(log->reads, source) != nullptr) return;
-    if (Read* old = find_read(log->kept, source)) {
-        log->reads.push_back(std::move(*old));
-        return;
-    }
-    Connection connection;
-    if (log->on_change)
-        connection = const_cast<Source*>(source)->on_change().connect(
-            [fn = log->on_change](const auto&) { fn(); });
-    log->reads.push_back({source, std::move(connection)});
+    if (watching() != nullptr) note_read_of(source, const_cast<Source*>(source)->on_change());
 }
 
 // Records into `log` (nullptr: records nothing) while it lives, then puts the previous log back:

@@ -1,7 +1,6 @@
 // crdt::Doc::fork and crdt::Review: an agent edits a fork of one shared text, the user keeps
 // editing the original, and the review shows what the agent changed so each change can be accepted
 // into the original or dropped (doc/design/sync.md, later steps, item 6).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/connection.hpp>

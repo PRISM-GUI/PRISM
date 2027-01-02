@@ -1,6 +1,5 @@
 // core::Wiring (include/prism/core/wiring.hpp): connections that live as long as the block that
 // made them, whichever side dies first.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/core/field.hpp>

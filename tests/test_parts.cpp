@@ -1,6 +1,5 @@
 // ViewBuilder::part (one of the parts of a page: outlined, its note, a bar while it is chosen, told of the
 // presses in it) and with_corner (tools over the top right corner of what they are for).
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

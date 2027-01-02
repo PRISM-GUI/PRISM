@@ -1,7 +1,6 @@
 // The "not placed by view()" check catches a forgotten widget. It must not cry wolf over what
 // the view reads without showing (a canvas's inputs), what a tab page shows, what a block
 // borrows from its parent, or the plumbing between threads.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/widget_tree.hpp>

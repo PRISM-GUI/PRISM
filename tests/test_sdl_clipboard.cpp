@@ -1,5 +1,4 @@
 // What a paste reads from SDL's clipboard: text first, else a picture.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/backends/sdl_clipboard.hpp>

@@ -1,6 +1,5 @@
 // A Field<Color> shows a swatch and its hex code; a click opens a popup with a
 // saturation/brightness square and a hue bar.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -1,6 +1,5 @@
 // The image decoder registry (render/image_decoder.hpp): who is asked, in what order, and what a
 // caller is told when nobody can read the bytes.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/raster/pixel.hpp>

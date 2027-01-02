@@ -2,7 +2,6 @@
 // 2x. They check properties of the pixels -- a selection covers exactly its word's ink, an icon
 // doesn't overlap its label -- rather than comparing to reference images, so they hold across
 // FreeType versions and font hinting while still catching the bugs that only real pixels show.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

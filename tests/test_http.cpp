@@ -1,6 +1,5 @@
 // net::send / net::Client (include/prism/net/http.hpp) against an in-process server on localhost:
 // no network needed. The server is cpp-httplib's, the library prism-net wraps.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/task.hpp>

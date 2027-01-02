@@ -1,5 +1,4 @@
 // An editable combo box: a text field with suggestions filtered as you type.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

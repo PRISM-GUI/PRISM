@@ -1,6 +1,5 @@
 // The app asks the platform for files through AppContext; the answer reaches the app on the
 // logic thread whichever thread the platform answers on.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/headless_window.hpp>

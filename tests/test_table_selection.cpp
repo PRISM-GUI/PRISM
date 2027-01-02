@@ -1,5 +1,4 @@
 // vb.table(...).selection(rows): the app reads the rows the user selected, and selects rows itself.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

@@ -1,7 +1,6 @@
 // The marks with PRISM_PROFILING off: tests/meson.build builds this file with
 // -UPRISM_PROFILING (its own cpp_args, appended after the dependency flags), so even a
 // -Dprofiling=enabled build compiles the macros away here.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/profile/profile.hpp>

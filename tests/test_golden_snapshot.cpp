@@ -6,7 +6,6 @@
 // serialization of a SceneSnapshot's rendered content plus fixed expected output to diff
 // against. A structural change in build_snapshot()/layout_flatten() that no other test happens
 // to cover will show up here as a text diff, not a debugging session.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/model_app.hpp>

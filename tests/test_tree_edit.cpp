@@ -1,6 +1,5 @@
 // Tree nodes with a checkbox (TreeSource::checked/set_checked) and nodes renamed in place
 // (TreeSource::rename): F2 or a double-click opens an editor, Enter commits, Escape cancels.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

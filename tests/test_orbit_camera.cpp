@@ -1,6 +1,5 @@
 // The gallery's Orbit camera: the view that keeps the field and the flying probe in frame, and how
 // it eases toward it. Plain values, no window and no rendering.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include "../examples/widget_gallery/orbit_camera.hpp"

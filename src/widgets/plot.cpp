@@ -597,3 +597,442 @@ std::optional<AxisRange> KindLayer::click_zoom(const KindHit& h, const PlotMappi
 }
 
 } // namespace prism::plot
+
+namespace prism::plot {
+
+PlotMapping compute_mapping(Rect bounds,
+                            const AxisRange& xr,
+                            const AxisRange& yr,
+                            const ViewTransform& vt,
+                            std::span<const Series> series,
+                            bool draw_x_axis,
+                            const TextMeasurer* measurer,
+                            AxisTitles titles,
+                            const LaneAxis* lanes,
+                            Width min_left,
+                            Width min_right,
+                            const NameAxis* names) {
+    AxisRange eff_x = xr;
+    AxisRange eff_y = yr;
+
+    if (eff_x.auto_fit || eff_y.auto_fit) {
+        BothAxisFit fitted = auto_fit_ranges(series);
+        if (eff_x.auto_fit) eff_x = fitted.x;
+        if (eff_y.auto_fit) eff_y = fitted.y;
+    }
+
+    auto& v = vt;
+    const AxisRange whole_x = eff_x;
+    eff_x = PlotMapping::apply_view(eff_x, v.offset_x, v.scale_x);
+    eff_y = PlotMapping::apply_view(eff_y, v.offset_y, v.scale_y);
+
+    // With no x-axis to label (a stacked panel that isn't the group's bottom one),
+    // the tick-label-sized bottom margin would otherwise sit empty -- collapse it
+    // to match the top margin instead, so the plot's own box fills the canvas.
+    const Width own_left = plot_left_margin(eff_y, measurer, titles, lanes);
+    const Width left = own_left.raw() < min_left.raw() ? min_left : own_left;
+    const Width right{std::max(margin_right.raw(), min_right.raw())};   // a colour bar's room
+    const NameAxis placed = names ? placed_names(*names, whole_x, bounds.extent.w - left - right, measurer) : NameAxis{};
+    const Height bottom = bottom_margin(measurer, titles, draw_x_axis, names ? &placed : nullptr);
+    Rect plot_area{
+        Point{bounds.origin.x + DX{left.raw()},
+              bounds.origin.y + DY{margin_top.raw()}},
+        Size{bounds.extent.w - left - right,
+             bounds.extent.h - margin_top - bottom},
+    };
+    if (has_fixed_rows(lanes, series))
+        eff_y = lane_window(yr.max - yr.min, plot_area.extent.h.raw(), lane_row_px(*lanes, vt.scale_y), lanes->order,
+                            vt.offset_y);
+
+    return PlotMapping{eff_x, eff_y, plot_area, lanes ? lanes->order : LaneOrder::BottomUp};
+}
+
+AxisRange click_zoom_range(const SpanHit& h, const PlotMapping& map, double click_x) {
+    const double view = map.x_range.max - map.x_range.min;
+    if (h.merged <= 1 || h.span.end - h.span.start <= 0.5 * view) return AxisRange{h.span.start, h.span.end, false};
+    return AxisRange{click_x - 0.125 * view, click_x + 0.125 * view, false};
+}
+
+std::size_t KindLayer::add_spans(std::vector<Span> spans, SpanStyle style) {
+    return add_spans(SpanData{std::move(spans)}, std::move(style));
+}
+
+std::size_t KindLayer::add_timeline(timeline::TimelineData data, SpanStyle style) {
+    lane_labels.set(std::move(data.lane_labels));
+    lane_labels_from_builder_ = true;
+    const std::size_t slot = add_spans(std::move(data.spans), std::move(style));
+    extras_[slot].origins = std::move(data.origins);
+    return slot;
+}
+
+std::optional<timeline::Origin> KindLayer::timeline_origin(const SpanHit& h) const {
+    if (h.kind >= extras_.size() || h.source_index >= extras_[h.kind].origins.size()) return std::nullopt;
+    return extras_[h.kind].origins[h.source_index];
+}
+
+std::size_t KindLayer::add_flame_graph(flame::FlameData data, SpanStyle style) {
+    lane_numbers = false;
+    numbers_off_by_flame_ = true;
+    auto frames = data.frames;
+    const std::size_t slot = add_kind(GraphKind{flame::make_kind(std::move(data), std::move(style))});
+    extras_[slot].frames = std::move(frames);
+    extras_[slot].click_zoom = true;
+    return slot;
+}
+
+const flame::FrameStat* KindLayer::flame_frame(const SpanHit& h) const {
+    const auto frames = flame_frames(h);
+    return h.merged == 1 && h.source_index < frames.size() ? &frames[h.source_index] : nullptr;
+}
+
+std::span<const flame::FrameStat> KindLayer::flame_frames(const SpanHit& h) const {
+    return h.kind < extras_.size() ? std::span<const flame::FrameStat>{extras_[h.kind].frames}
+                                   : std::span<const flame::FrameStat>{};
+}
+
+double row_zoom_offset(const PlotMapping& map, Y pointer_y, double anchor, double lane_count,
+                       const LaneAxis& lanes, double scale_y) {
+    const float h = map.plot_area.extent.h.raw();
+    const double from_top = (pointer_y - map.top()).raw() / h;
+    const double visible = h / lane_row_px(lanes, scale_y);
+    const bool top_down = lanes.order == LaneOrder::TopDown;
+    const double wanted = top_down ? anchor + from_top * visible : anchor - (1.0 - from_top) * visible;
+    const AxisRange w = lane_window(lane_count, h, lane_row_px(lanes, scale_y), lanes.order, wanted);
+    return top_down ? w.max : w.min;
+}
+
+void PlotModel::add_series(std::vector<double> xs, std::vector<double> ys, SeriesStyle style) {
+    add_series(XYData{std::move(xs), std::move(ys)}, style);
+}
+
+void PlotModel::remove_series(size_t index) {
+    if (index < series_.size()) {
+        series_.erase(series_.begin() + static_cast<ptrdiff_t>(index));
+        draw_caches_.clear();
+    }
+}
+
+bool PlotModel::set_grid_style(std::size_t slot, GridStyle style) {
+    const bool changed = KindLayer::set_grid_style(slot, std::move(style));
+    if (changed) notify();
+    return changed;
+}
+
+void PlotModel::reset_view() {
+    view.set(ViewTransform{});
+    x_range.set(AxisRange{});
+    y_range.set(AxisRange{});
+}
+
+AxisRange PlotModel::visible_x() {
+    const auto r = ranges(false);
+    const ViewTransform v = view.get();
+    return PlotMapping::apply_view(r.x, v.offset_x, v.scale_x);
+}
+
+void PlotModel::fit_x() {
+    x_range.set(AxisRange{});
+    ViewTransform v = view.get();
+    v.offset_x = 0.0;
+    v.scale_x = 1.0;
+    view.set(v);
+}
+
+void PlotModel::set_visible_x(double low, double high) {
+    if (!std::isfinite(high - low) || !(high > low)) return;
+    x_range.set(AxisRange{low, high, false});
+    ViewTransform v = view.get();
+    v.offset_x = 0.0;
+    v.scale_x = 1.0;
+    view.set(v);
+}
+
+AxisRange PlotModel::visible_y() {
+    const auto r = ranges(false);
+    const ViewTransform v = view.get();
+    return PlotMapping::apply_view(r.y, v.offset_y, v.scale_y);
+}
+
+void PlotModel::bring_to_sight(double x, const AxisRange& shown) {
+    if (x >= shown.min && x <= shown.max) return;
+    const double half = (shown.max - shown.min) / 2.0;
+    set_visible_x(x - half, x + half);
+}
+
+void PlotModel::bring_picked_to_sight(const AxisRange& shown) {
+    const auto lanes = picked_lanes();
+    if (!lanes || lane_order != LaneOrder::TopDown || lane_height <= 0.f) return;
+    const double top = -static_cast<double>(lanes->first), bottom = -static_cast<double>(lanes->second);
+    const double by = top > shown.max ? top - shown.max : bottom < shown.min ? bottom - shown.min : 0.0;
+    if (by == 0.0) return;
+    ViewTransform v = view.get();
+    v.offset_y = shown.max + by;
+    view.set(v);
+}
+
+void PlotModel::canvas(DrawList& dl, Rect bounds, const WidgetNode& node) {
+    auto resolved = [&] {
+        PRISM_PROFILE_SCOPE("plot auto-fit");
+        return ranges(true);
+    }();
+    if (draw_caches_.size() != series_.size())
+        draw_caches_.assign(series_.size(), SeriesDrawCache{});
+    render_plot_panel(dl, bounds, node, resolved.x, resolved.y, view.get(), cursor,
+                      std::span<const Series>(series_), x_label.get(), y_label.get(), true,
+                      x_tick_format, revision.get(), std::span<SeriesDrawCache>(draw_caches_), this,
+                      lined_up.left, cursor.get() != pointer_cursor_, lined_up.right, {x_dates, x_log10, y_log10});
+}
+
+PlotMapping PlotModel::mapping(Rect bounds, const TextMeasurer* m) {
+    const auto resolved = ranges(true);
+    const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
+    return compute_mapping(bounds, resolved.x, resolved.y, view.get(), std::span<const Series>(series_), true, m,
+                           titles(), lanes ? &*lanes : nullptr, lined_up.left, right_needed(m), names ? &*names : nullptr);
+}
+
+PlotModel::LineUp PlotModel::needs(const TextMeasurer* m) {
+    const auto own = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), false);
+    const ViewTransform v = view.get();
+    const auto lanes = lane_axis(m);
+    const bool has_x = x_range.get().auto_fit
+                       && (!kinds().empty() || std::ranges::any_of(series_, [](const Series& s) { return s.size() > 0; }));
+    return {plot_left_margin(PlotMapping::apply_view(own.y, v.offset_y, v.scale_y), m, titles(), lanes ? &*lanes : nullptr),
+            right_margin(m), has_x ? std::optional{own.x} : std::nullopt};
+}
+
+void PlotModel::show_y(const AxisRange& range) {
+    y_range.set(range);
+    ViewTransform v = view.get();
+    v.offset_y = 0.0;
+    v.scale_y = 1.0;
+    view.set(v);
+}
+
+ResolvedRanges PlotModel::ranges(bool count_frame) {
+    auto r = resolve_auto_fit_ranges(x_range, y_range, std::span<const Series>(series_), autofit_cache, kind_set(), count_frame);
+    if (x_range.get().auto_fit && lined_up.x) r.x = *lined_up.x;
+    return r;
+}
+
+void PlotModel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds) {
+    const bool press_was_here = drag_mode == DragMode::Pan;
+    const TextMeasurer* m = nd.theme ? nd.theme->measurer : nullptr;
+    const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
+    const PlotMapping map = route_plot_input(ev, nd, bounds, x_range, y_range, view, cursor,
+                                             drag_mode, drag_start_pixel, drag_start_view,
+                                             std::span<const Series>(series_), true, {}, &autofit_cache, titles(),
+                                             PlotInputExtras{.kinds = kind_set(),
+                                                             .lanes = lanes ? &*lanes : nullptr,
+                                                             .lock_y = locks_y(!series_.empty()),
+                                                             .ranges = ranges(true),
+                                                             .min_left = lined_up.left,
+                                                             .min_right = right_needed(m),
+                                                             .names = names ? &*names : nullptr,
+                                                             .wheel_scrolls_rows = wheel_scrolls_rows,
+                                                             .names_are_dragged = shows_waves(),
+                                                             .right_click_resets = right_click_resets});
+    if (std::holds_alternative<MouseMove>(ev)) pointer_cursor_ = cursor.get();
+    const PlotCursors before = cursors.get();
+    const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    if (cursors.get() != before && cursors.get().first) bring_to_sight(*cursors.get().first, map.x_range);
+    if (std::holds_alternative<KeyPress>(ev)) bring_picked_to_sight(map.y_range);
+    if (!clicked) {
+        route_point_click(ev, map, press_was_here, drag_start_pixel);
+        return;
+    }
+    if (const auto range = click_zoom(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first)) {
+        set_visible_x(range->min, range->max);
+    }
+    emit_kind_click(*clicked);
+}
+
+void PlotPanel::add_series(std::vector<double> xs, std::vector<double> ys, SeriesStyle style) {
+    add_series(XYData{std::move(xs), std::move(ys)}, style);
+}
+
+bool PlotPanel::set_grid_style(std::size_t slot, GridStyle style) {
+    const bool changed = KindLayer::set_grid_style(slot, std::move(style));
+    if (changed) notify();
+    return changed;
+}
+
+PlotPanel& PlotGroup::add_plot(std::string y_label) {
+    if (!panels_.empty())
+        panels_.back()->draw_x_axis_ = false;
+    panels_.push_back(std::make_unique<PlotPanel>(std::move(y_label)));
+    panels_.back()->group_ = this;
+    panels_.back()->draw_x_axis_ = true;
+    return *panels_.back();
+}
+
+void PlotGroup::reset_view() {
+    x_view.set(ViewTransform{});
+    x_range.set(AxisRange{});
+    for (auto& p : panels_) {
+        p->y_range.set(AxisRange{});
+        p->y_view.set(ViewTransform{});
+    }
+}
+
+void PlotGroup::view(WidgetTree::ViewBuilder& vb) {
+    vb.vstack([&] {
+        for (auto& p : panels_) {
+            vb.canvas(*p);
+        }
+    });
+}
+
+AxisRange PlotGroup::fitted_x() {
+    std::optional<AxisRange> x;
+    for (auto& p : panels_) {
+        if (!p->has_content()) continue;
+        const AxisRange own = p->own_ranges(false).x;
+        x = x ? AxisRange{std::min(x->min, own.min), std::max(x->max, own.max), false} : own;
+    }
+    return x.value_or(AxisRange{0.0, 1.0, false});
+}
+
+Width PlotGroup::common_left(const TextMeasurer* m) {
+    float widest = 0.f;
+    for (auto& p : panels_) widest = std::max(widest, p->left_needed(m).raw());
+    return Width{widest};
+}
+
+Width PlotGroup::common_right(const TextMeasurer* m) const {
+    float widest = 0.f;
+    for (auto& p : panels_) widest = std::max(widest, p->right_margin(m).raw());
+    return Width{widest};
+}
+
+std::tuple<Field<AxisRange>&, Field<ViewTransform>&, Field<PlotGroupCursor>&, Field<std::string>&,
+                  Field<AxisRange>&, Field<ViewTransform>&, Field<std::string>&, Field<uint32_t>&,
+                  Field<std::vector<std::string>>&, Field<std::optional<SpanHit>>&, Field<std::optional<SpanHit>>&,
+                  Field<std::optional<CellHit>>&, Field<std::optional<BarHit>>&, Field<std::vector<std::string>>&,
+                  Field<std::optional<WaveHit>>&, Field<PlotCursors>&, Field<std::optional<std::size_t>>&,
+               Field<std::optional<std::size_t>>&>
+PlotPanel::watched_fields() {
+    return std::tie(group_->x_range, group_->x_view, group_->cursor, group_->x_label, y_range, y_view, y_label,
+                    revision, lane_labels, hovered, selected, hovered_cell, hovered_bar, x_names, hovered_wave, cursors,
+                    picked_lane, drop_row);
+}
+
+bool PlotPanel::has_content() const {
+    return std::ranges::any_of(kinds(), [](const GraphKind& k) { return k.fit().has_value(); })
+           || std::ranges::any_of(series_, [](const Series& s) { return s.size() > 0; });
+}
+
+ResolvedRanges PlotPanel::own_ranges(bool count_frame) {
+    return resolve_auto_fit_ranges(group_->x_range, y_range, std::span<const Series>(series_), autofit_cache,
+                                   kind_set(), count_frame);
+}
+
+ResolvedRanges PlotPanel::ranges() {
+    ResolvedRanges r = own_ranges(true);
+    if (group_->x_range.get().auto_fit) r.x = group_->fitted_x();
+    return r;
+}
+
+Width PlotPanel::left_needed(const TextMeasurer* m) {
+    const ViewTransform v = merged_transform();
+    const AxisRange y = PlotMapping::apply_view(own_ranges(false).y, v.offset_y, v.scale_y);
+    const auto lanes = lane_axis(m);
+    const AxisTitles t = titles();
+    const LeftMarginKey key{lanes ? 0.0 : y.min, lanes ? 0.0 : y.max, lanes ? lanes->widest.raw() : 0.f,
+                            lanes.has_value(), t.x, t.y, t.y_log10, m};
+    if (left_margin_memo_ && left_margin_memo_->first == key) return left_margin_memo_->second;
+    const Width margin = plot_left_margin(y, m, t, lanes ? &*lanes : nullptr);
+    left_margin_memo_ = {key, margin};
+    return margin;
+}
+
+PlotMapping PlotPanel::mapping(Rect bounds, const TextMeasurer* m) {
+    const ResolvedRanges r = ranges();
+    const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
+    return compute_mapping(bounds, r.x, r.y, merged_transform(), std::span<const Series>(series_), draw_x_axis_, m,
+                           titles(), lanes ? &*lanes : nullptr, group_->common_left(m), group_->common_right(m),
+                           names ? &*names : nullptr);
+}
+
+ViewTransform PlotPanel::merged_transform() const {
+    ViewTransform merged = group_->x_view.get();
+    auto yv = y_view.get();
+    merged.offset_y = yv.offset_y;
+    merged.scale_y = yv.scale_y;
+    return merged;
+}
+
+void PlotPanel::canvas(DrawList& dl, Rect bounds, const WidgetNode& node) {
+    const ViewTransform merged_view = merged_transform();
+
+    const ResolvedRanges resolved = ranges();
+    if (draw_caches_.size() != series_.size())
+        draw_caches_.assign(series_.size(), SeriesDrawCache{});
+    render_plot_panel(dl, bounds, node, resolved.x, resolved.y, merged_view,
+                      group_->cursor, std::span<const Series>(series_),
+                      group_->x_label.get(), y_label.get(), draw_x_axis_,
+                      group_->x_tick_format, revision.get(),
+                      std::span<SeriesDrawCache>(draw_caches_), this, group_->common_left(node.theme->measurer), false,
+                      group_->common_right(node.theme->measurer), {group_->x_dates, group_->x_log10, y_log10});
+}
+
+void PlotPanel::handle_canvas_input(const InputEvent& ev, WidgetNode& nd, Rect bounds) {
+    Field<ViewTransform> merged_view{merged_transform()};
+
+    // Resets the whole group (shared x-axis + every panel's own y-axis), not just this
+    // panel's fields -- merged_view is reset to identity too so the split-back below
+    // (which runs unconditionally after route_plot_input returns) re-writes the same
+    // already-reset values instead of clobbering them with merged_view's stale pre-reset
+    // state.
+    auto reset_whole_group = [this, &merged_view] {
+        group_->reset_view();
+        merged_view.set(ViewTransform{});
+    };
+
+    const bool press_was_here = drag_mode == DragMode::Pan;
+    const TextMeasurer* m = nd.theme ? nd.theme->measurer : nullptr;
+    const auto lanes = lane_axis(m);
+    const auto names = name_axis(m);
+    const PlotMapping map = route_plot_input(ev, nd, bounds, group_->x_range, y_range, merged_view,
+                                             group_->cursor, drag_mode, drag_start_pixel, drag_start_view,
+                                             std::span<const Series>(series_), draw_x_axis_, reset_whole_group,
+                                             &autofit_cache, titles(),
+                                             PlotInputExtras{.kinds = kind_set(),
+                                                             .lanes = lanes ? &*lanes : nullptr,
+                                                             .lock_y = locks_y(!series_.empty()),
+                                                             .ranges = ranges(),
+                                                             .min_left = group_->common_left(m),
+                                                             .min_right = group_->common_right(m),
+                                                             .names = names ? &*names : nullptr,
+                                                             .wheel_scrolls_rows = wheel_scrolls_rows,
+                                                             .names_are_dragged = shows_waves(),
+                                                             .right_click_resets = right_click_resets});
+
+    auto result = merged_view.get();
+
+    auto xr = group_->x_view.get();
+    xr.offset_x = result.offset_x;
+    xr.scale_x = result.scale_x;
+    group_->x_view.set(xr);
+
+    auto yr = y_view.get();
+    yr.offset_y = result.offset_y;
+    yr.scale_y = result.scale_y;
+    y_view.set(yr);
+
+    // After the copy-back above, so a click hook that zooms the group keeps its zoom.
+    const auto clicked = route_kind_input(ev, map, press_was_here, drag_start_pixel);
+    if (!clicked) {
+        route_point_click(ev, map, press_was_here, drag_start_pixel);
+        return;
+    }
+    if (const auto range = click_zoom(*clicked, map, map.to_data(std::get<MouseButton>(ev).position).first)) {
+        group_->x_range.set(*range);
+        group_->x_view.set(ViewTransform{});
+    }
+    emit_kind_click(*clicked);
+}
+
+} // namespace prism::plot

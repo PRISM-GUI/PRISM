@@ -1,7 +1,6 @@
 // Tabs over a list (vb.tabs(selected, items, title, page)): one tab per item, kept in step with
 // the list; .closable() puts a close button on them, .reorderable() lets them be dragged along
 // the bar. Both act on the list, the app's own data.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

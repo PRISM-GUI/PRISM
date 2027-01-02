@@ -1,6 +1,5 @@
 // A Field<ui::TimeOfDay> shows "HH:MM": a click picks the hour or the minutes, Up/Down or the
 // wheel step that part, digits type it.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

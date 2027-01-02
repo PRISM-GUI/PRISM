@@ -1,7 +1,6 @@
 // The layout tree is kept between publishes: a subtree with nothing changed is moved over from
 // the last one instead of being rebuilt and measured again. Whatever is reused, the frame must
 // come out as a full rebuild would make it.
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/event_routing.hpp>

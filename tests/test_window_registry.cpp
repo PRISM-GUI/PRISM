@@ -1,5 +1,4 @@
 // tests/test_window_registry.cpp
-#define DOCTEST_CONFIG_IMPLEMENT_WITH_MAIN
 #include <doctest.h>
 
 #include <prism/app/window_registry.hpp>
