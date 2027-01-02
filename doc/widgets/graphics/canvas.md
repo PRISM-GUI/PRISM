@@ -57,7 +57,7 @@ size. Coordinates are typed: `core::X` and `core::Y` for positions, `core::Width
 | `filled_polygon(points, color)` | a filled polygon |
 | `text(string, origin, size, color)` | text, with an optional angle, anchor and font style |
 | `image(image, rect, tint = white)` | an image fitted into `rect` |
-| `clip_push(origin, extent)`, `clip_pop()` | draw only inside a rectangle, until the pop |
+| `clip_push(origin, extent)`, `clip_pop()` | draw only inside a rectangle, until the pop. Its corner is the origin meanwhile: what follows is placed from there |
 
 Images come from `render::load_image(path)`, `render::Image::from_rgba(w, h, pixels)`,
 `render::Image::from_rgb565(w, h, words)` (one packed `uint16_t` per pixel), or

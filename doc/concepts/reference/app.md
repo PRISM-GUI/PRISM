@@ -50,6 +50,7 @@ The model must outlive the call. While `run` runs, the model belongs to the logi
 | `organization` | empty | the settings folder's parent |
 | `name` | the title, dashed | the settings folder: `"PRISM Notes"` gives `prism-notes` |
 | `decoration` | `DecorationMode::Custom` | who draws the title bar: `Custom` (PRISM, the same everywhere), `Native` (the OS), `None` (borderless) |
+| `quit_after` | none | a `std::chrono::milliseconds`: the app closes by itself after that long, for a test or a build server. Unset, the variable `PRISM_QUIT_AFTER_MS` gives it |
 
 A settings struct with a `WindowGeometry window` member also remembers the window's size and
 place. [Settings](../../app/settings.md) has the details.

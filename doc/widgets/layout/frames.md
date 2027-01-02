@@ -1,8 +1,8 @@
 # Groups, sections and bars
 
-Four containers have a look of their own.
-A group outlines widgets that belong together. A section folds away.
-A toolbar and a status bar run across the window.
+These containers have a look of their own.
+A group outlines widgets that belong together. A section folds away. A part is one of several to choose
+among. A bar holds tools, over a content or across the window.
 
 ```cpp
 struct Containers {
@@ -114,13 +114,8 @@ In Python: `bar = prism.floating_bar(shown=False)`, then `vb.with_bar(self.bar, 
 ## Toolbar and status bar
 
 ```cpp
-struct MenuShowcase {
-    core::Field<ui::Menu> file{{.title = "&File", .items = {
-        {.text = "&Open…", .shortcut = {input::keys::o, input::mods::ctrl}},
-        {.text = "&Save", .shortcut = {input::keys::s, input::mods::ctrl}},
-        {.separator = true},
-        {.text = "&Word wrap", .checked = true},
-    }}};
+struct Window {
+    core::Field<ui::Menu> file{{.title = "&File", .items = {{"Open…"}, {"Save"}}}};
     core::Field<ui::Menu> edit{{.title = "&Edit", .items = {{"Undo"}, {"Redo"}}}};
     core::Field<ui::Button> open{{.text = "Open", .primary = false}};
     core::Field<ui::Button> bold{{.text = "Bold", .checked = false}};
@@ -128,7 +123,7 @@ struct MenuShowcase {
     core::Field<ui::Label<>> status{{"Ready"}};
 
     void view(app::ViewBuilder& vb) {
-        vb.hstack([&] { vb.widget(file); vb.widget(edit); vb.spacer(); });
+        vb.menu_bar(file, edit);
         vb.toolbar([&] { vb.widget(open); vb.widget(bold); vb.spacer(); });
         vb.widget(body);
         vb.status_bar([&] { vb.widget(status); vb.spacer(); });

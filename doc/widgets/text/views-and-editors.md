@@ -1,6 +1,6 @@
 # Views and editors
 
-Four calls show a `text::Document`. They differ in whether the user can type, and in how
+Five calls show a `text::Document`. They differ in whether the user can type, and in how
 the text looks.
 
 | Call | Edits | Looks |
@@ -9,7 +9,7 @@ the text looks.
 | `vb.text_editor(doc, options)` | yes | prose, unless the options say otherwise |
 | `vb.code_view(doc, language)` | no, but selectable | code: mono, colors, long lines scroll sideways |
 | `vb.code_editor(doc, language)` | yes | code: colors, line numbers, the caret's line shaded, a minimap, brackets matched, Tab indents, completion |
-| `vb.log_view(doc)` | no | a log: mono, no wrap, coloured lines, clickable links, follows the end; see [Log view](log-view.md) |
+| `vb.log_view(doc)` | no, but selectable | a log: mono, no wrap, coloured lines, clickable links, follows the end; see [Log view](log-view.md) |
 
 ```cpp
 struct Editor {
@@ -51,6 +51,11 @@ Resting on a link shows where it leads.
 | `.grows()` | as tall as its text, whatever is typed: for several in a scroll area, which follows the caret |
 | `.highlights(field)` | shades the ranges in a `Field<std::vector<text::Range>>`, as they change: search hits, an error |
 | `.complete(source)` | completion from a function or a list of words (editors only); see [Completion](completion.md) |
+| `.find(options)` | the find bar starts with these toggles; see [Find and replace](find.md) |
+| `.minimap(on)`, `.line_numbers(on)`, `.tinted()` | the view options of the same names, for a code editor |
+| `.caret(field)` | the caret or the selection, kept in a `Field<text::Range>` the app reads and sets |
+| `.peers(field)` | other people's carets in a [shared text](../../integrations/crdt.md) |
+| `.follow_editor()` | a text view that scrolls along with the editor beside it; see [Code](code.md) |
 | `.tooltip(text)` | a tooltip |
 | `.focus_on_open()` | the focused widget when its popup opens |
 
@@ -63,6 +68,7 @@ Resting on a link shows where it leads.
 | `wrap` | `bool` | `true` | long lines wrap; `false`: they scroll sideways |
 | `padding` | `float` | `8` | space around the text |
 | `highlighter` | `const text::Highlighter*` | none | the colors of code; see [Code](code.md) |
+| `placeholder` | `std::string` | `""` | shown greyed while the document is empty |
 | `line_numbers` | `bool` | `false` | a gutter numbering the blocks. A code editor has one: `vb.code_editor(doc).line_numbers(false)` leaves it out, for a line to type a command in |
 | `current_line` | `bool` | `false` | the caret's line shaded |
 | `minimap` | `bool` | `false` | the whole document, shrunk, in a column on the right |

@@ -31,8 +31,8 @@ It shows three things:
 
 <p align="center"><img src="diagrams/flow.svg" alt="One thread: a key, a click or a menu item changes a field, whose on_change connections set status and modified (which repaint the status bar and the Save entries), and a Derived in the Statistics window recomputes from the same body field." width="900"/></p>
 
-The PRISM part is `model_notes.cpp`, 268 lines. `notes_logic.hpp` (68 lines) loads, saves and
-counts with no widget in it, and `file_tree_source.hpp` (92 lines) shows a directory
+The PRISM part is `model_notes.cpp`, 278 lines. `notes_logic.hpp` (68 lines) loads, saves and
+counts with no widget in it, and `file_tree_source.hpp` (97 lines) shows a directory
 to the tree widget.
 
 One thread, and one pass from a change to a repaint:
@@ -48,8 +48,8 @@ One thread, and one pass from a change to a repaint:
 
 ## Walkthrough
 
-Read the files in this order. `model_notes.cpp` (268 lines) wires the widgets; `notes_logic.hpp`
-(68 lines) is the logic and `file_tree_source.hpp` (92 lines) is the tree. About 430 lines in all.
+Read the files in this order. `model_notes.cpp` (278 lines) wires the widgets; `notes_logic.hpp`
+(68 lines) is the logic and `file_tree_source.hpp` (97 lines) is the tree. About 440 lines in all.
 
 ### The document, and its search hits
 

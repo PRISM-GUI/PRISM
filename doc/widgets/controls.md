@@ -9,14 +9,14 @@ Each one is a field whose type picks the widget.
 | [Button](controls/button.md) | an action, or a toggle that stays pressed | `ui::Button` |
 | [Checkbox](controls/checkbox.md) | on or off | `bool`, `ui::Checkbox` |
 | [Slider](controls/slider.md) | a number in a range, dragged | `ui::Slider<T>` |
-| [Spin box](controls/spin-box.md) | a number, typed or stepped | `ui::SpinBox<T>` |
-| [Text field](controls/text-field.md) | one line of text, or a password | `ui::TextField<>`, `ui::Password<>` |
+| [Spin box](controls/spin-box.md) | a number, typed or stepped | `ui::SpinBox<T>`, any plain number |
+| [Text field](controls/text-field.md) | one line of text, or a password | `std::string`, `ui::TextField<>`, `ui::Password<>` |
 | [Text area](controls/text-area.md) | a few lines of text | `ui::TextArea<>` |
 | [Combo box](controls/combo-box.md) | free text, with suggestions | `ui::ComboBox` |
 | [Choices](controls/choices.md) | one option among several | an enum, `ui::Radio<E>`, `ui::RadioGroup`, `ui::Choice` |
 | [Color](controls/color.md) | a color | `core::Color` |
 | [Date and time](controls/date-and-time.md) | a day, a time of day | `std::chrono::year_month_day`, `ui::TimeOfDay` |
-| [Label](controls/label.md) | read-only text | `std::string`, `ui::Label<>` |
+| [Label](controls/label.md) | read-only text | `ui::Label<>` |
 | [Link](controls/link.md) | text that opens a URL | `ui::Link` |
 | [Chip](controls/chip.md) | a small rounded label with a close button: an attachment | `ui::Chip` |
 | [Command link](controls/command-link.md) | a line to click, with a note and its key | `ui::CommandLink` |

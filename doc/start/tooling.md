@@ -86,8 +86,8 @@ ok   arm-none-eabi-gcc: /usr/bin/arm-none-eabi-gcc
 ```
 
 The compiler check compiles a one-line program with `-freflection`. A GCC older than 16 fails it:
-the fix line then says to write a `view()` per struct instead, which
-[Install](install.md) explains.
+the fix line then says to install GCC 16, or to choose manual reflection in the template: you write a
+`view()` per struct, as [Your first app](first-app.md) shows.
 
 ## `prism new`
 
@@ -124,12 +124,13 @@ meson compile -C builddir
 `meson setup` fetches PRISM through `subprojects/prism.wrap`, so the first build takes as long as
 building PRISM. The project pins the template commit it was made from, not `main`.
 
-Without `--defaults`, Copier asks the questions one by one: the project name, the identifier Meson
-and C++ use, a description, the author, the targets, whether reflection is available, the licence,
-and whether to add a GitHub CI job. `--defaults` answers all of them with their defaults: a desktop
-project, reflection, the MIT licence, and CI.
+The project's name and its targets come from the command line, and the author from Git when it knows
+you. Without `--defaults`, Copier asks the rest: the identifier Meson and C++ use, a description,
+whether reflection is available, the licence, and whether to add a GitHub CI job. `--defaults`
+answers with reflection, the MIT licence and CI.
 
-`--target` adds a board. Repeat it for both:
+The target is `desktop` unless `--target` says otherwise. `esp32_korvo1` is the one board the
+template knows. Repeat the option for both:
 
 ```bash
 prism new hello_board --target desktop --target esp32_korvo1
@@ -139,10 +140,14 @@ The board target adds `boards/korvo1/`, `scripts/build.sh`, `scripts/flash.sh` a
 `.gitmodules` entry for the ESP32 port. [Embedded boards](../project/embedded.md) covers that
 side.
 
-The template repository holds two kinds of project, chosen by the `kind` question: `cpp_app` (a C++
-app, the default) and `python_app` (a Python app built on the `prism` package). The wheel carries a
-copy of the templates; `prism.project_template_dir()` returns its folder, which `copier.run_copy`
-accepts as a source, so a project can be generated without a network.
+`prism new` makes C++ projects. The same templates hold a Python one, which Copier makes directly:
+
+```bash
+copier copy --data kind=python_app gh:PRISM-GUI/PRISM my_app
+```
+
+The Python wheel carries a copy of the templates. `prism.project_template_dir()` returns its folder,
+which `copier.run_copy` accepts as a source, so a project can be generated without a network.
 
 `--from` copies a different template; the default is `gh:PRISM-GUI/PRISM`. Use it to try a local
 checkout:

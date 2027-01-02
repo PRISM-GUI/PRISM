@@ -40,13 +40,13 @@ Rows and columns, splits, groups, sections, scroll areas, tabs.
 :::{grid-item-card} Data views
 :link: data
 :link-type: doc
-Lists, tables, trees and node boards.
+Lists, tables, trees, diagrams and node boards.
 :::
 
 :::{grid-item-card} Text and code
 :link: text
 :link-type: doc
-Long documents, code editors, find and replace, completion.
+Long documents, code editors, logs, a terminal, find and replace.
 :::
 
 :::{grid-item-card} Markdown and rich text
@@ -58,7 +58,7 @@ Headings, lists and bold text, read from and written to Markdown.
 :::{grid-item-card} Plot and canvas
 :link: plot-and-canvas
 :link-type: doc
-Scientific plots, and your own drawing.
+Scientific plots, pictures to zoom, and your own drawing.
 :::
 
 :::{grid-item-card} Menus and dialogs
@@ -95,6 +95,7 @@ Typed values dragged from one widget to another.
 | `ui::TextArea<>` | several lines of text | [Text area](controls/text-area.md) |
 | `ui::ComboBox` | text with suggestions | [Combo box](controls/combo-box.md) |
 | any scoped `enum` | dropdown | [Choices](controls/choices.md) |
+| `ui::Dropdown<E>` | the same, with labels of your own | [Choices](controls/choices.md) |
 | `ui::Radio<E>` | radio buttons over an enum | [Choices](controls/choices.md) |
 | `ui::RadioGroup` | radio buttons over strings | [Choices](controls/choices.md) |
 | `ui::Choice` | dropdown over strings known at run time | [Choices](controls/choices.md) |
@@ -115,6 +116,7 @@ Typed values dragged from one widget to another.
 | `ui::ContextMenu` | a right-click menu | [Context menu](popups/context-menu.md) |
 | `ui::Dialog` | a modal dialog | [Dialog](popups/dialog.md) |
 | `ui::Popup` | a popover that holds widgets | [Popover](popups/popup.md) |
+| `ui::FloatingBar` | a bar of tools over a content | [Floating bar](layout/frames.md#floating-bar) |
 | `ui::DockLayout` | a dock of panels | [Docking](docking.md) |
 
 Collections are not fields: a `core::List<T>` is shown by [a list](data/list.md) or

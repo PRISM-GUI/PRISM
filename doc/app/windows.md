@@ -27,11 +27,12 @@ you need:
 | Member | Default | Meaning |
 |---|---|---|
 | `title` | `"PRISM"` | The window's title. |
-| `width`, `height` | `800`, `600` | The window's size, in pixels. |
+| `width`, `height` | `800`, `600` | The window's size, in points (a pixel each at 100 % scaling). |
 | `decoration` | `DecorationMode::Custom` | Who draws the title bar (see below). |
 | `settings` | none | A struct of fields saved between runs ([Settings](settings.md)). |
 | `organization` | empty | The settings folder's parent. |
 | `name` | the title, dashed | The settings folder's own name (`"My App"` gives `my-app`). |
+| `quit_after` | none | The app closes by itself after this many `std::chrono::milliseconds`. |
 
 `app::run` takes an optional third argument: a function run once on the logic thread, before
 the first frame. It receives the app's `AppContext`, which opens windows, changes the theme and
@@ -100,8 +101,8 @@ The second argument is an `app::WindowConfig`:
 
 | Member | Default | Meaning |
 |---|---|---|
-| `title` | `"PRISM"` | The title, as a C string. |
-| `width`, `height` | `800`, `600` | The size, in pixels. |
+| `title` | `"PRISM"` | The title. |
+| `width`, `height` | `800`, `600` | The size, in points. |
 | `resizable` | `true` | Whether the user may resize it. |
 | `fullscreen` | `false` | Open in full screen. |
 | `decoration` | `Custom` | As above. |
@@ -189,4 +190,3 @@ app::model_app(backend, window, model);
   with `ctx.poster()` ([The app context](app-context.md)).
 - The model shown in a window must outlive it. A model built on the stack of a callback is gone
   when the callback returns.
-- `WindowConfig::title` is a C string: it must stay valid until the window is open.

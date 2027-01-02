@@ -52,7 +52,7 @@ core::Connection ba = b.on_update().connect(
 
 Catching up on a session you were not part of: send your `state_vector()` to the peer, get back `encode_since(that)`, apply it. `to_json()` shows the document as a flat JSON object, dotted keys included, which is what another language sees of it.
 
-Handing updates to `apply_update` is the short way; a network peer does more. `crdt::SyncSession` is one Doc's half of the y-protocols sync: `start()` asks the peer for its state vector, `receive()` handles one message, and a local edit leaves through the `send` you gave it as an update. Give each Doc a session, point each session's `send` at the other's `receive()`, and a transport has nothing left to do but carry the bytes. `examples/crdt_twins` wires a pair that way -- two Mixers in one window, side by side, each its own `Doc` -- and `tests/web/crdt_twins.mjs` drives both halves of it in a browser.
+Handing updates to `apply_update` is the short way; a network peer does more. `crdt::SyncSession` is one Doc's half of the y-protocols sync: `start()` asks the peer for its state vector, `receive()` handles one message, and a local edit leaves through the `send` you gave it as an update. Give each Doc a session, point each session's `send` at the other's `receive()`, and a transport has nothing left to do but carry the bytes. `examples/crdt_twins` wires a pair that way (two mixers in one window, side by side, each its own `Doc`), and `tests/web/crdt_twins.mjs` drives both halves of it in a browser.
 
 Bytes from a network thread are applied on the logic thread, like every other model change.
 
@@ -219,7 +219,7 @@ the other keeps both edits.
 
 ### The list on the wire
 
-Each bound list is one root Yjs map named `list:<key>` -- `list:markers`, or `list:in.markers` for a
+Each bound list is one root Yjs map named `list:<key>`: `list:markers`, or `list:in.markers` for a
 list inside a struct member. Each entry is one item:
 
 | Part | What it holds |
@@ -238,8 +238,8 @@ list inside a struct member. Each entry is one item:
 }
 ```
 
-An entry that does not read like a row -- not a map, no `o`, an `o` that is not a string, an absurd
-sort key -- is skipped, never thrown on: a peer of another version can add what this code does not
+An entry that does not read like a row (not a map, no `o`, an `o` that is not a string, an absurd
+sort key) is skipped, never thrown on: a peer of another version can add what this code does not
 know. A field it cannot read leaves that member at its default, and an unknown field on a known row
 is left alone rather than stripped.
 
@@ -341,7 +341,7 @@ reads as it accepts every change and checks the original hashes like the agent's
 
 ## Over the network
 
-Step 2 turns a `Doc` into something a network carries (`doc/design/sync.md`). The pieces are
+These classes carry a `Doc` over a network. They are
 `crdt::Hub` and `crdt::Client`: both speak the y-protocols sync messages, so the other end can be
 any Yjs implementation. `Hub` comes with `prism-net`; `Client` exists both natively and in the
 browser.
@@ -400,7 +400,7 @@ no PRISM code in it.
 - It binds `127.0.0.1` unless `Options::host` says otherwise: serving the network is an explicit
   opt-in.
 - A browser upgrade must carry an `Origin` the hub knows. An `Origin` equal to the request's own
-  `Host` counts only when that host is an IP literal or `localhost` -- a DNS-rebinding page reaches
+  `Host` counts only when that host is an IP literal or `localhost`: a DNS-rebinding page reaches
   the port under its own name, so both agree and are refused. Any other page origin has to be listed
   in `Options::allowed_origins`. A native client (ours, pycrdt) sends no `Origin` at all, and no
   page can forge the absence, so that is accepted.
@@ -408,7 +408,7 @@ no PRISM code in it.
   `Cross-Origin-Embedder-Policy: require-corp`, which the threaded wasm build needs for shared
   memory.
 - There is no authentication yet: anyone who can reach the port can join. `hub.hpp` marks where the
-  missing token goes -- a per-session value in the URL, checked before the upgrade, once a hub is
+  missing token goes: a per-session value in the URL, checked before the upgrade, once a hub is
   exposed beyond one machine.
 - A client that stops reading is dropped instead of being allowed to stall the logic thread: its
   outgoing queue is bounded by bytes, and the socket has a write timeout.
@@ -429,7 +429,7 @@ hub is only useful next to one. `examples/crdt_twins` and `examples/crdt_markdow
 their pages are published whenever they were built.
 
 The desktop peer is `examples/crdt_hub`: one window, its `Doc` served on port 8000, and `./web` as
-the static directory -- copy or symlink the site there:
+the static directory: copy or symlink the site there:
 
 ```console
 $ ln -s _site web        # or: cp -r _site web
@@ -446,7 +446,7 @@ another machine has to reach it (`.host = "0.0.0.0"` in `crdt_hub`'s `main.cpp`)
 | Type | Travels |
 |---|---|
 | `crdt::Field<T>` | yes, once a `Doc` binds it |
-| `text::Document` | yes, once a `Doc` binds it with `bind_text` |
+| `text::Document` | yes, once a `Doc` binds it with `bind_text` (the characters) or `bind_rich_text` (their formatting too) |
 | `Derived` | no: it is recomputed on each peer from what arrived |
 | `Shared`, `Channel`, `Latest` | no: fast local streams, cross-thread, never durable |
 | `core::Field<T>` | no: local by construction, and the marker that says so |

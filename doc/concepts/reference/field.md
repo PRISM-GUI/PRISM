@@ -111,7 +111,8 @@ To react to another struct's fields, use a [`Wiring`](signals.md#wiring).
 ## Thread rules
 
 A field belongs to the logic thread while the app runs.
-Reading or writing it from another thread is a data race; a debug build asserts on a write.
+Reading or writing it from another thread is a data race; a write stops the program with a message,
+in release builds too.
 Hand values over with a [`Shared`](shared.md), a [`Channel`](channel.md) or `ctx.post`
 (see [Threads](../threads.md)).
 

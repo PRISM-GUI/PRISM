@@ -6,7 +6,7 @@ uses it for.
 
 <img src="../diagrams/app-context.svg" alt="Four cards: threads, the clock, windows and theme, the platform; only post, poster and waker may be called from another thread" width="900"/>
 
-*Four kinds of thing behind one handle. Only three calls are safe from another thread.*
+*Four kinds of thing behind one handle. Another thread reaches the model through `post`, `poster` and `waker` only.*
 
 ## Getting it
 
@@ -108,7 +108,9 @@ struct Clock {
 | `open_window(model, config)` | Opens a window showing `model`; returns its id, 0 if none opened. See [Windows](windows.md). |
 | `window_open(id)` | Whether that window is still open. |
 | `close_window(id)` | Closes a window `open_window` opened. |
+| `raise_main_window()` | Brings the main window to the front, un-minimised. Where the system does not allow it (Wayland), it asks for attention instead. |
 | `set_theme(theme)` | Every window takes `theme`. See [Themes](themes.md). |
+| `set_compact(on)` | Tighter margins and gaps in every window, whatever the theme ([Compact spacing](themes.md#compact-spacing)). |
 | `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3; text stays sharp. `zoom()` reads it. The windows keep their size on the screen. |
 | `set_mono_font(path)` | The font of the code editors, logs, terminals and mono text areas of every window: a font file, or `""` for the one the app started with, which also draws what the file lacks. `backends::mono_fonts()` lists the fixed-width families installed and their files; call it from a worker thread. |
 | `follow_system_theme()` | Light or dark as the system is set, and when it changes. |
@@ -122,8 +124,11 @@ struct Clock {
 | Call | What it does |
 |---|---|
 | `choose_files(dialog, done)` | Shows the system's file dialog and returns at once. `done(result)` runs on the logic thread. |
-| `request_attention()` | The window's icon blinks, or bounces on macOS, until the user comes to it. |
-| `in_front()` | Whether one of the app's windows is the one the user works in. |
+| `request_attention()` | The window's icon blinks, or bounces on macOS, until the user comes to it. Any thread. |
+| `in_front()` | Whether one of the app's windows is the one the user works in. Any thread. |
+| `copy_text(text)` | Puts `text` on the clipboard. Any thread. |
+| `read_clipboard(done)` | `done(text)` runs on the logic thread, soon; `""` when the clipboard holds no text. |
+| `request_paste(window)` | Pastes into that window's focused widget, as Ctrl+V does: for a Paste menu item. Any thread. |
 | `show_message(kind, title, text)` | The system's message box: `MessageKind::Info`, `Warning` or `Error`. Ignored where there is none. |
 | `on_close_request(fn)` | `fn()` runs on the logic thread when the user closes the main window or quits the app. Return `false` to keep it open: show a question, then call `close_main_window()`, which asks nobody. |
 | `on_file_drop(fn)` | `fn(drop)` runs on the logic thread for each file dropped on a window, after the widget under it saw it. `drop.paths` lists the files, `drop.position` is where. |
@@ -150,6 +155,7 @@ ctx.choose_files({.kind = app::FileDialogKind::Open, .title = "Open",
 
 ## Pitfalls
 
-- Everything here except `post`, `poster()` and `waker()` belongs to the logic thread.
+- Everything here belongs to the logic thread, except `post`, `poster()`, `waker()` and the calls
+  marked "Any thread".
 - `receive` replaces any waker already set on that `Shared` or `Channel`: call it once per source.
 - `choose_files` does not block. Code after it runs before the user has chosen.

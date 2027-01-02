@@ -62,6 +62,7 @@ struct PlotShowcase {
 | `reset_view()` | back to the full range |
 | `visible_x()`, `set_visible_x(low, high)` | the x shown now, zoomed or not; shows that range |
 | `fit_x()` | the whole x range again, the y zoom as it is |
+| `visible_y()`, `set_visible_y(low, high)`, `fit_y()` | the same for y |
 
 `plot::AxisRange` is `{min, max, auto_fit}`. With `auto_fit` (the default), the axis fits the
 data. Set `auto_fit = false` with your own `min` and `max` to fix it.
@@ -74,6 +75,7 @@ data. Set `auto_fit = false` with your own `min` and `max` to fix it.
 | `thickness` | `float` | `2` | the line's width |
 | `fill` | `bool` | `false` | fills between the line and `baseline` |
 | `baseline` | `double` | `0` | where the fill stops |
+| `name` | `std::string` | `""` | its name in the legend, at the top right; empty: not in it |
 
 `plot::default_series_colors(theme)` gives those colors.
 
@@ -313,8 +315,8 @@ The wheel and the drag move along x only, so the bars keep standing on 0. Set `z
 
 ## Spectrogram
 
-`add_grid(source, plot::GridStyle{})` draws a 2-D field of values -- rows over bins, a
-spectrogram or a waterfall -- as one image the size of the plot, coloured by a colour map, with
+`add_grid(source, plot::GridStyle{})` draws a 2-D field of values (rows over bins: a
+spectrogram or a waterfall) as one image the size of the plot, coloured by a colour map, with
 a colour bar in the right margin.
 
 ```cpp
@@ -368,19 +370,18 @@ struct SpectrogramShowcase {
 
 <img src="../../screenshots/spectrogram.svg" alt="A spectrogram with time on the x axis: a chirp sweeping over a steady line, above a line plot of the signal's total power" width="600"/>
 
-A spectrogram with time on the x axis: a chirp sweeping from 15 to 70 Hz over a steady line at
-40 Hz and a noise floor, drawn in viridis on a dB scale. The line panel below shows the same
-signal's total power over time; the `plot::PlotGroup` makes the two panels share the time axis and
+The signal is a chirp sweeping from 15 to 70 Hz over a steady line at 40 Hz. The panel below shows its
+total power over time; the `plot::PlotGroup` makes the two panels share the time axis and
 the right margin, so the plot areas and the colour bar stay aligned.
 
 ### The three sources
 
 - `plot::EvenGrid` is a plain row-major `std::vector<float>` with a step per row and bin. To edit
-  one in place, share it -- `add_grid(std::shared_ptr<EvenGrid>)`; `add_grid(EvenGrid)` copies it
+  one in place, share it with `add_grid(std::shared_ptr<EvenGrid>)`; `add_grid(EvenGrid)` copies it
   and the plot reads the copy. Bump its `version` after changing the values, then `notify()` the
   plot.
 - `plot::Grid` is for uneven rows and bins and gaps: explicit row starts and bin edges. It is
-  immutable -- a plot that shares one is changed by assigning a new `Grid`.
+  immutable: a plot that shares one is changed by assigning a new `Grid`.
 - `plot::LiveGrid(bins, history, dx, y0, dy)` keeps the last `history` rows, pushed from any
   thread. Call `drain()` on the UI thread, then the plot's `notify()`. Its view follows its
   newest rows until you pan or zoom; a right click or the M key follows again.
@@ -421,8 +422,8 @@ waterfall.set_grid_style(slot, {.map = plot::ColorMap::Viridis,
 
 ### Hover
 
-Moving the pointer over the grid sets the plot's `hovered_cell` field and shows a tooltip,
-"x -- y: value". A click calls `on_cell_click` with the same `plot::CellHit`.
+Moving the pointer over the grid sets the plot's `hovered_cell` field and shows a tooltip
+with x, y and the value. A click calls `on_cell_click` with the same `plot::CellHit`.
 
 ### Performance
 
@@ -456,7 +457,8 @@ A `plot::Wave` is `{name, {times, values}}`: at `times[i]` the signal becomes `v
 next change. A bit's values are the letters of one string (`0`, `1`, `l`, `h`, `z`; any other is unknown). A bus
 has a list of texts, drawn as you wrote them. The second argument of `WaveData` says until when the last values
 hold. `tick` is how many seconds a unit of the times lasts: `1e-9` when they count nanoseconds. The axis and the
-tooltips then say `12 ns`, and the cursors stand on whole times.
+tooltips then say `12 ns`, and the cursors stand on whole times. `gap`, the other member of
+`plot::WaveStyle`, is the space between two rows, in pixels: 2 by default.
 
 Times and values make a `plot::WaveChanges`. It never changes and a copy costs nothing: read a large simulation
 once, on another thread if it is long, then show its signals in another order or another radix by making a new
@@ -522,8 +524,7 @@ self.plot.set_waves([
 
 A `plot::PlotGroup` stacks panels that share one time axis. A panel can hold line series, spans or both. While the
 x range fits the data, the panels share the fit and the left margin, so a timeline lines up
-with the signal panels above it. Groups of line series only share them too: their panels now
-line up on one left edge and one x range, where each used to fit its own.
+with the signal panels above it.
 
 ```cpp
 plot::PlotGroup group;

@@ -21,7 +21,7 @@ The [label page](label.md) shows both bars in its screenshot.
 | `value` | `double` | `0` | how far along, between `min` and `max` |
 | `min` | `double` | `0` | the empty end |
 | `max` | `double` | `1` | the full end |
-| `label` | `std::string` | `""` | text drawn over the bar |
+| `label` | `std::string` | `""` | text written above the bar |
 | `busy` | `bool` | `false` | work of unknown length: a moving band instead of a fill |
 
 Change one member and keep the others with `update`:

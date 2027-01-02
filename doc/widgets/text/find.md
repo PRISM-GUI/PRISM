@@ -1,6 +1,6 @@
 # Find and replace
 
-Every `text_editor`, `code_editor` and `log_view` has a find bar built in.
+Every `text_view`, `text_editor`, `code_editor` and `log_view` has a find bar built in.
 Below it, `text::find_all` and `text::replace_all` do the same work from code.
 
 ## The find bar
@@ -70,8 +70,6 @@ struct Search {
     }
 };
 ```
-
-Include `<prism/text/find.hpp>`.
 
 ## The functions
 

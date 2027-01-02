@@ -15,6 +15,7 @@ The [Text and code page](../text.md) shows a C++ editor.
 ## Built-in languages
 
 `text::language(name)` returns a built-in language by its name or a common alias:
+
 | Language | Names |
 |---|---|
 | C and C++ | `"cpp"`, `"c++"`, `"cxx"`, `"hpp"`, `"c"`, `"h"` |
@@ -278,10 +279,10 @@ opens and closes through `shown`.
 struct Note {
     text::Document source{"# Title\n\nSome text"};
     text::Document rendered = text::markdown("# Title\n\nSome text");
-    Field<bool> preview{true};
-    void view(WidgetTree::ViewBuilder& vb) {
+    core::Field<bool> preview{true};
+    void view(app::ViewBuilder& vb) {
         vb.previewed_editor(source, "markdown", preview,
-                            [&](WidgetTree::ViewBuilder& p) { p.text_view(rendered).follow_editor(); });
+                            [&](app::ViewBuilder& p) { p.text_view(rendered).follow_editor(); });
     }
 };
 ```

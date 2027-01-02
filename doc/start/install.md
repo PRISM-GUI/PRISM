@@ -119,8 +119,7 @@ meson compile -C builddir
 ```
 
 `prism new` writes the wrap file, the `meson.build`, a model with a few widgets, a test, and a
-README. Without `--defaults` it asks what to name the app, which licence to use, and whether to add
-a board target.
+README. It asks a few questions, such as the licence; `--defaults` skips them. `--target` adds a board.
 
 [The `prism` tool](tooling.md) has every command, including `prism update` for keeping the project
 in step with the template.
@@ -144,7 +143,7 @@ url = https://github.com/PRISM-GUI/PRISM.git
 revision = main
 ```
 
-`main` is the branch. Write a release's tag instead, `v0.1.18` for one, if you want a build that does
+`main` is the branch. Write a release's tag instead, `v0.1.20` for one, if you want a build that does
 not move.
 
 `meson.build` links it:

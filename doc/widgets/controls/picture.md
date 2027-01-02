@@ -24,10 +24,13 @@ struct Splash {
 
 ## Getting an image
 
-- `render::load_image(path)` reads a PNG, JPEG or SVG file. It returns a
+- `render::load_image(path)` reads a PNG, JPEG, SVG, BMP, GIF, QOI or TGA file. It returns a
   `std::expected<std::shared_ptr<const render::Image>, std::string>`: the image, or why it failed.
   Pass a box as its second argument to draw an SVG in it; any other image is scaled down into that box.
-- `render::decode_image(bytes)` does the same from bytes in memory, a download say. Both decode calls take `render::DecodeOptions`: `fit` is the box to scale into and `format` is `rgba8888` or `rgb565`, the format the destination reads without converting.
+- `render::decode_image(bytes)` does the same from bytes in memory, a download say.
+  Of an animated GIF or PNG, both give the first picture; [Image view](../graphics/image-view.md) plays it.
+  Both take `render::DecodeOptions`: `fit` is the box to scale into
+  and `format` is `rgba8888` or `rgb565`, the format the destination reads without converting.
 - `render::Image::from_rgba(width, height, pixels)` wraps pixels you computed: 4 bytes per
   pixel, row after row. It returns a `std::expected` too.
 - `render::Image::from_rgb565(width, height, words)` wraps one packed `uint16_t` per pixel:
@@ -45,5 +48,5 @@ A picture takes no focus and no input. Setting a new image redraws it.
 ## See also
 
 - [Button](button.md) and [Menu](../popups/menu.md) items: both take an `icon`.
-- [Image view](../graphics/image-view.md): a picture the user zooms and moves.
+- [Image view](../graphics/image-view.md): a picture the user zooms and moves, or an animation.
 - [Canvas](../graphics/canvas.md): `dl.image(img, rect)` draws an image among your own drawing.

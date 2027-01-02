@@ -1,6 +1,6 @@
 # Audio
 
-`audio::Output` plays sound. You give it a function that fills a block of samples. It calls that function on a real-time thread of its own, as fast as the sound card plays.
+`audio::Output` plays sound, and [`audio::Input`](#recording) records it. You give an `Output` a function that fills a block of samples. It calls that function on a real-time thread of its own, as fast as the sound card plays.
 
 ## A tone you can tune
 
@@ -41,7 +41,10 @@ struct Tone {
     void view(app::ViewBuilder& vb) { vb.vstack(pitch, play); }
 };
 
-int main() { app::run(Tone{}, {.title = "Tone", .width = 320, .height = 120}); }
+int main() {
+    Tone tone;
+    return app::run(tone, {.title = "Tone", .width = 320, .height = 120});
+}
 ```
 
 Three threads meet here. The logic thread owns the fields and publishes the pitch into `core::Latest`. The audio thread reads the latest pitch once per block and never waits. The render thread draws.
@@ -50,7 +53,7 @@ Three threads meet here. The logic thread owns the fields and publishes the pitc
 
 ## Choosing the device
 
-`audio::Output` plays through a device backend. The platform's backend is registered as the program loads: SDL's devices on the desktop, a board's speaker and headset on an embedded target. `audio::devices()` lists what is there now.
+`audio::Output` plays through a device backend. On the desktop, SDL's devices are there from the start; a board registers its speaker and headset. `audio::devices()` lists what is there now.
 
 ![An Output asks the device registry for a device, the device pulls blocks on its own thread, and Output converts only when the sample types differ](../diagrams/audio-output.svg)
 
@@ -88,6 +91,46 @@ A board's speakers and headsets are 16-bit, so a board passes `SampleRenderFn<st
 ## When there is no sound card
 
 No device registered, or none that accepts the format, changes nothing for your code: a timer thread calls the same render function on the same schedule, one thread at a time. `state()` says `timer` instead of `playing`. In the browser, audio needs a user gesture before it will start.
+
+## Recording
+
+`audio::Input` opens a microphone and keeps what it hears until you read it. The samples are `float`s, whatever
+the device gives.
+
+```cpp
+struct Level {
+    core::Field<ui::ProgressBar> level{{.label = "Microphone"}};
+    std::unique_ptr<audio::Input> input;
+
+    void attach(app::AppContext& ctx) {
+        input = std::make_unique<audio::Input>(
+            audio::Format{.sample_rate = 16000, .channels = 1, .block_frames = 256}, "",
+            [this, post = ctx.poster()] { post([this] { take(); }); });   // on the device's thread
+        if (!input->ok()) set_value(level, 0.0);   // input->error() says why
+    }
+
+    void take() {   // on the logic thread
+        std::array<float, 1024> block;
+        float peak = 0;
+        while (const auto n = input->read(block))
+            for (float s : std::span{block}.first(n)) peak = std::max(peak, std::abs(s));
+        level.update([&](ui::ProgressBar& p) { p.value = peak; });
+    }
+
+    void view(app::ViewBuilder& vb) { vb.widget(level); }
+};
+```
+
+| Member | Meaning |
+| --- | --- |
+| `Input(format, device_id, on_samples)` | The default microphone, or the one with that id. All three may be left out: 16 kHz, mono. |
+| `on_samples` | Called once per block on the device's thread. It must not block: post the work, as above. |
+| `ok()`, `error()` | Whether a device opened, and why not. |
+| `name()`, `sample_rate()` | The device, and the rate it runs at. |
+| `read(span)` | Copies what has arrived into the span and returns how many samples; 0 when there is nothing new. |
+
+A board registers its microphones with `audio::register_capture_backend`. The
+[SDR waterfall](../../examples/sdr_waterfall/) listens to a microphone this way.
 
 ## Writing a device backend
 
@@ -165,5 +208,5 @@ auto block = device.pull_s16(512);   // 512 frames, 1024 samples
 
 - No lock, allocation, file read or `Field` access in a render function. It runs on a real-time thread.
 - Destroy the `Output` before anything it captures. A pull can be in flight until the destructor returns.
-- A device backend registered from a library nothing references is dropped by the linker. That is why the SDL backend's sources live in `prism-software-backend`, and why a board registers its own from its own component.
+- A device backend registered from a library nothing references is dropped by the linker. Call `register_backend` from `main`.
 - There is no Python binding for audio.

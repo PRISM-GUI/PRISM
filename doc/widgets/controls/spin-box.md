@@ -34,7 +34,7 @@ struct Counter {
 };
 ```
 
-Put `ui::SpinBox<T>` in the field for a range, a coarser step or a unit, and
+Put `ui::SpinBox<T>` in the field for a range or a coarser step, and
 `[[=core::readonly]]` or a `Derived` when nobody should type into it.
 
 ## Using it

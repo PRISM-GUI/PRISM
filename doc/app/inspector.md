@@ -95,7 +95,7 @@ The same names also exist as `inspector::skip`, `inspector::readonly` and so on.
 
 ## Annotations on a model
 
-`range`, `unit` and `tooltip` also work on the fields of a model shown without a `view()`:
+`range`, `unit`, `label`, `tooltip`, `readonly` and `skip` also work on the fields of a model shown without a `view()`:
 
 ```cpp
 struct Bench {

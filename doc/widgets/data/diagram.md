@@ -62,7 +62,6 @@ struct CallGraph {
 };
 ```
 
-
 ## A class diagram
 
 The same board draws a design: cards with member lines, grouped, with labelled links whose heads say
