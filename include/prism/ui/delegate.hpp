@@ -204,6 +204,7 @@ struct PRISM_SHARED_TYPE ScrollState {
     ScrollEventPolicy event_policy = ScrollEventPolicy::BubbleAtBounds;
     uint8_t show_ticks = 0;
     std::optional<float> max_height;   // as tall as what it holds, up to this; unset: what it is given
+    std::function<void(DY)> scrolled;   // told where the user, or a widget brought into sight, scrolled it
 };
 
 // Ephemeral split-pane state (stored in WidgetNode::edit_state on a Row/Column container)
@@ -220,12 +221,11 @@ struct SplitSizes {
     bool operator==(const SplitSizes&) const = default;
 };
 
-// Sentinel: scroll container with observable position
+// A scroll area's options and its position, which follows the user's scrolling and scrolls when set.
 struct ScrollArea {
     ScrollBarPolicy scrollbar = ScrollBarPolicy::Auto;
     ScrollEventPolicy event_policy = ScrollEventPolicy::BubbleAtBounds;
     DY scroll_y{0};
-    DX scroll_x{0};
     bool operator==(const ScrollArea&) const = default;
 };
 

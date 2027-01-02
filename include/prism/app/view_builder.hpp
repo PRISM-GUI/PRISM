@@ -148,6 +148,9 @@ auto adapt_on_change(Observable& obs) {
     };
 }
 
+// The scroll area shows what `field` says, and `field` says where the user scrolled it.
+void bind_scroll(WidgetNode& area, Field<ScrollArea>& field);
+
 // A widget is enabled while `flag` holds true: a Field<bool>, a Derived<bool>, or a checkbox
 // (ticked: enabled; "Advanced options" enabling the group below it).
 template <typename Flag>
@@ -1218,12 +1221,7 @@ public:
         auto& scroll_node = push_container(LayoutKind::Scroll, fn);
         scroll_node.scroll_bar_policy = field.get().scrollbar;
         scroll_node.scroll_event_policy = field.get().event_policy;
-        scroll_node.build_widget = [&field](WidgetNode& wn) {
-            auto& ss = wn.get_or_create<ScrollState>();
-            ss.scrollbar = field.get().scrollbar;
-            ss.event_policy = field.get().event_policy;
-            ss.offset_y = field.get().scroll_y;
-        };
+        scroll_node.build_widget = [&field](WidgetNode& wn) { view_builder_detail::bind_scroll(wn, field); };
         scroll_node.on_change = view_builder_detail::adapt_on_change(field);
     }
 

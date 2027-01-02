@@ -50,6 +50,12 @@ bool is_of_page(const Node& n) {
 }
 }
 
+namespace {
+void tell_scrolled(WidgetNode& area) {
+    if (auto* state = area.find_state<ScrollState>(); state && state->scrolled) state->scrolled(state->offset_y);
+}
+}
+
 bool page_of_controls(const Node& root) {
     return !root.children.empty() && !root.frame && !root.build_content && std::ranges::all_of(root.children, is_of_page);
 }
@@ -92,6 +98,7 @@ void WidgetTree::scroll_at(WidgetId target, DY delta, WidgetId stop) {
                 sv->offset = new_off;
                 sv->show_ticks = 30;
                 set_dirty(current);
+                tell_scrolled(*it->second);
                 return;
             }
         }
@@ -132,6 +139,7 @@ void WidgetTree::scroll_to(WidgetId id, DY offset) {
     sv->offset = DY{std::clamp(offset.raw(), 0.f, max_off.raw())};
     sv->show_ticks = 30;
     set_dirty(id);
+    tell_scrolled(*it->second);
 }
 
 void WidgetTree::scroll_row_into_view(WidgetId container_id, size_t row_index, Height row_h) {

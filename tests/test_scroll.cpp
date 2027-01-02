@@ -5,6 +5,9 @@
 #include <prism/input/hit_test.hpp>
 #include <prism/app/event_routing.hpp>
 #include <prism/app/widget_tree.hpp>
+
+#include <algorithm>
+#include <cstdint>
 namespace prism::core {} namespace prism::render {} namespace prism::input {}
 namespace prism::ui {} namespace prism::app {} namespace prism::plot {}
 namespace prism {
@@ -257,13 +260,42 @@ TEST_CASE("BubbleAtBounds: inner scroll at limit bubbles to outer") {
 TEST_CASE("Field<ScrollArea> provides programmatic scroll control") {
     ScrollAreaModel model;
     WidgetTree tree(model);
-    auto snap = tree.build_snapshot(400, 100, 1);
-    tree.clear_dirty();
-
-    auto sa = model.scroller.get();
-    sa.scroll_y = DY{50};
-    model.scroller.set(sa);
+    const auto top_of_first = [&](std::uint64_t version) {
+        auto snap = tree.build_snapshot(400, 100, version);
+        tree.clear_dirty();
+        const auto first = std::ranges::find(snap->geometry, tree.leaf_ids().front(), [](const auto& g) { return g.first; });
+        REQUIRE(first != snap->geometry.end());
+        return first->second.origin.y.raw();
+    };
+    const auto scroll_to = [&](float y) {
+        model.scroller.update([&](ScrollArea& a) { a.scroll_y = DY{y}; });
+    };
+    const float top = top_of_first(1);
+    scroll_to(10);
     CHECK(tree.any_dirty());
+    CHECK(top_of_first(2) == doctest::Approx(top - 10));
+    scroll_to(0);
+    CHECK(top_of_first(3) == doctest::Approx(top));
+}
+
+TEST_CASE("Field<ScrollArea> follows the user's scrolling") {
+    ScrollAreaModel model;
+    WidgetTree tree(model);
+    auto snap = tree.build_snapshot(400, 100, 1);
+    tree.scroll_at(tree.leaf_ids().front(), DY{50});
+    CHECK(model.scroller.get().scroll_y.raw() == doctest::Approx(50));
+    tree.scroll_at(tree.leaf_ids().front(), DY{-20});
+    CHECK(model.scroller.get().scroll_y.raw() == doctest::Approx(30));
+}
+
+TEST_CASE("Field<ScrollArea> changes the area's options when set") {
+    ScrollAreaModel model;
+    WidgetTree tree(model);
+    auto snap = tree.build_snapshot(400, 100, 1);
+    model.scroller.update([](ScrollArea& a) { a.scrollbar = ScrollBarPolicy::Never; });
+    const auto* state = tree.root().children.front().find_state<ScrollState>();
+    REQUIRE(state);
+    CHECK(state->scrollbar == ScrollBarPolicy::Never);
 }
 
 TEST_CASE("Scroll node creation via ViewBuilder") {
