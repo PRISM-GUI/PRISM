@@ -4,7 +4,7 @@
 model: other threads, windows, the theme, the platform's dialogs. This page lists what an app
 uses it for.
 
-<img src="../diagrams/app-context.svg" alt="Four cards: threads, the clock, windows and theme, the platform; only post, poster and waker may be called from another thread" width="900"/>
+<img src="../diagrams/app-context.svg" alt="Four cards: threads, the clock, windows and theme, the platform; another thread reaches the model only through post, poster and waker" width="900"/>
 
 *Four kinds of thing behind one handle. Another thread reaches the model through `post`, `poster` and `waker` only.*
 

@@ -60,5 +60,5 @@ STM32 port, and the ESP32-S31-Korvo-1 in the ESP32 one. [Embedded boards](embedd
 | 3.5 | `std::execution` event loops and the app context. |
 | 3.6 | The node layer, C++23 support through `view()`. |
 | 4 | Scroll areas, virtual lists, animation, tables, tabs, plots, SVG export, window chrome, themes, transactions, derived and shared values. |
-| 4.5 (now) | Custom widgets, the inspectors, trees, channels, Python, the browser build, real text, menus and dialogs, drag and drop, docking, settings, the text stack. |
+| 4.5 (now) | Custom widgets, the inspectors, trees, channels, Python, the browser build, real text, menus and dialogs, drag and drop, docking, settings, the text stack, the network, sound, shared documents, the terminal, node boards and diagrams, the boards. |
 | 5 (next) | The GPU renderer, GPU text, tile compositing. |

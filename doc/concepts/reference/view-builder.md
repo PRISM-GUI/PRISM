@@ -96,7 +96,7 @@ A block placed in a toolbar or status bar lays its widgets along the bar.
 | `scroll(fn)` | a scroll area; the bar shows when needed |
 | `scroll(policy, fn)` | the same with `ScrollBarPolicy::Auto`, `Always` or `Never` |
 | `scroll(max_height, fn)` | as tall as its content, up to `max_height`, then it scrolls |
-| `scroll(field, fn)` | the same with the options of a `Field<ui::ScrollArea>` |
+| `scroll(field, fn)` | the same, with the options and the position in a `Field<ui::ScrollArea>` the app reads and sets |
 | `enabled_if(flag, fn)` | everything `fn` places is greyed out while `flag` is false; adds no container |
 | `visible_if(flag, fn)` | everything `fn` places is out of the layout while `flag` is false; adds no container |
 | `each(keys, build)` | a part for each name of a `List<std::string>`, one above another, placed by `build(vb, name)`; as the list changes, a part whose name stays keeps its widgets, their state and the focus |

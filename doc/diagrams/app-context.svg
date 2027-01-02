@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" role="img" aria-label="The app context owns four kinds of thing: threads, the clock, windows and theme, platform services; only post, poster and waker may be called from another thread">
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="400" viewBox="0 0 900 400" role="img" aria-label="The app context owns four kinds of thing: threads, the clock, windows and theme, platform services; another thread reaches the model only through post, poster and waker">
   <rect width="900" height="400" fill="#ffffff"/>
 
   <text x="20" y="34" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="16" font-weight="600" fill="#1b1f27">What the app context owns</text>
@@ -44,8 +44,8 @@
 
   <!-- the one door -->
   <rect x="20" y="308" width="860" height="72" rx="10" fill="#eef7f1" stroke="#5fd38d"/>
-  <text x="40" y="336" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="600" fill="#1b1f27">Another thread may call three of these:</text>
+  <text x="40" y="336" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="600" fill="#1b1f27">Another thread reaches the model through these three:</text>
   <text x="40" y="360" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" fill="#2f7d54">post(fn) · poster() · waker()</text>
-  <text x="470" y="348" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#5b6472">Everything else on this page belongs to the logic thread.</text>
-  <text x="470" y="366" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#5b6472">A file dialog returns at once; its answer arrives later, on that thread.</text>
+  <text x="470" y="348" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#5b6472">The clipboard and attention calls also work from any thread;</text>
+  <text x="470" y="366" font-family="-apple-system, 'Segoe UI', Roboto, sans-serif" font-size="12" fill="#5b6472">everything else belongs to the logic thread.</text>
 </svg>
