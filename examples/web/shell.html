@@ -23,7 +23,7 @@
             border-radius: 12px; background: rgba(22, 22, 30, 0.85); color: #7aa2f7;
             font: 13px/1.5 system-ui, sans-serif; text-decoration: none; opacity: 0.7;
             white-space: nowrap; transition: opacity 0.4s; }
-    #back.away { opacity: 0; pointer-events: none; }
+    #back.away:not(:focus) { opacity: 0; pointer-events: none; }
     #back .label { display: none; }
     #back:hover { opacity: 1; }
     #back:hover .label { display: inline; }

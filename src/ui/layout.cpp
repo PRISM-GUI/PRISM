@@ -218,6 +218,7 @@ void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis parent_axi
         max_cross = std::max(max_cross, child.hint.cross);
     }
     // A bar is as tall as what it holds that has a height: a canvas in it takes that height, not the window's.
+    // One with nothing of a known height still grows: at no height at all it would not be seen.
     if (is_bar(node) && max_cross > 0.f) has_cross_expander = false;
     // A stack leaves the theme's spacing between its children: room its own axis must report, on
     // top of the children's preferred sizes (an explicit gap is already one of the children).
