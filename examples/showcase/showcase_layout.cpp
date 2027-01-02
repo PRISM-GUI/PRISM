@@ -26,5 +26,5 @@ struct Dashboard {
 
 int main(int argc, char* argv[]) {
     Dashboard model;
-    return showcase(argc, argv, model, 400, 100);
+    return showcase(argc, argv, model, 400, 140);
 }

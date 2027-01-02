@@ -22,5 +22,5 @@ struct Advanced {
 
 int main(int argc, char* argv[]) {
     Advanced model;
-    return showcase(argc, argv, model, 360, 170);
+    return showcase(argc, argv, model, 360, 200);
 }

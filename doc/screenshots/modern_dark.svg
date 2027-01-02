@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 440">
-<rect width="420" height="440" fill="rgba(24,28,47,1)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 345">
+<rect width="420" height="345" fill="rgba(24,28,47,1)"/>
 <clipPath id="clip-0"><rect x="0" y="0" width="420" height="32"/></clipPath>
 <g clip-path="url(#clip-0)">
 <rect x="0" y="0" width="420" height="32" fill="rgba(0,0,0,0)"/>
@@ -13,9 +13,9 @@
 <g clip-path="url(#clip-1)">
 <rect x="12" y="44" width="396" height="30" rx="8" fill="rgba(36,41,66,1)"/>
 <rect x="12.5" y="44.5" width="395" height="29" rx="8" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-2"><rect x="16" y="44" width="388" height="30"/></clipPath>
+<clipPath id="clip-2"><rect x="20" y="44" width="380" height="30"/></clipPath>
 <g clip-path="url(#clip-2)">
-<text xml:space="preserve" x="16" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(112,120,156,1)" dominant-baseline="hanging">Search...</text>
+<text xml:space="preserve" x="20" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(112,120,156,1)" dominant-baseline="hanging">Search...</text>
 </g>
 </g>
 <clipPath id="clip-3"><rect x="12" y="84" width="396" height="125"/></clipPath>
@@ -27,9 +27,9 @@
 <g clip-path="url(#clip-4)">
 <rect x="21" y="112" width="378" height="30" rx="8" fill="rgba(36,41,66,1)"/>
 <rect x="21.5" y="112.5" width="377" height="29" rx="8" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-5"><rect x="25" y="112" width="370" height="30"/></clipPath>
+<clipPath id="clip-5"><rect x="29" y="112" width="362" height="30"/></clipPath>
 <g clip-path="url(#clip-5)">
-<text xml:space="preserve" x="25" y="118" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Speaker</text>
+<text xml:space="preserve" x="29" y="118" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Speaker</text>
 </g>
 </g>
 <clipPath id="clip-6"><rect x="21" y="152" width="378" height="48"/></clipPath>
@@ -67,14 +67,14 @@
 <rect x="20" y="270" width="16" height="16" rx="4" fill="url(#g-2)"/>
 <text xml:space="preserve" x="22" y="271" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(255,255,255,1)" dominant-baseline="hanging">✓</text>
 <rect x="20" y="270" width="16" height="16" rx="4" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1.5"/>
-<text xml:space="preserve" x="44" y="270" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Mail notification</text>
+<text xml:space="preserve" x="44" y="269" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Mail notification</text>
 </g>
 <clipPath id="clip-9"><rect x="167" y="263" width="128" height="30"/></clipPath>
 <g clip-path="url(#clip-9)">
 <rect x="167" y="263" width="128" height="30" fill="rgba(0,0,0,0)"/>
 <rect x="175" y="270" width="16" height="16" rx="4" fill="rgba(36,41,66,1)"/>
 <rect x="175" y="270" width="16" height="16" rx="4" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1.5"/>
-<text xml:space="preserve" x="199" y="270" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Beta features</text>
+<text xml:space="preserve" x="199" y="269" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Beta features</text>
 </g>
 <clipPath id="clip-10"><rect x="12" y="303" width="59" height="32"/></clipPath>
 <g clip-path="url(#clip-10)">
@@ -98,6 +98,6 @@
 </linearGradient></defs>
 <rect x="141" y="303" width="48" height="32" rx="8" fill="url(#g-4)"/>
 <rect x="141.5" y="303.5" width="47" height="31" rx="8" stroke="rgba(88,200,210,1)" fill="none" stroke-width="1"/>
-<text xml:space="preserve" x="149" y="310" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Save</text>
+<text xml:space="preserve" x="150" y="310" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Save</text>
 </g>
 </svg>

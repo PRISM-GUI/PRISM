@@ -66,6 +66,32 @@ TEST_CASE("a toolbar is a filled strip across the window, its buttons inset in i
     CHECK(rect_of(*snap, ids[2]).origin.y.raw() >= strip_h);   // the text area starts below it
 }
 
+namespace {
+struct LiveStatus {
+    Field<TextArea<>> body{{}};
+    Field<Label<>> status{{"Ready"}};
+    void canvas(DrawList&, Rect, const WidgetNode&) {}
+    void view(WidgetTree::ViewBuilder& vb) {
+        vb.vstack([&] {
+            vb.canvas(*this);   // the page
+            vb.status_bar([&] {
+                vb.canvas(*this).min_size(Width{24});   // a light beside the words
+                vb.widget(status);
+            });
+        });
+    }
+};
+}
+
+TEST_CASE("a canvas in a status bar is as tall as the bar's words: the page keeps the rest of the window") {
+    LiveStatus w;
+    WidgetTree tree{w};
+    auto snap = tree.build_snapshot(win_w, win_h, 1);
+    const auto ids = tree.leaf_ids();   // page, light, status
+    CHECK(rect_of(*snap, ids[0]).extent.h.raw() > win_h - 60.f);
+    CHECK(rect_of(*snap, ids[1]).extent.h.raw() == doctest::Approx(rect_of(*snap, ids[2]).extent.h.raw()));
+}
+
 TEST_CASE("a status bar sits at the bottom of the window") {
     Window w;
     WidgetTree tree{w};

@@ -11,14 +11,14 @@ struct Popover {
     void view(app::ViewBuilder& vb) {
         vb.hstack([&] {
             vb.widget(options);
-            vb.popup(panel, [&](app::ViewBuilder& p) { p.vstack(grid, snap); });
             vb.spacer();
         });
+        vb.popup(panel, [&](app::ViewBuilder& p) { p.vstack(grid, snap); });   // opens where it is placed
         vb.spacer();
     }
 };
 
 int main(int argc, char* argv[]) {
     Popover model;
-    return showcase(argc, argv, model, 320, 160);
+    return showcase(argc, argv, model, 320, 180);
 }

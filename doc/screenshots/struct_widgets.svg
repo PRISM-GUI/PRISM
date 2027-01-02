@@ -46,7 +46,7 @@
 <rect x="8" y="105" width="16" height="16" rx="4" fill="url(#g-1)"/>
 <text xml:space="preserve" x="10" y="106" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(255,255,255,1)" dominant-baseline="hanging">✓</text>
 <rect x="8" y="105" width="16" height="16" rx="4" stroke="rgba(206,211,230,1)" fill="none" stroke-width="1.5"/>
-<text xml:space="preserve" x="32" y="105" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(26,29,48,1)" dominant-baseline="hanging">shuffle</text>
+<text xml:space="preserve" x="32" y="104" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(26,29,48,1)" dominant-baseline="hanging">shuffle</text>
 </g>
 <clipPath id="clip-3"><rect x="0" y="138" width="300" height="32"/></clipPath>
 <g clip-path="url(#clip-3)">
@@ -56,7 +56,7 @@
 </linearGradient></defs>
 <rect x="0" y="138" width="300" height="32" rx="8" fill="url(#g-2)"/>
 <rect x="0.5" y="138.5" width="299" height="31" rx="8" stroke="rgba(40,160,175,1)" fill="none" stroke-width="1"/>
-<text xml:space="preserve" x="8" y="145" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Play</text>
+<text xml:space="preserve" x="136.5" y="145" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Play</text>
 </g>
 </svg>
 </g>

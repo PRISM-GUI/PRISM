@@ -32,15 +32,15 @@
 </linearGradient></defs>
 <rect x="66" y="44" width="48" height="32" rx="8" fill="url(#g-0)"/>
 <rect x="66.5" y="44.5" width="47" height="31" rx="8" stroke="rgba(88,200,210,1)" fill="none" stroke-width="1"/>
-<text xml:space="preserve" x="74" y="51" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Bold</text>
+<text xml:space="preserve" x="75.5" y="51" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(255,255,255,1)" dominant-baseline="hanging">Bold</text>
 </g>
 <clipPath id="clip-5"><rect x="0" y="90" width="420" height="65"/></clipPath>
 <g clip-path="url(#clip-5)">
 <rect x="0" y="90" width="420" height="65" rx="8" fill="rgba(36,41,66,1)"/>
 <rect x="0.5" y="90.5" width="419" height="64" rx="8" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-6"><rect x="4" y="94" width="412" height="57"/></clipPath>
+<clipPath id="clip-6"><rect x="8" y="94" width="404" height="57"/></clipPath>
 <g clip-path="url(#clip-6)">
-<text xml:space="preserve" x="4" y="96" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Alt+F opens the File menu.</text>
+<text xml:space="preserve" x="8" y="96" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Alt+F opens the File menu.</text>
 </g>
 </g>
 <clipPath id="clip-7"><rect x="0" y="165" width="420" height="28"/></clipPath>

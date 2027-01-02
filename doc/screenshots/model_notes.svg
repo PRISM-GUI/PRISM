@@ -1,75 +1,72 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 640">
 <rect width="1000" height="640" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="261" height="608"/></clipPath>
+<clipPath id="clip-0"><rect x="0" y="0" width="261" height="640"/></clipPath>
 <g clip-path="url(#clip-0)">
 <clipPath id="clip-1"><rect x="0" y="0" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="0" y="0" width="261" height="22" fill="rgba(44,50,80,1)"/>
-<text xml:space="preserve" x="8" y="4" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">v</text>
+<rect x="0" y="0" width="261" height="22" fill="rgba(0,0,0,0)"/>
+<polyline points="8,10 12,14 16,10" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1.5"/>
 <text xml:space="preserve" x="22" y="4" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
 <text xml:space="preserve" x="42.8" y="4" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">model_notes</text>
 </g>
 <clipPath id="clip-2"><rect x="0" y="22" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-2)">
-<rect x="0" y="22" width="261" height="22" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="38" y="26" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="26" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">README.md</text>
+<rect x="0" y="22" width="261" height="22" fill="rgba(0,0,0,0)"/>
+<polyline points="26,30 30,34 26,38" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1.5"/>
+<text xml:space="preserve" x="38" y="26" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
+<text xml:space="preserve" x="58.8" y="26" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">diagrams</text>
 </g>
 <clipPath id="clip-3"><rect x="0" y="44" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-3)">
-<rect x="0" y="44" width="261" height="22" fill="rgba(36,41,66,1)"/>
+<rect x="0" y="44" width="261" height="22" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="38" y="48" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="48" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">file_tree_source.hpp</text>
+<text xml:space="preserve" x="58.8" y="48" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">meson.build</text>
 </g>
 <clipPath id="clip-4"><rect x="0" y="66" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-4)">
-<rect x="0" y="66" width="261" height="22" fill="rgba(36,41,66,1)"/>
+<rect x="0" y="66" width="261" height="22" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="38" y="70" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="70" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">meson.build</text>
+<text xml:space="preserve" x="58.8" y="70" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">file_tree_source.hpp</text>
 </g>
 <clipPath id="clip-5"><rect x="0" y="88" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-5)">
-<rect x="0" y="88" width="261" height="22" fill="rgba(36,41,66,1)"/>
+<rect x="0" y="88" width="261" height="22" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="38" y="92" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="92" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">model_notes.cpp</text>
+<text xml:space="preserve" x="58.8" y="92" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">web_pre.js</text>
 </g>
 <clipPath id="clip-6"><rect x="0" y="110" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-6)">
-<rect x="0" y="110" width="261" height="22" fill="rgba(36,41,66,1)"/>
+<rect x="0" y="110" width="261" height="22" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="38" y="114" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
 <text xml:space="preserve" x="58.8" y="114" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">notes_logic.hpp</text>
 </g>
 <clipPath id="clip-7"><rect x="0" y="132" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-7)">
-<rect x="0" y="132" width="261" height="22" fill="rgba(36,41,66,1)"/>
+<rect x="0" y="132" width="261" height="22" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="38" y="136" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="136" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">web_pre.js</text>
+<text xml:space="preserve" x="58.8" y="136" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">model_notes.cpp</text>
 </g>
 <clipPath id="clip-8"><rect x="0" y="154" width="261" height="22"/></clipPath>
 <g clip-path="url(#clip-8)">
-<rect x="0" y="154" width="261" height="22" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="24" y="158" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">&gt;</text>
-<text xml:space="preserve" x="38" y="158" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
-<text xml:space="preserve" x="58.8" y="158" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">diagrams</text>
+<rect x="0" y="154" width="261" height="22" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="38" y="158" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging"></text>
+<text xml:space="preserve" x="58.8" y="158" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">README.md</text>
 </g>
 </g>
-<clipPath id="clip-9"><rect x="271" y="0" width="6" height="608"/></clipPath>
+<clipPath id="clip-9"><rect x="271" y="0" width="6" height="640"/></clipPath>
 <g clip-path="url(#clip-9)">
-<rect x="271" y="0" width="6" height="608" fill="rgba(0,0,0,0)"/>
-<rect x="273.5" y="0" width="1" height="608" fill="rgba(44,50,80,1)"/>
+<rect x="271" y="0" width="6" height="640" fill="rgba(0,0,0,0)"/>
+<rect x="273.5" y="0" width="1" height="640" fill="rgba(44,50,80,1)"/>
 </g>
-<clipPath id="clip-10"><rect x="287" y="0" width="200" height="608"/></clipPath>
+<clipPath id="clip-10"><rect x="287" y="0" width="200" height="640"/></clipPath>
 <g clip-path="url(#clip-10)">
-<rect x="287" y="0" width="200" height="608" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="295" y="8" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">model_notes</text>
-<text xml:space="preserve" x="295" y="26" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">type: directory</text>
-<text xml:space="preserve" x="295" y="44" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">entries: 7</text>
-<text xml:space="preserve" x="295" y="62" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">modified: 2026-11-22 15:14:36</text>
+<rect x="287" y="0" width="200" height="640" fill="rgba(36,41,66,1)"/>
+<text xml:space="preserve" x="295" y="8" font-family="Noto Sans, sans-serif" font-size="13" fill="rgba(232,235,248,1)" dominant-baseline="hanging">No selection</text>
 </g>
-<clipPath id="clip-11"><rect x="497" y="0" width="6" height="608"/></clipPath>
+<clipPath id="clip-11"><rect x="497" y="0" width="6" height="640"/></clipPath>
 <g clip-path="url(#clip-11)">
-<rect x="497" y="0" width="6" height="608" fill="rgba(0,0,0,0)"/>
-<rect x="499.5" y="0" width="1" height="608" fill="rgba(44,50,80,1)"/>
+<rect x="497" y="0" width="6" height="640" fill="rgba(0,0,0,0)"/>
+<rect x="499.5" y="0" width="1" height="640" fill="rgba(44,50,80,1)"/>
 </g>
 <clipPath id="clip-12"><rect x="513" y="0" width="38" height="30"/></clipPath>
 <g clip-path="url(#clip-12)">
@@ -100,7 +97,7 @@
 <clipPath id="clip-16"><rect x="517" y="44" width="48" height="32"/></clipPath>
 <g clip-path="url(#clip-16)">
 <rect x="517" y="44" width="48" height="32" rx="8" fill="rgba(52,59,92,0.4)"/>
-<text xml:space="preserve" x="525" y="51" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,0.4)" dominant-baseline="hanging">Save</text>
+<text xml:space="preserve" x="526" y="51" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,0.4)" dominant-baseline="hanging">Save</text>
 </g>
 <clipPath id="clip-17"><rect x="575" y="44" width="61" height="32"/></clipPath>
 <g clip-path="url(#clip-17)">
@@ -111,14 +108,14 @@
 <g clip-path="url(#clip-18)">
 <rect x="646" y="44" width="350" height="30" rx="8" fill="rgba(36,41,66,1)"/>
 <rect x="646.5" y="44.5" width="349" height="29" rx="8" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-19"><rect x="650" y="44" width="342" height="30"/></clipPath>
+<clipPath id="clip-19"><rect x="654" y="44" width="334" height="30"/></clipPath>
 <g clip-path="url(#clip-19)">
-<text xml:space="preserve" x="650" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">include</text>
+<text xml:space="preserve" x="654" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">include</text>
 </g>
 </g>
-<clipPath id="clip-20"><rect x="513" y="90" width="487" height="220"/></clipPath>
+<clipPath id="clip-20"><rect x="513" y="90" width="487" height="251"/></clipPath>
 <g clip-path="url(#clip-20)">
-<clipPath id="clip-21"><rect x="513" y="90" width="487" height="220"/></clipPath>
+<clipPath id="clip-21"><rect x="513" y="90" width="487" height="251"/></clipPath>
 <g clip-path="url(#clip-21)">
 <text xml:space="preserve" x="521" y="98" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">#pragma once</text>
 <text xml:space="preserve" x="521" y="136" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">// The notes editor's logic without any UI: file I/O and </text>
@@ -131,26 +128,30 @@
 <text xml:space="preserve" x="521" y="269" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">#include &lt;algorithm&gt;</text>
 <rect x="529" y="288" width="59" height="19" fill="rgba(230,170,50,0.352941)"/>
 <text xml:space="preserve" x="521" y="288" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">#include &lt;cstddef&gt;</text>
+<rect x="529" y="307" width="59" height="19" fill="rgba(230,170,50,0.352941)"/>
+<text xml:space="preserve" x="521" y="307" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">#include &lt;expected&gt;</text>
+<rect x="529" y="326" width="59" height="19" fill="rgba(230,170,50,0.352941)"/>
+<text xml:space="preserve" x="521" y="326" font-family="monospace" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">#include &lt;filesystem&gt;</text>
 </g>
 </g>
-<clipPath id="clip-22"><rect x="513" y="550" width="487" height="28"/></clipPath>
+<rect x="984" y="98" width="6" height="31.9404" rx="3" fill="rgba(140,150,200,0.431373)"/>
+<clipPath id="clip-22"><rect x="513" y="612" width="487" height="28"/></clipPath>
 <g clip-path="url(#clip-22)">
-<rect x="513" y="550" width="487" height="28" fill="rgba(24,28,47,1)"/>
-<line x1="513" y1="550.5" x2="1000" y2="550.5" stroke="rgba(40,46,74,1)" stroke-width="1"/>
+<rect x="513" y="612" width="487" height="28" fill="rgba(24,28,47,1)"/>
+<line x1="513" y1="612.5" x2="1000" y2="612.5" stroke="rgba(40,46,74,1)" stroke-width="1"/>
 </g>
-<clipPath id="clip-23"><rect x="521" y="552" width="394" height="24"/></clipPath>
+<clipPath id="clip-23"><rect x="521" y="614" width="394" height="24"/></clipPath>
 <g clip-path="url(#clip-23)">
-<rect x="521" y="552" width="394" height="24" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="525" y="556" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">notes_logic.hpp  |  68 lines, 2682 characters  |  11 matches</text>
+<rect x="521" y="614" width="394" height="24" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="525" y="618" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">notes_logic.hpp  |  68 lines, 2682 characters  |  11 matches</text>
 </g>
-<clipPath id="clip-24"><rect x="513" y="588" width="487" height="0"/></clipPath>
+<clipPath id="clip-24"><rect x="513" y="640" width="487" height="0"/></clipPath>
 <g clip-path="url(#clip-24)">
 </g>
-<clipPath id="clip-25"><rect x="513" y="598" width="487" height="0"/></clipPath>
+<clipPath id="clip-25"><rect x="513" y="640" width="487" height="0"/></clipPath>
 <g clip-path="url(#clip-25)">
 </g>
-<clipPath id="clip-26"><rect x="513" y="608" width="487" height="0"/></clipPath>
+<clipPath id="clip-26"><rect x="513" y="640" width="487" height="0"/></clipPath>
 <g clip-path="url(#clip-26)">
 </g>
-<rect x="984" y="98" width="6" height="24.0694" rx="3" fill="rgba(140,150,200,0.431373)"/>
 </svg>

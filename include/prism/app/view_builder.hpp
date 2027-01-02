@@ -671,6 +671,7 @@ public:
             vb.widget(parts->title);
             if (!d.get().message.empty()) parts->place_message(vb.widget(parts->message).node_ref);
             cb(vb);
+            vb.gap(12.f);
             vb.hstack([&] {
                 vb.spacer();
                 for (std::size_t i = 0; i < d.get().buttons.size(); ++i) {

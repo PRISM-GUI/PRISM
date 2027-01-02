@@ -52,7 +52,7 @@ struct ModernSample {
 int main(int argc, char* argv[]) {
     ModernSample model;
     const bool light = argc > 2 && std::strcmp(argv[2], "light") == 0;
-    return showcase(argc, argv, model, 420, 440, [light](app::AppContext& ctx) {
+    return showcase(argc, argv, model, 420, 345, [light](app::AppContext& ctx) {
         ctx.set_theme(light ? ui::modern_light_theme() : ui::modern_dark_theme());
     });
 }

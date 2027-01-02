@@ -21,5 +21,5 @@ struct Chat {
 
 int main(int argc, char* argv[]) {
     Chat model;
-    return showcase(argc, argv, model, 440, 400);
+    return showcase(argc, argv, model, 440, 275);
 }

@@ -41,7 +41,7 @@ widget_gallery_exe = executable('widget_gallery', widget_gallery_sources,
 if not is_wasm
   custom_target('svg_widget_gallery',
     output : 'widget_gallery.svg',
-    command : [widget_gallery_exe, '@OUTPUT@'],
+    command : [widget_gallery_exe, '@OUTPUT@', '1', 'Plot'],
     depends : widget_gallery_exe,
     build_by_default : true,
   )

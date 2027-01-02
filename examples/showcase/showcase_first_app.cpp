@@ -15,5 +15,5 @@ struct ClickCounter {
 
 int main(int argc, char* argv[]) {
     ClickCounter model;
-    return showcase(argc, argv, model, 300, 80);
+    return showcase(argc, argv, model, 300, 102);
 }

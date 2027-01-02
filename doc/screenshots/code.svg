@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 220">
 <rect width="520" height="220" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="520" height="188"/></clipPath>
+<clipPath id="clip-0"><rect x="0" y="0" width="520" height="220"/></clipPath>
 <g clip-path="url(#clip-0)">
-<clipPath id="clip-1"><rect x="0" y="0" width="520" height="188"/></clipPath>
+<clipPath id="clip-1"><rect x="0" y="0" width="520" height="220"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="0" y="0" width="32" height="188" fill="rgba(255,255,255,0.0352941)"/>
-<rect x="32" y="0" width="1" height="188" fill="rgba(44,50,80,1)"/>
-<clipPath id="clip-2"><rect x="40" y="0" width="388" height="188"/></clipPath>
+<rect x="0" y="0" width="32" height="220" fill="rgba(255,255,255,0.0352941)"/>
+<rect x="32" y="0" width="1" height="220" fill="rgba(44,50,80,1)"/>
+<clipPath id="clip-2"><rect x="40" y="0" width="388" height="220"/></clipPath>
 <g clip-path="url(#clip-2)">
 <text xml:space="preserve" x="40" y="8" font-family="monospace" font-size="14" fill="rgba(224,108,117,1)" dominant-baseline="hanging">#include &lt;cstdio&gt;</text>
 <text xml:space="preserve" x="40" y="46" font-family="monospace" font-size="14" fill="rgba(140,146,158,1)" font-style="italic" dominant-baseline="hanging">// Says hello.</text>

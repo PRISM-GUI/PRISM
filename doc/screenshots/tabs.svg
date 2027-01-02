@@ -12,9 +12,9 @@
 <g clip-path="url(#clip-1)">
 <rect x="12" y="44" width="296" height="30" rx="8" fill="rgba(36,41,66,1)"/>
 <rect x="12.5" y="44.5" width="295" height="29" rx="8" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-2"><rect x="16" y="44" width="288" height="30"/></clipPath>
+<clipPath id="clip-2"><rect x="20" y="44" width="280" height="30"/></clipPath>
 <g clip-path="url(#clip-2)">
-<text xml:space="preserve" x="16" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">ada</text>
+<text xml:space="preserve" x="20" y="50" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">ada</text>
 </g>
 </g>
 <clipPath id="clip-3"><rect x="12" y="84" width="296" height="30"/></clipPath>

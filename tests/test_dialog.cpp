@@ -66,6 +66,23 @@ TEST_CASE("opening a dialog from the model makes it a modal popup centered in th
     CHECK(scrim);
 }
 
+namespace {
+void gather_leaves(const WidgetNode& node, std::vector<const WidgetNode*>& out) {
+    if (!node.is_container && node.layout_kind == LayoutKind::Default) out.push_back(&node);
+    for (const auto& child : node.children) gather_leaves(child, out);
+}
+}
+
+TEST_CASE("a dialog's buttons stand clear of its message") {
+    Fixture f;
+    f.show();
+    std::vector<const WidgetNode*> leaves;   // title, message, Discard, Cancel
+    for (const auto& child : f.tree.popup_node()->children) gather_leaves(child, leaves);
+    REQUIRE(leaves.size() == 4);
+    const float below_message = leaves[1]->absolute_y.raw() + leaves[1]->arranged_extent.h.raw();
+    CHECK(leaves[2]->absolute_y.raw() - below_message >= 8.f);
+}
+
 TEST_CASE("a modal dialog swallows clicks outside it and keeps open") {
     Fixture f;
     f.show();

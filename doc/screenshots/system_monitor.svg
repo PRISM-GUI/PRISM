@@ -8,241 +8,227 @@
 <rect x="16" y="29" width="32" height="3" rx="1.5" fill="rgba(150,122,255,1)"/>
 <rect x="877" y="14" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
 <rect x="882" y="10" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<rect x="859" y="11" width="10" height="10" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<rect x="859" y="11" width="3" height="10" fill="rgba(152,160,196,1)"/>
 </g>
-<clipPath id="clip-1"><rect x="12" y="44" width="876" height="75.3333"/></clipPath>
+<clipPath id="clip-1"><rect x="0" y="32" width="900" height="0"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="53" y="54" width="825" height="55.3333" fill="rgba(24,28,47,1)"/>
-<rect x="53" y="54" width="825" height="55.3333" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-2"><rect x="53" y="54" width="825" height="55.3333"/></clipPath>
+</g>
+<clipPath id="clip-2"><rect x="0" y="32" width="900" height="286"/></clipPath>
 <g clip-path="url(#clip-2)">
-<line x1="90.5" y1="54" x2="90.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="215.5" y1="54" x2="215.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="340.5" y1="54" x2="340.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="465.5" y1="54" x2="465.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="590.5" y1="54" x2="590.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="715.5" y1="54" x2="715.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="840.5" y1="54" x2="840.5" y2="109.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="102.949" x2="878" y2="102.949" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="95.2098" x2="878" y2="95.2098" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="87.4709" x2="878" y2="87.4709" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="79.7319" x2="878" y2="79.7319" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="71.993" x2="878" y2="71.993" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="64.2541" x2="878" y2="64.2541" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="56.5152" x2="878" y2="56.5152" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="53" y1="54" x2="53" y2="109.333" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<line x1="53" y1="109.333" x2="878" y2="109.333" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<polygon points="90.5,93.2751 90.5,141.643 340.5,71.993" fill="rgba(132,98,245,0.156863)"/>
-<polygon points="90.5,141.643 340.5,71.993 340.5,141.643" fill="rgba(132,98,245,0.156863)"/>
-<polygon points="340.5,71.993 340.5,141.643 590.5,106.818" fill="rgba(132,98,245,0.156863)"/>
-<polygon points="340.5,141.643 590.5,106.818 590.5,141.643" fill="rgba(132,98,245,0.156863)"/>
-<polygon points="590.5,106.818 590.5,141.643 840.5,56.5152" fill="rgba(132,98,245,0.156863)"/>
-<polygon points="590.5,141.643 840.5,56.5152 840.5,141.643" fill="rgba(132,98,245,0.156863)"/>
-<polyline points="90.5,93.2751 340.5,71.993 590.5,106.818 840.5,56.5152" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
-</g>
-<line x1="48" y1="102.949" x2="53" y2="102.949" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="96.9487" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">10</text>
-<line x1="48" y1="95.2098" x2="53" y2="95.2098" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="89.2098" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">12</text>
-<line x1="48" y1="87.4709" x2="53" y2="87.4709" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="81.4709" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">14</text>
-<line x1="48" y1="79.7319" x2="53" y2="79.7319" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="73.7319" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">16</text>
-<line x1="48" y1="71.993" x2="53" y2="71.993" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="65.993" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">18</text>
-<line x1="48" y1="64.2541" x2="53" y2="64.2541" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="58.2541" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">20</text>
-<line x1="48" y1="56.5152" x2="53" y2="56.5152" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="50.5152" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">22</text>
-<text xml:space="preserve" x="24.5" y="81.6667" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 24.5 81.6667)">CPU %</text>
-</g>
-<clipPath id="clip-3"><rect x="12" y="129.333" width="876" height="75.3333"/></clipPath>
+<clipPath id="clip-3"><rect x="12" y="44" width="876" height="80.6667"/></clipPath>
 <g clip-path="url(#clip-3)">
-<rect x="65" y="139.333" width="813" height="55.3333" fill="rgba(24,28,47,1)"/>
-<rect x="65" y="139.333" width="813" height="55.3333" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-4"><rect x="65" y="139.333" width="813" height="55.3333"/></clipPath>
+<rect x="68" y="54" width="810" height="60.6667" fill="rgba(24,28,47,1)"/>
+<rect x="68" y="54" width="810" height="60.6667" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-4"><rect x="68" y="54" width="810" height="60.6667"/></clipPath>
 <g clip-path="url(#clip-4)">
-<line x1="101.955" y1="139.333" x2="101.955" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="225.136" y1="139.333" x2="225.136" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="348.318" y1="139.333" x2="348.318" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="471.5" y1="139.333" x2="471.5" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="594.682" y1="139.333" x2="594.682" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="717.864" y1="139.333" x2="717.864" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="841.045" y1="139.333" x2="841.045" y2="194.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="191.165" x2="878" y2="191.165" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="178.836" x2="878" y2="178.836" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="166.507" x2="878" y2="166.507" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="154.178" x2="878" y2="154.178" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="141.848" x2="878" y2="141.848" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="65" y1="139.333" x2="65" y2="194.667" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<line x1="65" y1="194.667" x2="878" y2="194.667" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<polyline points="101.955,192.152 348.318,166.507 594.682,178.836 841.045,141.848" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
+<line x1="104.818" y1="54" x2="104.818" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="227.545" y1="54" x2="227.545" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="350.273" y1="54" x2="350.273" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="473" y1="54" x2="473" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="595.727" y1="54" x2="595.727" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="718.455" y1="54" x2="718.455" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="841.182" y1="54" x2="841.182" y2="114.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="107.667" x2="878" y2="107.667" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="86.4545" x2="878" y2="86.4545" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="65.2424" x2="878" y2="65.2424" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="54" x2="68" y2="114.667" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="68" y1="114.667" x2="878" y2="114.667" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<polygon points="104.818,97.0606 104.818,150.091 350.273,73.7273" fill="rgba(132,98,245,0.156863)"/>
+<polygon points="104.818,150.091 350.273,73.7273 350.273,150.091" fill="rgba(132,98,245,0.156863)"/>
+<polygon points="350.273,73.7273 350.273,150.091 595.727,111.909" fill="rgba(132,98,245,0.156863)"/>
+<polygon points="350.273,150.091 595.727,111.909 595.727,150.091" fill="rgba(132,98,245,0.156863)"/>
+<polygon points="595.727,111.909 595.727,150.091 841.182,56.7576" fill="rgba(132,98,245,0.156863)"/>
+<polygon points="595.727,150.091 841.182,56.7576 841.182,150.091" fill="rgba(132,98,245,0.156863)"/>
+<polyline points="104.818,97.0606 350.273,73.7273 595.727,111.909 841.182,56.7576" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
 </g>
-<line x1="60" y1="191.165" x2="65" y2="191.165" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="185.165" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4100</text>
-<line x1="60" y1="178.836" x2="65" y2="178.836" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="172.836" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4150</text>
-<line x1="60" y1="166.507" x2="65" y2="166.507" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="160.507" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4200</text>
-<line x1="60" y1="154.178" x2="65" y2="154.178" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="148.178" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4250</text>
-<line x1="60" y1="141.848" x2="65" y2="141.848" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="135.848" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4300</text>
-<text xml:space="preserve" x="24.5" y="167" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 24.5 167)">Mem (MB)</text>
+<line x1="63" y1="107.667" x2="68" y2="107.667" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="49" y="101.667" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">10</text>
+<line x1="63" y1="86.4545" x2="68" y2="86.4545" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="49" y="80.4545" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">15</text>
+<line x1="63" y1="65.2424" x2="68" y2="65.2424" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="49" y="59.2424" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">20</text>
+<text xml:space="preserve" x="37.5" y="84.3333" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 37.5 84.3333)">CPU %</text>
 </g>
-<clipPath id="clip-5"><rect x="12" y="214.667" width="876" height="75.3333"/></clipPath>
+<clipPath id="clip-5"><rect x="12" y="134.667" width="876" height="80.6667"/></clipPath>
 <g clip-path="url(#clip-5)">
-<rect x="58" y="224.667" width="820" height="39.3333" fill="rgba(24,28,47,1)"/>
-<rect x="58" y="224.667" width="820" height="39.3333" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-6"><rect x="58" y="224.667" width="820" height="39.3333"/></clipPath>
+<rect x="68" y="144.667" width="810" height="60.6667" fill="rgba(24,28,47,1)"/>
+<rect x="68" y="144.667" width="810" height="60.6667" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-6"><rect x="68" y="144.667" width="810" height="60.6667"/></clipPath>
 <g clip-path="url(#clip-6)">
-<line x1="95.2727" y1="224.667" x2="95.2727" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="219.515" y1="224.667" x2="219.515" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="343.758" y1="224.667" x2="343.758" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="468" y1="224.667" x2="468" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="592.242" y1="224.667" x2="592.242" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="716.485" y1="224.667" x2="716.485" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="840.727" y1="224.667" x2="840.727" y2="264" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="260.957" x2="878" y2="260.957" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="254.684" x2="878" y2="254.684" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="248.411" x2="878" y2="248.411" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="242.138" x2="878" y2="242.138" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="235.864" x2="878" y2="235.864" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="229.591" x2="878" y2="229.591" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="58" y1="224.667" x2="58" y2="264" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<line x1="58" y1="264" x2="878" y2="264" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<polyline points="95.2727,252.175 343.758,262.212 592.242,226.455 840.727,245.274" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
+<line x1="104.818" y1="144.667" x2="104.818" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="227.545" y1="144.667" x2="227.545" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="350.273" y1="144.667" x2="350.273" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="473" y1="144.667" x2="473" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="595.727" y1="144.667" x2="595.727" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="718.455" y1="144.667" x2="718.455" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="841.182" y1="144.667" x2="841.182" y2="205.333" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="201.494" x2="878" y2="201.494" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="174.459" x2="878" y2="174.459" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="147.424" x2="878" y2="147.424" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="144.667" x2="68" y2="205.333" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="68" y1="205.333" x2="878" y2="205.333" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<polyline points="104.818,202.576 350.273,174.459 595.727,187.977 841.182,147.424" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
 </g>
-<line x1="95.2727" y1="264" x2="95.2727" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="82.7727" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:03</text>
-<line x1="219.515" y1="264" x2="219.515" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="202.515" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:02.5</text>
-<line x1="343.758" y1="264" x2="343.758" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="331.258" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:02</text>
-<line x1="468" y1="264" x2="468" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="451" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:01.5</text>
-<line x1="592.242" y1="264" x2="592.242" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="579.742" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:01</text>
-<line x1="716.485" y1="264" x2="716.485" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="699.485" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:00.5</text>
-<line x1="840.727" y1="264" x2="840.727" y2="269" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="829.727" y="271" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">now</text>
-<line x1="53" y1="260.957" x2="58" y2="260.957" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="254.957" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">100</text>
-<line x1="53" y1="254.684" x2="58" y2="254.684" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="248.684" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">120</text>
-<line x1="53" y1="248.411" x2="58" y2="248.411" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="242.411" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">140</text>
-<line x1="53" y1="242.138" x2="58" y2="242.138" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="236.138" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">160</text>
-<line x1="53" y1="235.864" x2="58" y2="235.864" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="229.864" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">180</text>
-<line x1="53" y1="229.591" x2="58" y2="229.591" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="33" y="223.591" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">200</text>
-<text xml:space="preserve" x="24.5" y="244.333" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 24.5 244.333)">Net (KB/s)</text>
+<line x1="63" y1="201.494" x2="68" y2="201.494" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="36" y="195.494" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4100</text>
+<line x1="63" y1="174.459" x2="68" y2="174.459" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="36" y="168.459" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4200</text>
+<line x1="63" y1="147.424" x2="68" y2="147.424" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="36" y="141.424" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4300</text>
+<text xml:space="preserve" x="24.5" y="175" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 24.5 175)">Mem (MB)</text>
 </g>
-<clipPath id="clip-7"><rect x="0" y="312" width="900" height="6"/></clipPath>
+<clipPath id="clip-7"><rect x="12" y="225.333" width="876" height="80.6667"/></clipPath>
 <g clip-path="url(#clip-7)">
-<rect x="0" y="312" width="900" height="6" fill="rgba(0,0,0,0)"/>
-<rect x="0" y="314.5" width="900" height="1" fill="rgba(44,50,80,1)"/>
-</g>
-<clipPath id="clip-8"><rect x="0" y="328" width="900" height="32"/></clipPath>
+<rect x="68" y="235.333" width="810" height="44.6667" fill="rgba(24,28,47,1)"/>
+<rect x="68" y="235.333" width="810" height="44.6667" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-8"><rect x="68" y="235.333" width="810" height="44.6667"/></clipPath>
 <g clip-path="url(#clip-8)">
-<rect x="0" y="328" width="900" height="32" fill="rgba(0,0,0,0)"/>
-<line x1="0" y1="359.5" x2="900" y2="359.5" stroke="rgba(44,50,80,1)" stroke-width="1"/>
-<text xml:space="preserve" x="16" y="336" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(236,238,250,1)" dominant-baseline="hanging">Table</text>
-<rect x="16" y="357" width="34" height="3" rx="1.5" fill="rgba(150,122,255,1)"/>
-<text xml:space="preserve" x="82" y="336" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">Tree</text>
-<text xml:space="preserve" x="142" y="336" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">Events</text>
-<rect x="877" y="342" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
-<rect x="882" y="338" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<line x1="104.818" y1="235.333" x2="104.818" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="227.545" y1="235.333" x2="227.545" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="350.273" y1="235.333" x2="350.273" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="473" y1="235.333" x2="473" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="595.727" y1="235.333" x2="595.727" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="718.455" y1="235.333" x2="718.455" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="841.182" y1="235.333" x2="841.182" y2="280" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="276.545" x2="878" y2="276.545" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="258.735" x2="878" y2="258.735" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="240.926" x2="878" y2="240.926" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="68" y1="235.333" x2="68" y2="280" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="68" y1="280" x2="878" y2="280" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<polyline points="104.818,266.572 350.273,277.97 595.727,237.364 841.182,258.735" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
 </g>
-<clipPath id="clip-9"><rect x="12" y="372" width="876" height="24"/></clipPath>
+<line x1="104.818" y1="280" x2="104.818" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="92.3182" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:03</text>
+<line x1="227.545" y1="280" x2="227.545" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="210.545" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:02.5</text>
+<line x1="350.273" y1="280" x2="350.273" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="337.773" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:02</text>
+<line x1="473" y1="280" x2="473" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="456" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:01.5</text>
+<line x1="595.727" y1="280" x2="595.727" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="583.227" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:01</text>
+<line x1="718.455" y1="280" x2="718.455" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="701.455" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0:00.5</text>
+<line x1="841.182" y1="280" x2="841.182" y2="285" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="830.182" y="287" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">now</text>
+<line x1="63" y1="276.545" x2="68" y2="276.545" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="43" y="270.545" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">100</text>
+<line x1="63" y1="258.735" x2="68" y2="258.735" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="43" y="252.735" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">150</text>
+<line x1="63" y1="240.926" x2="68" y2="240.926" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="43" y="234.926" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">200</text>
+<text xml:space="preserve" x="31.5" y="257.667" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 31.5 257.667)">Net (KB/s)</text>
+</g>
+</g>
+<clipPath id="clip-9"><rect x="0" y="328" width="900" height="6"/></clipPath>
 <g clip-path="url(#clip-9)">
-<rect x="24" y="744" width="876" height="24" fill="rgba(40,46,74,1)"/>
-<rect x="24" y="766" width="876" height="2" fill="rgba(60,68,104,1)"/>
-<clipPath id="clip-10"><rect x="12" y="372" width="219" height="24"/></clipPath>
+<rect x="0" y="328" width="900" height="6" fill="rgba(0,0,0,0)"/>
+<rect x="0" y="330.5" width="900" height="1" fill="rgba(44,50,80,1)"/>
+</g>
+<clipPath id="clip-10"><rect x="0" y="344" width="900" height="32"/></clipPath>
 <g clip-path="url(#clip-10)">
-<text xml:space="preserve" x="16" y="376" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">PID</text>
+<rect x="0" y="344" width="900" height="32" fill="rgba(0,0,0,0)"/>
+<line x1="0" y1="375.5" x2="900" y2="375.5" stroke="rgba(44,50,80,1)" stroke-width="1"/>
+<text xml:space="preserve" x="16" y="352" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(236,238,250,1)" dominant-baseline="hanging">Table</text>
+<rect x="16" y="373" width="34" height="3" rx="1.5" fill="rgba(150,122,255,1)"/>
+<text xml:space="preserve" x="82" y="352" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">Tree</text>
+<text xml:space="preserve" x="142" y="352" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">Events</text>
+<rect x="877" y="358" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<rect x="882" y="354" width="9" height="9" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<rect x="859" y="355" width="10" height="10" stroke="rgba(152,160,196,1)" fill="none" stroke-width="1"/>
+<rect x="859" y="355" width="3" height="10" fill="rgba(152,160,196,1)"/>
 </g>
-<rect x="231" y="376" width="1" height="16" fill="rgba(60,68,104,1)"/>
-<clipPath id="clip-11"><rect x="231" y="372" width="219" height="24"/></clipPath>
+<clipPath id="clip-11"><rect x="0" y="376" width="900" height="0"/></clipPath>
 <g clip-path="url(#clip-11)">
-<text xml:space="preserve" x="235" y="376" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">Name</text>
 </g>
-<rect x="450" y="376" width="1" height="16" fill="rgba(60,68,104,1)"/>
-<clipPath id="clip-12"><rect x="450" y="372" width="219" height="24"/></clipPath>
+<clipPath id="clip-12"><rect x="12" y="388" width="876" height="24"/></clipPath>
 <g clip-path="url(#clip-12)">
-<text xml:space="preserve" x="454" y="376" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">CPU %</text>
-<polygon points="655,381.5 663,381.5 659,386.5" fill="rgba(160,168,220,1)"/>
-</g>
-<rect x="669" y="376" width="1" height="16" fill="rgba(60,68,104,1)"/>
-<clipPath id="clip-13"><rect x="669" y="372" width="219" height="24"/></clipPath>
+<rect x="24" y="776" width="876" height="24" fill="rgba(40,46,74,1)"/>
+<rect x="24" y="798" width="876" height="2" fill="rgba(60,68,104,1)"/>
+<clipPath id="clip-13"><rect x="12" y="388" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-13)">
-<text xml:space="preserve" x="673" y="376" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">Mem %</text>
+<text xml:space="preserve" x="16" y="392" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">PID</text>
 </g>
-<rect x="888" y="376" width="1" height="16" fill="rgba(60,68,104,1)"/>
-</g>
-<clipPath id="clip-14"><rect x="12" y="396" width="876" height="222"/></clipPath>
+<rect x="231" y="392" width="1" height="16" fill="rgba(60,68,104,1)"/>
+<clipPath id="clip-14"><rect x="231" y="388" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-14)">
-<clipPath id="clip-15"><rect x="12" y="396" width="876" height="24"/></clipPath>
+<text xml:space="preserve" x="235" y="392" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">Name</text>
+</g>
+<rect x="450" y="392" width="1" height="16" fill="rgba(60,68,104,1)"/>
+<clipPath id="clip-15"><rect x="450" y="388" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-15)">
-<rect x="12" y="396" width="876" height="24" fill="rgba(32,37,60,1)"/>
-<clipPath id="clip-16"><rect x="12" y="396" width="219" height="24"/></clipPath>
+<text xml:space="preserve" x="454" y="392" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">CPU %</text>
+<polygon points="655,397.5 663,397.5 659,402.5" fill="rgba(160,168,220,1)"/>
+</g>
+<rect x="669" y="392" width="1" height="16" fill="rgba(60,68,104,1)"/>
+<clipPath id="clip-16"><rect x="669" y="388" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-16)">
-<text xml:space="preserve" x="16" y="400" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">42</text>
+<text xml:space="preserve" x="673" y="392" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(160,168,220,1)" dominant-baseline="hanging">Mem %</text>
 </g>
-<clipPath id="clip-17"><rect x="231" y="396" width="219" height="24"/></clipPath>
+<rect x="888" y="392" width="1" height="16" fill="rgba(60,68,104,1)"/>
+</g>
+<clipPath id="clip-17"><rect x="12" y="412" width="876" height="238"/></clipPath>
 <g clip-path="url(#clip-17)">
-<text xml:space="preserve" x="235" y="400" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">prism_demo</text>
-</g>
-<rect x="231" y="396" width="1" height="24" fill="rgba(40,46,74,1)"/>
-<clipPath id="clip-18"><rect x="450" y="396" width="219" height="24"/></clipPath>
+<clipPath id="clip-18"><rect x="12" y="412" width="876" height="24"/></clipPath>
 <g clip-path="url(#clip-18)">
-<text xml:space="preserve" x="454" y="400" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">3.2</text>
-</g>
-<rect x="450" y="396" width="1" height="24" fill="rgba(40,46,74,1)"/>
-<clipPath id="clip-19"><rect x="669" y="396" width="219" height="24"/></clipPath>
+<rect x="12" y="412" width="876" height="24" fill="rgba(32,37,60,1)"/>
+<clipPath id="clip-19"><rect x="12" y="412" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-19)">
-<text xml:space="preserve" x="673" y="400" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">1.8</text>
+<text xml:space="preserve" x="16" y="416" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">42</text>
 </g>
-<rect x="669" y="396" width="1" height="24" fill="rgba(40,46,74,1)"/>
-</g>
-<clipPath id="clip-20"><rect x="12" y="420" width="876" height="24"/></clipPath>
+<clipPath id="clip-20"><rect x="231" y="412" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-20)">
-<rect x="12" y="420" width="876" height="24" fill="rgba(29,33,55,1)"/>
-<clipPath id="clip-21"><rect x="12" y="420" width="219" height="24"/></clipPath>
+<text xml:space="preserve" x="235" y="416" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">prism_demo</text>
+</g>
+<rect x="231" y="412" width="1" height="24" fill="rgba(40,46,74,1)"/>
+<clipPath id="clip-21"><rect x="450" y="412" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-21)">
-<text xml:space="preserve" x="16" y="424" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">1</text>
+<text xml:space="preserve" x="454" y="416" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">3.2</text>
 </g>
-<clipPath id="clip-22"><rect x="231" y="420" width="219" height="24"/></clipPath>
+<rect x="450" y="412" width="1" height="24" fill="rgba(40,46,74,1)"/>
+<clipPath id="clip-22"><rect x="669" y="412" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-22)">
-<text xml:space="preserve" x="235" y="424" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">init</text>
+<text xml:space="preserve" x="673" y="416" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">1.8</text>
 </g>
-<rect x="231" y="420" width="1" height="24" fill="rgba(40,46,74,1)"/>
-<clipPath id="clip-23"><rect x="450" y="420" width="219" height="24"/></clipPath>
+<rect x="669" y="412" width="1" height="24" fill="rgba(40,46,74,1)"/>
+</g>
+<clipPath id="clip-23"><rect x="12" y="436" width="876" height="24"/></clipPath>
 <g clip-path="url(#clip-23)">
-<text xml:space="preserve" x="454" y="424" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">0.1</text>
-</g>
-<rect x="450" y="420" width="1" height="24" fill="rgba(40,46,74,1)"/>
-<clipPath id="clip-24"><rect x="669" y="420" width="219" height="24"/></clipPath>
+<rect x="12" y="436" width="876" height="24" fill="rgba(29,33,55,1)"/>
+<clipPath id="clip-24"><rect x="12" y="436" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-24)">
-<text xml:space="preserve" x="673" y="424" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">0.5</text>
+<text xml:space="preserve" x="16" y="440" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">1</text>
 </g>
-<rect x="669" y="420" width="1" height="24" fill="rgba(40,46,74,1)"/>
-</g>
-</g>
-<clipPath id="clip-25"><rect x="0" y="640" width="900" height="28"/></clipPath>
+<clipPath id="clip-25"><rect x="231" y="436" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-25)">
-<rect x="0" y="640" width="900" height="28" fill="rgba(24,28,47,1)"/>
-<line x1="0" y1="640.5" x2="900" y2="640.5" stroke="rgba(40,46,74,1)" stroke-width="1"/>
+<text xml:space="preserve" x="235" y="440" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">init</text>
 </g>
-<clipPath id="clip-26"><rect x="8" y="642" width="24" height="24"/></clipPath>
+<rect x="231" y="436" width="1" height="24" fill="rgba(40,46,74,1)"/>
+<clipPath id="clip-26"><rect x="450" y="436" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-26)">
-<rect x="8" y="642" width="8" height="8" rx="4" fill="rgba(150,120,252,1)"/>
+<text xml:space="preserve" x="454" y="440" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">0.1</text>
 </g>
-<clipPath id="clip-27"><rect x="42" y="642" width="322" height="24"/></clipPath>
+<rect x="450" y="436" width="1" height="24" fill="rgba(40,46,74,1)"/>
+<clipPath id="clip-27"><rect x="669" y="436" width="219" height="24"/></clipPath>
 <g clip-path="url(#clip-27)">
-<rect x="42" y="642" width="322" height="24" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="46" y="646" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">CPU 22%  ·  memory 4.2 / 16.0 GB  ·  2 processes</text>
+<text xml:space="preserve" x="673" y="440" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">0.5</text>
+</g>
+<rect x="669" y="436" width="1" height="24" fill="rgba(40,46,74,1)"/>
+</g>
+</g>
+<clipPath id="clip-28"><rect x="0" y="672" width="900" height="28"/></clipPath>
+<g clip-path="url(#clip-28)">
+<rect x="0" y="672" width="900" height="28" fill="rgba(24,28,47,1)"/>
+<line x1="0" y1="672.5" x2="900" y2="672.5" stroke="rgba(40,46,74,1)" stroke-width="1"/>
+</g>
+<clipPath id="clip-29"><rect x="8" y="674" width="24" height="24"/></clipPath>
+<g clip-path="url(#clip-29)">
+<rect x="8" y="674" width="8" height="8" rx="4" fill="rgba(150,120,252,1)"/>
+</g>
+<clipPath id="clip-30"><rect x="42" y="674" width="322" height="24"/></clipPath>
+<g clip-path="url(#clip-30)">
+<rect x="42" y="674" width="322" height="24" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="46" y="678" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(152,160,196,1)" dominant-baseline="hanging">CPU 22%  ·  memory 4.2 / 16.0 GB  ·  2 processes</text>
 </g>
 </svg>

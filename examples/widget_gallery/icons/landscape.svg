@@ -1,10 +1,10 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#27346b"/><stop offset="0.6" stop-color="#c8637a"/><stop offset="1" stop-color="#f6b26b"/>
+    <linearGradient id="sky" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#27346b"/><stop offset="60%" stop-color="#c8637a"/><stop offset="100%" stop-color="#f6b26b"/>
     </linearGradient>
-    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#d98a72"/><stop offset="1" stop-color="#2b3a72"/>
+    <linearGradient id="lake" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#d98a72"/><stop offset="100%" stop-color="#2b3a72"/>
     </linearGradient>
   </defs>
   <rect width="480" height="320" fill="url(#sky)"/>

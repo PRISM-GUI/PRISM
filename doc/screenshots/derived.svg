@@ -1,24 +1,24 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 110">
-<rect width="360" height="110" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="360" height="30"/></clipPath>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 130">
+<rect width="360" height="130" fill="rgba(24,28,47,1)"/>
+<clipPath id="clip-0"><rect x="12" y="12" width="336" height="30"/></clipPath>
 <g clip-path="url(#clip-0)">
-<rect x="0" y="0" width="360" height="30" rx="8" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="8" y="7" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">2</text>
-<rect x="342" y="0" width="1" height="30" fill="rgba(74,82,122,1)"/>
-<polygon points="347,11 355,11 351,6" fill="rgba(232,235,248,1)"/>
-<polygon points="347,19 355,19 351,24" fill="rgba(232,235,248,1)"/>
+<rect x="12" y="12" width="336" height="30" rx="8" fill="rgba(36,41,66,1)"/>
+<text xml:space="preserve" x="20" y="18" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">2</text>
+<rect x="330" y="12" width="1" height="30" fill="rgba(74,82,122,1)"/>
+<polygon points="335,23 343,23 339,18" fill="rgba(232,235,248,1)"/>
+<polygon points="335,31 343,31 339,36" fill="rgba(232,235,248,1)"/>
 </g>
-<clipPath id="clip-1"><rect x="0" y="40" width="360" height="30"/></clipPath>
+<clipPath id="clip-1"><rect x="12" y="52" width="336" height="30"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="0" y="40" width="360" height="30" rx="8" fill="rgba(36,41,66,1)"/>
-<text xml:space="preserve" x="8" y="47" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">3</text>
-<rect x="342" y="40" width="1" height="30" fill="rgba(74,82,122,1)"/>
-<polygon points="347,51 355,51 351,46" fill="rgba(232,235,248,1)"/>
-<polygon points="347,59 355,59 351,64" fill="rgba(232,235,248,1)"/>
+<rect x="12" y="52" width="336" height="30" rx="8" fill="rgba(36,41,66,1)"/>
+<text xml:space="preserve" x="20" y="58" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">3</text>
+<rect x="330" y="52" width="1" height="30" fill="rgba(74,82,122,1)"/>
+<polygon points="335,63 343,63 339,58" fill="rgba(232,235,248,1)"/>
+<polygon points="335,71 343,71 339,76" fill="rgba(232,235,248,1)"/>
 </g>
-<clipPath id="clip-2"><rect x="0" y="80" width="360" height="30"/></clipPath>
+<clipPath id="clip-2"><rect x="12" y="92" width="336" height="30"/></clipPath>
 <g clip-path="url(#clip-2)">
-<rect x="0" y="80" width="360" height="30" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="4" y="84" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">area: 6</text>
+<rect x="12" y="92" width="336" height="30" fill="rgba(0,0,0,0)"/>
+<text xml:space="preserve" x="16" y="96" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">area: 6</text>
 </g>
 </svg>

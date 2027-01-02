@@ -1,61 +1,61 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 400">
 <rect width="600" height="400" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="600" height="368"/></clipPath>
+<clipPath id="clip-0"><rect x="0" y="0" width="600" height="400"/></clipPath>
 <g clip-path="url(#clip-0)">
-<rect x="47" y="10" width="543" height="315" fill="rgba(24,28,47,1)"/>
-<rect x="47" y="10" width="543" height="315" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
-<clipPath id="clip-1"><rect x="47" y="10" width="543" height="315"/></clipPath>
+<rect x="50" y="10" width="540" height="347" fill="rgba(24,28,47,1)"/>
+<rect x="50" y="10" width="540" height="347" stroke="rgba(74,82,122,1)" fill="none" stroke-width="1"/>
+<clipPath id="clip-1"><rect x="50" y="10" width="540" height="347"/></clipPath>
 <g clip-path="url(#clip-1)">
-<line x1="71.6818" y1="10" x2="71.6818" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="150.246" y1="10" x2="150.246" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="228.811" y1="10" x2="228.811" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="307.376" y1="10" x2="307.376" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="385.94" y1="10" x2="385.94" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="464.505" y1="10" x2="464.505" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="543.07" y1="10" x2="543.07" y2="325" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="305.412" x2="590" y2="305.412" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="266.873" x2="590" y2="266.873" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="228.334" x2="590" y2="228.334" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="189.796" x2="590" y2="189.796" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="151.257" x2="590" y2="151.257" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="112.718" x2="590" y2="112.718" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="74.1796" x2="590" y2="74.1796" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="35.6409" x2="590" y2="35.6409" stroke="rgba(70,78,116,1)" stroke-width="1"/>
-<line x1="47" y1="10" x2="47" y2="325" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<line x1="47" y1="325" x2="590" y2="325" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<polyline points="71.6818,189.796 74.1624,177.712 76.643,165.829 79.1236,154.19 81.6042,142.84 84.0847,131.821 86.5653,121.171 89.0459,110.93 91.5265,101.133 94.0071,91.8134 96.4877,83.0028 98.9682,74.7302 101.449,67.0217 103.929,59.9012 106.41,53.3896 108.891,47.5056 111.371,42.2647 113.852,37.6798 116.332,33.761 118.813,30.5157 121.294,27.9483 123.774,26.0608 126.255,24.8519 128.735,24.3182 131.216,24.4532 133.696,25.248 136.177,26.6911 138.658,28.7687 141.138,31.4645 143.619,34.7599 146.099,38.6342 148.58,43.0646 151.061,48.0266 153.541,53.4933 156.022,59.4369 158.502,65.8274 160.983,72.6336 163.463,79.8232 165.944,87.3625 168.425,95.2171 170.905,103.351 173.386,111.729 175.866,120.315 178.347,129.07 180.828,137.959 183.308,146.943 185.789,155.986 188.269,165.051 190.75,174.101 193.23,183.101 195.711,192.014 198.192,200.806 200.672,209.444 203.153,217.896 205.633,226.128 208.114,234.112 210.595,241.818 213.075,249.22 215.556,256.291 218.036,263.007 220.517,269.346 222.997,275.287 225.478,280.811 227.959,285.902 230.439,290.545 232.92,294.726 235.4,298.435 237.881,301.663 240.362,304.403 242.842,306.65 245.323,308.401 247.803,309.655 250.284,310.415 252.765,310.682 255.245,310.462 257.726,309.762 260.206,308.591 262.687,306.96 265.167,304.88 267.648,302.366 270.129,299.433 272.609,296.098 275.09,292.38 277.57,288.298 280.051,283.873 282.532,279.127 285.012,274.084 287.493,268.766 289.973,263.199 292.454,257.409 294.934,251.421 297.415,245.261 299.896,238.957 302.376,232.535 304.857,226.022 307.337,219.447 309.818,212.835 312.299,206.214 314.779,199.611 317.26,193.051 319.74,186.561 322.221,180.165 324.701,173.887 327.182,167.752 329.663,161.783 332.143,156 334.624,150.425 337.104,145.078 339.585,139.976 342.066,135.138 344.546,130.58 347.027,126.315 349.507,122.358 351.988,118.72 354.468,115.413 356.949,112.444 359.43,109.823 361.91,107.554 364.391,105.642 366.871,104.092 369.352,102.903 371.833,102.077 374.313,101.613 376.794,101.507 379.274,101.756 381.755,102.354 384.236,103.294 386.716,104.568 389.197,106.168 391.677,108.081 394.158,110.298 396.638,112.805 399.119,115.589 401.6,118.635 404.08,121.927 406.561,125.449 409.041,129.184 411.522,133.116 414.003,137.224 416.483,141.491 418.964,145.898 421.444,150.426 423.925,155.054 426.405,159.763 428.886,164.533 431.367,169.344 433.847,174.177 436.328,179.011 438.808,183.828 441.289,188.608 443.77,193.334 446.25,197.985 448.731,202.546 451.211,206.998 453.692,211.326 456.172,215.513 458.653,219.545 461.134,223.407 463.614,227.086 466.095,230.57 468.575,233.847 471.056,236.906 473.537,239.739 476.017,242.336 478.498,244.691 480.978,246.796 483.459,248.647 485.939,250.239 488.42,251.569 490.901,252.636 493.381,253.438 495.862,253.975 498.342,254.248 500.823,254.261 503.304,254.015 505.784,253.515 508.265,252.767 510.745,251.776 513.226,250.55 515.706,249.096 518.187,247.422 520.668,245.54 523.148,243.458 525.629,241.187 528.109,238.74 530.59,236.127 533.071,233.361 535.551,230.456 538.032,227.425 540.512,224.282 542.993,221.039 545.474,217.713 547.954,214.316 550.435,210.864 552.915,207.371 555.396,203.852 557.876,200.321 560.357,196.791 562.838,193.278 565.318,189.796" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
+<line x1="74.5455" y1="10" x2="74.5455" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="152.676" y1="10" x2="152.676" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="230.807" y1="10" x2="230.807" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="308.937" y1="10" x2="308.937" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="387.068" y1="10" x2="387.068" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="465.199" y1="10" x2="465.199" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="543.329" y1="10" x2="543.329" y2="357" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="335.422" x2="590" y2="335.422" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="292.968" x2="590" y2="292.968" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="250.514" x2="590" y2="250.514" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="208.061" x2="590" y2="208.061" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="165.607" x2="590" y2="165.607" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="123.153" x2="590" y2="123.153" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="80.6995" x2="590" y2="80.6995" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="38.2457" x2="590" y2="38.2457" stroke="rgba(70,78,116,1)" stroke-width="1"/>
+<line x1="50" y1="10" x2="50" y2="357" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<line x1="50" y1="357" x2="590" y2="357" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<polyline points="74.5455,208.061 77.0123,194.75 79.4792,181.659 81.9461,168.838 84.413,156.335 86.8799,144.196 89.3467,132.465 91.8136,121.183 94.2805,110.391 96.7474,100.125 99.2142,90.419 101.681,81.306 104.148,72.8144 106.615,64.9705 109.082,57.7975 111.549,51.3157 114.016,45.5424 116.482,40.4917 118.949,36.1748 121.416,32.5999 123.883,29.7717 126.35,27.6924 128.817,26.3607 131.284,25.7727 133.751,25.9214 136.217,26.797 138.684,28.3867 141.151,30.6754 143.618,33.6451 146.085,37.2752 148.552,41.5431 151.019,46.4236 153.486,51.8896 155.952,57.9117 158.419,64.4591 160.886,71.4987 163.353,78.9964 165.82,86.9164 168.287,95.2216 170.754,103.874 173.221,112.835 175.688,122.064 178.154,131.521 180.621,141.166 183.088,150.958 185.555,160.855 188.022,170.817 190.489,180.803 192.956,190.772 195.423,200.686 197.889,210.504 200.356,220.19 202.823,229.706 205.29,239.015 207.757,248.084 210.224,256.879 212.691,265.368 215.158,273.521 217.624,281.311 220.091,288.709 222.558,295.692 225.025,302.237 227.492,308.322 229.959,313.93 232.426,319.045 234.893,323.651 237.36,327.737 239.826,331.292 242.293,334.31 244.76,336.785 247.227,338.714 249.694,340.096 252.161,340.933 254.628,341.227 257.095,340.985 259.561,340.214 262.028,338.924 264.495,337.127 266.962,334.836 269.429,332.066 271.896,328.836 274.363,325.162 276.83,321.066 279.296,316.569 281.763,311.695 284.23,306.467 286.697,300.911 289.164,295.054 291.631,288.921 294.098,282.543 296.565,275.946 299.031,269.16 301.498,262.216 303.965,255.141 306.432,247.967 308.899,240.724 311.366,233.441 313.833,226.147 316.3,218.873 318.767,211.647 321.233,204.497 323.7,197.451 326.167,190.536 328.634,183.778 331.101,177.202 333.568,170.832 336.035,164.691 338.502,158.8 340.968,153.18 343.435,147.851 345.902,142.829 348.369,138.131 350.836,133.772 353.303,129.765 355.77,126.121 358.237,122.851 360.704,119.963 363.17,117.464 365.637,115.358 368.104,113.65 370.571,112.341 373.038,111.431 375.505,110.92 377.972,110.803 380.439,111.077 382.905,111.736 385.372,112.771 387.839,114.175 390.306,115.937 392.773,118.045 395.24,120.487 397.707,123.249 400.174,126.316 402.64,129.671 405.107,133.297 407.574,137.177 410.041,141.292 412.508,145.623 414.975,150.148 417.442,154.849 419.909,159.704 422.376,164.691 424.842,169.789 427.309,174.977 429.776,180.231 432.243,185.531 434.71,190.855 437.177,196.181 439.644,201.487 442.111,206.753 444.577,211.958 447.044,217.082 449.511,222.106 451.978,227.011 454.445,231.778 456.912,236.39 459.379,240.832 461.846,245.086 464.312,249.139 466.779,252.977 469.246,256.587 471.713,259.957 474.18,263.077 476.647,265.939 479.114,268.532 481.581,270.852 484.048,272.89 486.514,274.644 488.981,276.11 491.448,277.285 493.915,278.168 496.382,278.76 498.849,279.061 501.316,279.074 503.783,278.804 506.249,278.253 508.716,277.429 511.183,276.337 513.65,274.986 516.117,273.385 518.584,271.542 521.051,269.468 523.518,267.174 525.984,264.673 528.451,261.977 530.918,259.098 533.385,256.052 535.852,252.852 538.319,249.513 540.786,246.05 543.253,242.478 545.719,238.814 548.186,235.072 550.653,231.27 553.12,227.422 555.587,223.545 558.054,219.655 560.521,215.767 562.988,211.897 565.455,208.061" stroke="rgba(132,98,245,1)" fill="none" stroke-width="2"/>
 </g>
-<line x1="71.6818" y1="325" x2="71.6818" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="68.6818" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0</text>
-<line x1="150.246" y1="325" x2="150.246" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="147.246" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">2</text>
-<line x1="228.811" y1="325" x2="228.811" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="225.311" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4</text>
-<line x1="307.376" y1="325" x2="307.376" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="304.376" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">6</text>
-<line x1="385.94" y1="325" x2="385.94" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="382.94" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">8</text>
-<line x1="464.505" y1="325" x2="464.505" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="458.505" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">10</text>
-<line x1="543.07" y1="325" x2="543.07" y2="330" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="537.07" y="332" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">12</text>
-<line x1="42" y1="305.412" x2="47" y2="305.412" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="21" y="299.412" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.6</text>
-<line x1="42" y1="266.873" x2="47" y2="266.873" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="21" y="260.873" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.4</text>
-<line x1="42" y1="228.334" x2="47" y2="228.334" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="21" y="222.334" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.2</text>
-<line x1="42" y1="189.796" x2="47" y2="189.796" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="34" y="183.796" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0</text>
-<line x1="42" y1="151.257" x2="47" y2="151.257" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="25" y="145.257" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.2</text>
-<line x1="42" y1="112.718" x2="47" y2="112.718" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="24" y="106.718" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.4</text>
-<line x1="42" y1="74.1796" x2="47" y2="74.1796" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="25" y="68.1796" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.6</text>
-<line x1="42" y1="35.6409" x2="47" y2="35.6409" stroke="rgba(74,82,122,1)" stroke-width="1"/>
-<text xml:space="preserve" x="25" y="29.6409" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.8</text>
-<text xml:space="preserve" x="296.5" y="347" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Time (s)</text>
-<text xml:space="preserve" x="12.5" y="167.5" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 12.5 167.5)">Amplitude</text>
+<line x1="74.5455" y1="357" x2="74.5455" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="71.5455" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0</text>
+<line x1="152.676" y1="357" x2="152.676" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="149.676" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">2</text>
+<line x1="230.807" y1="357" x2="230.807" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="227.307" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">4</text>
+<line x1="308.937" y1="357" x2="308.937" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="305.937" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">6</text>
+<line x1="387.068" y1="357" x2="387.068" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="384.068" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">8</text>
+<line x1="465.199" y1="357" x2="465.199" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="459.199" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">10</text>
+<line x1="543.329" y1="357" x2="543.329" y2="362" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="537.329" y="364" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">12</text>
+<line x1="45" y1="335.422" x2="50" y2="335.422" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="24" y="329.422" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.6</text>
+<line x1="45" y1="292.968" x2="50" y2="292.968" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="24" y="286.968" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.4</text>
+<line x1="45" y1="250.514" x2="50" y2="250.514" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="24" y="244.514" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">-0.2</text>
+<line x1="45" y1="208.061" x2="50" y2="208.061" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="37" y="202.061" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0</text>
+<line x1="45" y1="165.607" x2="50" y2="165.607" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="28" y="159.607" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.2</text>
+<line x1="45" y1="123.153" x2="50" y2="123.153" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="27" y="117.153" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.4</text>
+<line x1="45" y1="80.6995" x2="50" y2="80.6995" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="28" y="74.6995" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.6</text>
+<line x1="45" y1="38.2457" x2="50" y2="38.2457" stroke="rgba(74,82,122,1)" stroke-width="1"/>
+<text xml:space="preserve" x="28" y="32.2457" font-family="Noto Sans, sans-serif" font-size="11" fill="rgba(152,160,196,1)" dominant-baseline="hanging">0.8</text>
+<text xml:space="preserve" x="298" y="379" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Time (s)</text>
+<text xml:space="preserve" x="12.5" y="183.5" font-family="Noto Sans, sans-serif" font-size="12" fill="rgba(232,235,248,1)" text-anchor="middle" dominant-baseline="central" transform="rotate(-90 12.5 183.5)">Amplitude</text>
 </g>
 </svg>

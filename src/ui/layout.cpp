@@ -173,6 +173,10 @@ void equalize_form_cells(LayoutNode& node, LayoutAxis own_axis) {
     }
 }
 
+bool is_bar(const LayoutNode& node) {
+    return node.frame && (node.frame->look == FrameLook::Toolbar || node.frame->look == FrameLook::StatusBar);
+}
+
 void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis parent_axis) {
     float sum = 0, max_cross = 0;
     bool has_expander = false;        // some child expands along this container's own axis
@@ -213,6 +217,8 @@ void measure_linear(LayoutNode& node, LayoutAxis own_axis, LayoutAxis parent_axi
         sum += child.hint.preferred;
         max_cross = std::max(max_cross, child.hint.cross);
     }
+    // A bar is as tall as what it holds that has a height: a canvas in it takes that height, not the window's.
+    if (is_bar(node) && max_cross > 0.f) has_cross_expander = false;
     // A stack leaves the theme's spacing between its children: room its own axis must report, on
     // top of the children's preferred sizes (an explicit gap is already one of the children).
     const float gaps = stack_gaps(node);

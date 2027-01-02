@@ -14,7 +14,7 @@ struct DeviceState {
 int main(int argc, char* argv[]) {
     core::Shared<DeviceState> device_state{DeviceState{}};
     inspector::Inspector<DeviceState> inspector(device_state);
-    return showcase(argc, argv, inspector, 300, 190);
+    return showcase(argc, argv, inspector, 300, 220);
 }
 #else
 // Inspector<T> is reflection-only; produce a trivial placeholder SVG so

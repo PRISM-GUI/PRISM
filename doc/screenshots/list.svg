@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 150">
 <rect width="260" height="150" fill="rgba(24,28,47,1)"/>
-<clipPath id="clip-0"><rect x="0" y="0" width="260" height="118"/></clipPath>
+<clipPath id="clip-0"><rect x="0" y="0" width="260" height="150"/></clipPath>
 <g clip-path="url(#clip-0)">
 <clipPath id="clip-1"><rect x="0" y="0" width="260" height="30"/></clipPath>
 <g clip-path="url(#clip-1)">
@@ -18,11 +18,10 @@
 <rect x="0" y="60" width="260" height="30" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="4" y="64" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Flour</text>
 </g>
-<clipPath id="clip-4"><rect x="0" y="90" width="260" height="28"/></clipPath>
+<clipPath id="clip-4"><rect x="0" y="90" width="260" height="30"/></clipPath>
 <g clip-path="url(#clip-4)">
 <rect x="0" y="90" width="260" height="30" fill="rgba(0,0,0,0)"/>
 <text xml:space="preserve" x="4" y="94" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(232,235,248,1)" dominant-baseline="hanging">Sugar</text>
 </g>
 </g>
-<rect x="252" y="0" width="6" height="116.033" rx="3" fill="rgba(140,150,200,0.431373)"/>
 </svg>

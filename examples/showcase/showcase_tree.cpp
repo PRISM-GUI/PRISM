@@ -31,7 +31,7 @@ struct TreeShowcase {
 
 int main(int argc, char* argv[]) {
     TreeShowcase model;
-    return showcase(argc, argv, model, 360, 220);
+    return showcase(argc, argv, model, 360, 130);
 }
 #else
 // wrap_struct_tree() is reflection-only; produce a trivial placeholder SVG so

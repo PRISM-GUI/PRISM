@@ -16,5 +16,5 @@ struct Rectangle {
 
 int main(int argc, char* argv[]) {
     Rectangle model;
-    return showcase(argc, argv, model, 360, 110);
+    return showcase(argc, argv, model, 360, 130);
 }

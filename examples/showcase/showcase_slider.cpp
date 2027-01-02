@@ -14,5 +14,5 @@ struct AudioMixer {
 
 int main(int argc, char* argv[]) {
     AudioMixer model;
-    return showcase(argc, argv, model, 400, 100);
+    return showcase(argc, argv, model, 400, 130);
 }

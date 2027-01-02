@@ -13,5 +13,5 @@ struct Counter {
 
 int main(int argc, char* argv[]) {
     Counter model;
-    return showcase(argc, argv, model, 300, 70);
+    return showcase(argc, argv, model, 300, 102);
 }

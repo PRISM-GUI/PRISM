@@ -25,8 +25,11 @@
 </g>
 <clipPath id="clip-1"><rect x="0" y="34" width="300" height="30"/></clipPath>
 <g clip-path="url(#clip-1)">
-<rect x="0" y="34" width="300" height="30" fill="rgba(0,0,0,0)"/>
-<text xml:space="preserve" x="4" y="38" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(26,29,48,1)" dominant-baseline="hanging">48000</text>
+<rect x="0" y="34" width="300" height="30" rx="8" fill="rgba(255,255,255,1)"/>
+<text xml:space="preserve" x="8" y="40" font-family="Noto Sans, sans-serif" font-size="14" fill="rgba(26,29,48,1)" dominant-baseline="hanging">48000</text>
+<rect x="282" y="34" width="1" height="30" fill="rgba(206,211,230,1)"/>
+<polygon points="287,45 295,45 291,40" fill="rgba(26,29,48,1)"/>
+<polygon points="287,53 295,53 291,58" fill="rgba(26,29,48,1)"/>
 </g>
 <clipPath id="clip-2"><rect x="0" y="74" width="300" height="48"/></clipPath>
 <g clip-path="url(#clip-2)">

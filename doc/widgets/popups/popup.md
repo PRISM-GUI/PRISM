@@ -13,9 +13,9 @@ struct Popover {
     void view(app::ViewBuilder& vb) {
         vb.hstack([&] {
             vb.widget(options);
-            vb.popup(panel, [&](app::ViewBuilder& p) { p.vstack(grid, snap); });
             vb.spacer();
         });
+        vb.popup(panel, [&](app::ViewBuilder& p) { p.vstack(grid, snap); });   // opens where it is placed
         vb.spacer();
     }
 };
