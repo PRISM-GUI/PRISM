@@ -14,8 +14,8 @@ These are in `meson_options.txt`. They exist because flash and RAM are small.
 | `-Dline_breaking=simple` | `unicode` | about 100 KiB: libunibreak's UAX #14 tables | the finer Unicode line-break rules; spaces, hyphens and CJK ideographs still break |
 | `-Dembedded_bold_face=false` | on | about 20 KiB: the bold embedded face | bold text is drawn with the regular face |
 
-Turn on the ones that pay only if your text does not need them. A firmware with a
-localized date format needs `fmt_locale`. A firmware of Latin text does not.
+Pass the ones whose loss your text can bear. A firmware that formats numbers with `{:L}` needs
+`fmt_locale`, for example.
 
 The three options are ordinary Meson options, so a board port sets them in its own
 cross file or in the `meson setup` line of its component.
@@ -54,11 +54,10 @@ void app_main() {
 }
 ```
 
-On the desktop, the SDL backend's sources live in `prism-software-backend`, the library
-a program links when it makes an `Output` or decodes an image, and `src/backends/sdl_registered.hpp`
-holds the registrar as a single object the library owns.
-[`prism-mp3-player`](https://github.com/PRISM-GUI/prism-mp3-player), an app built on the ESP32
-port, links that library for its audio, so the registration cannot be dropped.
+On the desktop there is nothing to call: PRISM's registries start with SDL's audio devices and its
+image decoder.
+[`prism-mp3-player`](https://github.com/PRISM-GUI/prism-mp3-player) is a whole app built on the ESP32
+port.
 
 ## Boot order on a board
 
@@ -90,7 +89,7 @@ Both are separate repositories: PRISM holds no board code.
 | Board | Repository | What runs |
 |---|---|---|
 | ESP32-S31-Korvo-1 | [prism-esp32](https://github.com/PRISM-GUI/prism-esp32) | an ESP-IDF project whose `prism` component builds PRISM with Meson |
-| STM32H7B3I-DK | [prism-stm32](https://github.com/PRISM-GUI/prism-stm32) | a cross build of the same sources |
+| STM32H7B3I-DK, STM32F746G-DISCO | [prism-stm32](https://github.com/PRISM-GUI/prism-stm32) | a cross build of the same sources |
 
 Each repository's README has its clone, build, flash and console commands. The ESP32 port's board,
 in detail:
@@ -110,7 +109,7 @@ port's `prism_bt` component. On the STM32, the same split holds, with the panel 
 audio codec in the board component.
 
 Neither port's flash and RAM figures are quoted here: they move with the compiler and the
-options. Measure your own build with `idf.py size-components` (ESP32-IDF) or
+options. Measure your own build with `idf.py size-components` (ESP-IDF) or
 `arm-none-eabi-size` (STM32).
 
 ## Starting a board port
@@ -158,8 +157,7 @@ model's `attach(AppContext&)`, cross-thread posts, `open_window`), and the panel
 window. The title, the window size and the settings are the desktop's and are ignored there, and
 so is a timed quit: the run ends when the app closes its window.
 
-What the board supplies, once, before `main` -- from `app_main`, from its startup code, or from a
-static initializer:
+What the board supplies, once, before the app runs (from `app_main` or from its startup code):
 
 ```cpp
 #include <prism/platform/port.hpp>

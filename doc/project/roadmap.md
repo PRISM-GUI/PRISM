@@ -16,18 +16,19 @@ atomic swap.
 and areas, combo boxes, drop-downs, date, time and color pickers, progress bars, labels, links
 and pictures. Tables with sorting, editing, checkbox and icon cells, and columns the user hides,
 moves and resizes. Trees with multi-select, checkboxes and rename. Lists with selection and
-reordering. Tabs, splitters, groups, collapsible sections, scroll areas, a canvas and a plot.
+reordering. Tabs, splitters, groups, collapsible sections, scroll areas and a canvas. Plots: curves,
+spectrograms, timelines and flame graphs. Diagrams that lay themselves out, and node boards.
 
-**Text.** A text editor, a code editor in six languages with completion and a minimap, and
-Markdown edited as rich text. Selection, clipboard, undo, input methods, right-to-left scripts.
+**Text.** A text editor, a code editor with syntax colors for some 300 languages, completion,
+folding and a minimap, and Markdown edited as rich text. A log view and a terminal. Selection, clipboard, undo, input methods, right-to-left scripts.
 
 **The application shell.** Menu bars with shortcuts and submenus, context menus, toolbars,
 status bars, dialogs, popups, tooltips, file dialogs and message boxes. Several windows.
 Settings saved between runs. Light and dark themes that follow the system. Drag and drop inside
 the app. Docking: panels moved, tabbed, split, closed, reopened and floated.
 
-**Beyond the window.** HTTP, TCP and serial ports, and audio output. A Python SDK with the same
-model. A browser build: every example runs in a web page.
+**Beyond the window.** HTTP, TCP and serial ports, and audio in and out. Documents shared between
+programs. A Python SDK with the same model. A browser build: every example runs in a web page.
 
 **Platforms.** Linux, Windows and macOS on the desktop, and the browser through WebAssembly.
 Three microcontroller boards in two repositories: the STM32H7B3I-DK and STM32F746G-DISCO in the
@@ -35,8 +36,8 @@ STM32 port, and the ESP32-S31-Korvo-1 in the ESP32 one. [Embedded boards](embedd
 
 ## What comes next
 
-- **Scale.** Each frame still does some work over the whole widget tree. Next: repainting only
-  the parts of the window that changed, and a glyph cache for text.
+- **Scale.** On the desktop a frame is drawn whole. Next: redrawing only the parts of the window that
+  changed, as the boards do.
 - **The GPU.** A WebGPU renderer exists for the desktop, as an experiment. Next: the same in the
   browser, then GPU text rendering and tile compositing.
 - **Decisions pending:**

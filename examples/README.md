@@ -15,15 +15,15 @@ order. Each one ends by pointing at the app below that does the same thing at sc
 <tr>
 <td><a href="widget_gallery/">widget_gallery</a></td>
 <td><img src="../doc/screenshots/widget_gallery.svg" width="180"/></td>
-<td>Every widget, in twelve tabs: controls with tooltips, text in several scripts (right to left
-too), a code editor in six languages with find and replace (and a 100,000-line file to type in),
+<td>Every widget in one window: controls with tooltips, text in several scripts (right to left
+too), a code editor with find and replace (and a 100,000-line file to type in),
 Markdown edited as rich text, a table, tree and list, a plot and a canvas, menus, dialogs (one holding a form), a popover,
 file dialogs, drag and drop, a dock whose panels the user rearranges, and Orbit, a small game on a canvas. Pick a widget here.</td>
 </tr>
 <tr>
 <td><a href="model_notes/">model_notes</a></td>
 <td><img src="../doc/screenshots/model_notes.svg" width="180"/></td>
-<td>A text editor: file tree, <code>TextArea</code> with selection, clipboard, undo and input
+<td>A text editor: file tree, a <code>text::Document</code> with selection, clipboard, undo and input
 methods, search highlights, menus with Alt shortcuts, a rename dialog, file dialogs, drop to open</td>
 </tr>
 <tr>
@@ -78,10 +78,11 @@ drawn by a custom widget, a specialization of <code>Widget&lt;T&gt;</code></td>
 </table>
 
 `terminal/` opens a shell in a window when the build has `prism-terminal`, and the six `crdt_*`
-programs edit one shared document across several peers.
+programs edit one shared document across several peers. `embedded/` holds the apps the
+[boards](https://prism-gui.readthedocs.io/en/latest/project/embedded.html) run.
 
 `showcase/` is a separate, internal set of minimal snippets used only to auto-generate the
-small feature screenshots embedded in the top-level README — not meant to be read as usage
+small feature screenshots embedded in the manual — not meant to be read as usage
 examples on their own.
 
 Python counterparts live in [`../python/examples/`](../python/examples/README.md): nineteen numbered
@@ -102,7 +103,7 @@ Each also writes a one-frame SVG capture when given an output path, which is how
 above are made (`scripts/update_screenshots.sh` refreshes them all):
 
 ```bash
-./builddir/examples/widget_gallery/widget_gallery capture.svg 2   # the gallery's third tab
+./builddir/examples/widget_gallery/widget_gallery capture.svg 2   # the gallery's third page
 ```
 
 Meson's `custom_target` doesn't track header dependencies, so if you change a header without
