@@ -440,7 +440,7 @@ jobs:
           -Dfreetype2:werror=false -Dfreetype2:warning_level=0 -Dharfbuzz:werror=false -Dharfbuzz:warning_level=0
           -Ddragonbox:werror=false -Ddragonbox:warning_level=0
       - name: Build
-        run: ninja -C builddir
+        run: ninja -C builddir -k 0  # all that does not compile, at once
       - name: Run tests
         run: meson test -C builddir --suite prism --print-errorlogs --timeout-multiplier 3
       - if: failure()

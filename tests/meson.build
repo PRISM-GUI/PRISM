@@ -32,9 +32,11 @@ if host_machine.system() == 'darwin' and sdl_enabled
                                    link_with : sdl_menu_bar_parts, dependencies : appkit))
 endif
 
+# Without <ostream>, the standard library of Visual Studio does not compile a check that prints a pointer.
+doctest_std_args = cpp.get_id() == 'msvc' ? ['-DDOCTEST_CONFIG_USE_STD_HEADERS'] : []
 doctest_headers_dep = declare_dependency(
   dependencies : dependency('doctest', fallback : ['doctest', 'doctest_dep']),
-  compile_args : cpp.get_supported_arguments(doctest_clang_args),
+  compile_args : cpp.get_supported_arguments(doctest_clang_args) + doctest_std_args,
   link_args : test_node_link_args,
 )
 # A test is a .cpp of TEST_CASEs: its main() comes from here.

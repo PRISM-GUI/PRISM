@@ -5,7 +5,7 @@
 
 The files go to CACHE_ROOT/<COMMIT>/{input,reference,syntax}, once: a folder with a SOURCE file is
 complete and is reused. TEST_PROGRAM runs with PRISM_KDE_DATA set to that folder. When the files cannot
-be downloaded the exit status is 77, which meson reports as a skip.
+be downloaded, or not in SECONDS, the exit status is 77, which meson reports as a skip.
 
 For each INPUT:DEFINITION pair of PAIRS: the input (autotests/input/<name>), its reference
 (autotests/reference/<name>.ref) and its optional `.syntax` hint (the definition to use) from KDE's
@@ -17,6 +17,7 @@ of that list instead.
 
 Everything downloaded is data: it is only written to disk, never executed.
 """
+import concurrent.futures
 import datetime
 import os
 import pathlib
@@ -26,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -44,10 +46,18 @@ PAIRS = [
     ("test.rs", "Rust"), ("test.yaml", "YAML"), ("test.json.witherror", "JSON"), ("test.markdown", "Markdown"),
 ]
 SKIP = 77
+SECONDS = 120  # for all the files together: the server may be slow
+AT_ONCE = 6
+
+
+STARTED = time.monotonic()
 
 
 def get(url):
-    with urllib.request.urlopen(url, timeout=60) as response:
+    left = SECONDS - (time.monotonic() - STARTED)
+    if left <= 0:
+        raise TimeoutError(f"not done in {SECONDS} s")
+    with urllib.request.urlopen(url, timeout=min(left, 30)) as response:
         data = response.read(MAX_BYTES + 1)
     if len(data) > MAX_BYTES:
         raise ValueError(f"{url} is larger than {MAX_BYTES} bytes")
@@ -93,20 +103,17 @@ def fetch_definition(commit, url):
     return name, text
 
 
-def fetch_definitions(commit, wanted):
+def fetch_definitions(commit, wanted, pool):
+    """Those wanted, then those they name, and so on."""
     urls = definition_urls(commit)
-    found, queue = {}, list(wanted)
-    while queue:
-        name = queue.pop()
-        if name in found:
-            continue
-        if name not in urls:
+    found, names = {}, set(wanted)
+    while names:
+        for name in sorted(names - urls.keys()):
             print(f"no definition named {name!r}, skipped", file=sys.stderr)
-            found[name] = None
-            continue
-        file_name, text = fetch_definition(commit, urls[name])
-        found[name] = (file_name, text)
-        queue.extend(included_names(text))
+        known = sorted(names & urls.keys())
+        fetched = dict(zip(known, pool.map(lambda name: fetch_definition(commit, urls[name]), known)))
+        found |= dict.fromkeys(names) | fetched
+        names = {name for _, text in fetched.values() for name in included_names(text)} - found.keys()
     return {name: value for name, value in found.items() if value}
 
 
@@ -125,13 +132,16 @@ def write(path, data):
 
 
 def fetch_into(dest, commit, pairs):
-    fetched = {name: fetch_input(commit, name) for name, _ in pairs}
+    with concurrent.futures.ThreadPoolExecutor(AT_ONCE) as pool:
+        names = [name for name, _ in pairs]
+        fetched = dict(zip(names, pool.map(lambda name: fetch_input(commit, name), names)))
+        definitions = fetch_definitions(commit, [definition for _, definition in pairs], pool)
     for name, parts in fetched.items():
         write(dest / "input" / name, parts["input"])
         write(dest / "reference" / (name + ".ref"), parts["reference"])
         if parts["syntax"]:
             write(dest / "input" / (name + ".syntax"), parts["syntax"])
-    for file_name, text in fetch_definitions(commit, [d for _, d in pairs]).values():
+    for file_name, text in definitions.values():
         write(dest / "syntax" / file_name, text)
     write(dest / "SOURCE", f"{commit}\n{datetime.date.today().isoformat()}\n".encode())
 
