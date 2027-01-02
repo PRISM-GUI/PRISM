@@ -17,11 +17,22 @@
 
 #include <prism/app/settings.hpp>
 
+#include <algorithm>
 #include <array>
+#include <charconv>
+#include <cstddef>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace prism;
+
+// 0 for what is not a number.
+std::size_t number(std::string_view text) {
+    std::size_t value = 0;
+    std::from_chars(text.data(), text.data() + text.size(), value);
+    return value;
+}
 
 struct Gallery {
     static constexpr std::array<const char*, 12> tab_names{
@@ -75,10 +86,15 @@ struct Gallery {
         });
     }
 
-    // A page inside the shown tab: a widget's name in the catalog, a number elsewhere.
+    // A page inside the shown tab: a widget's name in the catalog, a number in a tab with tabs of its own.
     void show_page(const std::string& page) {
-        if (tab_names[tabs.get().selected] == std::string_view{"Catalog"}) return catalog.show(page);
-        for (auto* inner : {&plot.pages, &build_your_own.pages, &nodes.pages}) inner->set({.selected = std::stoul(page)});
+        switch (tabs.get().selected) {
+        case 1: return catalog.show(page);
+        case plot_tab: return plot.pages.set({.selected = number(page)});
+        case 9: return build_your_own.pages.set({.selected = number(page)});
+        case 11: return nodes.pages.set({.selected = number(page)});
+        default: return;
+        }
     }
 
     void view(app::ViewBuilder& vb) {
@@ -112,7 +128,7 @@ struct Gallery {
 int main(int argc, char* argv[]) {
     Gallery app;
     if (argc >= 2) {   // README capture: widget_gallery out.svg [tab number [page in that tab]]
-        if (argc >= 3) app.tabs.set({.selected = std::stoul(argv[2])});
+        if (argc >= 3) app.tabs.set({.selected = std::min(number(argv[2]), Gallery::tab_names.size() - 1)});
         if (argc >= 4) app.show_page(argv[3]);
         return showcase(argc, argv, app, 1100, 620);
     }

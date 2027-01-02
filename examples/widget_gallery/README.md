@@ -46,7 +46,7 @@ Two mechanisms, one file each, and a tab's knobs tying them together:
 ## Walkthrough
 
 Read the files in this order. The PRISM part is `knob.hpp` (161 lines) and
-`build_your_own_tab.hpp` + `.cpp` (115 and 63), with `main.cpp` (135 lines) arranging the rest. The
+`build_your_own_tab.hpp` + `.cpp` (115 and 63), with `main.cpp` (151 lines) arranging the rest. The
 twelve tabs are a header and a `.cpp` each, about 1 800 lines together: one tab's `view()` compiles in
 its own file, so editing a tab recompiles one file.
 
