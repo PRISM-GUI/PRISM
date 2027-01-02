@@ -181,7 +181,7 @@ prism.run(m, title="Sensor")
   is stopped when `prism.run` returns.
 
 `prism.run` releases the GIL while the window is open, so your threads run alongside it. The
-SDK also works on free-threaded Python (3.14t).
+module also works on free-threaded Python (3.14t).
 
 ## Validation
 
@@ -231,9 +231,9 @@ Markdown notes app.
 
 ## Pitfalls
 
-- `prism.field("text")` shows the text; it is not an input. For text the user types, use
-  `prism.text_field` (one line), `prism.text_area` (several) or `prism.combobox` (one line,
-  with suggestions).
+- `prism.field("text")` shows a text field: the user may type in it. For text that is only read, use
+  `prism.label` or `prism.derived`. `prism.text_field` adds a placeholder, `prism.text_area` takes several
+  lines, `prism.combobox` suggests.
 - An observer lives as long as the handle it was registered on, or its model. Keep the model
   alive; `conn.disconnect()` ends one early.
 - `wait_until` must not be called from an observer: it would wait for the thread it blocks.

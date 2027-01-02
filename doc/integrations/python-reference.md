@@ -47,11 +47,11 @@ class Settings(prism.Model):
 `prism.Connection.disconnect()` ends an observer early. A `Connection` is also a context manager:
 the observer ends with the `with` block. Otherwise it lives as long as the handle or its model.
 
-## Fields with no widget of their own
+## Plain values
 
 | Function | C++ | `.value` | Shown as |
 |---|---|---|---|
-| `field(default, validator=None, *, tooltip=None)` | `Field<int>`, `Field<double>`, `Field<std::string>`, `Field<bool>` | the value | Its text (a `bool`: a checkbox). Not an input. |
+| `field(default, validator=None, *, tooltip=None)` | `Field<int>`, `Field<double>`, `Field<std::string>`, `Field<bool>` | the value | An input: a spin box for a number, a text field, a checkbox. |
 | `shared(default, validator=None, *, tooltip=None)` | `Shared<T>` | the latest value | Its text. |
 | `channel(type_hint=0)` | `Channel<T>` | (none: `send(v)`) | Nothing. |
 | `derived(fn, *deps, type_hint=None, tooltip=None)` | `Derived<T>` | the computed value, read-only | Its text. |
@@ -193,7 +193,7 @@ class Status(prism.Model):
 | Function | Placed with | `.value` |
 |---|---|---|
 | `tabs(selected=0)` | `vb.tabs(h, [(title, fn), ...])` | the selected page's index. `.marks` is a dict, by tab title, of the tone of a dot before it (`"info"`, `"warning"`, `"added"`, `"error"`, `"muted"`, the tones of a tree's icons); `.mark(title, tone)` sets one, `None` takes it off; for `vb.document_tabs` too |
-| `floating_bar(shown=True)` | `Field<FloatingBar>` | whether it shows | Tools over a content, for `vb.with_bar(handle, fn, over)`; the user drags them by their grip. `.place` is `(across, down)`, 0 to 1 each. |
+| `floating_bar(shown=True)` | `vb.with_bar(h, fn, over)` | whether it shows. The user drags it by its grip; `.place` is `(across, down)`, 0 to 1 each. |
 | `expander(title, open=False)` | `vb.section(h, fn)` | `True` while open |
 | `popup(modal=True, width=320)` | `vb.popup(h, fn)` | whether it is open (also `.open`). A `label(..., wrap=True)` in it wraps at `width` |
 | `dialog(title, message="", buttons=("OK",))` | `vb.dialog(h, content=None)` | whether it is open (also `.open`) |
@@ -317,6 +317,8 @@ class App(prism.Model):
 |---|---|
 | `column_count()`, `row_count()`, `cell_text(row, col)` | Required. |
 | `header(col)` | The column's title. |
+| `align_right(col)` | `True` for a column of numbers: its text ends at its right edge. |
+| `column_width(col)` | The column's width in points, until its edge is dragged. |
 | `set_cell(row, col, text)` | Edits are allowed (double-click or F2). Return `False` to refuse the text. |
 | `editable(col)` | Limits editing to some columns. |
 | `cell_check(row, col)` | A checkbox in that cell: `True`, `False`, or `None` for none. |
@@ -335,8 +337,8 @@ selected rows, as the source numbers them, and `observe_selection(cb)` calls `cb
 change; `observe_activate(cb)` calls `cb(row)` when a row is opened (a double-click, Enter), and
 `observe_cell_click(cb)` calls `cb(row, column)` on a plain click on a cell; `reveal(row)` selects a row alone and scrolls to it, clearing the filter when it hides it.
 `vb.table(h,
-sort_column=None, descending=False, filter=False)` places it; `filter=True` shows the box
-above the header.
+sort_column=None, descending=False, filter=False)` places it; `filter=True` shows a box above the header that
+filters the rows.
 
 ### Trees
 
@@ -350,6 +352,8 @@ Ids are any integers the source chooses:
 | `label(id)`, `has_children(id)` | Its text, and whether it unfolds. |
 | `attributes(id)` | A dict shown in the detail pane. Optional. |
 | `icon(id)` | A glyph, or `None`. Optional. |
+| `note(id)` | A few dimmed words after the label, or `None`. Optional. |
+| `parent(id)` | The node above, `None` for a root. Optional: `reveal` and `expand` need it in a tree of more than 4096 nodes. |
 | `tone(id)` | The icon's colour: `"info"`, `"warning"`, `"error"`, `"added"`, `"modified"`, `"deleted"`, `"muted"`, or `None`. Optional. |
 | `label_tone(id)`, `bold(id)` | The label's colour (the same names; `None`: the text's), and `True` for a bold label. Optional. |
 | `drag(id)` | What the row carries when dragged out of the tree, any Python object (`None`: nothing): `vb.widget(h, drop=..., accepts=type)` takes it. A row of a selection drags only itself; return the selection's paths to carry them all. Optional. |
@@ -390,10 +394,10 @@ class Calls(prism.Model):
         vb.diagram(d)
 ```
 
-`add(title, subtitle, family, at, tooltip, lines, group, emphasis)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
+`add(title, subtitle, family, at, tooltip, lines, group, emphasis, shape)` returns an int id (without `at` cards start stacked at (0, 0): call `tidy()`); `link(from_, to)`, `clear()`, `cards()`,
 `position(id)` (`(x, y)`, `IndexError` for an unknown id), `tidy(pinned={})` and `fit()`.
 `png(max_side=1600)` returns the whole diagram as a PNG file's bytes, drawn without a window, for a
-report or an agent. It uses the diagram's own zoom and pan: draw a diagram that no window shows.
+report or an agent. It uses the diagram's own zoom and pan: draw a diagram that no window shows. `svg()` gives the same as SVG text.
 `connect(from_, to, label="", style="solid", head="arrow", emphasis="normal", both_ways=False, from_group=0, to_group=0)` returns a link id
 and, unlike `link()`, makes another link when the pair repeats; `links_between(from_, to)` lists
 the ids (those of `link()` too). `style` is `"solid"`, `"dashed"` or `"thick"`; `head` is
@@ -411,6 +415,10 @@ puts what everything uses last, implied links are faint, those that close a circ
 or its label is clicked, and `selected_link()` returns that id (`None` when none). `selected_card()`
 returns the id of the card last clicked (`None` when none); a click on the background clears both. `select(card_id)` selects one
 from the program.
+
+`set_sequence()` makes it a [sequence diagram](../widgets/data/diagram.md#sequence-diagrams): the cards are its heads
+and each `connect()` a message, in order. `note(text, from_, to=None, side="over")`, `open_frame(title)`,
+`section(title)` and `close_frame()` go between the messages.
 
 ```python
 a = d.add(title="Shape", lines=["area(): float"], group=d.add_group("geometry"))
@@ -561,7 +569,7 @@ class Notes(prism.Model):
 | `set_text(text, markdown=False)` | Loads new text (no undo back). Only what differs from the text there is replaced: a chat reply streamed by setting its whole Markdown again lays out its changed end only, and keeps a selection and a scroll above it. Markdown's `<div data-bubble="right" data-time="14:02">` draws a chat's bubble ([Documents](../widgets/documents.md#chat-bubbles)). |
 | `to_markdown()` | The document as Markdown. |
 | `images()` | The addresses of a Markdown document's images, each once, as written; both of one written for light and for dark themes. PRISM loads none of them: read those you trust. |
-| `set_image(address, data=None, scale=1, depth=None)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `depth`: in a line of text, how far it goes below the line the letters stand on, as a formula does; without it, its bottom is the text's. Of an animation, its first picture, with a note saying so. `ValueError` for a file that cannot be read. |
+| `set_image(address, data=None, scale=1, depth=None)` | Shows an image file (its `bytes`) wherever the document has that address, also after a later `set_text`; `None` shows its words again. `scale=2` for one made twice as large, sharp on a dense screen. `depth`: in a line of text, how far it goes below the line the letters stand on, as a formula does; without it, its bottom is the text's. An animated GIF or PNG plays. `ValueError` for a file that cannot be read. |
 | `find_all(needle, case_sensitive=True, whole_word=False, fuzzy=False)` | Every match, as `(start, end)` byte offsets. `fuzzy`: typo-tolerant (Bitap, up to 2 errors for 8 letters or more); the other two flags are ignored. |
 | `set_close_pairs(on)` | Whether a code editor closes the brackets and quotes typed in it (on at first). Any thread: posted. |
 | `set_indent_guides(on)`, `indent_guides` | Whether every view draws a thin line at each step of the indentation (not at first). Any thread: posted. |
@@ -745,21 +753,27 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `form_row(label, h)` | A form row: the label, then `h`'s widget beside it. |
 | `group(title, fn)` | Outlined, under a title. |
 | `toolbar(fn)`, `status_bar(fn)` | A row of tools; a row of status texts. |
+| `menu_bar(fn)` | The window's menus side by side; on macOS, in the system's menu bar. |
+| `card(fn)` | A raised, outlined surface. |
+| `part(fn, chosen=None, note=None, on_press=None, reveal=None)`, `with_corner(fn, over)`, `with_bar(bar, fn, over)` | A part of a page the user chooses; tools in its corner; tools in a bar over it. See [Groups, sections and bars](../widgets/layout/frames.md). |
+| `split(panes, sizes=[], on_resize=None, vertical=False)` | Parts with a bar between each two that the user drags ([Splits](../widgets/layout/stacks.md#splits)). |
+| `gap(points)` | A fixed space. |
 | `spacer()` | Elastic space: pushes what follows to the row's (or column's) far edge. |
 | `enabled_if(flag, fn)` | Greys out what `fn` places while `flag` is false. |
 | `shortcuts(keys, fn)` | What `fn` places has [shortcuts of its own](../concepts/views.md#shortcuts-of-one-part), acting while the focus is in it: `vb.shortcuts({"Delete": self.remove, "Ctrl+K Ctrl+C": self.comment}, body)`. The functions run on the logic thread. A function returning the dict, instead of the dict, is asked at each key press. |
 | `measured(on_width, fn)` | A column holding what `fn` places; `on_width(points)` gets its width with the first frame, then when it has changed (once a frame at most). Set a field there and use `visible_if` to show another layout when there is less room. |
 | `visible_if(flag, fn)` | Takes what `fn` places out of the layout while `flag` is false: `vb.visible_if(self.has_filters, lambda: vb.widget(self.filters))` shows a section only when there is something to show. |
 | `list(h, reorderable=False, selectable=False, follow_tail=False, rows=None, max_rows=None)` | A list. `follow_tail` keeps the newest row in sight, like a terminal. `rows="fit"`: as tall as its rows, up to `max_rows` of them, then it scrolls; no room at all without rows (in a column). Without it, the list takes the room there is. |
-| `table(h, sort_column=None, descending=False, filter=False, fuzzy=False)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts the box's ~ toggle on (the handle's `filter_fuzzy`). |
+| `table(h, sort_column=None, descending=False, filter=False, fuzzy=False, stretch=None)` | A table; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its Fuzzy toggle on (the handle's `filter_fuzzy`); `stretch`: the column that takes the width the others leave. |
 | `tree(h, detail=True, filter=False, fuzzy=False, rows=None, max_rows=None)` | A tree; `filter=True` adds a filter box (the handle's `filter` holds its text); `fuzzy=True` starts its Fuzzy toggle on (the handle's `filter_fuzzy`). `rows="fit"` with `detail=False`: as tall as its rows, up to `max_rows`, then it scrolls; no room without rows. |
 | `when_empty(words)` | Right after a list, table, tree, text or log: what it says, muted, while it has nothing in it. `words`: text, or a label or field of text whose words change. |
-| `log_view(h, rows=0, fuzzy=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
+| `log_view(h, rows=0, fuzzy=False, grows=False)` | A read-only log; Ctrl+F opens the find bar, `fuzzy=True` starts its fuzzy toggle on. |
 | `canvas(h)` | A plot. |
+| `diagram(d, height=None)`, `terminal(t)`, `chooser(c)` | See *Diagrams*, *Terminal* and *A chooser*. |
 | `tabs(h, pages)`, `section(h, fn)`, `popup(h, fn)`, `dialog(h, content=None)`, `context_menu(h)`, `dock(h, panels)` | See *Containers and popups*. |
 | `document_tabs(files, shown, build, closable=True, reorderable=True, title=None)` | One tab per file name in `files`, `build(vb, name)` placing the shown tab's page, `title(name)` its text. See *Documents*. |
 | `text_editor(h, rich=False, read_only=False, rows=0, fuzzy=False, grows=False)` | Edits a document. Ctrl+F opens a find bar; `fuzzy=True` starts its fuzzy toggle on. `rich`: Ctrl+B/I/E style the selection, `# ` and `- ` start a heading or a list item. `rows=0` fills the space; `grows=True` makes it as tall as its text, for several in a `scroll`, which follows the caret. |
-| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False, grows=False)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`, `"json"`, `"toml"`, `"shell"`. `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
+| `code_editor(h, language="", rows=0, preview=None, preview_shown=True, read_only=False, fuzzy=False, minimap=True, grows=False, tinted=False, preview_button="Preview", line_numbers=True)` | Edits a document as code: `"python"`, `"cpp"`, `"sql"`... ([every language](../widgets/text/code.md#built-in-languages)). `preview(vb)` builds a preview beside it, shown or hidden by a button in its corner. `read_only=True`: typing, paste, cut and delete do nothing; the caret, selection, copy, find, scrolling and gutter clicks work, and Tab moves the focus on; with a `preview` it raises `ValueError`. |
 | `scroll(fn, scrollbar="auto", max_height=None)` | What `fn` places, as tall as it needs to be, in an area that scrolls. With `max_height`, the area is as tall as what it holds, up to that. |
 | `each(keys, build)` | A part for each name of `keys` (a `list_field()`), one above another: `build(vb, name)` places it. As the list changes, a part whose name stays keeps its widgets, their state and the keyboard: a notebook's cells. |
 | `text_view(h, rows=0, follow_editor=False, follow_tail=False, grows=False)` | Shows a document to read: the user selects, copies, finds in it (Ctrl+F) and follows its links (`set_link_click`, else web addresses in the browser); `follow_editor=True` in a code_editor preview scrolls with the editor; `follow_tail=True` keeps the bottom in sight as text is added. |
@@ -768,7 +782,7 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 
 | Function | What it does |
 |---|---|
-| `run(model, title="PRISM App", headless_seconds=None, until=None, *, ui_font="", mono_font="")` | Opens the window and blocks until it closes. With `headless_seconds`, runs without a display for that long, or until `until()` is true. `ui_font` and `mono_font`: font files to use for the interface and for code; what they lack (PRISM's icons) comes from the bundled ones. |
+| `run(model, title="PRISM App", headless_seconds=None, until=None, *, width=800, height=600, maximized=False, remember=None, ui_font="", mono_font="")` | Opens the window and blocks until it closes. `remember`: a file that keeps how the user left the window. With `headless_seconds`, runs without a display for that long, or until `until()` is true. `ui_font` and `mono_font`: font files to use for the interface and for code; what they lack (PRISM's icons) comes from the bundled ones. |
 | `quit()` | Any thread. Ends the running app without asking `on_close_request`, so `run` returns (a start window that hands over to another, a Quit menu item). Without a running app, does nothing. |
 | `headless(model, *, timeout=10.0)` | A context manager running the model without a display; yields an `App`. |
 | `App.wait_until(predicate, timeout=None, poll=0.005)` | Waits until `predicate()` is true. `TimeoutError` after `timeout`. Not from an observer. |
@@ -781,8 +795,11 @@ On Windows it needs Windows 10 1809, and was never run outside Wine yet.
 | `on_change(*deps, immediate=False)` | Method decorator: runs the method when one of `deps` changes. |
 | `worker(fn, *, interval=None, repeat=None, daemon=True, name=None)` | Runs `fn` on its own thread; returns a `Worker`. |
 | `on_error(handler)` | `handler(exception)` gets errors from observers, derived functions and workers. `None`: print them. |
+| `post(call)` | `call()` runs on the logic thread, once what your thread wrote before is applied. `False` when no app runs. |
 | `is_logic_thread()` | Whether the caller runs on the logic thread. |
 | `validator_for(type_hint)` | A validator from an `Annotated` type, for `field(validator=...)`. |
+| `features` | A `frozenset` of names: what this build can do. `"terminal" in prism.features`, for example. |
+| `project_template_dir()` | The folder of the project templates the wheel carries, for Copier ([The `prism` tool](../start/tooling.md#prism-new)). |
 
 `worker`: `fn` takes no argument or a `stop` event. Without `interval` it runs once. With
 `interval` it waits that long before each call; with `repeat` it stops after that many calls.
@@ -795,7 +812,7 @@ These need a running app; call them from any thread.
 
 | Function | What it does |
 |---|---|
-| `set_theme(name)` | `"light"`, `"dark"` or `"system"`. |
+| `set_theme(name, *, compact=None)` | `"light"`, `"dark"`, `"system"`, `"classic_light"` or `"classic_dark"`. `compact=True`: tighter margins and gaps; `None` leaves them as they are. |
 | `theme()` | `"light"` or `"dark"`: what the windows really show, also when they follow the system. |
 | `on_theme_change(callback)` | `callback(name)` when the windows turn `"light"` or `"dark"`, by `set_theme` or with the system. For pictures and colours the app makes itself. `None` removes it. |
 | `set_zoom(factor)` | Everything in every window larger or smaller, 0.5 to 3 (1.25 is 25% larger). |
