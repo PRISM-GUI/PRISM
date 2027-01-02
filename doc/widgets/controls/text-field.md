@@ -90,8 +90,8 @@ arrows and Enter alike.
 | Call | Does |
 |---|---|
 | `add(text)` | makes it the newest entry, unless it is empty or the one just before it; 1000 are kept |
-| `older(typing)` | the entry before the one shown, or the newest one at first; `typing` is the draft that `newer()` comes back to |
-| `newer()` | the entry after the one shown, or the draft once past the newest |
+| `older(typing)` | the entry before the one shown, or the newest one at first; `typing` is what the field holds, kept as the draft `newer` comes back to |
+| `newer(typing)` | the entry after the one shown, or the draft once past the newest |
 | `entries()`, `size()` | what is kept, oldest first |
 
 Python: `handle.keep_history(entries=[])` on a text field returns a `Connection`, as `on_key`

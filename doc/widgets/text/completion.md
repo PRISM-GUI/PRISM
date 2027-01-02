@@ -41,6 +41,8 @@ So every editor matches the same way, whatever the source.
 | `insert` | `std::string` | what replaces the word; empty: the label |
 | `detail` | `std::string` | shown muted on the right: "keyword", a type, a signature |
 | `snippet` | `bool` | `insert` is a [snippet](code.md#snippets): its first stop is selected once it is in |
+| `around` | `std::optional<Around>` | the bytes before and after the caret that it replaces, `{.before, .after}`; none: the word typed |
+| `does_more` | `bool` | it does more than write the word, such as add its import: offered even when the word is typed whole |
 
 A `text::Completer` is `std::function<std::vector<text::Completion>(const text::Document&, text::Position)>`:
 it gets the document and the caret.

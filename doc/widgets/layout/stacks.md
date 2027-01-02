@@ -98,7 +98,7 @@ a field taller than its label pushes only its row down:
 ```cpp
 struct PrDialog {
     core::Field<std::string> title{};
-    core::Field<std::string> body{{.rows = 4}};
+    core::Field<ui::TextArea<>> body{{.rows = 4}};
 
     void view(app::ViewBuilder& vb) {
         vb.form([&] {
@@ -106,7 +106,7 @@ struct PrDialog {
             vb.form_row("Body", body);
         });
     }
-}
+};
 ```
 
 ```python

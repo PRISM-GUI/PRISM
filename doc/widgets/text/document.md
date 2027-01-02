@@ -54,6 +54,7 @@ Text may hold `'\n'`: it splits blocks.
 | `set_kind(block, kind, level = 0, info = "")` | makes a block a heading, a list item, a quote... |
 | `assign(other)` | everything replaced by `other`'s blocks, as one undoable edit. Only the blocks between those both start and end with change: a reply streamed by setting its whole text again lays out its last part only, and a selection or a view above it stays |
 | `reset(other)` | the same with no undo back: for a file just opened |
+| `append(lines, max_lines)`, `clear()` | adds lines at the end, and empties it, with no undo: for a [log](log-view.md) |
 | `undo()`, `redo()` | step back and forth; false when there is nothing to undo or redo |
 | `can_undo()`, `can_redo()` | whether there is |
 | `break_undo_group()` | the next edit starts a new undo step |
@@ -73,9 +74,10 @@ Its `info` is a code block's language, or a list item's marker (`"•"`, `"3."`)
 | Styles | For |
 |---|---|
 | `strong`, `emphasis`, `code`, `strike`, `link` | rich text |
-| `keyword`, `type`, `string`, `number`, `comment`, `preprocessor`, `function`, `property` | code colors |
+| `keyword`, `type`, `string`, `number`, `comment`, `preprocessor`, `function`, `property`, `variable`, `operator_` | code colors |
 | `parameter` | an argument of a function: italic |
-| `match`, `current_match`, `error`, `warning` | decorations |
+| `match`, `current_match`, `error`, `warning`, `inserted`, `deleted` | decorations |
+| `ansi_red` and its kin, `on_ansi_red`..., `dim`, `underline` | a terminal's colors and looks; see [Log view](log-view.md) |
 
 ## Watching changes
 
@@ -93,6 +95,9 @@ struct Notes {
     }
 };
 ```
+
+`doc.on_selection()` reports what the user selects, and `doc.on_follow()` the position of a Ctrl+click
+on a word of a code editor: go to its definition.
 
 ## See also
 

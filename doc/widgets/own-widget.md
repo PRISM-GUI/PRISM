@@ -64,7 +64,8 @@ struct Widget<Level> {
 Four rules are what makes it fit:
 
 1. `record` draws in the widget's own coordinates, origin at its top-left.
-2. `record` must stay inside `node_allocated(node)`, the size the layout gave it.
+2. A leaf is as big as what `record` draws. `node_allocated(node)` is the room the layout gave it:
+   fill it, but do not go past it except for a minimum size.
 3. `set_value` notifies the field's listeners; `node.dirty` asks for the next frame.
 4. `value()` reads, `set_value()` writes — never the struct's members directly.
 
@@ -100,7 +101,9 @@ Add the ones you want. Each is found only if it exists.
 | `describe(const Field<T>&, AccessInfo&)` | What a screen reader reads: value and state. |
 | `static constexpr bool expand` | Row or column expansion. False by default. |
 | `static constexpr ExpandAxis expand_axis` | Which way it expands, when `expand` is set. |
-| `try_shortcut(const Field<T>&, const KeyPress&, WidgetNode&) -> bool` | A shortcut key it handles itself. |
+| `gives_way(const Field<T>&) -> bool` | In a row too narrow, it may be made narrower than its content, as a label is. |
+| `try_shortcut(Field<T>&, Shortcut, WidgetNode&) -> ShortcutMatch` | A shortcut of its own, tried wherever the focus is: `None`, `Started` (the first of two keys) or `Whole`. |
+| `keeps_key(const Field<T>&, const KeyPress&) -> bool` | While it has the focus, this key stays its own, even when a menu has it as a shortcut. |
 | `mnemonic_key(const Field<T>&) -> std::int32_t` | An Alt+key mnemonic. 0 means none. |
 | `static constexpr bool opens_menu` | It is a menu title, so sibling menus form a bar. |
 | `static constexpr bool context_menu` | A right click in its parent opens a menu. |

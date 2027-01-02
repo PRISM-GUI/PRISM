@@ -59,7 +59,8 @@ A toggle notifies too. Read its state with `value(bold)`, which is `checked` (fa
 In Python: `prism.button("Cancel", primary=False)` gives the quieter button, `flat=True` one without a box, and
 `handle.text = "Commit (3 staged)"` changes its label at any time.
 
-`render::load_image("save.png")` reads an icon from a PNG, JPEG or SVG file.
+`render::load_image("save.png")` reads an icon from a PNG, JPEG or SVG file
+([Picture](picture.md) lists every format).
 It returns a `std::expected`: check it, or write `*render::load_image(...)` when the file
 ships with the app.
 A button with an icon and no text has no name of its own: give it a tooltip.

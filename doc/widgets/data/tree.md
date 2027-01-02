@@ -35,7 +35,7 @@ struct TreeShowcase {
 
 <img src="../../screenshots/tree.svg" alt="A tree of a device struct, its sensors open, with a detail pane" width="360"/>
 
-A click selects a row. The arrow, a double click, or Right/Left and Enter open and close it, as in Qt's `QTreeView`.
+A click selects a row. The arrow, a double click, Enter, or Right and Left open and close it, as in Qt's `QTreeView`.
 
 ## From your own source
 
@@ -108,8 +108,9 @@ The controller holds what the user did to the tree. Keep it next to its source.
 | `selected` | `Field<std::optional<TreeNodeId>>` | the current node; set it to select one node |
 | `selection` | `Field<std::vector<TreeNodeId>>` | every selected node, in the rows' order |
 | `on_move` | `std::function<void(node, target, ui::TreeDrop)>` | set: the user drags nodes; you move them in your data |
-| `fit_rows` | `std::optional<std::size_t>` | none | with `vb.tree(ctrl, false)`: as tall as its rows, up to this many, then it scrolls; no room without rows. None: the room there is. In Python, `vb.tree(h, detail=False, rows="fit", max_rows=5)` |
-| `activated` | `core::SenderHub<TreeNodeId>` | reports a double click or Enter on a row; connect to open it |
+| `fit_rows` | `std::optional<std::size_t>` | with `vb.tree(ctrl, false)`: as tall as its rows, up to this many, then it scrolls; no room without rows. None: the room there is. In Python, `vb.tree(h, detail=False, rows="fit", max_rows=5)` |
+| `activated` | `core::SenderHub<TreeNodeId>` | reports the node to open, on a double click or Enter, when `double_click_activates` is true |
+| `double_click_activates` | `bool` | what a double click and Enter do. `true`: they activate the node (a file tree opens the file). `false`, the default: a double click renames when the source can, else opens or closes the row, and Enter opens or closes it. In Python it is always true |
 | `filter` | `Field<TextField<>>` | the filter box's text; setting its `value` filters |
 | `refresh()` | | reads the source again, after you changed it; open nodes whose id still exists stay open |
 | `expand(id)` | | opens the node and the nodes above it; a lazy source's `child_count` and `child_at` are called as for a click. A leaf only gets its ancestors opened. An unknown id does nothing. It does not scroll, and neither does setting `selected` |
@@ -159,12 +160,11 @@ after 4096 nodes (then `expand` does nothing). Pass ids that are in the tree.
 ## Using it
 
 - A click selects a node. Ctrl+click adds to the selection, Shift+click selects a range. The
-  arrow in front of a row, or a double click on the row, opens or closes it.
-- A double click also activates the node; `TreeController::activated` reports it with the node id
-  (a file tree opens the file). A single click only selects.
+  arrow in front of a row opens or closes it; so does a double click, unless it renames.
+- With `double_click_activates`, a double click and Enter also report the node to `activated`.
 - Up and Down move; Shift with them extends the selection. Right opens a node, Left closes it.
 - Space opens or closes the current node, or ticks its checkbox when it has one. Enter
-  activates it.
+  opens or closes it too, or activates it.
 - F2 renames, when the source can. Enter keeps the name, Escape drops it. A refused name
   keeps the editor open, outlined in red.
 - A click on an action button runs it (the source's `run_action`) and does not select the node.

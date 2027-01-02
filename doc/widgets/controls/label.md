@@ -26,6 +26,7 @@ struct Labels {
 | `value` | `T` | `""` | the text |
 | `heading` | `bool` | `false` | a title: larger and brighter, with no box behind it |
 | `wrap` | `bool` | `false` | breaks into lines to fit its width, and grows as tall as they are |
+| `flat` | `bool` | `false` | no box behind it, for a label on a surface already drawn (the classic themes give a label a box) |
 
 ## Read-only values
 

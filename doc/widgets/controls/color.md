@@ -32,4 +32,4 @@ The picker sets red, green and blue, and keeps the opacity the field had.
 
 ## See also
 
-- [Theme colors](../../app/windows.md): the colors widgets draw with.
+- [Themes](../../app/themes.md): the colors widgets draw with.

@@ -67,7 +67,6 @@ and `fn` runs on the logic thread.
 ```python
 import prism
 
-
 class App(prism.Model):
     commands = prism.button("Commands")
     heard = prism.list_field([])
