@@ -14,11 +14,13 @@
 namespace gallery {
 
 struct PlotTab {
-    prism::core::Field<prism::ui::Label<>> title{{.value = "Plot and canvas", .heading = true}};
+    static constexpr std::size_t waterfall_page = 4;
+    prism::core::Field<prism::ui::TabBar<>> pages;   // one picture a page, as large as the window allows
     prism::core::Field<prism::ui::Slider<>> frequency{{.value = 2.0, .min = 0.1, .max = 10.0, .step = 0.1, .label = "Frequency", .unit = "Hz"}};
     prism::core::Field<prism::ui::Slider<>> amplitude{{.value = 1.0, .min = 0.1, .max = 5.0, .step = 0.1, .label = "Amplitude"}};
     prism::core::Field<prism::ui::Checkbox> show_cos{{.checked = true, .label = "Show cosine"}};
     prism::core::Field<prism::ui::SpinBox<int>> ratio{{.value = 3, .min = 1, .max = 9, .step = 1}};
+    prism::core::Field<prism::ui::Label<>> ratio_label{{"Frequency ratio"}};
     prism::plot::PlotModel plot;
     // A telemetry signal over the phases that produced it: the panels share the time axis.
     prism::plot::PlotGroup run_group;
@@ -33,9 +35,6 @@ struct PlotTab {
     prism::widgets::ImageView closeup;
     // A live waterfall of the synthetic radio: one spectrum row per 1/30 s, pushed into a
     // LiveGrid the plot drains on the UI clock.
-    prism::core::Field<prism::ui::Label<>> waterfall_title{{.value = "Live waterfall -- one spectrum row per 1/30 s "
-                                                                     "from a synthetic radio",
-                                                            .wrap = true}};
     prism::plot::PlotModel waterfall;
     prism::core::Wiring wire;
 
@@ -48,6 +47,9 @@ struct PlotTab {
 
 private:
     void update();
+    void curves(prism::app::ViewBuilder& vb);
+    void drawing(prism::app::ViewBuilder& vb);
+    void run_clock_if_seen();
     void seed_waterfall_row(double x);
     void ensure_clock();
     bool waterfall_tick(prism::ui::AnimationClock::time_point now);
@@ -59,6 +61,7 @@ private:
     prism::ui::AnimationClock::time_point start_{};
     std::uint64_t clock_id_ = 0;
     bool clock_running_ = false;
+    bool shown_ = false;
     double next_x_ = 0.0;
 };
 

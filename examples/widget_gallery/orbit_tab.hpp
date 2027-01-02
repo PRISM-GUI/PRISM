@@ -27,7 +27,6 @@ namespace gallery {
 using namespace prism;
 
 struct OrbitTab {
-    core::Field<ui::Label<>> title{{.value = "Orbit", .heading = true}};
     core::Field<ui::Label<>> intro{{.value = "Drag back from the probe and let go: planets and moons bend its "
                                              "path into the ring. Move the sliders while it flies.",
                                     .wrap = true}};

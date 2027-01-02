@@ -2,9 +2,9 @@
 
 Every PRISM widget in one window: twelve tabs under a menu bar, from text fields and a date picker to
 a 10 000-row table and a dockable layout. Each tab is a plain struct of fields, and this app only
-arranges them. It is where you try a widget, then read the line of C++ that makes it.
+arranges them. A tab with several large pictures has tabs of its own, so each page fits a laptop's browser. It is where you try a widget, then read the line of C++ that makes it.
 
-<p align="center"><img src="../../doc/screenshots/widget_gallery.svg" alt="A gallery window with a menu bar and toolbar above twelve tabs; the Catalog tab shows a tree of widget names on the left and the selected widget's documentation, code and a live sample on the right" width="700"/></p>
+<p align="center"><img src="../../doc/screenshots/widget_gallery.svg" alt="A gallery window with a menu bar above twelve tabs; the Catalog tab shows a tree of widget names on the left and the selected widget's documentation, code and a live sample on the right" width="700"/></p>
 
 It shows three things:
 
@@ -22,8 +22,9 @@ It shows three things:
   same tabs, compiled to WebAssembly.
 - **On the desktop:** `ninja -C builddir examples/widget_gallery/widget_gallery`, then
   `builddir/examples/widget_gallery/widget_gallery`.
-- **A capture:** `builddir/examples/widget_gallery/widget_gallery out.svg [tab number [entry of the catalog]]` renders one
-  tab (0 for Controls, 7 for Build your own) and writes it as SVG.
+- **A capture:** `builddir/examples/widget_gallery/widget_gallery out.svg [tab number [page]]` renders one
+  tab (0 for Controls, 6 for Plot) and writes it as SVG. The page is a widget's name in the catalog
+  (`1 Slider`), a number in a tab that has tabs of its own (`6 4`: the plot's waterfall).
 
 ## How it fits together
 
@@ -45,7 +46,7 @@ Two mechanisms, one file each, and a tab's knobs tying them together:
 ## Walkthrough
 
 Read the files in this order. The PRISM part is `knob.hpp` (161 lines) and
-`build_your_own_tab.hpp` + `.cpp` (114 and 65), with `main.cpp` (126 lines) arranging the rest. The
+`build_your_own_tab.hpp` + `.cpp` (115 and 63), with `main.cpp` (135 lines) arranging the rest. The
 twelve tabs are a header and a `.cpp` each, about 1 800 lines together: one tab's `view()` compiles in
 its own file, so editing a tab recompiles one file.
 
@@ -134,7 +135,7 @@ Those fields are the tab; `main.cpp` gives it a page and places it:
         vb.tabs(tabs, [&] {
             vb.tab(tab_names[0], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(controls); }); });
             ...
-            vb.tab(tab_names[7], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(build_your_own); }); });
+            vb.tab(tab_names[9], [&](app::ViewBuilder& t) { t.block(build_your_own); });
         });
 ```
 
@@ -158,8 +159,9 @@ sample cannot drift apart:
 ```cpp
 void CatalogTab::page_view(Vb& vb, std::size_t i) {
     vb.widget(text[i].name);
-    vb.widget(text[i].doc);
-    if (!entries[i].code.empty()) vb.widget(text[i].code);
+    vb.text_view(text[i].doc).grows();
+    if (!entries[i].code.empty())   // as tall as the snippet, up to a few lines
+        vb.code_view(text[i].code, "cpp").rows(static_cast<int>(std::min<std::size_t>(text[i].code.size(), 6)));
     if (!entries[i].sample) return;
     vb.gap(12.f);
     vb.widget(text[i].try_it);
@@ -197,18 +199,18 @@ The tabs, in the order they appear:
 
 | Tab | What to try in it |
 | --- | --- |
-| Controls | Every input widget, live: type, pick, drag, tick. The Lock toggle greys the group below it, and the Save button waits for a name. |
-| Catalog | Pick a widget on the left; its documentation, its code line and a live sample are on the right. |
+| Controls | The input widgets, live: a form on the left, settings on the right. The Lock box greys the settings, and the Save button waits for a name. |
+| Catalog | Pick a widget on the left, or type in the filter; its documentation, its code line and a live sample are on the right. |
 | Text | Selection, clipboard, undo across a code sample and prose; Hebrew and Arabic run right to left, and combining marks stay attached. |
 | Code | `vb.code_editor(doc, language)` for C++, Python, SQL, JSON, TOML and shell: colors, line numbers, a minimap, matching brackets, Tab to indent, long lines scrolled sideways, and a completion list of the file's words as you type (Ctrl+Space asks for it). Type in Find: every match is highlighted; Replace all is one undo step. **Open a 100,000-line file**, press Ctrl+End and type: it costs what it costs in ten lines. |
 | Document | Type Markdown on the left; the right side renders it as you type: headings, lists, quotes, code, tables. The rendering is a `text::Document` in `vb.text_view`, which lays out only what is in sight. |
 | Data | 10 000 rows, seven columns, sorted by clicking a header; drag a header to move that column, drag its edge to resize it, right-click the header to hide columns. |
-| Plot | Two sliders and a checkbox refill the plot's two series; beside them a hand-drawn Lissajous canvas reads the ratio field. Below: a timeline, a flame graph, compile times as bars (one a row, and a histogram) and a live waterfall. |
+| Plot | One page each: two curves that follow two sliders and a checkbox, two plots that share a time axis, a flame graph, compile times as bars (one a row, and a histogram), a live waterfall, and a hand-drawn canvas beside a picture to zoom. |
 | Popups | Dialogs, a popover, a context menu and the platform's file dialogs, each opened by a button. |
 | Docking | Four panels in a dock. Drag a panel's tab onto another panel: the guide puts it in that panel's tabs, beside it, or along a side; let it go outside the window to float it, or double-click its tab. Drag a tab along its bar to reorder it; List and Log have a × to close them, and a button reopens them. A floating panel is its own window on the desktop and a card over the dock in the browser; let a card go on a guide button and it docks there. The arrangement is a preference. |
-| Build your own | Three knobs from `knob.hpp`, the file itself, then eight `ChannelStrip`s and a master. Drag a knob; the meter under it follows. |
+| Build your own | Two pages: three knobs above the file that makes them, `knob.hpp`, then eight `ChannelStrip`s and a master above that struct. Drag a knob; the meter under it follows. |
 | Orbit | A small game on a canvas. Drag back from the probe and let go: planets and moons bend its path into the ring. Ten hand-made levels with stars for few launches, a random scene (seeded, difficulty 1-5), a camera that follows the probe, a dotted preview of the aim, and a Persistence slider for past flights and moving bodies' trails. The Gravity slider bends a path in flight. Everything moves on the app clock, which ticks only while something moves. |
-| Nodes | A signal sandbox on a node board: sine, square, noise and constant sources, a gain driven by a constant, a mixer, a low-pass filter, two scopes and a number display, wired together. The palette on the left lists the blocks — drag one onto the board to add a node, click a card or a wire and press Delete to remove it. Drag a header to move a block, the empty board (or the middle button anywhere) to pan, Ctrl+wheel to zoom around the pointer, Fit and 100 % to reset the view, a port to another to wire them; drag a wire off an input to unplug it. Move a slider and the scopes downstream follow. The signal math is `patch.hpp`, plain functions with tests of their own. |
+| Nodes | A signal sandbox on a node board: sine, square, noise and constant sources, a gain driven by a constant, a mixer, a low-pass filter, two scopes and a number display, wired together. The palette on the left lists the blocks — drag one onto the board to add a node, click a card or a wire and press Delete to remove it. Drag a header to move a block, the empty board (or the middle button anywhere) to pan, Ctrl+wheel to zoom around the pointer, Fit and 100 % to reset the view, a port to another to wire them; drag a wire off an input to unplug it. Move a slider and the scopes downstream follow. The signal math is `patch.hpp`, plain functions with tests of their own. A second page holds a diagram: cards and links to read, laid out by Tidy. |
 
 Alt+F, Alt+V and Alt+H open the menus, and View switches tabs.
 
@@ -216,7 +218,7 @@ Alt+F, Alt+V and Alt+H open the menus, and View switches tabs.
 
 | File | What it is |
 | --- | --- |
-| `main.cpp` | The window: menus, toolbar, the twelve tabs, settings, `main()`. |
+| `main.cpp` | The window: menus, the twelve tabs, settings, `main()`. |
 | `knob.hpp` | The rotary control: a `Knob` value type, its geometry, one `Widget<Knob>`. |
 | `build_your_own_tab.*` | The tab that shows the knob file, then eight `ChannelStrip` blocks. |
 | `catalog_tab.*` | The catalog: one `Entry` per widget, and the page built from it. |
@@ -228,8 +230,8 @@ Alt+F, Alt+V and Alt+H open the menus, and View switches tabs.
 | `docking_tab.*` | A dock layout, and the widgets around it. |
 | `orbit_*.hpp` | The game's plain parts, no widget in them: physics, levels, solver and random scenes, camera, stars and preview (`tests/test_orbit*.cpp`). |
 | `orbit_tab.*`, `orbit_canvas.cpp` | The game: the tab that plays it (drag to aim, the clock), and the canvas that draws it through the camera. |
-| `gallery_icons.hpp` | Loads the toolbar icons, marked symbolic so they follow the text colour. |
-| `icons/` | The SVG icons the toolbar and the catalog use. |
+| `gallery_icons.hpp` | Loads the icons, marked symbolic so they follow the text colour. |
+| `icons/` | The SVG icons the buttons, the menus and the catalog use. |
 | `meson.build` | The target, one translation unit per tab, the icon path, the SVG capture. |
 | `diagrams/anatomy.svg` | The picture above. |
 

@@ -105,6 +105,7 @@ PlotTab::PlotTab() {
     wire.on(frequency, refresh);
     wire.on(amplitude, refresh);
     wire.on(show_cos, refresh);
+    wire.on(pages, [this](const auto&) { run_clock_if_seen(); });
     update();
     closeup.show(picture_of("info.svg", 512));
 }
@@ -129,14 +130,17 @@ void PlotTab::attach(prism::app::AppContext& ctx) {
     start_ = prism::ui::AnimationClock::clock::now();
 }
 
-// The waterfall has work every tick, so the clock never removes it on its own: the gallery adds
-// it when the tab shows and removes it when it hides.
+// The waterfall has work every tick, so the clock never removes it on its own: it is added when
+// the waterfall comes in sight and removed when it goes.
 void PlotTab::set_shown(bool shown) {
-    if (shown) {
+    shown_ = shown;
+    run_clock_if_seen();
+}
+
+void PlotTab::run_clock_if_seen() {
+    if (shown_ && pages.get().selected == waterfall_page) {
         ensure_clock();
-        return;
-    }
-    if (clock_running_) {
+    } else if (clock_running_) {
         clock_->remove(clock_id_);
         clock_running_ = false;
     }
@@ -161,35 +165,47 @@ bool PlotTab::waterfall_tick(prism::ui::AnimationClock::time_point now) {
 }
 
 void PlotTab::view(prism::app::ViewBuilder& vb) {
-    vb.widget(title);
-    vb.hstack([&] {
-        vb.canvas(plot);
-        vb.handle();
-        vb.canvas(*this).depends_on(ratio);
+    using Page = prism::app::ViewBuilder;
+    vb.tabs(pages, [&] {
+        vb.tab("Curves", "Drag to pan, the wheel zooms, right-click to fit", [this](Page& p) { curves(p); });
+        vb.tab("Shared time axis", "Two plots that pan and zoom together", [this](Page& p) { run_group.view(p); });
+        vb.tab("Flame graph", "Where a program spent its time: click a frame to zoom, right-click to reset",
+               [this](Page& p) { p.canvas(flame); });
+        vb.tab("Bars", "Compile times: one bar a file, and how many files take how long", [this](Page& p) {
+            p.hstack([&] {
+                p.canvas(file_times);
+                p.handle();
+                p.canvas(time_spread);
+            });
+        });
+        vb.tab("Waterfall", "A live spectrum: 30 rows a second from a synthetic radio", [this](Page& p) { p.canvas(waterfall); });
+        vb.tab("Canvas and picture", "What you draw yourself, and a picture to look at closely", [this](Page& p) { drawing(p); });
     });
-    vb.hstack([&] {
-        run_group.view(vb);
-        vb.handle();
-        vb.canvas(flame);
-    });
-    vb.hstack([&] {
-        vb.canvas(file_times).min_size(prism::core::Height{150});
-        vb.handle();
-        vb.canvas(time_spread);
-        vb.handle();
-        vb.canvas(closeup);
-    });
-    vb.widget(waterfall_title);
-    vb.canvas(waterfall).min_size(prism::core::Height{160});
+}
+
+void PlotTab::curves(prism::app::ViewBuilder& vb) {
     vb.hstack([&] {
         vb.widget(frequency);
-        vb.widget(amplitude);
-    });
-    vb.hstack([&] {
-        vb.widget(show_cos);
         vb.gap(16.f);
-        vb.widget(ratio).tooltip("The canvas's frequency ratio");
-        vb.spacer();
+        vb.widget(amplitude);
+        vb.gap(16.f);
+        vb.widget(show_cos);
+    });
+    vb.canvas(plot);
+}
+
+void PlotTab::drawing(prism::app::ViewBuilder& vb) {
+    vb.hstack([&] {
+        vb.vstack([&] {
+            vb.hstack([&] {
+                vb.widget(ratio_label);
+                vb.widget(ratio).tooltip("The canvas reads this field, and is drawn again when it changes");
+                vb.spacer();
+            });
+            vb.canvas(*this).depends_on(ratio);
+        });
+        vb.handle();
+        vb.canvas(closeup);
     });
 }
 

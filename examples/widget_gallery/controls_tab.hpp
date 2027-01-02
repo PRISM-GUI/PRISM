@@ -23,7 +23,6 @@ struct Prefs {
 };
 
 struct ControlsTab {
-    prism::core::Field<prism::ui::Label<>> title{{.value = "Controls", .heading = true}};
     prism::core::Field<prism::ui::TextField<>> name{{.placeholder = "Your name"}};
     prism::core::Field<prism::ui::Password<>> secret{{.placeholder = "Password"}};
     prism::core::Field<prism::ui::Choice> port{{.options = {"/dev/ttyUSB0", "/dev/ttyUSB1", "/dev/ttyACM0"},
@@ -52,6 +51,7 @@ struct ControlsTab {
     void view(prism::app::ViewBuilder& vb);   // controls_tab.cpp
 
 private:
+    void form(prism::app::ViewBuilder& vb);
     void settings(prism::app::ViewBuilder& vb);
     void update();
     void clear();

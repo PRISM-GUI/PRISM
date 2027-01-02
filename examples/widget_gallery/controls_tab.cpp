@@ -19,24 +19,31 @@ ControlsTab::ControlsTab(prism::core::Field<Theme>& theme_pref) : theme(theme_pr
 }
 
 void ControlsTab::view(prism::app::ViewBuilder& vb) {
-    vb.widget(title);
     vb.hstack([&] {
-        vb.widget(name).tooltip("A text field: selection, clipboard, undo, input methods");
-        vb.widget(secret).tooltip("A password field: shows dots, never copies");
+        vb.group("A form", [&] { form(vb); });
+        vb.group("Settings", [&] {
+            vb.widget(lock).tooltip("Greys out the settings below");
+            vb.enabled_if(unlocked, [&] { settings(vb); });
+        });
     });
-    vb.widget(fruit).tooltip("A combo box: type freely, or pick a suggestion with the arrows");
-    vb.widget(port).tooltip("A choice among options known at run time, nothing else");
-    vb.widget(lock).tooltip("Greys out the settings below, down to the checkboxes");
-    vb.enabled_if(unlocked, [&] { settings(vb); });
+    vb.widget(progress).tooltip("Follows the Volume slider");
+    vb.widget(busy).tooltip("For work whose length is unknown");
+    vb.widget(summary);
+}
+
+void ControlsTab::form(prism::app::ViewBuilder& vb) {
+    vb.form([&] {
+        vb.form_row("Name", name).tooltip("A text field: selection, clipboard, undo, input methods");
+        vb.form_row("Password", secret).tooltip("A password field: shows dots, never copies");
+        vb.form_row("Fruit", fruit).tooltip("A combo box: type freely, or pick a suggestion with the arrows");
+        vb.form_row("Port", port).tooltip("A choice among options known at run time, nothing else");
+    });
     vb.hstack([&] {
         vb.widget(save).enabled(has_name).tooltip("Enabled once the name is filled in");
         vb.widget(reset).tooltip("A quieter button: clears the form");
         vb.widget(trash).tooltip("An icon-only button needs a tooltip as its name");
         vb.spacer();
     });
-    vb.widget(progress).tooltip("Follows the slider");
-    vb.widget(busy).tooltip("For work whose length is unknown");
-    vb.widget(summary);
 }
 
 void ControlsTab::settings(prism::app::ViewBuilder& vb) {
@@ -44,12 +51,14 @@ void ControlsTab::settings(prism::app::ViewBuilder& vb) {
         vb.widget(copies).tooltip("Whole numbers: arrows, the wheel, or type a value");
         vb.widget(scale).tooltip("Steps of 0.25");
         vb.widget(theme).tooltip("An enum field is a dropdown. This one switches the theme, and is remembered");
+        vb.spacer();
     });
     vb.widget(volume).tooltip("Drag, click, or use the arrow keys");
     vb.hstack([&] {
+        vb.widget(quality).tooltip("An enum shown as radio buttons");
+        vb.gap(24.f);
         vb.widget(notify).tooltip("A checkbox");
-        vb.gap(16.f);
-        vb.group("Quality", [&] { vb.widget(quality).tooltip("An enum shown as radio buttons"); });
+        vb.spacer();
     });
 }
 

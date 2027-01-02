@@ -271,7 +271,8 @@ void CatalogTab::show(std::string_view name) {
 
 void CatalogTab::view(Vb& vb) {
     vb.hstack([&] {
-        vb.tree(tree, /*detail=*/false);
+        vb.remember_split(split);
+        vb.tree(tree, /*detail=*/false, /*filter=*/true);
         vb.handle();
         vb.pages(page, [&] {
             for (std::size_t i = 0; i < entries.size(); ++i)
@@ -282,7 +283,7 @@ void CatalogTab::view(Vb& vb) {
 
 void CatalogTab::page_view(Vb& vb, std::size_t i) {
     vb.widget(text[i].name);
-    vb.widget(text[i].doc);
+    vb.text_view(text[i].doc).grows();
     if (!entries[i].code.empty())   // as tall as the snippet, up to a few lines
         vb.code_view(text[i].code, "cpp").rows(static_cast<int>(std::min<std::size_t>(text[i].code.size(), 6)));
     if (!entries[i].sample) return;

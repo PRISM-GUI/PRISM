@@ -21,9 +21,11 @@ DockingTab::DockingTab(prism::core::Field<prism::ui::DockLayout>& arrangement) :
 }
 
 void DockingTab::view(prism::app::ViewBuilder& vb) {
-    vb.widget(title);
-    vb.widget(hint);
-    vb.widget(reopen);
+    vb.hstack([&] {
+        vb.widget(reopen).tooltip("List and Log have a × that closes them");
+        vb.gap(12.f);
+        vb.widget(hint);
+    });
     vb.dock(layout, {
         {"notes", "Notes", [&](auto& p) { p.widget(notes); }},
         {"list", "List", [&](auto& p) { p.list(items).selection(picked); }, true},

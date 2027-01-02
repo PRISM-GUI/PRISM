@@ -82,10 +82,8 @@ struct BuildYourOwnTab {
 
     static constexpr std::array<std::string_view, 8> strip_names{
         "Drums", "Bass", "Keys", "Pad", "Arp", "Lead", "Vox", "Fx"};
-    static constexpr int code_rows{18};
 
-    core::Field<ui::Label<>> widget_title{
-        {.value = "A widget is one specialization", .heading = true}};
+    core::Field<ui::TabBar<>> pages;
     core::Field<ui::Label<>> widget_note{
         {.value = "Three live knobs from the file below: drag one round, or focus one and "
                   "hold an arrow key.",
@@ -97,7 +95,6 @@ struct BuildYourOwnTab {
                              .label = "Ratio", .unit = ":1"}};
     text::Document widget_code{knob_source()};
 
-    core::Field<ui::Label<>> strip_title{{.value = "A block is a struct", .heading = true}};
     core::Field<ui::Label<>> strip_note{
         {.value = "Four fields, a view() and a canvas: eight strips side by side are a mixer, and "
                   "the ninth knob is the master.",
@@ -109,6 +106,10 @@ struct BuildYourOwnTab {
 
     BuildYourOwnTab();
     void view(Vb& vb);   // build_your_own_tab.cpp
+
+private:
+    void knob_page(Vb& vb);
+    void strip_page(Vb& vb);
 };
 
 } // namespace gallery

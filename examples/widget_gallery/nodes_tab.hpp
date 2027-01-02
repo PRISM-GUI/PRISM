@@ -98,17 +98,14 @@ struct NumberDisplayNode {
 };
 
 struct NodesTab {
-    core::Field<ui::Label<>> title{{.value = "Nodes", .heading = true}};
-    core::Field<ui::Label<>> intro{{.value = "Drag a block from the palette onto the board to add it. Drag a "
-                                             "header to move a block, the empty board to pan; Ctrl+wheel zooms, a "
-                                             "middle drag pans too. Drag from a port to another to wire them, drag "
-                                             "a wire off an input to unplug it. Click a wire or a card, then "
-                                             "Delete, to remove it. Move a slider: the scopes follow. The diagram on the right is "
-                                             "read only: click a card, or Enter, to select it; Tidy calls lays it out.",
-                                    .wrap = true}};
+    core::Field<ui::TabBar<>> pages;
+    core::Field<ui::Label<>> board_says{{.value = "Drag a block from the palette to add it, a port to another to wire them, "
+                                                  "a wire off its input to unplug it. Delete removes what is selected.",
+                                         .wrap = true}};
+    core::Field<ui::Label<>> diagram_says{{.value = "To read, not to edit: click a card, or move with the arrows.", .wrap = true}};
     nodes::Graph graph;   // owns the patch's nodes: adding and deleting are the same for all of them
     nodes::Diagram calls;   // a class diagram: groups, labelled links, a flagged and a muted card
-    core::Field<ui::Button> tidy_calls{{.text = "Tidy calls", .primary = false}};
+    core::Field<ui::Button> tidy_calls{{.text = "Tidy", .primary = false}};
     std::vector<nodes::NodeKind> kinds{
         nodes::kind_of<SineNode>("Sine", "source"),        nodes::kind_of<SquareNode>("Square", "source"),
         nodes::kind_of<NoiseNode>("Noise", "source"),      nodes::kind_of<ConstantNode>("Constant", "source"),
@@ -125,6 +122,10 @@ struct NodesTab {
 
     NodesTab();
     void view(app::ViewBuilder& vb);
+
+private:
+    void board_page(app::ViewBuilder& vb);
+    void diagram_page(app::ViewBuilder& vb);
 };
 
 } // namespace gallery

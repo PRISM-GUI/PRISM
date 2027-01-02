@@ -92,17 +92,18 @@ NodesTab::NodesTab() {
         assert(kind != kinds.end());
         return kind->add(graph, core::Point{core::X{x}, core::Y{y}});
     };
+    // Five columns, two rows: as wide as a screen, so it opens at a size one can read.
     const auto sine = add("Sine", 20, 20);
     const auto square = add("Square", 20, 210);
     const auto constant = add("Constant", 300, 20);
     const auto noise = add("Noise", 300, 140);
     const auto gain = add("Gain", 300, 260);
-    const auto mixer = add("Mixer", 300, 400);
-    const auto number = add("Number", 610, 20);
-    const auto low_pass = add("Low-pass", 610, 160);
-    const auto scope = add("Scope", 900, 20);
-    const auto filtered = add("Scope", 900, 220);
-    const auto gained = add("Scope", 900, 420);
+    const auto number = add("Number", 590, 20);
+    const auto mixer = add("Mixer", 590, 140);
+    const auto low_pass = add("Low-pass", 890, 20);
+    const auto gained = add("Scope", 890, 210);
+    const auto scope = add("Scope", 1180, 20);
+    const auto filtered = add("Scope", 1180, 210);
 
     const std::pair<nodes::PortRef, nodes::PortRef> wires[]{
         {{sine, 0}, {mixer, 0}},        {{noise, 0}, {mixer, 1}},
@@ -122,24 +123,36 @@ NodesTab::NodesTab() {
 }
 
 void NodesTab::view(app::ViewBuilder& vb) {
-    vb.widget(title);
-    vb.widget(intro);
+    vb.tabs(pages, [&] {
+        vb.tab("Node editor", [this](app::ViewBuilder& p) { board_page(p); });
+        vb.tab("Diagram", [this](app::ViewBuilder& p) { diagram_page(p); });
+    });
+}
+
+void NodesTab::board_page(app::ViewBuilder& vb) {
+    vb.widget(board_says);
     vb.hstack([&] {
         vb.node_palette(graph, kinds);
         vb.vstack([&] {
             vb.hstack([&] {
-                vb.widget(fit);
-                vb.widget(tidy);
-                vb.widget(actual_size);
+                vb.widget(fit).tooltip("The whole patch in sight");
+                vb.widget(tidy).tooltip("Lays the blocks out again");
+                vb.widget(actual_size).tooltip("Ctrl+wheel zooms around the pointer");
                 vb.widget(zoom_label);
-                vb.widget(tidy_calls);
+                vb.spacer();
             });
-            vb.hstack([&] {
-                vb.node_board(graph);
-                vb.diagram(calls);
-            });
+            vb.node_board(graph);
         });
     });
+}
+
+void NodesTab::diagram_page(app::ViewBuilder& vb) {
+    vb.hstack([&] {
+        vb.widget(tidy_calls).tooltip("Lays the cards out again");
+        vb.gap(12.f);
+        vb.widget(diagram_says);
+    });
+    vb.diagram(calls);
 }
 
 } // namespace gallery

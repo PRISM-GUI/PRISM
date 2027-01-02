@@ -1,5 +1,6 @@
 // Widget Gallery: every PRISM widget in one window, in twelve tabs, under a menu bar with Alt
-// shortcuts. The tabs are plain model structs (controls_tab.hpp, ...); this file arranges them.
+// shortcuts. A tab with several large things has tabs of its own, so each fits a laptop's browser.
+// The tabs are plain model structs (controls_tab.hpp, ...); this file arranges them.
 #include "build_your_own_tab.hpp"
 #include "catalog_tab.hpp"
 #include "code_tab.hpp"
@@ -40,8 +41,6 @@ struct Gallery {
                                    .buttons = {"Close"}}};
     core::Field<ui::Button> open_tool{{.text = "", .icon = gallery::icon("folder.svg"), .primary = false}};
     core::Field<ui::Button> save_tool{{.text = "", .icon = gallery::icon("save.svg"), .primary = false}};
-    core::Field<ui::Button> wrap_tool{{.text = "Wrap", .primary = false, .checked = true}};
-    core::Field<ui::Label<>> status{{"Controls"}};
     core::Field<ui::TabBar<>> tabs;
     gallery::Prefs prefs;
     gallery::ControlsTab controls{prefs.theme};
@@ -65,7 +64,6 @@ struct Gallery {
         wire.on(open_tool, [this](const ui::Button&) { popups.choose(app::FileDialogKind::Open); });
         wire.on(save_tool, [this](const ui::Button&) { popups.choose(app::FileDialogKind::Save); });
         wire.on(tabs, [this](const ui::TabBar<>& t) {
-            status.set({tab_names[std::min(t.selected, tab_names.size() - 1)]});
             plot.set_shown(t.selected == plot_tab);
         });
         wire.on(view_menu, [this](const ui::Menu& m) {
@@ -77,45 +75,46 @@ struct Gallery {
         });
     }
 
+    // A page inside the shown tab: a widget's name in the catalog, a number elsewhere.
+    void show_page(const std::string& page) {
+        if (tab_names[tabs.get().selected] == std::string_view{"Catalog"}) return catalog.show(page);
+        for (auto* inner : {&plot.pages, &build_your_own.pages, &nodes.pages}) inner->set({.selected = std::stoul(page)});
+    }
+
     void view(app::ViewBuilder& vb) {
         vb.hstack([&] {
             vb.widget(file_menu);
             vb.widget(view_menu);
             vb.widget(help_menu);
-            vb.spacer();
-        });
-        vb.toolbar([&] {
+            vb.gap(16.f);
             vb.widget(open_tool).tooltip("Open…");
             vb.widget(save_tool).tooltip("Save as…");
-            vb.widget(wrap_tool).tooltip("A toggle: stays pressed");
             vb.spacer();
         });
-        constexpr auto always = ui::ScrollBarPolicy::Always;   // the bar covers no control
         vb.tabs(tabs, [&] {
-            vb.tab(tab_names[0], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(controls); }); });
+            vb.tab(tab_names[0], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(controls); }); });
             vb.tab(tab_names[1], [&](app::ViewBuilder& t) { t.block(catalog); });
-            vb.tab(tab_names[2], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(text); }); });
+            vb.tab(tab_names[2], [&](app::ViewBuilder& t) { t.scroll([&] { t.block(text); }); });
             vb.tab(tab_names[3], [&](app::ViewBuilder& t) { t.block(code); });
             vb.tab(tab_names[4], [&](app::ViewBuilder& t) { t.block(document); });
             vb.tab(tab_names[5], [&](app::ViewBuilder& t) { t.block(data); });
             vb.tab(tab_names[6], [&](app::ViewBuilder& t) { t.block(plot); });
             vb.tab(tab_names[7], [&](app::ViewBuilder& t) { t.block(popups); });
             vb.tab(tab_names[8], [&](app::ViewBuilder& t) { t.block(docking); });
-            vb.tab(tab_names[9], [&](app::ViewBuilder& t) { t.scroll(always, [&] { t.block(build_your_own); }); });
+            vb.tab(tab_names[9], [&](app::ViewBuilder& t) { t.block(build_your_own); });
             vb.tab(tab_names[10], [&](app::ViewBuilder& t) { t.block(orbit); });
             vb.tab(tab_names[11], [&](app::ViewBuilder& t) { t.block(nodes); });
         });
-        vb.status_bar([&] { vb.widget(status); vb.spacer(); });
         vb.dialog(about);
     }
 };
 
 int main(int argc, char* argv[]) {
     Gallery app;
-    if (argc >= 2) {   // README capture: widget_gallery out.svg [tab number [entry of the catalog]]
+    if (argc >= 2) {   // README capture: widget_gallery out.svg [tab number [page in that tab]]
         if (argc >= 3) app.tabs.set({.selected = std::stoul(argv[2])});
-        if (argc >= 4) app.catalog.show(argv[3]);
-        return showcase(argc, argv, app, 900, 640);
+        if (argc >= 4) app.show_page(argv[3]);
+        return showcase(argc, argv, app, 1100, 620);
     }
     // .settings: the preferences come back at the next start, window size included.
     core::Connection theme_link;   // follows the Theme dropdown; ends with run()

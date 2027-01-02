@@ -46,21 +46,28 @@ void PopupsTab::dropped(const prism::input::FileDrop& drop) {
 }
 
 void PopupsTab::view(prism::app::ViewBuilder& vb) {
-    vb.widget(title);
+    const auto line = [&vb](auto& button, auto& says) {
+        vb.hstack([&] {
+            vb.widget(button);
+            vb.gap(12.f);
+            vb.widget(says);
+            vb.spacer();
+        });
+    };
     vb.widget(hint);
     vb.hstack([&] {
-        vb.widget(ask).tooltip("A modal dialog: Enter picks the first button, Escape cancels");
-        vb.widget(rename).tooltip("A dialog holding a form");
-        vb.widget(options).tooltip("A popover: a click outside closes it");
-        // Declared here, it opens here: a non-modal popup is placed at its declaration.
-        vb.popup(options_popup, [&](prism::app::ViewBuilder& p) { p.vstack(grid, snap); });
-        vb.spacer();
-    });
-    vb.hstack([&] {
-        vb.widget(open_file).tooltip("The platform's file dialog (in a browser: not available)");
-        vb.widget(save_file);
-        vb.widget(message).tooltip("The platform's message box");
-        vb.spacer();
+        vb.group("In the window", [&] {
+            line(ask, ask_says);
+            line(rename, rename_says);
+            line(options, options_says);
+            // Declared here, it opens here: a non-modal popup is placed at its declaration.
+            vb.popup(options_popup, [&](prism::app::ViewBuilder& p) { p.vstack(grid, snap); });
+        });
+        vb.group("From the system", [&] {
+            line(open_file, open_says);
+            line(save_file, save_says);
+            line(message, message_says);
+        });
     });
     vb.widget(result);
     vb.spacer();   // the page fills the tab, so a right-click anywhere on it is inside

@@ -204,7 +204,6 @@ void OrbitTab::handle_canvas_input(const input::InputEvent& ev, ui::WidgetNode& 
 }
 
 void OrbitTab::view(app::ViewBuilder& vb) {
-    vb.widget(title);
     vb.widget(intro);
     vb.hstack([&] {
         vb.widget(pick).tooltip("A hand-made level, or a random scene");
@@ -212,17 +211,15 @@ void OrbitTab::view(app::ViewBuilder& vb) {
         vb.gap(4.f);
         vb.widget(difficulty).enabled(random_scene).tooltip("Difficulty of random scenes, 1 to 5");
         vb.widget(new_scene);
-        vb.spacer();
-    });
-    vb.canvas(*this).depends_on(frame).min_size(core::Height{360});
-    vb.widget(score);
-    vb.hstack([&] {
+        vb.gap(16.f);
         vb.widget(gravity).tooltip("Changes the pull of every body, even mid-flight");
         vb.gap(16.f);
         vb.widget(persistence).tooltip("How many past flights stay drawn, and how long moving bodies leave a trail");
         vb.gap(16.f);
         vb.widget(restart);
     });
+    vb.canvas(*this).depends_on(frame);   // all the room the page has
+    vb.widget(score);
 }
 
 } // namespace gallery

@@ -30,9 +30,14 @@ BuildYourOwnTab::BuildYourOwnTab() {
 }
 
 void BuildYourOwnTab::view(Vb& vb) {
-    vb.widget(widget_title);
+    vb.tabs(pages, [&] {
+        vb.tab("A widget is one specialization", [this](Vb& p) { knob_page(p); });
+        vb.tab("A block is a struct", [this](Vb& p) { strip_page(p); });
+    });
+}
+
+void BuildYourOwnTab::knob_page(Vb& vb) {
     vb.widget(widget_note);
-    vb.gap(14.f);
     vb.hstack([&] {   // the result, centred
         vb.spacer();
         vb.widget(cutoff);
@@ -42,23 +47,17 @@ void BuildYourOwnTab::view(Vb& vb) {
         vb.widget(ratio);
         vb.spacer();
     });
-    vb.gap(14.f);
-    vb.code_view(widget_code, "cpp").rows(code_rows).tooltip("The whole file, embedded at build time: scroll it");
+    vb.code_view(widget_code, "cpp").tooltip("The whole file, embedded at build time");
+}
 
-    vb.gap(28.f);
-    vb.widget(strip_title);
+void BuildYourOwnTab::strip_page(Vb& vb) {
     vb.widget(strip_note);
-    vb.gap(14.f);
     vb.hstack([&] {
-        for (auto& strip : strips) {
-            vb.block(strip);
-        }
+        for (auto& strip : strips) vb.block(strip);
         vb.spacer();
         vb.widget(master);
     });
-    vb.gap(14.f);
-    vb.code_view(strip_code, "cpp").rows(code_rows)
-        .tooltip("That struct: its view() and canvas() compile in a file of their own");
+    vb.code_view(strip_code, "cpp").tooltip("That struct: its view() and canvas() compile in a file of their own");
 }
 
 } // namespace gallery

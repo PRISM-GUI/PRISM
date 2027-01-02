@@ -34,13 +34,13 @@ inline constexpr const char* sample_log[] = {
 };
 
 struct TextTab {
-    prism::core::Field<prism::ui::Label<>> title{{.value = "Text", .heading = true}};
-    prism::core::Field<prism::ui::Label<>> code_label{{"Code: vb.code_editor(doc, \"cpp\"): colors, line numbers, matching brackets, Tab indents"}};
+    prism::core::Field<prism::ui::SplitSizes> split{{.value = {3.f, 2.f}}};
+    prism::core::Field<prism::ui::Label<>> code_label{{"Code: vb.code_editor(doc, \"cpp\")"}};
     prism::text::Document code{sample_code};
-    prism::core::Field<prism::ui::Label<>> log_label{{"Log: vb.log_view(doc): terminal colors, clickable links, follows the end"}};
+    prism::core::Field<prism::ui::Label<>> log_label{{"Log: vb.log_view(doc), with colors and links"}};
     prism::text::Document log;
     prism::core::Field<prism::ui::Label<>> clicked{{"Click the link in the log"}};
-    prism::core::Field<prism::ui::Label<>> prose_label{{"Prose (Noto Sans): graphemes, line breaks, right-to-left runs"}};
+    prism::core::Field<prism::ui::Label<>> prose_label{{"Prose: line breaks, accents, right-to-left text"}};
     prism::core::Field<prism::ui::TextArea<>> prose{{.value = sample_prose, .rows = 9,
                                                      .font = prism::render::FontRole::Ui}};
     prism::core::Field<prism::ui::TextField<>> rtl{{.value = "\xd7\xa9\xd7\x9c\xd7\x95\xd7\x9d world",

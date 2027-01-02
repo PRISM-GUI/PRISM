@@ -79,7 +79,7 @@ private:
 };
 
 struct DataTab {
-    prism::core::Field<prism::ui::Label<>> title{{.value = "Data", .heading = true}};
+    prism::core::Field<prism::ui::SplitSizes> split{{.value = {5.f, 2.f}}};   // the table's seven columns need the room
     Readings readings;
     // The columns shown (a header drag reorders them) and a right-click menu that hides them.
     prism::core::Field<std::vector<std::size_t>> columns{};

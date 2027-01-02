@@ -12,7 +12,12 @@ namespace gallery {
 enum class FileType { Text, Markdown, Csv };
 
 struct PopupsTab {
-    prism::core::Field<prism::ui::Label<>> title{{.value = "Popups", .heading = true}};
+    prism::core::Field<prism::ui::Label<>> ask_says{{"A question: Enter picks the first button, Escape cancels"}};
+    prism::core::Field<prism::ui::Label<>> rename_says{{"A dialog with a form in it"}};
+    prism::core::Field<prism::ui::Label<>> options_says{{"A popover: a click outside closes it"}};
+    prism::core::Field<prism::ui::Label<>> open_says{{"The system's file dialog (not in a browser)"}};
+    prism::core::Field<prism::ui::Label<>> save_says{{"The same, to choose a new file"}};
+    prism::core::Field<prism::ui::Label<>> message_says{{"The system's message box"}};
     prism::core::Field<prism::ui::Label<>> hint{{"Right-click anywhere on this page for a context menu. "
                                                  "Drop a file on the window to see its name below."}};
     prism::core::Field<prism::ui::Button> ask{{"Confirm…"}};

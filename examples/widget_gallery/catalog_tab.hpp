@@ -208,12 +208,12 @@ private:
 // A page's text: the entry's name, what it is for, and its code (in its colors, and copyable).
 struct PageText {
     prism::core::Field<prism::ui::Label<>> name;
-    prism::core::Field<prism::ui::TextArea<>> doc;
+    prism::text::Document doc;
     prism::text::Document code;
     prism::core::Field<prism::ui::Label<>> try_it{{"Try it:"}};
     explicit PageText(const Entry& e)
         : name{{.value = e.name, .heading = true}},
-          doc{{.value = e.doc, .rows = 2, .read_only = true, .font = prism::render::FontRole::Ui}},
+          doc{e.doc},
           code{e.code} {}
 };
 
@@ -224,6 +224,7 @@ struct CatalogTab {
     CatalogTree storage{&entries};
     prism::ui::TreeController tree;
     prism::core::Field<prism::ui::TabBar<>> page;
+    prism::core::Field<prism::ui::SplitSizes> split{{.value = {1.f, 4.f}}};   // a narrow list beside a wide page
     prism::core::Wiring wire;
 
     CatalogTab();

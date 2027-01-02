@@ -26,8 +26,8 @@ DataTab::DataTab() {
 }
 
 void DataTab::view(prism::app::ViewBuilder& vb) {
-    vb.widget(title);
     vb.hstack([&] {
+        vb.remember_split(split);
         vb.vstack([&] {
             vb.table(readings).filter().sort(3, /*descending=*/true).columns(columns);
             vb.context_menu(column_menu);
