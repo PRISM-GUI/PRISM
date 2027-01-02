@@ -2,7 +2,7 @@
 
 A theme is the set of colors and shapes every widget draws with. PRISM ships a modern look, in
 dark and light: rounded boxes, underlined tabs, labels straight on the page, gradients only on
-what is "on" or primary, and space between the widgets of a stack. The look PRISM had before stays available as the classic themes.
+what is "on" or primary, and space between the widgets of a stack. The classic themes are flat and square.
 An app can follow the system's choice, pick one, or bring its own.
 
 ## Follow the system
@@ -53,7 +53,7 @@ widget repaints with the new colors in the same frame.
 |---|---|
 | `ui::dark_theme()` | The default theme: the modern look, light text on dark surfaces. Same as `ui::modern_dark_theme()`. |
 | `ui::light_theme()` | The modern look, dark text on light surfaces. Same as `ui::modern_light_theme()`. |
-| `ui::classic_dark_theme()`, `ui::classic_light_theme()` | The look before the modern one: square boxes, flat colors, no spacing. |
+| `ui::classic_dark_theme()`, `ui::classic_light_theme()` | The classic look: square boxes, flat colors, no spacing. |
 | `ctx.set_theme(const ui::Theme&)` | Every window takes this theme. Stops following the system. |
 | `ctx.follow_system_theme()` | Light or dark as the system is set, now and when it changes. Dark until the system answers. |
 | `ctx.system_prefers_dark()` | What the system asks for, last time it said. |
@@ -103,15 +103,18 @@ widget. `_hover` and `_active` variants are used under the pointer and while pre
 | Borders | `border`, `border_hover`, `focus_ring` | Outlines; the ring around the widget the keyboard moved the focus to (Tab shows it, a click hides it). |
 | Tracks | `track`, `track_hover`, `scrollbar_thumb` | Slider and scroll bar tracks; the scroll bar's handle. |
 | Dividers | `divider`, `divider_hover` | The handle between split panes. |
-| Editing | `cursor`, `text_selection`, `text_match` | The caret; selected text; search hits. |
+| Editing | `cursor`, `text_selection`, `text_match`, `text_inserted`, `text_deleted` | The caret; selected text; search hits; what a review added and removed. |
 | Documents | `link`, `code_bg`, `current_line`, `gutter` | Links; code blocks; a code editor's caret line and line-number column. |
 | Syntax | `syntax_keyword`, `syntax_type`, `syntax_string`, `syntax_number`, `syntax_comment`, `syntax_preprocessor`, `syntax_function`, `syntax_property`, `syntax_variable`, `syntax_operator` | The colors of highlighted code. |
 | Popups | `popup_bg`, `popup_border`, `popup_highlight`, `scrim` | Menus and drop-down lists; the row under the pointer; the shade behind a modal dialog. |
-| Errors | `error` | Input that was refused. |
+| Code editor | `breakpoint`, `paused_line`, `lit_line`, `line_note`, `line_added`, `line_modified`, `line_deleted` | A debugger's dot and the line it stopped on; lines the app lights; a note after a line; the gutter's bars for changed lines. |
+| Terminal | `terminal` | The 16 colors of a [terminal](../widgets/text/terminal.md): black, red, green, yellow, blue, magenta, cyan, white, then the same, bright. |
+| Messages | `error`, `warning`, `info` | Input that was refused, and the three kinds of diagnostic. |
 | Tables | `table_row_even`, `table_row_odd`, `table_selected`, `table_header`, `table_divider`, `table_header_divider`, `table_header_text` | Table rows, the selection, the header. |
 | Tabs | `tab_bar_bg`, `tab_active_bg`, `tab_text`, `tab_text_active`, `tab_accent` | The tab bar, the open tab, its underline. |
 | Window frame | `chrome_bg`, `chrome_border`, `chrome_text`, `chrome_icon`, `chrome_close` | The title bar PRISM draws, and its close button under the pointer. |
 | Canvas | `canvas_bg` | The background behind everything. |
+| Node boards | the members starting with `node_` | The board, its grid, its cards and its wires ([Node board](../widgets/data/node-board.md)). |
 
 `core::Color::rgba(r, g, b, a)` makes a color; `a` defaults to 255 (opaque).
 
@@ -123,6 +126,7 @@ widget. `_hover` and `_active` variants are used under the pointer and while pre
 | `page_margin` | `0` | `12` | The room around the content of a tab page, of a dock's panel, and of a window that holds only controls and texts (one with a dock, tabs, a bar, a table, a list, a drawing or a split goes to its edges). |
 | `idle_boxes` | `true` | `false` | Whether a label, a read-only value and an idle menu title sit on a box. |
 | `spacing` | `0` | `10` | The gap a stack leaves between its children. A `vb.gap()` between two of them takes its place there. |
+| `field_h`, `button_h` | `30`, `32` | `30`, `32` | The height of a one-line field, and of a button. |
 | `primary_fill` | `primary`, flat | teal to blue | A primary button, a progress bar, a slider's filled track. |
 | `accent_fill` | `accent`, flat | lavender to violet | A ticked checkbox, a chosen radio button, a toggle that is on. |
 
@@ -162,6 +166,12 @@ prism.on_theme_change(lambda name: chart.redraw(dark=name == "dark"))
 
 In C++, `ctx.on_theme_change(fn)` gives `fn` each new theme.
 
+## Compact spacing
+
+The modern looks leave a margin around each panel and a gap between widgets. A tool made of many
+panels wants less: `ctx.set_compact(true)` tightens both in every window, makes buttons and
+one-line fields lower (26 px), and stays on when the theme changes. In Python, `prism.set_theme("dark", compact=True)`.
+
 ## Pitfalls
 
 - `set_theme` stops following the system. Call `follow_system_theme()` again to go back.
@@ -171,9 +181,3 @@ In C++, `ctx.on_theme_change(fn)` gives `fn` each new theme.
   `vb.gap()` calls keeps its gaps; one that relied on widgets touching gets the spacing. Use a
   classic theme, or set `spacing = 0`, to keep the old layout.
 - `load_image` returns an error rather than throwing: check it before calling `symbolic`.
-
-## Compact spacing
-
-The modern looks leave a margin around each panel and a gap between widgets. A tool made of many
-panels wants less: `ctx.set_compact(true)` tightens both in every window, makes buttons and
-one-line fields lower (26 px), and stays on when the theme changes. In Python, `prism.set_theme("dark", compact=True)`.

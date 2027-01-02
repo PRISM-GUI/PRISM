@@ -6,7 +6,8 @@ This page gives the one rule about threads, and the four ways a thread hands res
 ## The rule
 
 While the app runs, the model lives on one thread, the **logic thread**.
-`app::run` starts it, and runs your `view()`, your reactions and `attach` there.
+`app::run` starts it, and your reactions, and `view()` whenever something is rebuilt, run there.
+(The very first `view()` runs just before it starts.)
 The thread that called `app::run` handles the operating system's events and draws the window.
 Every `Field`, `State`, `Derived` and `List`, and every widget, belongs to the logic thread.
 Before `app::run` starts and after it returns, the model is the calling thread's again.
