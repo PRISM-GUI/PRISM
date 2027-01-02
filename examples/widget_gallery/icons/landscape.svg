@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="320" viewBox="0 0 480 320">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#27346b"/><stop offset="0.6" stop-color="#c8637a"/><stop offset="1" stop-color="#f6b26b"/>
+    </linearGradient>
+    <linearGradient id="lake" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d98a72"/><stop offset="1" stop-color="#2b3a72"/>
+    </linearGradient>
+  </defs>
+  <rect width="480" height="320" fill="url(#sky)"/>
+  <circle cx="345" cy="112" r="30" fill="#ffe3a8"/>
+  <path d="M0 190 L70 110 L120 160 L190 70 L270 170 L330 120 L400 180 L480 130 L480 230 L0 230 Z" fill="#5a4a86"/>
+  <path d="M190 70 L165 102 L182 98 L194 110 L206 96 L219 106 Z" fill="#f3e9f2"/>
+  <path d="M0 215 L90 165 L170 215 L260 180 L350 220 L480 175 L480 240 L0 240 Z" fill="#37305f"/>
+  <rect y="230" width="480" height="90" fill="url(#lake)"/>
+  <path d="M300 240 h60 v4 h-60 Z M310 254 h40 v4 h-40 Z M318 268 h24 v4 h-24 Z" fill="#ffe3a8"/>
+  <path d="M40 300 l14 -60 l14 60 Z M70 306 l17 -76 l17 76 Z M108 304 l12 -50 l12 50 Z" fill="#1d1a38"/>
+  <path d="M0 296 L160 302 L220 320 L0 320 Z" fill="#1d1a38"/>
+</svg>

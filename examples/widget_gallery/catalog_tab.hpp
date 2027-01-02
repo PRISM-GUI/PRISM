@@ -79,7 +79,7 @@ struct Samples {
     prism::core::Field<prism::ui::Choice> port{{.options = {"/dev/ttyUSB0", "/dev/ttyUSB1", "COM3"},
                                                 .placeholder = "Pick a port"}};
     prism::core::Field<prism::ui::Chip> chip_file{{.text = "report.pdf"}};
-    prism::core::Field<prism::ui::Chip> chip_picture{{.text = "screenshot.png", .thumbnail = picture_of("info.svg", 40)}};
+    prism::core::Field<prism::ui::Chip> chip_picture{{.text = "screenshot.png", .thumbnail = picture_of("landscape.svg", 40)}};
     prism::core::Field<prism::ui::Chip> chip_pinned{{.text = "context", .closable = false}};
     std::array<prism::core::Field<prism::ui::Chip>, 7> tags{{{{.text = "layout"}}, {{.text = "rendering"}},
         {{.text = "good first issue"}}, {{.text = "python"}}, {{.text = "needs a test"}}, {{.text = "docs"}},
@@ -87,7 +87,7 @@ struct Samples {
     prism::core::Field<prism::ui::CommandLink> open_file{{.text = "Open a File", .note = "text, pictures, notebooks", .keys = "Ctrl+O"}};
     prism::core::Field<prism::ui::CommandLink> find_in_files{{.text = "Find in Files", .keys = "Ctrl+Shift+F"}};
     prism::core::Field<prism::ui::Link> link{{.text = "PRISM on GitHub", .url = "https://github.com/PRISM-GUI/PRISM"}};
-    prism::core::Field<prism::ui::Picture> picture{{.image = picture_of("info.svg", 64), .description = "An info sign"}};
+    prism::core::Field<prism::ui::Picture> picture{{.image = picture_of("landscape.svg", 240), .description = "A lake at sunset"}};
     prism::core::Field<prism::ui::Button> toggle{{.text = "Bold", .primary = false, .checked = false}};
     prism::core::Field<prism::ui::Button> tool_open{{.text = "", .icon = icon("folder.svg"), .primary = false}};
     prism::core::Field<prism::ui::Button> tool_bold{{.text = "Bold", .primary = false, .checked = true}};

@@ -320,7 +320,7 @@ int main(int argc, char* argv[])
     const bool ok =
         render_scene(profile_view, source, "plain", true,
                      {.title = "A struct is a UI: each field becomes a widget",
-                      .caption = "No view code: PRISM reads the members through C++26 reflection. Strings and numbers show as text.",
+                      .caption = "No view code: PRISM reads the members through C++26 reflection. Strings and numbers can be typed over.",
                       .alt = "A plain C++ struct and the UI PRISM makes from it: the string, the int and the double show their values as text, the bool becomes a checkbox, the enum a dropdown."},
                      argv[2])
         && render_scene(bench_view, source, "annotations", true,

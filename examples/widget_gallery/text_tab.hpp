@@ -47,7 +47,7 @@ struct TextTab {
                                                     .placeholder = "Type Hebrew or Arabic"}};
     prism::core::Field<prism::ui::TextArea<>> notice{{
         .value = "Read-only: select and copy this text, but you cannot change it.",
-        .rows = 1, .read_only = true, .font = prism::render::FontRole::Ui}};
+        .rows = 2, .read_only = true, .font = prism::render::FontRole::Ui}};
 
     TextTab();                                // text_tab.cpp; captures `this`: the tab never moves
     void view(prism::app::ViewBuilder& vb);

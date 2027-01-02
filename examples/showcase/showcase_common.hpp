@@ -26,7 +26,7 @@ int showcase(int argc, char* argv[], Model& model, int w, int h,
     // The bundled fonts' real widths for the layout, not estimates.
     auto fonts = prism::backends::headless_text_measurer();
     auto backend = prism::app::Backend{std::make_unique<prism::app::CapturingBackend>(snap, fonts.get())};
-    auto& window = backend.create_window({.title = "showcase", .width = w, .height = h});
+    auto& window = backend.create_window({.title = "showcase", .width = w, .height = h, .decoration = prism::app::DecorationMode::Native});
     prism::app::model_app(backend, window, model, setup);
 
     if (!snap) {

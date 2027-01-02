@@ -17,11 +17,13 @@
     /* The app window fills the page (SDL's fill-document mode hides the status once it runs). */
     canvas { display: block; margin: 0; outline: none; }
     /* Floats over the app (SDL's fill-document mode owns the page), so keep it small and in the
-       corner least likely to hold controls: a "←" that spells itself out on hover. */
+       corner: a "←" that spells itself out on hover. It fades once the app is being read, and
+       comes back when the pointer nears its corner (see below). */
     #back { position: fixed; bottom: 8px; left: 8px; z-index: 10; padding: 2px 9px;
             border-radius: 12px; background: rgba(22, 22, 30, 0.85); color: #7aa2f7;
             font: 13px/1.5 system-ui, sans-serif; text-decoration: none; opacity: 0.7;
-            white-space: nowrap; }
+            white-space: nowrap; transition: opacity 0.4s; }
+    #back.away { opacity: 0; pointer-events: none; }
     #back .label { display: none; }
     #back:hover { opacity: 1; }
     #back:hover .label { display: inline; }
@@ -43,6 +45,16 @@
     new MutationObserver(function () {
       if (backEl.parentNode !== document.body) document.body.appendChild(backEl);
     }).observe(document.body, { childList: true });
+    var awayTimer = 0;
+    function showBack() {
+      backEl.classList.remove('away');
+      clearTimeout(awayTimer);
+      awayTimer = setTimeout(function () { backEl.classList.add('away'); }, 4000);
+    }
+    function nearBack(e) { if (e.clientX < 90 && e.clientY > innerHeight - 60) showBack(); }
+    ['pointermove', 'pointerdown'].forEach(function (kind) { window.addEventListener(kind, nearBack, true); });
+    backEl.addEventListener('focus', showBack);
+    showBack();
     var Module = {
       canvas: document.getElementById('canvas'),
       setStatus: function (text) { statusEl.textContent = text; },

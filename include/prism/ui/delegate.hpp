@@ -191,6 +191,8 @@ struct PRISM_SHARED_TYPE TextAreaEditState {
     std::optional<std::size_t> seen_text;   // as TextEditState::seen_text
 };
 
+struct ScrollArea;
+
 // Ephemeral scroll state (stored in WidgetNode::edit_state)
 struct PRISM_SHARED_TYPE ScrollState {
     PRISM_SHARED_TYPE_TAG
@@ -204,7 +206,7 @@ struct PRISM_SHARED_TYPE ScrollState {
     ScrollEventPolicy event_policy = ScrollEventPolicy::BubbleAtBounds;
     uint8_t show_ticks = 0;
     std::optional<float> max_height;   // as tall as what it holds, up to this; unset: what it is given
-    std::function<void(DY)> scrolled;   // told where the user, or a widget brought into sight, scrolled it
+    core::Field<ScrollArea>* area = nullptr;   // vb.scroll(field, fn): read at each layout, told each scroll
 };
 
 // Ephemeral split-pane state (stored in WidgetNode::edit_state on a Row/Column container)

@@ -48,7 +48,7 @@ Samples::Samples() : chore_tree{prism::ui::wrap_tree_storage(chores)} {
     const auto parse = calls.add({.title = "parse", .subtitle = "parser.cpp"});
     calls.link(start, parse);
     calls.link(parse, calls.add({.title = "report", .subtitle = "errors.cpp"}));
-    looked_at.show(picture_of("info.svg", 256));
+    looked_at.show(picture_of("landscape.svg", 960));
     book.show(std::vector<prism::core::Size>(3, {prism::core::Width{300}, prism::core::Height{420}}));
     for (std::size_t page = 0; page < 3; ++page) book.set_picture(page, printed_page(static_cast<unsigned>(page)), 1.f);   // so few that none is forgotten
     std::vector<double> xs, ys;

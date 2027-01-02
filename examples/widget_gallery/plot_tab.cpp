@@ -107,7 +107,7 @@ PlotTab::PlotTab() {
     wire.on(show_cos, refresh);
     wire.on(pages, [this](const auto&) { run_clock_if_seen(); });
     update();
-    closeup.show(picture_of("info.svg", 512));
+    closeup.show(picture_of("landscape.svg", 960));
 }
 
 void PlotTab::canvas(prism::render::DrawList& dl, prism::core::Rect bounds, const prism::ui::WidgetNode& node) {

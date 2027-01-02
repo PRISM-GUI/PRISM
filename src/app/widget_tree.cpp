@@ -52,7 +52,8 @@ bool is_of_page(const Node& n) {
 
 namespace {
 void tell_scrolled(WidgetNode& area) {
-    if (auto* state = area.find_state<ScrollState>(); state && state->scrolled) state->scrolled(state->offset_y);
+    if (const auto* state = area.find_state<ScrollState>(); state && state->area)
+        state->area->update([to = state->offset_y](ScrollArea& a) { a.scroll_y = to; });
 }
 }
 

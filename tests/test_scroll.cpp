@@ -218,6 +218,14 @@ struct ScrollAreaModel {
     }
 };
 
+// The state of the first scroll area under `node`.
+const ScrollState* scroll_state(const WidgetNode& node) {
+    if (node.layout_kind == LayoutKind::Scroll) return node.find_state<ScrollState>();
+    for (const auto& child : node.children)
+        if (const auto* state = scroll_state(child)) return state;
+    return nullptr;
+}
+
 // --- WidgetTree-level tests ---
 
 TEST_CASE("scroll_at scrolls a scroll container") {
@@ -278,6 +286,19 @@ TEST_CASE("Field<ScrollArea> provides programmatic scroll control") {
     CHECK(top_of_first(3) == doctest::Approx(top));
 }
 
+TEST_CASE("Field<ScrollArea> past the end shows the end, and the next scroll starts there") {
+    ScrollAreaModel model{.scroller{{.scroll_y = DY{100'000}}}};
+    WidgetTree tree(model);
+    auto snap = tree.build_snapshot(400, 100, 1);
+    const auto* state = scroll_state(tree.root());
+    REQUIRE(state);
+    const float end = state->content_h.raw() - state->viewport_h.raw();
+    REQUIRE(end > 20);
+    CHECK(state->offset_y.raw() == doctest::Approx(end));
+    tree.scroll_at(tree.leaf_ids().front(), DY{-20});
+    CHECK(model.scroller.get().scroll_y.raw() == doctest::Approx(end - 20));
+}
+
 TEST_CASE("Field<ScrollArea> follows the user's scrolling") {
     ScrollAreaModel model;
     WidgetTree tree(model);
@@ -293,7 +314,8 @@ TEST_CASE("Field<ScrollArea> changes the area's options when set") {
     WidgetTree tree(model);
     auto snap = tree.build_snapshot(400, 100, 1);
     model.scroller.update([](ScrollArea& a) { a.scrollbar = ScrollBarPolicy::Never; });
-    const auto* state = tree.root().children.front().find_state<ScrollState>();
+    snap = tree.build_snapshot(400, 100, 2);
+    const auto* state = scroll_state(tree.root());
     REQUIRE(state);
     CHECK(state->scrollbar == ScrollBarPolicy::Never);
 }

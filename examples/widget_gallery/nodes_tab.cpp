@@ -115,6 +115,7 @@ NodesTab::NodesTab() {
         if (!graph.connect(from, to)) assert(false && "the starting patch wires what it may connect");
 
     fill_class_diagram(calls);
+    calls.set_direction(nodes::TidyDirection::left_to_right);   // as wide as the page
     wire.on(tidy_calls, [this](const ui::Button&) { calls.tidy(); calls.request_fit(); });
     wire.on(fit, [this](const ui::Button&) { graph.request_fit(); });
     wire.on(tidy, [this](const ui::Button&) { graph.request_tidy(); });

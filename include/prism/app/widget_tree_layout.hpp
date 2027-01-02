@@ -17,6 +17,13 @@ namespace prism::app::widget_detail {
 using namespace prism::core;
 using namespace prism::ui;
 
+// Past the end, the layout stops at the end: it stays there as the content grows.
+inline void take_scroll_area(ScrollState& state, const ScrollArea& asked) {
+    state.scrollbar = asked.scrollbar;
+    state.event_policy = asked.event_policy;
+    state.offset_y = asked.scroll_y;
+}
+
 inline ScrollState& ensure_scroll_state(WidgetNode& node) {
     return node.get_or_create<ScrollState>();
 }
@@ -301,6 +308,7 @@ inline void build_layout(WidgetNode& node, LayoutNode& parent, bool keep) {
     } else if (node.layout_kind == LK::Scroll) {
         LayoutNode container = laid_out(LayoutNode::Kind::Scroll);
         if (auto* ss = node.find_state<ScrollState>()) {
+            if (ss->area) take_scroll_area(*ss, ss->area->get());
             container.scroll_offset = ss->offset_y;
             container.scrollbar = ss->scrollbar;
             container.max_height = ss->max_height;

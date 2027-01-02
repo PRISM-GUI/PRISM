@@ -231,7 +231,7 @@ Alt+F, Alt+V and Alt+H open the menus, and View switches tabs.
 | `orbit_*.hpp` | The game's plain parts, no widget in them: physics, levels, solver and random scenes, camera, stars and preview (`tests/test_orbit*.cpp`). |
 | `orbit_tab.*`, `orbit_canvas.cpp` | The game: the tab that plays it (drag to aim, the clock), and the canvas that draws it through the camera. |
 | `gallery_icons.hpp` | Loads the icons, marked symbolic so they follow the text colour. |
-| `icons/` | The SVG icons the buttons, the menus and the catalog use. |
+| `icons/` | A sample picture, and the SVG icons the buttons, the menus and the catalog use. |
 | `meson.build` | The target, one translation unit per tab, the icon path, the SVG capture. |
 | `diagrams/anatomy.svg` | The picture above. |
 

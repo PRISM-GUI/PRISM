@@ -335,20 +335,6 @@ void drop_gone_pages(WidgetTree& tree, std::vector<std::string>& known, std::vec
     known = std::move(now);
 }
 
-void bind_scroll(WidgetNode& area, Field<ScrollArea>& field) {
-    const auto take = [&area](const ScrollArea& asked) {
-        auto& state = area.get_or_create<ScrollState>();
-        state.scrollbar = asked.scrollbar;
-        state.event_policy = asked.event_policy;
-        state.offset_y = asked.scroll_y;   // past the end: the next layout stops it there
-    };
-    take(field.get());
-    area.connections.push_back(field.on_change().connect(take));
-    area.get_or_create<ScrollState>().scrolled = [&field](DY to) {
-        field.update([to](ScrollArea& a) { a.scroll_y = to; });
-    };
-}
-
 std::function<std::string()> nothing_matches(const std::shared_ptr<TableState>& table) {
     return [table = std::weak_ptr{table}] {
         const auto ts = table.lock();
