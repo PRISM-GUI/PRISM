@@ -3,3 +3,7 @@
 # SDL_Init/SDL_Quit (which start and stop dbus) can report a lock-order inversion inside it.
 # Seen 2026-11-02 in test_pixels; Chromium and Cobalt suppress libdbus for the same reason.
 deadlock:libdbus-1.so
+# Mesa's software driver, another system library built without TSan: it destroys the barrier its worker threads
+# waited on (util_queue_finish), which TSan takes for a race. Seen 2027-01-02 in test_pixels, both stacks inside
+# Mesa; the same report: https://gitlab.freedesktop.org/mesa/mesa/-/issues/4342
+race:libgallium
